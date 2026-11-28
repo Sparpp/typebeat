@@ -142,6 +142,10 @@ namespace typebeat.Game.Rulesets.TypeBeat
                 // version of the map that is not the ranked one. Not selectable (System), but listed
                 // so a stored CL row renders "Classic" rather than UnknownMod. See TypeBeatModClassic.
                 new TypeBeatModClassic(),
+                // The synthetic "MB" (backlog 503): the server writes it on a browser play typed
+                // through a phone's on-screen keyboard. Listed for the same reason as CL, so a
+                // stored MB row renders "Mobile" rather than UnknownMod. See TypeBeatModMobile.
+                new TypeBeatModMobile(),
             },
             _ => Array.Empty<Mod>(),
         };

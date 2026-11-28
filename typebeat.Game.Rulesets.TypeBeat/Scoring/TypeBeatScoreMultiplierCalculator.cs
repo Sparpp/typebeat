@@ -108,6 +108,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             // ranked and carries no bonus and no penalty. Pinned by TypeBeatModMutedTest.
             Single<ModWindUp>(hasMultiplier: timeRampMultiplier);
             Single<ModWindDown>(hasMultiplier: timeRampMultiplier);
+
+            // System marks.
+            // Classic ("CL") and Mobile ("MB", backlog 503) are both deliberately absent. Neither is
+            // ever on a live score: the server writes them onto a stored row. Mobile is 1.0x on every
+            // side (the server's ModMultiplier lists it at 1.0), so leaving it out here is its price;
+            // Classic's 0.95 lives server side only, see ScoreMultiplierParityTest in typebeat-web.
         }
 
         /// <summary>
