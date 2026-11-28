@@ -8,7 +8,7 @@ using typebeat.Game.Rulesets.Mods;
 namespace typebeat.Game.Rulesets.TypeBeat.Mods
 {
     /// <summary>
-    /// The synthetic "MB" (Mobile) SYSTEM MARK (backlog 503). A score carries it when it was played
+    /// The synthetic "MB" (Mobile) SYSTEM MARK (backlog 513). A score carries it when it was played
     /// in the BROWSER and at least one of its keys arrived through a phone's on-screen keyboard (the
     /// /play page's soft-keyboard path). The server writes the acronym into the stored score's mods;
     /// no client ever offers it, and the desktop never sends it.

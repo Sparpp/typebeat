@@ -1094,7 +1094,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
                         break;
 
                     // SD / GK / MU are explicitly 1.0, matching their score multipliers, and so is
-                    // the synthetic "MB" Mobile mark (backlog 503, TypeBeatModMobile), which records
+                    // the synthetic "MB" Mobile mark (backlog 513, TypeBeatModMobile), which records
                     // how the keys were typed and changes no number. Anything else (including a mod
                     // this table has not learned yet) is neutral: an unknown mod must never silently
                     // inflate or deflate a ranking.

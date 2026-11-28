@@ -13,7 +13,7 @@ using typebeat.Game.Rulesets.TypeBeat.Scoring;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
     /// <summary>
-    /// The synthetic "MB" Mobile SYSTEM MARK (backlog 503): it must RESOLVE (so a stored browser
+    /// The synthetic "MB" Mobile SYSTEM MARK (backlog 513): it must RESOLVE (so a stored browser
     /// play typed on a phone's on-screen keyboard renders "Mobile" rather than UnknownMod), it must
     /// NOT be selectable, it must never unrank a play by itself, and it must change no number
     /// (1.0x on the score side and the pp side).
