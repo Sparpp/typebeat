@@ -76,6 +76,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                || (c >= 'A' && c <= 'Z')
                || (c >= '0' && c <= '9');
 
+        /// <summary>
+        /// Extended <see cref="IsTypeable"/> that also accepts any Unicode letter or digit
+        /// (Cyrillic, Greek, Arabic, etc.) for maps authored in non-Latin scripts without the
+        /// Polyglot mod. This is intentionally NOT called by the normalizer, the server mirror, or
+        /// the difficulty model — those keep the strict ASCII invariant. It is only used by
+        /// <see cref="IsCell"/> so that the line flattening builds typeable cells for Russian lyrics.
+        /// </summary>
+        public static bool IsTypeableUnicode(char c)
+            => IsTypeable(c) || IsPolyglotCell(c);
+
         public static bool IsFreestyle(char c) => c == FREESTYLE_MARKER;
 
         /// <summary>
@@ -113,13 +123,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// <summary>A mark from the supported <see cref="PUNCTUATION"/> set.</summary>
         public static bool IsPunctuation(char c) => PUNCTUATION.IndexOf(c) >= 0;
 
-        /// <summary>
-        /// A character that occupies a TYPEABLE CELL: a normal typeable char, or a freestyle slot.
-        /// This is what the line flattening (<see cref="Gameplay.TypingLine.FromLyricLine"/>) and
-        /// the text statistics count; <see cref="IsTypeable"/> stays the narrower "this exact glyph
-        /// must be typed" predicate the normalizer and the key map are built on.
-        /// </summary>
-        public static bool IsCell(char c) => IsTypeable(c) || IsFreestyle(c);
+        // IsCell is now defined below, after IsTypeableUnicode (see the extended definition).
 
         /// <summary>
         /// A character the POLYGLOT mod (backlog 331) plays as a typed cell: a letter or a mark of
@@ -151,6 +155,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         }
 
         /// <summary>
+        /// <summary>
+        /// A character that occupies a typeable cell in the DEFAULT (non-Polyglot) stream.
+        /// Extended to accept any Unicode letter/digit so that maps authored in Cyrillic or other
+        /// non-Latin scripts work without the Polyglot mod.
+        /// </summary>
+        public static bool IsCell(char c) => IsTypeableUnicode(c) || IsFreestyle(c);
+
         /// The Polyglot twin of <see cref="IsCell"/>: an ASCII cell (freestyle slots included, which a
         /// romanised word with no original still carries) or a <see cref="IsPolyglotCell"/> character.
         /// Identical to <see cref="IsCell"/> on every character a stored romanised lyric can hold.
@@ -324,7 +335,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             try
             {
                 // Decompose so combining marks can be dropped ('é' -> 'e' + U+0301).
-                raw = raw.Normalize(NormalizationForm.FormD);
+                // Skip for strings containing non-ASCII letters (Cyrillic, etc.) — NFD would
+                // decompose precomposed letters like 'й' or 'ё' into base + combining mark and
+                // the combining mark would then be stripped, corrupting them.
+                bool hasNonAsciiLetter = false;
+                foreach (char _ch in raw)
+                    if (_ch > 0x7F && IsPolyglotCell(_ch)) { hasNonAsciiLetter = true; break; }
+
+                if (!hasNonAsciiLetter)
+                    raw = raw.Normalize(NormalizationForm.FormD);
             }
             catch (ArgumentException)
             {
@@ -349,7 +368,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 // Supported punctuation survives into the stored line (the author's form); every
                 // other untypeable non-whitespace char is dropped from the game text entirely.
                 // Freestyle markers survive only for the callers that asked for them.
-                if (!char.IsWhiteSpace(c) && !IsTypeable(c) && !IsPunctuation(c)
+                if (!char.IsWhiteSpace(c) && !IsTypeable(c) && !IsPolyglotCell(c) && !IsPunctuation(c)
                     && !(keepFreestyleMarkers && IsFreestyle(c)) && !(keepSplitMarkers && c == SPLIT_MARKER))
                 {
                     continue;
