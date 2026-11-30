@@ -49,15 +49,17 @@ namespace typebeat.Game.Online
             APIClientID = "1";
             APIClientSecret = @"typebeat-official-client";
 
-            // No SignalR hubs: spectating, multiplayer and the metadata hub are out of scope and
-            // the server offers none of them, so SpectatorUrl, MultiplayerUrl and MetadataUrl stay
-            // EMPTY, and an empty hub URL builds no connector at all (APIAccess.GetHubConnector).
-            // The clients then run exactly as they do against DummyAPIAccess: never connected, and
-            // every call bails out on IsConnected. Pointing these at paths the server does not
-            // serve used to leave three connectors failing and retrying for the whole session,
-            // each failure an exception rethrown through the connect chain, which under an
-            // attached debugger stalled the game every few seconds. Set them again (e.g.
-            // $@"{apiRoot}/signalr/spectator") once the server actually hosts a hub.
+            // Two SignalR hubs, both hosted inside the typebeat-web monolith (in memory, one app
+            // container): spectating and realtime multiplayer rooms. The metadata hub stays EMPTY on
+            // purpose: presence, daily challenge and the other metadata feeds are out of scope and the
+            // server offers no hub for them, and an empty hub URL builds no connector at all
+            // (APIAccess.GetHubConnector), so the metadata client runs exactly as it does against
+            // DummyAPIAccess: never connected, every call bailing out on IsConnected. Pointing it at a
+            // path the server does not serve would leave a connector failing and retrying for the
+            // whole session, each failure an exception rethrown through the connect chain, which under
+            // an attached debugger stalled the game every few seconds.
+            SpectatorUrl = $@"{apiRoot}/signalr/spectator";
+            MultiplayerUrl = $@"{apiRoot}/signalr/multiplayer";
 
             // Beatmap submission (the BSS-compatible endpoint subset) is served by the same
             // monolith under the /bss path prefix. Production uploads are pointed at the

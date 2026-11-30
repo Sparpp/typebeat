@@ -199,7 +199,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
     /// <c>ReplayEngineFeed.Apply</c> deliberately does not apply it to anything.</para>
     ///
     /// <para><b>A sentinel this client does not know</b> is IGNORED rather than typed
-    /// (<c>ReplayEngineFeed.Apply</c>): any character below 0x20 that is not one of the five this build knows (<see cref="CONFIG"/>, <see cref="BACKSPACE"/>, <see cref="ENTER"/>, <see cref="CONFIG_EXTENDED"/> and <see cref="RELEASE"/>)
+    /// (<c>ReplayEngineFeed.Apply</c>): any character below 0x20 that is not one of the six this build knows (<see cref="CONFIG"/>, <see cref="BACKSPACE"/>, <see cref="ENTER"/>, <see cref="CONFIG_EXTENDED"/>, <see cref="RELEASE"/> and <see cref="STREAM_TICK"/>, the last of which is ignored too)
     /// resolves no cell and mutates nothing, so a frame kind added later degrades to a missing input
     /// on an older client instead of a wrong-key judgement that desynchronises every keystroke after
     /// it. <see cref="ENTER"/> itself needs no era bit for the opposite reason: a replay recorded
@@ -282,6 +282,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// 0x02 is reserved for the third settings carrier.
         /// </summary>
         public const char RELEASE = '\u0003';
+
+        /// <summary>
+        /// Sentinel character for a spectator stream's TICK (ASCII EOT): a frame with no input, sent
+        /// to watchers alone while the player is not typing, to say how far the play has got. A
+        /// watcher's clock only runs up to the newest frame it holds, and type!beat records a frame
+        /// only for a keystroke, so without ticks every pause in the typing (an unskipped instrumental
+        /// gap, a line left untyped, the outro) would stall the watcher's song until the next key, and
+        /// a stalled stream could not be told from an idle player. Never written into a stored replay
+        /// (<see cref="TypeBeatReplayRecorder"/> streams it past the replay), and changes nothing when
+        /// played (<c>ReplayEngineFeed.Apply</c>). Legacy mapping: MouseX = 4, MouseY = 0.
+        /// </summary>
+        public const char STREAM_TICK = '\u0004';
 
         /// <summary>
         /// The character fed to the engine (layout-remapped, Shift-cased), or a sentinel
@@ -659,6 +671,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         public bool IsConfigExtended => Character == CONFIG_EXTENDED;
 
         public bool IsRelease => Character == RELEASE;
+
+        public bool IsStreamTick => Character == STREAM_TICK;
+
+        /// <summary>
+        /// Whether <paramref name="frame"/> is the first frame a run opens with, its
+        /// <see cref="CONFIG"/> header, read straight off the legacy encoding (<see cref="FromLegacy"/>
+        /// puts the character in MouseX).
+        /// </summary>
+        public static bool OpensSession(LegacyReplayFrame frame) => frame.MouseX is float character && character == CONFIG;
 
         public TypeBeatReplayFrame()
         {

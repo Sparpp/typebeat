@@ -14,6 +14,7 @@ using osu.Framework.Localisation;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Overlays.Settings;
+using typebeat.Game.Replays.Legacy;
 using typebeat.Game.Rulesets.Configuration;
 using typebeat.Game.Rulesets.Difficulty;
 using typebeat.Game.Rulesets.Mods;
@@ -450,6 +451,14 @@ namespace typebeat.Game.Rulesets.TypeBeat
         /// <see cref="TypeBeatReplayFrame"/> for the frame format and its legacy mapping.
         /// </summary>
         public override IConvertibleReplayFrame CreateConvertibleReplayFrame() => new TypeBeatReplayFrame();
+
+        /// <summary>
+        /// Only a stream that opens with its session's CONFIG frame. The engine judges every keystroke
+        /// against the state every earlier one left, under the rules the header selects, so a stream
+        /// picked up part-way (its player's connection dropped mid-play and the server began a new
+        /// session for the rest) cannot be judged into the play that was made.
+        /// </summary>
+        public override bool CanSpectateFrom(LegacyReplayFrame firstFrame) => TypeBeatReplayFrame.OpensSession(firstFrame);
 
         /// <summary>
         /// The modifier the two word-level recovery gestures

@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using typebeat.Game.Rulesets.Replays;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
@@ -46,6 +47,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
     /// stream would be unreadable, and the alternative (deciding per frame) could produce one if the
     /// tape were somehow not yet anchored. Without the mod, or before the tape is anchored, this
     /// records exactly what it always did: lyric times, bit 9 clear.</para>
+    ///
+    /// <para><b>THE STREAM TICK (backlog 517).</b> A spectated play's watcher can only play up to
+    /// the newest frame it has been sent, and this records a frame for nothing but a keystroke, so
+    /// while the player is not typing the recorder also STREAMS a
+    /// <see cref="TypeBeatReplayFrame.STREAM_TICK"/> frame (never into the replay) whenever
+    /// <see cref="STREAM_TICK_INTERVAL_MS"/> has passed since the newest streamed frame. A tick is
+    /// stamped <see cref="STREAM_TICK_LAG_MS"/> behind the play, on the run's own axis, so a press that
+    /// is recorded a little after its key time (at most the pairing grace) is never stamped earlier than
+    /// a tick a watcher may already have played past. Ticks only follow the CONFIG frame: a stream
+    /// opens with its header or a watcher cannot judge it.</para>
     /// </summary>
     public partial class TypeBeatReplayRecorder : ReplayRecorder<TypeBeatAction>
     {
@@ -56,6 +67,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
 
         private TypeBeatReplayFrame? pendingFrame;
         private bool configEmitted;
+
+        /// <summary>How long the stream may go without a frame before a tick is streamed.</summary>
+        public const double STREAM_TICK_INTERVAL_MS = 250;
+
+        /// <summary>
+        /// How far behind the play a tick is stamped: five times the key handler's pairing grace (the
+        /// most a press is recorded after its key time), with room for a rate mod.
+        /// </summary>
+        public const double STREAM_TICK_LAG_MS = 250;
+
+        /// <summary>The time of the newest frame recorded or streamed, on the run's axis.</summary>
+        private double newestStreamedTime = double.NegativeInfinity;
 
         /// <summary>
         /// Whether this run is being stamped on the wall axis. Decided once, at the CONFIG frame,
@@ -170,6 +193,36 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
             pendingFrame = frame;
             RecordFrame(true);
             pendingFrame = null;
+
+            newestStreamedTime = Math.Max(newestStreamedTime, frame.Time);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (!configEmitted)
+                return;
+
+            double? tick = StreamTickTime(newestStreamedTime, StampFor(puppeteer, wallStamped, Math.Floor(Time.Current)));
+
+            if (tick == null)
+                return;
+
+            newestStreamedTime = tick.Value;
+            SendToSpectators(new TypeBeatReplayFrame(tick.Value, TypeBeatReplayFrame.STREAM_TICK));
+        }
+
+        /// <summary>
+        /// The time of the tick to stream when the newest frame streamed so far is at
+        /// <paramref name="newestStreamed"/> and the play is at <paramref name="now"/> (both on the run's
+        /// axis), or null when none is due. Static for the reason <see cref="WallStamps"/> is.
+        /// </summary>
+        public static double? StreamTickTime(double newestStreamed, double now)
+        {
+            double tick = now - STREAM_TICK_LAG_MS;
+
+            return tick - newestStreamed >= STREAM_TICK_INTERVAL_MS ? tick : null;
         }
 
         protected override ReplayFrame? HandleFrame(Vector2 mousePosition, List<TypeBeatAction> actions, ReplayFrame? previousFrame)

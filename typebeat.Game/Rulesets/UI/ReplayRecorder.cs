@@ -99,6 +99,16 @@ namespace typebeat.Game.Rulesets.UI
         }
 
         protected abstract ReplayFrame HandleFrame(Vector2 mousePosition, List<T> actions, ReplayFrame previousFrame);
+
+        /// <summary>
+        /// Send <paramref name="frame"/> to the spectator stream of the play in progress, if it is being
+        /// streamed, and NOT into the recorded replay: for a frame only a watcher needs.
+        /// </summary>
+        protected void SendToSpectators(ReplayFrame frame)
+        {
+            if (spectatorClient?.IsStreaming == true)
+                spectatorClient.HandleFrame(frame);
+        }
     }
 
     public abstract partial class ReplayRecorder : Component

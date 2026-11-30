@@ -159,6 +159,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
                 return;
             }
 
+            // A spectator stream's tick carries no input and asks for no tick of its own: it only
+            // tells a watcher's clock how far the play has got.
+            if (frame.IsStreamTick)
+                return;
+
             engine.Update(frame.Time, clockRate);
 
             // The final arm is guarded rather than open, and that guard is the whole point: a frame

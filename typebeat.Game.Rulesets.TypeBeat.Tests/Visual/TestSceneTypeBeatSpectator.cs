@@ -1,0 +1,1043 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using NUnit.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Screens;
+using osu.Framework.Testing;
+using osu.Framework.Timing;
+using typebeat.Game.Beatmaps;
+using typebeat.Game.Database;
+using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Graphics.UserInterfaceV2;
+using typebeat.Game.Online;
+using typebeat.Game.Online.API;
+using typebeat.Game.Online.API.Requests;
+using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Online.Spectator;
+using typebeat.Game.Replays;
+using typebeat.Game.Replays.Legacy;
+using typebeat.Game.Rulesets.Mods;
+using typebeat.Game.Rulesets.Scoring;
+using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Gameplay;
+using typebeat.Game.Rulesets.TypeBeat.Mods;
+using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Rulesets.TypeBeat.Replays;
+using typebeat.Game.Rulesets.TypeBeat.Scoring;
+using typebeat.Game.Rulesets.TypeBeat.UI;
+using typebeat.Game.Rulesets.UI;
+using typebeat.Game.Scoring;
+using typebeat.Game.Screens.Play;
+using typebeat.Game.Tests.Visual;
+using typebeat.Game.Tests.Visual.Spectator;
+using typebeat.Game.Users;
+using WebCommonStrings = typebeat.Game.Resources.Localisation.Web.CommonStrings;
+
+namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
+{
+    /// <summary>
+    /// Solo spectating (backlog 517). A spectated stream GROWS while it is watched, where every other
+    /// replay this ruleset plays is complete before playback starts, so the question each test here
+    /// asks is the same one: does the watcher's engine end with exactly the judgements and the score
+    /// a straight playback of the complete replay gives, however the stream arrived? The streams are
+    /// fed through a <see cref="TestSpectatorClient"/> exactly as the hub delivers them, bundle by
+    /// bundle, with the session's backlog first for a watcher who joins part-way.
+    ///
+    /// <para>Every bundle carries a statistics header for an EMPTY score, so a watcher that let a
+    /// header reset its score processor (upstream's behaviour) would fail every comparison.</para>
+    /// </summary>
+    [HeadlessTest]
+    public partial class TestSceneTypeBeatSpectator : ScreenTestScene
+    {
+        private const int streaming_user_id = 2345;
+        private const int beatmap_online_id = 951753;
+
+        private readonly APIUser streamingUser = new APIUser { Id = streaming_user_id, Username = "Streaming user" };
+
+        [Cached(typeof(SpectatorClient))]
+        private readonly TestSpectatorClient spectatorClient = new TestSpectatorClient();
+
+        [Cached(typeof(UserLookupCache))]
+        private readonly TestUserLookupCache lookupCache = new TestUserLookupCache();
+
+        /// <summary>The scene's own, so its lookups reach the scene's <see cref="DummyAPIAccess"/>.</summary>
+        [Cached]
+        private readonly BeatmapLookupCache beatmapLookupCache = new BeatmapLookupCache();
+
+        [Resolved]
+        private BeatmapManager beatmaps { get; set; } = null!;
+
+        [Resolved]
+        private RealmAccess realm { get; set; } = null!;
+
+        private BeatmapInfo beatmapInfo = null!;
+
+        private Account straight = null!;
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            Add(spectatorClient);
+            Add(lookupCache);
+            Add(beatmapLookupCache);
+        }
+
+        [SetUpSteps]
+        public override void SetUpSteps()
+        {
+            base.SetUpSteps();
+
+            AddStep("save the map", () => beatmapInfo = saveMap());
+            AddStep("set the map", () =>
+            {
+                Beatmap.Value = beatmaps.GetWorkingBeatmap(beatmapInfo);
+                Ruleset.Value = beatmapInfo.Ruleset;
+            });
+        }
+
+        /// <summary>
+        /// The watcher is waiting before the player's first keystroke: the screen waits for the
+        /// stream's first frame before it starts anything, and the player attaches the replay EMPTY
+        /// and takes the session's CONFIG header from the log afterwards. Each bundle is sent only once
+        /// the watcher has caught up with everything before it, so the stream runs dry at every bundle
+        /// boundary and playback has to wait on it each time.
+        /// </summary>
+        [Test]
+        public void TestStreamWatchedFromBeforeItsFirstFrame()
+        {
+            playStraight();
+
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            loadSpectatorScreen();
+
+            assertStillWaitingOnTheSpectatorScreen("nothing to start before the first frame");
+
+            var bundles = stream().Chunk(3).ToArray();
+
+            for (int i = 0; i < bundles.Length; i++)
+            {
+                var bundle = bundles[i];
+
+                AddStep($"send bundle {i + 1} of {bundles.Length}", () => spectatorClient.SendFrames(streaming_user_id, bundle));
+
+                // The header arrived after the replay was attached, and governs every tick from the
+                // song's start, not only those after its own time (the first keystroke's).
+                if (i == 0)
+                {
+                    waitForPlayer();
+                    AddUntilStep("the header is primed ahead of its own time", () => !engine.AllowWrongInput && frameStableTime < bundle[0].Time);
+                }
+
+                AddUntilStep("watcher caught up with the stream", () => waitingOnFrames && frameStableTime >= bundle[^1].Time);
+            }
+
+            AddStep("user passes", () => spectatorClient.SendEndPlay(streaming_user_id, SpectatedUserState.Passed));
+
+            assertSameAccountAsStraightPlayback();
+        }
+
+        /// <summary>
+        /// The watcher joins with most of the session already played: the server replays the whole
+        /// backlog straight after the playing state, long before a player exists to take it, and the
+        /// rest of the stream follows live.
+        /// </summary>
+        [Test]
+        public void TestLateWatcherGetsTheBacklogFirst()
+        {
+            playStraight();
+
+            var frames = stream().ToArray();
+            int backlog = frames.Length - 4;
+
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            AddStep("user plays most of the map", () => spectatorClient.SendFrames(streaming_user_id, frames.Take(backlog), bundleSize: 2));
+
+            loadSpectatorScreen();
+            waitForPlayer();
+
+            AddAssert("the whole backlog was taken", () => spectatedReplay.Frames.Count, () => Is.EqualTo(backlog));
+            AddAssert("from the session's first frame", () => ((TypeBeatReplayFrame)spectatedReplay.Frames[0]).IsConfig);
+
+            AddUntilStep("watcher caught up with the backlog", () => waitingOnFrames && frameStableTime >= frames[backlog - 1].Time);
+            AddStep("user plays the rest", () => spectatorClient.SendFrames(streaming_user_id, frames.Skip(backlog)));
+            AddStep("user passes", () => spectatorClient.SendEndPlay(streaming_user_id, SpectatedUserState.Passed));
+
+            assertSameAccountAsStraightPlayback();
+        }
+
+        /// <summary>
+        /// A stream that stops mid-line holds the watcher where it stopped. The song is paused at the
+        /// newest frame, and the line it stopped in is NOT sealed, even though its end passes in real
+        /// time while the watcher waits. A stream that stops altogether, ticks included, is a network
+        /// delay: a player who merely stopped typing still streams ticks
+        /// (<see cref="TestTicksCarryTheWatcherThroughATypingPause"/>), and judging a stalled stream as
+        /// a pause would hand the watcher misses the player never took. When the rest arrives the play
+        /// finishes exactly as a straight playback does.
+        /// </summary>
+        [Test]
+        public void TestWaitingForFramesPausesRatherThanMisjudging()
+        {
+            playStraight();
+
+            var frames = stream().ToArray();
+
+            // The header, 'a' and 'b': the stream stops inside line 0, which seals at 2000.
+            int sent = 4;
+            double stall = frames[sent - 1].Time;
+
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            AddStep("user plays the start of line 0", () => spectatorClient.SendFrames(streaming_user_id, frames.Take(sent)));
+
+            loadSpectatorScreen();
+            waitForPlayer();
+
+            // The replay handler stops the clock ON the newest frame (the key there is applied), and
+            // the clock it reports may sit a sub-step past it, where the song was when it paused.
+            double heldAt = 0;
+
+            AddUntilStep("watcher holds at the newest frame", () => waitingOnFrames && frameStableTime >= stall);
+            AddStep("note where it holds", () => heldAt = frameStableTime);
+            AddAssert("within a sub-step of the newest frame", () => heldAt - stall, () => Is.LessThan(2 * ReplayEngineFeed.FRAME_MS));
+            AddAssert("the newest key was applied", () => engine.Lines[0].Cells[1].State, () => Is.EqualTo(CellState.Correct));
+
+            var realTime = new Stopwatch();
+            AddStep("start the real-time stopwatch", () => realTime.Restart());
+            AddUntilStep("line 0's end passes in real time", () => realTime.ElapsedMilliseconds > 2500);
+
+            AddAssert("still waiting", () => waitingOnFrames);
+            AddAssert("the clock did not move", () => frameStableTime, () => Is.EqualTo(heldAt));
+            AddAssert("the song is paused", () => !gameplayClockContainer.IsRunning);
+            AddAssert("line 0 is not sealed", () => engine.NextUnsealedLineIndex, () => Is.Zero);
+            AddAssert("no cell was missed", () => engine.Lines.SelectMany(l => l.Cells).Any(c => c.State == CellState.Missed), () => Is.False);
+            AddAssert("no miss was judged", () => player.GameplayState.ScoreProcessor.Statistics.GetValueOrDefault(HitResult.Miss), () => Is.Zero);
+
+            AddStep("user plays the rest", () => spectatorClient.SendFrames(streaming_user_id, frames.Skip(sent)));
+            AddStep("user passes", () => spectatorClient.SendEndPlay(streaming_user_id, SpectatedUserState.Passed));
+
+            assertSameAccountAsStraightPlayback();
+        }
+
+        /// <summary>
+        /// Upstream's flow around the player: a passed play goes on to the spectator results screen,
+        /// and the same user starting another play takes the watcher back to wait for it.
+        /// </summary>
+        [Test]
+        public void TestResultsThenTheNextPlay()
+        {
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            AddStep("user plays the whole map", () => spectatorClient.SendFrames(streaming_user_id, stream()));
+            AddStep("user passes", () => spectatorClient.SendEndPlay(streaming_user_id, SpectatedUserState.Passed));
+
+            loadSpectatorScreen();
+
+            // The session is over, and the server dropped its buffer, by the time this watcher arrives:
+            // nothing to watch until the next play.
+            AddWaitStep("give the screen time to react", 10);
+            AddAssert("still on the spectator screen", () => Stack.CurrentScreen is SoloSpectatorScreen);
+
+            AddStep("user starts another play", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            AddStep("user plays the whole map", () => spectatorClient.SendFrames(streaming_user_id, stream()));
+            waitForPlayer();
+            AddStep("user passes", () => spectatorClient.SendEndPlay(streaming_user_id, SpectatedUserState.Passed));
+
+            AddUntilStep("spectator results shown", () => Stack.CurrentScreen is SpectatorResultsScreen);
+
+            AddStep("user starts another play", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            AddUntilStep("results left to wait for the next play", () => Stack.CurrentScreen is SoloSpectatorScreen);
+            AddStep("user plays the start", () => spectatorClient.SendFrames(streaming_user_id, stream().Take(4)));
+            AddUntilStep("the next play is watched", () => Stack.CurrentScreen is SpectatorPlayerLoader or SoloSpectatorPlayer);
+        }
+
+        /// <summary>
+        /// The play quitting part-way takes the watcher back to the spectator screen.
+        /// </summary>
+        [Test]
+        public void TestQuitReturnsToTheSpectatorScreen()
+        {
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            loadSpectatorScreen();
+
+            AddStep("user plays the start", () => spectatorClient.SendFrames(streaming_user_id, stream().Take(4)));
+            waitForPlayer();
+            AddStep("user quits", () => spectatorClient.SendEndPlay(streaming_user_id));
+
+            AddUntilStep("back on the spectator screen", () => Stack.CurrentScreen is SoloSpectatorScreen);
+        }
+
+        /// <summary>
+        /// The server's view of a player whose connection dropped mid-play: the session ends as Quit,
+        /// and a client that resumed the stream on its next connection would begin a NEW session with
+        /// the rest of the play, without the header and without the frames sent before the drop. The
+        /// watcher does not play such a session at all, since it would judge the tail as if the song
+        /// had started with it, and it keeps waiting for the user's next play, which it watches
+        /// normally.
+        /// </summary>
+        [Test]
+        public void TestAStreamPickedUpPartWayIsNotWatched()
+        {
+            playStraight();
+
+            var frames = stream().ToArray();
+
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            loadSpectatorScreen();
+
+            AddStep("user plays the start of line 0", () => spectatorClient.SendFrames(streaming_user_id, frames.Take(4)));
+            waitForPlayer();
+
+            AddStep("the user's connection drops", () => spectatorClient.SendEndPlay(streaming_user_id));
+            AddUntilStep("back on the spectator screen", () => Stack.CurrentScreen is SoloSpectatorScreen);
+
+            AddStep("the rest of the play arrives as a new session", () =>
+            {
+                spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id);
+                spectatorClient.SendFrames(streaming_user_id, frames.Skip(4));
+            });
+
+            assertStillWaitingOnTheSpectatorScreen("a session without its header is not watched");
+
+            AddStep("that session ends", () => spectatorClient.SendEndPlay(streaming_user_id, SpectatedUserState.Passed));
+            AddStep("user starts the next play", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            AddStep("user plays the whole map", () => spectatorClient.SendFrames(streaming_user_id, stream()));
+            waitForPlayer();
+            AddStep("user passes", () => spectatorClient.SendEndPlay(streaming_user_id, SpectatedUserState.Passed));
+
+            assertSameAccountAsStraightPlayback();
+        }
+
+        /// <summary>
+        /// The player's side of the same drop: upstream resumes the play's stream on the next
+        /// connection, which the server takes for a new session that no watcher can judge. The play
+        /// stops streaming instead, for the rest of it: nothing is begun again, no frame is sent after
+        /// the drop, and ending the play sends nothing.
+        /// </summary>
+        [Test]
+        public void TestAPlayWhoseConnectionDropsStopsStreaming()
+        {
+            var received = new List<LegacyReplayFrame>();
+            int began = 0;
+            int ended = 0;
+
+            Action<int, FrameDataBundle> onFrames = null!;
+            Action<int, SpectatorState> onBegan = null!;
+            Action<int, SpectatorState> onEnded = null!;
+
+            GameplayState state = null!;
+
+            // The test client loops the local user's own stream straight back to them, so what it
+            // receives is what the server would be sent.
+            AddStep("listen to the local user's stream", () =>
+            {
+                int local = API.LocalUser.Value.Id;
+
+                spectatorClient.OnNewFrames += onFrames = (user, bundle) =>
+                {
+                    if (user == local) received.AddRange(bundle.Frames);
+                };
+                spectatorClient.OnUserBeganPlaying += onBegan = (user, _) =>
+                {
+                    if (user == local) began++;
+                };
+                spectatorClient.OnUserFinishedPlaying += onEnded = (user, _) =>
+                {
+                    if (user == local) ended++;
+                };
+            });
+
+            AddStep("begin playing", () =>
+            {
+                state = localGameplayState(out var score);
+                spectatorClient.BeginPlaying(null, state, score);
+
+                foreach (var frame in stream().Take(3).Select(fromLegacy))
+                    spectatorClient.HandleFrame(frame);
+            });
+
+            AddUntilStep("the start of the play was streamed", () => received, () => Has.Count.EqualTo(3));
+
+            AddStep("the connection drops", () => ((IStatefulUserHubClient)spectatorClient).DisconnectRequested());
+            AddUntilStep("disconnected", () => !spectatorClient.IsConnected.Value);
+            AddStep("the connection comes back", () => spectatorClient.Reconnect());
+            AddUntilStep("connected", () => spectatorClient.IsConnected.Value);
+
+            AddStep("the play goes on and ends", () =>
+            {
+                spectatorClient.HandleFrame(new TypeBeatReplayFrame(700, 'b'));
+                spectatorClient.EndPlaying(null, state);
+            });
+
+            AddWaitStep("give the client time to send", 10);
+
+            AddAssert("the play was begun once", () => began, () => Is.EqualTo(1));
+            AddAssert("nothing was streamed after the drop", () => received, () => Has.Count.EqualTo(3));
+            AddAssert("no end was sent for it", () => ended, () => Is.Zero);
+            AddAssert("no longer streaming", () => spectatorClient.IsStreaming, () => Is.False);
+
+            AddStep("stop listening", () =>
+            {
+                spectatorClient.OnNewFrames -= onFrames;
+                spectatorClient.OnUserBeganPlaying -= onBegan;
+                spectatorClient.OnUserFinishedPlaying -= onEnded;
+            });
+        }
+
+        /// <summary>
+        /// The recorder records a frame only for a keystroke, so it STREAMS a tick (and never records
+        /// one) whenever the stream has gone <see cref="TypeBeatReplayRecorder.STREAM_TICK_INTERVAL_MS"/>
+        /// without a frame, stamped <see cref="TypeBeatReplayRecorder.STREAM_TICK_LAG_MS"/> behind the
+        /// play, and only once the run's header is out.
+        /// </summary>
+        [Test]
+        public void TestTheRecorderStreamsTicksWhileThePlayerIsNotTyping()
+        {
+            var received = new List<LegacyReplayFrame>();
+            Action<int, FrameDataBundle> onFrames = null!;
+
+            var clock = new ManualClock();
+            Container host = null!;
+            TypeBeatReplayRecorder recorder = null!;
+            Score recorded = null!;
+            GameplayState state = null!;
+
+            AddStep("listen to the local user's stream", () =>
+            {
+                int local = API.LocalUser.Value.Id;
+
+                spectatorClient.OnNewFrames += onFrames = (user, bundle) =>
+                {
+                    if (user == local) received.AddRange(bundle.Frames);
+                };
+            });
+
+            AddStep("begin playing with a recorder", () =>
+            {
+                state = localGameplayState(out recorded);
+                spectatorClient.BeginPlaying(null, state, recorded);
+
+                clock.CurrentTime = 0;
+
+                Add(host = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Clock = new FramedClock(clock),
+                    Child = recorder = new TypeBeatReplayRecorder(recorded, engineFor(state.Beatmap)),
+                });
+            });
+
+            AddUntilStep("streaming", () => recorder.IsLoaded && spectatorClient.IsStreaming);
+
+            advanceTo(clock, 400, "nothing before the first key, not even a tick");
+
+            AddStep("type 'a' at 500", () => recorder.RecordInput('a', 500));
+
+            advanceTo(clock, 999, "no tick within the interval of the newest frame");
+            advanceTo(clock, 1000, "a tick at 750");
+            advanceTo(clock, 1249, "no second tick within the interval of the first");
+
+            AddStep("type 'b' at 1250", () => recorder.RecordInput('b', 1250));
+
+            advanceTo(clock, 1750, "a tick at 1500");
+
+            AddStep("end the play", () => spectatorClient.EndPlaying(null, state));
+
+            AddUntilStep("the whole stream arrived", () => received, () => Has.Count.EqualTo(6));
+
+            AddAssert("the stream: the header, the keys, and a tick in each pause", () => received.Select(describe),
+                () => Is.EqualTo(new[] { "CONFIG@500", "CONFIG_EXTENDED@500", "a@500", "TICK@750", "b@1250", "TICK@1500" }));
+
+            AddAssert("the recorded replay has no tick", () => recorded.Replay.Frames.OfType<TypeBeatReplayFrame>().Select(f => describe(f.ToLegacy(state.Beatmap))),
+                () => Is.EqualTo(new[] { "CONFIG@500", "CONFIG_EXTENDED@500", "a@500", "b@1250" }));
+
+            AddStep("clean up", () =>
+            {
+                spectatorClient.OnNewFrames -= onFrames;
+                Remove(host, true);
+            });
+
+            static string describe(LegacyReplayFrame frame) => (char)(int)frame.MouseX! switch
+            {
+                TypeBeatReplayFrame.CONFIG => $"CONFIG@{frame.Time}",
+                TypeBeatReplayFrame.CONFIG_EXTENDED => $"CONFIG_EXTENDED@{frame.Time}",
+                TypeBeatReplayFrame.STREAM_TICK => $"TICK@{frame.Time}",
+                char c => $"{c}@{frame.Time}",
+            };
+        }
+
+        /// <summary>
+        /// The watcher's half of the tick: a player who stops typing (here for the whole of line 0's
+        /// second word, past its seal) still streams ticks, so the watcher's song plays on through the
+        /// pause, line 0 seals on time with the misses the player took, and the result is a straight
+        /// playback's exactly (a tick changes nothing in the engine).
+        /// </summary>
+        [Test]
+        public void TestTicksCarryTheWatcherThroughATypingPause()
+        {
+            var keys = pausedStream().ToArray();
+            var ticks = new[] { 1200d, 1450, 1700, 1950, 2200, 2450 }.Select(t => new TypeBeatReplayFrame(t, TypeBeatReplayFrame.STREAM_TICK).ToLegacy(new TypeBeatBeatmap()));
+
+            // The header, 'a', 'b' and the space, then the pause.
+            var beforePause = keys.Take(5).Concat(ticks).ToArray();
+
+            playStraight(pausedStream);
+
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            loadSpectatorScreen();
+
+            AddStep("user plays line 0's first word, then pauses", () => spectatorClient.SendFrames(streaming_user_id, beforePause));
+            waitForPlayer();
+
+            AddUntilStep("the watcher plays on through the pause", () => waitingOnFrames && frameStableTime >= 2450);
+            AddAssert("line 0 sealed on time", () => engine.NextUnsealedLineIndex, () => Is.GreaterThan(0));
+            AddAssert("with the misses the player took", () => engine.Lines[0].Cells.Count(c => c.State == CellState.Missed), () => Is.EqualTo(2));
+
+            AddStep("user plays the rest", () => spectatorClient.SendFrames(streaming_user_id, keys.Skip(5)));
+            AddStep("user passes", () => spectatorClient.SendEndPlay(streaming_user_id, SpectatedUserState.Passed));
+
+            assertSameAccountAsStraightPlayback();
+        }
+
+        /// <summary>
+        /// The server's id for the stored play (UserScoreProcessed, sent while the player's submission
+        /// is stored) is what the spectator results screen presents the replayed score as, whether it
+        /// arrived while the watcher was still behind the play or only once the watcher had finished.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestResultsPresentTheStoredScore(bool storedAfterTheWatcherFinished)
+        {
+            const long stored_score_id = 4242;
+
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            loadSpectatorScreen();
+            AddStep("user plays the whole map", () => spectatorClient.SendFrames(streaming_user_id, stream()));
+            waitForPlayer();
+
+            if (!storedAfterTheWatcherFinished)
+                AddStep("the server stores the play", () => ((ISpectatorClient)spectatorClient).UserScoreProcessed(streaming_user_id, stored_score_id));
+
+            AddStep("user passes", () => spectatorClient.SendEndPlay(streaming_user_id, SpectatedUserState.Passed));
+            AddUntilStep("spectator results shown", () => Stack.CurrentScreen is SpectatorResultsScreen);
+
+            if (storedAfterTheWatcherFinished)
+                AddStep("the server stores the play", () => ((ISpectatorClient)spectatorClient).UserScoreProcessed(streaming_user_id, stored_score_id));
+
+            AddUntilStep("presented as the stored score", () => ((SpectatorResultsScreen)Stack.CurrentScreen).Score?.OnlineID, () => Is.EqualTo(stored_score_id));
+        }
+
+        /// <summary>
+        /// A local copy that differs from the server's (outdated or locally modified) would re-judge
+        /// the player's keystrokes against other lyrics or timing, so it is not watched on: the
+        /// screen keeps waiting and offers the update instead. A copy that matches is watched.
+        /// </summary>
+        [TestCase(true, 951754)]
+        [TestCase(false, 951755)]
+        public void TestTheLocalCopyMustMatchTheServers(bool outdated, int onlineId)
+        {
+            BeatmapInfo copy = null!;
+
+            AddStep("save a copy of the map", () => copy = saveMap(onlineId));
+            AddStep("the server knows the map", () => ((DummyAPIAccess)API).HandleRequest = request =>
+            {
+                if (request is not GetBeatmapsRequest lookup || !lookup.BeatmapIds.Contains(onlineId))
+                    return false;
+
+                lookup.TriggerSuccess(new GetBeatmapsResponse
+                {
+                    Beatmaps = new List<APIBeatmap> { new APIBeatmap { OnlineID = onlineId, Checksum = outdated ? "a newer version" : copy.MD5Hash } },
+                });
+
+                return true;
+            });
+
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, onlineId));
+            loadSpectatorScreen();
+            AddStep("user plays the start", () => spectatorClient.SendFrames(streaming_user_id, stream().Take(4)));
+
+            if (outdated)
+            {
+                assertStillWaitingOnTheSpectatorScreen("the outdated copy is not watched on");
+                AddUntilStep("the update is offered", () => ((Drawable)Stack.CurrentScreen).ChildrenOfType<RoundedButton>()
+                                                                 .Any(b => b.Text.ToString() == WebCommonStrings.ButtonsUpdate.ToString() && b.Alpha > 0));
+            }
+            else
+                waitForPlayer();
+
+            AddStep("user quits", () => spectatorClient.SendEndPlay(streaming_user_id));
+            AddStep("forget the server", () => ((DummyAPIAccess)API).HandleRequest = null);
+        }
+
+        /// <summary>
+        /// The replay is attached EMPTY (nothing has arrived when the player loads it) and attached
+        /// again once the first frames are taken, which is the only point at which the ruleset reads
+        /// the header frames it configures itself from at attach time. A Japanese play's scoring
+        /// (extended header bits 10 and 11: every romaji input graded) is configured there, so the
+        /// watcher only scores like the player through the second attach.
+        /// </summary>
+        [Test]
+        public void TestAJapanesePlayIsScoredUnderItsHeader()
+        {
+            var mods = new Mod[] { new TypeBeatModPolyglot() };
+
+            AddStep("save a Japanese map", () => beatmapInfo = saveMap(beatmap_online_id, japanese: true));
+
+            playStraight(japaneseStream, mods);
+
+            AddAssert("the reference grades every romaji input", () => straight.Statistics, () => Does.Contain("Great=5"));
+
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id, mods.Select(m => new APIMod(m)).ToArray()));
+            loadSpectatorScreen();
+            AddStep("user plays the whole map", () => spectatorClient.SendFrames(streaming_user_id, japaneseStream(), bundleSize: 2));
+            waitForPlayer();
+            AddStep("user passes", () => spectatorClient.SendEndPlay(streaming_user_id, SpectatedUserState.Passed));
+
+            assertSameAccountAsStraightPlayback();
+        }
+
+        /// <summary>
+        /// A Conductor (Puppeteer) run is stamped on the mod's wall axis, which the ruleset only
+        /// recognises from the CONFIG frame at attach time, and only then derives back to track time.
+        /// The replay is attached empty, so it is the second attach (once the first frames are taken)
+        /// that turns the arriving stream into a live derivation: the watcher's clock and engine then
+        /// play exactly the track-time frames the stored run derives to.
+        /// </summary>
+        [Test]
+        public void TestAConductorPlayIsDerivedAsItArrives()
+        {
+            var mods = new Mod[] { new TypeBeatModPuppeteer() };
+
+            IReadOnlyList<TypeBeatReplayFrame> whole = null!;
+
+            AddStep("derive the stored run", () =>
+            {
+                var stored = new Replay { Frames = conductorStream().Select(fromLegacy).Cast<Rulesets.Replays.ReplayFrame>().ToList() };
+                var playable = beatmaps.GetWorkingBeatmap(beatmapInfo).GetPlayableBeatmap(beatmapInfo.Ruleset, mods);
+
+                whole = PuppeteerReplayTransform.Derive(playable, mods, stored);
+            });
+
+            AddAssert("the run's stamps are not its track times", () => whole.Zip(conductorStream()).Any(pair => Math.Abs(pair.First.Time - pair.Second.Time) > 100));
+
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id, mods.Select(m => new APIMod(m)).ToArray()));
+            loadSpectatorScreen();
+            AddStep("user plays the whole map", () => spectatorClient.SendFrames(streaming_user_id, conductorStream(), bundleSize: 2));
+            waitForPlayer();
+
+            AddUntilStep("the watcher plays the run's track-time frames", () => playedFrames(), () => Is.EqualTo(whole.Select(f => $"{f.Character}@{f.Time}")));
+            AddAssert("not complete while the stream is not", () => spectatedReplay.HasReceivedAllFrames, () => Is.False);
+
+            AddStep("user passes", () => spectatorClient.SendEndPlay(streaming_user_id, SpectatedUserState.Passed));
+            AddUntilStep("complete once the stream is", () => spectatedReplay.HasReceivedAllFrames);
+
+            IEnumerable<string> playedFrames() => spectatedReplay.Frames.OfType<TypeBeatReplayFrame>().Select(f => $"{f.Character}@{f.Time}");
+        }
+
+        /// <summary>
+        /// The entry point: any other user's panel offers Spectate, online or not (presence comes from
+        /// the metadata hub, which the server does not host), and the local user's own does not.
+        /// </summary>
+        [Test]
+        public void TestUserPanelOffersSpectate()
+        {
+            UserListPanel other = null!;
+            UserListPanel own = null!;
+
+            Drawable panels = null!;
+
+            AddStep("show two panels", () => Add(panels = new FillFlowContainerOfPanels(
+                other = new UserListPanel(streamingUser),
+                own = new UserListPanel(API.LocalUser.Value))));
+
+            AddUntilStep("panels loaded", () => other.IsLoaded && own.IsLoaded);
+
+            AddAssert("another user can be spectated", () => menuItems(other).Contains("Spectate"));
+            AddAssert("the local user cannot", () => menuItems(own).Contains("Spectate"), () => Is.False);
+
+            AddStep("remove the panels", () => Remove(panels, true));
+        }
+
+        /// <summary>
+        /// Two identical keys stamped on the same millisecond (one text commit of a doubled letter)
+        /// are two keystrokes. The spectator client's redundancy collapse used to compare their legacy
+        /// conversions, which carry the character in MouseX and so look identical, and dropped the
+        /// first: every watcher would have been one 'o' short of the stored replay.
+        /// </summary>
+        [Test]
+        public void TestTwoIdenticalKeysOnOneMillisecondAreBothSent()
+        {
+            var received = new List<LegacyReplayFrame>();
+
+            // The test client loops the local user's own stream straight back to them, so what it
+            // receives is what a watcher would.
+            AddStep("listen to the local user's stream", () =>
+            {
+                received.Clear();
+                spectatorClient.OnNewFrames += (_, bundle) => received.AddRange(bundle.Frames);
+            });
+
+            AddStep("play two identical keys on one millisecond", () =>
+            {
+                var state = localGameplayState(out var score);
+
+                spectatorClient.BeginPlaying(null, state, score);
+                spectatorClient.HandleFrame(new TypeBeatReplayFrame(1000, 'o'));
+                spectatorClient.HandleFrame(new TypeBeatReplayFrame(1000, 'o'));
+                spectatorClient.EndPlaying(null, state);
+            });
+
+            AddUntilStep("both keystrokes arrived", () => received.Count(f => f.Time == 1000 && f.MouseX == 'o'), () => Is.EqualTo(2));
+        }
+
+        private static IEnumerable<string> menuItems(UserPanel panel) => panel.ContextMenuItems.OfType<OsuMenuItem>().Select(i => i.Text.Value.ToString());
+
+        private partial class FillFlowContainerOfPanels : osu.Framework.Graphics.Containers.FillFlowContainer
+        {
+            public FillFlowContainerOfPanels(params Drawable[] panels)
+            {
+                RelativeSizeAxes = Axes.X;
+                AutoSizeAxes = Axes.Y;
+                Direction = osu.Framework.Graphics.Containers.FillDirection.Vertical;
+                Children = panels;
+            }
+        }
+
+        // -----------------------------------------------------------------------------------------
+        // The account comparison.
+        // -----------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// Everything a play's result is made of: every cell's judgement (state, the character it
+        /// holds, the delta it was graded on and the tier), and the score processor's account.
+        /// </summary>
+        private sealed record Account(string Cells, string Statistics, long TotalScore, double Accuracy, int MaxCombo, int Mistypes, bool AllowWrongInput)
+        {
+            public static Account Of(TypingEngine engine, ScoreProcessor processor) => new Account(
+                string.Join(" | ", engine.Lines.Select(l => string.Join(", ", l.Cells.Select(c => $"{c.Expected}:{c.State}:{c.TypedChar}:{c.JudgedDelta}:{c.JudgedTier}")))),
+                string.Join(", ", processor.Statistics.Where(p => p.Value > 0).OrderBy(p => p.Key).Select(p => $"{p.Key}={p.Value}")),
+                processor.TotalScore.Value,
+                processor.Accuracy.Value,
+                processor.HighestCombo.Value,
+                engine.Mistypes,
+                engine.AllowWrongInput);
+        }
+
+        /// <summary>
+        /// The complete replay (<see cref="stream"/> unless given) played back straight, under
+        /// <paramref name="mods"/>, the reference every test compares to.
+        /// </summary>
+        private void playStraight(Func<IEnumerable<LegacyReplayFrame>>? frames = null, Mod[]? mods = null)
+        {
+            ReplayPlayer replayPlayer = null!;
+
+            AddStep("play the complete replay straight", () =>
+            {
+                var score = new Score
+                {
+                    ScoreInfo = new ScoreInfo { BeatmapInfo = beatmapInfo, Ruleset = beatmapInfo.Ruleset, User = streamingUser, Mods = mods ?? Array.Empty<Mod>() },
+                    Replay = new Replay { Frames = (frames ?? stream)().Select(fromLegacy).Cast<Rulesets.Replays.ReplayFrame>().ToList() },
+                };
+
+                Beatmap.Value = beatmaps.GetWorkingBeatmap(beatmapInfo);
+                SelectedMods.Value = mods ?? Array.Empty<Mod>();
+
+                LoadScreen(replayPlayer = new ReplayPlayer(score, new PlayerConfiguration { ShowResults = false }));
+            });
+
+            AddUntilStep("straight playback completed", () =>
+            {
+                if (!replayPlayer.IsLoaded || !replayPlayer.GameplayState.HasCompleted)
+                    return false;
+
+                straight = Account.Of(replayPlayer.ChildrenOfType<TypeBeatPlayfield>().Single().Engine, replayPlayer.GameplayState.ScoreProcessor);
+                return true;
+            });
+
+            AddAssert("the reference judged under the recorded header", () => straight.AllowWrongInput, () => Is.False);
+
+            if (frames == null)
+                AddAssert("the reference has misses and a mistype", () => straight.Statistics.Contains("Miss") && straight.Mistypes == 1);
+
+            AddStep("exit straight playback", () => replayPlayer.Exit());
+            AddUntilStep("straight playback exited", () => Stack.CurrentScreen == null);
+            AddStep("clear mods", () => SelectedMods.SetDefault());
+        }
+
+        private void assertSameAccountAsStraightPlayback()
+        {
+            Account spectated = null!;
+
+            AddUntilStep("spectated play completed", () =>
+            {
+                if (!player.GameplayState.HasCompleted)
+                    return false;
+
+                spectated = Account.Of(engine, player.GameplayState.ScoreProcessor);
+                return true;
+            });
+
+            AddAssert("same judgements, cell by cell", () => spectated.Cells, () => Is.EqualTo(straight.Cells));
+            AddAssert("same statistics", () => spectated.Statistics, () => Is.EqualTo(straight.Statistics));
+            AddAssert("same total score", () => spectated.TotalScore, () => Is.EqualTo(straight.TotalScore));
+            AddAssert("same accuracy", () => spectated.Accuracy, () => Is.EqualTo(straight.Accuracy));
+            AddAssert("same max combo", () => spectated.MaxCombo, () => Is.EqualTo(straight.MaxCombo));
+            AddAssert("same mistypes", () => spectated.Mistypes, () => Is.EqualTo(straight.Mistypes));
+            AddAssert("judged under the recorded header, not the watcher's settings", () => spectated.AllowWrongInput, () => Is.False);
+        }
+
+        // -----------------------------------------------------------------------------------------
+        // Screen plumbing.
+        // -----------------------------------------------------------------------------------------
+
+        /// <summary>The spectator player, held from when it became current (it stays readable once results are pushed).</summary>
+        private SoloSpectatorPlayer player = null!;
+
+        private TypingEngine engine => player.ChildrenOfType<TypeBeatPlayfield>().Single().Engine;
+
+        private Replay spectatedReplay => player.ChildrenOfType<DrawableRuleset>().Single().ReplayScore!.Replay;
+
+        private IFrameStableClock frameStableClock => player.ChildrenOfType<DrawableRuleset>().Single().FrameStableClock;
+
+        private bool waitingOnFrames => frameStableClock.WaitingOnFrames.Value;
+
+        private double frameStableTime => frameStableClock.CurrentTime;
+
+        private GameplayClockContainer gameplayClockContainer => player.ChildrenOfType<GameplayClockContainer>().Single();
+
+        private void loadSpectatorScreen()
+        {
+            SoloSpectatorScreen screen = null!;
+
+            AddStep("load the spectator screen", () => LoadScreen(screen = new SoloSpectatorScreen(streamingUser)));
+            AddUntilStep("spectator screen loaded", () => screen.IsLoaded);
+        }
+
+        private void waitForPlayer() =>
+            AddUntilStep("spectator player is current", () =>
+            {
+                if (Stack.CurrentScreen is not SoloSpectatorPlayer { IsLoaded: true } current)
+                    return false;
+
+                player = current;
+                return true;
+            });
+
+        private void assertStillWaitingOnTheSpectatorScreen(string why)
+        {
+            AddWaitStep("give the screen time to react", 10);
+            AddAssert($"still on the spectator screen ({why})", () => Stack.CurrentScreen is SoloSpectatorScreen);
+        }
+
+        /// <summary>A gameplay state and score for the local user playing the saved map.</summary>
+        private GameplayState localGameplayState(out Score score)
+        {
+            var working = beatmaps.GetWorkingBeatmap(beatmapInfo);
+            var ruleset = new TypeBeatRuleset();
+            var playable = working.GetPlayableBeatmap(ruleset.RulesetInfo);
+            score = new Score { ScoreInfo = { BeatmapInfo = beatmapInfo, Ruleset = ruleset.RulesetInfo } };
+            var processor = ruleset.CreateScoreProcessor();
+            processor.ApplyBeatmap(playable);
+
+            return new GameplayState(playable, ruleset, Array.Empty<Mod>(), score, processor);
+        }
+
+        private static TypingEngine engineFor(IBeatmap playable)
+        {
+            var lineObjects = playable.HitObjects.OfType<TypeBeatHitObject>().OrderBy(h => h.LineIndex).ToList();
+
+            return TypeBeatReplayScorer.CreateEngine(playable, lineObjects, Array.Empty<Mod>(), RateWindowRule.ScaledByRate);
+        }
+
+        private void advanceTo(ManualClock clock, double time, string why)
+        {
+            AddStep($"the play reaches {time} ({why})", () => clock.CurrentTime = time);
+            AddWaitStep("let the recorder update", 3);
+        }
+
+        // -----------------------------------------------------------------------------------------
+        // The map and the play.
+        // -----------------------------------------------------------------------------------------
+
+        private static TypeBeatReplayFrame fromLegacy(LegacyReplayFrame legacy)
+        {
+            var frame = new TypeBeatReplayFrame();
+            frame.FromLegacy(legacy, new TypeBeatBeatmap());
+            frame.Time = legacy.Time;
+            return frame;
+        }
+
+        /// <summary>
+        /// The play, as the hub carries it. Both header frames come first at the first keystroke, as
+        /// the recorder writes them, with the CONFIG frame disallowing wrong input (the watcher's own
+        /// engine allows it, so a header that never reached the engine shows up as a different run).
+        /// Line 0 is typed in full with a rejected wrong key in it; line 1 is half typed, so its seal
+        /// misses the rest; line 2 is typed in full, which finishes the map early.
+        /// </summary>
+        private static IEnumerable<LegacyReplayFrame> stream()
+        {
+            var beatmap = new TypeBeatBeatmap();
+
+            var frames = new List<TypeBeatReplayFrame>
+            {
+                TypeBeatReplayFrame.CreateConfigFrame(520, false, syllableTiming: true, wrongInputOnWordGaps: true, strictSpaces: true, charTimedStretch: true, boundedRush: true,
+                    firstCharTiming: true, backDatedSealBreak: true, losslessSkipReclaim: true, foldsDisplacedClaim: true, unhalvedHardRockWindows: true),
+                TypeBeatReplayFrame.CreateExtendedConfigFrame(520, rushCapCostsAccuracy: true, inputEra2: true, authoredSyllablesOnly: true, earlyFinish: true, keyTimeJudgement: true,
+                    bestRetypeJudgement: true, stacksDisplacedClaims: true),
+                new TypeBeatReplayFrame(520, 'a'),
+                new TypeBeatReplayFrame(700, 'b'),
+                new TypeBeatReplayFrame(950, ' '),
+                new TypeBeatReplayFrame(1010, 'c'),
+                new TypeBeatReplayFrame(1100, 'x'),
+                new TypeBeatReplayFrame(1300, 'd'),
+                new TypeBeatReplayFrame(2600, 'e'),
+                new TypeBeatReplayFrame(2950, 'f'),
+                new TypeBeatReplayFrame(4500, 'i'),
+                new TypeBeatReplayFrame(4600, 'j'),
+                new TypeBeatReplayFrame(4900, ' '),
+                new TypeBeatReplayFrame(5000, 'k'),
+                new TypeBeatReplayFrame(5300, 'l'),
+            };
+
+            return frames.Select(f => f.ToLegacy(beatmap));
+        }
+
+        /// <summary>
+        /// <see cref="stream"/>'s keys with line 0's second word and line 1's second word left
+        /// untyped, and no mistype: the player stops typing from 950 to 2600, past line 0's seal.
+        /// </summary>
+        private static IEnumerable<LegacyReplayFrame> pausedStream()
+            => stream().Where(f => !(f.MouseX is 'c' or 'x' or 'd'));
+
+        /// <summary>
+        /// A romaji Japanese play of <see cref="saveMap"/>'s Japanese line, with the header of a live
+        /// client: every input graded (extended bits 10 and 11), romaji input (bit 5).
+        /// </summary>
+        private static IEnumerable<LegacyReplayFrame> japaneseStream()
+        {
+            var beatmap = new TypeBeatBeatmap();
+
+            var frames = new List<TypeBeatReplayFrame>
+            {
+                TypeBeatReplayFrame.CreateConfigFrame(1000, false, syllableTiming: true, wrongInputOnWordGaps: true, strictSpaces: true, charTimedStretch: true, boundedRush: true,
+                    firstCharTiming: true, backDatedSealBreak: true, losslessSkipReclaim: true, foldsDisplacedClaim: true, unhalvedHardRockWindows: true),
+                TypeBeatReplayFrame.CreateExtendedConfigFrame(1000, rushCapCostsAccuracy: true, inputEra2: true, authoredSyllablesOnly: true, earlyFinish: true, japaneseRomajiInput: true,
+                    japaneseWordTiming: true, japaneseInputEra2: true, japaneseInputEra3: true, keyTimeJudgement: true, japaneseCharacterTiming: true, japaneseInputScoring: true,
+                    bestRetypeJudgement: true, stacksDisplacedClaims: true),
+                new TypeBeatReplayFrame(1000, 't'),
+                new TypeBeatReplayFrame(1150, 's'),
+                new TypeBeatReplayFrame(1300, 'u'),
+                new TypeBeatReplayFrame(1450, 'k'),
+                new TypeBeatReplayFrame(1600, 'i'),
+            };
+
+            return frames.Select(f => f.ToLegacy(beatmap));
+        }
+
+        /// <summary>
+        /// A Conductor run, as the recorder stamps one: the CONFIG frame at the tape's anchor with
+        /// bit 9 set, then every key on the mod's wall axis. The keys come well ahead of the song,
+        /// so the tape runs at its ceiling and the track times differ from the stamps.
+        /// </summary>
+        private static IEnumerable<LegacyReplayFrame> conductorStream()
+        {
+            var beatmap = new TypeBeatBeatmap();
+
+            var frames = new List<TypeBeatReplayFrame>
+            {
+                TypeBeatReplayFrame.CreateConfigFrame(0, false, syllableTiming: true, wrongInputOnWordGaps: true, strictSpaces: true, charTimedStretch: true, boundedRush: true,
+                    firstCharTiming: true, wallClockFrames: true, backDatedSealBreak: true, losslessSkipReclaim: true, foldsDisplacedClaim: true, unhalvedHardRockWindows: true),
+                TypeBeatReplayFrame.CreateExtendedConfigFrame(0, rushCapCostsAccuracy: true, inputEra2: true, authoredSyllablesOnly: true, earlyFinish: true, keyTimeJudgement: true,
+                    bestRetypeJudgement: true, stacksDisplacedClaims: true),
+                new TypeBeatReplayFrame(200, 'a'),
+                new TypeBeatReplayFrame(300, 'b'),
+                new TypeBeatReplayFrame(400, ' '),
+                new TypeBeatReplayFrame(500, 'c'),
+                new TypeBeatReplayFrame(600, 'd'),
+                new TypeBeatReplayFrame(1500, 'e'),
+                new TypeBeatReplayFrame(1600, 'f'),
+                new TypeBeatReplayFrame(1700, ' '),
+                new TypeBeatReplayFrame(1800, 'g'),
+                new TypeBeatReplayFrame(1900, 'h'),
+                new TypeBeatReplayFrame(3000, 'i'),
+                new TypeBeatReplayFrame(3100, 'j'),
+                new TypeBeatReplayFrame(3200, ' '),
+                new TypeBeatReplayFrame(3300, 'k'),
+                new TypeBeatReplayFrame(3400, 'l'),
+            };
+
+            return frames.Select(f => f.ToLegacy(beatmap));
+        }
+
+        private BeatmapInfo saveMap(int onlineId = beatmap_online_id, bool japanese = false)
+        {
+            var ruleset = realm.Run(r => r.Find<RulesetInfo>("typebeat")!.Detach());
+            var working = beatmaps.CreateNew(ruleset, API.LocalUser.Value);
+
+            var content = new TypeBeatBeatmap { BeatmapInfo = working.BeatmapInfo };
+
+            if (japanese)
+            {
+                working.BeatmapInfo.Metadata.Language = BeatmapLanguage.Japanese;
+
+                content.HitObjects.Add(new TypeBeatHitObject
+                {
+                    StartTime = 0,
+                    Granularity = TimingGranularity.Word,
+                    LineIndex = 0,
+                    Line = new LyricLine
+                    {
+                        RawText = "tsuki", Original = "月", StartTime = 0, EndTime = 4000, SingEndTime = 3000,
+                        Units = new[] { new TimedUnit { Text = "tsuki", Original = "月", StartTime = 1000, EndTime = 2000, Source = TimingSource.Explicit } },
+                    },
+                });
+            }
+            else
+            {
+                addLine(content, 0, ("ab", 500, 900), ("cd", 1000, 1400));
+                addLine(content, 1, ("ef", 2500, 2900), ("gh", 3000, 3400));
+                addLine(content, 2, ("ij", 4500, 4900), ("kl", 5000, 5400));
+            }
+
+            beatmaps.Save(working.BeatmapInfo, content);
+
+            Guid id = working.BeatmapInfo.ID;
+
+            realm.Write(r =>
+            {
+                // A map with this online id left by an earlier test would make the lookup ambiguous.
+                foreach (var stale in r.All<BeatmapInfo>().Where(b => b.OnlineID == onlineId).ToList())
+                    stale.OnlineID = -1;
+
+                r.Find<BeatmapInfo>(id)!.OnlineID = onlineId;
+            });
+
+            return realm.Run(r => r.Find<BeatmapInfo>(id)!.Detach());
+        }
+
+        private static void addLine(TypeBeatBeatmap beatmap, int index, params (string Text, double Start, double End)[] words)
+        {
+            double at = index * 2000;
+
+            beatmap.HitObjects.Add(new TypeBeatHitObject
+            {
+                StartTime = at,
+                Granularity = TimingGranularity.Word,
+                LineIndex = index,
+                Line = new LyricLine
+                {
+                    RawText = string.Join(' ', words.Select(w => w.Text)),
+                    StartTime = at,
+                    EndTime = at + 2000,
+                    SingEndTime = at + 1500,
+                    Units = words.Select(w => new TimedUnit { Text = w.Text, StartTime = w.Start, EndTime = w.End, Source = TimingSource.Explicit }).ToList(),
+                },
+            });
+        }
+    }
+}
