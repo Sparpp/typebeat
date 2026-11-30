@@ -94,6 +94,18 @@ namespace typebeat.Game.Online.Spectator
 
         private readonly List<LegacyReplayFrame> pendingFrames = new List<LegacyReplayFrame>();
 
+        /// <summary>
+        /// The ruleset frame the newest entry of <see cref="pendingFrames"/> was converted from, which is
+        /// what the redundancy collapse in <see cref="HandleFrame"/> compares against.
+        /// </summary>
+        private ReplayFrame? lastHandledFrame;
+
+        /// <summary>
+        /// Every frame received for each watched user since that user's latest play session began, in
+        /// arrival order (see <see cref="GetReceivedFrames"/>).
+        /// </summary>
+        private readonly Dictionary<int, List<LegacyReplayFrame>> receivedFrames = new Dictionary<int, List<LegacyReplayFrame>>();
+
         private double lastPurgeTime;
 
         private Task? lastSend;
@@ -127,6 +139,7 @@ namespace typebeat.Game.Online.Spectator
                 {
                     watchedUserStates.Clear();
                     watchingUsers.Clear();
+                    receivedFrames.Clear();
                 }
             }), true);
         }
@@ -136,7 +149,12 @@ namespace typebeat.Game.Online.Spectator
             Schedule(() =>
             {
                 if (watchedUsersRefCounts.ContainsKey(userId))
+                {
                     watchedUserStates[userId] = state;
+
+                    // A new session starts a new frame stream (see GetReceivedFrames).
+                    receivedFrames[userId] = new List<LegacyReplayFrame>();
+                }
 
                 OnUserBeganPlaying?.Invoke(userId, state);
             });
@@ -162,7 +180,13 @@ namespace typebeat.Game.Online.Spectator
             if (data.Frames.Count > 0)
                 data.Frames[^1].Header = data.Header;
 
-            Schedule(() => OnNewFrames?.Invoke(userId, data));
+            Schedule(() =>
+            {
+                if (receivedFrames.TryGetValue(userId, out var log))
+                    log.AddRange(data.Frames);
+
+                OnNewFrames?.Invoke(userId, data);
+            });
 
             return Task.CompletedTask;
         }
@@ -257,10 +281,20 @@ namespace typebeat.Game.Online.Spectator
                 // this reduces redundancy of frames in the resulting replay.
                 // it is also done at `ReplayRecorder`, but needs to be done here as well
                 // due to the flow being handled differently.
-                if (pendingFrames.LastOrDefault()?.IsEquivalentTo(convertedFrame) == true)
+                //
+                // The question is put to the RULESET's frames, exactly as the recorder puts it, and not
+                // to their legacy conversions: a ruleset whose frames are discrete events declines the
+                // collapse on its own frame type, and the legacy frame would otherwise overrule it.
+                // type!beat's frames carry the character in MouseX, so two identical keys stamped on
+                // the same millisecond (one text commit of a doubled letter) look like one legacy
+                // frame, and dropping the first would hand every watcher a stream the stored replay
+                // does not contain.
+                if (pendingFrames.Count > 0 && lastHandledFrame?.IsEquivalentTo(frame) == true)
                     pendingFrames[^1] = convertedFrame;
                 else
                     pendingFrames.Add(convertedFrame);
+
+                lastHandledFrame = frame;
             }
 
             if (pendingFrames.Count > max_pending_frames)
@@ -312,6 +346,7 @@ namespace typebeat.Game.Online.Spectator
             currentScore = null;
             currentScoreProcessor = null;
             currentScoreToken = null;
+            lastHandledFrame = null;
         }
 
         public virtual void WatchUser(int userId)
@@ -341,8 +376,30 @@ namespace typebeat.Game.Online.Spectator
 
                 watchedUsersRefCounts.Remove(userId);
                 watchedUserStates.Remove(userId);
+                receivedFrames.Remove(userId);
                 StopWatchingUserInternal(userId).FireAndForget();
             });
+        }
+
+        /// <summary>
+        /// Every frame received for <paramref name="userId"/> since their latest play session began, in
+        /// the order the server sent them; empty for a user who is not watched or has not begun one.
+        /// </summary>
+        /// <remarks>
+        /// A ruleset whose playback has to see the WHOLE stream reads this. type!beat's engine judges
+        /// every keystroke against the state every earlier keystroke left, so a watcher has to start
+        /// from the session's first frame (its CONFIG header) and cannot pick a stream up part-way.
+        /// The server sends a late watcher the session's backlog straight after
+        /// <see cref="ISpectatorClient.UserBeganPlaying"/>, which is usually long before anything has
+        /// loaded a player to receive it, so the frames are kept here as they arrive and the player
+        /// takes them when it is ready, then follows <see cref="OnNewFrames"/>. Both happen on the
+        /// update thread, so nothing can fall between the two.
+        /// </remarks>
+        public IReadOnlyList<LegacyReplayFrame> GetReceivedFrames(int userId)
+        {
+            Debug.Assert(ThreadSafety.IsUpdateThread);
+
+            return receivedFrames.TryGetValue(userId, out var log) ? log : Array.Empty<LegacyReplayFrame>();
         }
 
         /// <summary>
