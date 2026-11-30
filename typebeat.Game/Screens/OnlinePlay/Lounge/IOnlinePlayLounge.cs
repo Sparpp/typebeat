@@ -1,0 +1,21 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using typebeat.Game.Online.Rooms;
+
+namespace typebeat.Game.Screens.OnlinePlay.Lounge
+{
+    public interface IOnlinePlayLounge
+    {
+        /// <summary>
+        /// Attempts to join the given room.
+        /// </summary>
+        /// <param name="room">The room to join.</param>
+        /// <param name="password">The password.</param>
+        /// <param name="onSuccess">A delegate to invoke if the user joined the room.</param>
+        /// <param name="onFailure">A delegate to invoke if the user is not able to join the room.</param>
+        void Join(Room room, string? password, Action<Room>? onSuccess = null, Action<string, Exception?>? onFailure = null);
+
+    }
+}
