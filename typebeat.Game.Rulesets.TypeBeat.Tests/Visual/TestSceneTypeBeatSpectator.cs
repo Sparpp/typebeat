@@ -257,6 +257,37 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
+        /// A bundle with no frames is not one the game sends, and has no time to place its statistics
+        /// header at: the live score (the multiplayer leaderboard's) ignores it rather than throwing on
+        /// the update thread, and follows the stream on.
+        /// </summary>
+        [Test]
+        public void TestTheLiveScoreIgnoresABundleWithNoFrames()
+        {
+            SpectatorScoreProcessor processor = null!;
+
+            AddStep("watch the user's live score", () =>
+            {
+                Add(processor = new SpectatorScoreProcessor(streaming_user_id));
+                spectatorClient.WatchUser(streaming_user_id);
+            });
+
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            AddStep("a bundle with no frames arrives", () => ((ISpectatorClient)spectatorClient).UserSentFrames(streaming_user_id,
+                new FrameDataBundle(new ScoreInfo { TotalScore = 1000 }, new ScoreProcessor(new TypeBeatRuleset()), Array.Empty<LegacyReplayFrame>())));
+            AddWaitStep("give the score time to update", 5);
+
+            AddStep("user plays on", () => spectatorClient.SendFramesFromUser(streaming_user_id, 10));
+            AddUntilStep("the live score follows", () => processor.TotalScore.Value, () => Is.GreaterThan(0));
+
+            AddStep("stop watching", () =>
+            {
+                spectatorClient.StopWatchingUser(streaming_user_id);
+                Remove(processor, true);
+            });
+        }
+
+        /// <summary>
         /// The play quitting part-way takes the watcher back to the spectator screen.
         /// </summary>
         [Test]
