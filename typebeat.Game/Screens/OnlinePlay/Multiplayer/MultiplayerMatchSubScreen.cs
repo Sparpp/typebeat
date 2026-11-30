@@ -446,8 +446,9 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             // fallback is to allow this class to operate when there is no parent OnlineScreen (testing purposes).
             var targetScreen = (Screen?)parentScreen ?? this;
 
-            // Watching a match (multiplayer spectating) is not offered, so only players are sent into gameplay.
-            if (client.LocalUser.State == MultiplayerUserState.Spectating || client.IsReferee)
+            // Only a player the match moved into loading gets here (see onLoadRequested); a referee watches
+            // the match rather than playing it, and watching one is not offered, so it is never sent into gameplay.
+            if (client.IsReferee)
                 return;
 
             targetScreen.Push(new MultiplayerPlayerLoader(() => new MultiplayerPlayer(room, new PlaylistItem(client.Room.CurrentPlaylistItem), users)));
