@@ -30,6 +30,7 @@ using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.Multiplayer;
 using typebeat.Game.Online.Rooms;
+using typebeat.Game.Overlays.Dialog;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
@@ -266,6 +267,51 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("played item expired and a copy queued", () => client.ServerRoom?.Playlist.Count == 2
                                                                      && client.ServerRoom.Playlist.Count(i => i.Expired) == 1
                                                                      && client.ServerRoom.Playlist.All(i => i.BeatmapID == importedBeatmap.OnlineID));
+        }
+
+        [Test]
+        public void TestPlayerQuitsTheirPlayAndHostAbortsTheMatch()
+        {
+            createRoom(() => createRoomModel("Abort room"));
+
+            AddStep("another player joins ready", () =>
+            {
+                client.AddUser(new APIUser { Id = other_user_id, Username = "Other" });
+                client.ChangeUserBeatmapAvailability(other_user_id, BeatmapAvailability.LocallyAvailable());
+                client.ChangeUserState(other_user_id, MultiplayerUserState.Ready);
+            });
+
+            pressReadyButton();
+            pressReadyButton();
+
+            AddUntilStep("local user loaded", () => client.LocalUser?.State == MultiplayerUserState.Loaded);
+            AddStep("other player loads", () => client.ChangeUserState(other_user_id, MultiplayerUserState.Loaded));
+            AddUntilStep("in multiplayer gameplay", () => components.CurrentScreen is MultiplayerPlayer && client.LocalUser?.State == MultiplayerUserState.Playing);
+
+            AddStep("local player quits their play", () => components.CurrentScreen.Exit());
+            AddUntilStep("back in the room", () => this.ChildrenOfType<MultiplayerMatchSubScreen>().SingleOrDefault()?.IsCurrentScreen() == true
+                                                   && components.CurrentScreen is Screens.OnlinePlay.Multiplayer.Multiplayer);
+            AddUntilStep("local user idle while the other plays on", () => client.LocalUser?.State == MultiplayerUserState.Idle
+                                                                           && client.ServerRoom?.State == MultiplayerRoomState.Playing);
+
+            GameplayAbortReason? abortReason = null;
+            AddStep("listen for the abort", () => client.GameplayAborted += reason => abortReason = reason);
+
+            AddUntilStep("host is offered the abort", () => readyButton.Enabled.Value && readyButton.Text.ToString() == "Abort the match");
+            AddStep("press abort", () =>
+            {
+                InputManager.MoveMouseTo(readyButton);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("confirm the abort", () =>
+            {
+                if (DialogOverlay.CurrentDialog is not MatchStartControl.ConfirmAbortDialog dialog)
+                    return false;
+
+                dialog.PerformAction<PopupDialogDangerousButton>();
+                return true;
+            });
+            AddUntilStep("match aborted by the host", () => abortReason == GameplayAbortReason.HostAbortedTheMatch);
         }
 
         [Test]
