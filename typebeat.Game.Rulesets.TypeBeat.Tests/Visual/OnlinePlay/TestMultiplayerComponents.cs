@@ -13,6 +13,7 @@ using typebeat.Game.Online.Multiplayer;
 using typebeat.Game.Online.Spectator;
 using typebeat.Game.Screens;
 using typebeat.Game.Tests.Visual;
+using typebeat.Game.Tests.Visual.Spectator;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
 {

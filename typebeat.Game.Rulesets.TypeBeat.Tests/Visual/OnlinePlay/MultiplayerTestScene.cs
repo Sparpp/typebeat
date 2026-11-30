@@ -6,6 +6,7 @@
 using typebeat.Game.Online.Multiplayer;
 using typebeat.Game.Online.Rooms;
 using typebeat.Game.Tests.Beatmaps;
+using typebeat.Game.Tests.Visual.Spectator;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
 {

@@ -3,6 +3,8 @@
 
 #nullable enable
 
+using typebeat.Game.Tests.Visual.Spectator;
+
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
 {
     /// <summary>
