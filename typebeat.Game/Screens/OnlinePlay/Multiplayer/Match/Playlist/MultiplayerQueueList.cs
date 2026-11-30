@@ -66,8 +66,11 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match.Playlist
                 if (multiplayerClient.Room == null)
                     return;
 
-                bool isItemOwnerOrReferee = Item.OwnerID == api.LocalUser.Value.OnlineID || multiplayerClient.IsHost || multiplayerClient.IsReferee;
-                bool isValidItem = isItemOwnerOrReferee && !Item.Expired;
+                // Only the host picks the beatmap and the required mods in a host-only room, so the player who added an item
+                // keeps no edit or delete on it once host has moved on. Ownership only counts in the other queue modes.
+                bool ownsItem = multiplayerClient.Room.Settings.QueueMode != QueueMode.HostOnly && Item.OwnerID == api.LocalUser.Value.OnlineID;
+                bool canManageItem = ownsItem || multiplayerClient.IsHost || multiplayerClient.IsReferee;
+                bool isValidItem = canManageItem && !Item.Expired;
 
                 AllowDeletion = isValidItem
                                 && (Item.ID != multiplayerClient.Room.Settings.PlaylistItemId // This is an optimisation for the following check.

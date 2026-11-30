@@ -576,6 +576,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
             if (existingItem == null)
                 throw new InvalidOperationException("Attempted to change an item that doesn't exist.");
 
+            // As the type!beat server does: in a host-only room only the host changes the beatmap or the required mods,
+            // whoever added the item.
+            if (ServerRoom.Settings.QueueMode == QueueMode.HostOnly && ServerRoom.Host?.UserID != userId)
+                throw new NotHostException();
+
             if (existingItem.OwnerID != userId && ServerRoom.Host?.UserID != LocalUser?.UserID)
                 throw new InvalidOperationException("Attempted to change an item which is not owned by the user.");
 
@@ -606,7 +611,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
             if (item.Equals(currentItem))
                 throw new InvalidOperationException("The room's current item cannot be removed.");
 
-            if (item.OwnerID != userId)
+            if (ServerRoom.Settings.QueueMode == QueueMode.HostOnly && ServerRoom.Host?.UserID != userId)
+                throw new NotHostException();
+
+            if (ServerRoom.Settings.QueueMode != QueueMode.HostOnly && item.OwnerID != userId)
                 throw new InvalidOperationException("Attempted to remove an item which is not owned by the user.");
 
             if (item.Expired)
