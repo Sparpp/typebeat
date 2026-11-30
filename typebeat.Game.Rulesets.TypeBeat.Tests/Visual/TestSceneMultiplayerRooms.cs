@@ -71,6 +71,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             "{\"text\":\"one two\",\"start_ms\":500,\"end_ms\":1500,\"words\":[{\"text\":\"one\",\"start_ms\":500,\"end_ms\":1000},{\"text\":\"two\",\"start_ms\":1000,\"end_ms\":1500}]}," +
             "{\"text\":\"three\",\"start_ms\":1800,\"end_ms\":2600,\"words\":[{\"text\":\"three\",\"start_ms\":1800,\"end_ms\":2600}]}]}";
 
+        /// <summary>
+        /// A ten minute map, for a play that has to still be running when the test acts on it: the headless gameplay clock can
+        /// run the four second map above to its end within a frame or two of starting it.
+        /// </summary>
+        private const string long_timing_json =
+            "{\"version\":2,\"song_end_ms\":600000,\"lines\":[" +
+            "{\"text\":\"one two\",\"start_ms\":500,\"end_ms\":1500,\"words\":[{\"text\":\"one\",\"start_ms\":500,\"end_ms\":1000},{\"text\":\"two\",\"start_ms\":1000,\"end_ms\":1500}]}," +
+            "{\"text\":\"three\",\"start_ms\":598000,\"end_ms\":599000,\"words\":[{\"text\":\"three\",\"start_ms\":598000,\"end_ms\":599000}]}]}";
+
         private static int nextOnlineId = 7_700_000;
 
         private RulesetStore rulesets = null!;
@@ -243,7 +252,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 client.ChangeUserState(other_user_id, MultiplayerUserState.Loaded);
             });
 
-            AddUntilStep("gameplay started", () => client.ServerRoom?.State == MultiplayerRoomState.Playing && client.LocalUser?.State == MultiplayerUserState.Playing);
+            // The headless clock can play this short map to its end before the step polls again, so a local user already
+            // waiting for results has started too.
+            AddUntilStep("gameplay started", () => client.ServerRoom?.State == MultiplayerRoomState.Playing
+                                                   && client.LocalUser?.State is MultiplayerUserState.Playing or MultiplayerUserState.FinishedPlay);
             AddUntilStep("in multiplayer gameplay", () => components.CurrentScreen is MultiplayerPlayer);
             AddAssert("type!beat is the ruleset playing", () => ((MultiplayerPlayer)components.CurrentScreen).GameplayState.Ruleset is TypeBeatRuleset);
 
@@ -277,6 +289,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestPlayerQuitsTheirPlayAndHostAbortsTheMatch()
         {
+            AddStep("import a long map", () => importedBeatmap = importMap(Interlocked.Increment(ref nextOnlineId), long_timing_json));
             createRoom(() => createRoomModel("Abort room"));
 
             AddStep("another player joins ready", () =>
@@ -435,9 +448,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the footer is the ready button alone", () => this.ChildrenOfType<MultiplayerMatchFooter>().Single().ChildrenOfType<OsuButton>().Count() == 1);
         }
 
-        private BeatmapInfo importMap(int beatmapId)
+        private BeatmapInfo importMap(int beatmapId, string timing = timing_json)
         {
-            string osuText = LyricOsuFormat.GenerateOsu("Room Artist", $"Room Song {beatmapId}", "audio.mp3", "tester", timing_json,
+            string osuText = LyricOsuFormat.GenerateOsu("Room Artist", $"Room Song {beatmapId}", "audio.mp3", "tester", timing,
                 beatmapId: beatmapId, beatmapSetId: beatmapId);
 
             var archive = new MemoryStream();
