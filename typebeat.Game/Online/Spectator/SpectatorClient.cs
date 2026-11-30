@@ -131,6 +131,19 @@ namespace typebeat.Game.Online.Spectator
         /// </summary>
         private readonly Dictionary<int, List<LegacyReplayFrame>> receivedFrames = new Dictionary<int, List<LegacyReplayFrame>>();
 
+        /// <summary>
+        /// Each watched user who was playing when this client's connection dropped: the state and the
+        /// frame log of that session, which the server re-sends on the next connection if the session is
+        /// still going (see <see cref="SessionResumption"/>).
+        /// </summary>
+        private readonly Dictionary<int, (SpectatorState State, List<LegacyReplayFrame> Log)> interruptedSessions = new Dictionary<int, (SpectatorState, List<LegacyReplayFrame>)>();
+
+        /// <summary>
+        /// Each watched user whose play session the server began sending again after a reconnect, and
+        /// which is still being compared with the session they were playing before the drop.
+        /// </summary>
+        private readonly Dictionary<int, SessionResumption> resumptions = new Dictionary<int, SessionResumption>();
+
         private double lastPurgeTime;
 
         private Task? lastSend;
@@ -163,35 +176,102 @@ namespace typebeat.Game.Online.Spectator
                     if (isPlaying)
                         interruptStream();
 
-                    watchedUserStates.Clear();
+                    keepInterruptedSessions();
+
+                    // The session each watched user was playing outlives this client's connection: the
+                    // server re-sends it on the next one, and a watcher carries on from the same state and
+                    // the same log (see SessionResumption), so neither is cleared for them.
+                    foreach (int user in watchedUserStates.Keys.Where(u => !interruptedSessions.ContainsKey(u)).ToArray())
+                        watchedUserStates.Remove(user);
+
+                    foreach (int user in receivedFrames.Keys.Where(u => !interruptedSessions.ContainsKey(u)).ToArray())
+                        receivedFrames.Remove(user);
+
                     watchingUsers.Clear();
-                    receivedFrames.Clear();
                 }
             }), true);
+        }
+
+        /// <summary>
+        /// Keep the session of every watched user who is playing, as the connection drops.
+        /// </summary>
+        private void keepInterruptedSessions()
+        {
+            var kept = new Dictionary<int, (SpectatorState, List<LegacyReplayFrame>)>();
+
+            foreach ((int user, var state) in watchedUserStates)
+            {
+                // A resumption still being compared is the session from before an earlier drop.
+                if (resumptions.TryGetValue(user, out var resumption))
+                    kept[user] = (resumption.PreviousState, resumption.PreviousLog);
+                else if (state.State == SpectatedUserState.Playing && receivedFrames.TryGetValue(user, out var log))
+                    kept[user] = (state, log);
+            }
+
+            resumptions.Clear();
+            interruptedSessions.Clear();
+
+            foreach ((int user, var session) in kept)
+                interruptedSessions[user] = session;
         }
 
         Task ISpectatorClient.UserBeganPlaying(int userId, SpectatorState state)
         {
             Schedule(() =>
             {
-                if (watchedUsersRefCounts.ContainsKey(userId))
-                {
-                    watchedUserStates[userId] = state;
+                // A session still being compared ended without matching the one it was compared with.
+                if (resumptions.Remove(userId, out var pending))
+                    beginSession(userId, pending);
 
-                    // A new session starts a new frame stream (see GetReceivedFrames).
-                    receivedFrames[userId] = new List<LegacyReplayFrame>();
+                if (watchedUsersRefCounts.ContainsKey(userId) && interruptedSessions.Remove(userId, out var interrupted)
+                                                               && SessionResumption.CouldContinue(interrupted.State, state))
+                {
+                    // Possibly the session from before this client's connection dropped, which the server
+                    // re-sends from its first frame: hold it until its frames say.
+                    resumptions[userId] = new SessionResumption(interrupted.State, interrupted.Log, state);
+                    return;
                 }
 
-                OnUserBeganPlaying?.Invoke(userId, state);
+                beginSession(userId, state);
             });
 
             return Task.CompletedTask;
+        }
+
+        private void beginSession(int userId, SpectatorState state)
+        {
+            if (watchedUsersRefCounts.ContainsKey(userId))
+            {
+                watchedUserStates[userId] = state;
+
+                // A new session starts a new frame stream (see GetReceivedFrames).
+                receivedFrames[userId] = new List<LegacyReplayFrame>();
+            }
+
+            OnUserBeganPlaying?.Invoke(userId, state);
+        }
+
+        /// <summary>
+        /// Begin the session a resumption turned out to be (it is not the session from before the drop),
+        /// and deliver the frames it held.
+        /// </summary>
+        private void beginSession(int userId, SessionResumption resumption)
+        {
+            beginSession(userId, resumption.State);
+
+            foreach (var bundle in resumption.HeldBundles)
+                deliverFrames(userId, bundle);
         }
 
         Task ISpectatorClient.UserFinishedPlaying(int userId, SpectatorState state)
         {
             Schedule(() =>
             {
+                if (resumptions.Remove(userId, out var pending))
+                    beginSession(userId, pending);
+
+                interruptedSessions.Remove(userId);
+
                 if (watchedUsersRefCounts.ContainsKey(userId))
                     watchedUserStates[userId] = state;
 
@@ -203,18 +283,49 @@ namespace typebeat.Game.Online.Spectator
 
         Task ISpectatorClient.UserSentFrames(int userId, FrameDataBundle data)
         {
-            if (data.Frames.Count > 0)
+            if (data.Frames?.Count > 0)
                 data.Frames[^1].Header = data.Header;
 
             Schedule(() =>
             {
-                if (receivedFrames.TryGetValue(userId, out var log))
-                    log.AddRange(data.Frames);
+                // Not a bundle the game sends: nothing in it could be watched.
+                if (data.Frames == null)
+                    return;
 
-                OnNewFrames?.Invoke(userId, data);
+                if (resumptions.TryGetValue(userId, out var resumption))
+                {
+                    switch (resumption.Compare(data))
+                    {
+                        case SessionResumption.Verdict.Undecided:
+                            return;
+
+                        case SessionResumption.Verdict.AnotherSession:
+                            resumptions.Remove(userId);
+                            beginSession(userId, resumption);
+                            return;
+
+                        case SessionResumption.Verdict.SameSession:
+                            resumptions.Remove(userId);
+
+                            // Everything up to here is already in the log: deliver only what is new.
+                            if (resumption.NewFrames.Count > 0)
+                                deliverFrames(userId, new FrameDataBundle(data.Header, resumption.NewFrames));
+                            return;
+                    }
+                }
+
+                deliverFrames(userId, data);
             });
 
             return Task.CompletedTask;
+        }
+
+        private void deliverFrames(int userId, FrameDataBundle data)
+        {
+            if (receivedFrames.TryGetValue(userId, out var log))
+                log.AddRange(data.Frames);
+
+            OnNewFrames?.Invoke(userId, data);
         }
 
         Task ISpectatorClient.UserScoreProcessed(int userId, long scoreId)
@@ -482,6 +593,8 @@ namespace typebeat.Game.Online.Spectator
                 watchedUsersRefCounts.Remove(userId);
                 watchedUserStates.Remove(userId);
                 receivedFrames.Remove(userId);
+                interruptedSessions.Remove(userId);
+                resumptions.Remove(userId);
                 StopWatchingUserInternal(userId).FireAndForget();
             });
         }

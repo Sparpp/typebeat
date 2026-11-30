@@ -226,8 +226,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// Upstream's flow around the player: a passed play goes on to the spectator results screen,
-        /// and the same user starting another play takes the watcher back to wait for it.
+        /// A passed play goes on to the spectator results screen. Upstream takes the watcher straight on to
+        /// the user's next play; here the results stay up (the watcher plays from the song's start, so
+        /// nothing is lost by finishing with them) and the next play is watched from its first frame once
+        /// the watcher leaves them.
         /// </summary>
         [Test]
         public void TestResultsThenTheNextPlay()
@@ -248,12 +250,200 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             waitForPlayer();
             AddStep("user passes", () => spectatorClient.SendEndPlay(streaming_user_id, SpectatedUserState.Passed));
 
-            AddUntilStep("spectator results shown", () => Stack.CurrentScreen is SpectatorResultsScreen);
+            waitForResults();
 
             AddStep("user starts another play", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
-            AddUntilStep("results left to wait for the next play", () => Stack.CurrentScreen is SoloSpectatorScreen);
             AddStep("user plays the start", () => spectatorClient.SendFrames(streaming_user_id, stream().Take(4)));
-            AddUntilStep("the next play is watched", () => Stack.CurrentScreen is SpectatorPlayerLoader or SoloSpectatorPlayer);
+
+            AddWaitStep("give the screens time to react", 10);
+            AddAssert("the results stay up", () => Stack.CurrentScreen is SpectatorResultsScreen);
+
+            AddStep("leave the results", () => Stack.CurrentScreen.Exit());
+            waitForNextPlayer();
+            AddAssert("the next play is watched from its first frame", () => ((TypeBeatReplayFrame)spectatedReplay.Frames[0]).IsConfig);
+        }
+
+        /// <summary>
+        /// A watcher plays from the song's start, so one who joined late is still behind when the user
+        /// passes and begins their next play. The watch is not cut short: the watcher finishes the play
+        /// exactly as a straight playback does and sees its results, the next play's frames and stored
+        /// score never reach it, and the next play is watched from its own first frame once the watcher
+        /// leaves the results.
+        /// </summary>
+        /// <param name="storedWhileBehind">
+        /// The next play is stored while the watcher is still in this one (this play was stored too, and
+        /// the results must present that score), or only once the watcher is on the results (this play
+        /// was never stored, and the results must not present the next one as it).
+        /// </param>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TestALateWatcherFinishesThePlayTheUserMovedOnFrom(bool storedWhileBehind)
+        {
+            const long stored_score_id = 4243;
+            const long next_score_id = 4244;
+
+            playStraight();
+
+            var frames = stream().ToArray();
+            int sent = 4;
+
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            AddStep("user plays the start of line 0", () => spectatorClient.SendFrames(streaming_user_id, frames.Take(sent)));
+
+            loadSpectatorScreen();
+            waitForPlayer();
+
+            AddUntilStep("watcher holds at the newest frame", () => waitingOnFrames && frameStableTime >= frames[sent - 1].Time);
+
+            AddStep("the user finishes, and begins their next play while the watcher is behind", () =>
+            {
+                spectatorClient.SendFrames(streaming_user_id, frames.Skip(sent));
+
+                if (storedWhileBehind)
+                    ((ISpectatorClient)spectatorClient).UserScoreProcessed(streaming_user_id, stored_score_id);
+
+                spectatorClient.SendEndPlay(streaming_user_id, SpectatedUserState.Passed);
+
+                spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id);
+                spectatorClient.SendFrames(streaming_user_id, stream());
+
+                if (storedWhileBehind)
+                    ((ISpectatorClient)spectatorClient).UserScoreProcessed(streaming_user_id, next_score_id);
+            });
+
+            assertSameAccountAsStraightPlayback();
+            waitForResults();
+
+            if (!storedWhileBehind)
+                AddStep("the server stores the next play", () => ((ISpectatorClient)spectatorClient).UserScoreProcessed(streaming_user_id, next_score_id));
+
+            AddWaitStep("give the screens time to react", 10);
+            AddAssert("the results stay up", () => Stack.CurrentScreen is SpectatorResultsScreen);
+            AddAssert(storedWhileBehind ? "presented as this play's stored score" : "not presented as the next play's",
+                () => ((SpectatorResultsScreen)Stack.CurrentScreen).Score?.OnlineID, () => storedWhileBehind ? Is.EqualTo(stored_score_id) : Is.Not.EqualTo(next_score_id));
+
+            AddStep("leave the results", () => Stack.CurrentScreen.Exit());
+            waitForNextPlayer();
+            AddAssert("the next play is watched from its first frame", () => ((TypeBeatReplayFrame)spectatedReplay.Frames[0]).IsConfig);
+            AddAssert("all of it", () => spectatedReplay.Frames.Count, () => Is.EqualTo(frames.Length));
+
+            AddStep("user passes the next play", () => spectatorClient.SendEndPlay(streaming_user_id, SpectatedUserState.Passed));
+            assertSameAccountAsStraightPlayback();
+        }
+
+        /// <summary>
+        /// The user's next play quits while a late watcher is still in the play before it: that end is
+        /// the next play's, and the watch goes on to the end of its own.
+        /// </summary>
+        [Test]
+        public void TestTheNextPlayQuittingLeavesTheWatchAlone()
+        {
+            playStraight();
+
+            var frames = stream().ToArray();
+            int sent = 4;
+
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            AddStep("user plays the start of line 0", () => spectatorClient.SendFrames(streaming_user_id, frames.Take(sent)));
+
+            loadSpectatorScreen();
+            waitForPlayer();
+            AddUntilStep("watcher holds at the newest frame", () => waitingOnFrames && frameStableTime >= frames[sent - 1].Time);
+
+            AddStep("the user finishes, then starts the next play and quits it, while the watcher is behind", () =>
+            {
+                spectatorClient.SendFrames(streaming_user_id, frames.Skip(sent));
+                spectatorClient.SendEndPlay(streaming_user_id, SpectatedUserState.Passed);
+
+                spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id);
+                spectatorClient.SendFrames(streaming_user_id, stream().Take(sent));
+                spectatorClient.SendEndPlay(streaming_user_id);
+            });
+
+            assertSameAccountAsStraightPlayback();
+            waitForResults();
+        }
+
+        /// <summary>
+        /// The watcher's own connection drops part-way through a watch and comes back while the play
+        /// goes on. The server answers the watch on the new connection with the session's playing state
+        /// and its whole backlog, from the first frame, which used to restart the watch from the song's
+        /// start. The watch carries on instead: the same player, every frame once (the ones sent while
+        /// the watcher was disconnected included), and the play ends as a straight playback does.
+        /// </summary>
+        [Test]
+        public void TestAWatcherWhoseConnectionBlipsWatchesOn()
+        {
+            playStraight();
+
+            var frames = stream().ToArray();
+            int sent = 4;
+            int whileDisconnected = 4;
+
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            AddStep("user plays the start of line 0", () => spectatorClient.SendFrames(streaming_user_id, frames.Take(sent)));
+
+            loadSpectatorScreen();
+            waitForPlayer();
+
+            SoloSpectatorPlayer watching = null!;
+            AddStep("note the player", () => watching = player);
+            AddUntilStep("watcher holds at the newest frame", () => waitingOnFrames && frameStableTime >= frames[sent - 1].Time);
+
+            AddStep("the watcher's connection drops", () => ((IStatefulUserHubClient)spectatorClient).DisconnectRequested());
+            AddUntilStep("disconnected", () => !spectatorClient.IsConnected.Value);
+            AddStep("user plays on meanwhile", () => spectatorClient.SendFrames(streaming_user_id, frames.Skip(sent).Take(whileDisconnected)));
+
+            AddStep("the connection comes back", () => spectatorClient.Reconnect());
+            AddUntilStep("the watch has what was sent meanwhile", () => spectatedReplay.Frames.Count, () => Is.EqualTo(sent + whileDisconnected));
+
+            AddWaitStep("give the screens time to react", 10);
+            AddAssert("still the same player", () => Stack.CurrentScreen, () => Is.SameAs(watching));
+            AddAssert("every frame once", () => spectatedReplay.Frames.Count, () => Is.EqualTo(sent + whileDisconnected));
+
+            AddStep("user plays the rest", () => spectatorClient.SendFrames(streaming_user_id, frames.Skip(sent + whileDisconnected)));
+            AddStep("user passes", () => spectatorClient.SendEndPlay(streaming_user_id, SpectatedUserState.Passed));
+
+            assertSameAccountAsStraightPlayback();
+        }
+
+        /// <summary>
+        /// The watcher's connection drops, and while it is gone the play ends and the user begins
+        /// another. What the server sends on the new connection is that other session, which differs
+        /// from the watched one at its first frames: the play being watched can never be finished, so
+        /// the watcher moves on to the new one and watches it from its start.
+        /// </summary>
+        [Test]
+        public void TestAWatcherWhoseConnectionDropsAcrossTheNextPlayWatchesThatFromItsStart()
+        {
+            playStraight(pausedStream);
+
+            var first = stream().Take(6).ToArray();
+
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            AddStep("user plays the start of line 0", () => spectatorClient.SendFrames(streaming_user_id, first));
+
+            loadSpectatorScreen();
+            waitForPlayer();
+            AddUntilStep("watcher holds at the newest frame", () => waitingOnFrames && frameStableTime >= first[^1].Time);
+
+            AddStep("the watcher's connection drops", () => ((IStatefulUserHubClient)spectatorClient).DisconnectRequested());
+            AddUntilStep("disconnected", () => !spectatorClient.IsConnected.Value);
+
+            AddStep("user quits, and plays again meanwhile", () =>
+            {
+                spectatorClient.SendEndPlay(streaming_user_id);
+                spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id);
+                spectatorClient.SendFrames(streaming_user_id, pausedStream());
+            });
+
+            AddStep("the connection comes back", () => spectatorClient.Reconnect());
+            waitForNextPlayer();
+            AddAssert("the new play is watched from its first frame", () => ((TypeBeatReplayFrame)spectatedReplay.Frames[0]).IsConfig);
+            AddAssert("all of it, and nothing of the old one", () => spectatedReplay.Frames.Count, () => Is.EqualTo(pausedStream().Count()));
+
+            AddStep("user passes", () => spectatorClient.SendEndPlay(streaming_user_id, SpectatedUserState.Passed));
+            assertSameAccountAsStraightPlayback();
         }
 
         /// <summary>
@@ -867,6 +1057,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 player = current;
                 return true;
             });
+
+        /// <summary>
+        /// The spectator results screen is current and loaded (it is the current screen as soon as it is
+        /// pushed, and only listens to the spectator client once loaded).
+        /// </summary>
+        private void waitForResults() =>
+            AddUntilStep("spectator results shown", () => Stack.CurrentScreen is SpectatorResultsScreen { IsLoaded: true });
+
+        /// <summary>The spectator player of a later play than the one <see cref="player"/> holds.</summary>
+        private void waitForNextPlayer()
+        {
+            SoloSpectatorPlayer previous = null!;
+
+            AddStep("note the current player", () => previous = player);
+            AddUntilStep("the next spectator player is current", () =>
+            {
+                if (Stack.CurrentScreen is not SoloSpectatorPlayer { IsLoaded: true } current || current == previous)
+                    return false;
+
+                player = current;
+                return true;
+            });
+        }
 
         private void assertStillWaitingOnTheSpectatorScreen(string why)
         {
