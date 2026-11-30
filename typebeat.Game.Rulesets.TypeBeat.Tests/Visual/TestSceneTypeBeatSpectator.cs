@@ -305,11 +305,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         /// <summary>
         /// The server's view of a player whose connection dropped mid-play: the session ends as Quit,
-        /// and a client that resumed the stream on its next connection would begin a NEW session with
-        /// the rest of the play, without the header and without the frames sent before the drop. The
-        /// watcher does not play such a session at all, since it would judge the tail as if the song
-        /// had started with it, and it keeps waiting for the user's next play, which it watches
-        /// normally.
+        /// and the client resumes the stream on its next connection as a NEW session with the rest of
+        /// the play, without the header and without the frames sent before the drop
+        /// (<see cref="TestAPlayWhoseConnectionDropsStreamsOnAsANewSession"/>). The watcher does not
+        /// play such a session at all, since it would judge the tail as if the song had started with
+        /// it, and it keeps waiting for the user's next play, which it watches normally.
         /// </summary>
         [Test]
         public void TestAStreamPickedUpPartWayIsNotWatched()
@@ -345,13 +345,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// The player's side of the same drop: upstream resumes the play's stream on the next
-        /// connection, which the server takes for a new session that no watcher can judge. The play
-        /// stops streaming instead, for the rest of it: nothing is begun again, no frame is sent after
-        /// the drop, and ending the play sends nothing.
+        /// The player's side of the same drop. The play's session is over on the server, so nothing
+        /// queued for it is sent and nothing is collected while disconnected; on the next connection the
+        /// play begins a NEW session with the same token and state and streams on from there, without
+        /// the frames from before the drop (no solo watcher judges it,
+        /// <see cref="TestAStreamPickedUpPartWayIsNotWatched"/>, but the multiplayer leaderboard reads
+        /// its headers, and froze without them), and ending the play ends that session.
         /// </summary>
         [Test]
-        public void TestAPlayWhoseConnectionDropsStopsStreaming()
+        public void TestAPlayWhoseConnectionDropsStreamsOnAsANewSession()
         {
             var received = new List<LegacyReplayFrame>();
             int began = 0;
@@ -396,20 +398,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("the connection drops", () => ((IStatefulUserHubClient)spectatorClient).DisconnectRequested());
             AddUntilStep("disconnected", () => !spectatorClient.IsConnected.Value);
-            AddStep("the connection comes back", () => spectatorClient.Reconnect());
-            AddUntilStep("connected", () => spectatorClient.IsConnected.Value);
+            AddUntilStep("not streaming", () => !spectatorClient.IsStreaming);
 
-            AddStep("the play goes on and ends", () =>
-            {
-                spectatorClient.HandleFrame(new TypeBeatReplayFrame(700, 'b'));
-                spectatorClient.EndPlaying(null, state);
-            });
-
+            AddStep("the play goes on while disconnected", () => spectatorClient.HandleFrame(new TypeBeatReplayFrame(700, 'b')));
             AddWaitStep("give the client time to send", 10);
 
-            AddAssert("the play was begun once", () => began, () => Is.EqualTo(1));
-            AddAssert("nothing was streamed after the drop", () => received, () => Has.Count.EqualTo(3));
-            AddAssert("no end was sent for it", () => ended, () => Is.Zero);
+            AddStep("the connection comes back", () => spectatorClient.Reconnect());
+            AddUntilStep("connected", () => spectatorClient.IsConnected.Value);
+            AddUntilStep("streaming again", () => spectatorClient.IsStreaming);
+            AddAssert("the play was begun again", () => began, () => Is.EqualTo(2));
+
+            AddStep("the play goes on", () => spectatorClient.HandleFrame(new TypeBeatReplayFrame(950, ' ')));
+            AddUntilStep("streamed in the new session", () => received, () => Has.Count.EqualTo(4));
+
+            AddAssert("only what was played after the connection came back", () => received.Skip(3).Select(f => $"{(char)(f.MouseX ?? 0)}@{f.Time}"),
+                () => Is.EqualTo(new[] { " @950" }));
+
+            AddStep("the play ends", () => spectatorClient.EndPlaying(null, state));
+            AddUntilStep("the new session was ended", () => ended, () => Is.EqualTo(1));
+
+            AddWaitStep("give the client time to send", 10);
+            AddAssert("nothing else was streamed", () => received, () => Has.Count.EqualTo(4));
             AddAssert("no longer streaming", () => spectatorClient.IsStreaming, () => Is.False);
 
             AddStep("stop listening", () =>

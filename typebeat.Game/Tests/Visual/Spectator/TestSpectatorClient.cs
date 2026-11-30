@@ -255,6 +255,10 @@ namespace typebeat.Game.Tests.Visual.Spectator
 
         protected override Task DisconnectInternal()
         {
+            // The server ends the session of a connection that is gone.
+            userBeatmapDictionary.Remove(api.LocalUser.Value.Id);
+            userModsDictionary.Remove(api.LocalUser.Value.Id);
+
             isConnected.Value = false;
             return Task.CompletedTask;
         }

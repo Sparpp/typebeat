@@ -58,7 +58,7 @@ namespace typebeat.Game.Online.Spectator
         /// Whether the local user's play in progress is being streamed to watchers. This is NOT thread
         /// safe and should be read on the update thread.
         /// </summary>
-        public bool IsStreaming => isPlaying && !streamAbandoned;
+        public bool IsStreaming => isPlaying && !streamInterrupted;
 
         /// <summary>
         /// Called whenever new frames arrive from the server.
@@ -107,10 +107,23 @@ namespace typebeat.Game.Online.Spectator
         private ReplayFrame? lastHandledFrame;
 
         /// <summary>
-        /// Whether the play in progress has stopped streaming because the connection dropped under it
-        /// (see <see cref="abandonStream"/>). Cleared with the rest of the play's state.
+        /// Whether the play in progress is not being streamed right now, because the connection dropped
+        /// under it and no session has been begun for it again yet (see <see cref="interruptStream"/> and
+        /// <see cref="resumeStream"/>). Cleared with the rest of the play's state.
         /// </summary>
-        private bool streamAbandoned;
+        private bool streamInterrupted;
+
+        /// <summary>
+        /// Whether a session begun again for the play in progress (see <see cref="resumeStream"/>) has not
+        /// been confirmed by the server yet.
+        /// </summary>
+        private bool resumingStream;
+
+        /// <summary>
+        /// Counts every interruption and every resumption, so the answer to a resumption that has been
+        /// overtaken (the connection dropped again, or the play ended) is ignored.
+        /// </summary>
+        private int streamAttempt;
 
         /// <summary>
         /// Every frame received for each watched user since that user's latest play session began, in
@@ -142,14 +155,13 @@ namespace typebeat.Game.Online.Spectator
                             WatchUser(user);
                     }
 
-                    // Upstream re-sends the playing state here, resuming the stream of a play that was in
-                    // progress when the connection dropped. type!beat does not (see abandonStream): the
-                    // play is still recorded and submitted, it is only no longer streamed.
+                    if (isPlaying && streamInterrupted)
+                        resumeStream();
                 }
                 else
                 {
                     if (isPlaying)
-                        abandonStream();
+                        interruptStream();
 
                     watchedUserStates.Clear();
                     watchingUsers.Clear();
@@ -279,7 +291,7 @@ namespace typebeat.Game.Online.Spectator
 
         public void HandleFrame(ReplayFrame frame) => Schedule(() =>
         {
-            if (streamAbandoned)
+            if (streamInterrupted)
                 return;
 
             if (!isPlaying)
@@ -327,9 +339,10 @@ namespace typebeat.Game.Online.Spectator
                 if (!isPlaying)
                     return;
 
-                // The server ended the session itself when the connection dropped, and a token this
-                // connection never began would be refused, so there is nothing to end.
-                if (streamAbandoned)
+                // The server ended the session itself when the connection dropped, and no session has
+                // been begun on this connection (or the one begun was refused), so there is nothing to
+                // end. A session still being begun is ended: the end follows the begin on the connection.
+                if (streamInterrupted && !resumingStream)
                 {
                     clearScoreState();
                     return;
@@ -372,31 +385,73 @@ namespace typebeat.Game.Online.Spectator
             currentScoreProcessor = null;
             currentScoreToken = null;
             lastHandledFrame = null;
-            streamAbandoned = false;
+            streamInterrupted = false;
+            resumingStream = false;
+            streamAttempt++;
         }
 
         /// <summary>
-        /// Stop streaming the play in progress, for good, because the connection dropped under it.
+        /// Stop streaming the play in progress until the connection is back, because it dropped under it.
         /// </summary>
         /// <remarks>
         /// The server ends a session whose connection is gone (its watchers are told the play quit) and
-        /// drops what it kept of it. Upstream resumes the play on the next connection, which the server
-        /// takes for a NEW session: no header frames, none of the frames sent before the drop, and
-        /// nothing for the frames sent while disconnected. A positional ruleset can be watched from any
-        /// frame, but type!beat's engine has to judge every keystroke since the song started, under the
-        /// session's opening CONFIG frames, so such a stream would show its watchers an engine state and
-        /// a score the player never had. The play itself carries on unaffected: it is still recorded,
-        /// and submitted over the API, which does not go through this hub. Nothing queued is sent: its
-        /// session is over on the server (a send still in flight dequeues only its own bundle, see
-        /// <see cref="sendNextBundleIfRequired"/>).
+        /// drops what it kept of it. Nothing queued is sent: its session is over on the server (a send
+        /// still in flight dequeues only its own bundle, see <see cref="sendNextBundleIfRequired"/>), and
+        /// nothing is collected while disconnected, so the frames from before the drop until the stream
+        /// resumes are lost to it. The play itself carries on unaffected: it is still recorded, and
+        /// submitted over the API, which does not go through this hub.
         /// </remarks>
-        private void abandonStream()
+        private void interruptStream()
         {
             Logger.Log($"{nameof(SpectatorClient)} stopped streaming the current play, as the connection dropped part-way through it.");
 
-            streamAbandoned = true;
+            streamInterrupted = true;
+            resumingStream = false;
+            streamAttempt++;
+
             pendingFrames.Clear();
             pendingFrameBundles.Clear();
+            lastHandledFrame = null;
+        }
+
+        /// <summary>
+        /// Begin a NEW session for the play in progress, with the same token and state, and stream it
+        /// from here on.
+        /// </summary>
+        /// <remarks>
+        /// Upstream re-sends the playing state too. The new session opens with no header frames and none of
+        /// the frames sent before the drop, so no solo watcher judges it: the spectator screen refuses a
+        /// stream that does not open with the session's first frame
+        /// (<see cref="Rulesets.Ruleset.CanSpectateFrom"/>), as type!beat's engine has to judge every
+        /// keystroke since the song started under its CONFIG frames.
+        /// What the new session does carry is each bundle's statistics header, and that is everything the
+        /// multiplayer leaderboard reads: without it the player's entry froze, on every board in the room,
+        /// for the rest of the song. Frames are not streamed until the server has begun the session.
+        /// </remarks>
+        private void resumeStream()
+        {
+            Logger.Log($"{nameof(SpectatorClient)} resuming the stream of the current play as a new session.");
+
+            resumingStream = true;
+            int attempt = ++streamAttempt;
+
+            BeginPlayingInternal(currentScoreToken, currentState).ContinueWith(t =>
+            {
+                bool success = t.GetResultSafely();
+
+                Schedule(() =>
+                {
+                    if (attempt != streamAttempt)
+                        return;
+
+                    resumingStream = false;
+
+                    if (success)
+                        streamInterrupted = false;
+                    else
+                        Logger.Log($"{nameof(SpectatorClient)} could not resume the stream of the current play.");
+                });
+            });
         }
 
         public virtual void WatchUser(int userId)
@@ -479,7 +534,7 @@ namespace typebeat.Game.Online.Spectator
             if (pendingFrames.Count == 0)
                 return;
 
-            if (streamAbandoned)
+            if (streamInterrupted)
             {
                 pendingFrames.Clear();
                 return;
