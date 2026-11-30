@@ -620,6 +620,48 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
+        /// A bundle never holds more than 31 frames, however fast they come: the client sends its pending
+        /// frames as soon as there are more than <c>max_pending_frames</c> (30) of them. typebeat-web keeps a
+        /// live play's bundles for late watchers only while each holds at most that many (its
+        /// SpectatorRegistry.MAX_BUNDLE_FRAMES): a bigger bundle is still relayed, but the server stops keeping
+        /// the play's backlog, and anyone who starts watching later is no longer caught up from the song's
+        /// start. So the two change together.
+        /// </summary>
+        [Test]
+        public void TestABundleHoldsAtMostThirtyOneFrames()
+        {
+            var bundleSizes = new List<int>();
+            Action<int, FrameDataBundle> onFrames = null!;
+            GameplayState state = null!;
+
+            // The test client loops the local user's own stream straight back to them, one call per bundle.
+            AddStep("listen to the local user's stream", () =>
+            {
+                int local = API.LocalUser.Value.Id;
+
+                spectatorClient.OnNewFrames += onFrames = (user, bundle) =>
+                {
+                    if (user == local) bundleSizes.Add(bundle.Frames.Count);
+                };
+            });
+
+            AddStep("seventy keystrokes in one update", () =>
+            {
+                state = localGameplayState(out var score);
+                spectatorClient.BeginPlaying(null, state, score);
+
+                for (int i = 0; i < 70; i++)
+                    spectatorClient.HandleFrame(new TypeBeatReplayFrame(1000 + i * 10, (char)('a' + i % 26)));
+            });
+
+            AddUntilStep("every frame was streamed", () => bundleSizes.Sum(), () => Is.EqualTo(70));
+            AddAssert("the largest bundle holds 31 frames, as typebeat-web's MAX_BUNDLE_FRAMES expects", () => bundleSizes.Max(), () => Is.EqualTo(31));
+
+            AddStep("the play ends", () => spectatorClient.EndPlaying(null, state));
+            AddStep("stop listening", () => spectatorClient.OnNewFrames -= onFrames);
+        }
+
+        /// <summary>
         /// The recorder records a frame only for a keystroke, so it STREAMS a tick (and never records
         /// one) whenever the stream has gone <see cref="TypeBeatReplayRecorder.STREAM_TICK_INTERVAL_MS"/>
         /// without a frame, stamped <see cref="TypeBeatReplayRecorder.STREAM_TICK_LAG_MS"/> behind the
