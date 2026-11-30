@@ -286,6 +286,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                                                                      && client.ServerRoom.Playlist.All(i => i.BeatmapID == importedBeatmap.OnlineID));
         }
 
+        /// <summary>
+        /// The match starts without a player who is not ready. Only the players it moves into loading are
+        /// to load, so a load request reaching anyone else (the server once sent it to the whole room) is
+        /// ignored, rather than pushing a loader that waits for gameplay the player was never part of and
+        /// cannot be left.
+        /// </summary>
+        [Test]
+        public void TestAPlayerWhoIsNotReadyIsNotPulledIntoTheMatch()
+        {
+            createRoom(() => createRoomModel("Not ready room"));
+
+            AddStep("another player joins ready", () =>
+            {
+                client.AddUser(new APIUser { Id = other_user_id, Username = "Other" });
+                client.ChangeUserBeatmapAvailability(other_user_id, BeatmapAvailability.LocallyAvailable());
+                client.ChangeUserState(other_user_id, MultiplayerUserState.Ready);
+            });
+
+            AddAssert("local user is not ready", () => client.LocalUser?.State == MultiplayerUserState.Idle);
+            AddStep("the match starts, and every player is told to load", () => client.StartMatch().WaitSafely());
+            AddUntilStep("the other player is loading", () => client.ServerRoom?.Users.Single(u => u.UserID == other_user_id).State == MultiplayerUserState.WaitingForLoad);
+
+            AddWaitStep("give the screens time to react", 10);
+            AddAssert("no loader was pushed", () => components.CurrentScreen is not MultiplayerPlayerLoader and not MultiplayerPlayer);
+            AddAssert("still in the room", () => this.ChildrenOfType<MultiplayerMatchSubScreen>().SingleOrDefault()?.IsCurrentScreen() == true);
+            AddAssert("local user still idle", () => client.LocalUser?.State == MultiplayerUserState.Idle);
+        }
+
         [Test]
         public void TestPlayerQuitsTheirPlayAndHostAbortsTheMatch()
         {

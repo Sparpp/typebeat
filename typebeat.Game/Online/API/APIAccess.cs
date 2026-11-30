@@ -93,6 +93,15 @@ namespace typebeat.Game.Online.API
         public Action<Notification> PostNotification { get; set; }
 
         public APIAccess(OsuGameBase game, OsuConfigManager config, EndpointConfiguration endpoints, string versionHash)
+            : this(game, config, endpoints, versionHash, new ApiHostSelector(endpoints.APIUrl))
+        {
+        }
+
+        /// <summary>
+        /// An API whose host, and the host it falls over to, are picked by <paramref name="hostSelector"/>. Given
+        /// only for a stand-in server, which has no production fallback of its own.
+        /// </summary>
+        internal APIAccess(OsuGameBase game, OsuConfigManager config, EndpointConfiguration endpoints, string versionHash, ApiHostSelector hostSelector)
         {
             this.game = game;
             this.config = config;
@@ -107,7 +116,7 @@ namespace typebeat.Game.Online.API
             }
 
             Endpoints = endpoints;
-            hostSelector = new ApiHostSelector(Endpoints.APIUrl);
+            this.hostSelector = hostSelector;
             NotificationsClient = setUpNotificationsClient();
 
             // the endpoint configuration is handed over whole rather than its API root copied out:
@@ -543,8 +552,28 @@ namespace typebeat.Game.Online.API
         /// nothing to connect to and nothing to retry. Every hub client already treats a null connector
         /// as permanently disconnected.
         /// </summary>
-        public IHubClientConnector GetHubConnector(string clientName, string endpoint) =>
-            string.IsNullOrEmpty(endpoint) ? null : new HubClientConnector(clientName, endpoint, this, versionHash);
+        /// <remarks>
+        /// The endpoint is given on the root the session started on, and is resolved again on the
+        /// current root for every connection attempt, so the hubs follow the host failover like every
+        /// other request does (see <see cref="handleFailure"/>).
+        /// </remarks>
+        public IHubClientConnector GetHubConnector(string clientName, string endpoint)
+        {
+            if (string.IsNullOrEmpty(endpoint))
+                return null;
+
+            var connector = new HubClientConnector(clientName, () => HubClientConnector.OnApiRoot(endpoint, hostSelector.PrimaryApiRoot, Endpoints.APIUrl), this, versionHash);
+
+            lock (hubConnectors)
+                hubConnectors.Add(connector);
+
+            return connector;
+        }
+
+        /// <summary>
+        /// Every hub connector handed out (see <see cref="GetHubConnector"/>), to tell of a host failover.
+        /// </summary>
+        private readonly List<HubClientConnector> hubConnectors = new List<HubClientConnector>();
 
         public IChatClient GetChatClient() => new WebSocketChatClient(this);
 
@@ -719,7 +748,9 @@ namespace typebeat.Game.Online.API
             // `Endpoints.APIUrl` at perform time (`APIRequest.Uri`), so publishing the new root here
             // re-routes the whole API, the notifications websocket included (its endpoint is derived
             // by the server from the host the request that asked for it arrived on, and the connector
-            // re-runs that request on every reconnect).
+            // re-runs that request on every reconnect), and the SignalR hubs (each resolves its URL on
+            // the current root for every connection attempt, see `GetHubConnector`; a hub that is not
+            // connected is told to try again now, see `HubClientConnector.ApiRootMoved`).
             //
             // This runs on the API thread, which is the only writer. Other threads read `APIUrl` (the
             // `PerformAsync` path does), and a reference assignment is atomic, so the worst a racing
@@ -729,6 +760,14 @@ namespace typebeat.Game.Online.API
             {
                 Endpoints.APIUrl = hostSelector.CurrentApiRoot;
                 log.Add($@"API host failover: requests now target {Endpoints.APIUrl} for the rest of this session", LogLevel.Important);
+
+                HubClientConnector[] hubs;
+
+                lock (hubConnectors)
+                    hubs = hubConnectors.ToArray();
+
+                foreach (var hub in hubs)
+                    hub.ApiRootMoved();
             }
 
             failureCount++;

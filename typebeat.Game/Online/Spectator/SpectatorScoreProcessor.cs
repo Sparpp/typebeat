@@ -119,6 +119,10 @@ namespace typebeat.Game.Online.Spectator
             if (incomingUserId != userId)
                 return;
 
+            // The game never sends a bundle without frames, and one has no time to place its header at.
+            if (bundle.Frames.Count == 0)
+                return;
+
             Schedule(() =>
             {
                 if (scoreInfo == null)

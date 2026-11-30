@@ -26,6 +26,17 @@ namespace typebeat.Game.Screens.Play
 
         private readonly Score score;
 
+        /// <summary>
+        /// The watched session's frames as the spectator client logs them (see
+        /// <see cref="Spectate.SpectatorGameplayState.Frames"/>), which playback takes in order.
+        /// </summary>
+        private readonly IReadOnlyList<LegacyReplayFrame> sessionFrames;
+
+        /// <summary>
+        /// How many of <see cref="sessionFrames"/> playback has taken.
+        /// </summary>
+        private int framesTaken;
+
         public bool ShowSettingsOverlay { get; init; } = true;
 
         /// <summary>
@@ -35,20 +46,28 @@ namespace typebeat.Game.Screens.Play
         /// </summary>
         private long? storedScoreId;
 
-        protected SpectatorPlayer(Score score, PlayerConfiguration? configuration = null)
+        protected SpectatorPlayer(Score score, IReadOnlyList<LegacyReplayFrame> sessionFrames, PlayerConfiguration? configuration = null)
             : base(configuration)
         {
             this.score = score;
+            this.sessionFrames = sessionFrames;
         }
+
+        /// <summary>
+        /// Whether the watched session is still the user's latest. The watcher plays from the song's
+        /// start, behind the stream, so the user may well have begun their next play while this one is
+        /// still being watched; what arrives from then on (frames, the stored score) is that play's.
+        /// </summary>
+        protected bool IsLatestSession => ReferenceEquals(SpectatorClient.GetReceivedFrames(score.ScoreInfo.User.OnlineID), sessionFrames);
 
         [BackgroundDependencyLoader]
         private void load()
         {
             // From load rather than from the start of playback: the player's submission is stored when
             // their play ends, which is usually well before a watcher, who plays from the song's start
-            // and behind the stream, gets there. Only this play's can arrive while this player exists:
-            // the server sends it while the submission is being stored, and the client ends the play
-            // (and only then begins its next one) after that.
+            // and behind the stream, gets there. Only while this session is the user's latest, though:
+            // their next play's is stored long before a watcher who is far enough behind finishes this
+            // one.
             SpectatorClient.OnUserScoreProcessed += userScoreProcessed;
 
             if (ShowSettingsOverlay && GameplayClockContainer != null)
@@ -102,14 +121,14 @@ namespace typebeat.Game.Screens.Play
 
             if (LoadedBeatmapSuccessfully)
             {
-                appendFrames(SpectatorClient.GetReceivedFrames(score.ScoreInfo.User.OnlineID));
+                takeNewFrames();
                 SpectatorClient.OnNewFrames += userSentFrames;
             }
         }
 
         private void userScoreProcessed(int userId, long scoreId)
         {
-            if (userId == score.ScoreInfo.User.OnlineID)
+            if (userId == score.ScoreInfo.User.OnlineID && IsLatestSession)
                 storedScoreId = scoreId;
         }
 
@@ -124,15 +143,19 @@ namespace typebeat.Game.Screens.Play
             if (!this.IsCurrentScreen())
                 return;
 
-            appendFrames(bundle.Frames);
+            // Taken from the session's own log rather than from the bundle: a bundle of the user's NEXT
+            // session goes to that session's log, so the play being watched never takes its frames.
+            takeNewFrames();
         }
 
-        private void appendFrames(IEnumerable<LegacyReplayFrame> frames)
+        private void takeNewFrames()
         {
             bool wasEmpty = score.Replay.Frames.Count == 0;
 
-            foreach (var frame in frames)
+            for (; framesTaken < sessionFrames.Count; framesTaken++)
             {
+                var frame = sessionFrames[framesTaken];
+
                 IConvertibleReplayFrame convertibleFrame = GameplayState.Ruleset.CreateConvertibleReplayFrame()!;
                 convertibleFrame.FromLegacy(frame, GameplayState.Beatmap);
 
@@ -178,7 +201,7 @@ namespace typebeat.Game.Screens.Play
             if (storedScoreId is long id)
                 score.OnlineID = id;
 
-            return new SpectatorResultsScreen(score);
+            return new SpectatorResultsScreen(score, this.score.Replay, sessionFrames);
         }
 
         protected override void PrepareReplay()
@@ -187,6 +210,7 @@ namespace typebeat.Game.Screens.Play
             // The score is the spectator screen's and is handed to a new player each time the user
             // presses watch again, so whatever an earlier player was given is dropped here.
             score.Replay.Frames.Clear();
+            framesTaken = 0;
             DrawableRuleset?.SetReplayScore(score);
         }
 

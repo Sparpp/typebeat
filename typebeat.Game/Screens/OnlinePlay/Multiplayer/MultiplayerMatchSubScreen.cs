@@ -406,6 +406,12 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             if (client.Room == null || client.LocalUser == null)
                 return;
 
+            // Only the players the match moved into loading are to load. A request reaching anyone else (a
+            // player who is not ready, or still on the previous round's results) would push a loader that
+            // waits for gameplay the server never started for them, and that cannot be left.
+            if (client.LocalUser.State != MultiplayerUserState.WaitingForLoad)
+                return;
+
             // LoadRequested can arrive while a previous session's results screen is still showing, so return to this screen first.
             if (!parentScreen.IsCurrentScreen())
             {
@@ -440,8 +446,9 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             // fallback is to allow this class to operate when there is no parent OnlineScreen (testing purposes).
             var targetScreen = (Screen?)parentScreen ?? this;
 
-            // Watching a match (multiplayer spectating) is not offered, so only players are sent into gameplay.
-            if (client.LocalUser.State == MultiplayerUserState.Spectating || client.IsReferee)
+            // Only a player the match moved into loading gets here (see onLoadRequested); a referee watches
+            // the match rather than playing it, and watching one is not offered, so it is never sent into gameplay.
+            if (client.IsReferee)
                 return;
 
             targetScreen.Push(new MultiplayerPlayerLoader(() => new MultiplayerPlayer(room, new PlaylistItem(client.Room.CurrentPlaylistItem), users)));

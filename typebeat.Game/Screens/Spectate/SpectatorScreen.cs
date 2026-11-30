@@ -156,6 +156,11 @@ namespace typebeat.Game.Screens.Spectate
             switch (newState.State)
             {
                 case SpectatedUserState.Playing:
+                    // The play being watched, if any, is an earlier session now. Its end has already come
+                    // (and the watcher, who plays from the song's start, may still be finishing it), or
+                    // never will: either way the end of THIS session must not reach it.
+                    gameplayStates.Remove(userId);
+
                     OnNewPlayingUserState(userId, newState);
                     startGameplay(userId);
                     break;
@@ -295,7 +300,7 @@ namespace typebeat.Game.Screens.Spectate
                 Replay = new Replay { HasReceivedAllFrames = false },
             };
 
-            var gameplayState = new SpectatorGameplayState(score, pending.Ruleset, beatmaps.GetWorkingBeatmap(pending.Beatmap));
+            var gameplayState = new SpectatorGameplayState(score, pending.Ruleset, beatmaps.GetWorkingBeatmap(pending.Beatmap), frames);
 
             gameplayStates[userId] = gameplayState;
             StartGameplay(userId, gameplayState);

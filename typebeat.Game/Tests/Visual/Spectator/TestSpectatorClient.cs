@@ -61,7 +61,11 @@ namespace typebeat.Game.Tests.Visual.Spectator
 
         public TestSpectatorClient()
         {
-            OnNewFrames += (i, bundle) => lastReceivedUserFrames[i] = bundle.Frames[^1];
+            OnNewFrames += (i, bundle) =>
+            {
+                if (bundle.Frames.Count > 0)
+                    lastReceivedUserFrames[i] = bundle.Frames[^1];
+            };
         }
 
         /// <summary>
@@ -89,13 +93,16 @@ namespace typebeat.Game.Tests.Visual.Spectator
             if (!userBeatmapDictionary.TryGetValue(userId, out int beatmapId))
                 return;
 
-            ((ISpectatorClient)this).UserFinishedPlaying(userId, new SpectatorState
+            if (isConnected.Value)
             {
-                BeatmapID = beatmapId,
-                RulesetID = 0,
-                Mods = userModsDictionary[userId],
-                State = state
-            });
+                ((ISpectatorClient)this).UserFinishedPlaying(userId, new SpectatorState
+                {
+                    BeatmapID = beatmapId,
+                    RulesetID = 0,
+                    Mods = userModsDictionary[userId],
+                    State = state
+                });
+            }
 
             userBeatmapDictionary.Remove(userId);
             userModsDictionary.Remove(userId);
@@ -115,12 +122,17 @@ namespace typebeat.Game.Tests.Visual.Spectator
                 sendBundle(userId, new FrameDataBundle(new ScoreInfo(), new ScoreProcessor(rulesetStore.GetRuleset(0)!.CreateInstance()), chunk));
         }
 
+        /// <summary>
+        /// Keep <paramref name="bundle"/> in the user's session backlog and deliver it, unless this client
+        /// is disconnected: it then reaches this client only as part of the backlog on the next connection.
+        /// </summary>
         private void sendBundle(int userId, FrameDataBundle bundle)
         {
             if (userSessionBundles.TryGetValue(userId, out var session))
                 session.Add(bundle);
 
-            ((ISpectatorClient)this).UserSentFrames(userId, bundle);
+            if (isConnected.Value)
+                ((ISpectatorClient)this).UserSentFrames(userId, bundle);
         }
 
         /// <summary>
@@ -240,6 +252,9 @@ namespace typebeat.Game.Tests.Visual.Spectator
 
         private void sendPlayingState(int userId)
         {
+            if (!isConnected.Value)
+                return;
+
             ((ISpectatorClient)this).UserBeganPlaying(userId, new SpectatorState
             {
                 BeatmapID = userBeatmapDictionary[userId],
@@ -251,6 +266,10 @@ namespace typebeat.Game.Tests.Visual.Spectator
 
         protected override Task DisconnectInternal()
         {
+            // The server ends the session of a connection that is gone.
+            userBeatmapDictionary.Remove(api.LocalUser.Value.Id);
+            userModsDictionary.Remove(api.LocalUser.Value.Id);
+
             isConnected.Value = false;
             return Task.CompletedTask;
         }
