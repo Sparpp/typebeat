@@ -406,6 +406,12 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             if (client.Room == null || client.LocalUser == null)
                 return;
 
+            // Only the players the match moved into loading are to load. A request reaching anyone else (a
+            // player who is not ready, or still on the previous round's results) would push a loader that
+            // waits for gameplay the server never started for them, and that cannot be left.
+            if (client.LocalUser.State != MultiplayerUserState.WaitingForLoad)
+                return;
+
             // LoadRequested can arrive while a previous session's results screen is still showing, so return to this screen first.
             if (!parentScreen.IsCurrentScreen())
             {
