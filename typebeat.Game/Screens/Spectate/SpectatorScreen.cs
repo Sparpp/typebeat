@@ -227,7 +227,7 @@ namespace typebeat.Game.Screens.Spectate
 
         /// <summary>
         /// Invoked when a spectated user's state has changed to a new state indicating the player is currently playing.
-        /// Thread safety is not guaranteed – should be scheduled as required.
+        /// Thread safety is not guaranteed, so this should be scheduled as required.
         /// </summary>
         /// <param name="userId">The user whose state has changed.</param>
         /// <param name="spectatorState">The new state.</param>
@@ -235,7 +235,7 @@ namespace typebeat.Game.Screens.Spectate
 
         /// <summary>
         /// Starts gameplay for a user.
-        /// Thread safety is not guaranteed – should be scheduled as required.
+        /// Thread safety is not guaranteed, so this should be scheduled as required.
         /// </summary>
         /// <param name="userId">The user to start gameplay for.</param>
         /// <param name="spectatorGameplayState">The gameplay state.</param>
@@ -249,14 +249,14 @@ namespace typebeat.Game.Screens.Spectate
 
         /// <summary>
         /// Quits gameplay for a user.
-        /// Thread safety is not guaranteed – should be scheduled as required.
+        /// Thread safety is not guaranteed, so this should be scheduled as required.
         /// </summary>
         /// <param name="userId">The user to quit gameplay for.</param>
         protected abstract void QuitGameplay(int userId);
 
         /// <summary>
         /// Fails gameplay for a user.
-        /// Thread safety is not guaranteed – should be scheduled as required.
+        /// Thread safety is not guaranteed, so this should be scheduled as required.
         /// </summary>
         /// <param name="userId">The user to fail gameplay for.</param>
         protected abstract void FailGameplay(int userId);
