@@ -44,6 +44,7 @@ namespace typebeat.Game.Screens.Menu
         public Action? OnImportLyrics;
         public Action? OnBrowse;
         public Action? OnSolo;
+        public Action? OnMultiplayer;
         public Action? OnSettings;
 
         private readonly IBindable<bool> isIdle = new BindableBool();
@@ -132,6 +133,12 @@ namespace typebeat.Game.Screens.Menu
         [Resolved]
         private OsuGame? game { get; set; }
 
+        [Resolved]
+        private IAPIProvider api { get; set; } = null!;
+
+        [Resolved]
+        private LoginOverlay? loginOverlay { get; set; }
+
         [BackgroundDependencyLoader]
         private void load(AudioManager audio, IdleTracker? idleTracker, GameHost host)
         {
@@ -139,6 +146,8 @@ namespace typebeat.Game.Screens.Menu
             {
                 Padding = new MarginPadding { Left = WEDGE_WIDTH },
             });
+            // Realtime rooms only: upstream's multi submenu (quick play, ranked play) and playlists are not offered, so this opens the lounge directly.
+            buttonsPlay.Add(new MainMenuButton(ButtonSystemStrings.Multi, @"button-default-select", OsuIcon.Online, new Color4(94, 63, 186, 255), onMultiplayer, Key.M));
             buttonsPlay.ForEach(b => b.VisibleState = ButtonSystemState.Play);
 
             buttonsTopLevel.Add(new MainMenuButton(ButtonSystemStrings.Play, @"button-play-select", OsuIcon.Logo, new Color4(102, 68, 204, 255), (_, _) => State = ButtonSystemState.Play, Key.P, Key.M,
@@ -172,6 +181,17 @@ namespace typebeat.Game.Screens.Menu
 
             sampleBackToLogo = audio.Samples.Get(@"Menu/back-to-logo");
             sampleLogoSwoosh = audio.Samples.Get(@"Menu/osu-logo-swoosh");
+        }
+
+        private void onMultiplayer(MainMenuButton mainMenuButton, UIEvent uiEvent)
+        {
+            if (api.State.Value != APIState.Online)
+            {
+                loginOverlay?.Show();
+                return;
+            }
+
+            OnMultiplayer?.Invoke();
         }
 
         private void updateIdleState(bool isIdle)
