@@ -7,6 +7,7 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Threading;
 using NUnit.Framework;
@@ -36,11 +37,14 @@ using typebeat.Game.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay;
+using typebeat.Game.Screens.OnlinePlay;
 using typebeat.Game.Screens.OnlinePlay.Lounge;
 using typebeat.Game.Screens.OnlinePlay.Lounge.Components;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer.Match;
+using typebeat.Game.Screens.OnlinePlay.Multiplayer.Match.Playlist;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer.Participants;
+using typebeat.Game.Screens.Play;
 using typebeat.Game.Screens.Play.Leaderboards;
 using typebeat.Game.Screens.Ranking;
 using typebeat.Game.Tests.Visual;
@@ -249,9 +253,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("other player's live score shows", () => leaderboard()?.Scores.Single(s => s.User.OnlineID == other_user_id).TotalScore.Value > 0);
 
             // The play asked for a ROOM score token (the room submission path), not a solo one. The headless clock never
-            // passes the submission's playback rate check, so the score itself is not sent here; the results test below
-            // covers the item's stored scores.
+            // passes the submission's playback rate check, so the player drops the score before building its submission;
+            // the steps after this build that submission from the live player and send it to the handler instead.
             AddAssert("room score token requested", () => components.RequestsHandler.RoomScoreTokensIssued == 1);
+            checkRoomSubmissionRequests();
 
             AddUntilStep("local play finished", () => client.LocalUser?.State == MultiplayerUserState.FinishedPlay);
             AddAssert("results wait for the other player", () => components.CurrentScreen is MultiplayerPlayer);
@@ -368,6 +373,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddUntilStep("three participant panels", () => participantPanel(other_user_id) != null && participantPanel(third_user_id) != null);
 
+            // A second item queued by the local host, so the current item's delete button is live too (it is hidden while the
+            // current item is the only one left).
+            AddStep("host queues a second item", () => client.AddPlaylistItem(client.ServerRoom!.Playlist[0].Clone()).WaitSafely());
+            AddUntilStep("host can edit and delete every queued item", () => queuedItems().Length == 2
+                                                                             && queuedItems().All(i => i.AllowEditing && i.AllowDeletion));
+
             AddUntilStep("host sees kick buttons on others", () => participantPanel(other_user_id)?.ChildrenOfType<ParticipantPanel.KickButton>().Single().Alpha == 1);
             AddStep("kick the third player", () => participantPanel(third_user_id)!.ChildrenOfType<ParticipantPanel.KickButton>().Single().TriggerClick());
             AddUntilStep("third player gone", () => client.ServerRoom?.Users.All(u => u.UserID != third_user_id) == true && participantPanel(third_user_id) == null);
@@ -378,6 +389,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("local user no longer sees kick buttons", () => participantPanel(other_user_id)?.ChildrenOfType<ParticipantPanel.KickButton>().Single().Alpha == 0);
             AddAssert("and no host menu", () => participantPanel(other_user_id)!.ContextMenuItems == null);
             AddUntilStep("and cannot change the map", () => this.ChildrenOfType<MultiplayerMatchSubScreen.AddItemButton>().Single().Alpha == 0);
+            AddAssert("the local user still owns both items", () => client.ServerRoom!.Playlist.All(i => i.OwnerID == API.LocalUser.Value.OnlineID));
+            AddUntilStep("nor edit or delete the items they added", () => queuedItems().Length == 2
+                                                                         && queuedItems().All(i => !i.AllowEditing && !i.AllowDeletion));
         }
 
         [Test]
@@ -485,6 +499,57 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("map available", () => client.LocalUser?.BeatmapAvailability.State == Online.DownloadState.LocallyAvailable);
         }
 
+        /// <summary>
+        /// Builds the live player's token and submission requests and checks that both name the room and the item being played
+        /// (and the submission the token), then sends the submission so the handler stores it as the server would.
+        /// </summary>
+        private void checkRoomSubmissionRequests()
+        {
+            const long token = 4242;
+
+            APIRequest? tokenRequest = null;
+            APIRequest? submissionRequest = null;
+            long roomId = 0;
+            long itemId = 0;
+
+            AddStep("build the player's room requests", () =>
+            {
+                var player = (MultiplayerPlayer)components.CurrentScreen;
+
+                roomId = client.ClientRoom!.RoomID;
+                itemId = client.ClientRoom.Settings.PlaylistItemId;
+
+                tokenRequest = (APIRequest?)typeof(SubmittingPlayer).GetMethod("CreateTokenRequest", BindingFlags.Instance | BindingFlags.NonPublic)!
+                                                                     .Invoke(player, null);
+                submissionRequest = (APIRequest?)typeof(SubmittingPlayer).GetMethod("CreateSubmissionRequest", BindingFlags.Instance | BindingFlags.NonPublic)!
+                                                                          .Invoke(player, new object[] { player.GameplayState.Score, token });
+            });
+
+            AddAssert("room and item ids differ", () => roomId != itemId);
+            AddAssert("the token request is the room's", () => tokenRequest is CreateRoomScoreRequest
+                                                              && requestTarget(tokenRequest) == $"rooms/{roomId}/playlist/{itemId}/scores");
+            AddAssert("the submission is the room's, for that token", () => submissionRequest is SubmitRoomScoreRequest
+                                                                           && requestTarget(submissionRequest) == $"rooms/{roomId}/playlist/{itemId}/scores/{token}");
+
+            int scoresBefore = 0;
+            bool stored = false;
+
+            AddStep("send the submission", () =>
+            {
+                scoresBefore = components.RequestsHandler.ItemScores.Count;
+
+                var request = (SubmitRoomScoreRequest)submissionRequest!;
+                request.Success += _ => stored = true;
+                API.Queue(request);
+            });
+            AddUntilStep("the handler stored it for the item", () => stored
+                                                                    && components.RequestsHandler.ItemScores.Count == scoresBefore + 1
+                                                                    && components.RequestsHandler.ItemScores.Last().User?.OnlineID == API.LocalUser.Value.OnlineID);
+        }
+
+        private static string? requestTarget(APIRequest? request)
+            => (string?)typeof(APIRequest).GetProperty("Target", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(request);
+
         private MultiplayerReadyButton readyButton => this.ChildrenOfType<MultiplayerReadyButton>().Single();
 
         private void pressReadyButton()
@@ -511,6 +576,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             if (rulesets.IsNotNull())
                 rulesets.Dispose();
         }
+
+        private DrawableRoomPlaylistItem[] queuedItems()
+            => this.ChildrenOfType<MultiplayerQueueList>().Single().ChildrenOfType<DrawableRoomPlaylistItem>().ToArray();
 
         private LoungeRoomPanel[] visiblePanels() => this.ChildrenOfType<LoungeRoomPanel>().Where(p => p.MatchingFilter).ToArray();
 

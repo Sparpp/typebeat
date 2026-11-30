@@ -33,7 +33,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
         private readonly List<Room> serverSideRooms = new List<Room>();
 
         private int currentRoomId = 1;
-        private int currentPlaylistItemId = 1;
+
+        // Far from the room ids, so a request that swaps a room id for an item id cannot name the right path by accident.
+        private int currentPlaylistItemId = 1001;
         private int currentScoreId = 1;
 
         /// <summary>
