@@ -20,6 +20,7 @@ using typebeat.Game.Beatmaps.Legacy;
 using typebeat.Game.Configuration;
 using typebeat.Game.Extensions;
 using typebeat.Game.Localisation;
+using typebeat.Game.Replays.Legacy;
 using typebeat.Game.Overlays.Settings;
 using typebeat.Game.Rulesets.Configuration;
 using typebeat.Game.Rulesets.Difficulty;
@@ -467,6 +468,14 @@ namespace typebeat.Game.Rulesets
         /// </summary>
         /// <returns>An empty frame for the current ruleset, or null if unsupported.</returns>
         public virtual IConvertibleReplayFrame? CreateConvertibleReplayFrame() => null;
+
+        /// <summary>
+        /// Whether a spectated play session whose stream opens with <paramref name="firstFrame"/> can
+        /// be watched. A positional ruleset can be picked up from any frame; one whose playback has to
+        /// see the whole session (from header frames it opens with) refuses a stream that starts
+        /// part-way, since watching it would show a play the player never made.
+        /// </summary>
+        public virtual bool CanSpectateFrom(LegacyReplayFrame firstFrame) => true;
 
         /// <summary>
         /// Creates the statistics for a <see cref="ScoreInfo"/> to be displayed in the results screen.

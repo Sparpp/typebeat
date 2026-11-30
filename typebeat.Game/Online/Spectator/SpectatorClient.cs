@@ -55,6 +55,12 @@ namespace typebeat.Game.Online.Spectator
         private bool isPlaying { get; set; }
 
         /// <summary>
+        /// Whether the local user's play in progress is being streamed to watchers. This is NOT thread
+        /// safe and should be read on the update thread.
+        /// </summary>
+        public bool IsStreaming => isPlaying && !streamAbandoned;
+
+        /// <summary>
         /// Called whenever new frames arrive from the server.
         /// </summary>
         [UsedImplicitly] // Marked virtual due to mock use in testing
@@ -101,6 +107,12 @@ namespace typebeat.Game.Online.Spectator
         private ReplayFrame? lastHandledFrame;
 
         /// <summary>
+        /// Whether the play in progress has stopped streaming because the connection dropped under it
+        /// (see <see cref="abandonStream"/>). Cleared with the rest of the play's state.
+        /// </summary>
+        private bool streamAbandoned;
+
+        /// <summary>
         /// Every frame received for each watched user since that user's latest play session began, in
         /// arrival order (see <see cref="GetReceivedFrames"/>).
         /// </summary>
@@ -130,13 +142,15 @@ namespace typebeat.Game.Online.Spectator
                             WatchUser(user);
                     }
 
-                    // re-send state in case it wasn't received
-                    if (isPlaying)
-                        // TODO: this is likely sent out of order after a reconnect scenario. needs further consideration.
-                        BeginPlayingInternal(currentScoreToken, currentState);
+                    // Upstream re-sends the playing state here, resuming the stream of a play that was in
+                    // progress when the connection dropped. type!beat does not (see abandonStream): the
+                    // play is still recorded and submitted, it is only no longer streamed.
                 }
                 else
                 {
+                    if (isPlaying)
+                        abandonStream();
+
                     watchedUserStates.Clear();
                     watchingUsers.Clear();
                     receivedFrames.Clear();
@@ -265,6 +279,9 @@ namespace typebeat.Game.Online.Spectator
 
         public void HandleFrame(ReplayFrame frame) => Schedule(() =>
         {
+            if (streamAbandoned)
+                return;
+
             if (!isPlaying)
             {
                 if (IsConnected.Value)
@@ -310,6 +327,14 @@ namespace typebeat.Game.Online.Spectator
                 if (!isPlaying)
                     return;
 
+                // The server ended the session itself when the connection dropped, and a token this
+                // connection never began would be refused, so there is nothing to end.
+                if (streamAbandoned)
+                {
+                    clearScoreState();
+                    return;
+                }
+
                 if (pendingFrames.Count > 0)
                     purgePendingFrames();
 
@@ -347,6 +372,31 @@ namespace typebeat.Game.Online.Spectator
             currentScoreProcessor = null;
             currentScoreToken = null;
             lastHandledFrame = null;
+            streamAbandoned = false;
+        }
+
+        /// <summary>
+        /// Stop streaming the play in progress, for good, because the connection dropped under it.
+        /// </summary>
+        /// <remarks>
+        /// The server ends a session whose connection is gone (its watchers are told the play quit) and
+        /// drops what it kept of it. Upstream resumes the play on the next connection, which the server
+        /// takes for a NEW session: no header frames, none of the frames sent before the drop, and
+        /// nothing for the frames sent while disconnected. A positional ruleset can be watched from any
+        /// frame, but type!beat's engine has to judge every keystroke since the song started, under the
+        /// session's opening CONFIG frames, so such a stream would show its watchers an engine state and
+        /// a score the player never had. The play itself carries on unaffected: it is still recorded,
+        /// and submitted over the API, which does not go through this hub. Nothing queued is sent: its
+        /// session is over on the server (a send still in flight dequeues only its own bundle, see
+        /// <see cref="sendNextBundleIfRequired"/>).
+        /// </remarks>
+        private void abandonStream()
+        {
+            Logger.Log($"{nameof(SpectatorClient)} stopped streaming the current play, as the connection dropped part-way through it.");
+
+            streamAbandoned = true;
+            pendingFrames.Clear();
+            pendingFrameBundles.Clear();
         }
 
         public virtual void WatchUser(int userId)
@@ -429,6 +479,12 @@ namespace typebeat.Game.Online.Spectator
             if (pendingFrames.Count == 0)
                 return;
 
+            if (streamAbandoned)
+            {
+                pendingFrames.Clear();
+                return;
+            }
+
             if (!isPlaying)
             {
                 // it is possible for this to happen if the `BeginPlayingInternal()` call takes a long time,
@@ -474,8 +530,10 @@ namespace typebeat.Game.Online.Spectator
 
                 return Schedule(() =>
                 {
-                    // If the last bundle send wasn't successful, try again without dequeuing.
-                    if (wasSuccessful)
+                    // If the last bundle send wasn't successful, try again without dequeuing. A queue
+                    // emptied while the send was in flight (an abandoned stream) no longer holds it, and
+                    // whatever is at its head now belongs to a later play.
+                    if (wasSuccessful && pendingFrameBundles.TryPeek(out var head) && ReferenceEquals(head, bundle))
                         pendingFrameBundles.Dequeue();
 
                     tcs.SetResult(wasSuccessful);

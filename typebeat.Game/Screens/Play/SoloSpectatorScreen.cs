@@ -25,9 +25,11 @@ using typebeat.Game.Online.Spectator;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Settings;
 using typebeat.Game.Screens.OnlinePlay.Match.Components;
+using typebeat.Game.Screens.Select;
 using typebeat.Game.Screens.Spectate;
 using typebeat.Game.Users;
 using osuTK;
+using WebCommonStrings = typebeat.Game.Resources.Localisation.Web.CommonStrings;
 
 namespace typebeat.Game.Screens.Play
 {
@@ -45,11 +47,21 @@ namespace typebeat.Game.Screens.Play
         [Resolved]
         private BeatmapModelDownloader beatmapDownloader { get; set; } = null!;
 
+        [Resolved]
+        private IDialogOverlay? dialogOverlay { get; set; }
+
         [Cached]
         private OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Purple);
 
         private Container beatmapPanelContainer = null!;
         private RoundedButton watchButton = null!;
+        private RoundedButton updateButton = null!;
+
+        /// <summary>
+        /// The local copy of the watched beatmap when it differs from the server's, which the play is
+        /// not watched on until it is updated (see <see cref="OnLocalBeatmapOutdated"/>).
+        /// </summary>
+        private BeatmapInfo? outdatedCopy;
         private SettingsCheckbox automaticDownload = null!;
 
         private readonly APIUser targetUser;
@@ -141,6 +153,15 @@ namespace typebeat.Game.Screens.Play
                                     },
                                 }
                             },
+                            updateButton = new PurpleRoundedButton
+                            {
+                                Text = WebCommonStrings.ButtonsUpdate,
+                                Width = 250,
+                                Anchor = Anchor.Centre,
+                                Origin = Anchor.Centre,
+                                Action = updateOutdatedCopy,
+                                Alpha = 0,
+                            },
                             automaticDownload = new SettingsCheckbox
                             {
                                 LabelText = OnlineSettingsStrings.AutomaticallyDownloadMissingBeatmaps,
@@ -214,6 +235,8 @@ namespace typebeat.Game.Screens.Play
         private void clearDisplay()
         {
             watchButton.Enabled.Value = false;
+            outdatedCopy = null;
+            updateButton.Hide();
             beatmapFetchCallback?.Cancel();
             beatmapPanelContainer.Clear();
             previewTrackManager.StopAnyPlaying(this);
@@ -260,12 +283,50 @@ namespace typebeat.Game.Screens.Play
             }));
         }
 
-        private void checkForAutomaticDownload()
+        /// <summary>
+        /// The local copy differs from the server's, so the play is not watched on it (the watcher's
+        /// engine would re-judge the player's keystrokes against different lyrics or timing). The update
+        /// is offered instead, as the download of a missing beatmap is, and the play starts once it
+        /// lands.
+        /// </summary>
+        protected override void OnLocalBeatmapOutdated(int userId, BeatmapInfo localCopy) => Schedule(() =>
         {
-            if (beatmap?.BeatmapSet == null)
+            outdatedCopy = localCopy;
+            updateButton.Show();
+            checkForAutomaticDownload();
+        });
+
+        private void updateOutdatedCopy()
+        {
+            if (outdatedCopy?.BeatmapSet == null)
                 return;
 
+            var set = outdatedCopy.BeatmapSet;
+
+            // Updating replaces the local copy, so a locally modified one is only replaced on request,
+            // as song select's update button does.
+            if (dialogOverlay != null && set.Status == BeatmapOnlineStatus.LocallyModified)
+            {
+                dialogOverlay.Push(new UpdateLocalConfirmationDialog(() => beatmapDownloader.DownloadAsUpdate(set, preferNoVideo.Value)));
+                return;
+            }
+
+            beatmapDownloader.DownloadAsUpdate(set, preferNoVideo.Value);
+        }
+
+        private void checkForAutomaticDownload()
+        {
             if (!automaticDownload.Current.Value)
+                return;
+
+            // Never automatically over a local modification.
+            if (outdatedCopy?.BeatmapSet is BeatmapSetInfo outdatedSet && outdatedSet.Status != BeatmapOnlineStatus.LocallyModified)
+            {
+                beatmapDownloader.DownloadAsUpdate(outdatedSet, preferNoVideo.Value);
+                return;
+            }
+
+            if (beatmap?.BeatmapSet == null)
                 return;
 
             if (beatmaps.IsAvailableLocally(beatmap))

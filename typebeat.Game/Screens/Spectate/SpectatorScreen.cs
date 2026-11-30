@@ -9,12 +9,14 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Extensions.ObjectExtensions;
+using osu.Framework.Logging;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.Metadata;
 using typebeat.Game.Online.Spectator;
 using typebeat.Game.Replays;
+using typebeat.Game.Replays.Legacy;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Scoring;
 using Realms;
@@ -46,12 +48,21 @@ namespace typebeat.Game.Screens.Spectate
         private UserLookupCache userLookupCache { get; set; } = null!;
 
         [Resolved]
+        private BeatmapLookupCache beatmapLookupCache { get; set; } = null!;
+
+        [Resolved]
         private RealmAccess realm { get; set; } = null!;
 
         private readonly IBindableDictionary<int, SpectatorState> userStates = new BindableDictionary<int, SpectatorState>();
 
         private readonly Dictionary<int, APIUser> userMap = new Dictionary<int, APIUser>();
         private readonly Dictionary<int, SpectatorGameplayState> gameplayStates = new Dictionary<int, SpectatorGameplayState>();
+
+        /// <summary>
+        /// Each user whose play has been resolved to a local beatmap but not started yet, because the
+        /// stream has not delivered its first frame (see <see cref="tryStartGameplay"/>).
+        /// </summary>
+        private readonly Dictionary<int, PendingStart> pendingStarts = new Dictionary<int, PendingStart>();
 
         private IDisposable? realmSubscription;
         private IDisposable? userWatchToken;
@@ -83,6 +94,8 @@ namespace typebeat.Game.Screens.Spectate
                     userMap[u.Id] = u;
                 }
 
+                spectatorClient.OnNewFrames += onNewFrames;
+
                 userStates.BindTo(spectatorClient.WatchedUserStates);
                 userStates.BindCollectionChanged(onUserStatesChanged, true);
 
@@ -106,6 +119,11 @@ namespace typebeat.Game.Screens.Spectate
             foreach ((int userId, _) in userMap)
             {
                 if (!userStates.TryGetValue(userId, out var userState))
+                    continue;
+
+                // Only a play in progress is started: a finished one would be watched from its stream
+                // with no end to it.
+                if (userState.State != SpectatedUserState.Playing)
                     continue;
 
                 if (beatmapSet.Beatmaps.Any(b => b.OnlineID == userState.BeatmapID))
@@ -133,6 +151,8 @@ namespace typebeat.Game.Screens.Spectate
             if (!userMap.ContainsKey(userId))
                 return;
 
+            pendingStarts.Remove(userId);
+
             switch (newState.State)
             {
                 case SpectatedUserState.Playing:
@@ -155,38 +175,133 @@ namespace typebeat.Game.Screens.Spectate
             }
         }
 
+        /// <summary>
+        /// Resolve a play in progress to the local copy of its beatmap, then start it once its stream
+        /// has delivered the session's first frame (<see cref="tryStartGameplay"/>).
+        /// </summary>
+        /// <remarks>
+        /// Upstream resolves the beatmap by its online id alone. type!beat checks the local copy against
+        /// the server's checksum first: the watcher's engine judges the player's keystrokes against the
+        /// lyrics and timing of the copy it loaded, so an outdated or locally modified copy would
+        /// re-judge the same keystrokes into a different play, with no sign of it. Such a copy is not
+        /// played (<see cref="OnLocalBeatmapOutdated"/> is told, so the screen can offer the update),
+        /// exactly as a missing one is not, and the download landing starts the play
+        /// (<see cref="beatmapUpdated"/>). When the lookup fails the copy is held to the online version
+        /// this client last recorded for it (<see cref="BeatmapInfo.MatchesOnlineVersion"/>).
+        /// </remarks>
         private void startGameplay(int userId)
         {
             Debug.Assert(userMap.ContainsKey(userId));
 
-            var user = userMap[userId];
             var spectatorState = userStates[userId];
+
+            pendingStarts.Remove(userId);
 
             var resolvedRuleset = rulesets.AvailableRulesets.FirstOrDefault(r => r.OnlineID == spectatorState.RulesetID)?.CreateInstance();
             if (resolvedRuleset == null)
                 return;
 
-            var resolvedBeatmap = beatmaps.QueryBeatmap(b => b.OnlineID == spectatorState.BeatmapID);
-            if (resolvedBeatmap == null)
+            Debug.Assert(spectatorState.BeatmapID != null);
+            int beatmapId = spectatorState.BeatmapID.Value;
+
+            beatmapLookupCache.GetBeatmapAsync(beatmapId).ContinueWith(task => Schedule(() =>
+            {
+                // The user's state moved on (they quit, or began another play) while this was looked up.
+                if (!isCurrentState(userId, spectatorState))
+                    return;
+
+                string? onlineChecksum = task.IsCompletedSuccessfully ? task.GetResultSafely()?.Checksum : null;
+
+                var resolvedBeatmap = string.IsNullOrEmpty(onlineChecksum)
+                    ? beatmaps.QueryBeatmap($@"{nameof(BeatmapInfo.OnlineID)} == $0 AND ({nameof(BeatmapInfo.LastOnlineUpdate)} == nil OR {nameof(BeatmapInfo.MD5Hash)} == {nameof(BeatmapInfo.OnlineMD5Hash)})", beatmapId)
+                    : beatmaps.QueryBeatmap($@"{nameof(BeatmapInfo.OnlineID)} == $0 AND {nameof(BeatmapInfo.MD5Hash)} == $1", beatmapId, onlineChecksum);
+
+                if (resolvedBeatmap == null)
+                {
+                    var outdatedCopy = beatmaps.QueryBeatmap(b => b.OnlineID == beatmapId);
+
+                    if (outdatedCopy != null)
+                    {
+                        Logger.Log($"Not spectating user {userId} on beatmap {beatmapId}: the local copy differs from the server's.");
+                        OnLocalBeatmapOutdated(userId, outdatedCopy);
+                    }
+
+                    return;
+                }
+
+                pendingStarts[userId] = new PendingStart(spectatorState, resolvedRuleset, resolvedBeatmap);
+                tryStartGameplay(userId);
+            }));
+        }
+
+        private bool isCurrentState(int userId, SpectatorState state)
+            => userMap.ContainsKey(userId) && userStates.TryGetValue(userId, out var current) && ReferenceEquals(current, state);
+
+        private void onNewFrames(int userId, FrameDataBundle bundle)
+        {
+            if (pendingStarts.ContainsKey(userId))
+                tryStartGameplay(userId);
+        }
+
+        /// <summary>
+        /// Start a resolved play, once its stream has delivered its first frame, and only if the
+        /// ruleset can judge a stream that opens with that frame.
+        /// </summary>
+        /// <remarks>
+        /// Upstream starts the moment the playing state arrives and plays whatever frames come. A
+        /// type!beat stream that does not open with the session's header frames was picked up part-way
+        /// (its player's connection dropped and came back mid-play, which the server takes for a new
+        /// session), and playing it would show a score the player never had
+        /// (<see cref="Rulesets.Ruleset.CanSpectateFrom"/>). Such a session is not started at all; the
+        /// screen keeps waiting, for the user's next play. Waiting for the first frame costs nothing:
+        /// the watcher plays from the song's start either way, and until a frame arrives it would only
+        /// sit on a stalled clock.
+        /// </remarks>
+        private void tryStartGameplay(int userId)
+        {
+            if (!pendingStarts.TryGetValue(userId, out var pending))
                 return;
+
+            if (!isCurrentState(userId, pending.State))
+            {
+                pendingStarts.Remove(userId);
+                return;
+            }
+
+            IReadOnlyList<LegacyReplayFrame> frames = spectatorClient.GetReceivedFrames(userId);
+
+            if (frames.Count == 0)
+                return;
+
+            pendingStarts.Remove(userId);
+
+            if (!pending.Ruleset.CanSpectateFrom(frames[0]))
+            {
+                Logger.Log($"Not spectating user {userId}'s current play: its stream does not open with the session's first frame.");
+                return;
+            }
+
+            var user = userMap[userId];
 
             var score = new Score
             {
                 ScoreInfo = new ScoreInfo
                 {
-                    BeatmapInfo = resolvedBeatmap,
+                    BeatmapInfo = pending.Beatmap,
                     User = user,
-                    Mods = spectatorState.Mods.Select(m => m.ToMod(resolvedRuleset)).ToArray(),
-                    Ruleset = resolvedRuleset.RulesetInfo,
+                    Mods = pending.State.Mods.Select(m => m.ToMod(pending.Ruleset)).ToArray(),
+                    Ruleset = pending.Ruleset.RulesetInfo,
                 },
                 Replay = new Replay { HasReceivedAllFrames = false },
             };
 
-            var gameplayState = new SpectatorGameplayState(score, resolvedRuleset, beatmaps.GetWorkingBeatmap(resolvedBeatmap));
+            var gameplayState = new SpectatorGameplayState(score, pending.Ruleset, beatmaps.GetWorkingBeatmap(pending.Beatmap));
 
             gameplayStates[userId] = gameplayState;
             StartGameplay(userId, gameplayState);
         }
+
+        private sealed record PendingStart(SpectatorState State, Ruleset Ruleset, BeatmapInfo Beatmap);
 
         /// <summary>
         /// Marks an existing gameplay session as received all frames.
@@ -232,6 +347,14 @@ namespace typebeat.Game.Screens.Spectate
         /// <param name="userId">The user whose state has changed.</param>
         /// <param name="spectatorState">The new state.</param>
         protected abstract void OnNewPlayingUserState(int userId, SpectatorState spectatorState);
+
+        /// <summary>
+        /// Invoked when a spectated user's play is not started because the local copy of its beatmap
+        /// differs from the server's (outdated, or locally modified).
+        /// </summary>
+        /// <param name="userId">The user whose play was not started.</param>
+        /// <param name="localCopy">The local copy that does not match.</param>
+        protected virtual void OnLocalBeatmapOutdated(int userId, BeatmapInfo localCopy) { }
 
         /// <summary>
         /// Starts gameplay for a user.
@@ -284,6 +407,8 @@ namespace typebeat.Game.Screens.Spectate
 
             if (spectatorClient.IsNotNull())
             {
+                spectatorClient.OnNewFrames -= onNewFrames;
+
                 foreach ((int userId, var _) in userMap)
                     spectatorClient.StopWatchingUser(userId);
             }
