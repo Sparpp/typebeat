@@ -7,6 +7,8 @@ using System.ComponentModel;
 using osu.Framework.Extensions;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Framework.Input.StateChanges.Events;
+using typebeat.Game.Input.Handlers;
 using typebeat.Game.Rulesets.UI;
 
 namespace typebeat.Game.Rulesets.TypeBeat
@@ -38,6 +40,24 @@ namespace typebeat.Game.Rulesets.TypeBeat
         /// replay or Autoplay, where osu! shows it regardless of the setting.
         /// </summary>
         protected override IEnumerable<TypeBeatAction> CountedActions => Array.Empty<TypeBeatAction>();
+
+        /// <summary>
+        /// A spectated frame's statistics HEADER is never applied. Upstream resets the watcher's score
+        /// processor to it (<c>ScoreProcessor.ResetFromReplayFrame</c>) because positional
+        /// playback only approximates the run; type!beat's is exact, the engine re-judging every
+        /// keystroke from the frames alone, so the header can only make the watcher's account worse.
+        /// It is sampled when its bundle is SENT, up to a send interval after the frame it rides on,
+        /// so it already counts a seal (or any judgement) the watcher's engine has yet to reach, and
+        /// that judgement would then be counted twice. A stored replay carries no headers, so this
+        /// is what keeps a spectated play's account the account of a straight playback.
+        /// </summary>
+        public override void HandleInputStateChange(InputStateChangeEvent inputStateChange)
+        {
+            if (inputStateChange is ReplayInputHandler.ReplayStatisticsFrameEvent)
+                return;
+
+            base.HandleInputStateChange(inputStateChange);
+        }
 
         /// <summary>
         /// Which TYPING GESTURE (if any) the given key press newly satisfies under the user's
