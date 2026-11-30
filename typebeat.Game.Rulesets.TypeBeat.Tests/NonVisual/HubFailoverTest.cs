@@ -13,6 +13,7 @@ using System.Reflection;
 using System.Text;
 using System.Threading;
 using NUnit.Framework;
+using osu.Framework.Bindables;
 using osu.Framework.Platform;
 using typebeat.Game.Configuration;
 using typebeat.Game.Online;
@@ -54,10 +55,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// <summary>
         /// The real <see cref="APIAccess"/> on the production endpoints, with no login (nothing goes on the
         /// wire): after the failover every hub connector it handed out, and every one it hands out later,
-        /// connects to the direct-origin host on the same path.
+        /// resolves its URL on the direct-origin host, on the same path.
         /// </summary>
         [Test]
-        public void AFailedOverSessionConnectsItsHubsToTheNewRoot()
+        public void AFailedOverSessionResolvesItsHubUrlsOnTheNewRoot()
         {
             string storagePath = Path.Combine(Path.GetTempPath(), $"typebeat-hub-failover-{Guid.NewGuid():N}");
 
@@ -115,6 +116,85 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
+        /// The whole path through the real <see cref="APIAccess"/>, on a stand-in pair of hosts: a hub it handed
+        /// out is stalled on the host that fails, and the failover the API performs sends that hub to the new
+        /// root at once, instead of leaving it there for the HTTP timeout (100 seconds) or the retry back-off
+        /// (up to two minutes). The session has no login, so its own loop is stopped and it is put online by
+        /// hand, which is the state a hub connects in.
+        /// </summary>
+        [Test]
+        public void TheFailoverSendsAStalledHubToTheNewRootAtOnce()
+        {
+            using var stalled = new LoopbackServer(answer: false);
+            using var answering = new LoopbackServer(answer: true);
+
+            string storagePath = Path.Combine(Path.GetTempPath(), $"typebeat-hub-failover-{Guid.NewGuid():N}");
+
+            try
+            {
+                var config = new OsuConfigManager(new NativeStorage(storagePath));
+                var endpoints = new EndpointConfiguration
+                {
+                    APIUrl = stalled.Root,
+                    WebsiteUrl = stalled.Root,
+                    SpectatorUrl = $"{stalled.Root}/signalr/spectator",
+                };
+                var api = new APIAccess(new OsuGameBase(), config, endpoints, "test", new ApiHostSelector(stalled.Root, answering.Root));
+                var state = (Bindable<APIState>)typeof(APIAccess).GetField("state", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(api)!;
+
+                try
+                {
+                    goOnline(api, state);
+
+                    using var spectator = (HubClientConnector)api.GetHubConnector("spectator", endpoints.SpectatorUrl)!;
+
+                    waitFor(() => stalled.Paths.Contains("/signalr/spectator/negotiate"), "the hub to stall on the host that fails");
+
+                    // The transport failure APIAccess fails over on.
+                    typeof(APIAccess).GetMethod("handleFailure", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(api, null);
+
+                    Assert.That(endpoints.APIUrl, Is.EqualTo(answering.Root), "the session failed over");
+
+                    waitFor(() => answering.Paths.Contains("/signalr/spectator/negotiate"), "the hub to try the new root");
+                }
+                finally
+                {
+                    // every connector, the notifications one included, stops trying.
+                    state.Value = APIState.Offline;
+                    api.Dispose();
+                }
+            }
+            finally
+            {
+                try
+                {
+                    Directory.Delete(storagePath, true);
+                }
+                catch
+                {
+                    // best effort: the config manager may still hold its file for a moment.
+                }
+            }
+        }
+
+        /// <summary>
+        /// Stops the API loop of a session with no login, which holds it at <see cref="APIState.Offline"/>, and
+        /// puts the session online.
+        /// </summary>
+        private static void goOnline(APIAccess api, Bindable<APIState> state)
+        {
+            ((CancellationTokenSource)typeof(APIAccess).GetField("cancellationToken", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(api)!).Cancel();
+
+            // the loop may write Offline once more on its way out.
+            waitFor(() =>
+            {
+                state.Value = APIState.Online;
+                Thread.Sleep(200);
+                return state.Value == APIState.Online;
+            }, "the session to stay online");
+        }
+
+        /// <summary>
         /// The cohort the failover exists for sees sustained connections stall on the proxied host, so a hub
         /// attempt there can hang for the whole HTTP timeout. When the root moves, a connector that is not
         /// connected drops that attempt and connects to the new root at once.
@@ -154,8 +234,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// A loopback HTTP endpoint that either answers every request with a 404 and records its path, or
-        /// accepts every connection and never answers (a stalled path).
+        /// A loopback HTTP endpoint that records the path of every request and either answers it with a 404, or
+        /// never answers (a stalled path).
         /// </summary>
         private sealed class LoopbackServer : IDisposable
         {
@@ -201,37 +281,43 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     Interlocked.Increment(ref connections);
 
                     if (!answer)
-                    {
                         held.Add(client);
-                        continue;
-                    }
 
-                    try
+                    new Thread(() => handle(client)) { IsBackground = true }.Start();
+                }
+            }
+
+            private void handle(TcpClient client)
+            {
+                try
+                {
+                    var stream = client.GetStream();
+                    var reader = new StreamReader(stream, Encoding.ASCII);
+                    string? requestLine = reader.ReadLine();
+
+                    if (requestLine == null)
+                        return;
+
+                    string path = requestLine.Split(' ')[1];
+                    int query = path.IndexOf('?');
+                    paths.Enqueue(query >= 0 ? path[..query] : path);
+
+                    // a stalled path holds the connection (see Dispose) and never answers.
+                    if (!answer)
+                        return;
+
+                    using (client)
                     {
-                        using (client)
-                        using (var stream = client.GetStream())
+                        while (!string.IsNullOrEmpty(reader.ReadLine()))
                         {
-                            var reader = new StreamReader(stream, Encoding.ASCII);
-                            string? requestLine = reader.ReadLine();
-
-                            if (requestLine == null)
-                                continue;
-
-                            string path = requestLine.Split(' ')[1];
-                            int query = path.IndexOf('?');
-                            paths.Enqueue(query >= 0 ? path[..query] : path);
-
-                            while (!string.IsNullOrEmpty(reader.ReadLine()))
-                            {
-                            }
-
-                            byte[] response = Encoding.ASCII.GetBytes("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                            stream.Write(response, 0, response.Length);
                         }
+
+                        byte[] response = Encoding.ASCII.GetBytes("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                        stream.Write(response, 0, response.Length);
                     }
-                    catch (IOException)
-                    {
-                    }
+                }
+                catch (Exception e) when (e is IOException || e is ObjectDisposedException || e is InvalidOperationException)
+                {
                 }
             }
 

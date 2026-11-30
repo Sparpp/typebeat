@@ -93,6 +93,15 @@ namespace typebeat.Game.Online.API
         public Action<Notification> PostNotification { get; set; }
 
         public APIAccess(OsuGameBase game, OsuConfigManager config, EndpointConfiguration endpoints, string versionHash)
+            : this(game, config, endpoints, versionHash, new ApiHostSelector(endpoints.APIUrl))
+        {
+        }
+
+        /// <summary>
+        /// An API whose host, and the host it falls over to, are picked by <paramref name="hostSelector"/>. Given
+        /// only for a stand-in server, which has no production fallback of its own.
+        /// </summary>
+        internal APIAccess(OsuGameBase game, OsuConfigManager config, EndpointConfiguration endpoints, string versionHash, ApiHostSelector hostSelector)
         {
             this.game = game;
             this.config = config;
@@ -107,7 +116,7 @@ namespace typebeat.Game.Online.API
             }
 
             Endpoints = endpoints;
-            hostSelector = new ApiHostSelector(Endpoints.APIUrl);
+            this.hostSelector = hostSelector;
             NotificationsClient = setUpNotificationsClient();
 
             // the endpoint configuration is handed over whole rather than its API root copied out:

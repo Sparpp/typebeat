@@ -99,11 +99,20 @@ namespace typebeat.Game.Online
         public bool HasFailedOver => CurrentApiRoot != PrimaryApiRoot;
 
         public ApiHostSelector(string apiRoot)
+            : this(apiRoot, apiRoot == PRIMARY_ROOT ? FALLBACK_ROOT : null)
+        {
+        }
+
+        /// <summary>
+        /// A selector that falls over from <paramref name="apiRoot"/> to <paramref name="fallbackApiRoot"/>,
+        /// whatever they are: for a stand-in server, where the production pair does not apply.
+        /// </summary>
+        internal ApiHostSelector(string apiRoot, string? fallbackApiRoot)
         {
             ArgumentNullException.ThrowIfNull(apiRoot);
 
             PrimaryApiRoot = CurrentApiRoot = apiRoot;
-            FallbackApiRoot = apiRoot == PRIMARY_ROOT ? FALLBACK_ROOT : null;
+            FallbackApiRoot = fallbackApiRoot;
         }
 
         /// <summary>
