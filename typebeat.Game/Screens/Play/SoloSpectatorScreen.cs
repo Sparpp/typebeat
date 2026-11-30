@@ -5,7 +5,6 @@ using System.Diagnostics;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
-using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -25,6 +24,7 @@ using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.Spectator;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Settings;
+using typebeat.Game.Screens.OnlinePlay.Match.Components;
 using typebeat.Game.Screens.Spectate;
 using typebeat.Game.Users;
 using osuTK;
@@ -284,19 +284,6 @@ namespace typebeat.Game.Screens.Play
         {
             previewTrackManager.StopAnyPlaying(this);
             base.OnSuspending(e);
-        }
-
-        /// <summary>
-        /// The multiplayer match screens' purple button, which type!beat does not carry, kept local
-        /// to the one screen outside them that uses it.
-        /// </summary>
-        private partial class PurpleRoundedButton : RoundedButton
-        {
-            [BackgroundDependencyLoader]
-            private void load()
-            {
-                BackgroundColour = Color4Extensions.FromHex(@"593790");
-            }
         }
     }
 }
