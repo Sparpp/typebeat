@@ -57,7 +57,10 @@ namespace typebeat.Game.Online
             // DummyAPIAccess: never connected, every call bailing out on IsConnected. Pointing it at a
             // path the server does not serve would leave a connector failing and retrying for the
             // whole session, each failure an exception rethrown through the connect chain, which under
-            // an attached debugger stalled the game every few seconds.
+            // an attached debugger stalled the game every few seconds. Both are given on apiRoot, and the
+            // connectors resolve them on the API root of the moment for every connection attempt, so the
+            // hubs follow the host failover to the direct-origin host (APIAccess.GetHubConnector), which
+            // serves the whole application, /signalr included.
             SpectatorUrl = $@"{apiRoot}/signalr/spectator";
             MultiplayerUrl = $@"{apiRoot}/signalr/multiplayer";
 
