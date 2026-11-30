@@ -151,15 +151,38 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 changed |= cell.ConfigureJapaneseScoring(characterTiming, inputScoring);
             if (changed)
                 phaseScoreProcessor?.ApplyBeatmap(Beatmap);
+            liveDerivation = null;
+
             if (replayScore != null)
             {
-                var derived = PuppeteerReplayTransform.Derived(Beatmap, Mods.ToList(), replayScore.Replay);
+                var replay = replayScore.Replay;
+                Replay derived;
 
-                if (!ReferenceEquals(derived, replayScore.Replay))
+                // A wall-stamped stream that is still ARRIVING (a spectated Conductor play) cannot be
+                // derived once and handed over: a snapshot would never grow, and a watcher's clock
+                // would wait on it forever. It is derived as it comes instead, pumped every frame
+                // ahead of the clock (Update below), into the same frames a whole derivation gives.
+                if (!replay.HasReceivedAllFrames && PuppeteerReplayTransform.IsWallClockStamped(replay))
+                    derived = (liveDerivation = PuppeteerReplayTransform.DerivedLive(Beatmap, Mods.ToList(), replay)).Replay;
+                else
+                    derived = PuppeteerReplayTransform.Derived(Beatmap, Mods.ToList(), replay);
+
+                if (!ReferenceEquals(derived, replay))
                     replayScore = new Score { ScoreInfo = replayScore.ScoreInfo, Replay = derived };
             }
 
             base.SetReplayScore(replayScore);
+        }
+
+        /// <summary>The live derivation of an arriving wall-stamped stream, if one is attached.</summary>
+        private PuppeteerReplayTransform.LiveDerivation? liveDerivation;
+
+        protected override void Update()
+        {
+            // Ahead of the children, so the frame-stable clock sees every frame derived so far.
+            liveDerivation?.Pump();
+
+            base.Update();
         }
 
         /// <summary>

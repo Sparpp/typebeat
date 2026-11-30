@@ -321,6 +321,70 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
+        /// A SPECTATED run (backlog 517) arrives a bundle at a time, so its derivation is pumped as
+        /// the stream grows rather than run once over a stored replay. The derived frames have to be
+        /// the stored replay's derivation exactly, however the stream was cut: one frame at a time,
+        /// the header alone first, or a bundle ending on the frame before a long hesitation. And the
+        /// derived replay must not claim to be complete before the stream is, or a watcher's clock
+        /// would run on past frames that have not been derived yet.
+        ///
+        /// <para>The shared-tick schedule puts two keys in one display frame, so they carry the same
+        /// wall stamp, and a bundle of one frame splits them: the second arrives after the derivation
+        /// has stopped on the tick the first was emitted at, and has to be emitted on that same tick
+        /// and position rather than one tick on.</para>
+        /// </summary>
+        [TestCase(false, 1, false)]
+        [TestCase(true, 1, false)]
+        [TestCase(false, 2, false)]
+        [TestCase(true, 3, false)]
+        [TestCase(false, 1, true)]
+        [TestCase(true, 1, true)]
+        public void AGrowingRunIsDerivedAsTheWholeRunIs(bool adjustPitch, int bundleSize, bool sharedTick)
+        {
+            var map = sharedTick ? sprintMap() : twoLineMap();
+            var mods = puppeteer(adjustPitch);
+
+            var keys = sharedTick ? sharedTickKeys : defaultKeys;
+            var stored = wallReplay(simulateLiveRun(map, mods, keys, anchor: -2000, frameMs: 16));
+
+            if (sharedTick)
+                Assert.AreEqual(stored.Frames[7].Time, stored.Frames[8].Time, "the schedule stamps 'g' and 'h' on one tick");
+            var whole = PuppeteerReplayTransform.Derive(map, mods, stored);
+
+            var arriving = new Replay { HasReceivedAllFrames = false };
+            var live = PuppeteerReplayTransform.DerivedLive(map, mods, arriving);
+
+            Assert.IsEmpty(live.Replay.Frames, "nothing to derive before the header arrives");
+            Assert.IsFalse(live.Replay.HasReceivedAllFrames);
+
+            foreach (var bundle in stored.Frames.Chunk(bundleSize))
+            {
+                arriving.Frames.AddRange(bundle);
+                live.Pump();
+
+                Assert.AreEqual(arriving.Frames.Count, live.Replay.Frames.Count, "every arrived frame is derived on the pump that follows it");
+                Assert.IsFalse(live.Replay.HasReceivedAllFrames, "not complete while the stream is not");
+            }
+
+            arriving.HasReceivedAllFrames = true;
+            live.Pump();
+
+            Assert.IsTrue(live.Replay.HasReceivedAllFrames);
+            Assert.AreEqual(whole.Count, live.Replay.Frames.Count);
+
+            for (int i = 0; i < whole.Count; i++)
+            {
+                var derived = (TypeBeatReplayFrame)live.Replay.Frames[i];
+
+                Assert.IsTrue(whole[i].Time.Equals(derived.Time), $"frame {i} derived live to {derived.Time:R}, whole to {whole[i].Time:R}");
+                Assert.AreEqual(whole[i].Character, derived.Character);
+                Assert.IsFalse(derived.WallClockFrames, "a derived stream is track time");
+            }
+
+            Assert.AreEqual(account(map, mods, stored).TotalScore, account(map, mods, live.Replay).TotalScore, "the live derivation scores as the stored run does");
+        }
+
+        /// <summary>
         /// THE MODE IS PART OF WHAT A STORED RUN MEANS (backlog 258). The model's tuning is now a
         /// function of the mod's "Adjust pitch" toggle, so the transform reads that toggle off the
         /// stored mod list rather than assuming a preset: re-deriving a frequency-mode run under the
@@ -697,6 +761,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             return TypeBeatReplayScorer.CreateEngine(map, lineObjects, mods, RateWindowRule.ScaledByRate);
         }
+
+        /// <summary>
+        /// <see cref="sprintKeys"/> with the sprint's last two keys inside one 16 ms display frame,
+        /// struck while the tape runs at the preset's ceiling, so a key emitted one tick late would be
+        /// emitted at a different position.
+        /// </summary>
+        private static readonly IReadOnlyList<(int WallMs, char Character)> sharedTickKeys = new[]
+        {
+            (4500, 'a'), (4750, 'b'), (5000, 'c'), (5250, 'd'),
+            (5500, 'e'), (5750, 'f'), (6001, 'g'), (6010, 'h'),
+            (30000, 'x'), (30500, 'y'), (31000, 'z'),
+        };
 
         /// <summary>
         /// A SPRINT and a long instrumental gap (backlog 261). Eight cells 750 ms apart struck every

@@ -146,95 +146,198 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             if (config == null || !config.WallClockFrames)
                 return frames;
 
-            var lineObjects = playable.HitObjects.OfType<TypeBeatHitObject>().OrderBy(h => h.LineIndex).ToList();
-
-            // Normalize exactly as the scorer and the drawable ruleset do, so engine position ==
-            // LineIndex. The scratch engine is built by the SCORER's own builder rather than by a
-            // copy of it: the engine this reads arms off and the engine that judges the derived
-            // frames have to be the same engine, or the tape would be re-derived against a line
-            // lifecycle the run was never judged on.
-            for (int i = 0; i < lineObjects.Count; i++)
-                lineObjects[i].LineIndex = i;
-
-            var engine = TypeBeatReplayScorer.CreateEngine(playable, lineObjects, mods, RateWindowRule.ScaledByRate);
-
-            // THE MODE (backlog 258). The model's tuning is a function of the mod's "Adjust pitch"
-            // toggle, so the preset has to come out of the stored mod list rather than being assumed:
-            // re-deriving a frequency-mode run under the tempo preset (or the other way round) puts
-            // the watcher on a tape the player never heard, which is the same class of failure as
-            // moving a model constant. The toggle rides into a stored score with the mod settings
-            // payload, so it is there to be read.
-            var tuning = TypeBeatModPuppeteer.TuningFor(mods);
-
-            double anchor = config.AnchorMs;
-            var tape = PuppeteerState.AnchoredAt(anchor);
-
             var derived = new List<TypeBeatReplayFrame>(frames.Count);
 
-            int configIndex = frames.IndexOf(config);
-
-            // A recorder emits the CONFIG frame first and nothing before it. Were a stream ever to
-            // carry something ahead of its header, it is emitted at the anchor rather than dropped,
-            // so the derived stream still holds exactly one frame per stored frame and a caller's
-            // frame accounting means the same thing on both sides.
-            for (int i = 0; i < configIndex; i++)
-                emit(engine, derived, frames[i], anchor);
-
-            // The CONFIG frame keeps the anchor as its time, which is what it already held, and
-            // drops bit 9: the stream is track time now. Its era flags reach the scratch engine
-            // before a single arm is read, exactly as playback applies them before a single
-            // keystroke is judged.
-            emit(engine, derived, config, anchor);
-
-            int next = configIndex + 1;
-            double wall = anchor;
-
-            // Anything stamped at the anchor itself lands before the first tick.
-            next = emitDue(engine, derived, frames, next, wall, tape.PositionMs);
-
-            while (next < frames.Count)
-            {
-                engine.Update(tape.PositionMs);
-                tape = PuppeteerClock.Step(tape, TypeBeatModPuppeteer.ArmFor(engine, tape.PositionMs), tuning);
-
-                wall += PuppeteerClock.TICK_MS;
-
-                next = emitDue(engine, derived, frames, next, wall, tape.PositionMs);
-            }
+            var derivation = new Derivation(playable, mods, derived.Add);
+            derivation.Add(frames);
 
             return derived;
         }
 
         /// <summary>
-        /// Emit every frame stamped at or before <paramref name="wall"/> at the tape's current
-        /// position, feeding each to the scratch engine so the arms that follow see the caret the
-        /// keystroke moved.
+        /// The replay a SPECTATOR runs for a wall-stamped stream that is still arriving: a replay of
+        /// derived track-time frames that grows as <paramref name="source"/> does, as far as
+        /// <see cref="LiveDerivation.Pump"/> has been asked to take it.
         /// </summary>
-        private static int emitDue(TypingEngine engine, List<TypeBeatReplayFrame> derived, IReadOnlyList<TypeBeatReplayFrame> frames, int next, double wall, double position)
+        public static LiveDerivation DerivedLive(IBeatmap playable, IReadOnlyList<Mod> mods, Replay source) => new LiveDerivation(playable, mods, source);
+
+        /// <summary>
+        /// <see cref="Derive"/> for a stream that GROWS (a spectated play, backlog 517): the
+        /// derived replay's frames are the ones <see cref="Derive"/> would give for whatever part of
+        /// the source has arrived, and they are the same frames, bit for bit, because both run the
+        /// one <see cref="Derivation"/>. The co-simulation is causal (a frame's derived time is
+        /// fixed by the frames before it and the tape), so deriving a prefix and carrying on later
+        /// is the same computation as deriving the whole stream at once.
+        ///
+        /// <para>The derived replay is held back exactly where the source is: it claims every frame
+        /// only once the source does, and only after the last of them has been derived, so a
+        /// watcher's clock waits on it the way it waits on any other incomplete replay.</para>
+        ///
+        /// <para>The source is read as APPEND ONLY. A wall-stamped stream is sorted by construction
+        /// (the anchor is its first frame and the tick count only grows), so a spectator's
+        /// time-ordered insert of it is an append.</para>
+        /// </summary>
+        public sealed class LiveDerivation
         {
-            while (next < frames.Count && frames[next].Time <= wall)
+            /// <summary>The derived replay. Its frame list is read, not cached, on every pump, since a
+            /// replay input handler replaces it with a sorted copy when it is created.</summary>
+            public Replay Replay { get; }
+
+            private readonly Replay source;
+            private readonly Derivation derivation;
+            private int taken;
+
+            internal LiveDerivation(IBeatmap playable, IReadOnlyList<Mod> mods, Replay source)
             {
-                emit(engine, derived, frames[next], Math.Round(position));
-                next++;
+                ArgumentNullException.ThrowIfNull(playable);
+                ArgumentNullException.ThrowIfNull(source);
+
+                this.source = source;
+                Replay = new Replay { HasReceivedAllFrames = false };
+                derivation = new Derivation(playable, mods ?? Array.Empty<Mod>(), f => Replay.Frames.Add(f));
+
+                Pump();
             }
 
-            return next;
+            /// <summary>Derive every source frame that has arrived since the last pump.</summary>
+            public void Pump()
+            {
+                var frames = source.Frames;
+
+                if (frames.Count > taken)
+                {
+                    derivation.Add(frames.Skip(taken).OfType<TypeBeatReplayFrame>());
+                    taken = frames.Count;
+                }
+
+                Replay.HasReceivedAllFrames = source.HasReceivedAllFrames;
+            }
         }
 
         /// <summary>
-        /// One derived frame: the stored frame at a track time, with bit 9 cleared (the derived
-        /// stream is ordinary track time and must describe itself as such, which is also what makes
-        /// this transform idempotent), fed to the scratch engine through the same
-        /// <see cref="ReplayEngineFeed.Apply"/> live play and the scorer use.
+        /// The co-simulation as a state machine that can stop at the end of the frames it has and
+        /// carry on when more are added. Every derivation, whole or live, is one of these, so the two
+        /// cannot differ.
         /// </summary>
-        private static void emit(TypingEngine engine, List<TypeBeatReplayFrame> derived, TypeBeatReplayFrame source, double time)
+        private sealed class Derivation
         {
-            var frame = Clone(source, time);
+            private readonly TypingEngine engine;
+            private readonly PuppeteerTuning tuning;
+            private readonly Action<TypeBeatReplayFrame> sink;
+            private readonly List<TypeBeatReplayFrame> frames = new List<TypeBeatReplayFrame>();
 
-            frame.WallClockFrames = false;
+            private PuppeteerState tape;
+            private double wall;
 
-            derived.Add(frame);
-            ReplayEngineFeed.Apply(engine, frame);
+            /// <summary>The index of the first frame not yet emitted, or -1 before the CONFIG frame.</summary>
+            private int next = -1;
+
+            public Derivation(IBeatmap playable, IReadOnlyList<Mod> mods, Action<TypeBeatReplayFrame> sink)
+            {
+                this.sink = sink;
+
+                var lineObjects = playable.HitObjects.OfType<TypeBeatHitObject>().OrderBy(h => h.LineIndex).ToList();
+
+                // Normalize exactly as the scorer and the drawable ruleset do, so engine position ==
+                // LineIndex. The scratch engine is built by the SCORER's own builder rather than by a
+                // copy of it: the engine this reads arms off and the engine that judges the derived
+                // frames have to be the same engine, or the tape would be re-derived against a line
+                // lifecycle the run was never judged on.
+                for (int i = 0; i < lineObjects.Count; i++)
+                    lineObjects[i].LineIndex = i;
+
+                engine = TypeBeatReplayScorer.CreateEngine(playable, lineObjects, mods, RateWindowRule.ScaledByRate);
+
+                // THE MODE (backlog 258). The model's tuning is a function of the mod's "Adjust pitch"
+                // toggle, so the preset has to come out of the stored mod list rather than being
+                // assumed: re-deriving a frequency-mode run under the tempo preset (or the other way
+                // round) puts the watcher on a tape the player never heard, which is the same class of
+                // failure as moving a model constant. The toggle rides into a stored score with the mod
+                // settings payload, so it is there to be read.
+                tuning = TypeBeatModPuppeteer.TuningFor(mods);
+            }
+
+            /// <summary>Take <paramref name="more"/> frames and derive as far as they go.</summary>
+            public void Add(IEnumerable<TypeBeatReplayFrame> more)
+            {
+                frames.AddRange(more);
+
+                if (next < 0)
+                {
+                    var config = frames.FirstOrDefault(f => f.IsConfig);
+
+                    // Nothing can be derived before the anchor is known.
+                    if (config == null)
+                        return;
+
+                    double anchor = config.AnchorMs;
+                    tape = PuppeteerState.AnchoredAt(anchor);
+
+                    int configIndex = frames.IndexOf(config);
+
+                    // A recorder emits the CONFIG frame first and nothing before it. Were a stream
+                    // ever to carry something ahead of its header, it is emitted at the anchor rather
+                    // than dropped, so the derived stream still holds exactly one frame per stored
+                    // frame and a caller's frame accounting means the same thing on both sides.
+                    for (int i = 0; i < configIndex; i++)
+                        emit(frames[i], anchor);
+
+                    // The CONFIG frame keeps the anchor as its time, which is what it already held,
+                    // and drops bit 9: the stream is track time now. Its era flags reach the scratch
+                    // engine before a single arm is read, exactly as playback applies them before a
+                    // single keystroke is judged.
+                    emit(config, anchor);
+
+                    next = configIndex + 1;
+                    wall = anchor;
+                }
+
+                // Anything stamped at the wall position the tape stands on lands before the next
+                // tick: on the first pass that is the anchor itself, and on a later one it is a frame
+                // that arrived stamped at the tick an earlier pass stopped on, which an uninterrupted
+                // derivation would have emitted at that same tick and position.
+                emitDue(tape.PositionMs);
+
+                while (next < frames.Count)
+                {
+                    engine.Update(tape.PositionMs);
+                    tape = PuppeteerClock.Step(tape, TypeBeatModPuppeteer.ArmFor(engine, tape.PositionMs), tuning);
+
+                    wall += PuppeteerClock.TICK_MS;
+
+                    emitDue(tape.PositionMs);
+                }
+            }
+
+            /// <summary>
+            /// Emit every frame stamped at or before the current wall position at the tape's current
+            /// position, feeding each to the scratch engine so the arms that follow see the caret the
+            /// keystroke moved.
+            /// </summary>
+            private void emitDue(double position)
+            {
+                while (next < frames.Count && frames[next].Time <= wall)
+                {
+                    emit(frames[next], Math.Round(position));
+                    next++;
+                }
+            }
+
+            /// <summary>
+            /// One derived frame: the stored frame at a track time, with bit 9 cleared (the derived
+            /// stream is ordinary track time and must describe itself as such, which is also what
+            /// makes this transform idempotent), fed to the scratch engine through the same
+            /// <see cref="ReplayEngineFeed.Apply"/> live play and the scorer use.
+            /// </summary>
+            private void emit(TypeBeatReplayFrame source, double time)
+            {
+                var frame = Clone(source, time);
+
+                frame.WallClockFrames = false;
+
+                sink(frame);
+                ReplayEngineFeed.Apply(engine, frame);
+            }
         }
 
         /// <summary>The stored frame at a new time, every era field of both words carried across.</summary>
