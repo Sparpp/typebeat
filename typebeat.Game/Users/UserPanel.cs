@@ -184,6 +184,12 @@ namespace typebeat.Game.Users
 
                 // No Block / Unblock: the server keeps no blocks (see DrawableChatUsername).
 
+                // Offered for every other user rather than only an online one, as upstream gates it:
+                // presence comes from the metadata hub, which type!beat's server does not host, so
+                // isUserOnline() never holds. The spectator screen waits until the user starts playing.
+                items.Add(new OsuMenuItem(ContextMenuStrings.SpectatePlayer, MenuItemType.Standard, () =>
+                    performer?.PerformFromScreen(s => s.Push(new SoloSpectatorScreen(User)))));
+
                 if (isUserOnline())
                 {
                     if (canInviteUser())
