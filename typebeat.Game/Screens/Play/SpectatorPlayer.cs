@@ -28,6 +28,13 @@ namespace typebeat.Game.Screens.Play
 
         public bool ShowSettingsOverlay { get; init; } = true;
 
+        /// <summary>
+        /// The id the server stored the watched play under, once it says so
+        /// (<see cref="SpectatorClient.OnUserScoreProcessed"/>), which the results screen presents
+        /// the replayed score as.
+        /// </summary>
+        private long? storedScoreId;
+
         protected SpectatorPlayer(Score score, PlayerConfiguration? configuration = null)
             : base(configuration)
         {
@@ -37,6 +44,13 @@ namespace typebeat.Game.Screens.Play
         [BackgroundDependencyLoader]
         private void load()
         {
+            // From load rather than from the start of playback: the player's submission is stored when
+            // their play ends, which is usually well before a watcher, who plays from the song's start
+            // and behind the stream, gets there. Only this play's can arrive while this player exists:
+            // the server sends it while the submission is being stored, and the client ends the play
+            // (and only then begins its next one) after that.
+            SpectatorClient.OnUserScoreProcessed += userScoreProcessed;
+
             if (ShowSettingsOverlay && GameplayClockContainer != null)
             {
                 var replayOverlay = new ReplayOverlay();
@@ -91,6 +105,12 @@ namespace typebeat.Game.Screens.Play
                 appendFrames(SpectatorClient.GetReceivedFrames(score.ScoreInfo.User.OnlineID));
                 SpectatorClient.OnNewFrames += userSentFrames;
             }
+        }
+
+        private void userScoreProcessed(int userId, long scoreId)
+        {
+            if (userId == score.ScoreInfo.User.OnlineID)
+                storedScoreId = scoreId;
         }
 
         private void userSentFrames(int userId, FrameDataBundle bundle)
@@ -152,7 +172,14 @@ namespace typebeat.Game.Screens.Play
         protected override Score CreateScore(IBeatmap beatmap) => score;
 
         protected override ResultsScreen CreateResults(ScoreInfo score)
-            => new SpectatorResultsScreen(score);
+        {
+            // Presented as the stored score, so the results screen's leaderboard places it where the
+            // server did instead of listing the same play twice.
+            if (storedScoreId is long id)
+                score.OnlineID = id;
+
+            return new SpectatorResultsScreen(score);
+        }
 
         protected override void PrepareReplay()
         {
@@ -166,6 +193,7 @@ namespace typebeat.Game.Screens.Play
         public override bool OnExiting(ScreenExitEvent e)
         {
             SpectatorClient.OnNewFrames -= userSentFrames;
+            SpectatorClient.OnUserScoreProcessed -= userScoreProcessed;
 
             return base.OnExiting(e);
         }
@@ -175,7 +203,10 @@ namespace typebeat.Game.Screens.Play
             base.Dispose(isDisposing);
 
             if (SpectatorClient.IsNotNull())
+            {
                 SpectatorClient.OnNewFrames -= userSentFrames;
+                SpectatorClient.OnUserScoreProcessed -= userScoreProcessed;
+            }
         }
     }
 }

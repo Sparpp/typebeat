@@ -24,6 +24,18 @@ namespace typebeat.Game.Screens.Play
         private void load()
         {
             spectatorClient.OnUserBeganPlaying += userBeganPlaying;
+            spectatorClient.OnUserScoreProcessed += userScoreProcessed;
+        }
+
+        /// <summary>
+        /// The server stored the play after the watcher finished it (a watcher can reach the end of the
+        /// stream before the player's submission completes): present the score as the stored one from
+        /// here on. <see cref="SpectatorPlayer"/> takes an id that arrived before this screen.
+        /// </summary>
+        private void userScoreProcessed(int userId, long scoreId)
+        {
+            if (Score != null && userId == Score.UserID && Score.OnlineID <= 0)
+                Score.OnlineID = scoreId;
         }
 
         private void userBeganPlaying(int userId, SpectatorState state)
@@ -42,7 +54,10 @@ namespace typebeat.Game.Screens.Play
             base.Dispose(isDisposing);
 
             if (spectatorClient.IsNotNull())
+            {
                 spectatorClient.OnUserBeganPlaying -= userBeganPlaying;
+                spectatorClient.OnUserScoreProcessed -= userScoreProcessed;
+            }
         }
     }
 }
