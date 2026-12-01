@@ -64,6 +64,10 @@ namespace typebeat.Game.Screens.Play
                 followTheNextPlayIfReady();
         }
 
+        // Readiness is read when the exit would run, not when asked: an early quit can deliver the play's
+        // first frames and its end in one frame (the player's client sends the frames it holds, then ends
+        // the session), and leaving for a play that has ended would leave the watcher on a spectator
+        // screen that never starts it.
         private void followTheNextPlayIfReady() => Schedule(() =>
         {
             if (this.IsCurrentScreen() && nextPlayIsReady())
