@@ -1105,6 +1105,7 @@ namespace typebeat.Game
 
             Add(externalLinkOpener = new ExternalLinkOpener());
             Add(new MusicKeyBindingHandler());
+            Add(new OnlineStatusNotifier(() => ScreenStack.CurrentScreen));
 
             // Routes dropped raw audio/lyrics files (and command-line paths) to the lyric import screen.
             Add(new LyricImportManager());
