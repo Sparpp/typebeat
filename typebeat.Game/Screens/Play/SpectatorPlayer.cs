@@ -82,7 +82,6 @@ namespace typebeat.Game.Screens.Play
                 message.AddText(Score.ScoreInfo.User.Username, s => s.Font = s.Font.With(weight: FontWeight.SemiBold));
                 message.AddText(" play ");
                 message.AddText(Beatmap.Value.BeatmapInfo.GetDisplayTitleRomanisable(), s => s.Font = s.Font.With(weight: FontWeight.SemiBold));
-                message.AddText(" live", s => s.Font = s.Font.With(weight: FontWeight.Bold));
 
                 replayOverlay.SetMessage(new ScrollingMessage(message)
                 {
@@ -201,7 +200,7 @@ namespace typebeat.Game.Screens.Play
             if (storedScoreId is long id)
                 score.OnlineID = id;
 
-            return new SpectatorResultsScreen(score, this.score.Replay, sessionFrames);
+            return new SpectatorResultsScreen(score, sessionFrames);
         }
 
         protected override void PrepareReplay()
