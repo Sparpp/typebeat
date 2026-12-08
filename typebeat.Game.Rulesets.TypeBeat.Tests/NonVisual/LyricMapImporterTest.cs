@@ -618,7 +618,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             // No aligner reachable from the start dir + line-stamped lyrics -> line-granularity map.
             string audioPath = Path.Combine(tempRoot, "Some Artist - Some Song.mp3");
-            File.WriteAllText(audioPath, "fake audio");
+            AudioFixtures.WriteMinimalMp3(audioPath);
 
             string lyricsPath = Path.Combine(tempRoot, "lyrics.txt");
             File.WriteAllText(lyricsPath, "[00:01.00] hello world\n[00:03.00] second line here\n[00:05.00]\n");
@@ -680,7 +680,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(AlignerEnvironment.EnvironmentReady(lab), Is.True);
 
             string audioPath = Path.Combine(tempRoot, "a.mp3");
-            File.WriteAllText(audioPath, "fake");
+            AudioFixtures.WriteMinimalMp3(audioPath);
 
             var lines = new List<string>();
             var (result, timing) = await LyricMapImporter.ProduceTimingJsonAsync(
@@ -715,7 +715,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public async Task EnhancedLrcPackagesWithItsNoticeEvenWithAutomaticAlignmentOff(string extension)
         {
             string audioPath = Path.Combine(tempRoot, "Some Artist - Some Song.mp3");
-            File.WriteAllText(audioPath, "fake audio");
+            AudioFixtures.WriteMinimalMp3(audioPath);
             string lyricsPath = Path.Combine(tempRoot, "lyrics" + extension);
             File.WriteAllText(lyricsPath, enhanced_lyrics);
 
@@ -832,52 +832,37 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public async Task WithNoExtractorTheVideoStillDoublesAsTheAudio()
+        public async Task WithNoExtractorAVideoImportIsRefused()
         {
-            // The degrade, and the reason the split can ship at all: the only real extractor is an
-            // ffmpeg binary most machines do not have. Without one, an mp4 import must behave exactly
-            // as it did before the split (one media entry, doing both jobs) rather than failing.
+            // A video is never a map's audio (osu parity): BASS on Linux decodes no AAC/MP4, so a map
+            // whose AudioFilename is an mp4 is silent there. Without an extractor the import FAILS,
+            // saying why and what to do, and nothing is packaged.
             string mp4Path = Path.Combine(tempRoot, "Some Artist - Some Song.mp4");
             File.WriteAllText(mp4Path, "fake video");
 
             string lyricsPath = Path.Combine(tempRoot, "lyrics.txt");
             File.WriteAllText(lyricsPath, "[00:01.00] one two\n[00:03.00]\n");
 
-            var lines = new List<string>();
+            var extractor = FakeAudioTrackExtractor.Unavailable("no ffmpeg found on this machine");
 
             var result = await LyricMapImporter.BuildOszAsync(
                 mp4Path, lyricsPath, "Some Artist", "Some Song",
                 configuredLyricLabPath: null,
                 startDirectories: new[] { tempRoot },
-                progress: lines.Add,
+                progress: _ => { },
                 token: CancellationToken.None,
                 useAutomaticAlignment: true,
-                audioExtractor: FakeAudioTrackExtractor.Unavailable("no ffmpeg found on this machine")).ConfigureAwait(false);
+                audioExtractor: extractor).ConfigureAwait(false);
 
-            Assert.That(result.Success, Is.True, result.Error);
-
-            try
+            Assert.Multiple(() =>
             {
-                using var archive = ZipFile.OpenRead(result.OszPath!);
-
-                string osuText = readEntry(archive.Entries.Single(e => e.FullName.EndsWith(".osu", StringComparison.OrdinalIgnoreCase)));
-
-                Assert.Multiple(() =>
-                {
-                    Assert.That(archive.Entries.Select(e => e.FullName), Has.Exactly(1).Matches<string>(n => n.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)));
-                    Assert.That(archive.Entries.Any(e => e.FullName.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase)), Is.False, "nothing was extracted");
-                    Assert.That(osuText, Does.Contain("AudioFilename: Some Artist - Some Song.mp4"));
-                    Assert.That(osuText, Does.Contain("Video,0,\"Some Artist - Some Song.mp4\""));
-
-                    // With nothing extracted, the container is still what gets aligned, which the one
-                    // effectiveAudioPath variable makes the same statement as AudioFilename naming it.
-                    Assert.That(decode(osuText).Metadata.AudioFile, Is.EqualTo(Path.GetFileName(mp4Path)));
-                });
-            }
-            finally
-            {
-                deleteImportTemp(result.OszPath);
-            }
+                Assert.That(result.Success, Is.False, "a video must not be packaged as the map's audio");
+                Assert.That(result.OszPath, Is.Null);
+                Assert.That(result.Error, Does.Contain("no ffmpeg found on this machine"), "the failure says why");
+                Assert.That(result.Error, Does.Contain("install ffmpeg"), "and what to do");
+                Assert.That(result.Error, Does.Contain(".mp3, .ogg or .wav"));
+                Assert.That(Directory.Exists(extractor.OutputDirectory), Is.False, "the failed import leaves no temp directory behind");
+            });
         }
 
         [Test]
@@ -918,43 +903,149 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public async Task TheDegradeSaysWhyItKeptTheVideoAsTheAudio()
+        public async Task AFailedExtractionRefusesABlankVideoImportToo()
         {
-            // The map that comes out of the degrade behaves differently (an audio-only download of it
-            // is silent, and "delete all videos" would take its audio), so the reason has to reach the
-            // log. It claims no stage of its own, unlike the extraction notice: nothing was extracted,
-            // so the progress display holds its step rather than ticking "extracted" over a fallback.
+            // The refusal sits ABOVE the blank/aligned branch, like the split itself: a video dropped
+            // with no lyrics fails the same way when its audio cannot be extracted, and the reason the
+            // extractor gave (here an encoder failure rather than a missing binary) is carried through.
             string mp4Path = Path.Combine(tempRoot, "A - B.mp4");
             File.WriteAllText(mp4Path, "fake video");
-
-            var lines = new List<string>();
 
             var result = await LyricMapImporter.BuildOszAsync(
                 mp4Path, lyricsPath: null, "A", "B",
                 configuredLyricLabPath: null,
                 startDirectories: new[] { tempRoot },
+                progress: _ => { },
+                token: CancellationToken.None,
+                audioExtractor: FakeAudioTrackExtractor.Unavailable("Unknown encoder 'libmp3lame'")).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.Success, Is.False);
+                Assert.That(result.Error, Is.EqualTo(LyricMapImporter.VideoNeedsExtractorMessage("Unknown encoder 'libmp3lame'")));
+            });
+        }
+
+        [Test]
+        public async Task AnExtractedTrackIsProbedToo()
+        {
+            // The probe runs on whatever becomes the AudioFilename, so an extractor that produced
+            // something BASS cannot decode (here an AAC stream under an .mp3 name) fails the import.
+            string mp4Path = Path.Combine(tempRoot, "A - B.mp4");
+            File.WriteAllText(mp4Path, "fake video");
+
+            var result = await LyricMapImporter.BuildOszAsync(
+                mp4Path, lyricsPath: null, "A", "B",
+                configuredLyricLabPath: null,
+                startDirectories: new[] { tempRoot },
+                progress: _ => { },
+                token: CancellationToken.None,
+                audioExtractor: FakeAudioTrackExtractor.Producing(".mp3", adtsHeader)).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.Success, Is.False);
+                Assert.That(result.Error, Does.Contain("AAC (ADTS)"));
+            });
+        }
+
+        [TestCase(".mp3")]
+        [TestCase(".ogg")]
+        [TestCase(".wav")]
+        public async Task AMislabeledAudioFileIsRefusedNamingWhatItHolds(string extension)
+        {
+            // The extension is not evidence: an M4A renamed to .mp3 (the commonest way a silent map is
+            // made) is still an MP4 container, which BASS on Linux cannot decode. The import fails
+            // before alignment, naming what the file holds and what to convert it to.
+            string audioPath = Path.Combine(tempRoot, "Some Artist - Some Song" + extension);
+            File.WriteAllBytes(audioPath, m4aHeader);
+
+            string lyricsPath = Path.Combine(tempRoot, "lyrics.txt");
+            File.WriteAllText(lyricsPath, "[00:01.00] one two\n[00:03.00]\n");
+
+            var lines = new List<string>();
+
+            var result = await LyricMapImporter.BuildOszAsync(
+                audioPath, lyricsPath, "Some Artist", "Some Song",
+                configuredLyricLabPath: null,
+                startDirectories: new[] { tempRoot },
                 progress: lines.Add,
                 token: CancellationToken.None,
-                audioExtractor: FakeAudioTrackExtractor.Unavailable("no ffmpeg found on this machine")).ConfigureAwait(false);
+                useAutomaticAlignment: true).ConfigureAwait(false);
 
-            Assert.That(result.Success, Is.True, result.Error);
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.Success, Is.False);
+                Assert.That(result.Error, Does.Contain("Some Artist - Some Song" + extension));
+                Assert.That(result.Error, Does.Contain("an MP4/M4A container"));
+                Assert.That(result.Error, Does.Contain("MP3, Ogg Vorbis or WAV"));
+                Assert.That(lines, Has.None.Contains("packaging"), "refused before anything ran");
+            });
+        }
+
+        [Test]
+        public async Task OggVorbisNamedMp3IsAccepted()
+        {
+            // The other direction of "content, not extension": BASS opens Ogg Vorbis whatever the file
+            // is called, so the import does too.
+            string audioPath = Path.Combine(tempRoot, "A - B.mp3");
+            File.WriteAllBytes(audioPath, oggVorbisHeader);
+
+            var result = await LyricMapImporter.BuildOszAsync(
+                audioPath, lyricsPath: null, "A", "B",
+                configuredLyricLabPath: null,
+                startDirectories: new[] { tempRoot },
+                progress: _ => { },
+                token: CancellationToken.None).ConfigureAwait(false);
 
             try
             {
-                string? degrade = lines.FirstOrDefault(l => l.Contains("keeping the video file as the map's audio", StringComparison.Ordinal));
-
-                Assert.Multiple(() =>
-                {
-                    Assert.That(degrade, Is.Not.Null, "the fallback must explain itself in the progress stream");
-                    Assert.That(degrade, Does.Contain("no ffmpeg found on this machine"), "including why");
-                    Assert.That(ImportProgressParser.Parse(degrade).Stage, Is.Null);
-                });
+                Assert.That(result.Success, Is.True, result.Error);
             }
             finally
             {
                 deleteImportTemp(result.OszPath);
             }
         }
+
+        [Test]
+        public void ThePackagerRejectsAVideoInTheAudioSlot()
+        {
+            string mp4Path = Path.Combine(tempRoot, "A - B.mp4");
+            File.WriteAllText(mp4Path, "fake video");
+
+            string packagePath = Path.Combine(tempRoot, "video.osz");
+            var result = OszPackager.PackageOsz(packagePath, "A", "B", mp4Path, LyricMapImporter.BLANK_TIMING_JSON, string.Empty);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.Success, Is.False);
+                Assert.That(result.Error, Does.StartWith("the map data was rejected:"));
+                Assert.That(result.Error, Does.Contain("A - B.mp4"));
+                Assert.That(File.Exists(packagePath), Is.False, "nothing is written");
+            });
+        }
+
+        /// <summary>The start of an M4A: a 32 byte ftyp box (brand M4A) and a moov header.</summary>
+        private static readonly byte[] m4aHeader =
+        {
+            0x00, 0x00, 0x00, 0x20, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'M', (byte)'4', (byte)'A', (byte)' ',
+            0x00, 0x00, 0x00, 0x00, (byte)'M', (byte)'4', (byte)'A', (byte)' ', (byte)'m', (byte)'p', (byte)'4', (byte)'2',
+            (byte)'i', (byte)'s', (byte)'o', (byte)'m', 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x08, (byte)'m', (byte)'o', (byte)'o', (byte)'v',
+        };
+
+        /// <summary>An AAC ADTS frame header (MPEG-4, AAC LC, 44.1 kHz, stereo) and some payload.</summary>
+        private static readonly byte[] adtsHeader = { 0xFF, 0xF1, 0x50, 0x80, 0x02, 0x1F, 0xFC, 0x21, 0x00, 0x49, 0x90, 0x02, 0x19 };
+
+        /// <summary>The first page of an Ogg Vorbis stream, as far as the identification header's magic.</summary>
+        private static readonly byte[] oggVorbisHeader =
+        {
+            (byte)'O', (byte)'g', (byte)'g', (byte)'S', 0x00, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x00, 0x00, 0x00,
+            0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x1E,
+            0x01, (byte)'v', (byte)'o', (byte)'r', (byte)'b', (byte)'i', (byte)'s', 0x00, 0x00, 0x00, 0x00, 0x02, 0x44, 0xAC, 0x00, 0x00,
+            0, 0, 0, 0, 0x00, 0xEE, 0x02, 0x00, 0, 0, 0, 0, 0xB8, 0x01,
+        };
 
         [Test]
         public async Task RealFfmpegExtractionProducesAStandaloneAudioFile()
@@ -966,7 +1057,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             string? ffmpeg = FfmpegAudioTrackExtractor.Resolve(null, new[] { tempRoot });
 
             if (ffmpeg == null)
-                Assert.Ignore("no ffmpeg (aligner venv or PATH); the importer degrades to mp4-as-audio and the split is skipped.");
+                Assert.Ignore("no ffmpeg (aligner venv or PATH); a video import is refused without one.");
 
             string mp4Path = Path.Combine(tempRoot, "Some Artist - Some Song.mp4");
 
@@ -1067,14 +1158,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             private readonly string? extension;
             private readonly string reason;
+            private readonly byte[]? content;
 
-            private FakeAudioTrackExtractor(string? extension, string reason)
+            private FakeAudioTrackExtractor(string? extension, string reason, byte[]? content = null)
             {
                 this.extension = extension;
                 this.reason = reason;
+                this.content = content;
             }
 
-            public static FakeAudioTrackExtractor Producing(string extension) => new FakeAudioTrackExtractor(extension, string.Empty);
+            /// <summary>Writes <paramref name="content"/>, or a minimal valid mp3 when none is given.</summary>
+            public static FakeAudioTrackExtractor Producing(string extension, byte[]? content = null) => new FakeAudioTrackExtractor(extension, string.Empty, content);
 
             public static FakeAudioTrackExtractor Unavailable(string reason) => new FakeAudioTrackExtractor(null, reason);
 
@@ -1088,7 +1182,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                 Directory.CreateDirectory(outputDirectory);
                 ProducedPath = Path.Combine(outputDirectory, Path.GetFileNameWithoutExtension(videoPath) + extension);
-                File.WriteAllText(ProducedPath, "fake extracted audio");
+                if (content != null)
+                    File.WriteAllBytes(ProducedPath, content);
+                else
+                    AudioFixtures.WriteMinimalMp3(ProducedPath);
 
                 return Task.FromResult(AudioExtractionResult.Ok(ProducedPath));
             }
@@ -1114,7 +1211,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public async Task UnstampedLyricsWithoutAlignerFails()
         {
             string audioPath = Path.Combine(tempRoot, "a.mp3");
-            File.WriteAllText(audioPath, "fake");
+            AudioFixtures.WriteMinimalMp3(audioPath);
             string lyricsPath = Path.Combine(tempRoot, "plain.txt");
             File.WriteAllText(lyricsPath, "just some words\nwith no timestamps\n");
 
@@ -1228,7 +1325,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void PackageOszCarriesTheVocalsStemUnderItsFixedName()
         {
             string audioPath = Path.Combine(tempRoot, "audio.mp3");
-            File.WriteAllText(audioPath, "fake audio");
+            AudioFixtures.WriteMinimalMp3(audioPath);
             string timing = "{\"version\":2,\"song_end_ms\":8000,\"lines\":[{\"text\":\"one two\",\"start_ms\":1000,\"end_ms\":3000}]}";
 
             string stemWav = Path.Combine(tempRoot, VocalsStem.WAV_FILENAME);
@@ -1261,7 +1358,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void PackageOszWithoutAStemStillSucceedsAndCarriesNone()
         {
             string audioPath = Path.Combine(tempRoot, "audio.mp3");
-            File.WriteAllText(audioPath, "fake audio");
+            AudioFixtures.WriteMinimalMp3(audioPath);
             string timing = "{\"version\":2,\"song_end_ms\":8000,\"lines\":[{\"text\":\"one two\",\"start_ms\":1000,\"end_ms\":3000}]}";
 
             string oszPath = Path.Combine(tempRoot, "nostem.osz");
@@ -1856,7 +1953,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             string lab = makeLab();
             writeFakePython(lab, importsLoad: false);
             string audioPath = Path.Combine(tempRoot, "a.mp3");
-            File.WriteAllText(audioPath, "fake");
+            AudioFixtures.WriteMinimalMp3(audioPath);
 
             var lines = new List<string>();
             var (result, timing) = await LyricMapImporter.ProduceTimingJsonAsync(
@@ -1876,7 +1973,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             string lab = makeLab();
             writeFakePython(lab, importsLoad: true);
             string audioPath = Path.Combine(tempRoot, "a.mp3");
-            File.WriteAllText(audioPath, "fake");
+            AudioFixtures.WriteMinimalMp3(audioPath);
 
             // The fake python then "runs" the aligner and produces nothing, so the import still
             // fails; what is pinned is that the probe adopted the venv on the way.
@@ -1959,7 +2056,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         private string writeFakeAudio()
         {
             string audioPath = Path.Combine(tempRoot, "Some Artist - Some Song.mp3");
-            File.WriteAllText(audioPath, "fake audio");
+            AudioFixtures.WriteMinimalMp3(audioPath);
             return audioPath;
         }
 
@@ -2540,7 +2637,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // One pipe is a request for sub-word timing, so the packaged map leaves Line
             // granularity behind and carries the subdivision the mapper asked for.
             string audioPath = Path.Combine(tempRoot, "A - B.mp3");
-            File.WriteAllText(audioPath, "fake audio");
+            AudioFixtures.WriteMinimalMp3(audioPath);
 
             string? timing = LyricMapImporter.SynthesizeTimingJsonFromLrc("[00:01.00] ple|ase stay\n[00:05.00] plain line\n[00:07.00]\n");
             Assert.That(timing, Is.Not.Null);
@@ -2570,7 +2667,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void AMarkerOnlyLyricLineBecomesAFreestyleLine()
         {
             string audioPath = Path.Combine(tempRoot, "A - B.mp3");
-            File.WriteAllText(audioPath, "fake audio");
+            AudioFixtures.WriteMinimalMp3(audioPath);
 
             string? timing = LyricMapImporter.SynthesizeTimingJsonFromLrc("[00:01.00] real one\n[00:03.00] &&&\n[00:09.00] real two\n[00:11.00]\n");
             Assert.That(timing, Is.Not.Null);

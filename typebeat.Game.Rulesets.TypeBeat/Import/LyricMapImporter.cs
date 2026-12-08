@@ -22,6 +22,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Logging;
+using typebeat.Game.Audio;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Screens.ImportLyrics;
@@ -175,8 +176,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// <para>VIDEO SPLIT. A video container in the audio slot is split up front (see
         /// <see cref="IAudioTrackExtractor"/>): the extracted audio becomes the map's
         /// AudioFilename and the thing every later step consumes, the container stays on as the
-        /// map's [Events] video, and both travel in the .osz. With no extractor on the machine the
-        /// container keeps doing both jobs, as it always did.</para>
+        /// map's [Events] video, and both travel in the .osz. With no extractor on the machine (or one
+        /// that fails) the import FAILS and says why: a video is never a map's audio, because BASS on
+        /// Linux decodes no AAC/MP4 and the map would be silent there. Upstream osu never uses a video
+        /// as audio either.</para>
+        ///
+        /// <para>AUDIO CONTENT. Whatever becomes the AudioFilename (the dropped audio, or the extracted
+        /// track) is probed with <see cref="AudioFormatProbe"/> before alignment starts, and anything
+        /// other than MP3, Ogg Vorbis or WAV by content fails the import, naming what the file holds
+        /// and what to convert it to. The server applies the same rule on upload.</para>
         ///
         /// <para>ISOLATED VOCALS (backlog 414). With <paramref name="isolateVocals"/> an import whose
         /// timing step produced no vocals stem runs local DEMUCS (<paramref name="demucsDir"/>, its own
@@ -227,21 +235,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 if (token.IsCancellationRequested)
                     return LyricImportResult.Fail("import cancelled");
 
-                if (extraction.Success)
-                {
-                    effectiveAudioPath = extraction.AudioPath!;
-                    videoSourcePath = audioPath;
-                }
-                else
-                {
-                    // No extractor, or one that could not encode: DEGRADE to what an mp4 import has
-                    // always done (the container is the audio and the video at once) rather than
-                    // failing an import that used to work. Said out loud, because the map that comes
-                    // out behaves differently: an audio-only download of it is silent, and the
-                    // "delete all videos" maintenance action would take its audio with it.
-                    progress($"no audio extractor available ({extraction.Reason}), keeping the video file as the map's audio");
-                }
+                if (!extraction.Success)
+                    return failCleaningUp(oszDir, VideoNeedsExtractorMessage(extraction.Reason));
+
+                effectiveAudioPath = extraction.AudioPath!;
+                videoSourcePath = audioPath;
             }
+
+            string? unsupportedAudio = UnsupportedAudioMessage(effectiveAudioPath);
+
+            if (unsupportedAudio != null)
+                return failCleaningUp(oszDir, unsupportedAudio);
 
             string lyricsContent = lyricsRequested
                 ? await File.ReadAllTextAsync(lyricsPath!, token).ConfigureAwait(false)
@@ -289,6 +293,58 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             // The timing step's own notice (an enhanced LRC's clamped stamps) rides with the
             // packaging summary rather than being replaced by it, and the vocals note after both.
             return withNotice(withNotice(packaged, result.Notice, first: true), vocalsNotice);
+        }
+
+        /// <summary>
+        /// Why a dropped video could not be imported: its audio track has to be pulled out to a file
+        /// of its own, and <paramref name="reason"/> is why that did not happen.
+        /// </summary>
+        public static string VideoNeedsExtractorMessage(string? reason)
+            => $"could not extract the audio from the video ({reason ?? "no reason given"}). "
+               + "A video cannot be a map's audio: install ffmpeg, or drop an .mp3, .ogg or .wav instead";
+
+        /// <summary>
+        /// Null when <paramref name="audioPath"/> holds audio every platform plays (MP3, Ogg Vorbis or
+        /// WAV, by content), otherwise the import's failure message naming what it holds instead.
+        /// </summary>
+        public static string? UnsupportedAudioMessage(string audioPath)
+        {
+            AudioProbeResult probe;
+
+            try
+            {
+                using (var stream = File.OpenRead(audioPath))
+                    probe = AudioFormatProbe.Probe(stream);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return $"could not read the audio file {Path.GetFileName(audioPath)}: {e.Message}";
+            }
+
+            if (probe.IsSupported)
+                return null;
+
+            return $"the audio file {Path.GetFileName(audioPath)} contains {probe.Description}, which the game cannot play on every platform. "
+                   + "Convert it to MP3, Ogg Vorbis or WAV and import it again";
+        }
+
+        /// <summary>
+        /// A failed import that also removes its own temp directory (and anything an extraction wrote
+        /// into it), best effort: nothing in it will ever be packaged.
+        /// </summary>
+        private static LyricImportResult failCleaningUp(string oszDir, string error)
+        {
+            try
+            {
+                if (Directory.Exists(oszDir))
+                    Directory.Delete(oszDir, true);
+            }
+            catch
+            {
+                // best effort
+            }
+
+            return LyricImportResult.Fail(error);
         }
 
         /// <summary>

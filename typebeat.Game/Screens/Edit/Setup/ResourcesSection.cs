@@ -16,6 +16,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
+using typebeat.Game.Audio;
 using typebeat.Game.Audio.Effects;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.Formats;
@@ -805,6 +806,14 @@ namespace typebeat.Game.Screens.Edit.Setup
             if (!source.Exists)
                 return false;
 
+            string? unsupported = UnsupportedAudioTrackMessage(source);
+
+            if (unsupported != null)
+            {
+                Logger.Log(unsupported, LoggingTarget.Runtime, LogLevel.Error);
+                return false;
+            }
+
             string artist;
             string title;
 
@@ -834,6 +843,33 @@ namespace typebeat.Game.Screens.Edit.Setup
             music.ReloadCurrentTrack();
             setupScreen.MetadataChanged?.Invoke();
             return true;
+        }
+
+        /// <summary>
+        /// Null when <paramref name="source"/> holds audio every platform plays (MP3, Ogg Vorbis or WAV,
+        /// judged by content through <see cref="AudioFormatProbe"/>, never by extension), otherwise the
+        /// error the editor shows instead of taking it. BASS on Linux decodes nothing else, so any other
+        /// track would make the map silent there; the server refuses the same files on upload.
+        /// </summary>
+        public static string? UnsupportedAudioTrackMessage(FileInfo source)
+        {
+            AudioProbeResult probe;
+
+            try
+            {
+                using (var stream = source.OpenRead())
+                    probe = AudioFormatProbe.Probe(stream);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return $"The selected audio track could not be read ({e.Message}). Please select another one.";
+            }
+
+            if (probe.IsSupported)
+                return null;
+
+            return $"The selected audio track contains {probe.Description}, which the game cannot play on every platform. "
+                   + "Please convert it to MP3, Ogg Vorbis or WAV and select it again.";
         }
 
         /// <summary>

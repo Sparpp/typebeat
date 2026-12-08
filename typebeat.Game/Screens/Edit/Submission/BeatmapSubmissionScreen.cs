@@ -314,6 +314,18 @@ namespace typebeat.Game.Screens.Edit.Submission
         {
             Debug.Assert(ThreadSafety.IsUpdateThread);
 
+            // The server refuses audio that is not MP3, Ogg Vorbis or WAV by content; this is the early
+            // copy of that rule, so nothing is packaged or uploaded for a set that breaks it.
+            string? unsupportedAudio = SubmissionAudioCheck.Check(Beatmap.Value.BeatmapSetInfo, storage.GetStorageForDirectory(@"files"));
+
+            if (unsupportedAudio != null)
+            {
+                exportStep.SetFailed(unsupportedAudio);
+                log($"Export refused: {unsupportedAudio}");
+                allowExit();
+                return;
+            }
+
             exportStep.SetInProgress();
 
             try

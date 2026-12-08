@@ -48,7 +48,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             tempRoot = Path.Combine(Path.GetTempPath(), "tb_server_align_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tempRoot);
             audioPath = Path.Combine(tempRoot, "Some Artist - A Song.mp3");
-            File.WriteAllBytes(audioPath, new byte[] { 0x49, 0x44, 0x33, 1, 2, 3, 4, 5 });
+            AudioFixtures.WriteMinimalMp3(audioPath);
         }
 
         [TearDown]

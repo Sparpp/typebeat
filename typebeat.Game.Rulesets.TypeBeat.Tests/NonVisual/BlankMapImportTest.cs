@@ -57,7 +57,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public async Task NoLyricsFileProducesStructurallyValidBlankMap()
         {
             string audioPath = Path.Combine(tempRoot, "Some Artist - Some Song.mp3");
-            File.WriteAllText(audioPath, "fake audio");
+            AudioFixtures.WriteMinimalMp3(audioPath);
 
             var (artist, title) = LyricMapImporter.GuessArtistTitle(audioPath);
 
@@ -124,7 +124,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // Dropping a lyrics file that turns out to be empty is the same request as dropping
             // none: a blank map, not the "the lyrics are empty" error the in-editor align path gives.
             string audioPath = Path.Combine(tempRoot, "A - B.mp3");
-            File.WriteAllText(audioPath, "fake audio");
+            AudioFixtures.WriteMinimalMp3(audioPath);
 
             string lyricsPath = Path.Combine(tempRoot, "empty.txt");
             File.WriteAllText(lyricsPath, "   \n\n  \n");
@@ -153,7 +153,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // Absence means "blank map"; a path that was given but does not exist is a mistake and
             // must not be silently turned into an empty map.
             string audioPath = Path.Combine(tempRoot, "A - B.mp3");
-            File.WriteAllText(audioPath, "fake audio");
+            AudioFixtures.WriteMinimalMp3(audioPath);
 
             var result = await LyricMapImporter.BuildOszAsync(
                 audioPath, Path.Combine(tempRoot, "nope.txt"), "A", "B",

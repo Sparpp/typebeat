@@ -20,9 +20,10 @@ namespace typebeat.Game.Screens.ImportLyrics
         /// <summary>
         /// Video containers accepted in the audio slot: the importer SPLITS one, so the audio track
         /// becomes a standalone file (the map's audio, and what alignment runs on) and the container
-        /// stays on as the map's background video. On a machine with no extractor (see
-        /// <c>FfmpegAudioTrackExtractor</c>) the file does both jobs at once, as it always did:
-        /// its audio track soundtracks the map, decoded by BASS via Media Foundation.
+        /// stays on as the map's background video. The split needs an extractor (ffmpeg, see
+        /// <c>FfmpegAudioTrackExtractor</c>); without one the import fails and says so, because a
+        /// video is never a map's audio (BASS on Linux decodes no AAC/MP4, so the map would be silent
+        /// there).
         /// </summary>
         public static readonly string[] VIDEO = { ".mp4" };
 
