@@ -31,12 +31,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// Zips a self-contained .osz: generated .osu (with computed preview/lead-in), the original
         /// audio, and provenance (timing.json + lyrics.txt). Overwrites <paramref name="oszPath"/>.
         ///
-        /// <para><paramref name="videoSourcePath"/> is the map's background video when it is its OWN
-        /// file (an import that split a container: audio and video are two entries in the archive).
-        /// Left null, a container still sitting in the audio slot doubles as the video exactly as it
-        /// did before the split existed, and the archive holds the one file. Either way the [Events]
-        /// line is written at offset 0: an extraction is sample-accurate, so there is nothing to
-        /// correct, and 0 is the byte-identical legacy <c>Video,0,"file"</c> form.</para>
+        /// <para><paramref name="videoSourcePath"/> is the map's background video, always its OWN file
+        /// (an import that split a container: audio and video are two entries in the archive). The
+        /// audio slot never holds a video: a container there is rejected, because BASS on Linux
+        /// decodes no AAC/MP4 and the map would be silent. The [Events] line is written at offset 0:
+        /// an extraction is sample-accurate, so there is nothing to correct, and 0 is the
+        /// byte-identical legacy <c>Video,0,"file"</c> form.</para>
         /// </summary>
         /// <remarks>
         /// The language is written into the map metadata whenever supplied, including for a blank
@@ -50,6 +50,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         {
             try
             {
+                if (LyricImportExtensions.IsVideo(audioSourcePath))
+                    throw new ArgumentException($"{Path.GetFileName(audioSourcePath)} is a video, and a video cannot be a map's audio (extract its audio track first)");
+
                 // THE IMPORT SUMMARY (backlog 330): what the stored map will decode to, read through
                 // the loader itself, so the words listed are exactly the ones the editor will show
                 // as unromanised.
@@ -70,8 +73,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 // aligner's own line times, so they are the same numbers this map has always got.
                 (double previewTime, double audioLeadIn) = computePolish(timingJson);
 
-                string? videoSource = videoSourcePath ?? (LyricImportExtensions.IsVideo(audioSourcePath) ? audioSourcePath : null);
-                string? videoFilename = videoSource == null ? null : Path.GetFileName(videoSource);
+                string? videoFilename = videoSourcePath == null ? null : Path.GetFileName(videoSourcePath);
 
                 // The import boundary (backlog 255, backlog 445): backing vocals leave the TYPED lyric
                 // HERE and become the lines' backing vocals, because the decode reads a bracket as a literal mark.
@@ -92,11 +94,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                     archive.CreateEntryFromFile(audioSourcePath, audioFilename);
 
-                    // The video only earns an entry of its own when it IS its own file; an
-                    // unsplit container is already in the archive under the audio's name, and a
-                    // second entry with that name would be a duplicate the importer would reject.
-                    if (videoSource != null && !string.Equals(videoFilename, audioFilename, StringComparison.OrdinalIgnoreCase))
-                        archive.CreateEntryFromFile(videoSource, videoFilename!);
+                    if (videoSourcePath != null)
+                        archive.CreateEntryFromFile(videoSourcePath, videoFilename!);
 
                     // Provenance: original inputs travel inside the set (ignored by the game, kept for re-alignment).
                     using (var writer = new StreamWriter(archive.CreateEntry("timing.json").Open()))

@@ -126,8 +126,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 };
 
                 // -nostdin: never let ffmpeg consume the host's stdin. -map 0:a:0 (not the optional
-                // "0:a:0?") so a container with NO audio track fails loudly here and degrades to the
-                // old behaviour, rather than silently packaging a zero-length audio file.
+                // "0:a:0?") so a container with NO audio track fails loudly here and the import says
+                // why, rather than silently packaging a zero-length audio file.
                 psi.ArgumentList.Add("-nostdin");
                 psi.ArgumentList.Add("-y");
                 psi.ArgumentList.Add("-v");
@@ -199,7 +199,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             }
             catch (Exception e)
             {
-                // A missing or unrunnable binary is a degrade, never an import failure.
+                // A missing or unrunnable binary is an "unavailable" result with its reason, never a throw.
                 return (-1, e.Message);
             }
         }

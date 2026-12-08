@@ -221,7 +221,7 @@ namespace typebeat.Game.Screens.ImportLyrics
                                 },
                                 new OsuSpriteText
                                 {
-                                    Text = "drop an audio file (.mp3/.ogg/.wav) or video (.mp4) anywhere in the window, "
+                                    Text = "drop an audio file (.mp3/.ogg/.wav) or video (.mp4, needs ffmpeg) anywhere in the window, "
                                            + "plus a lyrics file (.txt/.lrc/.elrc/.ttml) if you have one.",
                                     Colour = colourProvider.Content2,
                                     Font = OsuFont.Default.With(size: 16),

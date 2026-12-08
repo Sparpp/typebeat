@@ -67,9 +67,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase(" 45%|####5     | 121.1/269.1 [00:20<00:24,  6.05seconds/s]")]
         [TestCase(@"[12:36:40] outputs written to C:\lyriclab\out\typebeat_import_Some Artist - A Song")]
         [TestCase("[12:36:40] total time: 118s")]
-        // The split's degrade: nothing was extracted, so it must not light the extraction step (and
-        // "extractor available" must not read as the aligner handover's "unavailable" either).
-        [TestCase("no audio extractor available (no ffmpeg found on this machine), keeping the video file as the map's audio")]
         // Backlog 414: an import that could not isolate the vocals packages the map anyway. Its reason
         // names Demucs (and could say "unavailable"), which must not read as a separation or an
         // alignment starting, or as the aligner handover.
@@ -81,6 +78,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase(@"[12:36:40] vocals stem written to C:\lyriclab\out\typebeat_vocals_Some Artist - A Song\vocals.wav")]
         public void TestUnknownLinesClaimNoStage(string line)
             => Assert.That(ImportProgressParser.Parse(line).Stage, Is.Null);
+
+        /// <summary>
+        /// The split's refusal (a video with no extractor fails the import; the degrade that kept the
+        /// video as the map's audio is gone): nothing was extracted, so if the message is ever relayed
+        /// it must not light the extraction step, and "extract" must not read as the aligner handover.
+        /// </summary>
+        [Test]
+        public void TestTheVideoRefusalClaimsNoStage()
+            => Assert.That(ImportProgressParser.Parse(LyricMapImporter.VideoNeedsExtractorMessage("no ffmpeg found on this machine")).Stage, Is.Null);
 
         /// <summary>
         /// Backlog 413 INVERTS the retirement pin (backlog 287's <c>TestNoStagePromisesAServer</c>, which

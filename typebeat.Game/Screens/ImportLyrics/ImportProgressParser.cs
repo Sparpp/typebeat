@@ -21,7 +21,7 @@ namespace typebeat.Game.Screens.ImportLyrics
         /// <summary>
         /// Pulling a dropped video container's audio track out to a file of its own, so the map
         /// carries a real audio file and the container is only its background video. Skipped
-        /// entirely for an audio import, and for a video import on a machine with no extractor.
+        /// entirely for an audio import; a video import on a machine with no extractor fails instead.
         /// </summary>
         ExtractingAudio,
 
@@ -254,9 +254,7 @@ namespace typebeat.Game.Screens.ImportLyrics
             if (has(l, "waiting for the server"))
                 return ImportStage.WaitingForServer;
 
-            // The split step. Deliberately matched on the ACT, not on the word "extractor", so the
-            // "no audio extractor available, keeping the video file as the map's audio" degrade
-            // claims no stage at all: nothing was extracted, and the display holds where it was.
+            // The split step, matched on the ACT.
             if (has(l, "extracting audio") || has(l, "extracted audio"))
                 return ImportStage.ExtractingAudio;
 
