@@ -15,8 +15,9 @@ namespace typebeat.Game.Screens.Edit.Submission
     /// <summary>
     /// The client's early copy of the server's upload rule: every difficulty's audio must be MP3, Ogg
     /// Vorbis or WAV by CONTENT (<see cref="AudioFormatProbe"/>), because BASS on Linux decodes nothing
-    /// else and the published map would be silent there. Checked before the export step, so a set that
-    /// breaks the rule is never packaged or uploaded; the server still enforces it on its own.
+    /// else and the published map would be silent there. The editor checks it before it opens the
+    /// submission screen, so a set that breaks the rule never reaches the request that creates (or
+    /// reshapes) it server-side; the server still enforces it on its own.
     /// </summary>
     public static class SubmissionAudioCheck
     {
@@ -52,7 +53,7 @@ namespace typebeat.Game.Screens.Edit.Submission
 
                 if (!probe.IsSupported)
                 {
-                    return $"The audio file {audioFile} contains {probe.Description}, which the game cannot play on every platform. "
+                    return $"The audio file {audioFile} {AudioProbeMessages.Problem(probe)}. "
                            + "Replace it with an MP3, Ogg Vorbis or WAV file in the editor's setup screen and submit again.";
                 }
             }

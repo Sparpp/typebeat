@@ -11,6 +11,7 @@ using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Extensions;
 using typebeat.Game.Models;
+using typebeat.Game.Rulesets.TypeBeat.Import;
 using typebeat.Game.Screens.Edit.Setup;
 using typebeat.Game.Screens.Edit.Submission;
 
@@ -65,6 +66,51 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(message, Is.Not.Null);
             Assert.That(message, Does.Contain("an MP4/M4A container"));
             Assert.That(message, Does.Contain("MP3, Ogg Vorbis or WAV"));
+        }
+
+        /// <summary>
+        /// The refusal states the rule, not a platform limitation: no platform plays a renamed text
+        /// file, and some refused codecs do play on some platforms.
+        /// </summary>
+        [Test]
+        public void EveryRefusalStatesTheRuleRatherThanAPlatformLimit()
+        {
+            string m4a = Path.Combine(tempRoot, "song.mp3");
+            File.WriteAllBytes(m4a, m4a_bytes);
+
+            string text = Path.Combine(tempRoot, "notes.mp3");
+            File.WriteAllText(text, "these are lyrics, not a song\n");
+
+            using var storage = new TemporaryNativeStorage($"submission-audio-{Guid.NewGuid()}");
+
+            string?[] formatMessages =
+            {
+                ResourcesSection.UnsupportedAudioTrackMessage(new FileInfo(m4a)),
+                LyricMapImporter.UnsupportedAudioMessage(m4a),
+                SubmissionAudioCheck.Check(setWithAudio(storage, "audio.mp3", m4a_bytes), storage.GetStorageForDirectory("files")),
+            };
+
+            string?[] notAudioMessages =
+            {
+                ResourcesSection.UnsupportedAudioTrackMessage(new FileInfo(text)),
+                LyricMapImporter.UnsupportedAudioMessage(text),
+                SubmissionAudioCheck.Check(setWithAudio(storage, "notes.mp3", File.ReadAllBytes(text)), storage.GetStorageForDirectory("files")),
+            };
+
+            Assert.Multiple(() =>
+            {
+                foreach (string? message in formatMessages)
+                {
+                    Assert.That(message, Does.Contain("contains an MP4/M4A container, which is not an audio format maps can use"));
+                    Assert.That(message, Does.Not.Contain("platform"));
+                }
+
+                foreach (string? message in notAudioMessages)
+                {
+                    Assert.That(message, Does.Contain("does not look like audio (unrecognised data)"));
+                    Assert.That(message, Does.Not.Contain("platform"));
+                }
+            });
         }
 
         [Test]

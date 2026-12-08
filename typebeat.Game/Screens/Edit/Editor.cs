@@ -23,6 +23,7 @@ using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Framework.Logging;
+using osu.Framework.Platform;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Framework.Threading;
@@ -114,6 +115,9 @@ namespace typebeat.Game.Screens.Edit
 
         [Resolved]
         private RealmAccess realm { get; set; }
+
+        [Resolved]
+        private Storage storage { get; set; }
 
         public readonly Bindable<EditorScreenMode> Mode = new Bindable<EditorScreenMode>();
 
@@ -1442,7 +1446,23 @@ namespace typebeat.Game.Screens.Edit
                 startSubmission();
             }
 
-            void startSubmission() => this.Push(new BeatmapSubmissionScreen());
+            void startSubmission()
+            {
+                // The audio content rule (MP3, Ogg Vorbis or WAV by content), the early copy of the
+                // server's upload check. Checked here, after any save and before the submission screen,
+                // because that screen's first request creates (or reshapes) the set server-side: a set
+                // refused later would already have been given an online ID it can never use.
+                if (SubmissionAudioCheck.Check(Beatmap.Value.BeatmapSetInfo, storage.GetStorageForDirectory(@"files")) is string audioRefusal)
+                {
+                    notifications?.Post(new SimpleNotification
+                    {
+                        Text = audioRefusal,
+                    });
+                    return;
+                }
+
+                this.Push(new BeatmapSubmissionScreen());
+            }
         }
 
         private void runExport(Func<BeatmapManager, Task> exportAction)

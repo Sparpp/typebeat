@@ -40,73 +40,106 @@ namespace typebeat.Game.Audio
     /// two are run on the same inputs, so a change to a step here is a change there.</para>
     ///
     /// <para>The probe reads FORWARD ONLY (a zip entry stream cannot seek), never holds more than the
-    /// scan window in memory, and never throws for malformed or truncated input: that is
+    /// classification window in memory, and never throws for malformed or truncated input: that is
     /// <see cref="AudioContentKind.Unsupported"/>.</para>
+    ///
+    /// <para>Steps: (1) skip every leading ID3v2 tag; (2) only when a tag was skipped, skip up to 64 KiB
+    /// of zero bytes after it; (3) classify what starts there: Ogg (by the first page's codec), RIFF/RF64
+    /// WAVE (by the "fmt " format tag), the MP4/MOV boxes, FLAC, AIFF, Matroska, WavPack, Monkey's Audio,
+    /// ASF, ADTS AAC, and finally three consecutive MPEG audio frames whose first header starts at
+    /// offset 15996 or less.</para>
+    ///
+    /// <para>MEASURED against the libbass osu.Framework ships, opened with TrackBass's flags and the
+    /// default BASS_CONFIG_VERIFY: with no ID3 tag one leading zero byte makes BASS refuse Ogg and WAV,
+    /// and zeros before MPEG frames count toward its 16000 byte detection window; a first MPEG header at
+    /// offset 15996 loads and one at 15997 does not; and when the data ends early BASS needs a complete
+    /// first frame and the next header, not one frame alone.</para>
     /// </remarks>
     public static class AudioFormatProbe
     {
-        /// <summary>Most zero bytes skipped between the tags and the audio.</summary>
+        /// <summary>Most zero bytes skipped between the ID3 tags and the audio.</summary>
         private const int max_zero_padding = 64 * 1024;
 
-        /// <summary>Window a RIFF file's "fmt " chunk has to start in.</summary>
+        /// <summary>Window a RIFF file's "fmt " chunk HEADER has to lie wholly within.</summary>
         private const int riff_window = 64 * 1024;
 
-        /// <summary>Window an MPEG audio frame sync is searched for in.</summary>
-        private const int mpeg_scan_window = 256 * 1024;
+        /// <summary>
+        /// The first MPEG frame header has to start at or before this offset from the classification
+        /// point: BASS detects a stream within its first 16000 bytes (BASS_CONFIG_VERIFY, which
+        /// osu.Framework leaves at its default), and a header is 4 bytes.
+        /// </summary>
+        private const int max_first_frame_offset = 16000 - 4;
 
         /// <summary>
-        /// Room past the scan window for the two frames that have to follow a candidate. The largest
-        /// MPEG audio frame is 2881 bytes (Layer II, MPEG 2.5, 160 kbps at 8 kHz, padded).
+        /// Bytes buffered past the classification point: the RIFF window plus room for an extensible
+        /// "fmt " chunk's SubFormat. That also covers the MPEG scan plus the three frames a candidate
+        /// needs (the largest frame is 2881 bytes, Layer II, MPEG 2.5, 160 kbps at 8 kHz, padded), so
+        /// the buffer's own cap can never look like the data ending.
         /// </summary>
-        private const int mpeg_chain_margin = 8 * 1024;
+        private const int classify_window = riff_window + 1024;
 
-        private static readonly AudioProbeResult unrecognised = unsupported("unrecognised data");
+        private const string no_data = "no data";
+        private const string unrecognised = "unrecognised data";
+        private const string unreadable = "unreadable data";
+        private const string truncated_tag = "a truncated ID3 tag";
 
         public static AudioProbeResult Probe(Stream stream)
         {
             try
             {
-                var reader = new ForwardReader(stream);
-
-                if (!skipId3v2Tags(reader))
-                    return unrecognised;
-
-                // An MP4 box opens with a big-endian size whose high bytes are zero, so the zero skip
-                // below would eat into it. Its type field is read here, before the skip, as well as
-                // after it (step c).
-                bool mp4BoxBeforeZeros = reader.Ensure(8) == 8 && isMp4BoxType(reader.Window(8), 4);
-
-                skipZeroPadding(reader);
-
-                int available = reader.Ensure(mpeg_scan_window + mpeg_chain_margin);
-                return classify(reader.Window(available), mp4BoxBeforeZeros);
+                return probe(new ForwardReader(stream));
             }
             catch (Exception)
             {
-                // A stream that fails mid-read is as unplayable as a malformed one.
-                return unrecognised;
+                // A stream that fails mid-read (an IOException, or InvalidDataException from a corrupt
+                // zip entry) is as unplayable as a malformed one.
+                return unsupported(unreadable);
             }
         }
 
         /// <summary>
-        /// Skips every leading ID3v2 tag. False when a tag runs past the end of the data, which leaves
-        /// nothing to classify.
+        /// Whether <paramref name="result"/> is no audio at all (empty, unrecognised, unreadable or a
+        /// cut off tag), as opposed to audio in a format maps cannot use.
         /// </summary>
-        private static bool skipId3v2Tags(ForwardReader reader)
+        public static bool IsNotAudio(AudioProbeResult result)
+            => !result.IsSupported && result.Description is no_data or unrecognised or unreadable or truncated_tag;
+
+        private static AudioProbeResult probe(ForwardReader reader)
         {
-            while (reader.Ensure(10) == 10)
+            bool tagged = false;
+
+            // 1. Every leading ID3v2 tag: "ID3", 2 version bytes, flags, 4 syncsafe size bytes.
+            while (reader.Ensure(3) == 3 && reader[0] == 'I' && reader[1] == 'D' && reader[2] == '3')
             {
-                if (reader[0] != 'I' || reader[1] != 'D' || reader[2] != '3')
-                    return true;
+                if (reader.Ensure(10) < 10)
+                    return unsupported(truncated_tag);
 
                 long size = ((long)(reader[6] & 0x7F) << 21) | ((long)(reader[7] & 0x7F) << 14) | ((long)(reader[8] & 0x7F) << 7) | (long)(reader[9] & 0x7F);
                 long length = 10 + size + ((reader[5] & 0x10) != 0 ? 10 : 0);
 
                 if (!reader.Skip(length))
-                    return false;
+                    return unsupported(truncated_tag);
+
+                tagged = true;
             }
 
-            return true;
+            // An MP4 box opens with a big-endian size whose high bytes are zero, so the zero skip
+            // below would eat into it. Its type field is read here, before the skip, as well as
+            // after it (step c).
+            bool mp4BoxBeforeZeros = reader.Ensure(8) == 8 && isMp4BoxType(reader.Window(8), 4);
+
+            // 2. Zero padding, only after a tag: with no tag BASS refuses even one leading zero before
+            // Ogg or WAV, and counts zeros before MPEG frames toward its detection window, so they stay
+            // in front of the classification.
+            if (tagged)
+                skipZeroPadding(reader);
+
+            int available = reader.Ensure(classify_window);
+
+            if (available == 0)
+                return unsupported(no_data);
+
+            return classify(reader.Window(available), mp4BoxBeforeZeros);
         }
 
         private static void skipZeroPadding(ForwardReader reader)
@@ -133,7 +166,7 @@ namespace typebeat.Game.Audio
         }
 
         /// <param name="data">
-        /// The data from the classification point. Shorter than the scan window plus its margin only
+        /// The data from the classification point. Shorter than <see cref="classify_window"/> only
         /// when the stream ended, so its end is the end of the data.
         /// </param>
         /// <param name="mp4BoxBeforeZeros">Whether bytes 4 to 7 named an MP4 box BEFORE the zero skip.</param>
@@ -142,11 +175,14 @@ namespace typebeat.Game.Audio
             if (startsWith(data, 0, "OggS"))
                 return classifyOgg(data);
 
-            if ((startsWith(data, 0, "RIFF") || startsWith(data, 0, "RF64")) && startsWith(data, 8, "WAVE"))
-                return classifyWave(data);
+            if (data.Length >= 12 && (startsWith(data, 0, "RIFF") || startsWith(data, 0, "RF64")))
+            {
+                if (startsWith(data, 8, "WAVE"))
+                    return classifyWave(data);
 
-            if (startsWith(data, 0, "RIFF"))
-                return unsupported("a RIFF file that is not WAV (AVI or similar)");
+                if (startsWith(data, 0, "RIFF"))
+                    return unsupported(startsWith(data, 8, "AVI ") ? "a RIFF AVI video" : "a RIFF file that is not WAVE");
+            }
 
             if (mp4BoxBeforeZeros || isMp4BoxType(data, 4))
                 return unsupported("an MP4/M4A container");
@@ -172,7 +208,7 @@ namespace typebeat.Game.Audio
             if (data.Length >= 2 && data[0] == 0xFF && (data[1] & 0xF6) == 0xF0)
                 return unsupported("AAC (ADTS)");
 
-            int scanEnd = Math.Min(mpeg_scan_window, data.Length);
+            int scanEnd = Math.Min(max_first_frame_offset + 1, data.Length);
 
             for (int p = 0; p < scanEnd; p++)
             {
@@ -180,7 +216,7 @@ namespace typebeat.Game.Audio
                     return new AudioProbeResult(AudioContentKind.Mp3, "MP3");
             }
 
-            return unrecognised;
+            return unsupported(unrecognised);
         }
 
         /// <summary>Whether the four bytes at <paramref name="offset"/> are a top level MP4/QuickTime box type.</summary>
@@ -194,9 +230,6 @@ namespace typebeat.Game.Audio
                 return unsupported("a truncated Ogg stream");
 
             int payload = 27 + data[26];
-
-            if (data.Length < payload)
-                return unsupported("a truncated Ogg stream");
 
             if (startsWith(data, payload, 0x01, (byte)'v', (byte)'o', (byte)'r', (byte)'b', (byte)'i', (byte)'s'))
                 return new AudioProbeResult(AudioContentKind.OggVorbis, "Ogg Vorbis");
@@ -212,6 +245,8 @@ namespace typebeat.Game.Audio
 
         private static AudioProbeResult classifyWave(ReadOnlySpan<byte> data)
         {
+            // Chunks: 4 byte id, 4 byte little-endian size, data padded to an even length. Only a chunk
+            // header lying wholly within the first 64 KiB is read.
             int limit = Math.Min(riff_window, data.Length);
             long position = 12;
 
@@ -224,39 +259,57 @@ namespace typebeat.Game.Audio
                 {
                     int body = chunk + 8;
 
+                    // The tag and the SubFormat are read from the chunk's own bytes, never from the
+                    // chunk that follows one too short to hold them.
                     if (size < 2 || body + 2 > data.Length)
-                        return unsupported("a WAV file with a broken format header");
+                        return unsupported("a truncated WAV format chunk");
 
                     int tag = readUInt16LittleEndian(data, body);
 
-                    if (tag == 0xFFFE)
+                    switch (tag)
                     {
-                        // WAVE_FORMAT_EXTENSIBLE: the codec is the first two bytes of the SubFormat GUID,
-                        // 24 bytes into the chunk body.
-                        if (size < 26 || body + 26 > data.Length)
-                            return unsupported("a WAV file with a broken format header");
+                        case 1:
+                            return new AudioProbeResult(AudioContentKind.Wav, "WAV (PCM)");
 
-                        tag = readUInt16LittleEndian(data, body + 24);
+                        case 3:
+                            return new AudioProbeResult(AudioContentKind.Wav, "WAV (IEEE float)");
+
+                        case 0xFFFE:
+                        {
+                            // WAVE_FORMAT_EXTENSIBLE: the codec is the first two bytes of the SubFormat
+                            // GUID, 24 bytes into the chunk body.
+                            if (size < 26 || body + 26 > data.Length)
+                                return unsupported("a truncated WAV format chunk");
+
+                            int subFormat = readUInt16LittleEndian(data, body + 24);
+
+                            if (subFormat == 1)
+                                return new AudioProbeResult(AudioContentKind.Wav, "WAV (PCM)");
+
+                            if (subFormat == 3)
+                                return new AudioProbeResult(AudioContentKind.Wav, "WAV (IEEE float)");
+
+                            return unsupported($"WAV with an unsupported codec (extensible subformat {subFormat})");
+                        }
+
+                        default:
+                            return unsupported($"WAV with an unsupported codec (format tag {tag})");
                     }
-
-                    if (tag == 1)
-                        return new AudioProbeResult(AudioContentKind.Wav, "WAV (PCM)");
-
-                    if (tag == 3)
-                        return new AudioProbeResult(AudioContentKind.Wav, "WAV (IEEE float)");
-
-                    return unsupported("a WAV file with a compressed codec");
                 }
 
                 position += 8 + size + (size & 1);
             }
 
-            return unsupported("a WAV file with no format header");
+            return unsupported("WAV with no format chunk");
         }
 
         /// <summary>
-        /// Whether a valid MPEG audio frame header starts at <paramref name="p"/> and is followed by two
-        /// more with the same version, layer and sample rate, or by as many as fit before the data ends.
+        /// Whether a valid MPEG audio frame header starts at <paramref name="p"/> and is followed by valid
+        /// headers with the same version, layer and sample rate at the next two frame positions (three
+        /// consecutive frames). When the data ends before one of those positions, every header that is
+        /// there must be valid and there must be at least TWO: a complete first frame and the header
+        /// after it. BASS refuses one complete frame alone, even with a few bytes after it, and loads
+        /// one complete frame followed by the next 4 byte header.
         /// </summary>
         private static bool isMpegFrameChain(ReadOnlySpan<byte> data, int p)
         {
@@ -264,16 +317,18 @@ namespace typebeat.Game.Audio
                 return false;
 
             long position = p + first.Length;
+            int headers = 1;
 
-            for (int frame = 1; frame < 3; frame++)
+            while (headers < 3)
             {
                 if (position + 4 > data.Length)
-                    return true;
+                    return headers >= 2;
 
                 if (!tryReadMpegHeader(data, (int)position, out var next)
                     || next.Version != first.Version || next.Layer != first.Layer || next.SampleRateIndex != first.SampleRateIndex)
                     return false;
 
+                headers++;
                 position += next.Length;
             }
 

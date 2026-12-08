@@ -324,7 +324,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (probe.IsSupported)
                 return null;
 
-            return $"the audio file {Path.GetFileName(audioPath)} contains {probe.Description}, which the game cannot play on every platform. "
+            return $"the audio file {Path.GetFileName(audioPath)} {AudioProbeMessages.Problem(probe)}. "
                    + "Convert it to MP3, Ogg Vorbis or WAV and import it again";
         }
 

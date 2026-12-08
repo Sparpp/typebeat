@@ -868,7 +868,7 @@ namespace typebeat.Game.Screens.Edit.Setup
             if (probe.IsSupported)
                 return null;
 
-            return $"The selected audio track contains {probe.Description}, which the game cannot play on every platform. "
+            return $"The selected audio track {AudioProbeMessages.Problem(probe)}. "
                    + "Please convert it to MP3, Ogg Vorbis or WAV and select it again.";
         }
 
