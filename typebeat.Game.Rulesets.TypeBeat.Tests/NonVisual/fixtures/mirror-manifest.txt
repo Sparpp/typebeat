@@ -3,6 +3,7 @@
 # IPAdic dictionary, the rating projection and the ranked verdict), pinned by WireCompat PolyglotParityTest.
 # Since backlogs 517/518 the realtime hub DTOs are mirrored too (typebeat-web src/Typebeat.Web/Realtime), pinned by
 # WireCompat RealtimeMirrorParityTest, SpectatorHubWireTest and MultiplayerHubWireTest.
+# The audio content probe is mirrored at typebeat-web src/Typebeat.Web/Packages/AudioFormatProbe.cs, pinned by WireCompat AudioProbeParityTest.
 # SHA-256 of each file with a leading UTF-8 BOM removed and CRLF turned into LF, then two spaces
 # and the path from the repo root. Edit one of these files and the test fails: make the matching
 # change in typebeat-web (see the mirror tables in both repos' orientation docs and the parity tests in
@@ -71,6 +72,7 @@ dc455b91d2ca7848162b2cfaca058777a738c78be8840eb73efc73262cbb0e51  typebeat.Game.
 a263890ca3ded1688f3063a9764553c16a0a3391a7cbf8bf01750fbfd0d98caf  typebeat.Game.Rulesets.TypeBeat/UI/TypeBeatPlayfield.cs
 1e0bc262177929dbba256ae6462a0add725866a0f41b69177c5dfcdff7931cb4  typebeat.Game.Rulesets.TypeBeat/UI/TypingKeys.cs
 e494dd5e13cca32642b9f5a415032b7809fdafcd9a9c48bda20dbbfbfabe85b3  typebeat.Game.Rulesets.TypeBeat/UI/UnderlinePace.cs
+a2a133a9be76617b2d080d9bc228b9c5c2473135c501d977553be6a147f914ce  typebeat.Game/Audio/AudioFormatProbe.cs
 e5d41ad2589658147c2f5cac5cd3176be545788503558225c5a68d12928d37a9  typebeat.Game/Beatmaps/BeatmapLanguage.cs
 c1e81c99a8cc0a7f84a4ced6bf64ec34812f53ccb281853612bea37b9791d909  typebeat.Game/Online/API/APIMod.cs
 95acd58d9eb5b7124c795b4e80c6225ad7276c73230776ca554430b187ff28eb  typebeat.Game/Online/API/ModSettingsDictionaryFormatter.cs

@@ -106,7 +106,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddAssert("submission was refused", () => notifications.Posted.OfType<SimpleNotification>().Any(
                 n => n.Text.ToString() == BeatmapSubmissionStrings.LanguageMustBeSetBeforeSubmission.ToString()));
-            AddAssert("submission screen not pushed", () => !Editor.ChildrenOfType<BeatmapSubmissionScreen>().Any());
+            // The editor pushes the submission screen onto the screen stack, not under itself, and the
+            // stack names a pushed screen as current at once (before it loads), so this is the check.
+            AddAssert("submission screen not pushed", () => !(Stack.CurrentScreen is BeatmapSubmissionScreen));
         }
 
         [Test]
