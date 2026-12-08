@@ -8,6 +8,7 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Input.Events;
 using osu.Framework.Input.States;
 using osu.Framework.Platform;
@@ -156,11 +157,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("submission screen pushed", () => Stack.CurrentScreen is BeatmapSubmissionScreen);
             AddAssert("nothing refused", () => notifications.Posted, () => Is.Empty);
 
-            // Cancelling the wizard is the screen's own way out, so the next test can exit cleanly.
-            AddUntilStep("wizard shown", () => ((BeatmapSubmissionScreen)Stack.CurrentScreen).ChildrenOfType<BeatmapSubmissionOverlay>().Any());
-            AddStep("cancel the wizard", () => ((BeatmapSubmissionScreen)Stack.CurrentScreen).ChildrenOfType<BeatmapSubmissionOverlay>().Single().Hide());
+            // Cancelling the wizard is the screen's own way out, so the next test can exit cleanly. The
+            // stack names the screen as current as soon as it is pushed, but the screen loads off the
+            // update thread and only shows the wizard in OnEntering, once that load completes. Hiding
+            // the still hidden wizard before then changes nothing, and OnEntering then shows it with
+            // nobody left to cancel it, so wait for the wizard to be really visible first.
+            AddUntilStep("wizard shown", () => wizard()?.State.Value == Visibility.Visible);
+            AddStep("cancel the wizard", () => wizard()!.Hide());
             AddUntilStep("back in the editor", () => Stack.CurrentScreen == Editor);
         }
+
+        /// <summary>
+        /// The submission screen's wizard, or null while that screen is not the current one or is still
+        /// loading (its children are being built on a load thread until then).
+        /// </summary>
+        private BeatmapSubmissionOverlay? wizard()
+            => Stack.CurrentScreen is BeatmapSubmissionScreen screen && screen.IsLoaded
+                ? screen.ChildrenOfType<BeatmapSubmissionOverlay>().Single()
+                : null;
 
         private void addAudio(byte[] contents)
         {
