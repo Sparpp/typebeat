@@ -69,6 +69,8 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Participants
         private OsuSpriteText username = null!;
         private Container teamFlagContainer = null!;
         private OsuSpriteText userRankText = null!;
+        private StyleDisplayIcon userStyleDisplay = null!;
+        private ModDisplay userModsDisplay = null!;
         private StateDisplay userStateDisplay = null!;
         private ClickableContainer emptySlotMarker = null!;
 
@@ -91,6 +93,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Participants
                 ColumnDimensions = new[]
                 {
                     new Dimension(GridSizeMode.Absolute, 18),
+                    new Dimension(GridSizeMode.AutoSize),
                     new Dimension(),
                     new Dimension(GridSizeMode.AutoSize),
                 },
@@ -107,6 +110,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Participants
                             Colour = Color4Extensions.FromHex("#F7E65D"),
                             Alpha = 0
                         },
+                        new TeamDisplay { Current = Current },
                         new Container
                         {
                             RelativeSizeAxes = Axes.Both,
@@ -167,6 +171,29 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Participants
                                         }
                                     }
                                 },
+                                new FillFlowContainer
+                                {
+                                    Anchor = Anchor.CentreRight,
+                                    Origin = Anchor.CentreRight,
+                                    AutoSizeAxes = Axes.Both,
+                                    Margin = new MarginPadding { Right = 70 },
+                                    Spacing = new Vector2(2),
+                                    Children = new Drawable[]
+                                    {
+                                        userStyleDisplay = new StyleDisplayIcon
+                                        {
+                                            Anchor = Anchor.CentreLeft,
+                                            Origin = Anchor.CentreLeft,
+                                        },
+                                        userModsDisplay = new ModDisplay
+                                        {
+                                            Anchor = Anchor.CentreLeft,
+                                            Origin = Anchor.CentreLeft,
+                                            Scale = new Vector2(0.5f),
+                                            ExpansionMode = ExpansionMode.AlwaysContracted,
+                                        }
+                                    }
+                                },
                                 userStateDisplay = new StateDisplay
                                 {
                                     Anchor = Anchor.CentreRight,
@@ -183,6 +210,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Participants
                                         Font = OsuFont.Style.Caption1,
                                         Text = MultiplayerMatchStrings.EmptySlot,
                                     },
+                                    Action = moveToSlot,
                                 }
                             }
                         },
@@ -265,14 +293,35 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Participants
 
             if (!slot.IsEmpty && client.Room.GetCurrentItem() is MultiplayerPlaylistItem currentItem)
             {
-                // Everyone plays the host's pick (no freestyle, no user mods), so only the rank is shown next to the name.
-                Ruleset? userRuleset = rulesets.GetRuleset(currentItem.RulesetID)?.CreateInstance();
+                int userBeatmapId = slot.User.BeatmapId ?? currentItem.BeatmapID;
+                int userRulesetId = slot.User.RulesetId ?? currentItem.RulesetID;
+                Ruleset? userRuleset = rulesets.GetRuleset(userRulesetId)?.CreateInstance();
 
                 int? currentModeRank = userRuleset == null ? null : slot.User.User?.RulesetsStatistics?.GetValueOrDefault(userRuleset.ShortName)?.GlobalRank;
                 userRankText.Text = currentModeRank != null ? $"#{currentModeRank.Value:N0}" : string.Empty;
+
+                if (userBeatmapId == currentItem.BeatmapID && userRulesetId == currentItem.RulesetID)
+                    userStyleDisplay.Style = null;
+                else
+                    userStyleDisplay.Style = (userBeatmapId, userRulesetId);
+
+                // If the mods are updated at the end of the frame, the flow container will skip a reflow cycle: https://github.com/ppy/osu-framework/issues/4187
+                // This looks particularly jarring here, so re-schedule the update to that start of our frame as a fix.
+                Schedule(() => userModsDisplay.Current.Value = userRuleset == null ? Array.Empty<Mod>() : slot.User.Mods.Select(m => m.ToMod(userRuleset)).ToList());
             }
 
             userStateDisplay.UpdateStatus(current.Value);
+
+            if (!slot.IsEmpty && slot.User.BeatmapAvailability.State == DownloadState.LocallyAvailable && slot.User.State != MultiplayerUserState.Spectating)
+            {
+                userModsDisplay.FadeIn(fade_time);
+                userStyleDisplay.FadeIn(fade_time);
+            }
+            else
+            {
+                userModsDisplay.FadeOut(fade_time);
+                userStyleDisplay.FadeOut(fade_time);
+            }
 
             kickButton.Alpha = (client.IsHost || client.IsReferee) && !slot.IsEmpty && !slot.User.Equals(client.LocalUser) ? 1 : 0;
             crown.Alpha = !slot.IsEmpty && client.Room.Host?.Equals(slot.User) == true ? 1 : 0;
@@ -285,9 +334,13 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Participants
                 if (client.Room == null)
                     return null;
 
-                // Slot changes are match requests, which rooms do not take.
                 if (current.Value.IsEmpty)
-                    return null;
+                {
+                    return new MenuItem[]
+                    {
+                        new OsuMenuItem(MultiplayerMatchStrings.MoveToSlot, MenuItemType.Highlighted, moveToSlot)
+                    };
+                }
 
                 var user = current.Value.User;
 
@@ -322,6 +375,14 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Participants
             }
         }
 
+        private void moveToSlot()
+        {
+            if (!current.Value.IsEmpty)
+                return;
+
+            client.SendMatchRequest(new ChangeSlotRequest { SlotID = current.Value.SlotId.Value }).FireAndForget();
+        }
+
         public partial class KickButton : IconButton
         {
             public KickButton()
@@ -334,6 +395,82 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Participants
             private void load(OsuColour colours)
             {
                 IconHoverColour = colours.Red;
+            }
+        }
+
+        private partial class StyleDisplayIcon : CompositeComponent
+        {
+            [Resolved]
+            private BeatmapLookupCache beatmapLookupCache { get; set; } = null!;
+
+            [Resolved]
+            private RulesetStore rulesets { get; set; } = null!;
+
+            public StyleDisplayIcon()
+            {
+                AutoSizeAxes = Axes.Both;
+            }
+
+            private (int beatmap, int ruleset)? style;
+
+            public (int beatmap, int ruleset)? Style
+            {
+                get => style;
+                set
+                {
+                    if (style == value)
+                        return;
+
+                    style = value;
+                    Scheduler.Add(refresh);
+                }
+            }
+
+            private CancellationTokenSource? cancellationSource;
+
+            private void refresh()
+            {
+                cancellationSource?.Cancel();
+                cancellationSource?.Dispose();
+                cancellationSource = null;
+
+                if (Style == null)
+                {
+                    ClearInternal();
+                    return;
+                }
+
+                cancellationSource = new CancellationTokenSource();
+                CancellationToken token = cancellationSource.Token;
+
+                int localBeatmap = Style.Value.beatmap;
+                int localRuleset = Style.Value.ruleset;
+
+                Task.Run(async () =>
+                {
+                    try
+                    {
+                        var beatmap = await beatmapLookupCache.GetBeatmapAsync(localBeatmap, token).ConfigureAwait(false);
+                        if (beatmap == null)
+                            return;
+
+                        Schedule(() =>
+                        {
+                            if (token.IsCancellationRequested)
+                                return;
+
+                            InternalChild = new DifficultyIcon(beatmap, rulesets.GetRuleset(localRuleset))
+                            {
+                                Size = new Vector2(20),
+                                TooltipType = DifficultyIconTooltipType.Extended,
+                            };
+                        });
+                    }
+                    catch (Exception e)
+                    {
+                        Logger.Log($"Error while populating participant style icon {e}");
+                    }
+                }, token);
             }
         }
     }

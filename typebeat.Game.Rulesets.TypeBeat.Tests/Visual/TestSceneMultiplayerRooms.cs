@@ -29,6 +29,7 @@ using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Online.Chat;
 using typebeat.Game.Online.Multiplayer;
 using typebeat.Game.Online.Rooms;
 using typebeat.Game.Overlays.Dialog;
@@ -40,6 +41,7 @@ using typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay;
 using typebeat.Game.Screens.OnlinePlay;
 using typebeat.Game.Screens.OnlinePlay.Lounge;
 using typebeat.Game.Screens.OnlinePlay.Lounge.Components;
+using typebeat.Game.Screens.OnlinePlay.Match.Components;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer.Match;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer.Match.Playlist;
@@ -58,8 +60,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     /// through its prompt), the host creates a room and picks the beatmap and required mods through the room song select, the
     /// host hands over or kicks, players ready up and the host starts into <see cref="MultiplayerPlayer"/> (whose gameplay
     /// leaderboard follows the other player's live score through the spectator client), and the results screen shows every
-    /// player's score on the item. The features the port leaves out (match types, queue modes, countdowns, free mods,
-    /// freestyle, room chat, watching a match) are checked to be absent from the screens.
+    /// player's score on the item. Everything else inside a room (team versus, the queue modes, free and user mods, freestyle,
+    /// countdowns and auto start, the intro skip vote, maximum participants, room chat and watching a match) has scenes of its
+    /// own in the other parts of this class; what stays outside a room (the lounge's status, privacy and full room filters,
+    /// room website links) is checked to be absent.
     /// </summary>
     public partial class TestSceneMultiplayerRooms : ScreenTestScene
     {
@@ -86,6 +90,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private BeatmapManager beatmaps = null!;
 
         private TestMultiplayerComponents components = null!;
+        private ChannelManager channelManager = null!;
         private BeatmapInfo importedBeatmap = null!;
 
         private TestMultiplayerClient client => components.MultiplayerClient;
@@ -102,7 +107,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             Dependencies.CacheAs(beatmapStore = new RealmDetachedBeatmapStore());
             Dependencies.Cache(Realm);
 
+            // The game's own, which a room's chat joins its channel through.
+            Dependencies.Cache(channelManager = new ChannelManager(API));
+
             Add(beatmapStore);
+            Add(channelManager);
         }
 
         public override void SetUpSteps()
@@ -156,18 +165,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("open a new room", () => this.ChildrenOfType<LoungeSubScreen>().Single().Open());
             AddUntilStep("settings shown", () => this.ChildrenOfType<MultiplayerMatchSettingsOverlay>().FirstOrDefault()?.State.Value == Visibility.Visible);
 
-            AddAssert("settings are the name and the password only", () =>
+            AddAssert("settings offer every room setting", () =>
             {
                 var settings = this.ChildrenOfType<MultiplayerMatchSettingsOverlay>().Single();
                 string[] texts = settings.ChildrenOfType<SpriteText>().Select(t => t.Text.ToString().ToLowerInvariant()).ToArray();
 
-                return settings.ChildrenOfType<OsuTextBox>().Count() == 2
-                       && texts.Contains("room name") && texts.Contains("password (optional)")
-                       && !texts.Intersect(new[] { "game type", "queue mode", "auto start", "player count", "other" }).Any()
-                       && !settings.ChildrenOfType<OsuCheckbox>().Any()
-                       && !settings.ChildrenOfType<FormCheckBox>().Any()
-                       && !settings.ChildrenOfType<IHasCurrentValue<QueueMode>>().Any()
-                       && !settings.ChildrenOfType<IHasCurrentValue<MatchType>>().Any();
+                return new[] { "room name", "password (optional)", "game type", "queue mode", "auto start", "player count", "other" }.All(texts.Contains)
+                       && settings.ChildrenOfType<IHasCurrentValue<QueueMode>>().Any()
+                       && settings.ChildrenOfType<IHasCurrentValue<MatchType>>().Any();
             });
 
             AddStep("name the room", () => this.ChildrenOfType<MultiplayerMatchSettingsOverlay>().Single().ChildrenOfType<OsuTextBox>().First().Text = "Host pick room");
@@ -178,8 +183,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("song select current", () => (songSelect = this.ChildrenOfType<MultiplayerMatchSongSelect>().FirstOrDefault()) != null
                                                        && songSelect.IsCurrentScreen() && !songSelect.IsFiltering);
 
-            AddAssert("no free mods or freestyle buttons", () => songSelect!.CreateFooterButtons().All(b => !b.GetType().Name.Contains("FreeMods", StringComparison.Ordinal)
-                                                                                                            && !b.GetType().Name.Contains("Freestyle", StringComparison.Ordinal)));
+            AddAssert("free mods and freestyle buttons offered", () => songSelect!.CreateFooterButtons().Any(b => b is FooterButtonFreeMods)
+                                                                       && songSelect.CreateFooterButtons().Any(b => b is FooterButtonFreestyle));
 
             AddStep("pick the map with a required mod", () =>
             {
@@ -197,7 +202,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                                                                && client.ServerRoom.Settings.QueueMode == QueueMode.HostOnly);
             AddAssert("room plays the picked map", () => client.ServerRoom?.Playlist.Single().BeatmapID == importedBeatmap.OnlineID);
             AddAssert("with the required mod", () => client.ServerRoom?.Playlist.Single().RequiredMods.Select(m => m.Acronym).SequenceEqual(new[] { "NF" }) == true);
-            AddAssert("and no allowed mods or freestyle", () => client.ServerRoom?.Playlist.Single() is { Freestyle: false } item && !item.AllowedMods.Any());
+            AddAssert("and no allowed mods", () => client.ServerRoom?.Playlist.Single().AllowedMods.Any() == false);
         }
 
         [Test]
@@ -436,7 +441,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestLeftOutFeaturesAbsent()
+        public void TestWhatIsOutsideARoomStaysOut()
         {
             AddStep("list a room", () =>
             {
@@ -453,27 +458,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                        && !lounge.ChildrenOfType<IHasCurrentValue<RoomPermissionsFilter>>().Any();
             });
             AddAssert("room panel has no website menu", () => visiblePanels().First(p => p.Room.Name == "Listed room").ContextMenuItems.Length == 0);
-            AddAssert("room panel shows no match type or queue pills", () => visiblePanels().First(p => p.Room.Name == "Listed room")
-                                                                                            .ChildrenOfType<Drawable>()
-                                                                                            .All(d => !d.GetType().Name.Contains("MatchType", StringComparison.Ordinal)
-                                                                                                      && !d.GetType().Name.Contains("QueueMode", StringComparison.Ordinal)));
+            AddAssert("room panel shows the match type, queue mode and freestyle pills", () =>
+            {
+                var panel = visiblePanels().First(p => p.Room.Name == "Listed room");
+                return panel.ChildrenOfType<MatchTypePill>().Any() && panel.ChildrenOfType<QueueModePill>().Any() && panel.ChildrenOfType<FreestyleStatusPill>().Any();
+            });
 
             createRoom(() => createRoomModel("Plain room"));
 
-            AddAssert("room screen has no chat, spectate, countdown or user mod pieces", () =>
+            AddAssert("room screen has the chat, the spectate button and the countdown button", () =>
             {
                 var match = this.ChildrenOfType<MultiplayerMatchSubScreen>().Single();
-                string[] names = match.ChildrenOfType<Drawable>().Select(d => d.GetType().Name).Distinct().ToArray();
-
-                return !names.Any(n => n.Contains("Chat", StringComparison.Ordinal)
-                                       || n.Contains("Spectate", StringComparison.Ordinal)
-                                       || n.Contains("Countdown", StringComparison.Ordinal)
-                                       || n.Contains("UserMod", StringComparison.Ordinal)
-                                       || n.Contains("Freestyle", StringComparison.Ordinal)
-                                       || n.Contains("TeamDisplay", StringComparison.Ordinal));
+                return match.ChildrenOfType<MatchChatDisplay>().Any()
+                       && match.ChildrenOfType<MultiplayerSpectateButton>().Any()
+                       && match.ChildrenOfType<MultiplayerCountdownButton>().Any();
             });
-
-            AddAssert("the footer is the ready button alone", () => this.ChildrenOfType<MultiplayerMatchFooter>().Single().ChildrenOfType<OsuButton>().Count() == 1);
         }
 
         private BeatmapInfo importMap(int beatmapId, string timing = timing_json)
@@ -513,12 +512,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             return beatmaps.QueryBeatmap(b => b.OnlineID == beatmapId)!;
         }
 
-        private Room createRoomModel(string name, string? password = null) => new Room
+        private Room createRoomModel(string name, string? password = null, MatchType type = MatchType.HeadToHead, QueueMode queueMode = QueueMode.HostOnly) => new Room
         {
             Name = name,
             Password = password,
-            Type = MatchType.HeadToHead,
-            QueueMode = QueueMode.HostOnly,
+            Type = type,
+            QueueMode = queueMode,
             Playlist =
             [
                 new PlaylistItem(importedBeatmap)

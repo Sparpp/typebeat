@@ -1100,6 +1100,10 @@ namespace typebeat.Game
 
             loadComponentSingleFile<IDialogOverlay>(dialogOverlay = new DialogOverlay(), topMostOverlayContent.Add, true);
 
+            // The chat channels a multiplayer room's chat joins (MatchChatDisplay). Only room channels are served, so there
+            // is no chat overlay and no message notifier: public channels and private messages stay out.
+            loadComponentSingleFile(new ChannelManager(API), Add, true);
+
             loadComponentSingleFile(new BackgroundDataStoreProcessor(), Add);
             loadComponentSingleFile<BeatmapStore>(detachedBeatmapStore = new RealmDetachedBeatmapStore(), Add, true);
 

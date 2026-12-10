@@ -33,6 +33,11 @@ namespace typebeat.Game.Screens.Play
         private readonly IReadOnlyList<LegacyReplayFrame> sessionFrames;
 
         /// <summary>
+        /// The watched session's frame log, which the results screen follows the user's next play from.
+        /// </summary>
+        protected IReadOnlyList<LegacyReplayFrame> SessionFrames => sessionFrames;
+
+        /// <summary>
         /// How many of <see cref="sessionFrames"/> playback has taken.
         /// </summary>
         private int framesTaken;

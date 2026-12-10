@@ -86,7 +86,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// input at all while the pause or fail overlay is up (<c>DrawableRuleset</c> sets
         /// <c>UseParentInput</c> from the paused state), so their <c>GlobalAction.Select</c> is
         /// untouched, and the in-game <c>ToggleChatFocus</c> the key otherwise carries has no
-        /// consumer in this game. An INEFFECTIVE skip is not swallowed: the press falls through
+        /// consumer during a play (the multiplayer gameplay chat leaves the key to the playfield
+        /// until the play is complete, <c>GameplayChatDisplay.GameplayOwnsKeyboard</c>). An
+        /// INEFFECTIVE skip is not swallowed: the press falls through
         /// exactly as it did before the gesture existed.</para>
         ///
         /// <para>Both gestures are COMPOSED out of engine calls that already exist: a run of
