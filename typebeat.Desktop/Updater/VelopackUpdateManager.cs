@@ -241,7 +241,7 @@ namespace typebeat.Desktop.Updater
 
         private void postStalledDownloadNotification(CancellationToken cancellationToken) => runOutsideOfGameplay(() => notificationOverlay.Post(new SimpleNotification
         {
-            Text = @"Update download stalled. Click to retry.",
+            Text = @"Update download stalled. Click to retry",
             Icon = FontAwesome.Solid.Download,
             Activated = () =>
             {

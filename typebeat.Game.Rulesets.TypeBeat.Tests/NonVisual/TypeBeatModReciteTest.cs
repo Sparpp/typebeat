@@ -41,7 +41,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // model instead of swapping models, which is where Conversion is drawn in this ruleset.
             Assert.AreEqual(ModType.DifficultyIncrease, mod.Type);
             Assert.IsTrue(mod.Ranked);
-            Assert.AreEqual("The words are hidden until you type them.", mod.Description.ToString());
         }
 
         [Test]

@@ -312,7 +312,7 @@ namespace typebeat.Game.Online.Chat
 
                     if (channel == null)
                     {
-                        target.AddNewMessages(new ErrorMessage($"Channel '{content}' not found."));
+                        target.AddNewMessages(new ErrorMessage($"Channel '{content}' not found"));
                         break;
                     }
 
@@ -341,7 +341,7 @@ namespace typebeat.Game.Online.Chat
                     var request = new GetUserRequest(content);
                     request.Success += OpenPrivateChannel;
                     request.Failure += e => target.AddNewMessages(
-                        new ErrorMessage(e.InnerException?.Message == @"NotFound" ? $"User '{content}' was not found." : $"Could not fetch user '{content}'."));
+                        new ErrorMessage(e.InnerException?.Message == @"NotFound" ? $"User '{content}' was not found" : $"Could not fetch user '{content}'"));
 
                     api.Queue(request);
                     break;
@@ -349,7 +349,7 @@ namespace typebeat.Game.Online.Chat
                 case @"roll":
                     if (target.Type != ChannelType.Multiplayer || multiplayerClient?.Room?.ChannelID != target.Id)
                     {
-                        target.AddNewMessages(new ErrorMessage("Cannot roll when not in a multiplayer room."));
+                        target.AddNewMessages(new ErrorMessage("Cannot roll when not in a multiplayer room"));
                         break;
                     }
 
@@ -369,7 +369,7 @@ namespace typebeat.Game.Online.Chat
                     {
                         string message = ex is HubException
                             ? $"Failed to roll: {ex.Message}"
-                            : "Failed to roll.";
+                            : "Failed to roll";
                         target.AddNewMessages(new ErrorMessage(message));
                     });
                     break;
@@ -812,7 +812,7 @@ namespace typebeat.Game.Online.Chat
     public class ChannelNotFoundException : Exception
     {
         public ChannelNotFoundException(string channelName)
-            : base($"A channel with the name {channelName} could not be found.")
+            : base($"A channel with the name {channelName} could not be found")
         {
         }
     }

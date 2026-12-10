@@ -25,9 +25,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString MigrationInProgress => new TranslatableString(getKey(@"migration_in_progress"), @"Migration in progress");
 
         /// <summary>
-        /// "This could take a few minutes depending on the speed of your disk(s)."
+        /// "This could take a few minutes depending on the speed of your disk(s)"
         /// </summary>
-        public static LocalisableString MigrationDescription => new TranslatableString(getKey(@"migration_description"), @"This could take a few minutes depending on the speed of your disk(s).");
+        public static LocalisableString MigrationDescription => new TranslatableString(getKey(@"migration_description"), @"This could take a few minutes depending on the speed of your disk(s)");
 
         /// <summary>
         /// "Please avoid interacting with the game!"
@@ -40,9 +40,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString SelectNewLocation => new TranslatableString(getKey(@"select_new_location"), @"Please select a new location");
 
         /// <summary>
-        /// "The target directory already seems to have an type!beat install. Use that data instead? type!beat will restart."
+        /// "The target directory already seems to have an type!beat install. Use that data instead? type!beat will restart"
         /// </summary>
-        public static LocalisableString TargetDirectoryAlreadyInstalledOsu => new TranslatableString(getKey(@"target_directory_already_installed_osu"), @"The target directory already seems to have an type!beat install. Use that data instead? type!beat will restart.");
+        public static LocalisableString TargetDirectoryAlreadyInstalledOsu => new TranslatableString(getKey(@"target_directory_already_installed_osu"), @"The target directory already seems to have an type!beat install. Use that data instead? type!beat will restart");
 
         /// <summary>
         /// "Delete ALL beatmaps"
@@ -65,10 +65,10 @@ namespace typebeat.Game.Localisation
         public static LocalisableString ResetAllSettings => new TranslatableString(getKey(@"reset_all_settings"), @"Reset settings to defaults");
 
         /// <summary>
-        /// "Every game and gameplay setting goes back to its default. Your login, key bindings, display and audio device settings, beatmaps, scores and installed skins are kept."
+        /// "Reset all settings to default?"
         /// </summary>
         public static LocalisableString ResetAllSettingsConfirmation => new TranslatableString(getKey(@"reset_all_settings_confirmation"),
-            @"Every game and gameplay setting goes back to its default. Your login, key bindings, display and audio device settings, beatmaps, scores and installed skins are kept.");
+            @"Reset all settings to default?");
 
         /// <summary>
         /// "Delete ALL scores"

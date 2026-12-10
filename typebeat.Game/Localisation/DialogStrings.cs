@@ -20,9 +20,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString DeletionHeaderText => new TranslatableString(getKey(@"deletion_header_text"), @"Are you sure you want to delete the following:");
 
         /// <summary>
-        /// "Yes. Go for it."
+        /// "Yes. Go for it"
         /// </summary>
-        public static LocalisableString Confirm => new TranslatableString(getKey(@"confirm"), @"Yes. Go for it.");
+        public static LocalisableString Confirm => new TranslatableString(getKey(@"confirm"), @"Yes. Go for it");
 
         /// <summary>
         /// "No! Abort mission"
@@ -30,14 +30,14 @@ namespace typebeat.Game.Localisation
         public static LocalisableString Cancel => new TranslatableString(getKey(@"cancel"), @"No! Abort mission");
 
         /// <summary>
-        /// "Failed to automatically locate an type!beatstable installation."
+        /// "Failed to automatically locate an type!beatstable installation"
         /// </summary>
-        public static LocalisableString StableDirectoryLocationHeaderText => new TranslatableString(getKey(@"stable_directory_location_header_text"), @"Failed to automatically locate an type!beatstable installation.");
+        public static LocalisableString StableDirectoryLocationHeaderText => new TranslatableString(getKey(@"stable_directory_location_header_text"), @"Failed to automatically locate an type!beatstable installation");
 
         /// <summary>
-        /// "An existing install could not be located. If you know where it is, you can help locate it."
+        /// "An existing install could not be located. If you know where it is, you can help locate it"
         /// </summary>
-        public static LocalisableString StableDirectoryLocationBodyText => new TranslatableString(getKey(@"stable_directory_location_body_text"), @"An existing install could not be located. If you know where it is, you can help locate it.");
+        public static LocalisableString StableDirectoryLocationBodyText => new TranslatableString(getKey(@"stable_directory_location_body_text"), @"An existing install could not be located. If you know where it is, you can help locate it");
 
         /// <summary>
         /// "Sure! I know where it is located!"
@@ -45,9 +45,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString StableDirectoryLocationOkButton => new TranslatableString(getKey(@"stable_directory_location_ok_button"), @"Sure! I know where it is located!");
 
         /// <summary>
-        /// "Actually I don't have type!beatstable installed."
+        /// "Actually I don't have type!beatstable installed"
         /// </summary>
-        public static LocalisableString StableDirectoryLocationCancelButton => new TranslatableString(getKey(@"stable_directory_location_cancel_button"), @"Actually I don't have type!beatstable installed.");
+        public static LocalisableString StableDirectoryLocationCancelButton => new TranslatableString(getKey(@"stable_directory_location_cancel_button"), @"Actually I don't have type!beatstable installed");
 
         /// <summary>
         /// "All local scores on {0}"
@@ -102,7 +102,7 @@ and {1} other operation(s).", ongoingOperationsText, count);
         public static LocalisableString ConfirmExitOkButton => new TranslatableString(getKey(@"confirm_exit_ok_button"), @"Let me out!");
 
         /// <summary>
-        /// "Just a little more..."
+        /// "Just a little more.."
         /// </summary>
         public static LocalisableString ConfirmExitCancelButton => new TranslatableString(getKey(@"confirm_exit_cancel_button"), @"Just a little more...");
 

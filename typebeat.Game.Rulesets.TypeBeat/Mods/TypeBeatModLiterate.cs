@@ -40,7 +40,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public override string Acronym => "LT";
 
-        public override LocalisableString Description => "Case and punctuation matter: type the lyric exactly as written.";
+        public override LocalisableString Description => "Case and punctuation enabled";
 
         public override ModType Type => ModType.DifficultyIncrease;
 

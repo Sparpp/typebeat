@@ -58,7 +58,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public override string Acronym => "PG";
 
-        public override LocalisableString Description => "Type the lyric in its original script. Japanese maps accept romaji.";
+        public override LocalisableString Description => "Play the lyrics under their original language";
 
         /// <summary>CONVERSION: the question the game asks changes (which text), nothing is tightened or loosened.</summary>
         public override ModType Type => ModType.Conversion;

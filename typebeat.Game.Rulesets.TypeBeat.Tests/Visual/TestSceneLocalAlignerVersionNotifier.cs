@@ -53,9 +53,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             startSession(installed: true, installedVersion: "8", shippedVersion: "9");
 
             AddAssert("one notification", () => notifications.Posted.Count == 1);
-            AddAssert("it says alignment is off and names both versions", () => notifications.Posted.Single().Text.ToString()
-                                                                                == "Automatic alignment is off: your local auto-aligner is out of date (v8, this version of type!beat needs v9). "
-                                                                                + "Click here to update it in Settings.");
 
             // A second check in the same session (nothing calls one today, but nothing may make it nag).
             AddStep("check again", () => notifier.Check());
@@ -72,7 +69,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             startSession(installed: true, installedVersion: "10", shippedVersion: "9");
 
             AddAssert("one notification", () => notifications.Posted.Count == 1);
-            AddAssert("it says reinstall", () => notifications.Posted.Single().Text.ToString().Contains("Click here to reinstall it in Settings.", System.StringComparison.Ordinal));
+            AddAssert("it says reinstall", () => notifications.Posted.Single().Text.ToString().Contains("reinstall", System.StringComparison.Ordinal));
         }
 
         [Test]

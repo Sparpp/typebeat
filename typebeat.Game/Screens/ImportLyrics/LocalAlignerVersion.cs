@@ -99,6 +99,25 @@ namespace typebeat.Game.Screens.ImportLyrics
             }
         }
 
+        /// <summary>As <see cref="describe"/>, without the versions.</summary>
+        private static string? describeShort(AlignerVersionStatus status)
+        {
+            switch (status)
+            {
+                case AlignerVersionStatus.Older:
+                    return "is out of date";
+
+                case AlignerVersionStatus.Newer:
+                    return "is from a newer version of type!beat";
+
+                case AlignerVersionStatus.Different:
+                    return "does not match this version of type!beat";
+
+                default:
+                    return null;
+            }
+        }
+
         /// <summary>
         /// The import screen's tooltip on the greyed-out automatic alignment choice, e.g. "Your local
         /// auto-aligner is out of date (v8, this version of type!beat needs v9). Update it in Settings
@@ -107,7 +126,7 @@ namespace typebeat.Game.Screens.ImportLyrics
         public static string? Advice(AlignerVersionStatus status, string? installed, string? shipped)
         {
             string? what = describe(status, installed, shipped);
-            return what == null ? null : $"Your local auto-aligner {what}. {ActionVerb(status)} it in {SETTINGS_PATH} to use automatic alignment.";
+            return what == null ? null : $"Your local auto-aligner {what}. {ActionVerb(status)} it in {SETTINGS_PATH} to use automatic alignment";
         }
 
         /// <summary>As <see cref="Advice(AlignerVersionStatus, string?, string?)"/>, read off a manager.</summary>
@@ -126,8 +145,8 @@ namespace typebeat.Game.Screens.ImportLyrics
         /// <summary>The once-a-session prompt's text, which a click on it acts on. Null when the versions match.</summary>
         public static string? NotificationText(AlignerVersionStatus status, string? installed, string? shipped)
         {
-            string? what = describe(status, installed, shipped);
-            return what == null ? null : $"Automatic alignment is off: your local auto-aligner {what}. Click here to {ActionVerb(status).ToLowerInvariant()} it in Settings.";
+            string? what = describeShort(status);
+            return what == null ? null : $"Auto-aligner {what}. Click to {ActionVerb(status).ToLowerInvariant()}";
         }
 
         /// <summary>As <see cref="NotificationText(AlignerVersionStatus, string?, string?)"/>, read off a manager.</summary>
@@ -136,14 +155,12 @@ namespace typebeat.Game.Screens.ImportLyrics
         /// <summary>The first-run screen's line for an installed aligner that does not match. Null when the versions match.</summary>
         public static string? FirstRunStatus(AlignerVersionStatus status, string? installed, string? shipped)
         {
-            string? what = describe(status, installed, shipped);
+            string? what = describeShort(status);
 
             if (what == null)
                 return null;
 
-            string verb = ActionVerb(status);
-            return $"The local auto-aligner is installed, but it {what}, so automatic alignment is unavailable until you {verb.ToLowerInvariant()} it: "
-                   + $"press {verb} in {SETTINGS_PATH} (usually under a minute; the downloaded environment is kept).";
+            return $"Auto-aligner {what}, {ActionVerb(status).ToLowerInvariant()} it in Settings";
         }
     }
 }

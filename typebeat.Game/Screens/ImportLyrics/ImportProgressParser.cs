@@ -234,6 +234,10 @@ namespace typebeat.Game.Screens.ImportLyrics
             if (l.StartsWith(VOCALS_NOT_ISOLATED_PREFIX, StringComparison.Ordinal))
                 return null;
 
+            // "estimated vocals skipped, aligner is out of date": a note about the run, not a step of it.
+            if (has(l, " skipped, "))
+                return null;
+
             // Order matters: the later, broader keyword tests would otherwise swallow lines that
             // merely mention "align" or "model" in passing.
             if (has(l, "importing beatmap") || has(l, "packaging done") || has(l, "imported"))
@@ -265,6 +269,7 @@ namespace typebeat.Game.Screens.ImportLyrics
                 || has(l, "no line stamps")
                 || has(l, "some lines are stamped")
                 || has(l, "aligner environment")
+                || has(l, "installing the aligner")
                 || has(l, "anchor mode")
                 || l.StartsWith("lyrics:", StringComparison.Ordinal)
                 || l.StartsWith("audio:", StringComparison.Ordinal))

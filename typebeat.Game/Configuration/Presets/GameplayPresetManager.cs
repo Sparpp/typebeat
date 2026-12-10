@@ -325,16 +325,16 @@ namespace typebeat.Game.Configuration.Presets
             switch (error)
             {
                 case ShareCodeError.Empty:
-                    return "Paste a share code to import it.";
+                    return "Paste a share code to import it";
 
                 case ShareCodeError.InvalidCharacters:
-                    return "That is not a share code: share codes are only letters and digits.";
+                    return "Invalid code";
 
                 case ShareCodeError.NewerVersion:
-                    return "That code was made by a newer version of type!beat. Update the game to import it.";
+                    return "Update the game to use this code";
 
                 case ShareCodeError.Invalid:
-                    return "That is not a valid share code. Check that the whole code was copied.";
+                    return "Invalid code";
 
                 default:
                     return string.Empty;

@@ -246,7 +246,7 @@ namespace typebeat.Game.Screens.Footer
             if (ActiveOverlay != null)
             {
                 throw new InvalidOperationException(@"Cannot set overlay content while one is already present. " +
-                                                    $@"The previous overlay ({ActiveOverlay.GetType().Name}) should be hidden first.");
+                                                    $@"The previous overlay ({ActiveOverlay.GetType().Name}) should be hidden first");
             }
 
             ActiveOverlay = overlay;

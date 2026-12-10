@@ -82,7 +82,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 EditorBeatmap.Metadata.Artist = EditorBeatmap.Metadata.ArtistUnicode = string.Empty;
                 EditorBeatmap.Metadata.Title = EditorBeatmap.Metadata.TitleUnicode = string.Empty;
             });
-            AddUntilStep("dictionary tooltip explains offline generation", () => button().TooltipText.ToString().Contains("Works offline"));
+            AddUntilStep("ready for Japanese", () => button().Enabled.Value && button().TooltipText.ToString().Contains("romaji"));
             AddStep("click Generate lyrics", () => button().Action?.Invoke());
             AddUntilStep("Japanese originals generated", () => TypeBeatEditorOperations.OrderedLines(EditorBeatmap)[0].Line.Original == "こんにちは 世界");
             AddUntilStep("disabled once originals are present", () => !button().Enabled.Value);

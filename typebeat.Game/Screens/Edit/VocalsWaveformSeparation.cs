@@ -34,14 +34,14 @@ namespace typebeat.Game.Screens.Edit
     {
         /// <summary>The toggle's tooltip when Demucs is not installed.</summary>
         public static readonly string INSTALL_DEMUCS_TOOLTIP =
-            $"This map has no vocals track. Install Demucs in {LocalAlignerVersion.SETTINGS_PATH} to separate the song's vocals and show them here.";
+            $"This map has no vocals track. Install Demucs in {LocalAlignerVersion.SETTINGS_PATH} to separate the song's vocals and show them here";
 
         /// <summary>The toggle's tooltip when Demucs's install never finished.</summary>
         public static readonly string REPAIR_DEMUCS_TOOLTIP =
-            $"This map has no vocals track, and Demucs's install did not finish. Repair it in {LocalAlignerVersion.SETTINGS_PATH} to separate the song's vocals.";
+            "Demucs install didn't finish";
 
         /// <summary>The toggle's tooltip when turning it on will run Demucs.</summary>
-        public const string WILL_SEPARATE_TOOLTIP = "This map has no vocals track yet: turning this on separates the song's vocals with Demucs (a few minutes), then shows them.";
+        public const string WILL_SEPARATE_TOOLTIP = "takes a few minutes the first time";
 
         /// <summary>The toggle's tooltip while Demucs is running.</summary>
         public const string SEPARATING_TOOLTIP = "Separating the song's vocals with Demucs...";
@@ -149,7 +149,7 @@ namespace typebeat.Game.Screens.Edit
             var notification = new ProgressNotification
             {
                 Text = "Separating the song's vocals with Demucs...",
-                CompletionText = "Vocals separated. View > Vocals waveform now shows them.",
+                CompletionText = "Vocals separated. View > Vocals waveform",
                 State = ProgressNotificationState.Active,
             };
 

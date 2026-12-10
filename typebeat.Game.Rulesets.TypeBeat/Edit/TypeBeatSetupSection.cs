@@ -59,7 +59,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         public const string FREESTYLE_COLOUR_CAPTION = "Freestyle character colour";
 
         /// <summary>Caption of the estimated vocals toggle (backlog 354); also how tests find it.</summary>
-        public const string ESTIMATED_VOCALS_CAPTION = "Estimated vocals (pace lines from their stamps)";
+        public const string ESTIMATED_VOCALS_CAPTION = "Estimated vocals";
 
         /// <summary>The picker item meaning "no map font": the game's built-in lyric font.</summary>
         public const string LYRIC_FONT_NONE = "None (built-in font)";
@@ -137,12 +137,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 beatdropBox = new FormNumberBox(allowDecimals: true)
                 {
                     Caption = "Intro beatdrop (ms)",
-                    HintText = "Optional. Flags this map to soundtrack the game intro: playback is timed so this moment lands exactly on the main menu reveal. Leave empty to unset.",
+                    HintText = "lets this map play on the game intro",
                     PlaceholderText = "unset",
                 },
                 new FormButton
                 {
-                    Caption = "Stamp the beatdrop at the editor's current playhead position",
+                    Caption = "Set beatdrop to current time",
                     ButtonText = "Set @ playhead",
                     Action = () => Beatmap.IntroBeatdrop.Value = Math.Round(editorClock.CurrentTime),
                 },
@@ -155,7 +155,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 offsetBox = new FormNumberBox(allowDecimals: true)
                 {
                     Caption = "Shift all timings (ms)",
-                    HintText = "Positive = lyrics later. Bakes a global offset into the map (all lines and words move together).",
+                    HintText = "Positive = lyrics later. Bakes a global offset into the map (all lines and words move together)",
                     PlaceholderText = "e.g. -50",
                 },
                 new FormButton
@@ -184,15 +184,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 estimatedVocalsToggle = new FormCheckBox
                 {
                     Caption = ESTIMATED_VOCALS_CAPTION,
-                    HintText = "For vocals the auto-aligner cannot follow (screamed, effect-heavy): Generate timing paces every line evenly "
-                               + "from its [mm:ss.xx] stamp instead of following the audio. Needs line stamps and an up-to-date local "
-                               + "auto-aligner. Usually much worse on ordinary songs, so turn it on only when the aligned words are wrong. "
-                               + "Remembered for this map set on this machine; never uploaded.",
                 },
                 fontDropdown = new FormDropdown<string>
                 {
                     Caption = LYRIC_FONT_CAPTION,
-                    HintText = "Font the lyrics are typed in on this map. Players see it unless they picked a font of their own; anyone whose machine can't show it gets the built-in font.",
                     Items = buildFontItems(),
                 },
                 fontPreview = new OsuSpriteText
@@ -204,7 +199,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 bundleToggle = new FormCheckBox
                 {
                     Caption = BUNDLE_FONT_CAPTION,
-                    HintText = "Copies the font's file into the map, so players who don't have it installed still see it. Fonts that ship with an operating system can't be bundled (their licences forbid redistribution). Applies in the desktop client only for now; the browser player keeps its own font.",
+                    HintText = "Bundle the font together with the map if players are unlikely to have it on their devices",
                 },
                 bundleNote = new OsuTextFlowContainer(t => t.Font = OsuFont.Default.With(size: 14))
                 {
@@ -218,7 +213,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 freestyleColourRow = new FormColourSwatch
                 {
                     Caption = FREESTYLE_COLOUR_CAPTION,
-                    HintText = "Colour of the freestyle (&) characters on this map, in gameplay and in the editor preview. Type a hex code or click the swatch for a picker; clear the field to go back to the default. Applies in the desktop client and on the website's player.",
+                    HintText = "colour of freestyle (&) characters",
                     Current = { BindTarget = freestyleColour },
                 },
             };
@@ -314,7 +309,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             if (game == null)
             {
-                notify("Restarting isn't reachable from here.");
+                notify("Restarting isn't reachable from here");
                 return;
             }
 
@@ -349,7 +344,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double delta))
             {
-                notify("Enter a number of milliseconds to shift by.");
+                notify("Enter a number of milliseconds to shift by");
                 return;
             }
 
@@ -358,7 +353,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             TypeBeatEditorOperations.ShiftAllTimes(Beatmap, delta);
             offsetBox.Current.Value = string.Empty;
-            notify($"Shifted all lyric timings by {delta:0.##} ms.");
+            notify($"Shifted all lyric timings by {delta:0.##} ms");
         }
 
         private CancellationTokenSource? importCancellation;
@@ -369,7 +364,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (lyricsFile == null || !lyricsFile.Exists)
             {
-                notify("Select a lyrics file (.txt, .lrc, .elrc or .ttml) first.");
+                notify("Select a lyrics file (.txt, .lrc, .elrc or .ttml) first");
                 return;
             }
 
@@ -383,7 +378,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (importer == null)
             {
-                notify("The lyric aligner is not available in this build.");
+                notify("The lyric aligner is not available in this build");
                 return;
             }
 
@@ -391,7 +386,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (string.IsNullOrEmpty(audioFilename))
             {
-                notify("Set the song's audio first (Resources section), then generate timing.");
+                notify("Set the song's audio first");
                 return;
             }
 
@@ -399,7 +394,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (audioStoragePath == null)
             {
-                notify("Couldn't locate the map's audio file in storage.");
+                notify("Couldn't locate the map's audio file in storage");
                 return;
             }
 
@@ -485,7 +480,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     if (!TimingJsonLoader.TryParse(timingJson, out var lines) || lines.Count == 0)
                     {
                         progressNotification.State = ProgressNotificationState.Cancelled;
-                        progressNotification.Text = "The alignment produced no usable lines.";
+                        progressNotification.Text = "The alignment produced no usable lines";
                         return;
                     }
 
@@ -493,7 +488,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     {
                         TypeBeatEditorOperations.ReplaceLines(Beatmap, lines, TypeBeatEditorOperations.InferGranularity(lines));
                         progressNotification.State = ProgressNotificationState.Completed;
-                        progressNotification.Text = $"Imported {lines.Count} lyric lines.";
+                        progressNotification.Text = $"Imported {lines.Count} lyric lines";
                     });
                 }
                 catch (Exception e)
@@ -624,13 +619,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             if (OsBundledFontFamilies.Contains(family))
             {
-                notify($"'{family}' ships with an operating system and its licence does not allow bundling. Players who don't have it installed will see the built-in font.");
+                notify($"{family} is a system font, can't be bundled");
                 return false;
             }
 
             if (beatmaps == null)
             {
-                notify("Bundling isn't available in this context.");
+                notify("Bundling isn't available in this context");
                 return false;
             }
 
@@ -638,7 +633,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (path == null)
             {
-                notify($"Couldn't locate the file behind '{family}', so it can't be bundled. Players who don't have it installed will see the built-in font.");
+                notify($"Couldn't find {family}'s file");
                 return false;
             }
 
@@ -646,7 +641,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (string.Equals(extension, ".ttc", StringComparison.OrdinalIgnoreCase) || string.Equals(extension, ".otc", StringComparison.OrdinalIgnoreCase))
             {
-                notify($"'{family}' lives inside a font collection ({extension}), which can't be bundled as a single face. Players who don't have it installed will see the built-in font.");
+                notify($"{family} is part of a collection, can't be bundled");
                 return false;
             }
 
@@ -656,7 +651,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 if (source.Length > MAX_BUNDLED_FONT_BYTES)
                 {
-                    notify($"'{family}' is {source.Length / (1024.0 * 1024.0):0.#} MiB, over the {MAX_BUNDLED_FONT_BYTES / (1024 * 1024)} MiB cap a submitted map allows for a font.");
+                    notify($"{family} is too big ({source.Length / (1024.0 * 1024.0):0.#} MiB, max {MAX_BUNDLED_FONT_BYTES / (1024 * 1024)})");
                     return false;
                 }
 
@@ -667,7 +662,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 Beatmap.Metadata.LyricFontFile = filename;
 
-                notify($"Bundled {source.Name} with the map. Make sure its licence allows redistribution (OFL and similar free licences do); that responsibility is yours as the mapper.");
                 return true;
             }
             catch (Exception e)
@@ -722,9 +716,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (family == LYRIC_FONT_NONE)
                 bundleNote.Text = string.Empty;
             else if (OsBundledFontFamilies.Contains(family))
-                bundleNote.Text = $"'{family}' ships with an operating system, so its file cannot be bundled: players on a platform without it will see the built-in font. Pick a freely licensed font to bundle one.";
+                bundleNote.Text = $"{family} is a system font, can't be bundled";
             else
-                bundleNote.Text = "Bundling copies the font file into the map. The font's licence is your responsibility as the mapper; OFL and similar free licences allow this.";
+                bundleNote.Text = string.Empty;
         }
 
         /// <summary>
@@ -774,15 +768,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (lines.Count == 0)
             {
-                notify($"{file.Name} has no timed lyrics in it.");
+                notify($"{file.Name} has no timed lyrics in it");
                 return true;
             }
 
             TypeBeatEditorOperations.ReplaceLines(Beatmap, lines, TypeBeatEditorOperations.InferGranularity(lines));
-            string message = $"Imported {lines.Count} lyric lines from {file.Name}.";
+            string message = $"Imported {lines.Count} lyric lines from {file.Name}";
 
             if (LyricMapImporter.ClampedWordStampsNotice(clamped) is string notice)
-                message += " " + notice + ".";
+                message += ". " + notice;
 
             notify(message);
             return true;
@@ -799,7 +793,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (!TtmlParser.TryParse(content, out IReadOnlyList<LyricLine> lines, out TtmlParser.TtmlMetadata metadata, language: romanisationLanguage(content))
                 || lines.Count == 0)
             {
-                notify($"{file.Name} has no timed lyrics in it.");
+                notify($"{file.Name} has no timed lyrics in it");
                 return;
             }
 
@@ -809,12 +803,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             TypeBeatEditorOperations.ReplaceLines(Beatmap, lines, TypeBeatEditorOperations.InferGranularity(lines));
 
-            string message = $"Imported {lines.Count} lyric lines from {file.Name}.";
+            string message = $"Imported {lines.Count} lyric lines from {file.Name}";
 
             // Not applied, only said out loud: an Apple TTML states how much silence precedes the
             // first word, and a rip that needs that shift is common enough to be worth naming.
             if (metadata.LeadingSilenceMs > 0)
-                message += $" The file declares {metadata.LeadingSilenceMs:0.#} ms of leading silence; use Shift timings if the lyrics sit early.";
+                message += $". The file starts with {metadata.LeadingSilenceMs:0.#} ms of silence";
 
             notify(message);
         }

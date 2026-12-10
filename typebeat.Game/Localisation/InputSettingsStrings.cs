@@ -70,10 +70,10 @@ namespace typebeat.Game.Localisation
         public static LocalisableString KeyBindingPanelDescription => new TranslatableString(getKey(@"key_binding_panel_description"), @"Customise your keys!");
 
         /// <summary>
-        /// "The binding you&#39;ve selected conflicts with another existing binding."
+        /// "The binding you&#39;ve selected conflicts with another existing binding"
         /// </summary>
         public static LocalisableString KeyBindingConflictDetected =>
-            new TranslatableString(getKey(@"key_binding_conflict_detected"), @"The binding you've selected conflicts with another existing binding.");
+            new TranslatableString(getKey(@"key_binding_conflict_detected"), @"The binding you've selected conflicts with another existing binding");
 
         /// <summary>
         /// "Keep existing"
@@ -91,7 +91,7 @@ namespace typebeat.Game.Localisation
         public static LocalisableString ActionHasNoKeyBinding => new TranslatableString(getKey(@"action_has_no_key_binding"), @"(none)");
 
         /// <summary>
-        /// "Press a key combination to set a new binding..."
+        /// "Press a key combination to set a new binding.."
         /// </summary>
         public static LocalisableString PendingBinding => new TranslatableString(getKey(@"press_akey_combination_to"), @"Press a key combination to set a new binding...");
 
@@ -111,15 +111,15 @@ namespace typebeat.Game.Localisation
         public static LocalisableString DisableRawKeyboard => new TranslatableString(getKey(@"disable_raw_keyboard"), @"Disable raw keyboard input");
 
         /// <summary>
-        /// "A fallback in case typing drops or doubles keys. Reads the keyboard through regular window messages instead. Takes effect after a restart."
+        /// "try this if keys drop or double (needs a restart)"
         /// </summary>
         public static LocalisableString DisableRawKeyboardTooltip => new TranslatableString(getKey(@"disable_raw_keyboard_tooltip"),
-            @"A fallback in case typing drops or doubles keys. Reads the keyboard through regular window messages instead. Takes effect after a restart.");
+            @"try this if keys drop or double (needs a restart)");
 
         /// <summary>
-        /// "Restart the game for this to take effect."
+        /// "Restart the game for this to take effect"
         /// </summary>
-        public static LocalisableString RestartToApply => new TranslatableString(getKey(@"restart_to_apply"), @"Restart the game for this to take effect.");
+        public static LocalisableString RestartToApply => new TranslatableString(getKey(@"restart_to_apply"), @"Restart the game for this to take effect");
 
         private static string getKey(string key) => $"{prefix}:{key}";
     }

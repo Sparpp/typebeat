@@ -40,7 +40,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public override ModType Type => ModType.DifficultyIncrease;
 
-        public override LocalisableString Description => "Only a few characters around the caret stay lit.";
+        public override LocalisableString Description => "Only a few characters around the caret stay lit";
 
         public override bool Ranked => true;
 

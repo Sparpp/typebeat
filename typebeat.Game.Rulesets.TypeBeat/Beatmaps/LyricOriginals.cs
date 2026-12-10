@@ -527,8 +527,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             string more = flagged.Distinct().Count() > 5 ? ", ..." : string.Empty;
 
             return flagged.Count == 1
-                ? $"This map has a word with no romanisation yet ({named}). Give it one in the lyric editor before submitting."
-                : $"This map has {flagged.Count} words with no romanisation yet ({named}{more}). Give each one a romanisation in the lyric editor before submitting.";
+                ? $"1 word has no romanisation: {named}"
+                : $"{flagged.Count} words have no romanisation: {named}{more}";
         }
 
         /// <summary>
@@ -544,7 +544,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
             return $"{flagged.Count} word{(flagged.Count == 1 ? string.Empty : "s")} could not be romanised and "
                    + $"{(flagged.Count == 1 ? "was" : "were")} imported with no typed text: {named}{more}. "
-                   + "Romanise them in the editor; the map can be saved but not submitted until then.";
+                   + "Romanise them in the editor; the map can be saved but not submitted until then";
         }
 
         #endregion

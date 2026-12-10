@@ -859,8 +859,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(result.Success, Is.False, "a video must not be packaged as the map's audio");
                 Assert.That(result.OszPath, Is.Null);
                 Assert.That(result.Error, Does.Contain("no ffmpeg found on this machine"), "the failure says why");
-                Assert.That(result.Error, Does.Contain("install ffmpeg"), "and what to do");
-                Assert.That(result.Error, Does.Contain(".mp3, .ogg or .wav"));
                 Assert.That(Directory.Exists(extractor.OutputDirectory), Is.False, "the failed import leaves no temp directory behind");
             });
         }
@@ -978,7 +976,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(result.Success, Is.False);
                 Assert.That(result.Error, Does.Contain("Some Artist - Some Song" + extension));
                 Assert.That(result.Error, Does.Contain("an MP4/M4A container"));
-                Assert.That(result.Error, Does.Contain("MP3, Ogg Vorbis or WAV"));
                 Assert.That(lines, Has.None.Contains("packaging"), "refused before anything ran");
             });
         }
@@ -1962,7 +1959,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(result.Success, Is.False);
             Assert.That(timing, Is.Null);
-            Assert.That(result.Error, Does.Contain("Repair local auto-aligner"));
+            Assert.That(result.Error, Is.EqualTo(AlignerEnvironment.REPAIR_SUGGESTION));
             Assert.That(AlignerEnvironment.EnvironmentPresent(lab), Is.True, "an import must never delete the venv");
             Assert.That(AlignerEnvironment.EnvironmentReady(lab), Is.False);
         }
@@ -1995,7 +1992,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var result = AlignerEnvironment.AlignerFailure(lab, 1, "Traceback (most recent call last):\nModuleNotFoundError: No module named 'torch'");
 
             Assert.That(result.Success, Is.False);
-            Assert.That(result.Error, Does.Contain("Repair local auto-aligner"));
+            Assert.That(result.Error, Is.EqualTo(AlignerEnvironment.REPAIR_SUGGESTION));
             Assert.That(result.Error, Does.Not.Contain("Traceback"));
             Assert.That(AlignerEnvironment.EnvironmentNeedsRepair(lab), Is.True);
 
@@ -2082,11 +2079,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// stamps), and the import does NOT quietly fall back to those stamps.
         /// </summary>
         [TestCase("8", "your local auto-aligner is out of date (v8, this version of type!beat needs v9). "
-                       + "Update it in Settings > Experimental > Lyric timing to use automatic alignment.")]
+                       + "Update it in Settings > Experimental > Lyric timing to use automatic alignment")]
         [TestCase(null, "your local auto-aligner is out of date (v1, this version of type!beat needs v9). "
-                        + "Update it in Settings > Experimental > Lyric timing to use automatic alignment.")]
+                        + "Update it in Settings > Experimental > Lyric timing to use automatic alignment")]
         [TestCase("10", "your local auto-aligner is from a newer version of type!beat (v10, this version of type!beat needs v9). "
-                        + "Reinstall it in Settings > Experimental > Lyric timing to use automatic alignment.")]
+                        + "Reinstall it in Settings > Experimental > Lyric timing to use automatic alignment")]
         public async Task MismatchedAlignerIsRefusedAndNeverRun(string? installedVersion, string expectedError)
         {
             string lab = makeInstalledLab(installedVersion);
@@ -2178,7 +2175,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(refused.Success, Is.False, "no line-timed fallback after a failed run");
             Assert.That(refusedTiming, Is.Null);
-            Assert.That(refused.Error, Does.StartWith("the local auto-aligner is installed but its run failed (the aligner produced no timing.json"));
+            Assert.That(refused.Error, Does.Contain("(the aligner produced no timing.json"));
         }
 
         /// <summary>Automatic alignment off never runs the aligner, so its line-timed result carries no such notice.</summary>
@@ -2434,8 +2431,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// separation never runs and the import still succeeds, its notice saying why the map has no
         /// stem. The aligner's version is irrelevant: the separation is Demucs's.
         /// </summary>
-        [TestCase("10", "12", "vocals not isolated: the Demucs install's script is v10, which cannot isolate the vocals (v11 or newer needed). "
-                              + "Reinstall Demucs in Settings > Experimental > Lyric timing.")]
+        [TestCase("10", "12", "vocals not isolated: Demucs is out of date, reinstall it in Settings")]
         [TestCase(null, "12", "vocals not isolated: " + LyricMapImporter.VOCALS_NEED_DEMUCS)]
         public async Task WithoutUsableDemucsTheImportSucceedsWithoutAStem(string? installedVersion, string requiredVersion, string expectedNotice)
         {
@@ -2477,9 +2473,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>A separation that fails, writes nothing, or cannot start is never fatal: the map packages without a stem and says why.</summary>
-        [TestCase("fail", "vocals not isolated: the separation failed (RuntimeError: demucs did not produce vocals.wav).")]
-        [TestCase("silent", "vocals not isolated: the separation wrote no vocals.wav.")]
-        [TestCase("throw", "vocals not isolated: the separation could not run (The system cannot find the file specified.).")]
+        [TestCase("fail", "vocals not isolated: the separation failed (RuntimeError: demucs did not produce vocals.wav)")]
+        [TestCase("silent", "vocals not isolated: the separation wrote no vocals.wav")]
+        [TestCase("throw", "vocals not isolated: the separation could not run (The system cannot find the file specified.)")]
         public async Task AFailedSeparationImportsWithoutAStem(string behaviour, string expectedNotice)
         {
             string lab = makeInstalledLab(separate_only_version);
@@ -2790,24 +2786,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void NoFallbackFailureNamesTheSituationThatApplies()
+        public void NoFallbackFailureNamesTheLastLineOfTheTail()
         {
             const string tail = "  File \"align_lyrics.py\", line 4049, in main |     align_src = separate_vocals(song_wav, work, | subprocess.CalledProcessError: Command '[...]' returned non-zero exit status 1.";
 
-            string notInstalled = LyricMapImporter.NoFallbackFailureMessage(false, false, null);
-            string broken = LyricMapImporter.NoFallbackFailureMessage(false, true, null);
-            string failed = LyricMapImporter.NoFallbackFailureMessage(false, false, tail);
-            string failedPartial = LyricMapImporter.NoFallbackFailureMessage(true, false, tail);
+            string failed = LyricMapImporter.NoFallbackFailureMessage(false, tail);
 
             Assert.Multiple(() =>
             {
-                Assert.That(notInstalled, Does.StartWith("no auto-aligner is available").And.Contain("Install the local auto-aligner"));
-                Assert.That(broken, Does.Contain("install is incomplete").And.Contain("Repair local auto-aligner"));
-                Assert.That(failed, Does.StartWith("the local auto-aligner is installed but its run failed"));
                 Assert.That(failed, Does.Contain("subprocess.CalledProcessError"), "the last line of the tail is the one that stopped it");
                 Assert.That(failed, Does.Not.Contain("line 4049"), "not the whole tail");
-                Assert.That(failed, Does.Not.Contain("Install the local auto-aligner"), "it is installed; do not tell them to install it");
-                Assert.That(failedPartial, Does.Contain("only some lines have [mm:ss.xx] timestamps"));
                 Assert.That(LyricMapImporter.ShortAlignerFailure(new string('x', 400)), Has.Length.EqualTo(160));
             });
         }

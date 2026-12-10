@@ -64,13 +64,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// <summary>The keyboard hitsounds switch (<see cref="KeyboardHitsounds"/>): off, per syllable or per character, on trial here.</summary>
         public const string KEYBOARD_HITSOUNDS_CAPTION = "Keyboard hitsounds";
 
-        /// <summary>The keyboard hitsounds' hint, naming what each of the three positions does.</summary>
-        public const string KEYBOARD_HITSOUNDS_HINT = "Play a keyboard click while playing and in replays. Per syllable clicks on the first character of each syllable; per character clicks on every character you type, spaces included. Both also click on each tick of a held character. The click depends on the key: the letter rows, numbers and punctuation all sound different.";
-
-        public const string HIGH_QUALITY_HINT = "The aligner listens to the song eight times instead of twice. That times about one more word in a hundred "
-                                                + "correctly on stamped lyrics, and about two more when the lyrics have no timestamps at all. On a 6-core CPU "
-                                                + "a 4 minute song takes roughly 2 minutes to import instead of 30 seconds; on a 2-core machine, about twice that.";
-
         public TypeBeatExperimentalSettingsSubsection(Ruleset ruleset)
             : base(ruleset)
         {
@@ -96,7 +89,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 new SettingsItemV2(new FormCheckBox
                 {
                     Caption = HIGH_QUALITY_CAPTION,
-                    HintText = HIGH_QUALITY_HINT,
                     Current = config.GetBindable<bool>(TypeBeatRulesetSetting.LocalAlignerHighQuality),
                 }),
                 new Container
@@ -129,7 +121,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 new SettingsItemV2(new FormTriStateSwitch<KeyboardHitsoundMode>
                 {
                     Caption = KEYBOARD_HITSOUNDS_CAPTION,
-                    HintText = KEYBOARD_HITSOUNDS_HINT,
                     Current = config.GetBindable<KeyboardHitsoundMode>(TypeBeatRulesetSetting.KeyboardHitsoundMode),
                 }),
             };
@@ -180,22 +171,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         public static string InstallButtonTooltip(ILocalAlignerManager? manager)
         {
             if (manager?.NeedsRepair == true)
-                return "The aligner's environment on this machine never finished installing, or predates the check that confirms it did. Repair tests it first and keeps it if it works (seconds); if it does not, it is deleted and downloaded again (~2 GB; models already downloaded are kept).";
+                return string.Empty;
 
-            switch (manager?.IsInstalled == true ? manager.VersionStatus : AlignerVersionStatus.Matches)
-            {
-                case AlignerVersionStatus.Older:
-                    return "The installed aligner is older than the one this build ships, so automatic alignment is unavailable until you update it. "
-                           + "Updating replaces the scripts, clears the old aligner's caches and adds any packages the new aligner needs; the environment already downloaded is kept, so it usually takes under a minute.";
+            if (manager?.IsInstalled == true && manager.VersionStatus != AlignerVersionStatus.Matches)
+                return string.Empty;
 
-                case AlignerVersionStatus.Newer:
-                case AlignerVersionStatus.Different:
-                    return "The installed aligner is not the one this build ships, so automatic alignment is unavailable until you reinstall it. "
-                           + "Reinstalling puts this build's scripts in place, clears the other aligner's caches and adds any packages they need; the environment already downloaded is kept, so it usually takes under a minute.";
-            }
-
-            return "One-time download of the AI that times lyrics word-by-word on your own machine, recommended if you have a good GPU. Installs the GPU build automatically when an NVIDIA card is detected. "
-                   + "If your machine cannot run it, sign in and tick \"use server aligner\" on the import screen instead.";
+            return "Automatically aligns lyrics to the song, recommended if you have a good GPU. If your machine is too weak, use the server aligner";
         }
 
         /// <summary>
@@ -215,11 +196,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         public static string DemucsButtonTooltip(ILocalAlignerManager? manager)
         {
             if (manager?.DemucsNeedsRepair == true)
-                return "Demucs's environment on this machine never finished installing. Repair tests it first and keeps it if it works; if it does not, it is downloaded again.";
+                return string.Empty;
 
-            return "Demucs separates a song's vocals from the music, on your own machine. The editor's View > Vocals waveform uses it to show just the singing, "
-                   + "and an import uses it when \"isolate vocals\" is ticked. Installed on its own, apart from the auto-aligner, which no longer needs it. "
-                   + "Installs the GPU build automatically when an NVIDIA card is detected.";
+            return "Allows you to isolate vocals in the editor";
         }
 
         // The tooltip is FormButton's own (it covers the row and its button), so the filter reads it.
@@ -240,7 +219,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             var notification = new ProgressNotification
             {
                 Text = alignerManager.DemucsNeedsRepair ? "Repairing Demucs..." : "Installing Demucs...",
-                CompletionText = "Demucs ready. View > Vocals waveform in the editor can now separate a song's vocals.",
+                CompletionText = "Demucs installed",
                 State = ProgressNotificationState.Active,
             };
 
@@ -271,7 +250,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 catch (Exception e)
                 {
                     Logger.Error(e, "Demucs install failed");
-                    notification.Text = "Demucs install failed unexpectedly, see logs.";
+                    notification.Text = "Demucs install failed unexpectedly, see logs";
                     notification.State = ProgressNotificationState.Cancelled;
                     Schedule(() => demucsButton.Enabled.Value = true);
                 }
@@ -288,7 +267,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             var notification = new ProgressNotification
             {
                 Text = alignerManager.NeedsRepair ? "Repairing the local auto-aligner..." : "Installing the local auto-aligner...",
-                CompletionText = "Local auto-aligner ready. Your imports now align on this machine.",
+                CompletionText = "Auto-aligner installed",
                 State = ProgressNotificationState.Active,
             };
 
@@ -330,7 +309,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 catch (Exception e)
                 {
                     Logger.Error(e, "Local aligner install failed");
-                    notification.Text = "Local auto-aligner install failed unexpectedly, see logs.";
+                    notification.Text = "Auto-aligner install failed, see logs";
                     notification.State = ProgressNotificationState.Cancelled;
                     Schedule(() => installButton.Enabled.Value = true);
                 }

@@ -34,13 +34,13 @@ namespace typebeat.Game.Rulesets.Mods
         public override string Acronym => "FL";
         public override IconUsage? Icon => OsuIcon.ModFlashlight;
         public override ModType Type => ModType.DifficultyIncrease;
-        public override LocalisableString Description => "Restricted view area.";
+        public override LocalisableString Description => "Restricted view area";
         public override bool Ranked => UsesDefaultConfiguration;
 
-        [SettingSource("Flashlight size", "Multiplier applied to the default flashlight size.")]
+        [SettingSource("Flashlight size", "Multiplier applied to the default flashlight size")]
         public abstract BindableFloat SizeMultiplier { get; }
 
-        [SettingSource("Change size based on combo", "Decrease the flashlight size as combo increases.")]
+        [SettingSource("Change size based on combo", "Decrease the flashlight size as combo increases")]
         public abstract BindableBool ComboBasedSize { get; }
 
         /// <summary>

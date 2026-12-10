@@ -85,7 +85,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                             {
                                 emptyNote = new OsuSpriteText
                                 {
-                                    Text = "No pace graph yet: the map needs more timed lyrics.",
+                                    Text = "No pace graph",
                                     Font = OsuFont.Default.With(size: 16),
                                     Colour = colourProvider.Content2.Opacity(0.6f),
                                 },

@@ -547,7 +547,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 if (first >= 0 && count > 1 && first + count > ordered.Count)
                 {
-                    showStatus($"Select {count} consecutive lines with enough lines after the starting row");
+                    showStatus($"Select {count} lines in a row");
                     return;
                 }
 
@@ -652,11 +652,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     break;
 
                 case WordPasteOutcome.NoText:
-                    refuse("This copy has no words to insert: use Paste timings on a selected word instead");
+                    refuse("Nothing copied");
                     break;
 
                 case WordPasteOutcome.LineGranularity:
-                    refuse("A line-timed map keeps no word timing: use Paste timings on a selected word instead");
+                    refuse("This map has no word timing");
                     break;
 
                 case WordPasteOutcome.NoWordSelected:

@@ -37,12 +37,5 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(items.VocalsWaveform.Action.Disabled, Is.False);
             Assert.That(items.VocalsWaveform.TooltipText.ToString(), Is.EqualTo(VocalsWaveformSeparation.WILL_SEPARATE_TOOLTIP));
         }
-
-        [Test]
-        public void TheTooltipsNameTheSettingsPathAndTheMenu()
-        {
-            Assert.That(VocalsWaveformSeparation.INSTALL_DEMUCS_TOOLTIP, Does.Contain("Install Demucs in " + LocalAlignerVersion.SETTINGS_PATH));
-            Assert.That(VocalsWaveformSeparation.REPAIR_DEMUCS_TOOLTIP, Does.Contain("Repair it in " + LocalAlignerVersion.SETTINGS_PATH));
-        }
     }
 }

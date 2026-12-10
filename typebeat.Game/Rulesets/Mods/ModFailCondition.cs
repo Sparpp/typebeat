@@ -13,7 +13,7 @@ namespace typebeat.Game.Rulesets.Mods
     {
         public override Type[] IncompatibleMods => new[] { typeof(ModNoFail), typeof(ModCinema) };
 
-        [SettingSource("Restart on fail", "Automatically restarts when failed.")]
+        [SettingSource("Restart on fail", "Automatically restarts when failed")]
         public BindableBool Restart { get; } = new BindableBool();
 
         public virtual bool PerformFail() => true;

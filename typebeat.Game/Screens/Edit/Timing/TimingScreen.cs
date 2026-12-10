@@ -47,8 +47,8 @@ namespace typebeat.Game.Screens.Edit.Timing
         protected override Drawable CreateMainContent()
         {
             points = new PointDropdown { Caption = "Timing section" };
-            bpm = new FormTextBox { Caption = "BPM", HintText = "Beats per minute (1–10000). Decimal values are supported.", SelectAllOnFocus = true };
-            offset = new FormTextBox { Caption = "Offset (ms)", HintText = "Song time of the first beat in this section. Decimal and negative offsets are supported.", SelectAllOnFocus = true };
+            bpm = new FormTextBox { Caption = "BPM", SelectAllOnFocus = true };
+            offset = new FormTextBox { Caption = "Offset (ms)", SelectAllOnFocus = true };
             meter = new FormTextBox { Caption = "Beats per bar", SelectAllOnFocus = true };
             status = new OsuSpriteText { Font = OsuFont.Default.With(size: 16) };
             points.Current.BindValueChanged(v =>
@@ -74,7 +74,6 @@ namespace typebeat.Game.Screens.Edit.Timing
                     Spacing = new Vector2(0, 10),
                     Children = new Drawable[]
                     {
-                        new OsuSpriteText { Text = "Set BPM and align the beat grid to the waveform", Font = OsuFont.Default.With(size: 24) },
                         points,
                         offset,
                         row(button("Use current time", () => { offset.Current.Value = clock.CurrentTimeAccurate.ToString("R", CultureInfo.InvariantCulture); apply(); }),
@@ -85,7 +84,6 @@ namespace typebeat.Game.Screens.Edit.Timing
                         meter,
                         row(button("Apply", apply), button("Add at playhead", add), button("Delete section", delete)),
                         status,
-                        new OsuSpriteText { Text = "BPM edits change the reference grid. Lyric timings stay where you placed them.", Font = OsuFont.Default.With(size: 16) },
                     },
                 },
             };
@@ -129,14 +127,14 @@ namespace typebeat.Game.Screens.Edit.Timing
             if (!number(bpm, out double tempo) || !number(offset, out double time)
                 || !int.TryParse(meter.Current.Value, out int beats) || tempo < 1 || tempo > 10000 || beats < 1 || beats > 32)
             {
-                status.Text = "Enter a valid BPM (1–10000), finite offset, and beats per bar (1–32).";
+                status.Text = "Invalid BPM, offset or beats per bar";
                 return;
             }
             try
             {
                 var point = TimingPointOperations.Set(EditorBeatmap, points.Current.Value, time, tempo, beats);
                 refresh(point);
-                status.Text = "Timing saved. Use the waveform to check alignment.";
+                status.Text = "Timing saved";
             }
             catch (InvalidOperationException e)
             {
@@ -160,7 +158,7 @@ namespace typebeat.Game.Screens.Edit.Timing
             try
             {
                 refresh(TimingPointOperations.Set(EditorBeatmap, null, time, EditorBeatmap.ControlPointInfo.TimingPoints.Count == 0 ? 120 : active.BPM, active.TimeSignature.Numerator));
-                status.Text = "Added a timing section at the playhead.";
+                status.Text = "Added a timing section at the playhead";
             }
             catch (InvalidOperationException e)
             {
@@ -188,7 +186,6 @@ namespace typebeat.Game.Screens.Edit.Timing
                 taps.RemoveAt(0);
             if (taps.Count > 1)
                 bpm.Current.Value = (60000 * (taps.Count - 1) / (now - taps[0])).ToString("0.######", CultureInfo.InvariantCulture);
-            status.Text = "Tap along to the beat, then press Apply to keep the BPM.";
         }
 
         private static RoundedButton button(string text, Action action) => new RoundedButton { Text = text, Width = 180, Height = 32, Action = action };

@@ -43,10 +43,10 @@ namespace typebeat.Game.Screens.Edit.Setup
         public const string SEPARATE_BACKGROUND_CAPTION = "Separate background for this difficulty";
 
         /// <summary>The background chooser's hint while it writes every difficulty (the tick is off).</summary>
-        public const string BACKGROUND_HINT_ALL_DIFFICULTIES = "Applies to all difficulties in this beatmap.";
+        public const string BACKGROUND_HINT_ALL_DIFFICULTIES = "Applies to all difficulties in this beatmap";
 
         /// <summary>The background chooser's hint while it writes only the open difficulty (the tick is on).</summary>
-        public const string BACKGROUND_HINT_THIS_DIFFICULTY = "Applies to this difficulty only.";
+        public const string BACKGROUND_HINT_THIS_DIFFICULTY = "Applies to this difficulty only";
 
         private FormBeatmapFileSelector audioTrackChooser = null!;
         private AudioClippingIndicator clippingIndicator = null!;
@@ -141,7 +141,7 @@ namespace typebeat.Game.Screens.Edit.Setup
                 separateBackgroundCheckBox = new FormCheckBox
                 {
                     Caption = SEPARATE_BACKGROUND_CAPTION,
-                    HintText = "Off: one background for the whole beatmap. On: the next background you choose applies to this difficulty only. Turning it off again puts this difficulty back on the shared background.",
+                    HintText = "only for this difficulty",
                     // Not present at all on a single-difficulty set, so the column does not leave a gap.
                     Alpha = beatmapHasMultipleDifficulties ? 1 : 0,
                 },
@@ -149,7 +149,7 @@ namespace typebeat.Game.Screens.Edit.Setup
                 {
                     Caption = EditorSetupStrings.Video,
                     PlaceholderText = EditorSetupStrings.ClickToSelectVideo,
-                    HintText = "Applies to all difficulties in this beatmap. The video replaces the static background; provide a matching image for downloads without video.",
+                    HintText = "applies to all difficulties",
                     AllowClear = true,
                 },
                 // Directly under the picker it re-times, and whole milliseconds only: the format's
@@ -159,14 +159,13 @@ namespace typebeat.Game.Screens.Edit.Setup
                 videoOffsetBox = new FormNumberBox(allowDecimals: false)
                 {
                     Caption = VIDEO_OFFSET_CAPTION,
-                    HintText = "Applies to all difficulties. Syncs the video to the song. Positive = the video starts later: its first frame plays this many milliseconds into the song. Negative starts it earlier. Whole milliseconds.",
+                    HintText = "positive = later",
                     PlaceholderText = "e.g. -50",
                 },
                 audioTrackChooser = new FormBeatmapFileSelector(beatmapHasMultipleDifficulties, SupportedExtensions.AUDIO_EXTENSIONS)
                 {
                     Caption = EditorSetupStrings.AudioTrack,
                     PlaceholderText = EditorSetupStrings.ClickToSelectTrack,
-                    HintText = EditorSetupStrings.AudioTrackHint,
                 },
                 // Directly under the track it scales, and a GAIN rather than a volume, because the
                 // stack's volume stops at 100%: a quietly mastered song has nothing left to give there
@@ -175,7 +174,6 @@ namespace typebeat.Game.Screens.Edit.Setup
                 new FormSliderBar<double>
                 {
                     Caption = "Audio gain",
-                    HintText = "Loudness of the song itself, for everyone who plays the map: 100% is the file as imported, above that amplifies it. Use it to lift a quietly mastered track; boost too far and a loud song clips.",
                     Current = { BindTarget = audioGain },
                     KeyboardStep = 0.05f,
                     DisplayAsPercentage = true,
@@ -862,14 +860,13 @@ namespace typebeat.Game.Screens.Edit.Setup
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                return $"The selected audio track could not be read ({e.Message}). Please select another one.";
+                return $"Couldn't read that file ({e.Message})";
             }
 
             if (probe.IsSupported)
                 return null;
 
-            return $"The selected audio track {AudioProbeMessages.Problem(probe)}. "
-                   + "Please convert it to MP3, Ogg Vorbis or WAV and select it again.";
+            return $"That file {AudioProbeMessages.Problem(probe)}. Use MP3, OGG or WAV";
         }
 
         /// <summary>

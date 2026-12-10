@@ -164,7 +164,7 @@ namespace typebeat.Game.Rulesets
             foreach (string brokenRulesetDll in RulesetStorage.GetFiles(@".", @"*.dll.broken"))
             {
                 Logger.Log($"Ruleset '{Path.GetFileNameWithoutExtension(brokenRulesetDll)}' has been disabled due to causing a crash.\n\n"
-                           + "Please update the ruleset or report the issue to the developers of the ruleset if no updates are available.", level: LogLevel.Important);
+                           + "Please update the ruleset or report the issue to the developers of the ruleset if no updates are available", level: LogLevel.Important);
             }
         }
 

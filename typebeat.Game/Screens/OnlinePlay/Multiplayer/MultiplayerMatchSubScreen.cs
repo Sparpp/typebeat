@@ -621,7 +621,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             {
                 case RollEvent rollEvent:
                     var user = client.Room?.Users.SingleOrDefault(u => u.UserID == rollEvent.UserID)?.User ?? APIUser.UnknownUser(rollEvent.UserID);
-                    string text = $"{user.Username} rolled {"point".ToQuantity(rollEvent.Result)} out of {rollEvent.Max}.";
+                    string text = $"{user.Username} rolled {"point".ToQuantity(rollEvent.Result)} out of {rollEvent.Max}";
                     chat.Channel.Value?.AddNewMessages(new InfoMessage(text));
                     break;
             }

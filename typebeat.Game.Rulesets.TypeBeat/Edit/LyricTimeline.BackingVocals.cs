@@ -878,7 +878,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// Hollow while it sits on its default place, filled once the mapper has put it somewhere, and
         /// double-clicking it puts it back.
         /// </summary>
-        private partial class BackingAnchor : CompositeDrawable, IHasTooltip
+        private partial class BackingAnchor : CompositeDrawable
         {
             private const float dot_size = backing_anchor_radius * 2;
 
@@ -900,8 +900,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             public TypeBeatHitObject HitObject { get; }
             public int Index { get; }
-
-            public LocalisableString TooltipText => "Drag to choose where this backing vocal pops up across the line, double-click to put it back";
 
             public BackingAnchor(LyricTimeline strip, TypeBeatHitObject hitObject, int index)
             {

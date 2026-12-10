@@ -177,7 +177,6 @@ namespace typebeat.Game.Overlays.Login
             });
             explainText.AddText(" or ");
             explainText.AddLink(UserVerificationStrings.BoxInfoLogoutLink, () => { api.Logout(); });
-            explainText.AddText(".");
 
             codeTextBox.Current.BindValueChanged(code =>
             {
@@ -229,7 +228,6 @@ namespace typebeat.Game.Overlays.Login
             });
             explainText.AddText(". You can also ");
             explainText.AddLink(UserVerificationStrings.BoxInfoLogoutLink, () => { api.Logout(); });
-            explainText.AddText(".");
 
             codeTextBox.Current.BindValueChanged(code =>
             {

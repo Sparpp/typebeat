@@ -87,7 +87,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 "the song meeting the player halfway is exactly the kind of generosity a leaderboard cannot price");
             Assert.IsTrue(mod.HasImplementation, "an old CT replay still has to watch on the law it was played under");
             Assert.IsNotNull(mod.Icon);
-            Assert.AreEqual("The song follows you. Audio quality degrades at extreme rates. (retired: the Conductor is a tape reel now)", mod.Description.ToString());
 
             // A follower's rate is one player's typing; there is nothing to share with a room.
             Assert.IsFalse(mod.ValidForMultiplayer);

@@ -25,7 +25,7 @@ namespace typebeat.Game.Localisation
         public static LocalisableString AllBeatmaps => new TranslatableString(getKey(@"all_beatmaps"), @"All beatmaps");
 
         /// <summary>
-        /// "Manage collections..."
+        /// "Manage collections.."
         /// </summary>
         public static LocalisableString ManageCollections => new TranslatableString(getKey(@"manage_collections"), @"Manage collections...");
 

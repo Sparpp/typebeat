@@ -39,22 +39,21 @@ namespace typebeat.Game.Screens.Edit.Submission
                 var usage = set.GetFile(audioFile);
 
                 if (usage == null)
-                    return $"The audio file {audioFile} is missing from the beatmap set.";
+                    return $"The audio file {audioFile} is missing from the beatmap set";
 
                 AudioProbeResult probe;
 
                 using (var stream = userFileStorage.GetStream(usage.File.GetStoragePath()))
                 {
                     if (stream == null)
-                        return $"The audio file {audioFile} is missing from local storage.";
+                        return $"The audio file {audioFile} is missing from local storage";
 
                     probe = AudioFormatProbe.Probe(stream);
                 }
 
                 if (!probe.IsSupported)
                 {
-                    return $"The audio file {audioFile} {AudioProbeMessages.Problem(probe)}. "
-                           + "Replace it with an MP3, Ogg Vorbis or WAV file in the editor's setup screen and submit again.";
+                    return $"{audioFile} {AudioProbeMessages.Problem(probe)}. Use MP3, OGG or WAV";
                 }
             }
 

@@ -323,7 +323,7 @@ namespace typebeat.Game.Online.API
         private void triggerOutage(string reason)
         {
             state.Value = APIState.Failing;
-            string userFacingMessage = reason ?? "Online functionality is not available due to an outage. Sorry for the inconvenience.";
+            string userFacingMessage = reason ?? "Online functionality is not available due to an outage. Sorry for the inconvenience";
 
             userFacingOutageMessage.Value = userFacingMessage;
 

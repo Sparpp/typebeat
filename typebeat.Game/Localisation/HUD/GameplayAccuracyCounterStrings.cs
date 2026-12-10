@@ -15,9 +15,9 @@ namespace typebeat.Game.Localisation.HUD
         public static LocalisableString AccuracyDisplay => new TranslatableString(getKey(@"accuracy_display"), "Accuracy display mode");
 
         /// <summary>
-        /// "Which accuracy mode should be displayed."
+        /// "Which accuracy mode should be displayed"
         /// </summary>
-        public static LocalisableString AccuracyDisplayDescription => new TranslatableString(getKey(@"accuracy_display_description"), "Which accuracy mode should be displayed.");
+        public static LocalisableString AccuracyDisplayDescription => new TranslatableString(getKey(@"accuracy_display_description"), "Which accuracy mode should be displayed");
 
         /// <summary>
         /// "Standard"

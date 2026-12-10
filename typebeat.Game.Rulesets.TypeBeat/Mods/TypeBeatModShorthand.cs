@@ -21,7 +21,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public override string Acronym => "SH";
 
-        public override LocalisableString Description => "Type the first letter of each word and syllable. The rest completes itself.";
+        public override LocalisableString Description => "Only type the first letter of each word/syllable";
 
         public override ModType Type => ModType.DifficultyReduction;
 

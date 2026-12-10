@@ -15,7 +15,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 {
     public partial class TypeBeatSetupSection
     {
-        public const string GENERATE_LYRICS_TOOLTIP = "Generate original script lyrics for non-English languages. English lyrics already use their original script.";
+        public const string GENERATE_LYRICS_TOOLTIP = "Only for non-English songs";
 
         private FormButton generateLyricsButton = null!;
         private CancellationTokenSource? lyricsCancellation;
@@ -41,13 +41,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             bool hasProvided = providedLyrics != null && OriginalLyricGenerator.HasOriginalScript(providedLyrics, language);
             generateLyricsButton.Enabled.Value = OriginalLyricGenerator.CanGenerate(language) && (missingOriginals || hasProvided) && !generatingLyrics;
             generateLyricsButton.TooltipText = language == BeatmapLanguage.English ? GENERATE_LYRICS_TOOLTIP
-                : language == BeatmapLanguage.Unspecified ? "Select the song's language to generate original script lyrics."
-                : language == BeatmapLanguage.Instrumental ? "Instrumental maps have no sung lyrics to generate."
+                : language == BeatmapLanguage.Unspecified ? "Select the song's language to generate original script lyrics"
+                : language == BeatmapLanguage.Instrumental ? "Instrumental maps have no sung lyrics to generate"
                 : generatingLyrics ? "Generating original lyrics…"
-                : hasProvided ? "Align the selected lyrics file to this map and replace its original lyrics."
-                : !missingOriginals ? "This map already has original lyrics, or has no romanized lyrics to convert."
-                : language == BeatmapLanguage.Japanese ? "Convert romaji to Japanese using the bundled dictionary. Works offline; review the suggested spellings in the lyric editor."
-                : "Look up this song's original script lyrics using its artist and title. Requires an internet connection.";
+                : hasProvided ? "Align the selected lyrics file to this map and replace its original lyrics"
+                : !missingOriginals ? "Nothing to convert"
+                : language == BeatmapLanguage.Japanese ? "Converts romaji to Japanese"
+                : "Looks the lyrics up online";
         }
 
         private void generateLyrics()
@@ -117,10 +117,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                             : 0;
 
                         progress.State = added > 0 ? ProgressNotificationState.Completed : ProgressNotificationState.Cancelled;
-                        progress.Text = added > 0 ? $"Added original lyrics to {added} lines."
-                            : provided != null ? "No supplied lyrics matched the romanized map. Check the lyrics file and selected language."
-                            : language == BeatmapLanguage.Japanese ? "No romaji could be converted. Check the lyric text, or enter original lyrics manually."
-                            : "No matching original lyrics could be added. Check the song's artist, title and language, or import original lyrics manually.";
+                        progress.Text = added > 0 ? $"Added original lyrics to {added} lines"
+                            : provided != null ? "The lyrics file didn't match"
+                            : language == BeatmapLanguage.Japanese ? "No romaji could be converted. Check the lyric text, or enter original lyrics manually"
+                            : "No lyrics found";
                     });
                 }
                 catch (OperationCanceledException)
@@ -128,7 +128,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     Schedule(() =>
                     {
                         progress.State = ProgressNotificationState.Cancelled;
-                        progress.Text = cancellation.IsCancellationRequested ? "Lyric generation cancelled." : "Lyric lookup timed out. Try again.";
+                        progress.Text = cancellation.IsCancellationRequested ? "Lyric generation cancelled" : "Lyric lookup timed out. Try again";
                     });
                 }
                 catch (Exception e)

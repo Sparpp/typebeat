@@ -48,21 +48,20 @@ namespace typebeat.Game.Screens.ImportLyrics
         /// The estimated vocals choice's label (backlog 354), shared with the editor's re-align so the two
         /// places say the same thing. Only meaningful with automatic alignment, so it is disabled without it.
         /// </summary>
-        public const string ESTIMATED_VOCALS_LABEL = "estimated vocals (when the aligned words come out wrong, e.g. screamed or effect-heavy vocals: "
-                                                     + "pace every line evenly from its [mm:ss.xx] stamp instead; remembered for this map)";
+        public const string ESTIMATED_VOCALS_LABEL = "estimated vocals (when the aligned words come out wrong, e.g. screamed or effect-heavy vocals)";
 
         /// <summary>
         /// Tooltip on the greyed-out automatic alignment choice when the local auto-aligner is not
         /// installed (backlog 409). The path is the one the settings overlay shows: the "Experimental"
         /// section, its "Lyric timing" heading, where the install button sits.
         /// </summary>
-        public const string ALIGNER_NOT_INSTALLED_TOOLTIP = "Install the local auto-aligner in " + LocalAlignerVersion.SETTINGS_PATH + " to use automatic alignment.";
+        public const string ALIGNER_NOT_INSTALLED_TOOLTIP = "Install the local auto-aligner in " + LocalAlignerVersion.SETTINGS_PATH + " to use automatic alignment";
 
         /// <summary>As <see cref="ALIGNER_NOT_INSTALLED_TOOLTIP"/>, for an install that never finished (the button there reads "Repair").</summary>
-        public const string ALIGNER_NEEDS_REPAIR_TOOLTIP = "The local auto-aligner's install is incomplete. Repair it in " + LocalAlignerVersion.SETTINGS_PATH + " to use automatic alignment.";
+        public const string ALIGNER_NEEDS_REPAIR_TOOLTIP = "The local auto-aligner's install is incomplete. Repair it in " + LocalAlignerVersion.SETTINGS_PATH + " to use automatic alignment";
 
         /// <summary>As <see cref="ALIGNER_NOT_INSTALLED_TOOLTIP"/>, for a build with no aligner installer at all (headless, tests).</summary>
-        public const string ALIGNER_UNAVAILABLE_TOOLTIP = "The local auto-aligner is not available in this build.";
+        public const string ALIGNER_UNAVAILABLE_TOOLTIP = "The local auto-aligner is not available in this build";
 
         /// <summary>
         /// The server aligner opt-in's label (backlog 413), worded by the owner: the server is for a
@@ -71,32 +70,32 @@ namespace typebeat.Game.Screens.ImportLyrics
         public const string SERVER_ALIGNER_LABEL = "use server aligner (only use if you can't run the local one!)";
 
         /// <summary>Tooltip on the greyed-out server aligner choice for a guest: every server-align route needs a login.</summary>
-        public const string SERVER_ALIGNER_SIGN_IN_TOOLTIP = "Sign in to use the server aligner.";
+        public const string SERVER_ALIGNER_SIGN_IN_TOOLTIP = "Sign in to use the server aligner";
 
         /// <summary>
         /// Appended to the greyed-out automatic alignment choice's tooltip (backlogs 409/410), so a
         /// player who cannot fix the local aligner learns the server option exists.
         /// </summary>
-        public const string SERVER_ALIGNER_ALTERNATIVE = "Or tick \"use server aligner\" below to time the words on the type!beat server instead.";
+        public const string SERVER_ALIGNER_ALTERNATIVE = "Or tick \"use server aligner\" below to time the words on the type!beat server instead";
 
         /// <summary>As <see cref="SERVER_ALIGNER_ALTERNATIVE"/>, for a guest, who has to sign in first.</summary>
-        public const string SERVER_ALIGNER_ALTERNATIVE_GUEST = "Or sign in and tick \"use server aligner\" below to time the words on the type!beat server instead.";
+        public const string SERVER_ALIGNER_ALTERNATIVE_GUEST = "Or sign in and tick \"use server aligner\" below to time the words on the type!beat server instead";
 
         /// <summary>
         /// The isolate vocals choice's label (backlog 414): separate the vocals with local Demucs, so the
         /// editor's vocals waveform has a stem. Since aligner version 12 Demucs is an install of its own
         /// and an alignment no longer isolates the vocals, so the choice applies to every import.
         /// </summary>
-        public const string ISOLATE_VOCALS_LABEL = "isolate vocals (for the editor's vocals waveform, adds a few minutes)";
+        public const string ISOLATE_VOCALS_LABEL = "isolate vocals into a separate waveform";
 
         /// <summary>The greyed-out isolate vocals choice's tooltip when Demucs is not installed.</summary>
-        public const string ISOLATE_VOCALS_NEEDS_DEMUCS_TOOLTIP = "Isolating the vocals needs Demucs. Install it in " + LocalAlignerVersion.SETTINGS_PATH + ".";
+        public const string ISOLATE_VOCALS_NEEDS_DEMUCS_TOOLTIP = "Isolating the vocals needs Demucs. Install it in " + LocalAlignerVersion.SETTINGS_PATH;
 
         /// <summary>The greyed-out isolate vocals choice's tooltip when Demucs's install never finished.</summary>
-        public const string ISOLATE_VOCALS_DEMUCS_NEEDS_REPAIR_TOOLTIP = "Demucs's install did not finish. Repair it in " + LocalAlignerVersion.SETTINGS_PATH + " to isolate the vocals.";
+        public const string ISOLATE_VOCALS_DEMUCS_NEEDS_REPAIR_TOOLTIP = "Demucs's install did not finish. Repair it in " + LocalAlignerVersion.SETTINGS_PATH + " to isolate the vocals";
 
         /// <summary>The greyed-out isolate vocals choice's tooltip in a build that cannot install Demucs.</summary>
-        public const string ISOLATE_VOCALS_UNAVAILABLE_TOOLTIP = "Isolating the vocals is unavailable in this build.";
+        public const string ISOLATE_VOCALS_UNAVAILABLE_TOOLTIP = "Isolating the vocals is unavailable in this build";
 
         /// <summary>
         /// Why the isolate vocals choice cannot run, as its tooltip, or null when it can: local Demucs is
@@ -221,27 +220,25 @@ namespace typebeat.Game.Screens.ImportLyrics
                                 },
                                 new OsuSpriteText
                                 {
-                                    Text = "drop an audio file (.mp3/.ogg/.wav) or video (.mp4, needs ffmpeg) anywhere in the window, "
-                                           + "plus a lyrics file (.txt/.lrc/.elrc/.ttml) if you have one.",
+                                    Text = "drop an audio file (.mp3/.ogg/.wav) or video (.mp4, needs ffmpeg) in the game window, "
+                                           + "plus a lyrics file (.txt/.lrc/.elrc/.ttml)",
                                     Colour = colourProvider.Content2,
                                     Font = OsuFont.Default.With(size: 16),
                                 },
                                 audioSlot = new FileSlot("audio", "drop .mp3 / .ogg / .wav / .mp4"),
-                                lyricsSlot = new FileSlot("lyrics (optional)", "drop .txt / .lrc / .elrc / .ttml, or import without for a blank map"),
+                                lyricsSlot = new FileSlot("lyrics (optional)", "drop .txt / .lrc / .elrc / .ttml"),
                                 artistBox = new LabelledTextBox { Label = "artist" },
                                 titleBox = new LabelledTextBox { Label = "title" },
                                 languageDropdown = new FormEnumDropdown<BeatmapLanguage>
                                 {
                                     Caption = "language",
                                     Items = BeatmapLanguageExtensions.DisplayOrder,
-                                    HintText = "Choose the song's language for map metadata and lyric romanisation. Japanese kanji use dictionary readings; check unusual names and sung pronunciations in the editor.",
                                     Current = { Value = BeatmapLanguage.Unspecified },
                                 },
                                 automaticAlignmentCheckbox = new TooltipCheckbox
                                 {
                                     RelativeSizeAxes = Axes.X,
-                                    LabelText = "automatic alignment (time each word from the audio, slower, needs the local auto-aligner or the server aligner below; "
-                                                + "off = use your [mm:ss.xx] line stamps)",
+                                    LabelText = "automatic alignment",
                                     Current = { Value = false },
                                 },
                                 serverAlignerCheckbox = new TooltipCheckbox
@@ -272,7 +269,7 @@ namespace typebeat.Game.Screens.ImportLyrics
                                 },
                                 statusText = new OsuSpriteText
                                 {
-                                    Text = importer == null ? "lyric import is unavailable in this build." : string.Empty,
+                                    Text = importer == null ? "lyric import is unavailable in this build" : string.Empty,
                                     Colour = colourProvider.Content2,
                                     Font = OsuFont.Default.With(size: 15),
                                 },
@@ -552,11 +549,9 @@ namespace typebeat.Game.Screens.ImportLyrics
                 return;
 
             if (importer == null)
-                statusText.Text = "lyric import is unavailable in this build.";
+                statusText.Text = "lyric import is unavailable in this build";
             else if (!string.IsNullOrEmpty(audioPath) && languageDropdown.Current.Value == BeatmapLanguage.Unspecified)
-                statusText.Text = "select the song's language to import.";
-            else if (blank && !string.IsNullOrEmpty(audioPath))
-                statusText.Text = "no lyrics file: this creates a blank map (song + metadata only) to write and time in the editor.";
+                statusText.Text = "select the song's language to import";
             else
                 statusText.Text = string.Empty;
         }

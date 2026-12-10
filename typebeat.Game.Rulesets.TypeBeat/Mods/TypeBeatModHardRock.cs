@@ -53,7 +53,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         /// </summary>
         public const double WINDOW_SCALE = Gameplay.SyncWindows.HARD_ROCK_WINDOW_SCALE;
 
-        public override LocalisableString Description => "Every character is timed on its own, not on the syllable around it.";
+        public override LocalisableString Description => "Accuracy judgments become per character instead of per syllable";
 
         // The real multiplier is defined in TypeBeatScoreMultiplierCalculator (the authoritative,
         // non-obsolete path osu now uses), which is also where the provenance of the value is

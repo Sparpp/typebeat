@@ -9,7 +9,7 @@ namespace typebeat.Game.Online.Multiplayer
     [Serializable]
     public class UserBlockedException : HubException
     {
-        public const string MESSAGE = @"Cannot perform action due to user being blocked.";
+        public const string MESSAGE = @"Cannot perform action due to user being blocked";
 
         public UserBlockedException()
             : base(MESSAGE)

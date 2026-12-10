@@ -245,11 +245,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 config.SetValue(TypeBeatRulesetSetting.JudgementIndicator, JudgementIndicatorMode.FadeIn);
                 Assert.That(alignment.Current.Disabled, Is.False);
 
-                Assert.That(alignment.HintText.ToString(), Does.Contain("Approach bars have their own alignment"));
-                Assert.That(barAlignment.HintText.ToString(), Does.Contain("Independent of Indicator Alignment"));
-                var approachBars = controls.OfType<SettingsItemV2>().Select(c => c.Control).OfType<FormCheckBox>().Single(c => c.Caption.ToString() == "Approach bars");
-                Assert.That(approachBars.HintText.ToString(), Does.Not.Contain("centre of the Great window"), "the bars arrive where their own slider says");
-
                 var duration = controls.OfType<SettingsItemV2>().Select(c => c.Control).OfType<FormSliderBar<float>>().Single(c => c.Caption.ToString() == "Indicator Lead-In");
                 Assert.That(duration.Current.Value, Is.EqualTo(800f));
                 duration.Current.Value = 250f;
@@ -288,7 +283,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                 var pace = controls.OfType<SettingsItemV2>().Select(c => c.Control).OfType<FormSliderBar<float>>().Single(c => c.Caption.ToString() == "Pace colour maximum change");
                 Assert.That(pace.Current.Value, Is.EqualTo(100f));
-                Assert.That(pace.HintText.ToString(), Does.Contain("Defaults to 100%"));
                 var curve = controls.OfType<SettingsItemV2>().Select(c => c.Control).OfType<FormSliderBar<float>>().Single(c => c.Caption.ToString() == "Pace colour opacity curve");
                 Assert.That(curve.Current.Value, Is.Zero);
                 Assert.That(curve.LabelFormat!(0).ToString(), Is.EqualTo("Linear"));
@@ -483,7 +477,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                 Assert.That(sliders.IndexOf(size) + 1, Is.EqualTo(sliders.FindIndex(s => s.Caption.ToString() == "Lyric line spacing")));
                 Assert.That(size.KeyboardStep, Is.EqualTo(1f));
-                Assert.That(size.HintText.ToString(), Is.EqualTo("Preferred lyric text size during play. Long lines shrink individually to fit the screen. Applies from the next play."));
 
                 var setting = config.GetBindable<float>(TypeBeatRulesetSetting.LyricFontSize);
                 Assert.That(size.Current.Value, Is.EqualTo(setting.Value));

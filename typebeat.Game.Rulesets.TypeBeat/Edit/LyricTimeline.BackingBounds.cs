@@ -71,7 +71,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// A faint hollow ring on the anchor row at one end of the line's lyric in gameplay. Joined to no
         /// word and not draggable: it only shows where an anchor stops sitting over the line.
         /// </summary>
-        private partial class BackingLineBound : CompositeDrawable, IHasTooltip
+        private partial class BackingLineBound : CompositeDrawable
         {
             private const float ring_size = backing_anchor_radius * 2;
 
@@ -81,10 +81,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             private readonly bool end;
 
             public TypeBeatHitObject HitObject { get; }
-
-            public LocalisableString TooltipText => end
-                ? "Where this line's lyric ends in gameplay (at your lyric size): a backing vocal anchored past it pops up beside the line"
-                : "Where this line's lyric starts in gameplay (at your lyric size): a backing vocal anchored before it pops up beside the line";
 
             public BackingLineBound(TypeBeatHitObject hitObject, bool end)
             {

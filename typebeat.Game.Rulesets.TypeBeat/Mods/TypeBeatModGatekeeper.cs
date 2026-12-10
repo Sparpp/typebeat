@@ -51,7 +51,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         // mod in this category and is the same kind of change.
         public override ModType Type => ModType.Conversion;
 
-        public override LocalisableString Description => "Wrong keys are rejected outright instead of typed through: the caret waits until you get it right.";
+        public override LocalisableString Description => "Wrong keys are rejected";
 
         public override bool Ranked => true;
 

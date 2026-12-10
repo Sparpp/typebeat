@@ -40,7 +40,7 @@ namespace typebeat.Game.Screens.Menu
         /// The demo button's caption while the map has a beatdrop to demo. It names the restart, because
         /// pressing the button really does take the whole game down and bring it back up.
         /// </summary>
-        public const string CAPTION = "Restart the game and play its intro on this map's beatdrop";
+        public const string CAPTION = "Test beatdrop (restarts the game)";
 
         /// <summary>
         /// The demo button's caption while the map declares no beatdrop. It replaces the normal caption
@@ -214,14 +214,14 @@ namespace typebeat.Game.Screens.Menu
         {
             if (!Arm(storage, beatmapId, dropTime, now))
             {
-                report("Couldn't set the beatdrop demo up, so the game has not been restarted.");
+                report("Couldn't test the beatdrop");
                 return false;
             }
 
             if (!restartWhenExited())
             {
                 Clear(storage);
-                report("Demoing the beatdrop restarts the game, which this build can't do by itself.");
+                report("Not available in this build");
                 return false;
             }
 

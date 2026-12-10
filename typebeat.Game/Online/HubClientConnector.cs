@@ -15,7 +15,7 @@ namespace typebeat.Game.Online
 {
     public class HubClientConnector : PersistentEndpointClientConnector, IHubClientConnector
     {
-        public const string SERVER_SHUTDOWN_MESSAGE = "Server is shutting down.";
+        public const string SERVER_SHUTDOWN_MESSAGE = "Server is shutting down";
 
         public const string VERSION_HASH_HEADER = @"X-Osu-Version-Hash";
         public const string CLIENT_SESSION_ID_HEADER = @"X-Client-Session-ID";

@@ -15,11 +15,11 @@ namespace typebeat.Game.Audio
     {
         /// <summary>
         /// What is wrong with the file, phrased to follow its name: "does not look like audio (unrecognised
-        /// data)" or "contains an MP4/M4A container, which is not an audio format maps can use".
+        /// data)" or "is an MP4/M4A container".
         /// </summary>
         public static string Problem(AudioProbeResult probe)
             => AudioFormatProbe.IsNotAudio(probe)
                 ? $"does not look like audio ({probe.Description})"
-                : $"contains {probe.Description}, which is not an audio format maps can use";
+                : $"is {probe.Description}";
     }
 }

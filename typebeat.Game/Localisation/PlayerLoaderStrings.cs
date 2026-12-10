@@ -15,9 +15,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString EpilepsyWarningTitle => new TranslatableString(getKey(@"epilepsy_warning_title"), @"This beatmap contains scenes with rapidly flashing colours");
 
         /// <summary>
-        /// "Please take caution if you are affected by epilepsy."
+        /// "Please take caution if you are affected by epilepsy"
         /// </summary>
-        public static LocalisableString EpilepsyWarningContent => new TranslatableString(getKey(@"epilepsy_warning_content"), @"Please take caution if you are affected by epilepsy.");
+        public static LocalisableString EpilepsyWarningContent => new TranslatableString(getKey(@"epilepsy_warning_content"), @"Please take caution if you are affected by epilepsy");
 
         /// <summary>
         /// "This beatmap is respected"
@@ -44,7 +44,7 @@ Leaderboards may be reset.");
 Leaderboards will be reset when the beatmap is ranked.");
 
         /// <summary>
-        /// "Loading paused..."
+        /// "Loading paused.."
         /// </summary>
         public static LocalisableString LoadingPaused => new TranslatableString(getKey(@"loading_paused"), @"Loading paused...");
 

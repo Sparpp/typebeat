@@ -92,7 +92,7 @@ namespace typebeat.Game.Overlays.FirstRunSetup
             if (alignerManager == null)
             {
                 installButton.Enabled.Value = false;
-                statusText.Text = "The aligner installer is unavailable in this build.";
+                statusText.Text = "The aligner installer is unavailable in this build";
                 return;
             }
 
@@ -103,7 +103,7 @@ namespace typebeat.Game.Overlays.FirstRunSetup
                 // A mismatched install blocks automatic alignment (backlog 410), so the line says so
                 // rather than presenting the update as optional.
                 statusText.Text = LocalAlignerVersion.FirstRunStatus(alignerManager.VersionStatus, alignerManager.InstalledVersion, alignerManager.ShippedVersion)
-                                  ?? "The local auto-aligner is already installed.";
+                                  ?? "The local auto-aligner is already installed";
                 return;
             }
 
@@ -111,7 +111,7 @@ namespace typebeat.Game.Overlays.FirstRunSetup
             if (alignerManager.NeedsRepair)
             {
                 statusClaimed = true;
-                statusText.Text = "An earlier install of the local auto-aligner did not finish. Press the button to repair it: a working environment is kept (seconds), a broken one is downloaded again.";
+                statusText.Text = "The last install didn't finish, please repair";
                 return;
             }
 
@@ -126,8 +126,8 @@ namespace typebeat.Game.Overlays.FirstRunSetup
                     if (!statusClaimed)
                     {
                         statusText.Text = gpu
-                            ? "An NVIDIA GPU was detected. The fast GPU build will be installed (~5 GB with its model)."
-                            : "No NVIDIA GPU detected. The CPU build will be installed (~4.5 GB with its model). Alignment will be slower but still fully local.";
+                            ? "An NVIDIA GPU was detected. The fast GPU build will be installed (~5 GB with its model)"
+                            : "No NVIDIA GPU detected. The CPU build will be installed (~4.5 GB with its model). Alignment will be slower";
                     }
                 });
             });
@@ -139,7 +139,7 @@ namespace typebeat.Game.Overlays.FirstRunSetup
             if (alignerManager == null)
             {
                 demucsButton.Enabled.Value = false;
-                demucsStatusText.Text = "The Demucs installer is unavailable in this build.";
+                demucsStatusText.Text = "The Demucs installer is unavailable in this build";
                 return;
             }
 
@@ -147,13 +147,13 @@ namespace typebeat.Game.Overlays.FirstRunSetup
             {
                 demucsButton.Enabled.Value = false;
                 demucsButton.Complete();
-                demucsStatusText.Text = "Demucs is already installed.";
+                demucsStatusText.Text = "Demucs is already installed";
                 return;
             }
 
             demucsStatusText.Text = alignerManager.DemucsNeedsRepair
-                ? "An earlier install of Demucs did not finish. Press the button to repair it."
-                : "A download of roughly 2 GB, or less if the auto-aligner is installed too.";
+                ? "The last install didn't finish"
+                : "~2 GB";
         }
 
         private void startDemucsInstall()
@@ -177,12 +177,12 @@ namespace typebeat.Game.Overlays.FirstRunSetup
                         if (result.Success)
                         {
                             demucsButton.Complete();
-                            demucsStatusText.Text = "Demucs is installed. In the editor, View -> Vocals waveform now separates a song's vocals.";
+                            demucsStatusText.Text = "Installed";
                         }
                         else
                         {
                             demucsButton.Abort();
-                            demucsStatusText.Text = $"Install failed: {result.Error}. You can retry, or install Demucs later from Settings.";
+                            demucsStatusText.Text = $"Install failed: {result.Error}";
                         }
                     });
                 }
@@ -192,7 +192,7 @@ namespace typebeat.Game.Overlays.FirstRunSetup
                     Schedule(() =>
                     {
                         demucsButton.Abort();
-                        demucsStatusText.Text = "Install failed unexpectedly. You can install Demucs later from Settings.";
+                        demucsStatusText.Text = "Install failed unexpectedly. You can install Demucs later from Settings";
                     });
                 }
             });
@@ -221,12 +221,12 @@ namespace typebeat.Game.Overlays.FirstRunSetup
                         if (result.Success)
                         {
                             installButton.Complete();
-                            statusText.Text = "The local auto-aligner is installed and will be used for your imports.";
+                            statusText.Text = "Installed";
                         }
                         else
                         {
                             installButton.Abort();
-                            statusText.Text = $"Install failed: {result.Error}. You can retry, or install later from Settings. Until then, imports can use the server aligner (sign in and tick it on the import screen) or your lyrics' own [mm:ss.xx] line stamps.";
+                            statusText.Text = $"Install failed: {result.Error}";
                         }
                     });
                 }
@@ -236,7 +236,7 @@ namespace typebeat.Game.Overlays.FirstRunSetup
                     Schedule(() =>
                     {
                         installButton.Abort();
-                        statusText.Text = "Install failed unexpectedly. You can install later from Settings.";
+                        statusText.Text = "Install failed unexpectedly. You can install later from Settings";
                     });
                 }
             });

@@ -45,9 +45,9 @@ namespace typebeat.Game.Localisation
 type!beat is a very configurable game, and diving straight into the settings can sometimes be overwhelming. This guide will help you get the important choices out of the way to ensure a great first experience!");
 
         /// <summary>
-        /// "The size of the type!beat user interface can be adjusted to your liking."
+        /// "The size of the type!beat user interface can be adjusted to your liking"
         /// </summary>
-        public static LocalisableString UIScaleDescription => new TranslatableString(getKey(@"ui_scale_description"), @"The size of the type!beat user interface can be adjusted to your liking.");
+        public static LocalisableString UIScaleDescription => new TranslatableString(getKey(@"ui_scale_description"), @"The size of the type!beat user interface can be adjusted to your liking");
 
         /// <summary>
         /// "Auto-aligner"
@@ -70,10 +70,10 @@ You can always install the aligner later from Settings.");
         public static LocalisableString InstallLocalAligner => new TranslatableString(getKey(@"install_local_aligner"), @"Install the local auto-aligner");
 
         /// <summary>
-        /// "In the editor, you can go to View -> Vocals waveform to toggle the waveform view between the full audio vs the audio with just the singing. To extract the track, the Demucs model is required to be installed locally."
+        /// "In the editor, you can go to View -> Vocals waveform to toggle the waveform view between the full audio vs the audio with just the singing. To extract the track, the Demucs model is required to be installed locally"
         /// </summary>
         public static LocalisableString DemucsDescription => new TranslatableString(getKey(@"demucs_description"),
-            @"In the editor, you can go to View -> Vocals waveform to toggle the waveform view between the full audio vs the audio with just the singing. To extract the track, the Demucs model is required to be installed locally.");
+            @"In the editor, you can go to View -> Vocals waveform to toggle the waveform view between the full audio vs the audio with just the singing. To extract the track, the Demucs model is required to be installed locally");
 
         /// <summary>
         /// "Install Demucs"

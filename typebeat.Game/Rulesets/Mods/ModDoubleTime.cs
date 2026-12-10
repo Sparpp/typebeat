@@ -29,10 +29,10 @@ namespace typebeat.Game.Rulesets.Mods
             Precision = 0.01,
         };
 
-        [SettingSource("Adjust pitch automatically", "Adjust pitch to match the selected playback speed", 2)]
+        [SettingSource("Adjust pitch automatically", "", 2)]
         public BindableBool AutomaticPitchAdjustment { get; } = new BindableBool();
 
-        [SettingSource("Pitch adjustment", "Shift the song's pitch independently of speed. Negative values lower it; positive values raise it.", 1, SettingControlType = typeof(PitchSettingsSlider))]
+        [SettingSource("Pitch adjustment", "", 1, SettingControlType = typeof(PitchSettingsSlider))]
         public virtual BindableNumber<double> AdjustPitch { get; } = new BindableDouble
         {
             MinValue = -12,

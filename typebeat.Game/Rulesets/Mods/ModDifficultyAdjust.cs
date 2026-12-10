@@ -17,7 +17,7 @@ namespace typebeat.Game.Rulesets.Mods
     {
         public override string Name => @"Difficulty Adjust";
 
-        public override LocalisableString Description => @"Override a beatmap's difficulty settings.";
+        public override LocalisableString Description => @"Override a beatmap's difficulty settings";
 
         public override string Acronym => "DA";
 
@@ -35,7 +35,7 @@ namespace typebeat.Game.Rulesets.Mods
 
         protected const int LAST_SETTING_ORDER = 2;
 
-        [SettingSource("HP Drain", "Override a beatmap's set HP.", FIRST_SETTING_ORDER, SettingControlType = typeof(DifficultyAdjustSettingsControl))]
+        [SettingSource("HP Drain", "Override a beatmap's set HP", FIRST_SETTING_ORDER, SettingControlType = typeof(DifficultyAdjustSettingsControl))]
         public DifficultyBindable DrainRate { get; } = new DifficultyBindable
         {
             Precision = 0.1f,
@@ -45,7 +45,7 @@ namespace typebeat.Game.Rulesets.Mods
             ReadCurrentFromDifficulty = diff => diff.DrainRate,
         };
 
-        [SettingSource("Accuracy", "Override a beatmap's set OD.", LAST_SETTING_ORDER, SettingControlType = typeof(DifficultyAdjustSettingsControl))]
+        [SettingSource("Accuracy", "Override a beatmap's set OD", LAST_SETTING_ORDER, SettingControlType = typeof(DifficultyAdjustSettingsControl))]
         public virtual DifficultyBindable OverallDifficulty { get; } = new DifficultyBindable
         {
             Precision = 0.1f,
@@ -55,7 +55,7 @@ namespace typebeat.Game.Rulesets.Mods
             ReadCurrentFromDifficulty = diff => diff.OverallDifficulty,
         };
 
-        [SettingSource("Extended Limits", "Adjust difficulty beyond sane limits.")]
+        [SettingSource("Extended Limits", "Adjust difficulty beyond sane limits")]
         public BindableBool ExtendedLimits { get; } = new BindableBool();
 
         protected ModDifficultyAdjust()

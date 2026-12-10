@@ -20,9 +20,9 @@ namespace typebeat.Game.Localisation
 Tomorrow's challenge is now being prepared and will appear soon.");
 
         /// <summary>
-        /// "Today&#39;s daily challenge is now live! Click here to play."
+        /// "Today&#39;s daily challenge is now live! Click here to play"
         /// </summary>
-        public static LocalisableString ChallengeLiveNotification => new TranslatableString(getKey(@"todays_daily_challenge_is_now"), @"Today's daily challenge is now live! Click here to play.");
+        public static LocalisableString ChallengeLiveNotification => new TranslatableString(getKey(@"todays_daily_challenge_is_now"), @"Today's daily challenge is now live! Click here to play");
 
         /// <summary>
         /// "Today&#39;s Challenge"

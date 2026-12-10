@@ -120,7 +120,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 return null;
 
             return $"This map has {holds} hold{(holds == 1 ? string.Empty : "s")} that can't be played where {(holds == 1 ? "it sits" : "they sit")}. "
-                   + "Fix or remove them in the lyric editor to submit it.";
+                   + "Fix or remove them in the lyric editor to submit it";
         }
     }
 }

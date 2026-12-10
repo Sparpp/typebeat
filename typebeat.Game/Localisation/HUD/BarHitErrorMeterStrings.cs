@@ -15,9 +15,9 @@ namespace typebeat.Game.Localisation.HUD
         public static LocalisableString JudgementLineThickness => new TranslatableString(getKey(@"judgement_line_thickness"), "Judgement line thickness");
 
         /// <summary>
-        /// "How thick the individual lines should be."
+        /// "How thick the individual lines should be"
         /// </summary>
-        public static LocalisableString JudgementLineThicknessDescription => new TranslatableString(getKey(@"judgement_line_thickness_description"), "How thick the individual lines should be.");
+        public static LocalisableString JudgementLineThicknessDescription => new TranslatableString(getKey(@"judgement_line_thickness_description"), "How thick the individual lines should be");
 
         /// <summary>
         /// "Show colour bars"
@@ -30,9 +30,9 @@ namespace typebeat.Game.Localisation.HUD
         public static LocalisableString ShowMovingAverage => new TranslatableString(getKey(@"show_moving_average"), "Show moving average arrow");
 
         /// <summary>
-        /// "Whether an arrow should move beneath the bar showing the average error."
+        /// "Whether an arrow should move beneath the bar showing the average error"
         /// </summary>
-        public static LocalisableString ShowMovingAverageDescription => new TranslatableString(getKey(@"show_moving_average_description"), "Whether an arrow should move beneath the bar showing the average error.");
+        public static LocalisableString ShowMovingAverageDescription => new TranslatableString(getKey(@"show_moving_average_description"), "Whether an arrow should move beneath the bar showing the average error");
 
         /// <summary>
         /// "Centre marker style"

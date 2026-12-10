@@ -67,7 +67,7 @@ namespace typebeat.Game.Overlays.Settings.Sections.Maintenance
 
             notifications?.Post(new SimpleNotification
             {
-                Text = "Settings were reset to their defaults. Gameplay presets are kept: select the one you were using to get your Gameplay settings back."
+                Text = "Settings reset"
             });
         }
 

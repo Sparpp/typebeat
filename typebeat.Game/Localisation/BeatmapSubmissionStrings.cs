@@ -45,22 +45,22 @@ namespace typebeat.Game.Localisation
         public static LocalisableString ConfirmSubmission => new TranslatableString(getKey(@"confirm_submission"), @"Submit beatmap!");
 
         /// <summary>
-        /// "Exporting beatmap for compatibility..."
+        /// "Exporting beatmap for compatibility.."
         /// </summary>
         public static LocalisableString Exporting => new TranslatableString(getKey(@"exporting"), @"Exporting beatmap for compatibility...");
 
         /// <summary>
-        /// "Preparing for upload..."
+        /// "Preparing for upload.."
         /// </summary>
         public static LocalisableString Preparing => new TranslatableString(getKey(@"preparing"), @"Preparing for upload...");
 
         /// <summary>
-        /// "Uploading beatmap contents..."
+        /// "Uploading beatmap contents.."
         /// </summary>
         public static LocalisableString Uploading => new TranslatableString(getKey(@"uploading"), @"Uploading beatmap contents...");
 
         /// <summary>
-        /// "Finishing up..."
+        /// "Finishing up.."
         /// </summary>
         public static LocalisableString Finishing => new TranslatableString(getKey(@"finishing"), @"Finishing up...");
 
@@ -140,31 +140,25 @@ namespace typebeat.Game.Localisation
         public static LocalisableString ExplicitContent => new TranslatableString(getKey(@"explicit_content"), @"This beatmap contains explicit content");
 
         /// <summary>
-        /// "Explicit lyrics, themes or imagery. Flagged beatmaps show an "explicit" badge on the website and in-game."
-        /// </summary>
-        public static LocalisableString ExplicitContentHint => new TranslatableString(getKey(@"explicit_content_hint"),
-            @"Explicit lyrics, themes or imagery. Flagged beatmaps show an ""explicit"" badge on the website and in-game.");
-
-        /// <summary>
         /// "Load in browser after submission"
         /// </summary>
         public static LocalisableString LoadInBrowserAfterSubmission => new TranslatableString(getKey(@"load_in_browser_after_submission"), @"Load in browser after submission");
 
         /// <summary>
-        /// "Note: In order to make it possible for users of all type!beat versions to enjoy your beatmap, it will be exported in a backwards-compatible format. While we have made efforts to ensure that this process keeps the beatmap playable in its intended form, some data related to features that previous versions of type!beat do not support may be lost."
+        /// "Note: In order to make it possible for users of all type!beat versions to enjoy your beatmap, it will be exported in a backwards-compatible format. While we have made efforts to ensure that this process keeps the beatmap playable in its intended form, some data related to features that previous versions of type!beat do not support may be lost"
         /// </summary>
-        public static LocalisableString LegacyExportDisclaimer => new TranslatableString(getKey(@"legacy_export_disclaimer"), @"Note: In order to make it possible for users of all type!beat versions to enjoy your beatmap, it will be exported in a backwards-compatible format. While we have made efforts to ensure that this process keeps the beatmap playable in its intended form, some data related to features that previous versions of type!beat do not support may be lost.");
+        public static LocalisableString LegacyExportDisclaimer => new TranslatableString(getKey(@"legacy_export_disclaimer"), @"Note: In order to make it possible for users of all type!beat versions to enjoy your beatmap, it will be exported in a backwards-compatible format. While we have made efforts to ensure that this process keeps the beatmap playable in its intended form, some data related to features that previous versions of type!beat do not support may be lost");
 
         /// <summary>
-        /// "Empty beatmaps cannot be submitted."
+        /// "Empty beatmaps cannot be submitted"
         /// </summary>
-        public static LocalisableString EmptyBeatmapsCannotBeSubmitted => new TranslatableString(getKey(@"empty_beatmaps_cannot_be_submitted"), @"Empty beatmaps cannot be submitted.");
+        public static LocalisableString EmptyBeatmapsCannotBeSubmitted => new TranslatableString(getKey(@"empty_beatmaps_cannot_be_submitted"), @"Empty beatmaps cannot be submitted");
 
         /// <summary>
-        /// "Set the song's language in song setup before submitting. Open Setup and pick one from the Language dropdown."
+        /// "Set the song's language in Setup first"
         /// </summary>
         public static LocalisableString LanguageMustBeSetBeforeSubmission => new TranslatableString(getKey(@"language_must_be_set_before_submission"),
-            @"Set the song's language in song setup before submitting. Open Setup and pick one from the Language dropdown.");
+            @"Set the song's language in Setup first");
 
         /// <summary>
         /// "Update beatmap!"

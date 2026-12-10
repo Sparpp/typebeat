@@ -227,7 +227,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
                                                                         maximumParticipantsCheckbox = new FormCheckBox
                                                                         {
                                                                             Caption = "Limited slots",
-                                                                            HintText = "When enabled, total players allowed in a room will be limited. Unlimited when disabled."
+                                                                            HintText = "When enabled, total players allowed in a room will be limited. Unlimited when disabled"
                                                                         },
                                                                         maximumParticipantsSliderBar = new FormSliderBar<byte>
                                                                         {
@@ -539,7 +539,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
                     const string not_found_prefix = "beatmaps not found:";
 
                     if (message.StartsWith(not_found_prefix, StringComparison.Ordinal))
-                        ErrorText.Text = "The selected beatmap is not available online.";
+                        ErrorText.Text = "The selected beatmap is not available online";
                     else
                         ErrorText.Text = message;
 

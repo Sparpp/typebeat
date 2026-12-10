@@ -66,9 +66,6 @@ namespace typebeat.Game.Overlays.Settings.Sections.Gameplay
                 new SettingsItemV2(dropdown = new FormDropdown<GameplayPreset>
                 {
                     Caption = DROPDOWN_CAPTION,
-                    HintText = "Every setting in this section except the typing font and the Windows key. Minimal is the defaults. "
-                               + "Changing a setting switches to Custom, which remembers your settings while another preset is selected. "
-                               + "Export copies a share code; Import applies one.",
                     Current = selection,
                 })
                 {
@@ -232,7 +229,7 @@ namespace typebeat.Game.Overlays.Settings.Sections.Gameplay
                 // after the clipboard has moved on, and it can be read out or retyped where pasting fails.
                 notifications?.Post(new SimpleNotification
                 {
-                    Text = $"Copied the share code for \"{preset.Name}\" to the clipboard: {code}",
+                    Text = $"Copied {preset.Name}'s code: {code}",
                     Icon = FontAwesome.Solid.ShareAlt,
                 });
             }
@@ -400,7 +397,7 @@ namespace typebeat.Game.Overlays.Settings.Sections.Gameplay
                 var preset = Presets.Current.Value;
                 var result = preset.Kind == GameplayPresetKind.Custom ? Presets.SaveCustomAs(text) : Presets.Rename(preset, text);
 
-                return result == null ? "Enter a name for the preset." : null;
+                return result == null ? "Enter a name for the preset" : null;
             }
         }
 

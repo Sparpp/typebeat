@@ -10,31 +10,31 @@ namespace typebeat.Game.Localisation
         private const string prefix = @"typebeat.Game.Resources.Localisation.ResultsScreen";
 
         /// <summary>
-        /// "Performance points are not granted for this score because the beatmap is not ranked."
+        /// "Performance points are not granted for this score because the beatmap is not ranked"
         /// </summary>
-        public static LocalisableString NoPPForUnrankedBeatmaps => new TranslatableString(getKey(@"no_pp_for_unranked_beatmaps"), @"Performance points are not granted for this score because the beatmap is not ranked.");
+        public static LocalisableString NoPPForUnrankedBeatmaps => new TranslatableString(getKey(@"no_pp_for_unranked_beatmaps"), @"Performance points are not granted for this score because the beatmap is not ranked");
 
         /// <summary>
-        /// "Performance points are not granted for this score because of unranked mods."
+        /// "Performance points are not granted for this score because of unranked mods"
         /// </summary>
-        public static LocalisableString NoPPForUnrankedMods => new TranslatableString(getKey(@"no_pp_for_unranked_mods"), @"Performance points are not granted for this score because of unranked mods.");
+        public static LocalisableString NoPPForUnrankedMods => new TranslatableString(getKey(@"no_pp_for_unranked_mods"), @"Performance points are not granted for this score because of unranked mods");
 
         /// <summary>
-        /// "Performance points are not granted for failed scores."
+        /// "Performance points are not granted for failed scores"
         /// </summary>
-        public static LocalisableString NoPPForFailedScores => new TranslatableString(getKey(@"no_pp_for_failed_scores"), @"Performance points are not granted for failed scores.");
+        public static LocalisableString NoPPForFailedScores => new TranslatableString(getKey(@"no_pp_for_failed_scores"), @"Performance points are not granted for failed scores");
 
         /// <summary>
-        /// "Your profile statistics could not be retrieved, so the change from this score cannot be shown."
+        /// "Couldn't load your stats"
         /// </summary>
         public static LocalisableString StatisticsUpdateUnavailable => new TranslatableString(getKey(@"statistics_update_unavailable"),
-            @"Your profile statistics could not be retrieved, so the change from this score cannot be shown.");
+            @"Couldn't load your stats");
 
         /// <summary>
-        /// "Your profile statistics from before this score are not known, so the change cannot be shown."
+        /// "No earlier stats to compare"
         /// </summary>
         public static LocalisableString PreviousStatisticsUnavailable => new TranslatableString(getKey(@"previous_statistics_unavailable"),
-            @"Your profile statistics from before this score are not known, so the change cannot be shown.");
+            @"No earlier stats to compare");
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

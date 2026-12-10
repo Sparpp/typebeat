@@ -146,7 +146,7 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Statistics
                         counter?.Hide();
                         unavailableText?.Show();
                         Alpha = 0.5f;
-                        TooltipText = "Performance calculation is not supported for this original script.";
+                        TooltipText = "Performance calculation is not supported for this original script";
                     });
                     return;
                 }

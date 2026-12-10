@@ -21,7 +21,6 @@ namespace typebeat.Game.Screens.ImportLyrics
         public ConfirmCancelImportDialog(Action onConfirm, Action? onCancel = null)
         {
             HeaderText = "Cancel this import?";
-            BodyText = "The alignment in progress will be stopped and nothing will be imported.";
 
             Icon = FontAwesome.Solid.ExclamationTriangle;
 

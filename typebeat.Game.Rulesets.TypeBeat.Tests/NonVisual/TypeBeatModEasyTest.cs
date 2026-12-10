@@ -362,7 +362,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual("EZ", mod.Acronym);
             Assert.AreEqual(ModType.DifficultyReduction, mod.Type);
             Assert.IsTrue(mod.Ranked, "Easy is a priced handicap, not a cheat; its scores must reach the leaderboards.");
-            Assert.AreEqual("Twice as long to hit every character.", mod.Description.ToString());
             Assert.IsTrue(mod.HasImplementation);
             Assert.IsNotNull(mod.Icon);
             Assert.AreEqual(2.0, TypeBeatModEasy.WINDOW_SCALE, 1e-9);

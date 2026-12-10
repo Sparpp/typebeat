@@ -217,7 +217,7 @@ namespace typebeat.Game.Updater
         {
             // type!beat has no changelog overlay, so no "click to see what's new" link (its
             // ChangelogOverlay dependency is unregistered and would throw on load).
-            Text = $"You are now running type!beat {version}.";
+            Text = $"You are now running type!beat {version}";
         }
 
         [BackgroundDependencyLoader]

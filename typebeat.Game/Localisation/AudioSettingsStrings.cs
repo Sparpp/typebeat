@@ -70,9 +70,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString SuggestedOffsetCorrect(int plays) => new PluralisableString(new TranslatableString(getKey(@"suggested_offset_correct"), @"Based on the last {0} play, your offset is set correctly!|Based on the last {0} plays, your offset is set correctly!", plays), plays, '|');
 
         /// <summary>
-        /// "Based on the last {0} play, the suggested offset is {1} ms.|Based on the last {0} plays, the suggested offset is {1} ms."
+        /// "Based on the last {0} play, the suggested offset is {1} ms.|Based on the last {0} plays, the suggested offset is {1} ms"
         /// </summary>
-        public static LocalisableString SuggestedOffsetValueReceived(int plays, LocalisableString value) => new PluralisableString(new TranslatableString(getKey(@"suggested_offset_value_received"), @"Based on the last {0} play, the suggested offset is {1} ms.|Based on the last {0} plays, the suggested offset is {1} ms.", plays, value), plays, '|');
+        public static LocalisableString SuggestedOffsetValueReceived(int plays, LocalisableString value) => new PluralisableString(new TranslatableString(getKey(@"suggested_offset_value_received"), @"Based on the last {0} play, the suggested offset is {1} ms.|Based on the last {0} plays, the suggested offset is {1} ms", plays, value), plays, '|');
 
         /// <summary>
         /// "Apply suggested offset"
@@ -90,9 +90,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString AdjustBeatmapOffsetAutomatically => new TranslatableString(getKey(@"adjust_beatmap_offset_automatically"), @"Adjust beatmap offset automatically");
 
         /// <summary>
-        /// "If enabled, the offset suggested from last play on a beatmap is automatically applied."
+        /// "If enabled, the offset suggested from last play on a beatmap is automatically applied"
         /// </summary>
-        public static LocalisableString AdjustBeatmapOffsetAutomaticallyTooltip => new TranslatableString(getKey(@"adjust_beatmap_offset_automatically_tooltip"), @"If enabled, the offset suggested from last play on a beatmap is automatically applied.");
+        public static LocalisableString AdjustBeatmapOffsetAutomaticallyTooltip => new TranslatableString(getKey(@"adjust_beatmap_offset_automatically_tooltip"), @"If enabled, the offset suggested from last play on a beatmap is automatically applied");
 
         /// <summary>
         /// "Use legacy audio mode"
@@ -100,9 +100,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString LegacyAudioLabel => new TranslatableString(getKey(@"legacy_audio_label"), @"Use legacy audio mode");
 
         /// <summary>
-        /// "Use this if you are experiencing audio issues. Note that audio latency will be higher when this is toggled on."
+        /// "Use this if you are experiencing audio issues. Note that audio latency will be higher when this is toggled on"
         /// </summary>
-        public static LocalisableString LegacyAudioTooltip => new TranslatableString(getKey(@"legacy_audio_tooltip"), @"Use this if you are experiencing audio issues. Note that audio latency will be higher when this is toggled on.");
+        public static LocalisableString LegacyAudioTooltip => new TranslatableString(getKey(@"legacy_audio_tooltip"), @"Use this if you are experiencing audio issues. Note that audio latency will be higher when this is toggled on");
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

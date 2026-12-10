@@ -581,7 +581,7 @@ namespace typebeat.Game.Screens.Select
                     return new MessagePlaceholder(LeaderboardStrings.NoTeam);
 
                 case LeaderboardState.LocalOnlyMods:
-                    return new MessagePlaceholder("Plays with these mods stay on this device. Switch to the local leaderboard to see them.");
+                    return new MessagePlaceholder("These mods only have a local leaderboard");
 
                 case LeaderboardState.Retrieving:
                     return null;

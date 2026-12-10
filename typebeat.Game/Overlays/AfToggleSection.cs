@@ -159,7 +159,7 @@ namespace typebeat.Game.Overlays
                             RelativeSizeAxes = Axes.X,
                             AutoSizeAxes = Axes.Y,
                             TextAnchor = Anchor.TopCentre,
-                            Text = "..on second thought, no more toggles for you."
+                            Text = "..on second thought, no more toggles for you"
                         },
                         new SettingsButtonV2
                         {

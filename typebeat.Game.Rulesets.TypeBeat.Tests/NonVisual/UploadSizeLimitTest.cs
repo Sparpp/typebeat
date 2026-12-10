@@ -17,6 +17,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void AnUploadOverTheLimitSaysHowLargeItIsAndWhatFits()
             => Assert.That(UploadSizeLimit.TooLargeMessage(UploadSizeLimit.MAX_BYTES + 5L * 1024 * 1024 / 2),
-                Is.EqualTo("Beatmap is too large (102.5 MB). It must be 100 MB or smaller."));
+                Is.EqualTo("Beatmap is too large (102.5 MB). It must be 100 MB or smaller"));
     }
 }

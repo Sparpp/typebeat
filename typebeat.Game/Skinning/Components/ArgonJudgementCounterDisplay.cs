@@ -23,7 +23,7 @@ namespace typebeat.Game.Skinning.Components
         [Resolved]
         private JudgementCountController judgementCountController { get; set; } = null!;
 
-        [SettingSource("Wireframe opacity", "Controls the opacity of the wireframes behind the digits.")]
+        [SettingSource("Wireframe opacity", "Controls the opacity of the wireframes behind the digits")]
         public BindableFloat WireframeOpacity { get; } = new BindableFloat(0.25f)
         {
             Precision = 0.01f,

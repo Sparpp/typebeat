@@ -27,7 +27,7 @@ namespace typebeat.Game.Rulesets.Mods
 
         public override string Acronym => "AS";
 
-        public override LocalisableString Description => "Let track speed adapt to you.";
+        public override LocalisableString Description => "Let track speed adapt to you";
 
         public override IconUsage? Icon => OsuIcon.ModAdaptiveSpeed;
 

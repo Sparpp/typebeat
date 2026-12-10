@@ -117,12 +117,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(result.Error, Does.Contain("timestamp").IgnoreCase);
 
                 // The hint used to offer signing in for server-side alignment. That aligner is
-                // retired, so the two things left are the LOCAL install and the line stamps, and the
-                // copy must name both rather than sending the user at an endpoint that is gone.
+                // retired, so the copy must not send the user at an endpoint that is gone.
                 Assert.Multiple(() =>
                 {
-                    Assert.That(result.Error, Does.Contain("Settings > Experimental"));
-                    Assert.That(result.Error, Does.Contain("[mm:ss.xx]"));
                     Assert.That(result.Error, Does.Not.Contain("server").IgnoreCase);
                     Assert.That(result.Error, Does.Not.Contain("sign in").IgnoreCase);
                 });

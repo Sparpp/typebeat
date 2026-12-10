@@ -22,10 +22,10 @@ namespace typebeat.Game.Beatmaps
     public static class OnlineSetDownload
     {
         /// <summary>The set overlay's notice for a set with no uploaded package.</summary>
-        public const string NO_PACKAGE_NOTICE = @"This map has no download: it predates uploaded packages, so there is no file to send. A copy you already have still plays here as normal.";
+        public const string NO_PACKAGE_NOTICE = @"No download available";
 
         /// <summary>The download button's tooltip for a set with no uploaded package.</summary>
-        public const string NO_PACKAGE_TOOLTIP = @"No download: this map predates uploaded packages";
+        public const string NO_PACKAGE_TOOLTIP = @"No download available";
 
         /// <summary>Whether <paramref name="set"/> can be downloaded at all.</summary>
         public static bool IsDownloadable(APIBeatmapSet set) => set.HasPackage && !set.Availability.DownloadDisabled;

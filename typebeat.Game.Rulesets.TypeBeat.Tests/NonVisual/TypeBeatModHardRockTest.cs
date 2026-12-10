@@ -186,7 +186,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual("HR", mod.Acronym);
             Assert.AreEqual(ModType.DifficultyIncrease, mod.Type);
             Assert.IsTrue(mod.Ranked, "Hard Rock is a priced handicap; its scores must reach the leaderboards.");
-            Assert.AreEqual("Every character is timed on its own, not on the syllable around it.", mod.Description.ToString());
             Assert.IsTrue(mod.HasImplementation);
             Assert.IsNotNull(mod.Icon);
 

@@ -40,9 +40,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString Register => new TranslatableString(getKey(@"register"), @"Register");
 
         /// <summary>
-        /// "An email has been sent to you with a verification code. Enter the code."
+        /// "An email has been sent to you with a verification code. Enter the code"
         /// </summary>
-        public static LocalisableString CodeSent => new TranslatableString(getKey(@"code_sent"), @"An email has been sent to you with a verification code. Enter the code.");
+        public static LocalisableString CodeSent => new TranslatableString(getKey(@"code_sent"), @"An email has been sent to you with a verification code. Enter the code");
 
         /// <summary>
         /// "Enter code"

@@ -90,9 +90,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString HPDrain => new TranslatableString(getKey(@"hp_drain"), @"HP Drain");
 
         /// <summary>
-        /// "Affects the harshness of health drain and the health penalties for missing."
+        /// "Affects the harshness of health drain and the health penalties for missing"
         /// </summary>
-        public static LocalisableString HPDrainDescription => new TranslatableString(getKey(@"hp_drain_description"), @"Affects the harshness of health drain and the health penalties for missing.");
+        public static LocalisableString HPDrainDescription => new TranslatableString(getKey(@"hp_drain_description"), @"Affects the harshness of health drain and the health penalties for missing");
 
         /// <summary>
         /// "Scroll Speed"
@@ -155,7 +155,7 @@ namespace typebeat.Game.Localisation
         public static LocalisableString RemoveFromPlayed => new TranslatableString(getKey(@"remove_from_played"), @"Remove from played");
 
         /// <summary>
-        /// "Clear all local scores..."
+        /// "Clear all local scores.."
         /// </summary>
         public static LocalisableString ClearAllLocalScores => new TranslatableString(getKey(@"clear_all_local_scores"), @"Clear all local scores...");
 
@@ -305,10 +305,10 @@ namespace typebeat.Game.Localisation
         public static LocalisableString MatchesCount(int quantity) => new PluralisableString(new TranslatableString(getKey(@"matches_count"), @"{0:#,0} match|{0:#,0} matches", quantity), quantity, '|');
 
         /// <summary>
-        /// "This map has no lyrics yet, so there is nothing to type. Open it in the editor to write them."
+        /// "This map has no lyrics"
         /// </summary>
         public static LocalisableString BlankBeatmapCannotBePlayed => new TranslatableString(getKey(@"blank_beatmap_cannot_be_played"),
-            @"This map has no lyrics yet, so there is nothing to type. Open it in the editor to write them.");
+            @"This map has no lyrics");
 
         /// <summary>
         /// "Use on game intro"

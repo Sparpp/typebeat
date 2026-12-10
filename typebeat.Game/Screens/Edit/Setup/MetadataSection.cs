@@ -76,7 +76,6 @@ namespace typebeat.Game.Screens.Edit.Setup
                 {
                     Caption = EditorSetupStrings.Language,
                     Items = BeatmapLanguageExtensions.DisplayOrder,
-                    HintText = EditorSetupStrings.LanguageDescription,
                     EmptyText = BeatmapLanguage.Unspecified.GetLocalisableDescription(),
                     SelectionText = languages => languages.ToDisplayText(),
                     ToggleRule = BeatmapLanguageExtensions.Toggle,

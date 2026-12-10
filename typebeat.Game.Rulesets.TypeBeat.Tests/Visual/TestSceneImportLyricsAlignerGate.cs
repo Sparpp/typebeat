@@ -116,11 +116,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// both versions and where to update it.
         /// </summary>
         [TestCase("8", "Your local auto-aligner is out of date (v8, this version of type!beat needs v9). "
-                       + "Update it in Settings > Experimental > Lyric timing to use automatic alignment.")]
+                       + "Update it in Settings > Experimental > Lyric timing to use automatic alignment")]
         [TestCase(null, "Your local auto-aligner is out of date (v1, this version of type!beat needs v9). "
-                        + "Update it in Settings > Experimental > Lyric timing to use automatic alignment.")]
+                        + "Update it in Settings > Experimental > Lyric timing to use automatic alignment")]
         [TestCase("10", "Your local auto-aligner is from a newer version of type!beat (v10, this version of type!beat needs v9). "
-                        + "Reinstall it in Settings > Experimental > Lyric timing to use automatic alignment.")]
+                        + "Reinstall it in Settings > Experimental > Lyric timing to use automatic alignment")]
         public void MismatchedVersionGreysOutTheChoiceAndSaysWhereToUpdate(string? installedVersion, string expectedTooltip)
         {
             loadImportScreen(installed: true, installedVersion: installedVersion, shippedVersion: "9");
@@ -204,7 +204,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddAssert("server choice disabled", () => screen.ServerAligner.Current.Disabled);
             AddAssert("server choice unticked", () => !screen.ServerAligner.Current.Value);
-            AddAssert("tooltip says sign in", () => serverTooltipOf(screen), () => Is.EqualTo("Sign in to use the server aligner."));
+            AddAssert("tooltip says sign in", () => serverTooltipOf(screen), () => Is.EqualTo("Sign in to use the server aligner"));
             AddAssert("automatic alignment stays greyed out", () => screen.AutomaticAlignment.Current.Disabled && !screen.AutomaticAlignment.Current.Value);
             AddAssert("its tooltip tells a guest to sign in for the server", () => tooltipOf(screen),
                 () => Is.EqualTo(ImportLyricsScreen.AutomaticAlignmentTooltip(ImportLyricsScreen.ALIGNER_NOT_INSTALLED_TOOLTIP, false)));
@@ -291,12 +291,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         // -----------------------------------------------------------------------------------------
 
         [Test]
-        public void IsolateVocalsIsTickedByDefaultAndLabelledAsSpecified()
+        public void IsolateVocalsIsTickedByDefault()
         {
             loadImportScreen(installed: true);
 
-            AddAssert("label constant", () => ImportLyricsScreen.ISOLATE_VOCALS_LABEL,
-                () => Is.EqualTo("isolate vocals (for the editor's vocals waveform, adds a few minutes)"));
             AddAssert("label shown", () => string.Concat(screen.IsolateVocals.ChildrenOfType<SpriteText>().Select(t => t.Text.ToString())).Replace(" ", string.Empty),
                 () => Is.EqualTo(ImportLyricsScreen.ISOLATE_VOCALS_LABEL.Replace(" ", string.Empty)));
             AddAssert("ticked", () => screen.IsolateVocals.Current.Value);

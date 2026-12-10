@@ -25,14 +25,14 @@ namespace typebeat.Game.Localisation
         public static LocalisableString MentionUser => new TranslatableString(getKey(@"mention_user"), @"Mention");
 
         /// <summary>
-        /// "press {0} to chat..."
+        /// "press {0} to chat.."
         /// </summary>
         public static LocalisableString InGameInputPlaceholder(LocalisableString keyBind) => new TranslatableString(getKey(@"in_game_input_placeholder"), @"press {0} to chat...", keyBind);
 
         /// <summary>
-        /// "Chat moderators have been alerted. Thanks for your help."
+        /// "Chat moderators have been alerted. Thanks for your help"
         /// </summary>
-        public static LocalisableString ReportConfirmation => new TranslatableString(getKey(@"report_confirmation"), @"Chat moderators have been alerted. Thanks for your help.");
+        public static LocalisableString ReportConfirmation => new TranslatableString(getKey(@"report_confirmation"), @"Chat moderators have been alerted. Thanks for your help");
 
         /// <summary>
         /// "Chat moderators have been alerted. You have reported a private message so they will not be able to read history to maintain your privacy. Please make sure to include as much details as you can.

@@ -51,7 +51,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         /// </summary>
         public override string Acronym => "SL";
 
-        public override LocalisableString Description => "No spacebar between words: spaces complete themselves, and the key is ignored.";
+        public override LocalisableString Description => "No spaces";
 
         public override ModType Type => ModType.DifficultyReduction;
 

@@ -15,9 +15,9 @@ namespace typebeat.Game.Localisation.HUD
         public static LocalisableString HitMarkerSize => new TranslatableString(getKey(@"hit_marker_size"), @"Hit marker size");
 
         /// <summary>
-        /// "Controls the size of the markers displayed after every hit."
+        /// "Controls the size of the markers displayed after every hit"
         /// </summary>
-        public static LocalisableString HitMarkerSizeDescription => new TranslatableString(getKey(@"hit_marker_size_description"), @"Controls the size of the markers displayed after every hit.");
+        public static LocalisableString HitMarkerSizeDescription => new TranslatableString(getKey(@"hit_marker_size_description"), @"Controls the size of the markers displayed after every hit");
 
         /// <summary>
         /// "Hit marker style"
@@ -25,9 +25,9 @@ namespace typebeat.Game.Localisation.HUD
         public static LocalisableString HitMarkerStyle => new TranslatableString(getKey(@"hit_marker_style"), @"Hit marker style");
 
         /// <summary>
-        /// "The visual style of the hit markers."
+        /// "The visual style of the hit markers"
         /// </summary>
-        public static LocalisableString HitMarkerStyleDescription => new TranslatableString(getKey(@"hit_marker_style_description"), @"The visual style of the hit markers.");
+        public static LocalisableString HitMarkerStyleDescription => new TranslatableString(getKey(@"hit_marker_style_description"), @"The visual style of the hit markers");
 
         /// <summary>
         /// "Average position marker size"
@@ -35,9 +35,9 @@ namespace typebeat.Game.Localisation.HUD
         public static LocalisableString AverageMarkerSize => new TranslatableString(getKey(@"average_marker_size"), @"Average position marker size");
 
         /// <summary>
-        /// "Controls the size of the marker showing average hit position."
+        /// "Controls the size of the marker showing average hit position"
         /// </summary>
-        public static LocalisableString AverageMarkerSizeDescription => new TranslatableString(getKey(@"average_marker_size_description"), @"Controls the size of the marker showing average hit position.");
+        public static LocalisableString AverageMarkerSizeDescription => new TranslatableString(getKey(@"average_marker_size_description"), @"Controls the size of the marker showing average hit position");
 
         /// <summary>
         /// "Average position marker style"
@@ -45,9 +45,9 @@ namespace typebeat.Game.Localisation.HUD
         public static LocalisableString AverageMarkerStyle => new TranslatableString(getKey(@"average_marker_style"), @"Average position marker style");
 
         /// <summary>
-        /// "The visual style of the average position marker."
+        /// "The visual style of the average position marker"
         /// </summary>
-        public static LocalisableString AverageMarkerStyleDescription => new TranslatableString(getKey(@"average_marker_style_description"), @"The visual style of the average position marker.");
+        public static LocalisableString AverageMarkerStyleDescription => new TranslatableString(getKey(@"average_marker_style_description"), @"The visual style of the average position marker");
 
         /// <summary>
         /// "Position display style"
@@ -55,9 +55,9 @@ namespace typebeat.Game.Localisation.HUD
         public static LocalisableString PositionDisplayStyle => new TranslatableString(getKey(@"position_style"), @"Position display style");
 
         /// <summary>
-        /// "Controls whether positions displayed on the meter are absolute (as seen on screen) or normalised (relative to the direction of movement from previous object)."
+        /// "Controls whether positions displayed on the meter are absolute (as seen on screen) or normalised (relative to the direction of movement from previous object)"
         /// </summary>
-        public static LocalisableString PositionDisplayStyleDescription => new TranslatableString(getKey(@"position_style_description"), @"Controls whether positions displayed on the meter are absolute (as seen on screen) or normalised (relative to the direction of movement from previous object).");
+        public static LocalisableString PositionDisplayStyleDescription => new TranslatableString(getKey(@"position_style_description"), @"Controls whether positions displayed on the meter are absolute (as seen on screen) or normalised (relative to the direction of movement from previous object)");
 
         /// <summary>
         /// "Absolute"

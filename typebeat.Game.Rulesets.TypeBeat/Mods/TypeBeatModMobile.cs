@@ -37,7 +37,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public override IconUsage? Icon => FontAwesome.Solid.MobileAlt;
 
-        public override LocalisableString Description => "Played in the browser with a phone's on-screen keyboard.";
+        public override LocalisableString Description => "Play submitted on phone";
 
         public override ModType Type => ModType.System;
 

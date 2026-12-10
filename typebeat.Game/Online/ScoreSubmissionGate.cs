@@ -37,7 +37,7 @@ namespace typebeat.Game.Online
         /// <summary>
         /// The reason shown when a play is not submitted because of this gate.
         /// </summary>
-        public const string REFUSAL_MESSAGE = @"Development builds do not submit scores to the production server. Set TYPEBEAT_API_URL to a development server to test submission.";
+        public const string REFUSAL_MESSAGE = @"Development builds do not submit scores to the production server. Set TYPEBEAT_API_URL to a development server to test submission";
 
         /// <summary>
         /// Whether a build (<paramref name="isDevelopmentBuild"/>) whose API currently targets

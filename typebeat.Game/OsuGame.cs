@@ -505,7 +505,7 @@ namespace typebeat.Game
                 case LinkAction.OpenChangelog:
                     waitForReady(() => Notifications, _ => Notifications.Post(new SimpleNotification
                     {
-                        Text = @"This content isn't available on the type!beat website yet.",
+                        Text = @"This content isn't available on the type!beat website yet",
                         Icon = FontAwesome.Solid.LifeRing,
                     }));
                     break;
@@ -680,7 +680,7 @@ namespace typebeat.Game
                 // Upstream offers the ended room's results page on the website, which type!beat does not have.
                 Notifications.Post(new SimpleNotification
                 {
-                    Text = @"This multiplayer room has ended.",
+                    Text = @"This multiplayer room has ended",
                     Icon = FontAwesome.Solid.LifeRing,
                 });
                 return;

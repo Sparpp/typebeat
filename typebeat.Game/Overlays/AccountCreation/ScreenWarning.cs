@@ -126,11 +126,9 @@ namespace typebeat.Game.Overlays.AccountCreation
             multiAccountExplanationText.AddText("one account per person!", cp => cp.Colour = colours.Yellow);
             multiAccountExplanationText.AddText(" Please be aware that creating more than one account per person may result in ");
             multiAccountExplanationText.AddText("permanent deactivation of accounts", cp => cp.Colour = colours.Yellow);
-            multiAccountExplanationText.AddText(".");
 
             furtherAssistance.AddText("Need further assistance? Contact us via our ");
             furtherAssistance.AddLink("support system", help_centre_url);
-            furtherAssistance.AddText(".");
         }
     }
 }

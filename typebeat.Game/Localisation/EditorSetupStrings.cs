@@ -45,9 +45,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString EnableCountdown => new TranslatableString(getKey(@"enable_countdown"), @"Enable countdown");
 
         /// <summary>
-        /// "If enabled, an &quot;Are you ready? 3, 2, 1, GO!&quot; countdown will be inserted at the beginning of the beatmap, assuming there is enough time to do so."
+        /// "If enabled, an &quot;Are you ready? 3, 2, 1, GO!&quot; countdown will be inserted at the beginning of the beatmap, assuming there is enough time to do so"
         /// </summary>
-        public static LocalisableString CountdownDescription => new TranslatableString(getKey(@"countdown_description"), @"If enabled, an ""Are you ready? 3, 2, 1, GO!"" countdown will be inserted at the beginning of the beatmap, assuming there is enough time to do so.");
+        public static LocalisableString CountdownDescription => new TranslatableString(getKey(@"countdown_description"), @"If enabled, an ""Are you ready? 3, 2, 1, GO!"" countdown will be inserted at the beginning of the beatmap, assuming there is enough time to do so");
 
         /// <summary>
         /// "Countdown speed"
@@ -55,9 +55,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString CountdownSpeed => new TranslatableString(getKey(@"countdown_speed"), @"Countdown speed");
 
         /// <summary>
-        /// "If the countdown sounds off-time, use this to make it appear one or more beats early."
+        /// "If the countdown sounds off-time, use this to make it appear one or more beats early"
         /// </summary>
-        public static LocalisableString CountdownOffsetDescription => new TranslatableString(getKey(@"countdown_offset_description"), @"If the countdown sounds off-time, use this to make it appear one or more beats early.");
+        public static LocalisableString CountdownOffsetDescription => new TranslatableString(getKey(@"countdown_offset_description"), @"If the countdown sounds off-time, use this to make it appear one or more beats early");
 
         /// <summary>
         /// "Countdown offset"
@@ -70,9 +70,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString WidescreenSupport => new TranslatableString(getKey(@"widescreen_support"), @"Widescreen support");
 
         /// <summary>
-        /// "Allows storyboards to use the full screen space, rather than be confined to a 4:3 area."
+        /// "Allows storyboards to use the full screen space, rather than be confined to a 4:3 area"
         /// </summary>
-        public static LocalisableString WidescreenSupportDescription => new TranslatableString(getKey(@"widescreen_support_description"), @"Allows storyboards to use the full screen space, rather than be confined to a 4:3 area.");
+        public static LocalisableString WidescreenSupportDescription => new TranslatableString(getKey(@"widescreen_support_description"), @"Allows storyboards to use the full screen space, rather than be confined to a 4:3 area");
 
         /// <summary>
         /// "Epilepsy warning"
@@ -80,9 +80,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString EpilepsyWarning => new TranslatableString(getKey(@"epilepsy_warning"), @"Epilepsy warning");
 
         /// <summary>
-        /// "Recommended if the storyboard or video contain scenes with rapidly flashing colours."
+        /// "Recommended if the storyboard or video contain scenes with rapidly flashing colours"
         /// </summary>
-        public static LocalisableString EpilepsyWarningDescription => new TranslatableString(getKey(@"epilepsy_warning_description"), @"Recommended if the storyboard or video contain scenes with rapidly flashing colours.");
+        public static LocalisableString EpilepsyWarningDescription => new TranslatableString(getKey(@"epilepsy_warning_description"), @"Recommended if the storyboard or video contain scenes with rapidly flashing colours");
 
         /// <summary>
         /// "Letterbox during breaks"
@@ -90,9 +90,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString LetterboxDuringBreaks => new TranslatableString(getKey(@"letterbox_during_breaks"), @"Letterbox during breaks");
 
         /// <summary>
-        /// "Adds horizontal letterboxing to give a cinematic look during breaks."
+        /// "Adds horizontal letterboxing to give a cinematic look during breaks"
         /// </summary>
-        public static LocalisableString LetterboxDuringBreaksDescription => new TranslatableString(getKey(@"letterbox_during_breaks_description"), @"Adds horizontal letterboxing to give a cinematic look during breaks.");
+        public static LocalisableString LetterboxDuringBreaksDescription => new TranslatableString(getKey(@"letterbox_during_breaks_description"), @"Adds horizontal letterboxing to give a cinematic look during breaks");
 
         /// <summary>
         /// "Samples match playback rate"
@@ -100,9 +100,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString SamplesMatchPlaybackRate => new TranslatableString(getKey(@"samples_match_playback_rate"), @"Samples match playback rate");
 
         /// <summary>
-        /// "When enabled, all samples will speed up or slow down when rate-changing mods are enabled."
+        /// "When enabled, all samples will speed up or slow down when rate-changing mods are enabled"
         /// </summary>
-        public static LocalisableString SamplesMatchPlaybackRateDescription => new TranslatableString(getKey(@"samples_match_playback_rate_description"), @"When enabled, all samples will speed up or slow down when rate-changing mods are enabled.");
+        public static LocalisableString SamplesMatchPlaybackRateDescription => new TranslatableString(getKey(@"samples_match_playback_rate_description"), @"When enabled, all samples will speed up or slow down when rate-changing mods are enabled");
 
         /// <summary>
         /// "The size of all hit objects"
@@ -130,9 +130,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString TickRate => new TranslatableString(getKey(@"tick_rate"), @"Tick Rate");
 
         /// <summary>
-        /// "Determines how many &quot;ticks&quot; are generated within long hit objects. A tick rate of 1 will generate ticks on each beat, 2 would be twice per beat, etc."
+        /// "Determines how many &quot;ticks&quot; are generated within long hit objects. A tick rate of 1 will generate ticks on each beat, 2 would be twice per beat, etc"
         /// </summary>
-        public static LocalisableString TickRateDescription => new TranslatableString(getKey(@"tick_rate_description"), @"Determines how many ""ticks"" are generated within long hit objects. A tick rate of 1 will generate ticks on each beat, 2 would be twice per beat, etc.");
+        public static LocalisableString TickRateDescription => new TranslatableString(getKey(@"tick_rate_description"), @"Determines how many ""ticks"" are generated within long hit objects. A tick rate of 1 will generate ticks on each beat, 2 would be twice per beat, etc");
 
         /// <summary>
         /// "Base Velocity"
@@ -140,9 +140,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString BaseVelocity => new TranslatableString(getKey(@"base_velocity"), @"Base Velocity");
 
         /// <summary>
-        /// "The base velocity of the beatmap, affecting things like slider velocity and scroll speed in some rulesets."
+        /// "The base velocity of the beatmap, affecting things like slider velocity and scroll speed in some rulesets"
         /// </summary>
-        public static LocalisableString BaseVelocityDescription => new TranslatableString(getKey(@"base_velocity_description"), @"The base velocity of the beatmap, affecting things like slider velocity and scroll speed in some rulesets.");
+        public static LocalisableString BaseVelocityDescription => new TranslatableString(getKey(@"base_velocity_description"), @"The base velocity of the beatmap, affecting things like slider velocity and scroll speed in some rulesets");
 
         /// <summary>
         /// "Metadata"
@@ -180,11 +180,6 @@ namespace typebeat.Game.Localisation
         public static LocalisableString Language => new TranslatableString(getKey(@"language"), @"Language");
 
         /// <summary>
-        /// "Every language the song is sung in: click to pick or unpick. At least one is required before the beatmap can be submitted."
-        /// </summary>
-        public static LocalisableString LanguageDescription => new TranslatableString(getKey(@"language_description"), @"Every language the song is sung in: click to pick or unpick. At least one is required before the beatmap can be submitted.");
-
-        /// <summary>
         /// "Resources"
         /// </summary>
         public static LocalisableString ResourcesHeader => new TranslatableString(getKey(@"resources_header"), @"Resources");
@@ -195,19 +190,14 @@ namespace typebeat.Game.Localisation
         public static LocalisableString AudioTrack => new TranslatableString(getKey(@"audio_track"), @"Audio Track");
 
         /// <summary>
-        /// "Pick another file to replace the song without re-importing the map. Existing timing is left exactly as it is."
-        /// </summary>
-        public static LocalisableString AudioTrackHint => new TranslatableString(getKey(@"audio_track_hint"), @"Pick another file to replace the song without re-importing the map. Existing timing is left exactly as it is.");
-
-        /// <summary>
         /// "Video"
         /// </summary>
         public static LocalisableString Video => new TranslatableString(getKey(@"video"), @"Video");
 
         /// <summary>
-        /// "The video will be used instead of the static background, if present. Beatmap downloads are offered both with and without video, so if adding a video, a matching background should also be provided."
+        /// "The video will be used instead of the static background, if present. Beatmap downloads are offered both with and without video, so if adding a video, a matching background should also be provided"
         /// </summary>
-        public static LocalisableString VideoHint => new TranslatableString(getKey(@"video_hint"), @"The video will be used instead of the static background, if present. Beatmap downloads are offered both with and without video, so if adding a video, a matching background should also be provided.");
+        public static LocalisableString VideoHint => new TranslatableString(getKey(@"video_hint"), @"The video will be used instead of the static background, if present. Beatmap downloads are offered both with and without video, so if adding a video, a matching background should also be provided");
 
         /// <summary>
         /// "Click to select a track"
@@ -245,9 +235,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString SyncMetadataWithAllDifficulties => new TranslatableString(getKey(@"sync_metadata_with_all_difficulties"), @"Sync metadata with all difficulties");
 
         /// <summary>
-        /// "Copies artist, title, source, and tags to all difficulties."
+        /// "Copies artist, title, source, and tags to all difficulties"
         /// </summary>
-        public static LocalisableString SyncMetadataWithAllDifficultiesTooltip => new TranslatableString(getKey(@"sync_metadata_with_all_difficulties_tooltip"), @"Copies artist, title, source, and tags to all difficulties.");
+        public static LocalisableString SyncMetadataWithAllDifficultiesTooltip => new TranslatableString(getKey(@"sync_metadata_with_all_difficulties_tooltip"), @"Copies artist, title, source, and tags to all difficulties");
 
         /// <summary>
         /// "Ruleset ({0})"

@@ -45,9 +45,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString CurrentlyEditing => new TranslatableString(getKey(@"currently_editing"), @"Currently editing");
 
         /// <summary>
-        /// "All layout elements for layers in the current screen will be reset to defaults."
+        /// "All layout elements for layers in the current screen will be reset to defaults"
         /// </summary>
-        public static LocalisableString RevertToDefaultDescription => new TranslatableString(getKey(@"revert_to_default_description"), @"All layout elements for layers in the current screen will be reset to defaults.");
+        public static LocalisableString RevertToDefaultDescription => new TranslatableString(getKey(@"revert_to_default_description"), @"All layout elements for layers in the current screen will be reset to defaults");
 
         /// <summary>
         /// "Closest"

@@ -15,10 +15,10 @@ namespace typebeat.Game.Localisation.SkinComponents
         public static LocalisableString ShowExtendedInformation => new TranslatableString(getKey(@"show_extended_information"), @"Show extended information");
 
         /// <summary>
-        /// "Whether to show extended information for each mod."
+        /// "Whether to show extended information for each mod"
         /// </summary>
         public static LocalisableString ShowExtendedInformationDescription =>
-            new TranslatableString(getKey(@"whether_to_show_extended_information"), @"Whether to show extended information for each mod.");
+            new TranslatableString(getKey(@"whether_to_show_extended_information"), @"Whether to show extended information for each mod");
 
         /// <summary>
         /// "Display direction"
@@ -31,9 +31,9 @@ namespace typebeat.Game.Localisation.SkinComponents
         public static LocalisableString ExpansionMode => new TranslatableString(getKey(@"expansion_mode"), @"Expansion mode");
 
         /// <summary>
-        /// "How the mod display expands when interacted with."
+        /// "How the mod display expands when interacted with"
         /// </summary>
-        public static LocalisableString ExpansionModeDescription => new TranslatableString(getKey(@"how_the_mod_display_expands"), @"How the mod display expands when interacted with.");
+        public static LocalisableString ExpansionModeDescription => new TranslatableString(getKey(@"how_the_mod_display_expands"), @"How the mod display expands when interacted with");
 
         /// <summary>
         /// "Expand on hover"

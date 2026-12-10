@@ -15,14 +15,14 @@ namespace typebeat.Game.Localisation
         public static LocalisableString StorageError => new TranslatableString(getKey(@"storage_error"), @"type!beat storage error");
 
         /// <summary>
-        /// "The specified type!beat data location (&quot;{0}&quot;) is not accessible. If it is on external storage, please reconnect the device and try again."
+        /// "The specified type!beat data location (&quot;{0}&quot;) is not accessible. If it is on external storage, please reconnect the device and try again"
         /// </summary>
-        public static LocalisableString LocationIsNotAccessible(string? loc) => new TranslatableString(getKey(@"location_is_not_accessible"), @"The specified type!beat data location (""{0}"") is not accessible. If it is on external storage, please reconnect the device and try again.", loc);
+        public static LocalisableString LocationIsNotAccessible(string? loc) => new TranslatableString(getKey(@"location_is_not_accessible"), @"The specified type!beat data location (""{0}"") is not accessible. If it is on external storage, please reconnect the device and try again", loc);
 
         /// <summary>
-        /// "The specified type!beat data location (&quot;{0}&quot;) is empty. If you have moved the files, please close type!beat and move them back."
+        /// "The specified type!beat data location (&quot;{0}&quot;) is empty. If you have moved the files, please close type!beat and move them back"
         /// </summary>
-        public static LocalisableString LocationIsEmpty(string? loc2) => new TranslatableString(getKey(@"location_is_empty"), @"The specified type!beat data location (""{0}"") is empty. If you have moved the files, please close type!beat and move them back.", loc2);
+        public static LocalisableString LocationIsEmpty(string? loc2) => new TranslatableString(getKey(@"location_is_empty"), @"The specified type!beat data location (""{0}"") is empty. If you have moved the files, please close type!beat and move them back", loc2);
 
         /// <summary>
         /// "Try again"

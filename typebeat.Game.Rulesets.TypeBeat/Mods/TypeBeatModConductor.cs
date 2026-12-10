@@ -108,7 +108,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         /// </summary>
         public override string Acronym => "CT";
 
-        public override LocalisableString Description => "The song follows you. Audio quality degrades at extreme rates. (retired: the Conductor is a tape reel now)";
+        public override LocalisableString Description => "The song follows you. (retired)";
 
         public override IconUsage? Icon => OsuIcon.ModAdaptiveSpeed;
 
@@ -242,7 +242,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         /// </summary>
         private const int max_steps_per_frame = 8;
 
-        [SettingSource("Minimum rate", "The slowest the song will drop to while it waits for you", SettingControlType = typeof(MultiplierSettingsSlider))]
+        [SettingSource("Minimum rate", SettingControlType = typeof(MultiplierSettingsSlider))]
         public BindableNumber<double> MinRate { get; } = new BindableDouble(DEFAULT_MIN_RATE)
         {
             MinValue = ABSOLUTE_MIN_RATE,
@@ -250,7 +250,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
             Precision = 0.01,
         };
 
-        [SettingSource("Maximum rate", "The fastest the song will climb to while it chases you", SettingControlType = typeof(MultiplierSettingsSlider))]
+        [SettingSource("Maximum rate", SettingControlType = typeof(MultiplierSettingsSlider))]
         public BindableNumber<double> MaxRate { get; } = new BindableDouble(DEFAULT_MAX_RATE)
         {
             MinValue = ABSOLUTE_MIN_RATE,

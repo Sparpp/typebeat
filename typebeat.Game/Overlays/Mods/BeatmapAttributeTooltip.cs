@@ -126,7 +126,7 @@ namespace typebeat.Game.Overlays.Mods
 
                 if (!Precision.AlmostEquals(attribute.OriginalValue, attribute.AdjustedValue))
                 {
-                    adjustedByModsText.Text = $"This value is being adjusted by mods ({attribute.OriginalValue:0.0#} → {attribute.AdjustedValue:0.0#}).";
+                    adjustedByModsText.Text = $"This value is being adjusted by mods ({attribute.OriginalValue:0.0#} → {attribute.AdjustedValue:0.0#})";
                     adjustedByModsText.Alpha = 1;
                     shouldShow = true;
                 }

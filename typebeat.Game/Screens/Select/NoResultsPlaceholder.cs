@@ -159,7 +159,7 @@ namespace typebeat.Game.Screens.Select
                         RequestClearFilterText?.Invoke();
                     });
 
-                    textFlow.AddText(" your current search criteria.");
+                    textFlow.AddText(" your current search criteria");
                 }
 
                 if (filter?.UserStarDifficulty.HasFilter == true)
@@ -175,7 +175,7 @@ namespace typebeat.Game.Screens.Select
                     string lowerStar = $"{filter.UserStarDifficulty.Min ?? 0:N1}";
                     string upperStar = filter.UserStarDifficulty.Max == null ? "∞" : $"{filter.UserStarDifficulty.Max:N1}";
 
-                    textFlow.AddText($" the {lowerStar} - {upperStar} star difficulty filter.");
+                    textFlow.AddText($" the {lowerStar} - {upperStar} star difficulty filter");
                 }
             }
 

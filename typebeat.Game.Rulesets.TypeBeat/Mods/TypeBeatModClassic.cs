@@ -50,7 +50,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public override IconUsage? Icon => OsuIcon.ModClassic;
 
-        public override LocalisableString Description => "Played on a version of the map that is not the ranked one.";
+        public override LocalisableString Description => "Play submitted on an old version of the map";
 
         public override ModType Type => ModType.System;
 

@@ -51,7 +51,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public override string Acronym => "RE";
 
-        public override LocalisableString Description => "The words are hidden until you type them.";
+        public override LocalisableString Description => "The words are hidden until you type them";
 
         public override ModType Type => ModType.DifficultyIncrease;
 

@@ -10,7 +10,7 @@ namespace typebeat.Game.Online.Multiplayer
     public class NotJoinedRoomException : HubException
     {
         public NotJoinedRoomException()
-            : base("This user has not yet joined a multiplayer room.")
+            : base("This user has not yet joined a multiplayer room")
         {
         }
     }

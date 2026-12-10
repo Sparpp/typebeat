@@ -131,7 +131,7 @@ namespace typebeat.Game.Rulesets.Scoring
 
                 if (!fail && double.IsInfinity(HpMultiplierNormal))
                 {
-                    OnIterationSuccess?.Invoke("Drain computation algorithm diverged to infinity. PASSING with zero drop, resetting HP multiplier to 1.");
+                    OnIterationSuccess?.Invoke("Drain computation algorithm diverged to infinity. PASSING with zero drop, resetting HP multiplier to 1");
                     HpMultiplierNormal = 1;
                     return 0;
                 }

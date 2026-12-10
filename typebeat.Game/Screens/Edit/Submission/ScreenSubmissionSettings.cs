@@ -51,7 +51,6 @@ namespace typebeat.Game.Screens.Edit.Submission
                     new FormCheckBox
                     {
                         Caption = BeatmapSubmissionStrings.ExplicitContent,
-                        HintText = BeatmapSubmissionStrings.ExplicitContentHint,
                         Current = settings.ExplicitContent,
                     },
                     new FormCheckBox

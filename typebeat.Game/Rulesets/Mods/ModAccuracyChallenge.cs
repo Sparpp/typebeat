@@ -51,7 +51,7 @@ namespace typebeat.Game.Rulesets.Mods
             }
         }
 
-        [SettingSource("Minimum accuracy", "Trigger a failure if your accuracy goes below this value.", SettingControlType = typeof(MinimumAccuracySlider))]
+        [SettingSource("Minimum accuracy", "Trigger a failure if your accuracy goes below this value", SettingControlType = typeof(MinimumAccuracySlider))]
         public BindableNumber<double> MinimumAccuracy { get; } = new BindableDouble
         {
             MinValue = 0.60,
@@ -61,7 +61,7 @@ namespace typebeat.Game.Rulesets.Mods
             Value = 0.9,
         };
 
-        [SettingSource("Accuracy mode", "The mode of accuracy that will trigger failure.")]
+        [SettingSource("Accuracy mode", "The mode of accuracy that will trigger failure")]
         public Bindable<AccuracyMode> AccuracyJudgeMode { get; } = new Bindable<AccuracyMode>();
 
         private readonly Bindable<double> currentAccuracy = new Bindable<double>();

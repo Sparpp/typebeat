@@ -234,7 +234,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             catch (Exception e)
             {
                 Logger.Log($"Could not remove the previous aligner at {lyricLabDir}: {e}", LoggingTarget.Runtime, LogLevel.Important);
-                return "the previous aligner could not be removed (close anything that might be using it and retry; the details are in the game log)";
+                return "couldn't remove the old aligner, see logs";
             }
 
             foreach (var (name, size, demucs) in previous_aligner_models)
@@ -394,8 +394,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// What a player is told to do about a venv that cannot import its packages. A bare clause,
         /// wrapped by the import surfaces like every other error.
         /// </summary>
-        public const string REPAIR_SUGGESTION = "the local auto-aligner's install is incomplete (its Python packages do not load). "
-                                                + "Repair it in Settings > Experimental > Repair local auto-aligner";
+        public const string REPAIR_SUGGESTION = "the auto-aligner install didn't finish. Repair it in Settings";
 
         public static bool IsLyricLabDir(string dir)
             => !string.IsNullOrEmpty(dir) && File.Exists(Path.Combine(dir, aligner_script));
@@ -544,17 +543,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 catch (Exception e)
                 {
                     Logger.Log($"Could not remove the incomplete aligner environment at {venv}: {e}", LoggingTarget.Runtime, LogLevel.Important);
-                    return LyricImportResult.Fail("the old aligner environment could not be removed (close anything that might be using it and retry; the details are in the game log)");
+                    return LyricImportResult.Fail("couldn't remove the old aligner, see logs");
                 }
             }
 
             progress(component == LocalComponent.Demucs
                 ? device == "cuda"
-                    ? "setting up Demucs (GPU), one-time download of packages and its model (~2.5 GB), please wait..."
-                    : "setting up Demucs, one-time download of packages and its model (~2 GB), please wait..."
+                    ? "installing Demucs (~2.5 GB)..."
+                    : "installing Demucs (~2 GB)..."
                 : device == "cuda"
-                    ? "setting up the aligner environment (GPU), one-time download of packages and models (~5 GB), please wait..."
-                    : "setting up the aligner environment, one-time download of packages and models (~4.5 GB), please wait...");
+                    ? "installing the aligner (~5 GB)..."
+                    : "installing the aligner (~4.5 GB)...");
 
             (int exitCode, string tail) = await ImportProcessRunner.RunProcessAsync(setupStartInfo(lyricLabDir, script, device, update: false, component), progress, token).ConfigureAwait(false);
 
@@ -599,8 +598,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// its version 9 path without the fused-evidence packages, and pressing the button again
         /// retries the update.
         /// </summary>
-        public const string ENVIRONMENT_UPDATE_INCOMPLETE = "the aligner's newer packages could not be installed, so imports keep the previous accuracy until they are "
-                                                            + "(press Reinstall local auto-aligner in Settings to retry; the details are in the game log)";
+        public const string ENVIRONMENT_UPDATE_INCOMPLETE = "aligner update failed, see logs";
 
         /// <summary>
         /// The update half of <see cref="BootstrapEnvironmentAsync"/>: runs the setup script in its
@@ -905,15 +903,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                && version >= minimum;
 
         /// <summary>
-        /// Said when estimated vocals are chosen but the installed aligner predates them. Worded, like
-        /// <see cref="HIGH_QUALITY_NEEDS_UPDATE"/>, to claim no stage in ImportProgressParser.
+        /// Said when estimated vocals are chosen but the installed aligner predates them. Like
+        /// <see cref="HIGH_QUALITY_NEEDS_UPDATE"/>, it claims no stage in ImportProgressParser.
         /// </summary>
-        public const string ESTIMATED_VOCALS_NEEDS_UPDATE = "estimated vocals need a newer install, update it in Settings > Experimental; "
-                                                            + "this import times the words from the audio";
+        public const string ESTIMATED_VOCALS_NEEDS_UPDATE = "estimated vocals skipped, aligner is out of date";
 
         /// <summary>Said when estimated vocals are chosen for lyrics with no line stamp to pace from.</summary>
-        public const string ESTIMATED_VOCALS_NEED_STAMPS = "estimated vocals need [mm:ss.xx] line stamps to pace from; "
-                                                           + "this import times the words from the audio";
+        public const string ESTIMATED_VOCALS_NEED_STAMPS = "estimated vocals skipped, no timestamps";
 
         /// <summary>Said when estimated vocals are on for a run.</summary>
         public const string ESTIMATED_VOCALS_ON = "estimated vocals on, every line is paced evenly from its stamp";
@@ -951,12 +947,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         public static bool AlignerHasQualityTiers(string lyricLabDir) => alignerVersionAtLeast(lyricLabDir, QUALITY_TIERS_ALIGNER_VERSION);
 
         /// <summary>
-        /// Said when the high-accuracy setting is on but the installed aligner predates it. Worded
-        /// to claim no stage in ImportProgressParser (no "align", so not "aligner" either; no
-        /// "anchor", "model" or "unavailable"), so the display holds where it is.
+        /// Said when the high-accuracy setting is on but the installed aligner predates it. The
+        /// " skipped, " keeps ImportProgressParser from reading a stage in it.
         /// </summary>
-        public const string HIGH_QUALITY_NEEDS_UPDATE = "high-accuracy mode needs a newer install, update it in Settings > Experimental; "
-                                                        + "this import runs at the normal speed";
+        public const string HIGH_QUALITY_NEEDS_UPDATE = "high accuracy skipped, aligner is out of date";
     }
 
     /// <summary>

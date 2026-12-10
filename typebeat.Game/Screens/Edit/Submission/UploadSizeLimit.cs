@@ -18,7 +18,7 @@ namespace typebeat.Game.Screens.Edit.Submission
 
         /// <summary>The message for an upload of <paramref name="bytes"/>, or null when it fits.</summary>
         public static string? TooLargeMessage(long bytes)
-            => bytes > MAX_BYTES ? $"Beatmap is too large ({FormatMegabytes(bytes)}). It must be {FormatMegabytes(MAX_BYTES)} or smaller." : null;
+            => bytes > MAX_BYTES ? $"Beatmap is too large ({FormatMegabytes(bytes)}). It must be {FormatMegabytes(MAX_BYTES)} or smaller" : null;
 
         /// <summary>Bytes as binary megabytes, one decimal at most ("104.2 MB", "100 MB").</summary>
         public static string FormatMegabytes(long bytes) => $"{bytes / (1024.0 * 1024.0):0.#} MB";

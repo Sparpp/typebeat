@@ -288,7 +288,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             // NOT SUBMITTED: the ruleset's veto names them.
             string? refusal = new TypeBeatRuleset().GetSubmissionRefusal(reloaded);
-            Assert.That(refusal, Does.Contain("2 words with no romanisation yet"));
             Assert.That(refusal, Does.Contain("我爱你"));
         }
 

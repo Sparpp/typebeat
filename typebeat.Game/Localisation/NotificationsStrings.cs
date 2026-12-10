@@ -30,14 +30,14 @@ namespace typebeat.Game.Localisation
         public static LocalisableString ClearAll => new TranslatableString(getKey(@"clear_all"), @"Clear All");
 
         /// <summary>
-        /// "Your battery level is low! Charge your device to prevent interruptions during gameplay."
+        /// "Your battery level is low! Charge your device to prevent interruptions during gameplay"
         /// </summary>
-        public static LocalisableString BatteryLow => new TranslatableString(getKey(@"battery_low"), @"Your battery level is low! Charge your device to prevent interruptions during gameplay.");
+        public static LocalisableString BatteryLow => new TranslatableString(getKey(@"battery_low"), @"Your battery level is low! Charge your device to prevent interruptions during gameplay");
 
         /// <summary>
-        /// "Your game volume is too low to hear anything! Click here to restore it."
+        /// "Your game volume is too low to hear anything! Click here to restore it"
         /// </summary>
-        public static LocalisableString GameVolumeTooLow => new TranslatableString(getKey(@"game_volume_too_low"), @"Your game volume is too low to hear anything! Click here to restore it.");
+        public static LocalisableString GameVolumeTooLow => new TranslatableString(getKey(@"game_volume_too_low"), @"Your game volume is too low to hear anything! Click here to restore it");
 
         /// <summary>
         /// "The current ruleset doesn&#39;t have an autoplay mod available!"
@@ -54,19 +54,19 @@ namespace typebeat.Game.Localisation
 Please try changing your audio device to a working setting.");
 
         /// <summary>
-        /// "The score overlay is currently disabled. You can toggle this by pressing {0}."
+        /// "The score overlay is currently disabled. You can toggle this by pressing {0}"
         /// </summary>
-        public static LocalisableString ScoreOverlayDisabled(LocalisableString arg0) => new TranslatableString(getKey(@"score_overlay_disabled"), @"The score overlay is currently disabled. You can toggle this by pressing {0}.", arg0);
+        public static LocalisableString ScoreOverlayDisabled(LocalisableString arg0) => new TranslatableString(getKey(@"score_overlay_disabled"), @"The score overlay is currently disabled. You can toggle this by pressing {0}", arg0);
 
         /// <summary>
-        /// "The URL {0} has an unsupported or dangerous protocol and will not be opened."
+        /// "The URL {0} has an unsupported or dangerous protocol and will not be opened"
         /// </summary>
-        public static LocalisableString UnsupportedOrDangerousUrlProtocol(string url) => new TranslatableString(getKey(@"unsupported_or_dangerous_url_protocol"), @"The URL {0} has an unsupported or dangerous protocol and will not be opened.", url);
+        public static LocalisableString UnsupportedOrDangerousUrlProtocol(string url) => new TranslatableString(getKey(@"unsupported_or_dangerous_url_protocol"), @"The URL {0} has an unsupported or dangerous protocol and will not be opened", url);
 
         /// <summary>
-        /// "Subsequent messages have been logged. Click to view log files."
+        /// "Subsequent messages have been logged. Click to view log files"
         /// </summary>
-        public static LocalisableString SubsequentMessagesLogged => new TranslatableString(getKey(@"subsequent_messages_logged"), @"Subsequent messages have been logged. Click to view log files.");
+        public static LocalisableString SubsequentMessagesLogged => new TranslatableString(getKey(@"subsequent_messages_logged"), @"Subsequent messages have been logged. Click to view log files");
 
         /// <summary>
         /// "Disabling tablet support due to error: &quot;{0}&quot;"
@@ -74,9 +74,9 @@ Please try changing your audio device to a working setting.");
         public static LocalisableString TabletSupportDisabledDueToError(string message) => new TranslatableString(getKey(@"tablet_support_disabled_due_to_error"), @"Disabling tablet support due to error: ""{0}""", message);
 
         /// <summary>
-        /// "Encountered tablet warning, your tablet may not function correctly. Click here for a list of all tablets supported."
+        /// "Encountered tablet warning, your tablet may not function correctly. Click here for a list of all tablets supported"
         /// </summary>
-        public static LocalisableString EncounteredTabletWarning => new TranslatableString(getKey(@"encountered_tablet_warning"), @"Encountered tablet warning, your tablet may not function correctly. Click here for a list of all tablets supported.");
+        public static LocalisableString EncounteredTabletWarning => new TranslatableString(getKey(@"encountered_tablet_warning"), @"Encountered tablet warning, your tablet may not function correctly. Click here for a list of all tablets supported");
 
         /// <summary>
         /// "This link type is not yet supported!"
@@ -84,24 +84,24 @@ Please try changing your audio device to a working setting.");
         public static LocalisableString LinkTypeNotSupported => new TranslatableString(getKey(@"unsupported_link_type"), @"This link type is not yet supported!");
 
         /// <summary>
-        /// "{0} invited you to the multiplayer match &quot;{1}&quot;! Click to join."
+        /// "{0} invited you to the multiplayer match &quot;{1}&quot;! Click to join"
         /// </summary>
-        public static LocalisableString InvitedYouToTheMultiplayer(string username, string roomName) => new TranslatableString(getKey(@"invited_you_to_the_multiplayer"), @"{0} invited you to the multiplayer match ""{1}""! Click to join.", username, roomName);
+        public static LocalisableString InvitedYouToTheMultiplayer(string username, string roomName) => new TranslatableString(getKey(@"invited_you_to_the_multiplayer"), @"{0} invited you to the multiplayer match ""{1}""! Click to join", username, roomName);
 
         /// <summary>
-        /// "You do not have the beatmap for this replay."
+        /// "You do not have the beatmap for this replay"
         /// </summary>
-        public static LocalisableString MissingBeatmapForReplay => new TranslatableString(getKey(@"missing_beatmap_for_replay"), @"You do not have the beatmap for this replay.");
+        public static LocalisableString MissingBeatmapForReplay => new TranslatableString(getKey(@"missing_beatmap_for_replay"), @"You do not have the beatmap for this replay");
 
         /// <summary>
-        /// "Downloading missing beatmap for this replay..."
+        /// "Downloading missing beatmap for this replay.."
         /// </summary>
         public static LocalisableString DownloadingBeatmapForReplay => new TranslatableString(getKey(@"downloading_beatmap_for_replay"), @"Downloading missing beatmap for this replay...");
 
         /// <summary>
-        /// "Your local copy of the beatmap for this replay appears to be different than expected. You may need to update or re-download it."
+        /// "Your local copy of the beatmap for this replay appears to be different than expected. You may need to update or re-download it"
         /// </summary>
-        public static LocalisableString MismatchingBeatmapForReplay => new TranslatableString(getKey(@"mismatching_beatmap_for_replay"), @"Your local copy of the beatmap for this replay appears to be different than expected. You may need to update or re-download it.");
+        public static LocalisableString MismatchingBeatmapForReplay => new TranslatableString(getKey(@"mismatching_beatmap_for_replay"), @"Your local copy of the beatmap for this replay appears to be different than expected. You may need to update or re-download it");
 
         /// <summary>
         /// "You are now running type!beat {0}.
@@ -116,19 +116,19 @@ Click to see what's new!", version);
         public static LocalisableString UpdateReadyToInstall => new TranslatableString(getKey(@"update_ready_to_install"), @"Update ready to install. Click to restart!");
 
         /// <summary>
-        /// "This is not an official build of the game. Scores will not be submitted and other online systems may not work as intended."
+        /// "This is not an official build of the game. Scores will not be submitted and other online systems may not work as intended"
         /// </summary>
-        public static LocalisableString NotOfficialBuild => new TranslatableString(getKey(@"not_official_build"), @"This is not an official build of the game. Scores will not be submitted and other online systems may not work as intended.");
+        public static LocalisableString NotOfficialBuild => new TranslatableString(getKey(@"not_official_build"), @"This is not an official build of the game. Scores will not be submitted and other online systems may not work as intended");
 
         /// <summary>
-        /// "Downloading update..."
+        /// "Downloading update.."
         /// </summary>
         public static LocalisableString DownloadingUpdate => new TranslatableString(getKey(@"downloading_update"), @"Downloading update...");
 
         /// <summary>
-        /// "This multiplayer room has ended. Click to display room results."
+        /// "This multiplayer room has ended. Click to display room results"
         /// </summary>
-        public static LocalisableString MultiplayerRoomEnded => new TranslatableString(getKey(@"multiplayer_room_ended"), @"This multiplayer room has ended. Click to display room results.");
+        public static LocalisableString MultiplayerRoomEnded => new TranslatableString(getKey(@"multiplayer_room_ended"), @"This multiplayer room has ended. Click to display room results");
 
         /// <summary>
         /// "Mention"
@@ -151,19 +151,19 @@ Click to see what's new!", version);
         public static LocalisableString FriendOffline(string info) => new TranslatableString(getKey(@"friend_offline"), @"Offline: {0}", info);
 
         /// <summary>
-        /// "Connection to online services was interrupted. type!beat will be operating with limited functionality."
+        /// "Connection to online services was interrupted. type!beat will be operating with limited functionality"
         /// </summary>
-        public static LocalisableString APIConnectionInterrupted => new TranslatableString(getKey(@"api_connection_interrupted"), @"Connection to online services was interrupted. type!beat will be operating with limited functionality.");
+        public static LocalisableString APIConnectionInterrupted => new TranslatableString(getKey(@"api_connection_interrupted"), @"Connection to online services was interrupted. type!beat will be operating with limited functionality");
 
         /// <summary>
-        /// "You have been logged out on this device due to a login to your account on another device."
+        /// "You have been logged out on this device due to a login to your account on another device"
         /// </summary>
-        public static LocalisableString AnotherDeviceDisconnect => new TranslatableString(getKey(@"another_device_disconnect"), @"You have been logged out on this device due to a login to your account on another device.");
+        public static LocalisableString AnotherDeviceDisconnect => new TranslatableString(getKey(@"another_device_disconnect"), @"You have been logged out on this device due to a login to your account on another device");
 
         /// <summary>
-        /// "You have been logged out due to a change to your account. Please log in again."
+        /// "You have been logged out due to a change to your account. Please log in again"
         /// </summary>
-        public static LocalisableString AccountChangeDisconnect => new TranslatableString(getKey(@"account_change_disconnect"), @"You have been logged out due to a change to your account. Please log in again.");
+        public static LocalisableString AccountChangeDisconnect => new TranslatableString(getKey(@"account_change_disconnect"), @"You have been logged out due to a change to your account. Please log in again");
 
         /// <summary>
         /// "Downloading {0}"
@@ -171,12 +171,12 @@ Click to see what's new!", version);
         public static LocalisableString Downloading(string info) => new TranslatableString(getKey(@"downloading"), @"Downloading {0}", info);
 
         /// <summary>
-        /// "Collections import is initialising..."
+        /// "Collections import is initialising.."
         /// </summary>
         public static LocalisableString CollectionsImportInitialising => new TranslatableString(getKey(@"collections_import_initialising"), @"Collections import is initialising...");
 
         /// <summary>
-        /// "Reading collections..."
+        /// "Reading collections.."
         /// </summary>
         public static LocalisableString ReadingCollections => new TranslatableString(getKey(@"reading_collections"), @"Reading collections...");
 
@@ -191,19 +191,19 @@ Click to see what's new!", version);
         public static LocalisableString CollectionsImportProgressTotal(int count, int totalCount) => new TranslatableString(getKey(@"collections_import_progress_total"), @"Imported {0} of {1} collections", count, totalCount);
 
         /// <summary>
-        /// "This error has been automatically reported to the dev team."
+        /// "This error has been automatically reported to the dev team"
         /// </summary>
-        public static LocalisableString ErrorAutomaticallyReported => new TranslatableString(getKey(@"error_automatically_reported"), @"This error has been automatically reported to the dev team.");
+        public static LocalisableString ErrorAutomaticallyReported => new TranslatableString(getKey(@"error_automatically_reported"), @"This error has been automatically reported to the dev team");
 
         /// <summary>
-        /// "A newer release of type!beat has been found ({0} → {1})."
+        /// "A newer release of type!beat has been found ({0} → {1})"
         /// </summary>
-        public static LocalisableString UpdateAvailable(string oldVersion, string newVersion) => new TranslatableString(getKey(@"update_available"), @"A newer release of type!beat has been found ({0} → {1}).", oldVersion, newVersion);
+        public static LocalisableString UpdateAvailable(string oldVersion, string newVersion) => new TranslatableString(getKey(@"update_available"), @"A newer release of type!beat has been found ({0} → {1})", oldVersion, newVersion);
 
         /// <summary>
-        /// "Click here to download the new version, which can be installed over the top of your existing installation."
+        /// "Click here to download the new version, which can be installed over the top of your existing installation"
         /// </summary>
-        public static LocalisableString UpdateAvailableManualInstall => new TranslatableString(getKey(@"update_available_manual_install"), @"Click here to download the new version, which can be installed over the top of your existing installation.");
+        public static LocalisableString UpdateAvailableManualInstall => new TranslatableString(getKey(@"update_available_manual_install"), @"Click here to download the new version, which can be installed over the top of your existing installation");
 
         /// <summary>
         /// "Check with your package manager / provider to bring type!beat up-to-date!"
@@ -211,39 +211,39 @@ Click to see what's new!", version);
         public static LocalisableString UpdateAvailablePackageManaged => new TranslatableString(getKey(@"update_available_package_managed"), @"Check with your package manager / provider to bring type!beat up-to-date!");
 
         /// <summary>
-        /// "An action was interrupted due to a dialog being displayed."
+        /// "An action was interrupted due to a dialog being displayed"
         /// </summary>
-        public static LocalisableString ActionInterruptedByDialog => new TranslatableString(getKey(@"action_interrupted_by_dialog"), @"An action was interrupted due to a dialog being displayed.");
+        public static LocalisableString ActionInterruptedByDialog => new TranslatableString(getKey(@"action_interrupted_by_dialog"), @"An action was interrupted due to a dialog being displayed");
 
         /// <summary>
-        /// "Exporting {0}..."
+        /// "Exporting {0}.."
         /// </summary>
         public static LocalisableString FileExportOngoing(string filename) => new TranslatableString(getKey(@"file_export_ongoing"), @"Exporting {0}...", filename);
 
         /// <summary>
-        /// "Exported {0}! Click to view."
+        /// "Exported {0}! Click to view"
         /// </summary>
-        public static LocalisableString FileExportFinished(string filename) => new TranslatableString(getKey(@"file_export_finished"), @"Exported {0}! Click to view.", filename);
+        public static LocalisableString FileExportFinished(string filename) => new TranslatableString(getKey(@"file_export_finished"), @"Exported {0}! Click to view", filename);
 
         /// <summary>
-        /// "Exporting logs..."
+        /// "Exporting logs.."
         /// </summary>
         public static LocalisableString LogsExportOngoing => new TranslatableString(getKey(@"logs_export_ongoing"), @"Exporting logs...");
 
         /// <summary>
-        /// "Exported logs! Click to view."
+        /// "Exported logs! Click to view"
         /// </summary>
-        public static LocalisableString LogsExportFinished => new TranslatableString(getKey(@"logs_export_finished"), @"Exported logs! Click to view.");
+        public static LocalisableString LogsExportFinished => new TranslatableString(getKey(@"logs_export_finished"), @"Exported logs! Click to view");
 
         /// <summary>
-        /// "Running type!beat as {0} does not improve performance, may break integrations and poses a security risk. Please run the game as a normal user."
+        /// "Running type!beat as {0} does not improve performance, may break integrations and poses a security risk. Please run the game as a normal user"
         /// </summary>
-        public static LocalisableString ElevatedPrivileges(LocalisableString user) => new TranslatableString(getKey(@"elevated_privileges"), @"Running type!beat as {0} does not improve performance, may break integrations and poses a security risk. Please run the game as a normal user.", user);
+        public static LocalisableString ElevatedPrivileges(LocalisableString user) => new TranslatableString(getKey(@"elevated_privileges"), @"Running type!beat as {0} does not improve performance, may break integrations and poses a security risk. Please run the game as a normal user", user);
 
         /// <summary>
-        /// "On macOS, installing type!beat to a directory other than /Applications or {0}/Applications can cause issues with updating the game. Please move your game installation to one of these locations."
+        /// "On macOS, installing type!beat to a directory other than /Applications or {0}/Applications can cause issues with updating the game. Please move your game installation to one of these locations"
         /// </summary>
-        public static LocalisableString MacOSAppLocation(LocalisableString userProfile) => new TranslatableString(getKey(@"macos_app_location"), @"On macOS, installing type!beat to a directory other than /Applications or {0}/Applications can cause issues with updating the game. Please move your game installation to one of these locations.", userProfile);
+        public static LocalisableString MacOSAppLocation(LocalisableString userProfile) => new TranslatableString(getKey(@"macos_app_location"), @"On macOS, installing type!beat to a directory other than /Applications or {0}/Applications can cause issues with updating the game. Please move your game installation to one of these locations", userProfile);
 
         /// <summary>
         /// "Screenshot saved! Click to view.
@@ -253,19 +253,19 @@ Click to see what's new!", version);
 {0}", filename);
 
         /// <summary>
-        /// "Uploading screenshot..."
+        /// "Uploading screenshot.."
         /// </summary>
         public static LocalisableString UploadingScreenshot => new TranslatableString(getKey(@"uploading_screenshot"), @"Uploading screenshot...");
 
         /// <summary>
-        /// "Screenshot uploaded! The link has been copied to the clipboard."
+        /// "Screenshot uploaded! The link has been copied to the clipboard"
         /// </summary>
-        public static LocalisableString ScreenshotUploadSuccess => new TranslatableString(getKey(@"screenshot_upload_success"), @"Screenshot uploaded! The link has been copied to the clipboard.");
+        public static LocalisableString ScreenshotUploadSuccess => new TranslatableString(getKey(@"screenshot_upload_success"), @"Screenshot uploaded! The link has been copied to the clipboard");
 
         /// <summary>
-        /// "Failed to upload screenshot."
+        /// "Failed to upload screenshot"
         /// </summary>
-        public static LocalisableString ScreenshotUploadFailure => new TranslatableString(getKey(@"screenshot_upload_failure"), @"Failed to upload screenshot.");
+        public static LocalisableString ScreenshotUploadFailure => new TranslatableString(getKey(@"screenshot_upload_failure"), @"Failed to upload screenshot");
 
         /// <summary>
         /// "You are trying to upload screenshots too fast!"
@@ -273,22 +273,22 @@ Click to see what's new!", version);
         public static LocalisableString ScreenshotTooManyUploads => new TranslatableString(getKey(@"screenshot_too_many_uploads"), @"You are trying to upload screenshots too fast!");
 
         /// <summary>
-        /// "The multiplayer server will be right back..."
+        /// "The multiplayer server will be right back.."
         /// </summary>
         public static LocalisableString MultiplayerServerShuttingDownImmediately => new TranslatableString(getKey(@"multiplayer_server_shutting_down_immediately"), @"The multiplayer server will be right back...");
 
         /// <summary>
-        /// "The multiplayer server is restarting in {0}."
+        /// "The multiplayer server is restarting in {0}"
         /// </summary>
-        public static LocalisableString MultiplayerServerShuttingDownRemaining(string remainingTime) => new TranslatableString(getKey(@"multiplayer_server_shutting_down_remaining"), @"The multiplayer server is restarting in {0}.", remainingTime);
+        public static LocalisableString MultiplayerServerShuttingDownRemaining(string remainingTime) => new TranslatableString(getKey(@"multiplayer_server_shutting_down_remaining"), @"The multiplayer server is restarting in {0}", remainingTime);
 
         /// <summary>
-        /// "Created new collection &quot;{0}&quot; with {1} beatmaps."
+        /// "Created new collection &quot;{0}&quot; with {1} beatmaps"
         /// </summary>
-        public static LocalisableString CollectionCreated(string name, int beatmapsCount) => new TranslatableString(getKey(@"collection_created"), @"Created new collection ""{0}"" with {1} beatmaps.", name, beatmapsCount);
+        public static LocalisableString CollectionCreated(string name, int beatmapsCount) => new TranslatableString(getKey(@"collection_created"), @"Created new collection ""{0}"" with {1} beatmaps", name, beatmapsCount);
 
         /// <summary>
-        /// "Added {0} beatmaps to collection &quot;{1}&quot;."
+        /// "Added {0} beatmaps to collection &quot;{1}&quot;"
         /// </summary>
         public static LocalisableString CollectionBeatmapsAdded(string name, int beatmapsCount) => new TranslatableString(getKey(@"collection_beatmaps_added"), @"Added {0} beatmaps to collection ""{1}"".", beatmapsCount, name);
 

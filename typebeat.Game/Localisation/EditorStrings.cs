@@ -35,7 +35,7 @@ namespace typebeat.Game.Localisation
         public static LocalisableString SetPreviewPointToCurrent => new TranslatableString(getKey(@"set_preview_point_to_current"), @"Set preview point to current time");
 
         /// <summary>
-        /// "Snap all notes to current snap divisor..."
+        /// "Snap all notes to current snap divisor.."
         /// </summary>
         public static LocalisableString SnapAllNotesToCurrentSnapDivisor => new TranslatableString(getKey(@"snap_all_notes_to_current_snap_divisor"), @"Snap all notes to current snap divisor...");
 
@@ -65,17 +65,17 @@ namespace typebeat.Game.Localisation
         public static LocalisableString ChangeDifficulty => new TranslatableString(getKey(@"change_difficulty"), @"Change difficulty");
 
         /// <summary>
-        /// "Delete difficulty..."
+        /// "Delete difficulty.."
         /// </summary>
         public static LocalisableString DeleteDifficulty => new TranslatableString(getKey(@"delete_difficulty"), @"Delete difficulty...");
 
         /// <summary>
-        /// "Edit externally..."
+        /// "Edit externally.."
         /// </summary>
         public static LocalisableString EditExternally => new TranslatableString(getKey(@"edit_externally"), @"Edit externally...");
 
         /// <summary>
-        /// "Submit beatmap..."
+        /// "Submit beatmap.."
         /// </summary>
         public static LocalisableString SubmitBeatmap => new TranslatableString(getKey(@"submit_beatmap"), @"Submit beatmap...");
 
@@ -180,7 +180,7 @@ namespace typebeat.Game.Localisation
         public static LocalisableString SeekToNextBookmark => new TranslatableString(getKey(@"seek_to_next_bookmark"), @"Seek to next bookmark");
 
         /// <summary>
-        /// "Reset bookmarks..."
+        /// "Reset bookmarks.."
         /// </summary>
         public static LocalisableString ResetBookmarks => new TranslatableString(getKey(@"reset_bookmarks..."), @"Reset bookmarks...");
 
@@ -225,12 +225,12 @@ namespace typebeat.Game.Localisation
         public static LocalisableString OpenFolder => new TranslatableString(getKey(@"open_folder"), @"Open folder");
 
         /// <summary>
-        /// "Cleaning up..."
+        /// "Cleaning up.."
         /// </summary>
         public static LocalisableString ExternalEditCleaningUp => new TranslatableString(getKey(@"external_edit_cleaning_up"), @"Cleaning up...");
 
         /// <summary>
-        /// "Exporting for edit..."
+        /// "Exporting for edit.."
         /// </summary>
         public static LocalisableString ExternalEditExporting => new TranslatableString(getKey(@"external_edit_exporting"), @"Exporting for edit...");
 
@@ -240,10 +240,10 @@ namespace typebeat.Game.Localisation
         public static LocalisableString BeatmapMountedExternally => new TranslatableString(getKey(@"beatmap_mounted_externally"), @"Beatmap is mounted externally");
 
         /// <summary>
-        /// "Any changes made to the exported folder will be imported to the game, including file additions, modifications and deletions."
+        /// "Any changes made to the exported folder will be imported to the game, including file additions, modifications and deletions"
         /// </summary>
         public static LocalisableString ExternalEditMountedExplanation => new TranslatableString(getKey(@"external_edit_mounted_explanation"),
-            @"Any changes made to the exported folder will be imported to the game, including file additions, modifications and deletions.");
+            @"Any changes made to the exported folder will be imported to the game, including file additions, modifications and deletions");
 
         /// <summary>
         /// "New combo"
@@ -281,10 +281,10 @@ namespace typebeat.Game.Localisation
         public static LocalisableString SampleSet => new TranslatableString(getKey(@"sample_set"), @"Sample set");
 
         /// <summary>
-        /// "There is nothing to play yet: add a lyric line before testing gameplay."
+        /// "There is nothing to play yet: add a lyric line before testing gameplay"
         /// </summary>
         public static LocalisableString BlankBeatmapCannotBeTested => new TranslatableString(getKey(@"blank_beatmap_cannot_be_tested"),
-            @"There is nothing to play yet: add a lyric line before testing gameplay.");
+            @"There is nothing to play yet: add a lyric line before testing gameplay");
 
         /// <summary>
         /// "Select"
@@ -292,7 +292,7 @@ namespace typebeat.Game.Localisation
         public static LocalisableString SelectTool => new TranslatableString(getKey(@"select_tool"), @"Select");
 
         /// <summary>
-        /// "Synchronise..."
+        /// "Synchronise.."
         /// </summary>
         public static LocalisableString Synchronise => new TranslatableString(getKey(@"synchronise"), @"Synchronise...");
 

@@ -113,7 +113,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     Width = 158,
                     Height = 28,
                     Text = "Add original script",
-                    TooltipText = "Add an empty original-script field for each word, ready for Polyglot lyrics.",
+                    TooltipText = "for Polyglot",
                     Alpha = 0,
                     Action = () =>
                     {
@@ -130,7 +130,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     Position = new Vector2(-4, 4),
                     Width = 174,
                     Height = 28,
-                    TooltipText = "Switches the editor's lyric display. Original edits update the script editor's line original.",
                     Action = () =>
                     {
                         foreach (LineRow row in rows)
@@ -529,7 +528,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                                 Origin = Anchor.Centre,
                                 Font = TypeBeatStyle.Mono(13),
                                 Colour = TypeBeatStyle.UntypedChar,
-                                TooltipText = "Click a row to select it. Ctrl/Command-click adds or removes rows; Shift-click selects a range. Select multiple rows and use Copy to copy lyrics with timing. Paste onto matching selected rows, or choose one starting row to fill consecutive rows.",
+                                TooltipText = "ctrl or shift click to select multiple objects",
                             },
                             timeText = new OsuSpriteText
                             {

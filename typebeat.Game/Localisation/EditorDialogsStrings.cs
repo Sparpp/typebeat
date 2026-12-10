@@ -50,19 +50,19 @@ namespace typebeat.Game.Localisation
         public static LocalisableString ContinueEditing => new TranslatableString(getKey(@"continue_editing"), @"Oops, continue editing");
 
         /// <summary>
-        /// "The editor must be reloaded to apply this change. The beatmap will be saved."
+        /// "The editor must be reloaded to apply this change. The beatmap will be saved"
         /// </summary>
-        public static LocalisableString EditorReloadDialogHeader => new TranslatableString(getKey(@"editor_reload_dialog_header"), @"The editor must be reloaded to apply this change. The beatmap will be saved.");
+        public static LocalisableString EditorReloadDialogHeader => new TranslatableString(getKey(@"editor_reload_dialog_header"), @"The editor must be reloaded to apply this change. The beatmap will be saved");
 
         /// <summary>
-        /// "Discard all unsaved changes? This cannot be undone."
+        /// "Discard all unsaved changes? This cannot be undone"
         /// </summary>
-        public static LocalisableString DiscardUnsavedChangesDialogHeader => new TranslatableString(getKey(@"discard_unsaved_changes_dialog_header"), @"Discard all unsaved changes? This cannot be undone.");
+        public static LocalisableString DiscardUnsavedChangesDialogHeader => new TranslatableString(getKey(@"discard_unsaved_changes_dialog_header"), @"Discard all unsaved changes? This cannot be undone");
 
         /// <summary>
-        /// "The beatmap will be saved to continue with this operation."
+        /// "The beatmap will be saved to continue with this operation"
         /// </summary>
-        public static LocalisableString SaveRequiredDialogHeader => new TranslatableString(getKey(@"save_required_dialog_header"), @"The beatmap will be saved to continue with this operation.");
+        public static LocalisableString SaveRequiredDialogHeader => new TranslatableString(getKey(@"save_required_dialog_header"), @"The beatmap will be saved to continue with this operation");
 
         /// <summary>
         /// "Sounds good, let&#39;s go!"
@@ -75,9 +75,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString DeleteDifficultyDetails(string difficultyName, int objectCount) => new TranslatableString(getKey(@"delete_difficulty_details"), @"Difficulty ""{0}"" with {1} objects", difficultyName, objectCount);
 
         /// <summary>
-        /// "This overwrites artist, title, source, and tags on all other difficulties. This cannot be undone."
+        /// "This overwrites artist, title, source, and tags on all other difficulties. This cannot be undone"
         /// </summary>
-        public static LocalisableString SyncMetadataConfirmationBody => new TranslatableString(getKey(@"sync_metadata_confirmation_body"), @"This overwrites artist, title, source, and tags on all other difficulties. This cannot be undone.");
+        public static LocalisableString SyncMetadataConfirmationBody => new TranslatableString(getKey(@"sync_metadata_confirmation_body"), @"This overwrites artist, title, source, and tags on all other difficulties. This cannot be undone");
 
         /// <summary>
         /// "All Bookmarks"
@@ -90,9 +90,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString SnapAllNotesConfirmationHeader => new TranslatableString(getKey(@"snap_all_notes_confirmation_header"), @"Snap all notes to the current snap divisor?");
 
         /// <summary>
-        /// "Every hit object in this difficulty will move to the nearest tick for your current snap divisor. Slider and hold durations may change. You can undo this from the editor history."
+        /// "Every hit object in this difficulty will move to the nearest tick for your current snap divisor. Slider and hold durations may change. You can undo this from the editor history"
         /// </summary>
-        public static LocalisableString SnapAllNotesConfirmationBody => new TranslatableString(getKey(@"snap_all_notes_confirmation_body"), @"Every hit object in this difficulty will move to the nearest tick for your current snap divisor. Slider and hold durations may change. You can undo this from the editor history.");
+        public static LocalisableString SnapAllNotesConfirmationBody => new TranslatableString(getKey(@"snap_all_notes_confirmation_body"), @"Every hit object in this difficulty will move to the nearest tick for your current snap divisor. Slider and hold durations may change. You can undo this from the editor history");
 
         /// <summary>
         /// "Synchronise timing attributes?"
@@ -100,9 +100,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString SyncTimingConfirmationHeader => new TranslatableString(getKey(@"sync_timing_confirmation_header"), @"Synchronise timing attributes?");
 
         /// <summary>
-        /// "Select the timing attributes to synchronise from this difficulty to all other difficulties. This cannot be undone."
+        /// "Select the timing attributes to synchronise from this difficulty to all other difficulties. This cannot be undone"
         /// </summary>
-        public static LocalisableString SyncTimingConfirmationBody => new TranslatableString(getKey(@"sync_timing_confirmation_body"), @"Select the timing attributes to synchronise from this difficulty to all other difficulties. This cannot be undone.");
+        public static LocalisableString SyncTimingConfirmationBody => new TranslatableString(getKey(@"sync_timing_confirmation_body"), @"Select the timing attributes to synchronise from this difficulty to all other difficulties. This cannot be undone");
 
         /// <summary>
         /// "Bookmarks"

@@ -30,9 +30,9 @@ namespace typebeat.Game.Localisation.SkinComponents
         public static LocalisableString CornerRadius => new TranslatableString(getKey(@"corner_radius"), @"Corner radius");
 
         /// <summary>
-        /// "How rounded the corners should be."
+        /// "How rounded the corners should be"
         /// </summary>
-        public static LocalisableString CornerRadiusDescription => new TranslatableString(getKey(@"corner_radius_description"), @"How rounded the corners should be.");
+        public static LocalisableString CornerRadiusDescription => new TranslatableString(getKey(@"corner_radius_description"), @"How rounded the corners should be");
 
         /// <summary>
         /// "Show label"
@@ -65,10 +65,10 @@ namespace typebeat.Game.Localisation.SkinComponents
         public static LocalisableString CollapseDuringGameplay => new TranslatableString(getKey(@"collapse_during_gameplay"), @"Collapse during gameplay");
 
         /// <summary>
-        /// "If enabled, the leaderboard will become more compact during active gameplay."
+        /// "If enabled, the leaderboard will become more compact during active gameplay"
         /// </summary>
         public static LocalisableString CollapseDuringGameplayDescription =>
-            new TranslatableString(getKey(@"if_enabled_the_leaderboard_will"), @"If enabled, the leaderboard will become more compact during active gameplay.");
+            new TranslatableString(getKey(@"if_enabled_the_leaderboard_will"), @"If enabled, the leaderboard will become more compact during active gameplay");
 
         /// <summary>
         /// "Opacity"

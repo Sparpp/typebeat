@@ -382,7 +382,7 @@ namespace typebeat.Game.Screens.Edit.Submission
             {
                 // Nothing changed since the last upload (the export is byte-stable), so sending an
                 // empty PATCH would be pointless. Skip straight to the success/local-update path.
-                log("No changed or deleted files; skipping patch upload.");
+                log("No changed or deleted files; skipping patch upload");
                 uploadCompleted();
                 return;
             }
@@ -442,7 +442,7 @@ namespace typebeat.Game.Screens.Edit.Submission
             if (UploadSizeLimit.TooLargeMessage(bytes) is not string message)
                 return false;
 
-            log($"Upload refused before sending: {bytes} bytes is over the {UploadSizeLimit.MAX_BYTES} byte limit.");
+            log($"Upload refused before sending: {bytes} bytes is over the {UploadSizeLimit.MAX_BYTES} byte limit");
             uploadStep.SetFailed(message);
             allowExit();
             return true;
@@ -608,14 +608,14 @@ namespace typebeat.Game.Screens.Edit.Submission
 
             if (chunkedResumes == 0)
             {
-                log("Upload failed in transport; switching to a chunked upload session.");
+                log("Upload failed in transport; switching to a chunked upload session");
                 uploadStep.SetRetrying("upload failed, switching to chunked upload");
             }
             else
             {
                 // creation is idempotent on the payload's SHA-256, so this reattaches to the same session
                 // and re-sends only what the server is missing rather than starting the upload over.
-                log($"Reattaching to the chunked upload session (resume {chunkedResumes}/{UploadRetryPolicy.MAX_CHUNKED_RESUMES}).");
+                log($"Reattaching to the chunked upload session (resume {chunkedResumes}/{UploadRetryPolicy.MAX_CHUNKED_RESUMES})");
                 uploadStep.SetRetrying($"upload interrupted, resuming chunked upload ({chunkedResumes}/{UploadRetryPolicy.MAX_CHUNKED_RESUMES})");
             }
 

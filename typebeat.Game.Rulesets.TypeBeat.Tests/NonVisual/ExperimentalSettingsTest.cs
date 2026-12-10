@@ -110,7 +110,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 var hitsounds = controls.OfType<SettingsItemV2>().Select(c => c.Control).OfType<FormTriStateSwitch<KeyboardHitsoundMode>>().Single();
 
                 Assert.That(hitsounds.Caption.ToString(), Is.EqualTo(TypeBeatExperimentalSettingsSubsection.KEYBOARD_HITSOUNDS_CAPTION));
-                Assert.That(hitsounds.HintText.ToString(), Is.EqualTo(TypeBeatExperimentalSettingsSubsection.KEYBOARD_HITSOUNDS_HINT));
                 Assert.That(hitsounds.Current.Value, Is.EqualTo(KeyboardHitsoundMode.Off));
                 Assert.That(TriStateSwitch<KeyboardHitsoundMode>.VALUES, Is.EqualTo(new[] { KeyboardHitsoundMode.Off, KeyboardHitsoundMode.PerSyllable, KeyboardHitsoundMode.PerCharacter }),
                     "left to right: off, per syllable, per character");
@@ -120,16 +119,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(controls.OfType<SettingsCheckbox>(), Is.Empty, "all experimental toggles use the shared form UI");
 
                 // OFF: the full tier makes every import about four times slower, a cost the
-                // player opts into. The hint is pinned whole because it is the only place the trade
-                // (accuracy gained, minutes spent) is spelled out.
+                // player opts into.
                 var qualityCheckbox = controls.OfType<SettingsItemV2>().Select(c => c.Control).OfType<FormCheckBox>()
                                               .Single(c => c.Caption.ToString() == TypeBeatExperimentalSettingsSubsection.HIGH_QUALITY_CAPTION);
 
                 Assert.That(qualityCheckbox.Current.Value, Is.False);
-                Assert.That(qualityCheckbox.HintText.ToString(), Is.EqualTo(
-                    "The aligner listens to the song eight times instead of twice. That times about one more word in a hundred "
-                    + "correctly on stamped lyrics, and about two more when the lyrics have no timestamps at all. On a 6-core CPU "
-                    + "a 4 minute song takes roughly 2 minutes to import instead of 30 seconds; on a 2-core machine, about twice that."));
 
                 // Bound to the setting the importer reads, not to a copy: ticking it reaches config.
                 qualityCheckbox.Current.Value = true;
@@ -224,10 +218,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(TypeBeatExperimentalSettingsSubsection.InstallButtonText(unversioned), Is.EqualTo("Update local auto-aligner (v1 → v9)"));
             Assert.That(TypeBeatExperimentalSettingsSubsection.InstallButtonText(newer), Is.EqualTo("Reinstall local auto-aligner (v10 → v9)"));
             Assert.That(TypeBeatExperimentalSettingsSubsection.InstallButtonText(matching), Is.EqualTo("Reinstall local auto-aligner"));
-
-            Assert.That(TypeBeatExperimentalSettingsSubsection.InstallButtonTooltip(older), Does.Contain("automatic alignment is unavailable until you update it"));
-            Assert.That(TypeBeatExperimentalSettingsSubsection.InstallButtonTooltip(newer), Does.Contain("automatic alignment is unavailable until you reinstall it"));
-            Assert.That(TypeBeatExperimentalSettingsSubsection.InstallButtonTooltip(matching), Does.Not.Contain("unavailable"));
         }
 
         /// <summary>The Demucs button (aligner version 12) offers Install, Repair or Reinstall, independently of the aligner's.</summary>
@@ -239,7 +229,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(TypeBeatExperimentalSettingsSubsection.DemucsButtonText(new FakeAlignerManager { DemucsInstalled = true }), Is.EqualTo("Reinstall Demucs"));
             Assert.That(TypeBeatExperimentalSettingsSubsection.DemucsButtonText(new FakeAlignerManager { IsInstalled = true }), Is.EqualTo("Install Demucs (~2 GB)"),
                 "the aligner being installed says nothing about Demucs");
-            Assert.That(TypeBeatExperimentalSettingsSubsection.DemucsButtonTooltip(new FakeAlignerManager()), Does.Contain("Vocals waveform"));
         }
 
         private class FakeAlignerManager : ILocalAlignerManager

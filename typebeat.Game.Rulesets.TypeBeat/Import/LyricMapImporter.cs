@@ -300,8 +300,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// of its own, and <paramref name="reason"/> is why that did not happen.
         /// </summary>
         public static string VideoNeedsExtractorMessage(string? reason)
-            => $"could not extract the audio from the video ({reason ?? "no reason given"}). "
-               + "A video cannot be a map's audio: install ffmpeg, or drop an .mp3, .ogg or .wav instead";
+            => $"couldn't get the audio from the video ({reason ?? "no reason given"}). Install ffmpeg or use an audio file";
 
         /// <summary>
         /// Null when <paramref name="audioPath"/> holds audio every platform plays (MP3, Ogg Vorbis or
@@ -324,8 +323,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (probe.IsSupported)
                 return null;
 
-            return $"the audio file {Path.GetFileName(audioPath)} {AudioProbeMessages.Problem(probe)}. "
-                   + "Convert it to MP3, Ogg Vorbis or WAV and import it again";
+            return $"{Path.GetFileName(audioPath)} {AudioProbeMessages.Problem(probe)}. Use MP3, OGG or WAV";
         }
 
         /// <summary>
@@ -477,8 +475,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 return VOCALS_DEMUCS_NEEDS_REPAIR;
 
             if (!AlignerEnvironment.AlignerSeparatesOnly(demucsDir))
-                return $"the Demucs install's script is v{AlignerEnvironment.ReadAlignerVersion(demucsDir) ?? "1"}, which cannot isolate the vocals "
-                       + $"(v{AlignerEnvironment.SEPARATE_ONLY_ALIGNER_VERSION} or newer needed). Reinstall Demucs in {LocalAlignerVersion.SETTINGS_PATH}.";
+                return "Demucs is out of date, reinstall it in Settings";
 
             return null;
         }
@@ -534,11 +531,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 {
                     string why = string.IsNullOrWhiteSpace(tail) ? $"exit code {exitCode}" : ShortAlignerFailure(tail);
                     Logger.Log($"Vocals separation exited with code {exitCode}: {tail}", LoggingTarget.Runtime, LogLevel.Important);
-                    return (null, $"the separation failed ({why}).", false);
+                    return (null, $"the separation failed ({why})", false);
                 }
 
                 string? stem = FindProducedVocalsStem(lyricLabDir, outDir);
-                return stem == null ? (null, $"the separation wrote no {VocalsStem.WAV_FILENAME}.", false) : (stem, null, false);
+                return stem == null ? (null, $"the separation wrote no {VocalsStem.WAV_FILENAME}", false) : (stem, null, false);
             }
             catch (Exception e)
             {
@@ -546,7 +543,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     return (null, null, true);
 
                 Logger.Error(e, "Vocals separation could not run");
-                return (null, $"the separation could not run ({e.Message}).", false);
+                return (null, $"the separation could not run ({e.Message})", false);
             }
         }
 
@@ -636,8 +633,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             // confusing "no aligner available" message.
             if (string.IsNullOrWhiteSpace(lyricsContent))
                 return (LyricImportResult.Fail(
-                    "the lyrics are empty, add the song's words (ideally with [mm:ss.xx] line "
-                    + "timestamps) before importing."), null, null);
+                    "the lyrics are empty"), null, null);
 
             // A TTML is already word- (often syllable-) timed by its own producer, so it needs no
             // aligner, no audio and no line stamps: it is converted and used as it stands. Checked
@@ -648,7 +644,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 string? ttmlTiming = SynthesizeTimingJsonFromTtml(lyricsContent, language: language);
 
                 if (ttmlTiming == null)
-                    return (LyricImportResult.Fail("the .ttml produced no usable lyric lines."), null, null);
+                    return (LyricImportResult.Fail("the .ttml produced no usable lyric lines"), null, null);
 
                 progress("using the TTML's own word timing");
                 return (LyricImportResult.Ok(string.Empty), ttmlTiming, null);
@@ -662,7 +658,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 string? wordTiming = SynthesizeTimingJsonFromEnhancedLrc(lyricsContent, language, out int clampedStamps);
 
                 if (wordTiming == null)
-                    return (LyricImportResult.Fail("the word-stamped LRC produced no usable lyric lines."), null, null);
+                    return (LyricImportResult.Fail("the word-stamped LRC produced no usable lyric lines"), null, null);
 
                 progress(ENHANCED_LRC_PROGRESS);
 
@@ -683,11 +679,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                 if (!HasLineStamps(lyricsContent))
                     return (LyricImportResult.Fail(HasAnyLineStamp(lyricsContent)
-                        ? "only some lines have [mm:ss.xx] timestamps, and without automatic alignment every "
-                          + "line needs one. Stamp the rest, or turn on \"automatic alignment\" to have the "
-                          + "unstamped lines placed between your stamps."
-                        : "these lyrics have no [mm:ss.xx] line timestamps. Add line stamps, or turn on "
-                          + "\"automatic alignment\" to have the words timed for you."), null, null);
+                        ? "some lines have no timestamps. Add them or turn on automatic alignment"
+                        : "the lyrics have no timestamps. Add them or turn on automatic alignment"), null, null);
 
                 return synthesizeFromLrc(lyricsContent, progress, language);
             }
@@ -784,7 +777,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             // local aligner, opt in to the server aligner, or stamp the lines.
             if (!HasLineStamps(lyricsContent))
             {
-                return (LyricImportResult.Fail(NoFallbackFailureMessage(HasAnyLineStamp(lyricsContent), needsRepair, alignerFailure)), null, null);
+                return (LyricImportResult.Fail(NoFallbackFailureMessage(needsRepair, alignerFailure)), null, null);
             }
 
             var lineTimed = synthesizeFromLrc(lyricsContent, progress, language);
@@ -845,28 +838,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// log). The third used to read as the first, telling a player with a working install to
         /// install it, which is the message that sent the 2026-10-02 log in.
         /// </summary>
-        /// <param name="partialStamps">Some lines are stamped, so only the unstamped ones lack a time.</param>
         /// <param name="needsRepair">The install is present but demonstrably incomplete.</param>
         /// <param name="alignerFailure">The aligner's own error when it ran and exited non-zero; null when it never ran.</param>
-        public static string NoFallbackFailureMessage(bool partialStamps, bool needsRepair, string? alignerFailure)
+        public static string NoFallbackFailureMessage(bool needsRepair, string? alignerFailure)
         {
-            string stamps = partialStamps
-                ? "only some lines have [mm:ss.xx] timestamps, so the unstamped ones have no time to fall back on. "
-                : "the lyrics have no [mm:ss.xx] line timestamps to fall back on. ";
-
             if (alignerFailure != null)
-            {
-                return $"the local auto-aligner is installed but its run failed ({ShortAlignerFailure(alignerFailure)}), and {stamps}"
-                       + "Try the import again; if it keeps failing, repair the aligner (Settings > Experimental > "
-                       + "Repair local auto-aligner) and share the import log, or add [mm:ss.xx] line stamps to the lyrics.";
-            }
+                return AlignerRunFailedMessage(alignerFailure);
 
-            return "no auto-aligner is available and " + stamps
-                   + (needsRepair
-                       ? "The local auto-aligner's install is incomplete: repair it (Settings > Experimental > "
-                         + "Repair local auto-aligner), or add [mm:ss.xx] line stamps to the lyrics."
-                       : "Install the local auto-aligner (Settings > Experimental > "
-                         + "Install the local auto-aligner), or add [mm:ss.xx] line stamps to the lyrics.");
+            return needsRepair
+                ? AlignerEnvironment.REPAIR_SUGGESTION
+                : "the auto-aligner isn't installed. Install it in Settings or add timestamps";
         }
 
         /// <summary>
@@ -892,9 +873,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// fallback (the editor's re-align, which would otherwise replace word timing with it).
         /// </summary>
         public static string AlignerRunFailedMessage(string alignerFailure)
-            => $"the local auto-aligner is installed but its run failed ({ShortAlignerFailure(alignerFailure)}). "
-               + "Try again; if it keeps failing, repair the aligner (Settings > Experimental > "
-               + "Repair local auto-aligner) and share the import log.";
+            => $"the auto-aligner failed ({ShortAlignerFailure(alignerFailure)}). Try again, or repair it in Settings";
 
         /// <summary>Line-granularity timing straight from [mm:ss.xx] line stamps (no word timing).</summary>
         private static (LyricImportResult Result, string? TimingJson, string? VocalsStemPath) synthesizeFromLrc(string lyricsContent, Action<string> progress, string? language)
@@ -902,7 +881,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             string? fallbackTiming = SynthesizeTimingJsonFromLrc(lyricsContent, language);
 
             if (fallbackTiming == null)
-                return (LyricImportResult.Fail("the line-stamped lyrics produced no usable lines."), null, null);
+                return (LyricImportResult.Fail("the line-stamped lyrics produced no usable lines"), null, null);
 
             progress("line-timed alignment ready (no word-level timing)");
             return (LyricImportResult.Ok(string.Empty), fallbackTiming, null);
@@ -936,7 +915,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (highQuality)
             {
                 if (AlignerEnvironment.AlignerHasQualityTiers(lyricLabDir))
-                    progress("high-accuracy mode on, this import takes about 4x longer");
+                    progress("high accuracy on");
                 else
                 {
                     Logger.Log($"High-accuracy alignment is on but the aligner in {lyricLabDir} is version {AlignerEnvironment.ReadAlignerVersion(lyricLabDir) ?? "1"}, "

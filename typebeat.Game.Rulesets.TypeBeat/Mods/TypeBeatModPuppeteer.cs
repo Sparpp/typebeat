@@ -134,7 +134,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         /// </summary>
         public override string Acronym => "PT";
 
-        public override LocalisableString Description => "The song follows you.";
+        public override LocalisableString Description => "The song follows you";
 
         public override IconUsage? Icon => OsuIcon.ModAutopilot;
 

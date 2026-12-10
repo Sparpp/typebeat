@@ -145,9 +145,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString Png => new TranslatableString(getKey(@"png_lossless"), @"PNG (lossless)");
 
         /// <summary>
-        /// "In order to change the renderer, the game will close. Please open it again."
+        /// "In order to change the renderer, the game will close. Please open it again"
         /// </summary>
-        public static LocalisableString ChangeRendererConfirmation => new TranslatableString(getKey(@"change_renderer_configuration"), @"In order to change the renderer, the game will close. Please open it again.");
+        public static LocalisableString ChangeRendererConfirmation => new TranslatableString(getKey(@"change_renderer_configuration"), @"In order to change the renderer, the game will close. Please open it again");
 
         /// <summary>
         /// "Minimise type!beat when switching to another app"
