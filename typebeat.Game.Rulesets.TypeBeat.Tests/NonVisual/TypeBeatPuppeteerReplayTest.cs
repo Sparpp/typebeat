@@ -321,7 +321,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// A SPECTATED run (backlog 517) arrives a bundle at a time, so its derivation is pumped as
+        /// A SPECTATED run (backlog 521) arrives a bundle at a time, so its derivation is pumped as
         /// the stream grows rather than run once over a stored replay. The derived frames have to be
         /// the stored replay's derivation exactly, however the stream was cut: one frame at a time,
         /// the header alone first, or a bundle ending on the frame before a long hesitation. And the

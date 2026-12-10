@@ -48,7 +48,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
     /// tape were somehow not yet anchored. Without the mod, or before the tape is anchored, this
     /// records exactly what it always did: lyric times, bit 9 clear.</para>
     ///
-    /// <para><b>THE STREAM TICK (backlog 517).</b> A spectated play's watcher can only play up to
+    /// <para><b>THE STREAM TICK (backlog 521).</b> A spectated play's watcher can only play up to
     /// the newest frame it has been sent, and this records a frame for nothing but a keystroke, so
     /// while the player is not typing the recorder also STREAMS a
     /// <see cref="TypeBeatReplayFrame.STREAM_TICK"/> frame (never into the replay) whenever

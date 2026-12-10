@@ -20,7 +20,7 @@ namespace typebeat.Game.Online
     /// <remarks>
     /// osu drives this purely from <see cref="SpectatorClient.OnUserScoreProcessed"/>, because there a submitted score is only
     /// PRICED later, by an out-of-band queue that announces itself over the spectator hub. type!beat does not depend on that
-    /// announcement (its spectator hub, backlog 517, sends it for a stored score's watchers and may never reach this client),
+    /// announcement (its spectator hub, backlog 521, sends it for a stored score's watchers and may never reach this client),
     /// and it does not need it, because its server computes and commits a play's pp inside the submission request itself.
     /// Submission IS processing here, so <see cref="MarkScoreProcessed"/> lets the submitting player say so directly (see
     /// SubmittingPlayer). The spectator subscription is kept anyway: it costs one event handler, and whichever path arrives

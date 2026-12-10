@@ -1,7 +1,7 @@
 # Game files mirrored in typebeat-web, hashed by NonVisual/MirrorManifestTest.cs.
 # Since PR 43 the Polyglot stack is mirrored too (the flattening, the Japanese reading path over the
 # IPAdic dictionary, the rating projection and the ranked verdict), pinned by WireCompat PolyglotParityTest.
-# Since backlogs 517/518 the realtime hub DTOs are mirrored too (typebeat-web src/Typebeat.Web/Realtime), pinned by
+# Since backlogs 521/522 the realtime hub DTOs are mirrored too (typebeat-web src/Typebeat.Web/Realtime), pinned by
 # WireCompat RealtimeMirrorParityTest, SpectatorHubWireTest and MultiplayerHubWireTest.
 # The audio content probe is mirrored at typebeat-web src/Typebeat.Web/Packages/AudioFormatProbe.cs, pinned by WireCompat AudioProbeParityTest.
 # SHA-256 of each file with a leading UTF-8 BOM removed and CRLF turned into LF, then two spaces

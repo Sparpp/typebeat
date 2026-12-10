@@ -162,7 +162,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         public static LiveDerivation DerivedLive(IBeatmap playable, IReadOnlyList<Mod> mods, Replay source) => new LiveDerivation(playable, mods, source);
 
         /// <summary>
-        /// <see cref="Derive"/> for a stream that GROWS (a spectated play, backlog 517): the
+        /// <see cref="Derive"/> for a stream that GROWS (a spectated play, backlog 521): the
         /// derived replay's frames are the ones <see cref="Derive"/> would give for whatever part of
         /// the source has arrived, and they are the same frames, bit for bit, because both run the
         /// one <see cref="Derivation"/>. The co-simulation is causal (a frame's derived time is

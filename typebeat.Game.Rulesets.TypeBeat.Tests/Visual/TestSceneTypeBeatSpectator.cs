@@ -43,7 +43,7 @@ using WebCommonStrings = typebeat.Game.Resources.Localisation.Web.CommonStrings;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// Solo spectating (backlog 517). A spectated stream GROWS while it is watched, where every other
+    /// Solo spectating (backlog 521). A spectated stream GROWS while it is watched, where every other
     /// replay this ruleset plays is complete before playback starts, so the question each test here
     /// asks is the same one: does the watcher's engine end with exactly the judgements and the score
     /// a straight playback of the complete replay gives, however the stream arrived? The streams are
