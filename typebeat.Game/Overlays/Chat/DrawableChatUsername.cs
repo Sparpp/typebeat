@@ -82,12 +82,6 @@ namespace typebeat.Game.Overlays.Chat
         private IPerformFromScreenRunner? performer { get; set; }
 
         [Resolved(canBeNull: true)]
-        private ChannelManager? chatManager { get; set; }
-
-        [Resolved(canBeNull: true)]
-        private ChatOverlay? chatOverlay { get; set; }
-
-        [Resolved(canBeNull: true)]
         private UserProfileOverlay? profileOverlay { get; set; }
 
         [Resolved]
@@ -188,13 +182,18 @@ namespace typebeat.Game.Overlays.Chat
 
                 items.Add(new OsuMenuItem(ContextMenuStrings.ViewProfile, MenuItemType.Highlighted, openUserProfile));
 
-                items.Add(new OsuMenuItem(UsersStrings.CardSendMessage, MenuItemType.Standard, openUserChannel));
+                // No Send message: private messages are not served (only a multiplayer room's own channel is).
 
                 // We should probably be checking against an online state here.
                 // But we can't use MetadataClient.GetPresence because we may not be requesting/receiving presences.
-                // This isn't really too bad – worst case scenario the client will open spectator view and show the user as "offline".
+                // This isn't really too bad: worst case scenario the client will open spectator view and show the user as "offline".
                 {
                     items.Add(new OsuMenuItemSpacer());
+
+                    items.Add(new OsuMenuItem(ContextMenuStrings.SpectatePlayer, MenuItemType.Standard, () =>
+                    {
+                        performer?.PerformFromScreen(s => s.Push(new SoloSpectatorScreen(user)));
+                    }));
 
                     if (multiplayerClient?.Room?.Users.All(u => u.UserID != user.Id) == true)
                     {
@@ -211,12 +210,6 @@ namespace typebeat.Game.Overlays.Chat
 
                 return items.ToArray();
             }
-        }
-
-        private void openUserChannel()
-        {
-            chatManager?.OpenPrivateChannel(user);
-            chatOverlay?.Show();
         }
 
         private void openUserProfile()

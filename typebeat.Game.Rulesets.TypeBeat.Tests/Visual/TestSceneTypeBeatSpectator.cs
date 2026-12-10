@@ -1084,8 +1084,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// The entry point: any other user's panel offers Spectate, online or not (presence comes from
-        /// the metadata hub, which the server does not host), and the local user's own does not.
+        /// The entry point: any other user's panel offers Spectate, online or not (the spectator screen
+        /// waits for the user's next play), and the local user's own does not.
         /// </summary>
         [Test]
         public void TestUserPanelOffersSpectate()

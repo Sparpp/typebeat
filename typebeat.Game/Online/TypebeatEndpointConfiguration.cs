@@ -49,20 +49,19 @@ namespace typebeat.Game.Online
             APIClientID = "1";
             APIClientSecret = @"typebeat-official-client";
 
-            // Two SignalR hubs, both hosted inside the typebeat-web monolith (in memory, one app
-            // container): spectating and realtime multiplayer rooms. The metadata hub stays EMPTY on
-            // purpose: presence, daily challenge and the other metadata feeds are out of scope and the
-            // server offers no hub for them, and an empty hub URL builds no connector at all
-            // (APIAccess.GetHubConnector), so the metadata client runs exactly as it does against
-            // DummyAPIAccess: never connected, every call bailing out on IsConnected. Pointing it at a
-            // path the server does not serve would leave a connector failing and retrying for the
-            // whole session, each failure an exception rethrown through the connect chain, which under
-            // an attached debugger stalled the game every few seconds. Both are given on apiRoot, and the
+            // Three SignalR hubs, all hosted inside the typebeat-web monolith (in memory, one app
+            // container): spectating, realtime multiplayer rooms, and the metadata hub. The metadata hub
+            // serves PRESENCE only (each user's status and activity, watched by the dashboard's online
+            // list and, for friends, by the friends list and the friend notices); a user panel offers
+            // the room invite only for a user the hub reports online. Its other feeds (beatmap updates, daily
+            // challenge, room statistics) stay out of scope and the server never sends them, which the
+            // client handles as it does an idle server. All three are given on apiRoot, and the
             // connectors resolve them on the API root of the moment for every connection attempt, so the
             // hubs follow the host failover to the direct-origin host (APIAccess.GetHubConnector), which
             // serves the whole application, /signalr included.
             SpectatorUrl = $@"{apiRoot}/signalr/spectator";
             MultiplayerUrl = $@"{apiRoot}/signalr/multiplayer";
+            MetadataUrl = $@"{apiRoot}/signalr/metadata";
 
             // Beatmap submission (the BSS-compatible endpoint subset) is served by the same
             // monolith under the /bss path prefix. Production uploads are pointed at the
