@@ -4,6 +4,7 @@
 using System;
 using osu.Framework.Bindables;
 using typebeat.Game.Overlays.Dashboard;
+using typebeat.Game.Overlays.Dashboard.CurrentlyOnline;
 using typebeat.Game.Overlays.Dashboard.Friends;
 using typebeat.Game.Overlays.Dashboard.UserSearch;
 
@@ -43,6 +44,14 @@ namespace typebeat.Game.Overlays
                     LoadDisplay(new FriendDisplay
                     {
                         Loading = { BindTarget = loading },
+                    });
+                    break;
+
+                case DashboardOverlayTabs.CurrentlyPlaying:
+                    LoadDisplay(new CurrentlyOnlineDisplay
+                    {
+                        Loading = { BindTarget = loading },
+                        OverlayState = { BindTarget = State }
                     });
                     break;
 

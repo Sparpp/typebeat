@@ -28,6 +28,9 @@ namespace typebeat.Game.Overlays.Dashboard
         [LocalisableDescription(typeof(FriendsStrings), nameof(FriendsStrings.TitleCompact))]
         Friends,
 
+        [LocalisableDescription(typeof(UserInterfaceStrings), nameof(UserInterfaceStrings.CurrentlyOnline))]
+        CurrentlyPlaying,
+
         [LocalisableDescription(typeof(UserInterfaceStrings), nameof(UserInterfaceStrings.UserSearch))]
         UserSearch
     }

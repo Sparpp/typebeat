@@ -302,8 +302,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
             return Task.CompletedTask;
         }
 
+        /// <summary>
+        /// Each user <see cref="InvitePlayer"/> was called for, in order.
+        /// </summary>
+        public readonly List<int> InvitedUsers = new List<int>();
+
         public override Task InvitePlayer(int userId)
         {
+            InvitedUsers.Add(userId);
             return Task.CompletedTask;
         }
 

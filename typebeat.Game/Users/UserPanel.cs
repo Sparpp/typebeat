@@ -20,7 +20,6 @@ using osu.Framework.Screens;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests.Responses;
-using typebeat.Game.Online.Chat;
 using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.Metadata;
@@ -60,12 +59,6 @@ namespace typebeat.Game.Users
 
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
-
-        [Resolved]
-        private ChannelManager? channelManager { get; set; }
-
-        [Resolved]
-        private ChatOverlay? chatOverlay { get; set; }
 
         [Resolved]
         protected OverlayColourProvider? ColourProvider { get; private set; }
@@ -176,17 +169,12 @@ namespace typebeat.Game.Users
                 if (User.Equals(api.LocalUser.Value))
                     return items.ToArray();
 
-                items.Add(new OsuMenuItem(UsersStrings.CardSendMessage, MenuItemType.Standard, () =>
-                {
-                    channelManager?.OpenPrivateChannel(User);
-                    chatOverlay?.Show();
-                }));
-
+                // No Send message: private messages are not served (only a multiplayer room's own channel is).
                 // No Block / Unblock: the server keeps no blocks (see DrawableChatUsername).
 
-                // Offered for every other user rather than only an online one, as upstream gates it:
-                // presence comes from the metadata hub, which type!beat's server does not host, so
-                // isUserOnline() never holds. The spectator screen waits until the user starts playing.
+                // Offered for every other user rather than only an online one, as upstream gates it: the
+                // spectator screen waits until the user starts playing, so it works for a user who is offline
+                // now, and it still works when the metadata hub that reports presence is unreachable.
                 items.Add(new OsuMenuItem(ContextMenuStrings.SpectatePlayer, MenuItemType.Standard, () =>
                     performer?.PerformFromScreen(s => s.Push(new SoloSpectatorScreen(User)))));
 
