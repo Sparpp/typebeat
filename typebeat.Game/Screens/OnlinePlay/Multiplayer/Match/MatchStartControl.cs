@@ -14,6 +14,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Threading;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.Multiplayer;
+using typebeat.Game.Online.Multiplayer.Countdown;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Dialog;
 using osuTK;
@@ -31,7 +32,10 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
         [Resolved]
         private MultiplayerClient client { get; set; } = null!;
 
+        private MatchStartCountdown? currentMatchStartCountdown => client.Room?.ActiveCountdowns.OfType<MatchStartCountdown>().SingleOrDefault();
+
         private readonly MultiplayerReadyButton readyButton;
+        private readonly MultiplayerCountdownButton countdownButton;
 
         private IBindable<bool> operationInProgress = null!;
         private ScheduledDelegate? readySampleDelegate;
@@ -43,12 +47,36 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
 
         public MatchStartControl()
         {
-            // Countdowns are not offered: the host starts the match directly.
-            InternalChild = readyButton = new MultiplayerReadyButton
+            InternalChild = new GridContainer
             {
                 RelativeSizeAxes = Axes.Both,
-                Size = Vector2.One,
-                Action = onReadyButtonClick,
+                ColumnDimensions = new[]
+                {
+                    new Dimension(),
+                    new Dimension(GridSizeMode.Absolute, 5),
+                    new Dimension(GridSizeMode.AutoSize)
+                },
+                Content = new[]
+                {
+                    new Drawable?[]
+                    {
+                        readyButton = new MultiplayerReadyButton
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Size = Vector2.One,
+                            Action = onReadyButtonClick,
+                        },
+                        null,
+                        countdownButton = new MultiplayerCountdownButton
+                        {
+                            RelativeSizeAxes = Axes.Y,
+                            Size = new Vector2(40, 1),
+                            Alpha = 0,
+                            Action = startCountdown,
+                            CancelAction = cancelCountdown
+                        }
+                    }
+                }
             };
         }
 
@@ -87,7 +115,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
 
             if (client.IsReferee)
             {
-                if (client.Room.State == MultiplayerRoomState.Open)
+                if (client.Room.State == MultiplayerRoomState.Open && currentMatchStartCountdown == null)
                     startMatch();
                 else if (client.Room.State == MultiplayerRoomState.WaitingForLoad || client.Room.State == MultiplayerRoomState.Playing)
                     abortMatch();
@@ -96,7 +124,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
             {
                 if (client.Room.State == MultiplayerRoomState.Open)
                 {
-                    if (isReady())
+                    if (isReady() && currentMatchStartCountdown == null)
                         startMatch();
                     else
                         toggleReady();
@@ -133,6 +161,25 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
             }
         }
 
+        private void startCountdown(TimeSpan duration)
+        {
+            Debug.Assert(clickOperation == null);
+            clickOperation = ongoingOperationTracker.BeginOperation();
+
+            client.SendMatchRequest(new StartMatchCountdownRequest { Duration = duration }).ContinueWith(_ => endOperation());
+        }
+
+        private void cancelCountdown()
+        {
+            if (client.Room == null || currentMatchStartCountdown == null)
+                return;
+
+            Debug.Assert(clickOperation == null);
+            clickOperation = ongoingOperationTracker.BeginOperation();
+
+            client.SendMatchRequest(new StopCountdownRequest(currentMatchStartCountdown.ID)).ContinueWith(_ => endOperation());
+        }
+
         private void endOperation()
         {
             clickOperation?.Dispose();
@@ -144,6 +191,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
             if (client.Room == null)
             {
                 readyButton.Enabled.Value = false;
+                countdownButton.Enabled.Value = false;
                 return;
             }
 
@@ -152,14 +200,32 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
             int newCountReady = client.Room.Users.Count(u => u.Role == MultiplayerRoomUserRole.Player && u.State == MultiplayerUserState.Ready);
             int newCountTotal = client.Room.Users.Count(u => u.Role == MultiplayerRoomUserRole.Player && u.State != MultiplayerUserState.Spectating);
 
-            readyButton.Enabled.Value =
+            if ((!client.IsHost && !client.IsReferee) || client.Room.Settings.AutoStartEnabled || client.Room.State != MultiplayerRoomState.Open)
+                countdownButton.Hide();
+            else
+            {
+                switch (localUser?.State)
+                {
+                    default:
+                        countdownButton.Hide();
+                        break;
+
+                    case MultiplayerUserState.Idle:
+                    case MultiplayerUserState.Spectating:
+                    case MultiplayerUserState.Ready:
+                        countdownButton.Show();
+                        break;
+                }
+            }
+
+            readyButton.Enabled.Value = countdownButton.Enabled.Value =
                 client.Room.State != MultiplayerRoomState.Closed
                 && !client.Room.CurrentPlaylistItem.Expired
                 && !operationInProgress.Value;
 
             // When the local user is the host and spectating the match, the ready button should be enabled only if any users are ready.
             if (localUser?.State == MultiplayerUserState.Spectating)
-                readyButton.Enabled.Value &= (client.IsHost || client.IsReferee) && newCountReady > 0;
+                readyButton.Enabled.Value &= (client.IsHost || client.IsReferee) && newCountReady > 0 && currentMatchStartCountdown == null;
 
             // When the local user is not the host or a referee, the button should only be enabled when no match is in progress.
             if (!client.IsHost && !client.IsReferee)
@@ -168,6 +234,9 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
             // As a referee, readying up should not be possible, so if there is no match going on and no users readied up, prevent a match start.
             if (client.IsReferee)
                 readyButton.Enabled.Value &= client.Room.State != MultiplayerRoomState.Open || newCountReady > 0;
+
+            // At all times, the countdown button should only be enabled when no match is in progress.
+            countdownButton.Enabled.Value &= client.Room.State == MultiplayerRoomState.Open;
 
             if (newCountReady == countReady)
                 return;

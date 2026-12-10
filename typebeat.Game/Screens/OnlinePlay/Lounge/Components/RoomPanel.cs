@@ -199,6 +199,11 @@ namespace typebeat.Game.Screens.OnlinePlay.Lounge.Components
                                                                         Anchor = Anchor.CentreLeft,
                                                                         Origin = Anchor.CentreLeft
                                                                     },
+                                                                    new FreestyleStatusPill(Room)
+                                                                    {
+                                                                        Anchor = Anchor.CentreLeft,
+                                                                        Origin = Anchor.CentreLeft
+                                                                    },
                                                                 }
                                                             },
                                                             new FillFlowContainer
@@ -378,8 +383,16 @@ namespace typebeat.Game.Screens.OnlinePlay.Lounge.Components
 
         protected virtual IEnumerable<Drawable> CreateBottomDetails()
         {
+            // Every room is a realtime one: the playlists-only details (the end date, the special category) are not shown.
             return new Drawable[]
             {
+                new MatchTypePill(Room),
+                new QueueModePill(Room),
+                new PlaylistCountPill(Room)
+                {
+                    Anchor = Anchor.CentreLeft,
+                    Origin = Anchor.CentreLeft,
+                },
                 new StarRatingRangeDisplay(Room)
                 {
                     Anchor = Anchor.CentreLeft,

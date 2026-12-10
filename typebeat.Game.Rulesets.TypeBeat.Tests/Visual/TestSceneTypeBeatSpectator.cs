@@ -1084,8 +1084,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// The entry point: any other user's panel offers Spectate, online or not (presence comes from
-        /// the metadata hub, which the server does not host), and the local user's own does not.
+        /// The entry point: any other user's panel offers Spectate, online or not (the spectator screen
+        /// waits for the user's next play), and the local user's own does not.
         /// </summary>
         [Test]
         public void TestUserPanelOffersSpectate()
@@ -1160,7 +1160,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// Everything a play's result is made of: every cell's judgement (state, the character it
         /// holds, the delta it was graded on and the tier), and the score processor's account.
         /// </summary>
-        private sealed record Account(string Cells, string Statistics, long TotalScore, double Accuracy, int MaxCombo, int Mistypes, bool AllowWrongInput)
+        internal sealed record Account(string Cells, string Statistics, long TotalScore, double Accuracy, int MaxCombo, int Mistypes, bool AllowWrongInput)
         {
             public static Account Of(TypingEngine engine, ScoreProcessor processor) => new Account(
                 string.Join(" | ", engine.Lines.Select(l => string.Join(", ", l.Cells.Select(c => $"{c.Expected}:{c.State}:{c.TypedChar}:{c.JudgedDelta}:{c.JudgedTier}")))),
@@ -1342,7 +1342,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         // The map and the play.
         // -----------------------------------------------------------------------------------------
 
-        private static TypeBeatReplayFrame fromLegacy(LegacyReplayFrame legacy)
+        internal static TypeBeatReplayFrame fromLegacy(LegacyReplayFrame legacy)
         {
             var frame = new TypeBeatReplayFrame();
             frame.FromLegacy(legacy, new TypeBeatBeatmap());
@@ -1357,7 +1357,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// Line 0 is typed in full with a rejected wrong key in it; line 1 is half typed, so its seal
         /// misses the rest; line 2 is typed in full, which finishes the map early.
         /// </summary>
-        private static IEnumerable<LegacyReplayFrame> stream()
+        internal static IEnumerable<LegacyReplayFrame> stream()
         {
             var beatmap = new TypeBeatBeatmap();
 
@@ -1389,7 +1389,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// <see cref="stream"/>'s keys with line 0's second word and line 1's second word left
         /// untyped, and no mistype: the player stops typing from 950 to 2600, past line 0's seal.
         /// </summary>
-        private static IEnumerable<LegacyReplayFrame> pausedStream()
+        internal static IEnumerable<LegacyReplayFrame> pausedStream()
             => stream().Where(f => !(f.MouseX is 'c' or 'x' or 'd'));
 
         /// <summary>
@@ -1498,7 +1498,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             return realm.Run(r => r.Find<BeatmapInfo>(id)!.Detach());
         }
 
-        private static void addLine(TypeBeatBeatmap beatmap, int index, params (string Text, double Start, double End)[] words)
+        internal static void addLine(TypeBeatBeatmap beatmap, int index, params (string Text, double Start, double End)[] words)
         {
             double at = index * 2000;
 

@@ -42,6 +42,9 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
         [Cached(typeof(IGameplayLeaderboardProvider))]
         private readonly MultiplayerLeaderboardProvider leaderboardProvider;
 
+        private GameplayMatchScoreDisplay teamScoreDisplay = null!;
+        private GameplayChatDisplay chat = null!;
+
         /// <summary>
         /// Construct a multiplayer player.
         /// </summary>
@@ -54,7 +57,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             {
                 AllowPause = false,
                 AllowRestart = false,
-                // Skips stay local to each player: there is no intro skip vote and no room auto skip.
+                AutomaticallySkipIntro = room.AutoSkip,
                 ShowLeaderboard = true,
                 ShowFailingOverlay = showFailingOverlay
             })
@@ -68,15 +71,44 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             if (!LoadedBeatmapSuccessfully)
                 return;
 
+            // also applied in `MultiSpectatorPlayer.load()`
             ScoreProcessor.ApplyNewJudgementsWhenFailed = true;
 
+            LoadComponentAsync(new FillFlowContainer
+            {
+                Width = 260,
+                Direction = FillDirection.Vertical,
+                Spacing = new Vector2(5),
+                Children = new Drawable[]
+                {
+                    chat = new GameplayChatDisplay(Room)
+                    {
+                        GameplayOwnsKeyboard = { Value = true },
+                    },
+                    teamScoreDisplay = new GameplayMatchScoreDisplay
+                    {
+                        Expanded = { BindTarget = HUDOverlay.ShowHud },
+                        Alpha = 0,
+                    }
+                }
+            }, HUDOverlay.TopLeftElements.Add);
             LoadComponentAsync(new MultiplayerPositionDisplay
             {
                 Anchor = Anchor.BottomRight,
                 Origin = Anchor.BottomRight,
             }, d => HUDOverlay.BottomRightElements.Insert(-1, d));
 
-            LoadComponentAsync(leaderboardProvider, AddInternal);
+            LoadComponentAsync(leaderboardProvider, loaded =>
+            {
+                AddInternal(loaded);
+
+                if (loaded.HasTeams)
+                {
+                    teamScoreDisplay.Alpha = 1;
+                    teamScoreDisplay.Team1Score.BindTarget = leaderboardProvider.TeamScores.First().Value;
+                    teamScoreDisplay.Team2Score.BindTarget = leaderboardProvider.TeamScores.Last().Value;
+                }
+            });
 
             HUDOverlay.Add(loadingDisplay = new LoadingLayer(true) { Depth = float.MaxValue });
         }
@@ -93,11 +125,15 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
 
             client.GameplayStarted += onGameplayStarted;
             client.ResultsReady += onResultsReady;
+            client.VoteToSkipIntroPassed += onVoteToSkipIntroPassed;
 
             ScoreProcessor.HasCompleted.BindValueChanged(_ =>
             {
                 // wait for server to tell us that results are ready (see SubmitScore implementation)
                 loadingDisplay.Show();
+
+                // The keyboard is the chat's from here on (see GameplayChatDisplay.GameplayOwnsKeyboard).
+                chat.GameplayOwnsKeyboard.Value = false;
             });
 
             isConnected = client.IsConnected.GetBoundCopy();
@@ -110,6 +146,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
                 }
             }), true);
 
+            LocalUserPlaying.BindValueChanged(_ => chat.Expanded.Value = !LocalUserPlaying.Value, true);
         }
 
         protected override void LoadComplete()
@@ -118,6 +155,8 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
 
             Debug.Assert(client.Room != null);
         }
+
+        protected override SkipOverlay CreateSkipOverlay(double startTime) => new MultiplayerSkipOverlay(startTime);
 
         protected override void StartGameplay()
         {
@@ -142,6 +181,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
         protected override void PerformFail()
         {
             // base logic intentionally suppressed - failing in multiplayer only marks the score with F rank
+            // see also: `MultiSpectatorPlayer.PerformFail()`
             ScoreProcessor.FailScore(Score.ScoreInfo);
         }
 
@@ -189,14 +229,37 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             await Task.WhenAny(resultsReady.Task, Task.Delay(TimeSpan.FromSeconds(60))).ConfigureAwait(false);
         }
 
+        protected override void RequestIntroSkip()
+        {
+            // If the room is set up such that the intro is automatically skipped, there's no need to vote on it.
+            if (Configuration.AutomaticallySkipIntro)
+            {
+                base.RequestIntroSkip();
+                return;
+            }
+
+            // No base call because we aren't skipping yet.
+            client.VoteToSkipIntro().FireAndForget();
+        }
+
+        private void onVoteToSkipIntroPassed()
+        {
+            Schedule(() => PerformIntroSkip(true));
+        }
+
         protected override ResultsScreen CreateResults(ScoreInfo score)
         {
             Debug.Assert(Room.RoomID != null);
 
-            return new MultiplayerResultsScreen(score, Room.RoomID.Value, PlaylistItem)
-            {
-                IsLocalPlay = true,
-            };
+            return leaderboardProvider.TeamScores.Count == 2
+                ? new MultiplayerTeamResultsScreen(score, Room.RoomID.Value, PlaylistItem, leaderboardProvider.TeamScores)
+                {
+                    IsLocalPlay = true,
+                }
+                : new MultiplayerResultsScreen(score, Room.RoomID.Value, PlaylistItem)
+                {
+                    IsLocalPlay = true,
+                };
         }
 
         protected override void Dispose(bool isDisposing)
@@ -207,6 +270,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             {
                 client.GameplayStarted -= onGameplayStarted;
                 client.ResultsReady -= onResultsReady;
+                client.VoteToSkipIntroPassed -= onVoteToSkipIntroPassed;
             }
         }
     }

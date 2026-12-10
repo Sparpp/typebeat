@@ -70,6 +70,7 @@ using typebeat.Game.Screens;
 using typebeat.Game.Screens.Footer;
 using typebeat.Game.Screens.ImportLyrics;
 using typebeat.Game.Screens.Menu;
+using typebeat.Game.Screens.OnlinePlay.Multiplayer;
 using typebeat.Game.Screens.Play;
 using typebeat.Game.Screens.Play.Leaderboards;
 using typebeat.Game.Screens.Ranking;
@@ -142,6 +143,8 @@ namespace typebeat.Game
         private OnScreenDisplay onScreenDisplay;
 
         private BeatmapListingOverlay beatmapListing;
+
+        private DashboardOverlay dashboard;
 
         private UserProfileOverlay userProfile;
 
@@ -666,6 +669,35 @@ namespace typebeat.Game
         }
 
         /// <summary>
+        /// Join a multiplayer match immediately: a room invite's notification lands here.
+        /// </summary>
+        /// <param name="room">The room to join.</param>
+        /// <param name="password">The password to join the room, if any is given.</param>
+        public void PresentMultiplayerMatch(Room room, string password)
+        {
+            if (room.HasEnded)
+            {
+                // Upstream offers the ended room's results page on the website, which type!beat does not have.
+                Notifications.Post(new SimpleNotification
+                {
+                    Text = @"This multiplayer room has ended.",
+                    Icon = FontAwesome.Solid.LifeRing,
+                });
+                return;
+            }
+
+            PerformFromScreen(screen =>
+            {
+                if (!(screen is Multiplayer multiplayer))
+                    screen.Push(multiplayer = new Multiplayer());
+
+                multiplayer.Join(room, password);
+            });
+            // TODO: We should really be able to use `validScreens: new[] { typeof(Multiplayer) }` here
+            // but `PerformFromScreen` doesn't understand nested stacks.
+        }
+
+        /// <summary>
         /// Present a score's replay immediately.
         /// The user should have already requested this interactively.
         /// </summary>
@@ -937,6 +969,7 @@ namespace typebeat.Game
             ScoreManager.PresentImport = items => PresentScore(items.First().Value);
 
             MultiplayerClient.PostNotification = n => Notifications.Post(n);
+            MultiplayerClient.PresentMatch = PresentMultiplayerMatch;
 
             if (API is APIAccess api)
                 api.PostNotification = n => Notifications.Post(n);
@@ -1079,6 +1112,7 @@ namespace typebeat.Game
             loadComponentSingleFile(FirstRunOverlay = new FirstRunSetupOverlay(), footerBasedOverlayContent.Add, true);
             loadComponentSingleFile(new ManageCollectionsDialog(), overlayContent.Add, true);
             loadComponentSingleFile(beatmapListing = new BeatmapListingOverlay(), overlayContent.Add, true);
+            loadComponentSingleFile(dashboard = new DashboardOverlay(), overlayContent.Add, true);
             loadComponentSingleFile(userProfile = new UserProfileOverlay(), overlayContent.Add, true);
             loadComponentSingleFile(beatmapSetOverlay = new BeatmapSetOverlay(), overlayContent.Add, true);
             loadComponentSingleFile(skinEditor = new SkinEditorOverlay(ScreenContainer), overlayContent.Add, true);
@@ -1100,12 +1134,17 @@ namespace typebeat.Game
 
             loadComponentSingleFile<IDialogOverlay>(dialogOverlay = new DialogOverlay(), topMostOverlayContent.Add, true);
 
+            // The chat channels a multiplayer room's chat joins (MatchChatDisplay). Only room channels are served, so there
+            // is no chat overlay and no message notifier: public channels and private messages stay out.
+            loadComponentSingleFile(new ChannelManager(API), Add, true);
+
             loadComponentSingleFile(new BackgroundDataStoreProcessor(), Add);
             loadComponentSingleFile<BeatmapStore>(detachedBeatmapStore = new RealmDetachedBeatmapStore(), Add, true);
 
             Add(externalLinkOpener = new ExternalLinkOpener());
             Add(new MusicKeyBindingHandler());
             Add(new OnlineStatusNotifier(() => ScreenStack.CurrentScreen));
+            Add(new FriendPresenceNotifier());
 
             // Routes dropped raw audio/lyrics files (and command-line paths) to the lyric import screen.
             Add(new LyricImportManager());
@@ -1136,7 +1175,7 @@ namespace typebeat.Game
             }
 
             // ensure only one of these overlays are open at once.
-            var singleDisplayOverlays = new OverlayContainer[] { beatmapListing };
+            var singleDisplayOverlays = new OverlayContainer[] { dashboard, beatmapListing };
 
             foreach (var overlay in singleDisplayOverlays)
             {

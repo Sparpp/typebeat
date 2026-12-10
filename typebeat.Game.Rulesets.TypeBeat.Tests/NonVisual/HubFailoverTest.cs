@@ -72,11 +72,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 {
                     var spectator = (HubClientConnector)api.GetHubConnector("spectator", endpoints.SpectatorUrl)!;
                     var multiplayer = (HubClientConnector)api.GetHubConnector("multiplayer", endpoints.MultiplayerUrl)!;
+                    var metadata = (HubClientConnector)api.GetHubConnector("metadata", endpoints.MetadataUrl)!;
 
                     Assert.Multiple(() =>
                     {
                         Assert.That(spectator.Endpoint, Is.EqualTo($"{proxied_root}/signalr/spectator"));
                         Assert.That(multiplayer.Endpoint, Is.EqualTo($"{proxied_root}/signalr/multiplayer"));
+                        Assert.That(metadata.Endpoint, Is.EqualTo($"{proxied_root}/signalr/metadata"));
                     });
 
                     // The transport failure APIAccess fails over on.
@@ -90,11 +92,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     {
                         Assert.That(spectator.Endpoint, Is.EqualTo($"{direct_root}/signalr/spectator"));
                         Assert.That(multiplayer.Endpoint, Is.EqualTo($"{direct_root}/signalr/multiplayer"));
+                        Assert.That(metadata.Endpoint, Is.EqualTo($"{direct_root}/signalr/metadata"));
                         Assert.That(later.Endpoint, Is.EqualTo($"{direct_root}/signalr/spectator"), "a hub connected after the failover");
                     });
 
                     spectator.Dispose();
                     multiplayer.Dispose();
+                    metadata.Dispose();
                     later.Dispose();
                 }
                 finally

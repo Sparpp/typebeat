@@ -13,7 +13,6 @@ using typebeat.Game.Graphics;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests.Responses;
-using typebeat.Game.Online.Chat;
 using typebeat.Game.Online.Metadata;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Notifications;
@@ -237,18 +236,9 @@ namespace typebeat.Game.Online
                 Transient = true;
                 IsImportant = false;
                 Text = NotificationsStrings.FriendOnline(User.Username);
-            }
 
-            [BackgroundDependencyLoader]
-            private void load(ChannelManager channelManager, ChatOverlay chatOverlay)
-            {
-                Activated = () =>
-                {
-                    channelManager.OpenPrivateChannel(User);
-                    chatOverlay.Show();
-
-                    return true;
-                };
+                // Upstream opens a private chat with the friend on click. Private messages are not served here, so the
+                // click only dismisses the notification.
             }
 
             public override string PopInSampleName => "UI/notification-friend-online";
