@@ -567,12 +567,13 @@ namespace typebeat.Game.Database
             if (!pendingAsyncOperations.TryAddCount())
                 pendingAsyncOperations.Reset(1);
 
-            return Task.Run(() =>
-            {
-                var result = Run(action);
-                pendingAsyncOperations.Signal();
-                return result;
-            }, token);
+            var task = Task.Run(() => Run(action), token);
+
+            // Signal regardless of outcome. A token cancelled before the task starts means the body never runs,
+            // and a throwing action never reaches the end of it; either way an unsignalled count stalls Dispose for 10s.
+            task.ContinueWith(_ => pendingAsyncOperations.Signal(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+
+            return task;
         }
 
         /// <summary>
@@ -641,11 +642,17 @@ namespace typebeat.Game.Database
                 // Not attempting to use Realm.GetInstanceAsync as there's seemingly no benefit to us (for now) and it adds complexity due to locking
                 // concerns in getRealmInstance(). On a quick check, it looks to be more suited to cases where realm is connecting to an online sync
                 // server, which we don't use. May want to report upstream or revisit in the future.
-                using (var realm = getRealmInstance())
-                    // ReSharper disable once AccessToDisposedClosure (WriteAsync should be marked as [InstantHandle]).
-                    await realm.WriteAsync(() => action(realm)).ConfigureAwait(false);
-
-                pendingAsyncOperations.Signal();
+                try
+                {
+                    using (var realm = getRealmInstance())
+                        // ReSharper disable once AccessToDisposedClosure (WriteAsync should be marked as [InstantHandle]).
+                        await realm.WriteAsync(() => action(realm)).ConfigureAwait(false);
+                }
+                finally
+                {
+                    // A throwing write must still release its count, or Dispose stalls for 10s.
+                    pendingAsyncOperations.Signal();
+                }
             });
 
             return writeTask;
@@ -678,11 +685,18 @@ namespace typebeat.Game.Database
                 // Not attempting to use Realm.GetInstanceAsync as there's seemingly no benefit to us (for now) and it adds complexity due to locking
                 // concerns in getRealmInstance(). On a quick check, it looks to be more suited to cases where realm is connecting to an online sync
                 // server, which we don't use. May want to report upstream or revisit in the future.
-                using (var realm = getRealmInstance())
-                    // ReSharper disable once AccessToDisposedClosure (WriteAsync should be marked as [InstantHandle]).
-                    result = await realm.WriteAsync(() => action(realm)).ConfigureAwait(false);
+                try
+                {
+                    using (var realm = getRealmInstance())
+                        // ReSharper disable once AccessToDisposedClosure (WriteAsync should be marked as [InstantHandle]).
+                        result = await realm.WriteAsync(() => action(realm)).ConfigureAwait(false);
+                }
+                finally
+                {
+                    // A throwing write must still release its count, or Dispose stalls for 10s.
+                    pendingAsyncOperations.Signal();
+                }
 
-                pendingAsyncOperations.Signal();
                 return result;
             });
 
