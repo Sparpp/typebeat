@@ -37,10 +37,12 @@ using typebeat.Game.Screens.OnlinePlay.Match.Components;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer.Match;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer.Match.Playlist;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer.Participants;
+using typebeat.Game.Screens.OnlinePlay.Multiplayer.Spectate;
 using typebeat.Game.Screens.OnlinePlay.Playlists;
 using typebeat.Game.Users;
 using typebeat.Game.Utils;
 using osuTK;
+using ParticipantsList = typebeat.Game.Screens.OnlinePlay.Multiplayer.Participants.ParticipantsList;
 
 namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
 {
@@ -85,6 +87,21 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
         /// </summary>
         protected bool ExitConfirmed { get; private set; }
 
+        /// <summary>
+        /// Used for testing - whether the local user style can be edited.
+        /// False if the beatmap hasn't been downloaded yet, or if freestyle isn't enabled.
+        /// </summary>
+        internal bool UserStyleEditingEnabled
+        {
+            get
+            {
+                if (!userStyleDisplayContainer.IsPresent)
+                    return false;
+
+                return userStyleDisplayContainer.SingleOrDefault()?.AllowEditing == true;
+            }
+        }
+
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
 
@@ -107,6 +124,9 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
         private OnlinePlayScreen? parentScreen { get; set; }
 
         [Resolved]
+        private IOverlayManager? overlayManager { get; set; }
+
+        [Resolved]
         private IDialogOverlay? dialogOverlay { get; set; }
 
         [Resolved]
@@ -123,7 +143,16 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
         private Drawable roomContent = null!;
         private MultiplayerMatchSettingsOverlay settingsOverlay = null!;
 
+        private FillFlowContainer userModsSection = null!;
+        private MultiplayerUserModSelectOverlay userModsSelectOverlay = null!;
+
+        private FillFlowContainer userStyleSection = null!;
+        private Container<DrawableRoomPlaylistItem> userStyleDisplayContainer = null!;
+
+        private MatchChatDisplay chat = null!;
+
         private Sample? sampleStart;
+        private IDisposable? userModsSelectOverlayRegistration;
 
         private long lastPlaylistItemId;
         private bool isRoomJoined;
@@ -204,9 +233,10 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
                                                     {
                                                         RelativeSizeAxes = Axes.Both,
                                                         Padding = new MarginPadding(content_padding) { Top = 10 },
-                                                        // Two columns: participants and the beatmap queue. Room chat is not offered.
                                                         ColumnDimensions = new[]
                                                         {
+                                                            new Dimension(),
+                                                            new Dimension(GridSizeMode.Absolute, column_padding),
                                                             new Dimension(),
                                                             new Dimension(GridSizeMode.Absolute, column_padding),
                                                             new Dimension(),
@@ -247,6 +277,8 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
                                                                         new Dimension(GridSizeMode.AutoSize),
                                                                         new Dimension(GridSizeMode.Absolute, 5),
                                                                         new Dimension(),
+                                                                        new Dimension(GridSizeMode.AutoSize),
+                                                                        new Dimension(GridSizeMode.AutoSize),
                                                                     },
                                                                     Content = new[]
                                                                     {
@@ -271,10 +303,91 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
                                                                             {
                                                                                 RelativeSizeAxes = Axes.Both,
                                                                                 RequestEdit = ShowSongSelect,
+                                                                                RequestResults = showResults
                                                                             }
+                                                                        },
+                                                                        new Drawable[]
+                                                                        {
+                                                                            userModsSection = new FillFlowContainer
+                                                                            {
+                                                                                RelativeSizeAxes = Axes.X,
+                                                                                AutoSizeAxes = Axes.Y,
+                                                                                Margin = new MarginPadding { Top = 10 },
+                                                                                Alpha = 0,
+                                                                                Children = new Drawable[]
+                                                                                {
+                                                                                    new SectionHeader("Extra mods"),
+                                                                                    new FillFlowContainer
+                                                                                    {
+                                                                                        AutoSizeAxes = Axes.Both,
+                                                                                        Direction = FillDirection.Horizontal,
+                                                                                        Spacing = new Vector2(10, 0),
+                                                                                        Children = new Drawable[]
+                                                                                        {
+                                                                                            new UserModSelectButton
+                                                                                            {
+                                                                                                Anchor = Anchor.CentreLeft,
+                                                                                                Origin = Anchor.CentreLeft,
+                                                                                                Width = 90,
+                                                                                                Height = 30,
+                                                                                                Text = "Select",
+                                                                                                Action = showUserModSelect,
+                                                                                            },
+                                                                                            new MultiplayerUserModDisplay
+                                                                                            {
+                                                                                                Anchor = Anchor.CentreLeft,
+                                                                                                Origin = Anchor.CentreLeft,
+                                                                                                Scale = new Vector2(0.8f),
+                                                                                            },
+                                                                                        }
+                                                                                    },
+                                                                                }
+                                                                            }
+                                                                        },
+                                                                        new Drawable[]
+                                                                        {
+                                                                            userStyleSection = new FillFlowContainer
+                                                                            {
+                                                                                RelativeSizeAxes = Axes.X,
+                                                                                AutoSizeAxes = Axes.Y,
+                                                                                Margin = new MarginPadding { Top = 10 },
+                                                                                Alpha = 0,
+                                                                                Children = new Drawable[]
+                                                                                {
+                                                                                    new SectionHeader(OnlinePlayStrings.Difficulty),
+                                                                                    userStyleDisplayContainer = new Container<DrawableRoomPlaylistItem>
+                                                                                    {
+                                                                                        RelativeSizeAxes = Axes.X,
+                                                                                        AutoSizeAxes = Axes.Y
+                                                                                    }
+                                                                                }
+                                                                            },
                                                                         },
                                                                     },
                                                                 },
+                                                                null,
+                                                                new GridContainer
+                                                                {
+                                                                    RelativeSizeAxes = Axes.Both,
+                                                                    RowDimensions = new[]
+                                                                    {
+                                                                        new Dimension(GridSizeMode.AutoSize)
+                                                                    },
+                                                                    Content = new[]
+                                                                    {
+                                                                        new Drawable[]
+                                                                        {
+                                                                            new SectionHeader(OnlinePlayStrings.Chat)
+                                                                        },
+                                                                        new Drawable[]
+                                                                        {
+                                                                            chat = new MatchChatDisplay(room)
+                                                                            {
+                                                                                RelativeSizeAxes = Axes.Both
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -311,16 +424,27 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
                     }
                 }
             };
+
+            LoadComponent(userModsSelectOverlay = new MultiplayerUserModSelectOverlay
+            {
+                Beatmap = { BindTarget = Beatmap },
+                Ruleset = { BindTarget = Ruleset },
+            });
         }
 
         protected override void LoadComplete()
         {
             base.LoadComplete();
 
+            userModsSelectOverlayRegistration = overlayManager?.RegisterBlockingOverlay(userModsSelectOverlay);
+
             client.RoomUpdated += onRoomUpdated;
             client.SettingsChanged += onSettingsChanged;
             client.ItemChanged += onItemChanged;
+            client.UserStyleChanged += onUserStyleChanged;
+            client.UserModsChanged += onUserModsChanged;
             client.LoadRequested += onLoadRequested;
+            client.MatchEvent += onMatchEvent;
 
             beatmapAvailabilityTracker.Availability.BindValueChanged(onBeatmapAvailabilityChanged, true);
 
@@ -395,7 +519,36 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             if (client.Room == null)
                 return;
 
+            // Check if we need to make this the current screen as a result of the beatmap set changing while the user's selecting a style.
+            if (this.GetChildScreen() is MultiplayerMatchFreestyleSelect)
+            {
+                MultiplayerPlaylistItem item = client.Room.CurrentPlaylistItem;
+
+                var newBeatmap = beatmapManager.QueryOnlineBeatmapId(item.BeatmapID);
+
+                if (!Beatmap.Value.BeatmapSetInfo.Equals(newBeatmap?.BeatmapSet))
+                    this.MakeCurrent();
+            }
+
             Scheduler.AddOnce(updateGameplayState);
+        }
+
+        /// <summary>
+        /// Responds to changes in the local user's style to update the gameplay state.
+        /// </summary>
+        private void onUserStyleChanged(MultiplayerRoomUser user)
+        {
+            if (user.Equals(client.LocalUser))
+                Scheduler.AddOnce(updateGameplayState);
+        }
+
+        /// <summary>
+        /// Responds to changes in the local user's mods style to update the gameplay state.
+        /// </summary>
+        private void onUserModsChanged(MultiplayerRoomUser user)
+        {
+            if (user.Equals(client.LocalUser))
+                Scheduler.AddOnce(updateGameplayState);
         }
 
         /// <summary>
@@ -406,13 +559,14 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             if (client.Room == null || client.LocalUser == null)
                 return;
 
-            // Only the players the match moved into loading are to load. A request reaching anyone else (a
-            // player who is not ready, or still on the previous round's results) would push a loader that
-            // waits for gameplay the server never started for them, and that cannot be left.
-            if (client.LocalUser.State != MultiplayerUserState.WaitingForLoad)
+            // Only the players the match moved into loading are to load, and a spectator watches. A request reaching
+            // anyone else (a player who is not ready, or still on the previous round's results) would push a loader
+            // that waits for gameplay the server never started for them, and that cannot be left.
+            if (client.LocalUser.State != MultiplayerUserState.WaitingForLoad && client.LocalUser.State != MultiplayerUserState.Spectating)
                 return;
 
-            // LoadRequested can arrive while a previous session's results screen is still showing, so return to this screen first.
+            // In the case of spectating, IMultiplayerClient.LoadRequested can be fired while the game is still spectating a previous session,
+            // and it can arrive while a previous session's results screen is still showing, so return to this screen first.
             if (!parentScreen.IsCurrentScreen())
             {
                 parentScreen.MakeCurrent();
@@ -431,6 +585,8 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             updateGameplayState();
 
             // ... And then check that the set gameplay state is valid.
+            // When spectating, we'll receive LoadRequested() from the server even though we may not yet have the beatmap.
+            // In that case, this method will be invoked again after availability changes in onBeatmapAvailabilityChanged().
             if (Beatmap.IsDefault)
             {
                 Logger.Log("Aborting gameplay start - beatmap not downloaded.");
@@ -446,12 +602,29 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             // fallback is to allow this class to operate when there is no parent OnlineScreen (testing purposes).
             var targetScreen = (Screen?)parentScreen ?? this;
 
-            // Only a player the match moved into loading gets here (see onLoadRequested); a referee watches
-            // the match rather than playing it, and watching one is not offered, so it is never sent into gameplay.
-            if (client.IsReferee)
-                return;
+            switch (client.LocalUser.State)
+            {
+                case MultiplayerUserState.Spectating:
+                    targetScreen.Push(new MultiSpectatorScreen(room, users.Take(PlayerGrid.MAX_PLAYERS).ToArray()));
+                    break;
 
-            targetScreen.Push(new MultiplayerPlayerLoader(() => new MultiplayerPlayer(room, new PlaylistItem(client.Room.CurrentPlaylistItem), users)));
+                default:
+                    if (!client.IsReferee)
+                        targetScreen.Push(new MultiplayerPlayerLoader(() => new MultiplayerPlayer(room, new PlaylistItem(client.Room.CurrentPlaylistItem), users)));
+                    break;
+            }
+        }
+
+        private void onMatchEvent(MatchServerEvent ev)
+        {
+            switch (ev)
+            {
+                case RollEvent rollEvent:
+                    var user = client.Room?.Users.SingleOrDefault(u => u.UserID == rollEvent.UserID)?.User ?? APIUser.UnknownUser(rollEvent.UserID);
+                    string text = $"{user.Username} rolled {"point".ToQuantity(rollEvent.Result)} out of {rollEvent.Max}.";
+                    chat.Channel.Value?.AddNewMessages(new InfoMessage(text));
+                    break;
+            }
         }
 
         /// <summary>
@@ -468,6 +641,10 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             {
                 case DownloadState.LocallyAvailable:
                     updateGameplayState();
+
+                    // Optimistically enter spectator if the match is in progress while spectating.
+                    if (client.LocalUser.State == MultiplayerUserState.Spectating && (client.Room.State == MultiplayerRoomState.WaitingForLoad || client.Room.State == MultiplayerRoomState.Playing))
+                        onLoadRequested();
                     break;
 
                 case DownloadState.NotDownloaded:
@@ -499,10 +676,9 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             if (client.Room == null || client.LocalUser == null)
                 return;
 
-            // Every player plays the host's pick with its required mods: there is no freestyle and there are no free mods.
             MultiplayerPlaylistItem item = client.Room.CurrentPlaylistItem;
-            int gameplayBeatmapId = item.BeatmapID;
-            int gameplayRulesetId = item.RulesetID;
+            int gameplayBeatmapId = client.LocalUser.BeatmapId ?? item.BeatmapID;
+            int gameplayRulesetId = client.LocalUser.RulesetId ?? item.RulesetID;
 
             RulesetInfo ruleset = rulesets.GetRuleset(gameplayRulesetId)!;
             Ruleset rulesetInstance = ruleset.CreateInstance();
@@ -512,7 +688,39 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             var localBeatmap = beatmapManager.QueryOnlineBeatmapId(gameplayBeatmapId);
             Beatmap.Value = beatmapManager.GetWorkingBeatmap(localBeatmap);
             Ruleset.Value = ruleset;
-            Mods.Value = item.RequiredMods.Select(m => m.ToMod(rulesetInstance)).ToArray();
+            Mods.Value = client.LocalUser.Mods.Concat(item.RequiredMods).Select(m => m.ToMod(rulesetInstance)).ToArray();
+
+            bool freemods = !client.IsReferee && (item.Freestyle || item.AllowedMods.Any());
+            bool freestyle = !client.IsReferee && item.Freestyle;
+
+            if (freemods)
+                userModsSection.Show();
+            else
+            {
+                userModsSection.Hide();
+                userModsSelectOverlay.Hide();
+            }
+
+            if (freestyle)
+            {
+                userStyleSection.Show();
+
+                PlaylistItem apiItem = new PlaylistItem(item).With(beatmap: new Optional<IBeatmapInfo>(new APIBeatmap { OnlineID = gameplayBeatmapId }), ruleset: gameplayRulesetId);
+                DrawableRoomPlaylistItem? currentDisplay = userStyleDisplayContainer.SingleOrDefault();
+
+                if (!apiItem.Equals(currentDisplay?.Item))
+                {
+                    userStyleDisplayContainer.Child = currentDisplay = new DrawableRoomPlaylistItem(apiItem, true)
+                    {
+                        AllowReordering = false,
+                        RequestEdit = _ => ShowUserStyleSelect()
+                    };
+                }
+
+                currentDisplay.AllowEditing = localBeatmap != null;
+            }
+            else
+                userStyleSection.Hide();
         }
 
         /// <summary>
@@ -525,6 +733,42 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
                 return;
 
             this.Push(new MultiplayerMatchSongSelect(room, itemToEdit));
+        }
+
+        /// <summary>
+        /// Shows the user mod selection.
+        /// </summary>
+        private void showUserModSelect()
+        {
+            if (!this.IsCurrentScreen())
+                return;
+
+            userModsSelectOverlay.Show();
+        }
+
+        /// <summary>
+        /// Shows the user style selection.
+        /// </summary>
+        public void ShowUserStyleSelect()
+        {
+            if (!this.IsCurrentScreen() || client.Room == null || client.LocalUser == null)
+                return;
+
+            MultiplayerPlaylistItem item = client.Room.CurrentPlaylistItem;
+            this.Push(new MultiplayerMatchFreestyleSelect(new PlaylistItem(item)));
+        }
+
+        /// <summary>
+        /// Shows the results screen for a playlist item.
+        /// </summary>
+        private void showResults(PlaylistItem item)
+        {
+            if (!this.IsCurrentScreen() || client.Room == null || client.LocalUser == null)
+                return;
+
+            // fallback is to allow this class to operate when there is no parent OnlineScreen (testing purposes).
+            var targetScreen = (Screen?)parentScreen ?? this;
+            targetScreen.Push(new PlaylistItemUserBestResultsScreen(client.Room.RoomID, item, client.LocalUser.UserID));
         }
 
         public override void OnEntering(ScreenTransitionEvent e)
@@ -544,7 +788,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             base.OnResuming(e);
             beginHandlingTrack();
 
-            // Required to update beatmap/ruleset when resuming from song selection.
+            // Required to update beatmap/ruleset when resuming from style selection.
             updateGameplayState();
         }
 
@@ -570,6 +814,12 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
                 return base.OnBackButton();
             }
 
+            if (userModsSelectOverlay.State.Value == Visibility.Visible)
+            {
+                userModsSelectOverlay.Hide();
+                return true;
+            }
+
             if (settingsOverlay.State.Value == Visibility.Visible)
             {
                 settingsOverlay.Hide();
@@ -581,6 +831,9 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
 
         private void onLeaving()
         {
+            // Must hide this overlay because it is added to a global container.
+            userModsSelectOverlay.Hide();
+
             endHandlingTrack();
         }
 
@@ -705,12 +958,17 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
         {
             base.Dispose(isDisposing);
 
+            userModsSelectOverlayRegistration?.Dispose();
+
             if (client.IsNotNull())
             {
                 client.RoomUpdated -= onRoomUpdated;
                 client.SettingsChanged -= onSettingsChanged;
                 client.ItemChanged -= onItemChanged;
+                client.UserStyleChanged -= onUserStyleChanged;
+                client.UserModsChanged -= onUserModsChanged;
                 client.LoadRequested -= onLoadRequested;
+                client.MatchEvent -= onMatchEvent;
             }
         }
 

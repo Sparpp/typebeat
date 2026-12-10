@@ -9,6 +9,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
     public partial class MultiplayerMatchFooter : CompositeDrawable
     {
         private const float ready_button_width = 600;
+        private const float spectate_button_width = 200;
 
         public MultiplayerMatchFooter()
         {
@@ -22,6 +23,11 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
                     new Drawable?[]
                     {
                         null,
+                        new MultiplayerSpectateButton
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                        },
+                        null,
                         new MatchStartControl
                         {
                             RelativeSizeAxes = Axes.Both,
@@ -32,6 +38,8 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
                 ColumnDimensions = new[]
                 {
                     new Dimension(),
+                    new Dimension(maxSize: spectate_button_width),
+                    new Dimension(GridSizeMode.Absolute, 5),
                     new Dimension(maxSize: ready_button_width),
                     new Dimension()
                 }

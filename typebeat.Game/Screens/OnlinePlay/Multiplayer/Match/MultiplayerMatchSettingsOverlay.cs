@@ -57,10 +57,17 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
             public Action? SettingsApplied;
 
             public OsuTextBox NameField = null!;
+            private FormSliderBar<byte> maximumParticipantsSliderBar = null!;
+            private FormCheckBox maximumParticipantsCheckbox = null!;
+            public MatchTypePicker TypePicker = null!;
+            public OsuEnumDropdown<QueueMode> QueueModeDropdown = null!;
             public OsuTextBox PasswordTextBox = null!;
+            public OsuCheckbox AutoSkipCheckbox = null!;
             public RoundedButton ApplyButton = null!;
             public OsuSpriteText ErrorText = null!;
 
+            private OsuEnumDropdown<StartMode> startModeDropdown = null!;
+            private OsuSpriteText typeLabel = null!;
             private LoadingLayer loadingLayer = null!;
 
             public void SelectBeatmap() => selectBeatmapButton.TriggerClick();
@@ -136,11 +143,9 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
                                                     AutoSizeAxes = Axes.Y,
                                                     Children = new Drawable[]
                                                     {
-                                                        // Rooms are head-to-head with a host-only queue, so the only settings are the name and an optional password.
                                                         new SectionContainer
                                                         {
-                                                            Anchor = Anchor.TopCentre,
-                                                            Origin = Anchor.TopCentre,
+                                                            Padding = new MarginPadding { Right = FIELD_PADDING / 2 },
                                                             Children = new[]
                                                             {
                                                                 new Section("Room name")
@@ -152,17 +157,115 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
                                                                         LengthLimit = 100,
                                                                     },
                                                                 },
+                                                                // new Section("Room visibility")
+                                                                // {
+                                                                //     Alpha = disabled_alpha,
+                                                                //     Child = AvailabilityPicker = new RoomAvailabilityPicker
+                                                                //     {
+                                                                //         Enabled = { Value = false }
+                                                                //     },
+                                                                // },
+                                                                new Section("Game type")
+                                                                {
+                                                                    Child = new FillFlowContainer
+                                                                    {
+                                                                        AutoSizeAxes = Axes.Y,
+                                                                        RelativeSizeAxes = Axes.X,
+                                                                        Direction = FillDirection.Vertical,
+                                                                        Spacing = new Vector2(7),
+                                                                        Children = new Drawable[]
+                                                                        {
+                                                                            TypePicker = new MatchTypePicker
+                                                                            {
+                                                                                RelativeSizeAxes = Axes.X,
+                                                                            },
+                                                                            typeLabel = new OsuSpriteText
+                                                                            {
+                                                                                Font = OsuFont.GetFont(size: 14),
+                                                                                Colour = colours.Yellow
+                                                                            },
+                                                                        },
+                                                                    },
+                                                                },
+                                                                new Section("Queue mode")
+                                                                {
+                                                                    Child = new Container
+                                                                    {
+                                                                        RelativeSizeAxes = Axes.X,
+                                                                        Height = 40,
+                                                                        Child = QueueModeDropdown = new OsuEnumDropdown<QueueMode>
+                                                                        {
+                                                                            RelativeSizeAxes = Axes.X
+                                                                        }
+                                                                    }
+                                                                },
+                                                                new Section("Auto start")
+                                                                {
+                                                                    Child = new Container
+                                                                    {
+                                                                        RelativeSizeAxes = Axes.X,
+                                                                        Height = 40,
+                                                                        Child = startModeDropdown = new OsuEnumDropdown<StartMode>
+                                                                        {
+                                                                            RelativeSizeAxes = Axes.X
+                                                                        }
+                                                                    }
+                                                                }
+                                                            },
+                                                        },
+                                                        new SectionContainer
+                                                        {
+                                                            Anchor = Anchor.TopRight,
+                                                            Origin = Anchor.TopRight,
+                                                            Padding = new MarginPadding { Left = FIELD_PADDING / 2 },
+                                                            Children = new[]
+                                                            {
+                                                                new Section("Player count")
+                                                                {
+                                                                    Children = new Drawable[]
+                                                                    {
+                                                                        maximumParticipantsCheckbox = new FormCheckBox
+                                                                        {
+                                                                            Caption = "Limited slots",
+                                                                            HintText = "When enabled, total players allowed in a room will be limited. Unlimited when disabled."
+                                                                        },
+                                                                        maximumParticipantsSliderBar = new FormSliderBar<byte>
+                                                                        {
+                                                                            Caption = "Slot count",
+                                                                            RelativeSizeAxes = Axes.X,
+                                                                            Margin = new MarginPadding { Top = 5 },
+                                                                            Current = new BindableNumber<byte>(16)
+                                                                            {
+                                                                                MinValue = 2,
+                                                                                MaxValue = 16,
+                                                                            }
+                                                                        },
+                                                                    },
+                                                                },
                                                                 new Section("Password (optional)")
                                                                 {
                                                                     Child = PasswordTextBox = new OsuPasswordTextBox
                                                                     {
                                                                         RelativeSizeAxes = Axes.X,
                                                                         TabbableContentContainer = this,
+                                                                        // Set quite small to avoid hitting rich presence limits.
+                                                                        // Note that we use JSON encoding so this needs to be well below the 128 byte limit discord end.
+                                                                        // See https://github.com/Lachee/discord-rpc-csharp/blob/master/DiscordRPC/Entities/Secrets.cs#L26-L42
+                                                                        //
+                                                                        // Note that we need at least 36 characters for tournament rooms:
+                                                                        // https://github.com/ppy/osu-server-spectator/blob/406ed09d5825f2fe60c9d5ca08e69db94d873e28/osu.Server.Spectator/Hubs/Referee/RefereeHub.cs#L101
                                                                         LengthLimit = 40,
                                                                     },
                                                                 },
-                                                            },
-                                                        },
+                                                                new Section("Other")
+                                                                {
+                                                                    Child = AutoSkipCheckbox = new OsuCheckbox
+                                                                    {
+                                                                        LabelText = "Automatically skip the beatmap intro"
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
                                                     },
                                                 },
                                                 playlistContainer = new FillFlowContainer
@@ -247,6 +350,8 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
                     loadingLayer = new LoadingLayer(true)
                 };
 
+                TypePicker.Current.BindValueChanged(type => typeLabel.Text = type.NewValue.GetLocalisableDescription(), true);
+
                 operationInProgress.BindTo(ongoingOperationTracker.InProgress);
                 operationInProgress.BindValueChanged(v =>
                 {
@@ -264,8 +369,18 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
                 room.PropertyChanged += onRoomPropertyChanged;
 
                 updateRoomName();
+                updateRoomType();
+                updateRoomQueueMode();
                 updateRoomPassword();
+                updateRoomAutoSkip();
+                updateRoomMaxParticipants();
+                updateRoomAutoStartDuration();
                 updateRoomPlaylist();
+
+                maximumParticipantsCheckbox.Current.BindValueChanged(enabled =>
+                {
+                    maximumParticipantsSliderBar.Alpha = enabled.NewValue ? 1 : 0;
+                }, true);
             }
 
             private void onRoomPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -276,8 +391,28 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
                         updateRoomName();
                         break;
 
+                    case nameof(Room.Type):
+                        updateRoomType();
+                        break;
+
+                    case nameof(Room.QueueMode):
+                        updateRoomQueueMode();
+                        break;
+
                     case nameof(Room.Password):
                         updateRoomPassword();
+                        break;
+
+                    case nameof(Room.AutoSkip):
+                        updateRoomAutoSkip();
+                        break;
+
+                    case nameof(Room.MaxParticipants):
+                        updateRoomMaxParticipants();
+                        break;
+
+                    case nameof(Room.AutoStartDuration):
+                        updateRoomAutoStartDuration();
                         break;
 
                     case nameof(Room.Playlist):
@@ -289,8 +424,31 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
             private void updateRoomName()
                 => NameField.Text = room.Name;
 
+            private void updateRoomType()
+                => TypePicker.Current.Value = room.Type;
+
+            private void updateRoomQueueMode()
+                => QueueModeDropdown.Current.Value = room.QueueMode;
+
             private void updateRoomPassword()
                 => PasswordTextBox.Text = room.Password ?? string.Empty;
+
+            private void updateRoomAutoSkip()
+                => AutoSkipCheckbox.Current.Value = room.AutoSkip;
+
+            private void updateRoomMaxParticipants()
+            {
+                if (room.MaxParticipants.HasValue)
+                {
+                    maximumParticipantsCheckbox.Current.Value = true;
+                    maximumParticipantsSliderBar.Current.Value = room.MaxParticipants.Value;
+                }
+                else
+                    maximumParticipantsCheckbox.Current.Value = false;
+            }
+
+            private void updateRoomAutoStartDuration()
+                => startModeDropdown.Current.Value = (StartMode)room.AutoStartDuration.TotalSeconds;
 
             private void updateRoomPlaylist()
                 => drawablePlaylist.Items.ReplaceRange(0, drawablePlaylist.Items.Count, room.Playlist);
@@ -308,6 +466,8 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
                 if (!ApplyButton.Enabled.Value)
                     return;
 
+                byte? maxParticipants = maximumParticipantsCheckbox.Current.Value ? maximumParticipantsSliderBar.Current.Value : null;
+
                 ErrorText.FadeOut(50);
 
                 Debug.Assert(applyingSettingsOperation == null);
@@ -319,7 +479,12 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
                 {
                     client.ChangeSettings(
                               name: NameField.Text,
-                              password: PasswordTextBox.Text)
+                              password: PasswordTextBox.Text,
+                              matchType: TypePicker.Current.Value,
+                              queueMode: QueueModeDropdown.Current.Value,
+                              autoStartDuration: TimeSpan.FromSeconds((int)startModeDropdown.Current.Value),
+                              autoSkip: AutoSkipCheckbox.Current.Value,
+                              maxParticipants: maxParticipants)
                           .ContinueWith(t => Schedule(() =>
                           {
                               if (t.IsCompletedSuccessfully)
@@ -332,9 +497,12 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
                 {
                     room.Name = NameField.Text;
                     room.Password = PasswordTextBox.Text;
-                    room.Type = MatchType.HeadToHead;
-                    room.QueueMode = QueueMode.HostOnly;
+                    room.Type = TypePicker.Current.Value;
+                    room.QueueMode = QueueModeDropdown.Current.Value;
+                    room.AutoStartDuration = TimeSpan.FromSeconds((int)startModeDropdown.Current.Value);
+                    room.AutoSkip = AutoSkipCheckbox.Current.Value;
                     room.Playlist = drawablePlaylist.Items.ToArray();
+                    room.MaxParticipants = maxParticipants;
 
                     client.CreateRoom(room).ContinueWith(t => Schedule(() =>
                     {
@@ -412,5 +580,25 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
             }
         }
 
+        private enum StartMode
+        {
+            [Description("Off")]
+            Off = 0,
+
+            [Description("10 seconds")]
+            Seconds10 = 10,
+
+            [Description("30 seconds")]
+            Seconds30 = 30,
+
+            [Description("1 minute")]
+            Seconds60 = 60,
+
+            [Description("3 minutes")]
+            Seconds180 = 180,
+
+            [Description("5 minutes")]
+            Seconds300 = 300
+        }
     }
 }

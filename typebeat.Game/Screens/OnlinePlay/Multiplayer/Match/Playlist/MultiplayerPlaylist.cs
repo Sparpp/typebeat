@@ -25,6 +25,11 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match.Playlist
         /// </summary>
         public Action<PlaylistItem>? RequestEdit;
 
+        /// <summary>
+        /// Invoked when the user requests to view the results for an item.
+        /// </summary>
+        public Action<PlaylistItem>? RequestResults;
+
         [Resolved]
         private MultiplayerClient client { get; set; } = null!;
 
@@ -62,6 +67,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match.Playlist
                         {
                             RelativeSizeAxes = Axes.Both,
                             Alpha = 0,
+                            RequestResults = item => RequestResults?.Invoke(item)
                         }
                     }
                 }

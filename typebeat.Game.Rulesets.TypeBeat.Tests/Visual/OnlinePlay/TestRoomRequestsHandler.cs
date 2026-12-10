@@ -13,6 +13,7 @@ using typebeat.Game.Database;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Online.Chat;
 using typebeat.Game.Online.Rooms;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Scoring;
@@ -37,6 +38,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
         // Far from the room ids, so a request that swaps a room id for an item id cannot name the right path by accident.
         private int currentPlaylistItemId = 1001;
         private int currentScoreId = 1;
+
+        // Far from the room and item ids, so a request naming the wrong one cannot reach the right channel by accident.
+        private int currentChannelId = 90_001;
+        private long currentMessageId = 1;
+
+        /// <summary>
+        /// The chat requests this handler served, in order, as the server serves a room channel's: each one's kind
+        /// (<c>join</c>, <c>leave</c>, <c>messages</c>, <c>read</c> or <c>post</c>) and the channel it named, as "join 90001".
+        /// </summary>
+        public IReadOnlyList<string> ChatRequests => chatRequests;
+
+        private readonly List<string> chatRequests = new List<string>();
+
+        /// <summary>
+        /// The messages the local user posted, as the server stored them.
+        /// </summary>
+        public IReadOnlyList<Message> PostedMessages => postedMessages;
+
+        private readonly List<Message> postedMessages = new List<Message>();
 
         /// <summary>
         /// Scores stored for the item being played, as the server keeps a room's submitted scores (local submissions and
@@ -94,6 +114,47 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
         {
             switch (request)
             {
+                case JoinChannelRequest or LeaveChannelRequest or GetMessagesRequest or MarkChannelAsReadRequest:
+                    chatRequests.Add(describeChatRequest(request));
+
+                    if (request is GetMessagesRequest getMessagesRequest)
+                        getMessagesRequest.TriggerSuccess(new List<Message>());
+                    else
+                        request.TriggerSuccess();
+
+                    return true;
+
+                case PostMessageRequest postMessageRequest:
+                {
+                    chatRequests.Add(describeChatRequest(request));
+
+                    var stored = new Message(currentMessageId++)
+                    {
+                        ChannelId = postMessageRequest.Message.ChannelId,
+                        Content = postMessageRequest.Message.Content,
+                        IsAction = postMessageRequest.Message.IsAction,
+                        Sender = localUser,
+                        Timestamp = DateTimeOffset.Now,
+                    };
+
+                    postedMessages.Add(stored);
+                    postMessageRequest.TriggerSuccess(stored);
+                    return true;
+                }
+
+                // The rest of chat is stubbed by the server: no channels to list, no updates, no silences.
+                case GetUpdatesRequest getUpdatesRequest:
+                    getUpdatesRequest.TriggerSuccess(new GetUpdatesResponse { Presence = new List<Channel>(), Messages = new List<Message>() });
+                    return true;
+
+                case ListChannelsRequest listChannelsRequest:
+                    listChannelsRequest.TriggerSuccess(new List<Channel>());
+                    return true;
+
+                case ChatAckRequest chatAckRequest:
+                    chatAckRequest.TriggerSuccess(new ChatAckResponse());
+                    return true;
+
                 case CreateRoomRequest createRoomRequest:
                     var apiRoom = cloneRoom(createRoomRequest.Room);
 
@@ -364,6 +425,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
             room.RoomID = currentRoomId++;
             room.Host = host;
 
+            // A room's chat channel is created with it.
+            if (room.ChannelId == 0)
+                room.ChannelId = currentChannelId++;
+
             for (int i = 0; i < room.Playlist.Count; i++)
             {
                 room.Playlist[i].ID = currentPlaylistItemId++;
@@ -371,6 +436,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
             }
 
             serverSideRooms.Add(room);
+        }
+
+        private static string describeChatRequest(APIRequest request)
+        {
+            switch (request)
+            {
+                case JoinChannelRequest:
+                    return $"join {channelOf(request).Id}";
+
+                case LeaveChannelRequest:
+                    return $"leave {channelOf(request).Id}";
+
+                case GetMessagesRequest getMessages:
+                    return $"messages {getMessages.Channel.Id}";
+
+                case MarkChannelAsReadRequest markAsRead:
+                    return $"read {markAsRead.Channel.Id}";
+
+                case PostMessageRequest post:
+                    return $"post {post.Message.ChannelId}";
+
+                default:
+                    throw new ArgumentException($"{request} is not a chat request", nameof(request));
+            }
+
+            // The join and leave requests keep their channel to themselves.
+            static Channel channelOf(APIRequest request)
+                => (Channel)request.GetType().GetField("channel", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(request)!;
         }
 
         private Room createResponseRoom(Room room, bool withParticipants)

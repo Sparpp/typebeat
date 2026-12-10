@@ -117,6 +117,8 @@ namespace typebeat.Game.Overlays.Mods
         private Container aboveColumnsContent = null!;
         private ModCustomisationPanel customisationPanel = null!;
 
+        protected virtual SelectAllModsButton? SelectAllModsButton => null;
+
         private Sample? columnAppearSample;
 
         public readonly Bindable<WorkingBeatmap?> Beatmap = new Bindable<WorkingBeatmap?>();
@@ -662,8 +664,11 @@ namespace typebeat.Game.Overlays.Mods
         /// </remarks>
         public bool OnPressed(KeyBindingPressEvent<PlatformAction> e)
         {
-            // The "select all mods" button only exists in the (removed) free-mod select overlay, so there is nothing to handle here.
-            return false;
+            if (e.Repeat || e.Action != PlatformAction.SelectAll || SelectAllModsButton == null)
+                return false;
+
+            SelectAllModsButton.TriggerClick();
+            return true;
         }
 
         public void OnReleased(KeyBindingReleaseEvent<PlatformAction> e)
