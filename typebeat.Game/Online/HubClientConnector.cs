@@ -5,6 +5,7 @@ using System;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http.Connections.Client;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using osu.Framework;
@@ -74,16 +75,7 @@ namespace typebeat.Game.Online
         protected override Task<PersistentEndpointClient> BuildConnectionAsync(CancellationToken cancellationToken)
         {
             var builder = new HubConnectionBuilder()
-                .WithUrl(Endpoint, options =>
-                {
-                    // Configuring proxies is not supported on iOS, see https://github.com/xamarin/xamarin-macios/issues/14632.
-                    if (RuntimeInfo.OS != RuntimeInfo.Platform.iOS)
-                        options.Proxy = HttpClient.DefaultProxy;
-
-                    options.AccessTokenProvider = () => Task.FromResult<string?>(API.AccessToken);
-                    options.Headers.Add(VERSION_HASH_HEADER, versionHash);
-                    options.Headers.Add(CLIENT_SESSION_ID_HEADER, API.SessionIdentifier.ToString());
-                });
+                .WithUrl(Endpoint, ConfigureHttpConnection);
 
             builder.AddMessagePackProtocol(options =>
             {
@@ -95,6 +87,23 @@ namespace typebeat.Game.Online
             ConfigureConnection?.Invoke(newConnection);
 
             return Task.FromResult((PersistentEndpointClient)new HubClient(newConnection));
+        }
+
+        /// <summary>
+        /// What every connection attempt of this connector sends its HTTP requests with.
+        /// </summary>
+        internal void ConfigureHttpConnection(HttpConnectionOptions options)
+        {
+            // Configuring proxies is not supported on iOS, see https://github.com/xamarin/xamarin-macios/issues/14632.
+            if (RuntimeInfo.OS != RuntimeInfo.Platform.iOS)
+                options.Proxy = HttpClient.DefaultProxy;
+
+            options.AccessTokenProvider = () => Task.FromResult<string?>(API.AccessToken);
+            options.Headers.Add(VERSION_HASH_HEADER, versionHash);
+            options.Headers.Add(CLIENT_SESSION_ID_HEADER, API.SessionIdentifier.ToString());
+
+            // The negotiation is tried over HTTP/2 first, see the handler.
+            options.HttpMessageHandlerFactory = inner => new HubHttpVersionFallbackHandler(inner, ClientName);
         }
 
         /// <summary>
