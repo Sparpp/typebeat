@@ -39,6 +39,7 @@ using typebeat.Game.Screens.OnlinePlay.Match.Components;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer.Match;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer.Participants;
+using typebeat.Game.Screens.OnlinePlay.Multiplayer.Spectate;
 using typebeat.Game.Screens.Play;
 using typebeat.Game.Screens.Play.HUD;
 using osuTK.Input;
@@ -296,12 +297,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                                                                     && channelManager.JoinedChannels.Any(c => c.Id == channelId));
             AddUntilStep("and fetched its messages", () => components.RequestsHandler.ChatRequests.Contains($"messages {channelId}"));
 
-            AddStep("type a message", () =>
+            AddStep("click into the chat", () =>
             {
-                var textBox = matchChat()!.ChildrenOfType<TextBox>().Single();
-                InputManager.ChangeFocus(textBox);
-                textBox.Text = "hello room";
+                InputManager.MoveMouseTo(matchChat()!.ChildrenOfType<TextBox>().Single());
+                InputManager.Click(MouseButton.Left);
             });
+            AddUntilStep("the chat has focus", () => matchChat()!.ChildrenOfType<TextBox>().Single().HasFocus);
+            AddStep("type a message", () => matchChat()!.ChildrenOfType<TextBox>().Single().Text = "hello room");
             AddStep("send it", () => InputManager.Key(Key.Enter));
 
             AddUntilStep("the message reached the room's channel", () => components.RequestsHandler.PostedMessages.Any(m => m.ChannelId == channelId && m.Content == "hello room"));
@@ -372,6 +374,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddUntilStep("the intro was skipped", () => gameplayTime(), () => Is.GreaterThan(250_000));
             AddAssert("with no vote", () => client.ClientRoom?.Users.All(u => !u.VotedToSkipIntro) == true);
+        }
+
+        [Test]
+        public void TestASpectatorWatchesTheMatch()
+        {
+            createRoom(() => createRoomModel("Watched room"));
+
+            AddStep("another player joins ready", () =>
+            {
+                client.AddUser(new APIUser { Id = other_user_id, Username = "Other" });
+                client.ChangeUserBeatmapAvailability(other_user_id, BeatmapAvailability.LocallyAvailable());
+                client.ChangeUserState(other_user_id, MultiplayerUserState.Ready);
+            });
+
+            ClickButtonWhenEnabled<MultiplayerSpectateButton>();
+            AddUntilStep("local user is spectating", () => client.LocalUser?.State == MultiplayerUserState.Spectating);
+
+            AddStep("the match starts", () => client.StartMatch().WaitSafely());
+            AddUntilStep("the other player is loading", () => client.ServerRoom?.Users.Single(u => u.UserID == other_user_id).State == MultiplayerUserState.WaitingForLoad);
+
+            AddUntilStep("the spectator watches the match", () => components.CurrentScreen is MultiSpectatorScreen { IsLoaded: true });
+            AddAssert("the local user is not loading a play of their own", () => client.LocalUser?.State == MultiplayerUserState.Spectating);
         }
 
         /// <summary>

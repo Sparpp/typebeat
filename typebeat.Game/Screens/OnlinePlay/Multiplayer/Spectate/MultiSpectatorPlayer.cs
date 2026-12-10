@@ -30,6 +30,11 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Spectate
         /// </summary>
         public IAggregateAudioAdjustment ClockAdjustmentsFromMods => clockAdjustmentsFromMods;
 
+        /// <summary>
+        /// Raised once the watched play is complete here, which is when its clock is no longer needed.
+        /// </summary>
+        public event Action? OnGameplayCompleted;
+
         private readonly AudioAdjustments clockAdjustmentsFromMods = new AudioAdjustments();
         private readonly SpectatorPlayerClock spectatorPlayerClock;
 
@@ -63,6 +68,12 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Spectate
 
             // also applied in `MultiplayerPlayer.load()`
             ScoreProcessor.ApplyNewJudgementsWhenFailed = true;
+
+            ScoreProcessor.HasCompleted.BindValueChanged(completed =>
+            {
+                if (completed.NewValue)
+                    OnGameplayCompleted?.Invoke();
+            });
 
             HUDOverlay.HoldToQuit.Expire();
 

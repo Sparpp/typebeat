@@ -31,6 +31,14 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Spectate
         public event Action? OnGameplayStarted;
 
         /// <summary>
+        /// Whether the play loaded in the area is complete, which for type!beat can be well after the player finished it
+        /// (see <see cref="WhenGameplayCompleted"/>).
+        /// </summary>
+        public bool GameplayCompleted { get; private set; }
+
+        private Action? onGameplayCompleted;
+
+        /// <summary>
         /// Whether a <see cref="Player"/> is loaded in the area.
         /// </summary>
         public bool PlayerLoaded => (stack?.CurrentScreen as Player)?.IsLoaded == true;
@@ -119,6 +127,14 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Spectate
             {
                 var player = new MultiSpectatorPlayer(Score, sessionFrames, SpectatorPlayerClock);
                 player.OnGameplayStarted += () => OnGameplayStarted?.Invoke();
+                player.OnGameplayCompleted += () => Schedule(() =>
+                {
+                    GameplayCompleted = true;
+
+                    var action = onGameplayCompleted;
+                    onGameplayCompleted = null;
+                    action?.Invoke();
+                });
 
                 clockAdjustmentsFromMods.BindAdjustments(player.ClockAdjustmentsFromMods);
 
@@ -126,6 +142,17 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Spectate
             }));
 
             loadingLayer.Hide();
+        }
+
+        /// <summary>
+        /// Runs <paramref name="action"/> once the play loaded in the area is complete, or now if it already is or none was loaded.
+        /// </summary>
+        public void WhenGameplayCompleted(Action action)
+        {
+            if (Score == null || GameplayCompleted)
+                action();
+            else
+                onGameplayCompleted += action;
         }
 
         private bool mute = true;
