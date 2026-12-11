@@ -27,7 +27,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     /// LINE-level actions on top (add at playhead, split before word, merge, delete), then the
     /// line view (index, text, start / sung end / window end, granularity, estimated badge),
     /// then the interactive fine-timing surface (<see cref="LyricTimeline"/>), and WORD-level
-    /// actions on the bottom (add word, remove word, subdivide, unsubdivide, insert pause) right
+    /// actions on the bottom (add word, remove word, subdivide, unsubdivide, insert pause, freestyle) right
     /// beside the word blocks they act on. A line with an ORIGINAL text (backlog 330) also gets the
     /// two-row word editor (<see cref="WordScriptEditor"/>) between the readouts and the strip.
     /// The word actions address the TRACK picked on the strip (backlog 445): on the backing track
@@ -76,6 +76,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private RoundedButton subdivideButton = null!;
         private RoundedButton unsubdivideButton = null!;
         private RoundedButton insertPauseButton = null!;
+        private RoundedButton freestyleButton = null!;
         private Box background = null!;
         private readonly EditorLyricFontResolutionCache lyricFontResolution = new EditorLyricFontResolutionCache();
         private string? resolvedLyricFont;
@@ -210,6 +211,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                                 // edit, so it lives beside the subdivision buttons that it is clamped
                                 // and dragged like. Also gated on a word being selected (backlog 390).
                                 insertPauseButton = actionButton("insert pause (P)", InsertPauseOnSelectedWords, inertWhenDisabled: true),
+                                freestyleButton = actionButton("freestyle", convertSelectedWordsToFreestyle, tooltip: "Turns the selected words into freestyle characters", inertWhenDisabled: true),
                             })),
                         },
                     },
@@ -357,6 +359,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             subdivideButton.Enabled.Value = backing ? backingWordSelected : wordSelected;
             unsubdivideButton.Enabled.Value = backing ? backingWordSelected : wordSelected;
             insertPauseButton.Enabled.Value = wordSelected && !backing;
+            freestyleButton.Enabled.Value = wordSelected && !backing;
 
             if (line == null || !live)
             {
@@ -675,6 +678,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             state.SelectUnit(mergedSelection[0]);
             state.SelectedUnitIndices.UnionWith(mergedSelection);
+        }
+
+        private void convertSelectedWordsToFreestyle()
+        {
+            if (state.ActiveLine.Value is TypeBeatHitObject line)
+                TypeBeatEditorOperations.ConvertWordsToFreestyle(editorBeatmap, line, selectedWords(line));
         }
 
         private void mergeNext()

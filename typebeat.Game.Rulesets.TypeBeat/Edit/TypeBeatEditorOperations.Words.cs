@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
@@ -71,6 +72,92 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             commitWordMerge(editorBeatmap, hitObject, merged);
             return selection.ToArray();
+        }
+
+        /// <summary>
+        /// Turns each of the <paramref name="selected"/> words into FREESTYLE characters
+        /// (<see cref="Typeability.FREESTYLE_MARKER"/>), as many as the word is typed with, in one undo
+        /// step. The words keep their spans, subdivisions, rests and holds, and a word's original is
+        /// dropped with its spelling. Returns false when nothing changed.
+        /// </summary>
+        public static bool ConvertWordsToFreestyle(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, IEnumerable<int> selected)
+        {
+            var line = hitObject.Line;
+
+            if (!editorBeatmap.HitObjects.Contains(hitObject) || WordCount(line) != line.Units.Count)
+                return false;
+
+            var targets = selected.ToHashSet();
+            var entries = entriesOf(line);
+            bool changed = false;
+            int unitIndex = 0;
+
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if (entries[i].Unit is not TimedUnit unit)
+                    continue;
+
+                if (targets.Contains(unitIndex++) && asFreestyle(unit) is var freestyle && freestyle.Text != unit.Text)
+                {
+                    entries[i] = (freestyle, null);
+                    changed = true;
+                }
+            }
+
+            if (!changed)
+                return false;
+
+            commitEntries(editorBeatmap, hitObject, entries, line.Original);
+            return true;
+        }
+
+        /// <summary>
+        /// <paramref name="unit"/> spelled in freestyle characters. Punctuation is dropped, since it is not
+        /// typed, except the hyphen, which is typed as a space, and a mark that is a whole segment by itself.
+        /// Every cut is an index into the spelling, so each moves with its letter, and a derived subdivision
+        /// is stored as an authored one: the syllabifier cannot read the new spelling. A word with nothing
+        /// to type comes back as it is.
+        /// </summary>
+        private static TimedUnit asFreestyle(TimedUnit unit)
+        {
+            if (!unit.Text.Any(Typeability.IsCell))
+                return unit;
+
+            var splits = SyllableSegments.SplitsFor(unit);
+            int[] cuts = splits.Concat(unit.Pauses.Select(p => Math.Clamp(p.SplitChar, 0, unit.Text.Length))).Distinct().OrderBy(c => c).ToArray();
+            var text = new StringBuilder();
+            int[] moved = new int[unit.Text.Length + 1];
+
+            for (int i = 0; i < unit.Text.Length; i++)
+            {
+                moved[i] = text.Length;
+
+                int from = cuts.Where(c => c <= i).DefaultIfEmpty(0).Last();
+                int to = cuts.Where(c => c > i).DefaultIfEmpty(unit.Text.Length).First();
+
+                if (Typeability.IsCell(unit.Text[i]))
+                    text.Append(Typeability.FREESTYLE_MARKER);
+                else if (unit.Text[i] == Typeability.WORD_BREAK || !unit.Text[from..to].Any(Typeability.IsCell))
+                    text.Append(unit.Text[i]);
+            }
+
+            moved[^1] = text.Length;
+
+            return new TimedUnit
+            {
+                Text = text.ToString(),
+                StartTime = unit.StartTime,
+                EndTime = unit.EndTime,
+                Source = unit.Source,
+                Confidence = unit.Confidence,
+                SyllableBoundaries = unit.SyllableBoundaries,
+                SyllableSplits = splits.Select(s => moved[s]).ToArray(),
+                Pauses = unit.Pauses.Select(p => p with { SplitChar = moved[Math.Clamp(p.SplitChar, 0, unit.Text.Length)] }).ToArray(),
+                Objects = unit.Objects with
+                {
+                    Holds = HeldWord.UsableHolds(unit).Select(h => h with { Char = moved[h.Char] }).ToArray(),
+                },
+            };
         }
 
         private static bool tryMergeWords(LyricLine line, int leftIndex, typebeat.Game.Beatmaps.BeatmapLanguage language, out LyricLine mergedLine)
