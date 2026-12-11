@@ -957,15 +957,25 @@ namespace typebeat.Game.Screens.Edit.Setup
 
             // A video may also be the soundtrack (e.g. an imported MP4). Only remove files
             // once no difficulty references them as audio, an image, or a storyboard resource.
-            foreach (var oldFile in oldFiles)
+            var replaced = oldFiles.Select(f => f!.Filename);
+
+            // A change of video takes every other unused video with it (one a difficulty no longer
+            // shares, or whose name the map could not read back): nothing shows them to the mapper,
+            // and they count towards the upload limit.
+            if (baseFilename == "video")
             {
-                string filename = oldFile!.Filename;
+                replaced = replaced.Concat(set.Files.Select(f => f.Filename)
+                                              .Where(f => SupportedExtensions.VIDEO_EXTENSIONS.Contains(Path.GetExtension(f).ToLowerInvariant())));
+            }
+
+            foreach (string filename in replaced.Distinct(StringComparer.OrdinalIgnoreCase).ToArray())
+            {
                 bool stillUsed = difficulties.Any(d =>
                     string.Equals(d.Working.Metadata.AudioFile, filename, StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(d.Working.Metadata.BackgroundFile, filename, StringComparison.OrdinalIgnoreCase) ||
                     d.Working.Storyboard.Layers.Any(l => l.Elements.Any(e => string.Equals(e.Path, filename, StringComparison.OrdinalIgnoreCase))));
-                if (!stillUsed)
-                    beatmaps.DeleteFile(set, oldFile);
+                if (!stillUsed && set.GetFile(filename) is RealmNamedFileUsage unused)
+                    beatmaps.DeleteFile(set, unused);
             }
 
             foreach (var target in targets.Where(d => !d.Info.Equals(current.BeatmapInfo)))

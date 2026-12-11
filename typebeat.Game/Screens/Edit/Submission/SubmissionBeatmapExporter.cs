@@ -13,6 +13,7 @@ using typebeat.Game.Database;
 using typebeat.Game.IO;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Storyboards;
+using typebeat.Game.Utils;
 using Decoder = typebeat.Game.Beatmaps.Formats.Decoder;
 
 namespace typebeat.Game.Screens.Edit.Submission
@@ -22,7 +23,9 @@ namespace typebeat.Game.Screens.Edit.Submission
     /// difficulty. Unlike lazer's submission exporter this re-encodes each <c>.osu</c> through the
     /// ruleset's NATIVE format encoder (the "type!beat file format" with its [Lyrics] section),
     /// the legacy encoder cannot represent [Lyrics] and would destroy the map. All other files
-    /// (audio, background, video) are copied byte-for-byte by the base exporter.
+    /// (audio, background, video) are copied byte-for-byte by the base exporter, except a video no
+    /// difficulty uses, which is left out: nothing in the editor shows the mapper it is there, and it
+    /// counts towards the upload limit.
     /// </summary>
     public class SubmissionBeatmapExporter : BeatmapExporter
     {
@@ -34,6 +37,57 @@ namespace typebeat.Game.Screens.Edit.Submission
         {
             beatmapSetId = putBeatmapSetResponse.BeatmapSetId;
             allocatedBeatmapIds = putBeatmapSetResponse.BeatmapIds.Select(id => (int)id).ToHashSet();
+        }
+
+        protected override IEnumerable<INamedFileUsage> GetFiles(BeatmapSetInfo model)
+        {
+            var files = base.GetFiles(model).ToList();
+
+            if (!files.Any(isVideo))
+                return files;
+
+            var used = filesInUse(model);
+            return files.Where(f => !isVideo(f) || used.Contains(f.Filename));
+        }
+
+        private static bool isVideo(INamedFileUsage file) => SupportedExtensions.VIDEO_EXTENSIONS.Contains(Path.GetExtension(file.Filename).ToLowerInvariant());
+
+        /// <summary>Every file the set's difficulties and storyboards name.</summary>
+        private HashSet<string> filesInUse(BeatmapSetInfo model)
+        {
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var beatmap in model.Beatmaps)
+            {
+                used.Add(beatmap.Metadata.AudioFile);
+                used.Add(beatmap.Metadata.BackgroundFile);
+
+                if (beatmap.File != null)
+                    addStoryboard(beatmap.File);
+            }
+
+            foreach (var file in model.Files.Where(f => f.Filename.EndsWith(".osb", StringComparison.OrdinalIgnoreCase)))
+                addStoryboard(file);
+
+            return used;
+
+            void addStoryboard(INamedFileUsage file)
+            {
+                using var stream = base.GetFileContents(model, file);
+
+                if (stream == null)
+                    return;
+
+                using var reader = new LineBufferedReader(stream);
+
+                // A standalone .osb has no format header for the decoder to be picked by.
+                var storyboard = file.Filename.EndsWith(".osb", StringComparison.OrdinalIgnoreCase)
+                    ? new LegacyStoryboardDecoder().Decode(reader)
+                    : Decoder.GetDecoder<Storyboard>(reader).Decode(reader);
+
+                foreach (var element in storyboard.Layers.SelectMany(l => l.Elements))
+                    used.Add(element.Path);
+            }
         }
 
         protected override Stream? GetFileContents(BeatmapSetInfo model, INamedFileUsage file)

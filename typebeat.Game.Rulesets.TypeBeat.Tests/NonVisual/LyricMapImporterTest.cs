@@ -803,7 +803,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.Multiple(() =>
                 {
                     Assert.That(archive.GetEntry("Some Artist - Some Song.mp3"), Is.Not.Null, "the extracted audio must travel in the set");
-                    Assert.That(archive.GetEntry("Some Artist - Some Song.mp4"), Is.Not.Null, "the video must travel in the set too");
+                    Assert.That(archive.GetEntry("video.mp4"), Is.Not.Null, "the video must travel in the set too");
                 });
 
                 string osuText = readEntry(archive.Entries.Single(e => e.FullName.EndsWith(".osu", StringComparison.OrdinalIgnoreCase)));
@@ -814,7 +814,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                     // Byte-identical to the line the unsplit import has always written: an extraction
                     // is sample-accurate, so the video needs no offset (backlog 232's seam stays at 0).
-                    Assert.That(osuText, Does.Contain("Video,0,\"Some Artist - Some Song.mp4\""));
+                    Assert.That(osuText, Does.Contain("Video,0,\"video.mp4\""));
 
                     // The whole point of splitting BEFORE alignment: the local aligner sees the audio,
                     // never the container. One variable (BuildOszAsync's effectiveAudioPath) is both
@@ -889,9 +889,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.Multiple(() =>
                 {
                     Assert.That(archive.GetEntry("A - B.mp3"), Is.Not.Null);
-                    Assert.That(archive.GetEntry("A - B.mp4"), Is.Not.Null);
+                    Assert.That(archive.GetEntry("video.mp4"), Is.Not.Null);
                     Assert.That(osuText, Does.Contain("AudioFilename: A - B.mp3"));
-                    Assert.That(osuText, Does.Contain("Video,0,\"A - B.mp4\""));
+                    Assert.That(osuText, Does.Contain("Video,0,\"video.mp4\""));
                 });
             }
             finally

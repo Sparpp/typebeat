@@ -73,7 +73,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 // aligner's own line times, so they are the same numbers this map has always got.
                 (double previewTime, double audioLeadIn) = computePolish(timingJson);
 
-                string? videoFilename = videoSourcePath == null ? null : Path.GetFileName(videoSourcePath);
+                // Named as the editor's video chooser names one, never after the source: the [Events] line
+                // is split on commas, so a map whose video has one in its name would not find it.
+                string? videoFilename = videoSourcePath == null ? null : $"video{Path.GetExtension(videoSourcePath).ToLowerInvariant()}";
 
                 // The import boundary (backlog 255, backlog 445): backing vocals leave the TYPED lyric
                 // HERE and become the lines' backing vocals, because the decode reads a bracket as a literal mark.

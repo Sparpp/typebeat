@@ -46,11 +46,12 @@ namespace typebeat.Game.Database
             using (var writer = new ZipWriter(outputStream, zipWriterOptions))
             {
                 int i = 0;
-                int fileCount = model.Files.Count();
+                var files = GetFiles(model).ToList();
+                int fileCount = files.Count;
                 bool anyFileMissing = false;
                 HashSet<string> filesWritten = [];
 
-                foreach (var file in model.Files)
+                foreach (var file in files)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
 
@@ -81,6 +82,9 @@ namespace typebeat.Game.Database
                 }
             }
         }
+
+        /// <summary>The files of <paramref name="model"/> that go into the archive.</summary>
+        protected virtual IEnumerable<INamedFileUsage> GetFiles(TModel model) => model.Files;
 
         protected virtual Stream? GetFileContents(TModel model, INamedFileUsage file) => UserFileStorage.GetStream(file.File.GetStoragePath());
     }
