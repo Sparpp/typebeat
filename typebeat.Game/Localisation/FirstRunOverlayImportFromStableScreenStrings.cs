@@ -40,7 +40,7 @@ namespace typebeat.Game.Localisation
         public static LocalisableString ImportInProgress => new TranslatableString(getKey(@"import_in_progress"), @"Your import will continue in the background. Check on its progress in the notifications sidebar!");
 
         /// <summary>
-        /// "calculating.."
+        /// "calculating..."
         /// </summary>
         public static LocalisableString Calculating => new TranslatableString(getKey(@"calculating"), @"calculating...");
 

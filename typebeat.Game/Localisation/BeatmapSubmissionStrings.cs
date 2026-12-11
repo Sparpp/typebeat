@@ -45,22 +45,22 @@ namespace typebeat.Game.Localisation
         public static LocalisableString ConfirmSubmission => new TranslatableString(getKey(@"confirm_submission"), @"Submit beatmap!");
 
         /// <summary>
-        /// "Exporting beatmap for compatibility.."
+        /// "Exporting beatmap for compatibility..."
         /// </summary>
         public static LocalisableString Exporting => new TranslatableString(getKey(@"exporting"), @"Exporting beatmap for compatibility...");
 
         /// <summary>
-        /// "Preparing for upload.."
+        /// "Preparing for upload..."
         /// </summary>
         public static LocalisableString Preparing => new TranslatableString(getKey(@"preparing"), @"Preparing for upload...");
 
         /// <summary>
-        /// "Uploading beatmap contents.."
+        /// "Uploading beatmap contents..."
         /// </summary>
         public static LocalisableString Uploading => new TranslatableString(getKey(@"uploading"), @"Uploading beatmap contents...");
 
         /// <summary>
-        /// "Finishing up.."
+        /// "Finishing up..."
         /// </summary>
         public static LocalisableString Finishing => new TranslatableString(getKey(@"finishing"), @"Finishing up...");
 

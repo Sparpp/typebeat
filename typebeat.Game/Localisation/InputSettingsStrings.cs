@@ -91,7 +91,7 @@ namespace typebeat.Game.Localisation
         public static LocalisableString ActionHasNoKeyBinding => new TranslatableString(getKey(@"action_has_no_key_binding"), @"(none)");
 
         /// <summary>
-        /// "Press a key combination to set a new binding.."
+        /// "Press a key combination to set a new binding..."
         /// </summary>
         public static LocalisableString PendingBinding => new TranslatableString(getKey(@"press_akey_combination_to"), @"Press a key combination to set a new binding...");
 

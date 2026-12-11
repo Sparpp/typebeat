@@ -40,7 +40,7 @@ namespace typebeat.Game.Localisation
         public static LocalisableString FreestyleButtonTooltip => new TranslatableString(getKey(@"freestyle_button_tooltip"), @"Each player can choose their preferred difficulty, ruleset and mods");
 
         /// <summary>
-        /// "Searching for opponents.."
+        /// "Searching for opponents..."
         /// </summary>
         public static LocalisableString SearchingForOpponents => new TranslatableString(getKey(@"searching_for_opponents"), @"Searching for opponents...");
 

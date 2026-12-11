@@ -94,7 +94,7 @@ Please try changing your audio device to a working setting.");
         public static LocalisableString MissingBeatmapForReplay => new TranslatableString(getKey(@"missing_beatmap_for_replay"), @"You do not have the beatmap for this replay");
 
         /// <summary>
-        /// "Downloading missing beatmap for this replay.."
+        /// "Downloading missing beatmap for this replay..."
         /// </summary>
         public static LocalisableString DownloadingBeatmapForReplay => new TranslatableString(getKey(@"downloading_beatmap_for_replay"), @"Downloading missing beatmap for this replay...");
 
@@ -121,7 +121,7 @@ Click to see what's new!", version);
         public static LocalisableString NotOfficialBuild => new TranslatableString(getKey(@"not_official_build"), @"This is not an official build of the game. Scores will not be submitted and other online systems may not work as intended");
 
         /// <summary>
-        /// "Downloading update.."
+        /// "Downloading update..."
         /// </summary>
         public static LocalisableString DownloadingUpdate => new TranslatableString(getKey(@"downloading_update"), @"Downloading update...");
 
@@ -171,12 +171,12 @@ Click to see what's new!", version);
         public static LocalisableString Downloading(string info) => new TranslatableString(getKey(@"downloading"), @"Downloading {0}", info);
 
         /// <summary>
-        /// "Collections import is initialising.."
+        /// "Collections import is initialising..."
         /// </summary>
         public static LocalisableString CollectionsImportInitialising => new TranslatableString(getKey(@"collections_import_initialising"), @"Collections import is initialising...");
 
         /// <summary>
-        /// "Reading collections.."
+        /// "Reading collections..."
         /// </summary>
         public static LocalisableString ReadingCollections => new TranslatableString(getKey(@"reading_collections"), @"Reading collections...");
 
@@ -216,7 +216,7 @@ Click to see what's new!", version);
         public static LocalisableString ActionInterruptedByDialog => new TranslatableString(getKey(@"action_interrupted_by_dialog"), @"An action was interrupted due to a dialog being displayed");
 
         /// <summary>
-        /// "Exporting {0}.."
+        /// "Exporting {0}..."
         /// </summary>
         public static LocalisableString FileExportOngoing(string filename) => new TranslatableString(getKey(@"file_export_ongoing"), @"Exporting {0}...", filename);
 
@@ -226,7 +226,7 @@ Click to see what's new!", version);
         public static LocalisableString FileExportFinished(string filename) => new TranslatableString(getKey(@"file_export_finished"), @"Exported {0}! Click to view", filename);
 
         /// <summary>
-        /// "Exporting logs.."
+        /// "Exporting logs..."
         /// </summary>
         public static LocalisableString LogsExportOngoing => new TranslatableString(getKey(@"logs_export_ongoing"), @"Exporting logs...");
 
@@ -253,7 +253,7 @@ Click to see what's new!", version);
 {0}", filename);
 
         /// <summary>
-        /// "Uploading screenshot.."
+        /// "Uploading screenshot..."
         /// </summary>
         public static LocalisableString UploadingScreenshot => new TranslatableString(getKey(@"uploading_screenshot"), @"Uploading screenshot...");
 
@@ -273,7 +273,7 @@ Click to see what's new!", version);
         public static LocalisableString ScreenshotTooManyUploads => new TranslatableString(getKey(@"screenshot_too_many_uploads"), @"You are trying to upload screenshots too fast!");
 
         /// <summary>
-        /// "The multiplayer server will be right back.."
+        /// "The multiplayer server will be right back..."
         /// </summary>
         public static LocalisableString MultiplayerServerShuttingDownImmediately => new TranslatableString(getKey(@"multiplayer_server_shutting_down_immediately"), @"The multiplayer server will be right back...");
 
@@ -288,7 +288,7 @@ Click to see what's new!", version);
         public static LocalisableString CollectionCreated(string name, int beatmapsCount) => new TranslatableString(getKey(@"collection_created"), @"Created new collection ""{0}"" with {1} beatmaps", name, beatmapsCount);
 
         /// <summary>
-        /// "Added {0} beatmaps to collection &quot;{1}&quot;"
+        /// "Added {0} beatmaps to collection &quot;{1}&quot;."
         /// </summary>
         public static LocalisableString CollectionBeatmapsAdded(string name, int beatmapsCount) => new TranslatableString(getKey(@"collection_beatmaps_added"), @"Added {0} beatmaps to collection ""{1}"".", beatmapsCount, name);
 

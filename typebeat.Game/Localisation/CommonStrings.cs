@@ -65,12 +65,12 @@ namespace typebeat.Game.Localisation
         public static LocalisableString Download => new TranslatableString(getKey(@"download"), @"Download");
 
         /// <summary>
-        /// "Downloading.."
+        /// "Downloading..."
         /// </summary>
         public static LocalisableString Downloading => new TranslatableString(getKey(@"downloading"), @"Downloading...");
 
         /// <summary>
-        /// "Importing.."
+        /// "Importing..."
         /// </summary>
         public static LocalisableString Importing => new TranslatableString(getKey(@"importing"), @"Importing...");
 
@@ -200,12 +200,12 @@ namespace typebeat.Game.Localisation
         public static LocalisableString CopyLink => new TranslatableString(getKey(@"copy_link"), @"Copy link");
 
         /// <summary>
-        /// "Manage.."
+        /// "Manage..."
         /// </summary>
         public static LocalisableString Manage => new TranslatableString(getKey(@"manage"), @"Manage...");
 
         /// <summary>
-        /// "Details.."
+        /// "Details..."
         /// </summary>
         public static LocalisableString Details => new TranslatableString(getKey(@"details"), @"Details...");
 
@@ -215,7 +215,7 @@ namespace typebeat.Game.Localisation
         public static LocalisableString Mapper => new TranslatableString(getKey(@"mapper"), @"Mapper");
 
         /// <summary>
-        /// "Delete.."
+        /// "Delete..."
         /// </summary>
         public static LocalisableString DeleteWithConfirmation => new TranslatableString(getKey(@"delete_with_confrmation"), @"Delete...");
 

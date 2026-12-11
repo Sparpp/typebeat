@@ -10,12 +10,12 @@ namespace typebeat.Game.Localisation
         private const string prefix = @"typebeat.Game.Resources.Localisation.Toolbar";
 
         /// <summary>
-        /// "Connection interrupted, will try to reconnect.."
+        /// "Connection interrupted, will try to reconnect..."
         /// </summary>
         public static LocalisableString AttemptingToReconnect => new TranslatableString(getKey(@"attempting_to_reconnect"), @"Connection interrupted, will try to reconnect...");
 
         /// <summary>
-        /// "Connecting.."
+        /// "Connecting..."
         /// </summary>
         public static LocalisableString Connecting => new TranslatableString(getKey(@"connecting"), @"Connecting...");
 

@@ -10,7 +10,7 @@ namespace typebeat.Game.Localisation
         private const string prefix = @"typebeat.Game.Resources.Localisation.LayoutSettings";
 
         /// <summary>
-        /// "Checking for fullscreen capabilities.."
+        /// "Checking for fullscreen capabilities..."
         /// </summary>
         public static LocalisableString CheckingForFullscreenCapabilities => new TranslatableString(getKey(@"checking_for_fullscreen_capabilities"), @"Checking for fullscreen capabilities...");
 

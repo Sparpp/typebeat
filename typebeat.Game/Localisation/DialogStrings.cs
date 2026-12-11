@@ -102,7 +102,7 @@ and {1} other operation(s).", ongoingOperationsText, count);
         public static LocalisableString ConfirmExitOkButton => new TranslatableString(getKey(@"confirm_exit_ok_button"), @"Let me out!");
 
         /// <summary>
-        /// "Just a little more.."
+        /// "Just a little more..."
         /// </summary>
         public static LocalisableString ConfirmExitCancelButton => new TranslatableString(getKey(@"confirm_exit_cancel_button"), @"Just a little more...");
 
