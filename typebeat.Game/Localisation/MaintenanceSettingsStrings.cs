@@ -151,9 +151,19 @@ namespace typebeat.Game.Localisation
         public static LocalisableString NoVideosFoundToDelete => new TranslatableString(getKey(@"no_videos_found_to_delete"), @"No videos found to delete!");
 
         /// <summary>
-        /// "Update all beatmaps with updates available"
+        /// "Update all beatmaps"
         /// </summary>
-        public static LocalisableString UpdateAllBeatmaps => new TranslatableString(getKey(@"update_all_beatmaps"), @"Update all beatmaps with updates available");
+        public static LocalisableString UpdateAllBeatmaps => new TranslatableString(getKey(@"update_all_beatmaps"), @"Update all beatmaps");
+
+        /// <summary>
+        /// "Checking for updates ({0} of {1})"
+        /// </summary>
+        public static LocalisableString CheckingBeatmapsForUpdates(int checkedCount, int total) => new TranslatableString(getKey(@"checking_beatmaps_for_updates"), @"Checking for updates ({0} of {1})", checkedCount, total);
+
+        /// <summary>
+        /// "Could not reach the server to check for beatmap updates."
+        /// </summary>
+        public static LocalisableString BeatmapUpdateCheckUnavailable => new TranslatableString(getKey(@"beatmap_update_check_unavailable"), @"Could not reach the server to check for beatmap updates.");
 
         /// <summary>
         /// "Updating beatmaps ({0} of {1})"

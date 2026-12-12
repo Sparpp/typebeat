@@ -11,6 +11,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Framework.Logging;
+using osu.Framework.Platform;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;
@@ -42,6 +43,12 @@ namespace typebeat.Game.Overlays.Settings.Sections.Maintenance
 
         [Resolved]
         private INotificationOverlay? notifications { get; set; }
+
+        [Resolved]
+        private IAPIProvider api { get; set; } = null!;
+
+        [Resolved]
+        private Storage storage { get; set; } = null!;
 
         private readonly Bindable<bool> preferNoVideo = new Bindable<bool>();
 
@@ -145,13 +152,39 @@ namespace typebeat.Game.Overlays.Settings.Sections.Maintenance
         }
 
         /// <summary>
-        /// Updates every set <see cref="FindUpdatable"/> picks, <see cref="CONCURRENT_UPDATES"/> at a time, each the same
-        /// way the song select's update button does (<see cref="BeatmapModelDownloader.DownloadAsUpdate"/>), and posts
-        /// one summary when they are all done. Runs on the update thread: the awaits resume there.
+        /// First asks the server about every local set (<see cref="checkAll"/>), so the sweep does not depend on what
+        /// earlier lookups happened to record, then updates every set <see cref="FindUpdatable"/> picks,
+        /// <see cref="CONCURRENT_UPDATES"/> at a time, each the same way the song select's update button does
+        /// (<see cref="BeatmapModelDownloader.DownloadAsUpdate"/>), and posts one summary when they are all done.
+        /// Runs on the update thread: the awaits resume there.
         /// </summary>
         private async void updateAll()
         {
             updateAllButton.Enabled.Value = false;
+
+            if (!APIBeatmapMetadataSource.IsAvailableIn(api.State.Value))
+            {
+                updateAllButton.Enabled.Value = true;
+                notifications?.Post(new SimpleNotification
+                {
+                    Text = MaintenanceSettingsStrings.BeatmapUpdateCheckUnavailable,
+                    Icon = FontAwesome.Solid.ExclamationTriangle,
+                });
+                return;
+            }
+
+            try
+            {
+                await checkAll().ConfigureAwait(true);
+            }
+            catch (Exception e)
+            {
+                // Whatever was checked is recorded; the sweep goes on with that, as it would with stale data.
+                Logger.Error(e, "Checking all beatmaps for updates stopped early");
+            }
+
+            if (IsDisposed)
+                return;
 
             var (toUpdate, locallyModified) = realm.Run(r =>
             {
@@ -225,6 +258,40 @@ namespace typebeat.Game.Overlays.Settings.Sections.Maintenance
                     : LocalisableString.Interpolate($"{summary} {MaintenanceSettingsStrings.LocallyModifiedBeatmapsSkipped(locallyModified)}"),
                 Icon = failedIds.Count == 0 ? FontAwesome.Solid.Check : FontAwesome.Solid.ExclamationTriangle,
             });
+        }
+
+        /// <summary>
+        /// Looks every local set up on the server again, online first, through the same lookup an import runs
+        /// (<see cref="BeatmapUpdaterMetadataLookup"/>): it records each difficulty's current online version and the
+        /// files the online version offers, which is what <see cref="BeatmapSetInfo.AllBeatmapsUpToDate"/> reads.
+        /// Locally edited sets are not looked up; they are never updated in bulk. One set at a time, off the update
+        /// thread (each lookup is a blocking request), with the count on the button.
+        /// </summary>
+        private async Task checkAll()
+        {
+            var ids = realm.Run(r => r.All<BeatmapSetInfo>()
+                                      .Where(s => !s.DeletePending && !s.Protected)
+                                      .AsEnumerable()
+                                      .Where(s => s.Status != BeatmapOnlineStatus.LocallyModified)
+                                      .Select(s => s.ID)
+                                      .ToList());
+
+            using var lookup = new BeatmapUpdaterMetadataLookup(api, storage);
+
+            for (int i = 0; i < ids.Count; i++)
+            {
+                if (IsDisposed)
+                    return;
+
+                updateAllButton.Text = MaintenanceSettingsStrings.CheckingBeatmapsForUpdates(i + 1, ids.Count);
+                Guid id = ids[i];
+
+                await Task.Run(() => realm.Write(r =>
+                {
+                    if (r.Find<BeatmapSetInfo>(id) is BeatmapSetInfo set && !set.DeletePending)
+                        lookup.Update(set, preferOnlineFetch: true);
+                })).ConfigureAwait(true);
+            }
         }
 
         /// <summary>Waits a moment, then drops the sets whose download and import have finished (or failed).</summary>
