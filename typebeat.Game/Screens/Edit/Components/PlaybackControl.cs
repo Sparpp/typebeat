@@ -217,6 +217,35 @@ namespace typebeat.Game.Screens.Edit.Components
             base.Dispose(isDisposing);
         }
 
+        /// <summary>How far one wheel notch moves the speed while the mouse is over this section.</summary>
+        public const double SCROLL_STEP = 0.05;
+
+        private double scrollAccumulation;
+
+        /// <summary>
+        /// Scrolling over the playback speed section changes the speed (up = faster) instead of seeking,
+        /// which is what scrolling does everywhere else in the editor. A trackpad's fractional deltas are
+        /// added up until they make a whole percent, since the speed only holds whole percents. With Ctrl,
+        /// Alt or Super held the scroll is left to the editor, as its own handler declines those too.
+        /// </summary>
+        protected override bool OnScroll(ScrollEvent e)
+        {
+            if (e.ControlPressed || e.AltPressed || e.SuperPressed || tempoAdjustment.Disabled)
+                return false;
+
+            scrollAccumulation += (e.ScrollDelta.Y + e.ScrollDelta.X) * SCROLL_STEP;
+            // Rounded before truncating: 0.05 / 0.01 is 4.999... in floating point, which would lose a step.
+            double whole = Math.Truncate(Math.Round(scrollAccumulation / TEMPO_PRECISION, 6)) * TEMPO_PRECISION;
+
+            if (whole != 0)
+            {
+                tempoAdjustment.Value += whole;
+                scrollAccumulation -= whole;
+            }
+
+            return true;
+        }
+
         private void togglePause()
         {
             if (editorClock.IsRunning)

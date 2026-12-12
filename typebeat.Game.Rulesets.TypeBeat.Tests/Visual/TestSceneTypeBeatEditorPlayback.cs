@@ -252,6 +252,37 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("paused again", () => !EditorClock.IsRunning);
         }
 
+        [Test]
+        public void TestScrollingOverTheSectionChangesTheSpeedInsteadOfSeeking()
+        {
+            double time = 0;
+
+            AddUntilStep("playback section present", () => playback().IsLoaded);
+            AddStep("seek to 2 s", () => EditorClock.Seek(2000));
+            AddUntilStep("seeked", () => EditorClock.CurrentTime == 2000);
+            AddStep("hover the slider", () => InputManager.MoveMouseTo(slider()));
+            AddStep("scroll up two notches", () => InputManager.ScrollVerticalBy(2));
+            AddAssert("speed went up a step a notch", () => Precision.AlmostEquals(playback().Tempo.Value, 1.0 + 2 * PlaybackControl.SCROLL_STEP));
+            AddStep("scroll down three notches", () => InputManager.ScrollVerticalBy(-3));
+            AddAssert("and down again", () => Precision.AlmostEquals(playback().Tempo.Value, 1.0 - PlaybackControl.SCROLL_STEP));
+            AddStep("a trackpad's small scrolls", () =>
+            {
+                for (int i = 0; i < 10; i++)
+                    InputManager.ScrollVerticalBy(0.1f);
+            });
+            AddAssert("add up instead of being lost", () => Precision.AlmostEquals(playback().Tempo.Value, 1.0));
+            AddAssert("the playhead never moved", () => EditorClock.CurrentTime == 2000);
+
+            AddStep("hover the time display at the other end of the bar instead", () =>
+            {
+                time = EditorClock.CurrentTime;
+                InputManager.MoveMouseTo(Editor.ChildrenOfType<TimeInfoContainer>().Single());
+            });
+            AddStep("scroll there", () => InputManager.ScrollVerticalBy(-1));
+            AddUntilStep("which still seeks", () => EditorClock.CurrentTime != time);
+            AddAssert("and leaves the speed alone", () => Precision.AlmostEquals(playback().Tempo.Value, 1.0));
+        }
+
         private PlaybackControl playback() => Editor.ChildrenOfType<PlaybackControl>().Single();
 
         private PlaybackControl.SpeedSlider slider() => playback().Slider;
