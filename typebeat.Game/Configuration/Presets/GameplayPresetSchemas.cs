@@ -95,6 +95,9 @@ namespace typebeat.Game.Configuration.Presets
             // Only exists on Windows (InputSettings is added there only), so a code could not mean the same
             // thing on every machine it is pasted on.
             [$"{GAME_SOURCE}:{nameof(OsuSetting.GameplayDisableWinKey)}"] = "Windows only",
+
+            // Added after the frozen schemas; left out so every existing code keeps decoding exactly as before.
+            [$"{GAME_SOURCE}:{nameof(OsuSetting.BackgroundFillColour)}"] = "added after the frozen schemas",
         };
 
         public static PresetSchema? Find(int version) => ALL.FirstOrDefault(s => s.Version == version);

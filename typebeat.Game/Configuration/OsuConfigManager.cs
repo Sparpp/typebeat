@@ -9,6 +9,7 @@ using osu.Framework.Configuration;
 using osu.Framework.Configuration.Tracking;
 using osu.Framework.Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
+using osu.Framework.Graphics;
 using osu.Framework.Localisation;
 using osu.Framework.Platform;
 using typebeat.Game.Beatmaps.Drawables.Cards;
@@ -29,6 +30,28 @@ namespace typebeat.Game.Configuration
             : base(storage)
         {
         }
+
+        /// <summary>
+        /// The stored default of <see cref="OsuSetting.BackgroundFillColour"/>: the flat grey gameplay has always
+        /// used when there is no background to show (the ruleset's <c>TypeBeatStyle.Background</c>, #323437).
+        /// </summary>
+        public const string DEFAULT_BACKGROUND_FILL_COLOUR = "#323437";
+
+        /// <summary>
+        /// A stored <see cref="OsuSetting.BackgroundFillColour"/> as an opaque colour, or the default grey when
+        /// <paramref name="value"/> is not a hex colour, so a hand-edited or corrupted line degrades to the
+        /// original look rather than to black.
+        /// </summary>
+        public static Colour4 ParseBackgroundFillColour(string? value)
+        {
+            if (string.IsNullOrEmpty(value) || !Colour4.TryParseHex(value, out var colour))
+                colour = Colour4.FromHex(DEFAULT_BACKGROUND_FILL_COLOUR);
+
+            return colour.Opacity(1);
+        }
+
+        /// <summary>The stored spelling of a <see cref="OsuSetting.BackgroundFillColour"/>: opaque <c>#rrggbb</c>.</summary>
+        public static string FormatBackgroundFillColour(Colour4 colour) => colour.Opacity(1).ToHex().ToLowerInvariant();
 
         protected override void InitialiseDefaults()
         {
@@ -127,6 +150,7 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.DimLevel, 0.4, 0, 1, 0.01);
             SetDefault(OsuSetting.BlurLevel, 0, 0, 1, 0.01);
             SetDefault(OsuSetting.LightenDuringBreaks, true);
+            SetDefault(OsuSetting.BackgroundFillColour, DEFAULT_BACKGROUND_FILL_COLOUR);
 
             SetDefault(OsuSetting.StarFountains, true);
 
@@ -455,6 +479,13 @@ namespace typebeat.Game.Configuration
 
         /// <summary>The editor's Metronome toggle (backlog 507).</summary>
         EditorMetronome,
+
+        /// <summary>
+        /// The solid colour gameplay fills the screen with when there is no background image or video to
+        /// show (or background dim is at 100%). Stored as <c>#rrggbb</c>; read it through
+        /// <see cref="OsuConfigManager.ParseBackgroundFillColour"/>.
+        /// </summary>
+        BackgroundFillColour,
 
         // NOTE (backlog 483): the legacy osu! settings below were retired after an audit found they did
         // nothing in type!beat or misled the player. Their readers now use what the setting defaulted

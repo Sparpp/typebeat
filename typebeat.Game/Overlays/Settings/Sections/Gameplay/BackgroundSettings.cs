@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Localisation;
 using typebeat.Game.Configuration;
@@ -48,6 +49,53 @@ namespace typebeat.Game.Overlays.Settings.Sections.Gameplay
                     Caption = GraphicsSettingsStrings.StoryboardVideo,
                     Current = config.GetBindable<bool>(OsuSetting.ShowStoryboard)
                 }),
+                backgroundFillColourRow(config),
+            };
+        }
+
+        /// <summary>
+        /// The colour gameplay fills the screen with when there is no image or video to show, next to the
+        /// switch that turns the video off. The setting is a <c>#rrggbb</c> string (see
+        /// <see cref="OsuConfigManager.FormatBackgroundFillColour"/>) and <see cref="FormColourSwatch"/> edits a
+        /// <see cref="Colour4"/>, so the row keeps the two in step both ways. Gameplay presets leave it alone
+        /// (see <c>GameplayPresetSchemas.EXCLUDED</c>).
+        /// </summary>
+        private static SettingsItemV2 backgroundFillColourRow(OsuConfigManager config)
+        {
+            var stored = config.GetBindable<string>(OsuSetting.BackgroundFillColour);
+            var colour = new Bindable<Colour4>(OsuConfigManager.ParseBackgroundFillColour(stored.Default))
+            {
+                Value = OsuConfigManager.ParseBackgroundFillColour(stored.Value),
+            };
+
+            bool syncing = false;
+
+            colour.BindValueChanged(e =>
+            {
+                if (syncing) return;
+
+                syncing = true;
+                stored.Value = OsuConfigManager.FormatBackgroundFillColour(e.NewValue);
+                syncing = false;
+            });
+
+            stored.BindValueChanged(e =>
+            {
+                if (syncing) return;
+
+                syncing = true;
+                colour.Value = OsuConfigManager.ParseBackgroundFillColour(e.NewValue);
+                syncing = false;
+            });
+
+            return new SettingsItemV2(new FormColourSwatch
+            {
+                Caption = GameplaySettingsStrings.BackgroundFillColour,
+                HintText = GameplaySettingsStrings.BackgroundFillColourHint,
+                Current = colour,
+            })
+            {
+                Keywords = new[] { "colour", "color", "solid", "fill", "grey", "gray" }
             };
         }
     }

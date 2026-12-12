@@ -69,6 +69,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         // over the (then fully-black) beatmap image/video.
         private readonly Bindable<double> backgroundDim = new Bindable<double>();
 
+        // The player's chosen colour for that flat backdrop (Settings > Gameplay > Background), bound
+        // live so changing it mid-play repaints without re-entering gameplay.
+        private readonly Bindable<string> backgroundFillColour = new Bindable<string>(OsuConfigManager.DEFAULT_BACKGROUND_FILL_COLOUR);
+
         private FramedOffsetClock lyricClock = null!;
 
         private LyricStage stage = null!;
@@ -230,18 +234,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             Drawable backdrop;
 
+            // The flat panel's colour is the player's Solid background colour setting, which defaults
+            // to TypeBeatStyle.Background (the same #323437), so nobody who leaves it alone sees a change.
+            var flatPanel = new Box { RelativeSizeAxes = Axes.Both };
+            osuConfig?.BindWith(OsuSetting.BackgroundFillColour, backgroundFillColour);
+            backgroundFillColour.BindValueChanged(e => flatPanel.Colour = OsuConfigManager.ParseBackgroundFillColour(e.NewValue), true);
+
             if (hasBackdrop)
             {
                 // Reveal the image/video behind a readability scrim, but keep an opaque flat panel
                 // ready on top: at 100% background dim the video/image is fully black, so fade the
                 // classic monkeytype backdrop back in. Bound live to DimLevel so the settings slider
                 // toggles it without re-entering gameplay.
-                var dimCover = new Box
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    Colour = TypeBeatStyle.Background,
-                    Alpha = 0f,
-                };
+                var dimCover = flatPanel;
+                dimCover.Alpha = 0f;
 
                 backdrop = new Container
                 {
@@ -254,7 +260,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             }
             else
             {
-                backdrop = new Box { RelativeSizeAxes = Axes.Both, Colour = TypeBeatStyle.Background };
+                backdrop = flatPanel;
             }
 
             // Positive offset = lyrics later relative to the music => lyric time runs behind audio.
