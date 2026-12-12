@@ -341,8 +341,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             mainBlockTrack.Alpha = mainHandleTrack.Alpha = main;
             backingBlockLane.Alpha = backingAnchorLane.Alpha = lane;
 
-            shade(backingTrackShade, selected: backing);
-            shade(mainTrackShade, selected: !backing);
+            // A drag offering its words to the other track lights that one instead (LyricTimeline.TrackTransfer.cs),
+            // leaving the blocks' own dimming to the selection.
+            bool lit = trackDropTarget is LyricTrack target ? target == LyricTrack.Backing : backing;
+
+            shade(backingTrackShade, selected: lit);
+            shade(mainTrackShade, selected: !lit);
 
             static void shade(Box box, bool selected)
             {
@@ -354,7 +358,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>Picks the track a click on empty strip space landed in: the backing lane at the top, the main track below it.</summary>
         private void selectTrackAt(Vector2 screenSpacePosition)
         {
-            if (ToLocalSpace(screenSpacePosition).Y < DrawHeight * BACKING_LANE_HEIGHT)
+            if (trackAt(screenSpacePosition) == LyricTrack.Backing)
                 state.SelectBackingTrack();
             else
                 state.SelectMainTrack();
@@ -689,6 +693,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 baseline?.Restore();
                 dragIndex = dragStartIndex;
 
+                // Over the main track the words are offered to it (LyricTimeline.TrackTransfer.cs): they
+                // stay where the drag found them, the selection with them, until the release decides.
+                if (dropsOnMain(e.ScreenSpaceMousePosition))
+                {
+                    strip.trackDropTarget = LyricTrack.Main;
+                    strip.draggedBacking = (HitObject, dragStartIndex);
+
+                    if (state.ActiveLine.Value == HitObject)
+                        state.SetBackingSelection(groupIndices.Length > 0 ? groupIndices : new[] { dragStartIndex }, dragStartIndex);
+
+                    return;
+                }
+
+                strip.trackDropTarget = null;
+
                 double cursorTime = strip.TimeAt(strip.ToLocalSpace(e.ScreenSpaceMousePosition).X);
 
                 // An edge is a boundary, snapped or magneted like a word edge; a move snaps its
@@ -740,8 +759,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     state.SelectBackingWord(index);
             }
 
+            /// <summary>Whether a release here would move the dragged words onto the main track: a body drag, over it.</summary>
+            private bool dropsOnMain(Vector2 screenSpacePosition) => grab == Grab.Move && strip.trackAt(screenSpacePosition) == LyricTrack.Main;
+
             protected override void OnDragEnd(DragEndEvent e)
             {
+                // Inside the drag's transaction, from the map as the drag found it, so the drop is the gesture's one undo step.
+                if (baseline != null && dropsOnMain(e.ScreenSpaceMousePosition))
+                {
+                    baseline.Restore();
+                    strip.dropOnMain(HitObject, groupIndices.Length > 0 ? groupIndices : new[] { dragStartIndex });
+                }
+
+                strip.trackDropTarget = null;
                 dragSource = false;
                 strip.draggedBacking = (null, -1);
                 baseline = null;

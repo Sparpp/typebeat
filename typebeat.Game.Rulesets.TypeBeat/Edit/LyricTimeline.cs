@@ -1138,6 +1138,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             {
                 baseline?.Restore();
 
+                // Over the backing lane the words are offered to it (LyricTimeline.TrackTransfer.cs): they
+                // stay where the drag found them until the release decides. Asking for the line's width
+                // starts measuring it, so the drop can place the new backing words over their letters.
+                if (dropsOnBacking(e.ScreenSpaceMousePosition))
+                {
+                    strip.trackDropTarget = LyricTrack.Backing;
+                    _ = strip.BackingLineEdges(hitObject);
+                    return;
+                }
+
+                strip.trackDropTarget = null;
+
                 double cursorTime = strip.TimeAt(strip.ToLocalSpace(e.ScreenSpaceMousePosition).X);
                 double delta = cursorTime - grabTime;
                 double anchor = groupDrag ? (grab == Grab.ResizeEnd ? groupOrigEnd[0] : groupOrigStart[0]) : grabStart;
@@ -1191,8 +1203,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 }
             }
 
+            /// <summary>
+            /// Whether a release here would move the dragged words onto the backing track: a plain body
+            /// drag (not an edge, not a Shift shared boundary), over the lane.
+            /// </summary>
+            private bool dropsOnBacking(Vector2 screenSpacePosition)
+                => grab == Grab.Move && sharedBoundaryLeftIndex < 0 && strip.trackAt(screenSpacePosition) == LyricTrack.Backing;
+
             protected override void OnDragEnd(DragEndEvent e)
             {
+                // Inside the drag's transaction, from the map as the drag found it, so the drop is the gesture's one undo step.
+                if (baseline != null && dropsOnBacking(e.ScreenSpaceMousePosition))
+                {
+                    baseline.Restore();
+                    strip.dropOnBacking(hitObject, groupDrag ? groupIndices : new[] { index });
+                }
+
+                strip.trackDropTarget = null;
                 groupDrag = false;
                 sharedBoundaryLeftIndex = -1;
                 baseline = null;

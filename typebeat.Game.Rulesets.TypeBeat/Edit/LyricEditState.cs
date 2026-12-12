@@ -237,6 +237,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
+        /// Re-points the word selection at <paramref name="indices"/>, <paramref name="primary"/> the
+        /// primary one, on the main track: what a drop of backing words onto it does, so the selection
+        /// lands on the words it made (as <see cref="SetBackingSelection"/> does on the backing track).
+        /// </summary>
+        public void SetUnitSelection(IEnumerable<int> indices, int primary)
+        {
+            SelectedUnitIndices.Clear();
+            SelectMainTrack();
+
+            foreach (int i in indices)
+            {
+                if (i >= 0)
+                    SelectedUnitIndices.Add(i);
+            }
+
+            if (primary >= 0)
+                SelectedUnitIndices.Add(primary);
+
+            SelectedUnitIndex.Value = primary;
+        }
+
+        /// <summary>
         /// The word units a WORD-level action addresses: the multi-selection when there is one, else
         /// the primary focused word, else none (each action decides what "nothing selected" means for
         /// it). Ascending, and never past <paramref name="wordCount"/>, the active line's word count.
