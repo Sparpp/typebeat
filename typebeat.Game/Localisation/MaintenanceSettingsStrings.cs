@@ -150,6 +150,31 @@ namespace typebeat.Game.Localisation
         /// </summary>
         public static LocalisableString NoVideosFoundToDelete => new TranslatableString(getKey(@"no_videos_found_to_delete"), @"No videos found to delete!");
 
+        /// <summary>
+        /// "Update all beatmaps with updates available"
+        /// </summary>
+        public static LocalisableString UpdateAllBeatmaps => new TranslatableString(getKey(@"update_all_beatmaps"), @"Update all beatmaps with updates available");
+
+        /// <summary>
+        /// "Updating beatmaps ({0} of {1})"
+        /// </summary>
+        public static LocalisableString UpdatingBeatmaps(int started, int total) => new TranslatableString(getKey(@"updating_beatmaps"), @"Updating beatmaps ({0} of {1})", started, total);
+
+        /// <summary>
+        /// "All your beatmaps are up to date."
+        /// </summary>
+        public static LocalisableString AllBeatmapsUpToDate => new TranslatableString(getKey(@"all_beatmaps_up_to_date"), @"All your beatmaps are up to date.");
+
+        /// <summary>
+        /// "Updated {0} of {1} beatmaps."
+        /// </summary>
+        public static LocalisableString BeatmapsUpdated(int updated, int total) => new TranslatableString(getKey(@"beatmaps_updated"), @"Updated {0} of {1} beatmaps.", updated, total);
+
+        /// <summary>
+        /// "{0} that you edited locally were left alone; update those one at a time from song select."
+        /// </summary>
+        public static LocalisableString LocallyModifiedBeatmapsSkipped(int count) => new TranslatableString(getKey(@"locally_modified_beatmaps_skipped"), @"{0} that you edited locally were left alone; update those one at a time from song select.", count);
+
         private static string getKey(string key) => $"{prefix}:{key}";
     }
 }
