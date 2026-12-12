@@ -59,6 +59,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     case UnicodeCategory.NonSpacingMark:
                     case UnicodeCategory.SpacingCombiningMark:
                     case UnicodeCategory.EnclosingMark:
+                        // Cyrillic and any script Typeability.IsPolyglotCell handles is typed
+                        // directly -- no romanisation needed, so it does not "carry an original".
+                        if (Typeability.IsPolyglotCell(source[i]))
+                            break;
                         return true;
                 }
             }

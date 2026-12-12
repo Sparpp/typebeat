@@ -113,6 +113,12 @@ namespace typebeat.Game.Rulesets.TypeBeat
             foreach (var mod in mods.OfType<IApplicableToRate>())
                 rate = mod.ApplyToRate(0, rate);
 
+            // Auto-inject Polyglot mod for maps whose text is in a non-Latin script (e.g. Cyrillic).
+            // Without it LinesFor returns empty cells and SR stays 0.
+            bool hasCyrillic = objects.Any(o => o.Line?.RawText != null && o.Line.RawText.Any(c => c >= '\u0400' && c <= '\u04FF'));
+            if (hasCyrillic && !mods.OfType<Mods.TypeBeatModPolyglot>().Any())
+                mods = mods.Append(new Mods.TypeBeatModPolyglot()).ToArray();
+
             var lines = PolyglotDifficulty.LinesFor(objects.Select(h => h.Line), mods, Mods.TypeBeatModPolyglot.LanguageFor(beatmap));
 
             // The rating AND the map's difficult characters. The second half is why this returns a

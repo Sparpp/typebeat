@@ -727,7 +727,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 advanceEngineTo(time);
 
-                bool typed = typeCharacters(engine.UsesJapaneseRomaji ? PolyglotText.InputCharacters(text) : TextInputFold.Fold(text, engine.Literate), time, key, text);
+                // Russian/Polyglot: if the committed text contains a non-ASCII Unicode letter,
+                // route through FoldPolyglot so кириллица is not silently dropped.
+                bool hasNonAsciiLetter = false;
+                foreach (char _c in text)
+                {
+                    if (_c > 0x7F && Typeability.IsPolyglotCell(_c)) { hasNonAsciiLetter = true; break; }
+                }
+
+                bool typed = typeCharacters(
+                    engine.UsesJapaneseRomaji
+                        ? PolyglotText.InputCharacters(text)
+                        : hasNonAsciiLetter
+                            ? TextInputFold.FoldPolyglot(text, engine.Literate)
+                            : TextInputFold.Fold(text, engine.Literate),
+                    time, key, text);
 
                 // The key went up before its commit resolved, so end the hold now.
                 if (heldKey is Key held && !isDown(held))

@@ -189,6 +189,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             if (string.IsNullOrEmpty(text))
                 return false;
 
+            // If the text contains Cyrillic (or any non-ASCII Unicode letter that
+            // Typeability.IsPolyglotCell accepts), skip romanisation entirely so the original
+            // script is stored and typed directly. The gameplay engine already handles these
+            // characters through TextInputFold.FoldPolyglot.
+            foreach (char c in text)
+            {
+                if (c > 0x7F && Typeability.IsPolyglotCell(c))
+                    return false;
+            }
+
             return Romanise(text, language).Text != Typeability.Normalize(text);
         }
 

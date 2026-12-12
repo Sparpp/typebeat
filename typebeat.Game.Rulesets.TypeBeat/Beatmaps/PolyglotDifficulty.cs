@@ -62,7 +62,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
         private static LyricLine project(LyricLine line, string? language, bool literate, bool japanese, bool forPace)
         {
-            if (line.Original == null && line.UnromanisedWords.Count == 0 && line.Units.All(u => u.Original == null))
+            if (line.Original == null && line.UnromanisedWords.Count == 0 && line.Units.All(u => u.Original == null)
+                && (line.RawText == null || !line.RawText.Any(c => c >= '\u0400' && c <= '\u04FF')))
                 return line;
             var derived = PolyglotLine.Derive(line, language, japaneseCharacterTiming: japanese).Line;
             if (ReferenceEquals(derived, line))
