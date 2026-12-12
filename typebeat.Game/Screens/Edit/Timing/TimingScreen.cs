@@ -8,12 +8,14 @@ using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
 using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
+using typebeat.Game.Overlays;
 using typebeat.Game.Screens.Edit.Compose.Components.Timeline;
 using osuTK;
 
@@ -24,6 +26,9 @@ namespace typebeat.Game.Screens.Edit.Timing
     {
         [Resolved]
         private EditorClock clock { get; set; } = null!;
+
+        [Resolved]
+        private OverlayColourProvider colourProvider { get; set; } = null!;
 
         private FormDropdown<TimingControlPoint?> points = null!;
         private FormTextBox bpm = null!;
@@ -62,28 +67,41 @@ namespace typebeat.Game.Screens.Edit.Timing
 
             display(null);
 
-            return new OsuScrollContainer
+            // The setup screen's solid fill, so the map background does not show through here either.
+            return new Container
             {
                 RelativeSizeAxes = Axes.Both,
-                Child = new FillFlowContainer
+                Children = new Drawable[]
                 {
-                    RelativeSizeAxes = Axes.X,
-                    AutoSizeAxes = Axes.Y,
-                    Direction = FillDirection.Vertical,
-                    Padding = new MarginPadding(20),
-                    Spacing = new Vector2(0, 10),
-                    Children = new Drawable[]
+                    new Box
                     {
-                        points,
-                        offset,
-                        row(button("Use current time", () => { offset.Current.Value = clock.CurrentTimeAccurate.ToString("R", CultureInfo.InvariantCulture); apply(); }),
-                            button("Offset −1 ms", () => adjust(offset, -1)), button("Offset +1 ms", () => adjust(offset, 1))),
-                        bpm,
-                        row(button("BPM −0.1", () => adjust(bpm, -0.1)), button("BPM +0.1", () => adjust(bpm, 0.1)),
-                            button("Tap BPM", tap), button("Reset taps", () => taps.Clear())),
-                        meter,
-                        row(button("Apply", apply), button("Add at playhead", add), button("Delete section", delete)),
-                        status,
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = colourProvider.Background3,
+                    },
+                    new OsuScrollContainer
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Child = new FillFlowContainer
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Direction = FillDirection.Vertical,
+                            Padding = new MarginPadding(20),
+                            Spacing = new Vector2(0, 10),
+                            Children = new Drawable[]
+                            {
+                                points,
+                                offset,
+                                row(button("Use current time", () => { offset.Current.Value = clock.CurrentTimeAccurate.ToString("R", CultureInfo.InvariantCulture); apply(); }),
+                                    button("Offset −1 ms", () => adjust(offset, -1)), button("Offset +1 ms", () => adjust(offset, 1))),
+                                bpm,
+                                row(button("BPM −0.1", () => adjust(bpm, -0.1)), button("BPM +0.1", () => adjust(bpm, 0.1)),
+                                    button("Tap BPM", tap), button("Reset taps", () => taps.Clear())),
+                                meter,
+                                row(button("Apply", apply), button("Add at playhead", add), button("Delete section", delete)),
+                                status,
+                            },
+                        },
                     },
                 },
             };
