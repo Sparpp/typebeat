@@ -26,10 +26,12 @@ using osuTK.Graphics;
 namespace typebeat.Game.Screens.Edit.Review
 {
     /// <summary>
-    /// The review tray dropped from the editor's top bar: the player's own review of the set (start, continue,
-    /// submit, stop), everyone else's reviews of this version and of earlier ones, and for the owner the reviews
-    /// they hid. Picking a row shows that review's flags. Below the list, whether flags the owner has answered are
-    /// shown too (they are left out by default, so what shows is what is still open).
+    /// The review tray dropped from the editor's top bar. Everyone sees the same list: the reviews of this version and
+    /// of earlier ones, the player's own among them marked as theirs, and for the owner the reviews they hid (with
+    /// Hide and Unhide on the rows). Picking a row shows that review's flags. Anyone but the owner also gets a small
+    /// block above the list for writing their own review (start, continue, submit, stop, delete). Below the list,
+    /// whether flags the owner has answered are shown too (they are left out by default, so what shows is what is
+    /// still open).
     /// </summary>
     /// <remarks>
     /// The tray only reads the session and asks it to act; the session posts every outcome itself.
@@ -209,12 +211,12 @@ namespace typebeat.Game.Screens.Edit.Review
             if (isOwner && !list.Reviewable)
                 addText(EditorReviewStrings.NotReviewable);
 
-            var own = isOwner ? null : list.Reviews.Find(r => r.UserId == localUserId && r.Current);
-
+            // The owner cannot review their own map, so only everyone else gets the block for writing one. Their review
+            // itself is listed below like anyone else's.
             if (!isOwner)
-                addOwnReview(list, own);
+                addOwnReview(list, list.Reviews.Find(r => r.UserId == localUserId && r.Current));
 
-            var current = list.Reviews.Where(r => r.Current && !r.Hidden && r != own).ToList();
+            var current = list.Reviews.Where(r => r.Current && !r.Hidden).ToList();
             var earlier = list.Reviews.Where(r => !r.Current && !r.Hidden).OrderByDescending(r => r.VersionNo).ToList();
             var hidden = isOwner ? list.Reviews.Where(r => r.Hidden).ToList() : new List<APIMapReview>();
 
@@ -256,25 +258,29 @@ namespace typebeat.Game.Screens.Edit.Review
                 }
             }
 
-            if (own == null && current.Count == 0 && earlier.Count == 0 && hidden.Count == 0)
+            if (current.Count == 0 && earlier.Count == 0 && hidden.Count == 0)
                 addText(EditorReviewStrings.NoReviewsYet);
         }
 
         #region Your review
 
+        /// <summary>
+        /// The block for writing the player's own review (<paramref name="own"/>, their review of this version once
+        /// they have sent one): what they can do with it now, and what is stopping them. What the review holds is on its
+        /// row in the list below, so the block only adds what no row shows (the flags not yet sent).
+        /// </summary>
         private void addOwnReview(APIMapReviewList list, APIMapReview? own)
         {
             addHeader(EditorReviewStrings.YourReview);
 
             bool busy = session.IsBusy.Value;
-            int ownResolved = own == null ? 0 : session.Summarise(own).Resolved;
 
             if (session.Mode.Value == ReviewSessionMode.Placing)
             {
-                addOwnSummary(own);
+                addUnsentCount();
                 addButton(EditorReviewStrings.SubmitReview, session.Submit, enabled: !busy && session.UnsentCount > 0);
                 addButton(EditorReviewStrings.StopReviewing, session.StopPlacing);
-                addDeleteOwn(own, ownResolved, busy);
+                addDeleteOwn(own, busy);
             }
             else if (!list.Reviewable)
             {
@@ -283,17 +289,13 @@ namespace typebeat.Game.Screens.Edit.Review
                 if (session.UnsentCount > 0)
                 {
                     addText(EditorReviewStrings.UnsentKept);
-
-                    if (own == null)
-                        addOwnSummary(null);
+                    addUnsentCount();
                 }
-
-                addViewOwn(own);
             }
             else if (session.FetchState.Value == ReviewFetchState.Loading)
             {
                 // The refresh every opening starts: the loading line above already says why nothing can start yet.
-                addViewOwn(own);
+                addUnsentCount();
             }
             else if (session.PlacingBlocker is string blocker)
             {
@@ -311,43 +313,36 @@ namespace typebeat.Game.Screens.Edit.Review
                         break;
                 }
 
-                addViewOwn(own);
+                addUnsentCount();
             }
             else if (own == null && session.UnsentCount == 0)
                 addButton(EditorReviewStrings.StartReview, startPlacing);
             else
             {
-                addOwnSummary(own);
+                addUnsentCount();
                 addButton(EditorReviewStrings.ContinueReview, startPlacing);
-                addDeleteOwn(own, ownResolved, busy);
+                addDeleteOwn(own, busy);
             }
 
             if (discardedDrafts > 0)
                 addText(EditorReviewStrings.DiscardedDrafts(discardedDrafts));
         }
 
-        private void addOwnSummary(APIMapReview? own)
+        /// <summary>
+        /// How many of the player's flags are not sent yet, said only when some are. Unsent flags are on no row.
+        /// </summary>
+        private void addUnsentCount()
         {
-            int resolved = own == null ? 0 : session.Summarise(own).Resolved;
-
-            addText(LocalisableString.Interpolate($@"{EditorReviewStrings.FlagCount(own?.Flags.Count ?? 0)}, {EditorReviewStrings.UnsentCount(session.UnsentCount)}, {EditorReviewStrings.ResolvedCount(resolved)}"));
-        }
-
-        private void addViewOwn(APIMapReview? own)
-        {
-            if (own == null)
-                return;
-
-            addOwnSummary(own);
-            addButton(EditorReviewStrings.ViewReview, () => select(own));
+            if (session.UnsentCount > 0)
+                addText(EditorReviewStrings.UnsentCount(session.UnsentCount));
         }
 
         /// <summary>
         /// The author may delete their review only while the owner has answered none of it.
         /// </summary>
-        private void addDeleteOwn(APIMapReview? own, int resolved, bool busy)
+        private void addDeleteOwn(APIMapReview? own, bool busy)
         {
-            if (own == null || resolved > 0)
+            if (own == null || session.Summarise(own).Resolved > 0)
                 return;
 
             long reviewId = own.Id;
@@ -371,10 +366,9 @@ namespace typebeat.Game.Screens.Edit.Review
         private void addRow(APIMapReview review, ReviewTraySection section)
         {
             var summary = session.Summarise(review);
-            bool selected = session.Mode.Value == ReviewSessionMode.Viewing && session.Selected?.Id == review.Id;
             bool busy = session.IsBusy.Value;
 
-            var row = new ReviewTrayRow(review, section, summary, selected, () => toggleSelection(review));
+            var row = new ReviewTrayRow(review, section, summary, isShown(review), review.UserId == localUserId, () => toggleSelection(review));
 
             if (session.IsOwner)
             {
@@ -396,11 +390,22 @@ namespace typebeat.Game.Screens.Edit.Review
             content.Add(row);
         }
 
+        /// <summary>
+        /// Whether the review's flags are the ones shown: the one being viewed, or while placing the player's own review
+        /// of this version (the session shows it while they place).
+        /// </summary>
+        private bool isShown(APIMapReview review) => session.Mode.Value != ReviewSessionMode.None && session.Selected?.Id == review.Id;
+
         private void toggleSelection(APIMapReview review)
         {
-            if (session.Mode.Value == ReviewSessionMode.Viewing && session.Selected?.Id == review.Id)
+            if (isShown(review))
             {
-                session.Deselect();
+                // Picking the review being placed on keeps the player placing; there is nothing else to show.
+                if (session.Mode.Value == ReviewSessionMode.Placing)
+                    this.HidePopover();
+                else
+                    session.Deselect();
+
                 return;
             }
 
@@ -535,8 +540,9 @@ namespace typebeat.Game.Screens.Edit.Review
     }
 
     /// <summary>
-    /// One review in the tray: who wrote it, of which version, and how far it has been answered. Clicking it shows
-    /// its flags (or stops showing them, when it is the one shown); the owner's and a moderator's actions sit at its end.
+    /// One review in the tray: who wrote it (marked when it is the player's own), of which version, and how far it has
+    /// been answered. Clicking it shows its flags (or stops showing them, when it is the one shown); the owner's and a
+    /// moderator's actions sit at its end.
     /// </summary>
     public partial class ReviewTrayRow : OsuClickableContainer
     {
@@ -545,17 +551,29 @@ namespace typebeat.Game.Screens.Edit.Review
         internal readonly APIMapReview Review;
         internal readonly ReviewTraySection Section;
 
+        /// <summary>
+        /// The name the row goes by: its author's, marked when that is the local player.
+        /// </summary>
+        internal readonly LocalisableString Author;
+
+        /// <summary>
+        /// Whether the row's review is the one shown.
+        /// </summary>
+        internal readonly bool Selected;
+
         private readonly ReviewSummary summary;
-        private readonly bool selected;
 
         private readonly FillFlowContainer buttons;
 
-        public ReviewTrayRow(APIMapReview review, ReviewTraySection section, ReviewSummary summary, bool selected, Action toggle)
+        public ReviewTrayRow(APIMapReview review, ReviewTraySection section, ReviewSummary summary, bool selected, bool mine, Action toggle)
         {
             Review = review;
             Section = section;
+            Selected = selected;
             this.summary = summary;
-            this.selected = selected;
+
+            var name = ReviewTrayPopover.AuthorName(review);
+            Author = mine ? EditorReviewStrings.OwnReviewAuthor(name.ToString()) : name;
 
             RelativeSizeAxes = Axes.X;
             Height = 44;
@@ -633,7 +651,7 @@ namespace typebeat.Game.Screens.Edit.Review
                 new Box
                 {
                     RelativeSizeAxes = Axes.Both,
-                    Colour = selected ? colourProvider.Background2 : colourProvider.Background5,
+                    Colour = Selected ? colourProvider.Background2 : colourProvider.Background5,
                 },
                 new Container
                 {
@@ -650,9 +668,9 @@ namespace typebeat.Game.Screens.Edit.Review
                         {
                             new TruncatingSpriteText
                             {
-                                Text = ReviewTrayPopover.AuthorName(Review),
+                                Text = Author,
                                 Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
-                                Colour = selected ? colourProvider.Highlight1 : colourProvider.Content1,
+                                Colour = Selected ? colourProvider.Highlight1 : colourProvider.Content1,
                                 RelativeSizeAxes = Axes.X,
                             },
                             detailText,

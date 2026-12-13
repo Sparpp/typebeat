@@ -39,6 +39,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     /// </summary>
     public partial class TestSceneEditorReviewTray : EditorTestScene
     {
+        private const long own_review_id = 700;
+        private const long own_older_review_id = 701;
+
+        /// <summary>
+        /// What the local player's own reviews are called in the tray: <see cref="ReviewTestSetup.CreateReview"/> names its author after their id.
+        /// </summary>
+        private static readonly string ownName = EditorReviewStrings.OwnReviewAuthor($@"player {DummyAPIAccess.DUMMY_USER_ID}").ToString();
+
         private ReviewTestSetup server = null!;
 
         private DummyAPIAccess dummyApi => (DummyAPIAccess)API;
@@ -144,16 +152,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("nothing to submit yet", () => hasTrayButton(EditorReviewStrings.SubmitReview, enabled: false));
             AddStep("place a flag", () => ReviewSession.AddDraft(ReviewTestSetup.CreateDraft()));
             AddUntilStep("submit offered", () => hasTrayButton(EditorReviewStrings.SubmitReview, enabled: true));
+            AddAssert("says one is unsent", () => messages(), () => Does.Contain(EditorReviewStrings.UnsentCount(1).ToString()));
             clickTrayButton("submit", EditorReviewStrings.SubmitReview);
             AddUntilStep("sent", () => ReviewSession.UnsentCount, () => Is.Zero);
             AddAssert("one submission", () => server.RequestsOf<SubmitMapReviewRequest>().Count(), () => Is.EqualTo(1));
-            AddAssert("own review not listed among the others", () => rowSections().Select(r => r.id), () => Is.EqualTo(new[] { 501L }));
+            AddUntilStep("own review listed with the others", () => rowSections(),
+                () => Is.EqualTo(new[] { (800L, ReviewTraySection.ThisVersion), (501L, ReviewTraySection.ThisVersion) }));
+            AddAssert("marked as theirs", () => row(800).Author.ToString(), () => Is.EqualTo(ownName));
+            AddAssert("and shown, since they place on it", () => row(800).Selected);
+            AddAssert("no unsent line once all is sent", () => messages(), () => Does.Not.Contain(EditorReviewStrings.UnsentCount(1).ToString()));
+            AddAssert("no moderator actions on their own row", () => row(800).Buttons, () => Is.Empty);
 
             clickTrayButton("delete my review", EditorReviewStrings.DeleteMyReview);
             AddUntilStep("asked first", () => DialogOverlay.CurrentDialog is DeleteReviewDialog);
             AddAssert("nothing deleted yet", () => server.RequestsOf<DeleteMapReviewRequest>(), () => Is.Empty);
             AddStep("confirm", () => ((PopupDialog)DialogOverlay.CurrentDialog!).PerformAction<PopupDialogDangerousButton>());
             AddUntilStep("own review deleted", () => server.RequestsOf<DeleteMapReviewRequest>().Select(r => r.ReviewId), () => Is.EqualTo(new[] { 800L }));
+            AddUntilStep("and gone from the list", () => rowSections().Select(r => r.id), () => Is.EqualTo(new[] { 501L }));
 
             clickTrayButton("stop reviewing", EditorReviewStrings.StopReviewing);
             AddAssert("unlocked", () => !ReviewSession.Locked.Value);
@@ -174,6 +189,95 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             openTray();
             AddStep("pick it again", () => row(501).TriggerClick());
             AddAssert("no review shown", () => ReviewSession.Mode.Value == ReviewSessionMode.None && ReviewSession.Selected == null);
+        }
+
+        [Test]
+        public void TestReviewerSeesTheirReviewAmongTheOthers()
+        {
+            AddStep("the player has reviewed this version and an older one", () =>
+            {
+                var older = ReviewTestSetup.CreateReview(own_older_review_id, DummyAPIAccess.DUMMY_USER_ID, ReviewTestSetup.CreateFlag(9202));
+                older.VersionNo = ReviewTestSetup.ROUND - 1;
+                older.Current = false;
+
+                server.List.Reviews.Insert(0, ReviewTestSetup.CreateReview(own_review_id, DummyAPIAccess.DUMMY_USER_ID, ReviewTestSetup.CreateFlag(9201)));
+                server.List.Reviews.Add(older);
+            });
+
+            openTray();
+            AddAssert("theirs is a row beside the other reviewer's", () => rowSections(),
+                () => Is.EqualTo(new[] { (own_review_id, ReviewTraySection.ThisVersion), (501L, ReviewTraySection.ThisVersion) }));
+            AddAssert("marked as theirs", () => row(own_review_id).Author.ToString(), () => Is.EqualTo(ownName));
+            AddAssert("the other is not", () => row(501).Author.ToString(), () => Is.EqualTo($@"player {ReviewTestSetup.OTHER_REVIEWER_ID}"));
+            AddAssert("their block offers to continue or delete", () => hasTrayButton(EditorReviewStrings.ContinueReview) && hasTrayButton(EditorReviewStrings.DeleteMyReview));
+            AddAssert("and repeats nothing the row says", () => messages(),
+                () => Is.EqualTo(new[] { EditorReviewStrings.YourReview.ToString(), EditorReviewStrings.ThisVersion.ToString() }));
+
+            AddStep("expand earlier versions", () => tray()!.ChildrenOfType<ReviewTrayPopover.SectionToggle>().Single().TriggerClick());
+            AddUntilStep("their older review is under earlier versions", () => rowSections(), () => Is.EqualTo(new[]
+            {
+                (own_review_id, ReviewTraySection.ThisVersion), (501L, ReviewTraySection.ThisVersion), (own_older_review_id, ReviewTraySection.EarlierVersions)
+            }));
+            AddAssert("marked as theirs too", () => row(own_older_review_id).Author.ToString(), () => Is.EqualTo(ownName));
+
+            AddStep("open the other reviewer's review", () => row(501).TriggerClick());
+            AddAssert("viewing it", () => ReviewSession.Mode.Value == ReviewSessionMode.Viewing && ReviewSession.Selected?.Id == 501);
+            AddUntilStep("tray closed", () => tray(), () => Is.Null);
+
+            openTray();
+            AddStep("open their own", () => row(own_review_id).TriggerClick());
+            AddAssert("viewing it, read-only", () => ReviewSession.Mode.Value == ReviewSessionMode.Viewing && ReviewSession.Selected?.Id == own_review_id
+                                                     && !ReviewSession.Locked.Value);
+        }
+
+        [Test]
+        public void TestPickingOwnReviewWhilePlacingKeepsPlacing()
+        {
+            AddStep("the player has reviewed this version", () =>
+                server.List.Reviews.Insert(0, ReviewTestSetup.CreateReview(own_review_id, DummyAPIAccess.DUMMY_USER_ID, ReviewTestSetup.CreateFlag(9201))));
+
+            openTray();
+            clickTrayButton("continue", EditorReviewStrings.ContinueReview);
+            AddAssert("placing", () => ReviewSession.Mode.Value, () => Is.EqualTo(ReviewSessionMode.Placing));
+            AddUntilStep("tray closed", () => tray(), () => Is.Null);
+
+            openTray();
+            AddAssert("their review shows as the one shown", () => row(own_review_id).Selected && !row(501).Selected);
+            AddStep("pick their own review", () => row(own_review_id).TriggerClick());
+            AddUntilStep("tray closed", () => tray(), () => Is.Null);
+            AddAssert("still placing on it", () => ReviewSession.Mode.Value == ReviewSessionMode.Placing && ReviewSession.Selected?.Id == own_review_id
+                                                    && ReviewSession.Locked.Value);
+
+            openTray();
+            AddStep("pick the other reviewer's review", () => row(501).TriggerClick());
+            AddAssert("viewing it instead", () => ReviewSession.Mode.Value == ReviewSessionMode.Viewing && ReviewSession.Selected?.Id == 501
+                                                  && !ReviewSession.Locked.Value);
+        }
+
+        [Test]
+        public void TestOwnerSeesTheSameListWithoutTheBlock()
+        {
+            var listed = new[] { (501L, ReviewTraySection.ThisVersion), (502L, ReviewTraySection.ThisVersion) };
+
+            AddStep("serve someone else's map with two reviews", () => server.List = ReviewTestSetup.OwnerList(ReviewTestSetup.OWNER_ID));
+
+            openTray();
+            AddAssert("a reviewer sees both", () => rowSections(), () => Is.EqualTo(listed));
+            AddAssert("without hide", () => rowButtons(501).Concat(rowButtons(502)), () => Is.Empty);
+            AddAssert("under their own block", () => hasTrayButton(EditorReviewStrings.StartReview));
+
+            closeTray();
+            AddStep("the same map, now theirs", () => server.List.OwnerId = DummyAPIAccess.DUMMY_USER_ID);
+
+            openTray();
+            AddUntilStep("the owner", () => ReviewSession.IsOwner);
+            AddAssert("the owner sees the same rows", () => rowSections(), () => Is.EqualTo(listed));
+            AddAssert("with hide", () => rowButtons(501).Concat(rowButtons(502)),
+                () => Is.EqualTo(new[] { EditorReviewStrings.HideReview.ToString(), EditorReviewStrings.HideReview.ToString() }));
+            AddAssert("and no block to start or continue one", () => trayButtons(), () => Is.Empty);
+
+            AddStep("open a review", () => row(502).TriggerClick());
+            AddAssert("viewing it", () => ReviewSession.Mode.Value == ReviewSessionMode.Viewing && ReviewSession.Selected?.Id == 502);
         }
 
         [Test]
@@ -213,6 +317,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             openTray();
             AddUntilStep("says so", () => messages(), () => Does.Contain(EditorReviewStrings.NotReviewable.ToString()));
             AddAssert("the unsent flag is kept", () => messages(), () => Does.Contain(EditorReviewStrings.UnsentKept.ToString()));
+            AddAssert("and counted", () => messages(), () => Does.Contain(EditorReviewStrings.UnsentCount(1).ToString()));
             AddAssert("nothing starts or sends", () => !hasTrayButton(EditorReviewStrings.StartReview) && !hasTrayButton(EditorReviewStrings.ContinueReview)
                                                        && !hasTrayButton(EditorReviewStrings.SubmitReview));
             AddAssert("reviews still listed", () => rowSections().Select(r => r.id), () => Is.EqualTo(new[] { 501L }));

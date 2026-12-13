@@ -190,11 +190,6 @@ namespace typebeat.Game.Localisation
         public static LocalisableString DeleteMyReview => new TranslatableString(getKey(@"delete_my_review"), @"Delete my review");
 
         /// <summary>
-        /// "View"
-        /// </summary>
-        public static LocalisableString ViewReview => new TranslatableString(getKey(@"view_review"), @"View");
-
-        /// <summary>
         /// "Update map"
         /// </summary>
         public static LocalisableString UpdateMap => new TranslatableString(getKey(@"update_map"), @"Update map");
@@ -251,6 +246,11 @@ namespace typebeat.Game.Localisation
         public static LocalisableString UnknownPlayer => new TranslatableString(getKey(@"unknown_player"), @"Unknown player");
 
         /// <summary>
+        /// "{0} (you)"
+        /// </summary>
+        public static LocalisableString OwnReviewAuthor(string name) => new TranslatableString(getKey(@"own_review_author"), @"{0} (you)", name);
+
+        /// <summary>
         /// "v{0}"
         /// </summary>
         public static LocalisableString VersionNumber(int version) => new TranslatableString(getKey(@"version_number"), @"v{0}", version);
@@ -268,9 +268,11 @@ namespace typebeat.Game.Localisation
         public static LocalisableString FlagsHere(int count) => new TranslatableString(getKey(@"flags_here"), @"{0} here", count);
 
         /// <summary>
-        /// "{0} unsent"
+        /// "1 unsent flag" or "{0} unsent flags"
         /// </summary>
-        public static LocalisableString UnsentCount(int count) => new TranslatableString(getKey(@"unsent_count"), @"{0} unsent", count);
+        public static LocalisableString UnsentCount(int count) => count == 1
+            ? new TranslatableString(getKey(@"unsent_count_one"), @"1 unsent flag")
+            : new TranslatableString(getKey(@"unsent_count"), @"{0} unsent flags", count);
 
         /// <summary>
         /// "{0} resolved"
