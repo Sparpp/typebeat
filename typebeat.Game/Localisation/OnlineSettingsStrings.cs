@@ -74,6 +74,17 @@ namespace typebeat.Game.Localisation
         /// </summary>
         public static LocalisableString HideCountryFlags => new TranslatableString(getKey(@"hide_country_flags"), @"Hide all country flags");
 
+        /// <summary>
+        /// "Show a notification when a map you own receives a review"
+        /// </summary>
+        public static LocalisableString NotifyOnMapReview => new TranslatableString(getKey(@"notify_on_map_review"), @"Show a notification when a map you own receives a review");
+
+        /// <summary>
+        /// "Also when a reviewer adds flags to a review they already sent. Checked while you are signed in, and once when you sign in."
+        /// </summary>
+        public static LocalisableString NotifyOnMapReviewTooltip => new TranslatableString(getKey(@"notify_on_map_review_tooltip"),
+            @"Also when a reviewer adds flags to a review they already sent. Checked while you are signed in, and once when you sign in.");
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

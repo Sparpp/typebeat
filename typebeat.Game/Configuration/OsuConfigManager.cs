@@ -197,6 +197,9 @@ namespace typebeat.Game.Configuration
 
             SetDefault(OsuSetting.HideCountryFlags, false);
 
+            // On by default (backlog 556): a map owner hears when their pending map is reviewed.
+            SetDefault(OsuSetting.NotifyOnMapReview, true);
+
             SetDefault(OsuSetting.ComboColourNormalisationAmount, 0.2f, 0f, 1f, 0.01f);
 
             SetDefault(OsuSetting.EditorTimelineShowTimingChanges, true);
@@ -437,6 +440,7 @@ namespace typebeat.Game.Configuration
         ModSelectTextSearchStartsActive,
 
         HideCountryFlags,
+        NotifyOnMapReview,
         EditorTimelineShowTimingChanges,
         AlwaysShowHoldForMenuButton,
         AlwaysRequireHoldingForPause,

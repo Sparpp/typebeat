@@ -80,6 +80,7 @@ namespace typebeat.Game.Overlays
                 new ExperimentalSection(),
                 new AudioSection(),
                 new GraphicsSection(),
+                new OnlineSection(),
                 new MaintenanceSection()
             };
 
