@@ -33,11 +33,12 @@
 #   /data/downloads/releases used to keep EVERY version ever shipped. On 2026-09-04 that was 235
 #   packages and 46G against a live feed referencing 5 assets, the box's disk hit 100%, Postgres
 #   went read-only and the whole site 500'd. So after a successful upload this workflow deletes
-#   the packages nothing can reach: it keeps every asset the three PUBLIC feed manifests
-#   reference, plus the 3 newest versions per channel, plus every manifest and every file it
-#   cannot positively classify as a package, and deletes the rest. It prunes ALL THREE channels
-#   (win/linux/osx), so whichever platform ships last tidies the whole directory, and it prints
-#   the keep summary and the exact delete list before deleting anything.
+#   the packages nothing can reach: it keeps every asset the PUBLIC feed manifests reference,
+#   plus the 3 newest versions per channel, plus every manifest and every file it cannot
+#   positively classify as a package, and deletes the rest. It prunes ALL FOUR channels
+#   (win/linux/osx/osx-x64, the last being the Intel Mac build since backlog 555), so whichever
+#   platform ships last tidies the whole directory, and it prints the keep summary and the exact
+#   delete list before deleting anything.
 #   Sibling: the Windows ship path never runs this workflow, so its own copy of this retention
 #   lives in ship-client.ps1 (the superrepo). The step here is byte-identical to
 #   build-macos.yml's, deliberately: it runs entirely on the deploy box, so the runner's
@@ -221,8 +222,9 @@ jobs:
       # RETENTION. /data/downloads/releases accumulated EVERY version ever shipped and filled the
       # box's disk on 2026-09-04: 235 packages, 46G, while the live feeds referenced 5 assets.
       # Postgres went read-only and every page 500'd, so this is not housekeeping. Every ship now
-      # prunes, and prunes ALL THREE channels, so whichever platform ships last tidies the whole
-      # directory. Delete-list-first: the keep summary and the exact delete list are printed to this
+      # prunes, and prunes ALL FOUR channels (win, linux, osx and since backlog 555 osx-x64, the
+      # Intel Mac build), so whichever platform ships last tidies the whole directory.
+      # Delete-list-first: the keep summary and the exact delete list are printed to this
       # log BEFORE anything is removed, and only *.nupkg names the script can fully parse are ever
       # handed to rm. continue-on-error because the release is already live by the time this runs:
       # a prune that cannot run must be loud, not red. Opt out with the workflow's `prune` input:
@@ -243,7 +245,7 @@ jobs:
           # OTHER curl failure is not evidence of an empty feed, so it disarms the prune entirely.
           FEED_LIST=""
           FEED_OK=1
-          for ch in win linux osx; do
+          for ch in win linux osx osx-x64; do
             rc=0
             # `|| rc=$?` rather than a bare call: the runner's default shell is `bash -e`, where a
             # non-zero curl inside an assignment would abort the step before it could be handled.
@@ -308,8 +310,9 @@ jobs:
           # SEGMENT IS ABSENT ON WIN: the live feed serves typebeat-2026.903.0-full.nupkg for Windows but
           # typebeat-2026.903.0-linux-full.nupkg / -osx-full.nupkg for the other two (checked against the
           # three public manifests). So an unsuffixed name is win. Do not "fix" that without re-reading
-          # the manifests. Anything this cannot fully parse is not a package as far as the prune is
-          # concerned: it is kept and listed.
+          # the manifests. The Intel Mac channel's name has a dash in it (-osx-x64-full.nupkg), so it is
+          # matched before plain -osx. Anything this cannot fully parse is not a package as far as the
+          # prune is concerned: it is kept and listed.
           classify() {
             CH=""; VER=""
             case "$1" in .*) return 1 ;; esac
@@ -324,6 +327,7 @@ jobs:
             case "${rest}" in
               *-win)   CH=win;   VER=${rest%-win} ;;
               *-linux) CH=linux; VER=${rest%-linux} ;;
+              *-osx-x64) CH=osx-x64; VER=${rest%-osx-x64} ;;
               *-osx)   CH=osx;   VER=${rest%-osx} ;;
               *)       CH=win;   VER=${rest} ;;
             esac
@@ -332,13 +336,14 @@ jobs:
           }
 
           # Pass 1: bucket every package by channel, and collect what cannot be classified.
-          vers_win=""; vers_linux=""; vers_osx=""; unclassified=""
+          vers_win=""; vers_linux=""; vers_osx=""; vers_osx_x64=""; unclassified=""
           while IFS= read -r f; do
             if classify "${f}"; then
               case "${CH}" in
                 win)   vers_win="${vers_win}${VER}${NL}" ;;
                 linux) vers_linux="${vers_linux}${VER}${NL}" ;;
                 osx)   vers_osx="${vers_osx}${VER}${NL}" ;;
+                osx-x64) vers_osx_x64="${vers_osx_x64}${VER}${NL}" ;;
               esac
             else
               unclassified="${unclassified}${f}${NL}"
@@ -355,6 +360,7 @@ jobs:
           keep_win=$(newest "${vers_win}")
           keep_linux=$(newest "${vers_linux}")
           keep_osx=$(newest "${vers_osx}")
+          keep_osx_x64=$(newest "${vers_osx_x64}")
 
           # Pass 2: sort every file into keep-with-a-reason or delete. Nothing is deleted in this pass.
           keep_feed=""; keep_recent=""; to_delete=""
@@ -368,6 +374,7 @@ jobs:
                 win)   keepset="${keep_win}" ;;
                 linux) keepset="${keep_linux}" ;;
                 osx)   keepset="${keep_osx}" ;;
+                osx-x64) keepset="${keep_osx_x64}" ;;
               esac
               if in_list "${VER}" "${keepset}"; then
                 keep_recent="${keep_recent}${f}${NL}"
@@ -388,6 +395,7 @@ jobs:
           echo "   win:   $(printf '%s' "${keep_win}" | tr '\n' ' ')"
           echo "   linux: $(printf '%s' "${keep_linux}" | tr '\n' ' ')"
           echo "   osx:   $(printf '%s' "${keep_osx}" | tr '\n' ' ')"
+          echo "   osx-x64: $(printf '%s' "${keep_osx_x64}" | tr '\n' ' ')"
           echo "-- KEEP, manifests and anything not classifiable as a package ($(count "${unclassified}")):"
           printf '%s' "${unclassified}" | sed 's/^/   /'
           echo "-- DELETE, unreferenced packages older than the window ($(count "${to_delete}")):"

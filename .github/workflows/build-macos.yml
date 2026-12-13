@@ -1,13 +1,16 @@
-# Builds a self-contained osx-arm64 package of type!beat with Velopack (vpk), producing a .pkg
-# installer + Velopack update feed, and deploys them to production (the same Hetzner box that
-# hosts typebeat-web). Manual trigger only, releases are cut deliberately, not on every push.
-# The sibling of build-linux.yml; read that one too, most of this is deliberately identical.
+# Builds self-contained macOS packages of type!beat with Velopack (vpk), one for Apple Silicon
+# (osx-arm64) and one for Intel Macs (osx-x64), each a .pkg installer plus its own Velopack update
+# feed, and deploys them to production (the same Hetzner box that hosts typebeat-web). Manual
+# trigger only, releases are cut deliberately, not on every push. The sibling of build-linux.yml;
+# read that one too, most of this is deliberately identical.
 #
 # ---------------------------------------------------------------------------------------------
 # COST: macos-latest bills at a 10x GitHub Actions minute multiplier (a 10-minute job costs 100
 # minutes of quota, vs 1x on ubuntu-latest). This is the single most expensive workflow in the
 # repo. Do not put it on push/schedule, and prefer fixing a failure by reading the log over
-# re-running the whole job.
+# re-running the whole job. Both architectures build in this ONE job on purpose: the runner's
+# fixed costs (checkout, the .NET install, the bundled maps, the icon, vpk) are paid once, and the
+# second architecture only adds its own publish, pack and upload.
 #
 # ---------------------------------------------------------------------------------------------
 # REQUIRED GITHUB SECRETS (repo Settings -> Secrets and variables -> Actions)
@@ -21,16 +24,29 @@
 #   itself (the website's ReleasesMirror service), so this workflow only uploads to the box.
 #
 # ---------------------------------------------------------------------------------------------
-# WHY ONE ARCHITECTURE, AND WHY arm64
-#   The installed client polls a channel-less Velopack SimpleWebSource
-#   (typebeat.Desktop/Updater/VelopackUpdateManager.cs), so Velopack resolves the feed name from
-#   the running OS alone: releases.osx.json. One feed name per OS means one macOS artifact, so
-#   publishing both osx-arm64 and osx-x64 would have the second clobber the first. arm64 is the
-#   pick: every Mac shipped since late 2020 is Apple Silicon, and Rosetta 2 emulation of an x64
-#   build costs exactly the frame-timing consistency a rhythm game cannot spare.
-#   Adding Intel later is NOT just a second run of this workflow, it needs explicit vpk
-#   --channel names (osx-arm64 / osx-x64) plus a matching ExplicitChannel in
-#   VelopackUpdateManager, and a second download slot on the website. Treat it as its own task.
+# WHY TWO ARCHITECTURES, AND WHY TWO CHANNELS (backlog 555)
+#   A .NET self-contained build is one architecture: the runtime itself and the ReadyToRun code in
+#   its libraries are compiled per CPU, so there is no universal build to make. Apple Silicon is
+#   the main one (every Mac since late 2020, and Rosetta 2 emulation of an x64 build costs exactly
+#   the frame-timing consistency a rhythm game cannot spare); the Intel build exists for the Macs
+#   from before that, which cannot run an arm64 binary at all.
+#   An installed client checks for updates on the Velopack channel it was PACKED with
+#   (UpdateOptions.ExplicitChannel is left null in typebeat.Desktop/Updater/VelopackUpdateManager.cs),
+#   so each architecture needs its own channel or the second upload would clobber the first's feed:
+#     arm64  channel osx      feed releases.osx.json      installer typebeat-macos.pkg
+#     x64    channel osx-x64  feed releases.osx-x64.json  installer typebeat-macos-intel.pkg
+#   The arm64 line is FROZEN: every Apple Silicon client shipped before backlog 555 was packed with
+#   vpk's default channel (osx) and polls releases.osx.json forever, so its pack command keeps that
+#   channel (now spelled out) and is otherwise unchanged. Never rename it to osx-arm64.
+#   Both build on the Apple Silicon runner. dotnet cross-publishes osx-x64 without an Intel host,
+#   and vpk's macOS updater stub (UpdateMac) is a universal binary, so the Intel app it bundles
+#   updates itself on an Intel Mac. Nothing here can RUN the Intel build, so the verify step checks
+#   that every Mach-O file in each finished app carries its architecture instead.
+#   The workflow_dispatch input `arches` builds just one of them (e.g. to ship Apple Silicon while
+#   an Intel-only failure is investigated). ship-client.ps1 leaves it at both.
+#   The local auto-aligner cannot run on an Intel Mac (torch 2.5.1 has no macOS x86_64 wheel; the
+#   game's lyriclab/setup.sh says so and imports fall back to line stamps). Everything else is the
+#   same game.
 #
 # ---------------------------------------------------------------------------------------------
 # GATEKEEPER (unsigned builds)
@@ -41,31 +57,29 @@
 #   vpk grows this with --signAppIdentity / --notaryProfile and the note can go.
 #
 # ---------------------------------------------------------------------------------------------
-# ONE-TIME SERVER CONFIG the maintainer must do for the /download page's macOS button to light up
-# (the web app never forwards an undeclared host env var into the container):
-#   1. typebeat-web's deploy/compose.prod.yml already declares
+# SERVER CONFIG for the /download page's macOS button (the web app never forwards an undeclared
+# host env var into the container):
+#   Apple Silicon: typebeat-web's deploy/compose.prod.yml declares
 #          TYPEBEAT_GAME_DOWNLOAD_MACOS: "${TYPEBEAT_GAME_DOWNLOAD_MACOS:-}"
-#      (added alongside this workflow). Just make sure the box is on a typebeat-web build that
-#      includes it, otherwise the .env value below is silently ignored, the same footgun already
-#      documented on the win and linux lines.
-#   2. On the box, in /opt/typebeat-web/deploy/.env add:
-#          TYPEBEAT_GAME_DOWNLOAD_MACOS=typebeat-macos.pkg
-#      (this workflow always publishes the installer under that stable, un-versioned name, so the
-#      value is set ONCE and never changes between releases.)
-#   3. Redeploy typebeat-web (its CI, or ./deploy/up.sh up -d app) so the container picks up the env.
-#      The Velopack update feed (releases.osx.json + *.nupkg under /data/downloads/releases/) is
-#      served by the existing /releases/{file} route and needs no config.
+#      and /opt/typebeat-web/deploy/.env on the box sets it once to typebeat-macos.pkg (done at the
+#      first macOS ship, backlog 91).
+#   Intel: TYPEBEAT_GAME_DOWNLOAD_MACOS_INTEL defaults to typebeat-macos-intel.pkg in that same
+#      compose file, so it needs no .env line. The page offers it only once the file exists, and
+#      the macOS button picks the build for the visitor's Mac in the browser.
+#   Both installers land under stable, un-versioned names, so neither value ever changes. The
+#   Velopack update feeds (releases.osx*.json + *.nupkg under /data/downloads/releases/) are served
+#   by the existing /releases/{file} route and need no config.
 #
 # ---------------------------------------------------------------------------------------------
 # RETENTION (the "Prune release feed" step at the bottom)
 #   /data/downloads/releases used to keep EVERY version ever shipped. On 2026-09-04 that was 235
 #   packages and 46G against a live feed referencing 5 assets, the box's disk hit 100%, Postgres
 #   went read-only and the whole site 500'd. So after a successful upload this workflow deletes
-#   the packages nothing can reach: it keeps every asset the three PUBLIC feed manifests
-#   reference, plus the 3 newest versions per channel, plus every manifest and every file it
-#   cannot positively classify as a package, and deletes the rest. It prunes ALL THREE channels
-#   (win/linux/osx), so whichever platform ships last tidies the whole directory, and it prints
-#   the keep summary and the exact delete list before deleting anything.
+#   the packages nothing can reach: it keeps every asset the PUBLIC feed manifests reference,
+#   plus the 3 newest versions per channel, plus every manifest and every file it cannot
+#   positively classify as a package, and deletes the rest. It prunes ALL FOUR channels
+#   (win/linux/osx/osx-x64), so whichever platform ships last tidies the whole directory, and it
+#   prints the keep summary and the exact delete list before deleting anything.
 #   Sibling: the Windows ship path never runs a workflow at all, so its own copy of this
 #   retention lives in ship-client.ps1 (the superrepo). The step here is byte-identical to
 #   build-linux.yml's, deliberately: it runs entirely on the deploy box, so the runner's
@@ -82,6 +96,15 @@ on:
         description: "Release version (yyyy.Mdd.r, e.g. 2026.722.0)"
         required: true
         type: string
+      arches:
+        description: "Which Macs to build (see WHY TWO ARCHITECTURES)"
+        required: false
+        default: both
+        type: choice
+        options:
+          - both
+          - apple-silicon
+          - intel
       prune:
         description: "Prune old packages from the release feed after uploading (see RETENTION)"
         required: false
@@ -94,17 +117,20 @@ env:
   DEPLOY_HOST: 46.62.142.5
   DEPLOY_USER: root
   APP_CONTAINER: typebeat-web-app-1
-  # Stable download name so TYPEBEAT_GAME_DOWNLOAD_MACOS is set once (see header).
-  PKG_NAME: typebeat-macos.pkg
+  # Stable download names, so the website's keys are set once (see SERVER CONFIG).
+  PKG_NAME_ARM64: typebeat-macos.pkg
+  PKG_NAME_X64: typebeat-macos-intel.pkg
   # Reverse-DNS CFBundleIdentifier for the .app. Arbitrary while unsigned, but it is what
-  # macOS keys per-app state (window state, TCC prompts) on, so it must never change.
+  # macOS keys per-app state (window state, TCC prompts) on, so it must never change. Both
+  # architectures share it: they are the same app, and a Mac only ever has one of them.
   BUNDLE_ID: sh.mingda.typebeat
   VPK_VERSION: "1.2.0"      # MUST match the Velopack lib version in typebeat.Desktop.csproj (checked early in the job).
 
 jobs:
   build-deploy-macos:
-    # macos-latest is Apple Silicon, so this both publishes osx-arm64 natively and gives us
-    # sips/iconutil for the .icns (see the icon step). 10x minute multiplier, see header.
+    # macos-latest is Apple Silicon, so this publishes osx-arm64 natively and osx-x64 by
+    # cross-publishing, and gives us sips/iconutil for the .icns (see the icon step) and lipo for
+    # the architecture check. 10x minute multiplier, see header.
     runs-on: macos-latest
 
     steps:
@@ -112,6 +138,20 @@ jobs:
         run: |
           echo "${{ inputs.version }}" | grep -qE '^[0-9]{4}\.[0-9]{1,2}[0-9]{2}\.[0-9]+$' \
             || { echo "::error::version must be yyyy.Mdd.r (e.g. 2026.722.0)"; exit 1; }
+
+      # ARCHES drives every per-architecture step below. Apple Silicon first, so if the Intel half
+      # fails partway through its publish, the log already shows the build that matters most went
+      # through. (Nothing deploys until both have packed and passed the verify step.)
+      - name: Choose the architectures
+        run: |
+          case "${{ inputs.arches }}" in
+            both|"")       arches="arm64 x64" ;;
+            apple-silicon) arches="arm64" ;;
+            intel)         arches="x64" ;;
+            *) echo "::error::arches must be both, apple-silicon or intel"; exit 1 ;;
+          esac
+          echo "ARCHES=${arches}" >> "${GITHUB_ENV}"
+          echo "building: ${arches}"
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -136,36 +176,41 @@ jobs:
       # so a fresh actions/checkout has no such directory, the csproj glob matches nothing, and the
       # publish carries no maps while NOTHING FAILS. Populate it from the committed manifest before
       # the publish, or abort. The script is portable to this runner on purpose (bash 3.2, BSD
-      # userland: no sha256sum, no GNU stat).
+      # userland: no sha256sum, no GNU stat). Once is enough: both publishes copy from it.
       - name: Fetch the bundled beatmaps
         run: bash .github/scripts/bundled-maps.sh fetch
 
-      - name: Publish osx-arm64 (self-contained)
+      - name: Publish (self-contained, per architecture)
         run: |
-          dotnet publish typebeat.Desktop -c Release -r osx-arm64 --self-contained \
-            -p:Version="${{ inputs.version }}" -o "${GITHUB_WORKSPACE}/publish-macos"
-          # Same guard build-linux.yml puts on its apphost: the SDK emits an extensionless apphost
-          # that keeps the AssemblyName verbatim, '!' included. APFS is fine with '!' in a file
-          # name and non-interactive bash does no history expansion, so the character survives,
-          # but assert it rather than trust it, everything downstream (--mainExe, CFBundleExecutable)
-          # is keyed off this exact name.
-          test -f "${GITHUB_WORKSPACE}/publish-macos/type!beat" \
-            || { echo "::error::expected apphost 'type!beat' not found in publish output"; ls "${GITHUB_WORKSPACE}/publish-macos"; exit 1; }
-          # End-to-end check on the fetch step AND on the csproj glob: the fetch can succeed and
-          # the maps still not reach the publish output if that ItemGroup ever regresses.
+          set -euo pipefail
           want=$(bash .github/scripts/bundled-maps.sh count)
-          got=$(find "${GITHUB_WORKSPACE}/publish-macos/Bundled" -maxdepth 1 -name '*.typb' 2>/dev/null | wc -l | tr -d ' ')
-          test "$got" = "$want" \
-            || { echo "::error::publish output carries ${got} bundled .typb, the manifest declares ${want}"; ls -la "${GITHUB_WORKSPACE}/publish-macos/Bundled" || true; exit 1; }
-          echo "publish carries ${got} bundled beatmaps"
-          # Same assertion build-linux.yml makes, for the same reason: the lyriclab aligner scripts
-          # ship beside the exe and LyricMapImportService.InstallAsync copies them out of here, so
-          # their absence is another silent dead button rather than a build failure.
-          for f in lyriclab/align_lyrics.py lyriclab/setup.sh; do
-            test -f "${GITHUB_WORKSPACE}/publish-macos/$f" \
-              || { echo "::error::publish output is missing $f"; ls -la "${GITHUB_WORKSPACE}/publish-macos/lyriclab" || true; exit 1; }
+          for arch in ${ARCHES}; do
+            out="${GITHUB_WORKSPACE}/publish-macos-${arch}"
+            echo "==== osx-${arch} ===="
+            dotnet publish typebeat.Desktop -c Release -r "osx-${arch}" --self-contained \
+              -p:Version="${{ inputs.version }}" -o "${out}"
+            # Same guard build-linux.yml puts on its apphost: the SDK emits an extensionless apphost
+            # that keeps the AssemblyName verbatim, '!' included. APFS is fine with '!' in a file
+            # name and non-interactive bash does no history expansion, so the character survives,
+            # but assert it rather than trust it, everything downstream (--mainExe,
+            # CFBundleExecutable) is keyed off this exact name.
+            test -f "${out}/type!beat" \
+              || { echo "::error::expected apphost 'type!beat' not found in the osx-${arch} publish output"; ls "${out}"; exit 1; }
+            # End-to-end check on the fetch step AND on the csproj glob: the fetch can succeed and
+            # the maps still not reach the publish output if that ItemGroup ever regresses.
+            got=$(find "${out}/Bundled" -maxdepth 1 -name '*.typb' 2>/dev/null | wc -l | tr -d ' ')
+            test "${got}" = "${want}" \
+              || { echo "::error::the osx-${arch} publish carries ${got} bundled .typb, the manifest declares ${want}"; ls -la "${out}/Bundled" || true; exit 1; }
+            echo "osx-${arch} publish carries ${got} bundled beatmaps"
+            # Same assertion build-linux.yml makes, for the same reason: the lyriclab aligner scripts
+            # ship beside the exe and LyricMapImportService.InstallAsync copies them out of here, so
+            # their absence is another silent dead button rather than a build failure.
+            for f in lyriclab/align_lyrics.py lyriclab/setup.sh; do
+              test -f "${out}/$f" \
+                || { echo "::error::the osx-${arch} publish output is missing $f"; ls -la "${out}/lyriclab" || true; exit 1; }
+            done
+            echo "osx-${arch} publish carries the lyriclab aligner scripts"
           done
-          echo "publish carries the lyriclab aligner scripts"
 
       # The app art is assets/typebeat.png (256x256), the type!beat icon. It used to be
       # assets/lazer.png, osu!'s own logo, which is ppy's IP and must not ship in a type!beat build:
@@ -177,6 +222,7 @@ jobs:
       # place the type!beat icon exists at all (ship-client.ps1 hands that same file to vpk on
       # Windows), so the 512 and 512@2x entries are sips upscales. A >= 1024 export of the icon,
       # dropped in as assets/typebeat.png, would remove the upscale and needs no change here.
+      # One .icns serves both architectures.
       - name: Build the .icns bundle icon from assets/typebeat.png
         run: |
           set -euo pipefail
@@ -204,79 +250,142 @@ jobs:
       - name: Record the vpk option surface
         run: vpk pack --help || true
 
-      # vpk on a macOS host structures the publish output into a 'type!beat.app' bundle and emits:
-      # the .pkg installer, a full package (*-osx-full.nupkg) and the osx-channel feed manifest
-      # (releases.osx.json / assets.osx.json). Those *.osx.* names never collide with the Windows
-      # or Linux feed files already in the same directory, so the whole feed lives side by side
-      # under /data/downloads/releases/. mainExe is the extensionless apphost name; packId
-      # 'typebeat' matches the SimpleWebSource the installed game polls
-      # (https://typebeat.sh/releases).
+      # vpk on a macOS host structures each publish output into a 'type!beat.app' bundle and emits,
+      # per channel: the .pkg installer (typebeat-<channel>-Setup.pkg), a full package
+      # (typebeat-<version>-<channel>-full.nupkg), a portable zip and the channel's feed manifests
+      # (releases.<channel>.json / assets.<channel>.json / RELEASES-<channel>). Every one of those
+      # names carries the channel, so the two architectures and the Windows and Linux feed files
+      # all live side by side under /data/downloads/releases/ without colliding. Separate output
+      # dirs keep each architecture's files apart for the verify and deploy steps. mainExe is the
+      # extensionless apphost name; packId 'typebeat' matches the SimpleWebSource the installed game
+      # polls (https://typebeat.sh/releases).
       - name: Pack with Velopack
         run: |
-          vpk pack \
-            --packId typebeat \
-            --packVersion "${{ inputs.version }}" \
-            --packDir "${GITHUB_WORKSPACE}/publish-macos" \
-            --mainExe "type!beat" \
-            --packTitle "type!beat" \
-            --bundleId "${BUNDLE_ID}" \
-            --icon "${RUNNER_TEMP}/typebeat.icns" \
-            --outputDir "${GITHUB_WORKSPACE}/release-macos"
-          echo "---- vpk output ----"
-          ls -la "${GITHUB_WORKSPACE}/release-macos"
+          set -euo pipefail
+          for arch in ${ARCHES}; do
+            out="${GITHUB_WORKSPACE}/release-macos-${arch}"
+            if [ "${arch}" = arm64 ]; then
+              # FROZEN (see WHY TWO CHANNELS): the channel every shipped Apple Silicon client polls.
+              # vpk's default channel on macOS is osx, so spelling it out changes nothing; no
+              # --runtime, exactly as this build has always packed on its own native runner.
+              vpk pack \
+                --packId typebeat \
+                --packVersion "${{ inputs.version }}" \
+                --packDir "${GITHUB_WORKSPACE}/publish-macos-arm64" \
+                --mainExe "type!beat" \
+                --packTitle "type!beat" \
+                --bundleId "${BUNDLE_ID}" \
+                --icon "${RUNNER_TEMP}/typebeat.icns" \
+                --channel osx \
+                --outputDir "${out}"
+            else
+              # --runtime because this runner is not the architecture being packed.
+              vpk pack \
+                --packId typebeat \
+                --packVersion "${{ inputs.version }}" \
+                --packDir "${GITHUB_WORKSPACE}/publish-macos-x64" \
+                --mainExe "type!beat" \
+                --packTitle "type!beat" \
+                --bundleId "${BUNDLE_ID}" \
+                --icon "${RUNNER_TEMP}/typebeat.icns" \
+                --runtime osx-x64 \
+                --channel osx-x64 \
+                --outputDir "${out}"
+            fi
+            echo "---- vpk output (osx-${arch}) ----"
+            ls -la "${out}"
+          done
 
       # build-linux.yml can assert its '!' survived by stat-ing the apphost, because the AppImage
       # IS the apphost. Here the name has to survive two more hops (the .app bundle directory name
       # and CFBundleExecutable inside Info.plist), and both are buried in the .pkg payload, so
       # expand it and look. A silently mangled name would ship an installer that lands an app which
-      # cannot launch, which is much worse to discover from a user report.
-      - name: Verify the '!' survived into the bundle
+      # cannot launch, which is much worse to discover from a user report. The expanded app is
+      # also where the architecture check runs, since it is exactly what a user's Mac executes.
+      - name: Verify each installer's app
         run: |
           set -euo pipefail
-          # nullglob rather than `ls *.pkg`: under `set -e` a non-matching glob would abort the
-          # step on ls's exit status before the error message below could explain why.
-          shopt -s nullglob
-          pkgs=("${GITHUB_WORKSPACE}"/release-macos/*.pkg)
-          if [ ${#pkgs[@]} -eq 0 ]; then
-            echo "::error::vpk produced no .pkg (check the 'Record the vpk option surface' step for what this vpk version emits)"
-            ls -la "${GITHUB_WORKSPACE}/release-macos"
-            exit 1
-          fi
-          PKG="${pkgs[0]}"
-          echo "inspecting $PKG"
-          EXPANDED="${RUNNER_TEMP}/pkg-expanded"
-          rm -rf "$EXPANDED"
-          pkgutil --expand-full "$PKG" "$EXPANDED"
-          APP=$(find "$EXPANDED" -type d -name 'type!beat.app' -print -quit)
-          if [ -z "$APP" ]; then
-            echo "::error::no 'type!beat.app' in the pkg payload (the '!' was mangled, or the bundle is named differently)"
-            find "$EXPANDED" -maxdepth 6 -name '*.app'
-            exit 1
-          fi
-          echo "bundle: $APP"
-          test -f "$APP/Contents/MacOS/type!beat" \
-            || { echo "::error::Contents/MacOS/type!beat missing"; ls -la "$APP/Contents/MacOS"; exit 1; }
-          EXE=$(plutil -extract CFBundleExecutable raw -o - "$APP/Contents/Info.plist")
-          if [ "$EXE" != 'type!beat' ]; then
-            echo "::error::CFBundleExecutable is '$EXE', expected 'type!beat'"
-            exit 1
-          fi
-          echo "bundle name, executable and CFBundleExecutable all keep the '!' verbatim"
-
-          # The bundled maps have to survive one more hop than they do on Linux, where the publish
-          # dir IS the payload. The game looks for Bundled/ under RuntimeInfo.StartupDirectory,
-          # which for a .app is Contents/MacOS, so that is where vpk must have put it. Asserted,
-          # not assumed: this is the platform where the payload silently vanishing has already
-          # happened once, and the pkg is expanded here anyway so the check is free.
           WANT=$(bash .github/scripts/bundled-maps.sh count)
-          GOT=$(find "$APP/Contents/MacOS/Bundled" -maxdepth 1 -name '*.typb' 2>/dev/null | wc -l | tr -d ' ')
-          if [ "$GOT" != "$WANT" ]; then
-            echo "::error::the installed app carries ${GOT} bundled .typb under Contents/MacOS/Bundled, the manifest declares ${WANT}"
-            echo "if vpk placed the directory elsewhere in the bundle, it is listed below; fix this path rather than dropping the check"
-            find "$APP" -type d -name Bundled
-            exit 1
-          fi
-          echo "installed app carries ${GOT} bundled beatmaps under Contents/MacOS/Bundled"
+          for arch in ${ARCHES}; do
+            case "${arch}" in
+              arm64) machine=arm64 ;;
+              *)     machine=x86_64 ;;
+            esac
+            echo "==== osx-${arch} ===="
+            # nullglob rather than `ls *.pkg`: under `set -e` a non-matching glob would abort the
+            # step on ls's exit status before the error message below could explain why.
+            shopt -s nullglob
+            pkgs=("${GITHUB_WORKSPACE}/release-macos-${arch}"/*.pkg)
+            shopt -u nullglob
+            if [ ${#pkgs[@]} -ne 1 ]; then
+              echo "::error::expected exactly one .pkg for osx-${arch}, vpk produced ${#pkgs[@]} (check the 'Record the vpk option surface' step for what this vpk version emits)"
+              ls -la "${GITHUB_WORKSPACE}/release-macos-${arch}"
+              exit 1
+            fi
+            PKG="${pkgs[0]}"
+            echo "inspecting $PKG"
+            EXPANDED="${RUNNER_TEMP}/pkg-expanded-${arch}"
+            rm -rf "$EXPANDED"
+            pkgutil --expand-full "$PKG" "$EXPANDED"
+            APP=$(find "$EXPANDED" -type d -name 'type!beat.app' -print -quit)
+            if [ -z "$APP" ]; then
+              echo "::error::no 'type!beat.app' in the osx-${arch} pkg payload (the '!' was mangled, or the bundle is named differently)"
+              find "$EXPANDED" -maxdepth 6 -name '*.app'
+              exit 1
+            fi
+            echo "bundle: $APP"
+            test -f "$APP/Contents/MacOS/type!beat" \
+              || { echo "::error::Contents/MacOS/type!beat missing"; ls -la "$APP/Contents/MacOS"; exit 1; }
+            EXE=$(plutil -extract CFBundleExecutable raw -o - "$APP/Contents/Info.plist")
+            if [ "$EXE" != 'type!beat' ]; then
+              echo "::error::CFBundleExecutable is '$EXE', expected 'type!beat'"
+              exit 1
+            fi
+            echo "bundle name, executable and CFBundleExecutable all keep the '!' verbatim"
+
+            # The bundled maps have to survive one more hop than they do on Linux, where the publish
+            # dir IS the payload. The game looks for Bundled/ under RuntimeInfo.StartupDirectory,
+            # which for a .app is Contents/MacOS, so that is where vpk must have put it. Asserted,
+            # not assumed: this is the platform where the payload silently vanishing has already
+            # happened once, and the pkg is expanded here anyway so the check is free.
+            GOT=$(find "$APP/Contents/MacOS/Bundled" -maxdepth 1 -name '*.typb' 2>/dev/null | wc -l | tr -d ' ')
+            if [ "$GOT" != "$WANT" ]; then
+              echo "::error::the osx-${arch} app carries ${GOT} bundled .typb under Contents/MacOS/Bundled, the manifest declares ${WANT}"
+              echo "if vpk placed the directory elsewhere in the bundle, it is listed below; fix this path rather than dropping the check"
+              find "$APP" -type d -name Bundled
+              exit 1
+            fi
+            echo "the app carries ${GOT} bundled beatmaps under Contents/MacOS/Bundled"
+
+            # The architecture check. Nothing on this runner can launch the Intel app, so prove the
+            # next best thing: every Mach-O file in the bundle (the apphost, the .NET runtime, every
+            # native library, vpk's UpdateMac) can execute on its Mac. A single thin library of the
+            # wrong architecture would install fine and crash the moment it loads. Universal files
+            # pass for both.
+            bad=""
+            machos=0
+            while IFS= read -r -d '' f; do
+              kind=$(file -b "$f")
+              case "$kind" in
+                *Mach-O*) ;;
+                *) continue ;;
+              esac
+              machos=$((machos + 1))
+              archs=$(lipo -archs "$f" 2>/dev/null || echo unreadable)
+              case " ${archs} " in
+                *" ${machine} "*) ;;
+                *) bad="${bad}   ${f#"$APP"/} (${archs})"$'\n' ;;
+              esac
+            done < <(find "$APP" -type f -print0)
+            if [ -n "$bad" ]; then
+              echo "::error::the osx-${arch} app holds Mach-O files with no ${machine} code:"
+              printf '%s' "$bad"
+              exit 1
+            fi
+            test -n "$(find "$APP" -type f -name UpdateMac -print -quit)" \
+              || { echo "::error::no UpdateMac in the osx-${arch} app, so it could never update itself"; exit 1; }
+            echo "all ${machos} Mach-O files in the osx-${arch} app carry ${machine} code"
+          done
 
       - name: Set up SSH
         run: |
@@ -295,49 +404,69 @@ jobs:
       # No bucket upload (backlog 380): the box's ReleasesMirror copies these to the bucket within
       # minutes of landing, and the website streams a nupkg from the box until the bucket holds it.
 
-      # Ship the artifacts to a scratch dir on the box, then land them inside the app container's
-      # /data volume with docker cp + an in-container atomic mv (rename within the same dir), so a
-      # download or an updater poll never observes a half-written file. The .pkg is renamed to the
-      # stable PKG_NAME (the /download button's fixed target); feed files keep their
-      # versioned/channel names and accumulate under releases/.
+      # Ship each architecture's artifacts to a scratch dir on the box, then land them inside the app
+      # container's /data volume with docker cp + an in-container atomic mv (rename within the same
+      # dir), so a download or an updater poll never observes a half-written file. The .pkg is
+      # renamed to its stable name (the /download button's fixed target); feed files keep their
+      # versioned/channel names and accumulate under releases/. Within a feed the packages land
+      # BEFORE the manifests, as ship-client.ps1 does for Windows, so a client polling mid-deploy
+      # never reads a manifest naming a package that is not there yet.
       - name: Deploy to production
         run: |
           set -euo pipefail
           SSH="ssh -i ~/.ssh/deploy_key ${DEPLOY_USER}@${DEPLOY_HOST}"
           SCP="scp -i ~/.ssh/deploy_key"
-          REMOTE_TMP="/tmp/typebeat-macos-${{ inputs.version }}"
+          for arch in ${ARCHES}; do
+            case "${arch}" in
+              arm64) PKG_NAME="${PKG_NAME_ARM64}" ;;
+              *)     PKG_NAME="${PKG_NAME_X64}" ;;
+            esac
+            REL_DIR="${GITHUB_WORKSPACE}/release-macos-${arch}"
+            REMOTE_TMP="/tmp/typebeat-macos-${{ inputs.version }}-${arch}"
 
-          $SSH "rm -rf ${REMOTE_TMP} && mkdir -p ${REMOTE_TMP}"
-          $SCP "${GITHUB_WORKSPACE}"/release-macos/* "${DEPLOY_USER}@${DEPLOY_HOST}:${REMOTE_TMP}/"
+            $SSH "rm -rf ${REMOTE_TMP} && mkdir -p ${REMOTE_TMP}"
+            $SCP "${REL_DIR}"/* "${DEPLOY_USER}@${DEPLOY_HOST}:${REMOTE_TMP}/"
 
-          # Land the installer under its stable name in /data/downloads/.
-          PKG=$(basename "$(ls "${GITHUB_WORKSPACE}"/release-macos/*.pkg | head -n1)")
-          $SSH "set -e
-            docker exec ${APP_CONTAINER} mkdir -p /data/downloads/releases
-            docker cp '${REMOTE_TMP}/${PKG}' ${APP_CONTAINER}:/data/downloads/.incoming-${PKG_NAME}
-            docker exec ${APP_CONTAINER} mv -f /data/downloads/.incoming-${PKG_NAME} /data/downloads/${PKG_NAME}
-            echo 'pkg deployed as ${PKG_NAME}'"
+            # Every feed asset (the *.nupkg, the portable zip, then releases.<channel>.json,
+            # assets.<channel>.json and RELEASES-<channel>) into /data/downloads/releases/ with the
+            # same temp-then-atomic-mv dance. Manifests are the names with no '.' or ending .json,
+            # the rule the website's ReleasesMirror.IsManifest uses. The .pkg is a download
+            # artifact, not a feed asset, so it is excluded here.
+            for pass in packages manifests; do
+              for f in "${REL_DIR}"/*; do
+                b=$(basename "$f")
+                case "$b" in *.pkg) continue;; esac
+                case "$b" in
+                  *.json|RELEASES*) manifest=1 ;;
+                  *)                manifest=0 ;;
+                esac
+                if [ "${pass}" = packages ] && [ "${manifest}" -eq 1 ]; then continue; fi
+                if [ "${pass}" = manifests ] && [ "${manifest}" -eq 0 ]; then continue; fi
+                $SSH "set -e
+                  docker exec ${APP_CONTAINER} mkdir -p /data/downloads/releases
+                  docker cp '${REMOTE_TMP}/${b}' ${APP_CONTAINER}:/data/downloads/releases/.incoming-${b}
+                  docker exec ${APP_CONTAINER} mv -f '/data/downloads/releases/.incoming-${b}' '/data/downloads/releases/${b}'
+                  echo 'feed asset deployed: ${b}'"
+              done
+            done
 
-          # Land every feed asset (releases.osx.json, assets.osx.json, *.nupkg, the portable zip if
-          # vpk made one) into /data/downloads/releases/ with the same temp-then-atomic-mv dance.
-          # The .pkg is a download artifact, not a feed asset, so it is excluded here.
-          for f in "${GITHUB_WORKSPACE}"/release-macos/*; do
-            b=$(basename "$f")
-            case "$b" in *.pkg) continue;; esac
+            # Then the installer for fresh downloads, under its stable name in /data/downloads/.
+            PKG=$(basename "$(ls "${REL_DIR}"/*.pkg | head -n1)")
             $SSH "set -e
-              docker cp '${REMOTE_TMP}/${b}' ${APP_CONTAINER}:/data/downloads/releases/.incoming-${b}
-              docker exec ${APP_CONTAINER} mv -f '/data/downloads/releases/.incoming-${b}' '/data/downloads/releases/${b}'
-              echo 'feed asset deployed: ${b}'"
-          done
+              docker cp '${REMOTE_TMP}/${PKG}' ${APP_CONTAINER}:/data/downloads/.incoming-${PKG_NAME}
+              docker exec ${APP_CONTAINER} mv -f /data/downloads/.incoming-${PKG_NAME} /data/downloads/${PKG_NAME}
+              echo 'pkg deployed as ${PKG_NAME}'"
 
-          $SSH "rm -rf ${REMOTE_TMP}"
-          echo "macOS release ${{ inputs.version }} deployed."
+            $SSH "rm -rf ${REMOTE_TMP}"
+            echo "macOS (osx-${arch}) release ${{ inputs.version }} deployed."
+          done
 
       # RETENTION. /data/downloads/releases accumulated EVERY version ever shipped and filled the
       # box's disk on 2026-09-04: 235 packages, 46G, while the live feeds referenced 5 assets.
       # Postgres went read-only and every page 500'd, so this is not housekeeping. Every ship now
-      # prunes, and prunes ALL THREE channels, so whichever platform ships last tidies the whole
-      # directory. Delete-list-first: the keep summary and the exact delete list are printed to this
+      # prunes, and prunes ALL FOUR channels (win, linux, osx and since backlog 555 osx-x64, the
+      # Intel Mac build), so whichever platform ships last tidies the whole directory.
+      # Delete-list-first: the keep summary and the exact delete list are printed to this
       # log BEFORE anything is removed, and only *.nupkg names the script can fully parse are ever
       # handed to rm. continue-on-error because the release is already live by the time this runs:
       # a prune that cannot run must be loud, not red. Opt out with the workflow's `prune` input:
@@ -358,7 +487,7 @@ jobs:
           # OTHER curl failure is not evidence of an empty feed, so it disarms the prune entirely.
           FEED_LIST=""
           FEED_OK=1
-          for ch in win linux osx; do
+          for ch in win linux osx osx-x64; do
             rc=0
             # `|| rc=$?` rather than a bare call: the runner's default shell is `bash -e`, where a
             # non-zero curl inside an assignment would abort the step before it could be handled.
@@ -423,8 +552,9 @@ jobs:
           # SEGMENT IS ABSENT ON WIN: the live feed serves typebeat-2026.903.0-full.nupkg for Windows but
           # typebeat-2026.903.0-linux-full.nupkg / -osx-full.nupkg for the other two (checked against the
           # three public manifests). So an unsuffixed name is win. Do not "fix" that without re-reading
-          # the manifests. Anything this cannot fully parse is not a package as far as the prune is
-          # concerned: it is kept and listed.
+          # the manifests. The Intel Mac channel's name has a dash in it (-osx-x64-full.nupkg), so it is
+          # matched before plain -osx. Anything this cannot fully parse is not a package as far as the
+          # prune is concerned: it is kept and listed.
           classify() {
             CH=""; VER=""
             case "$1" in .*) return 1 ;; esac
@@ -439,6 +569,7 @@ jobs:
             case "${rest}" in
               *-win)   CH=win;   VER=${rest%-win} ;;
               *-linux) CH=linux; VER=${rest%-linux} ;;
+              *-osx-x64) CH=osx-x64; VER=${rest%-osx-x64} ;;
               *-osx)   CH=osx;   VER=${rest%-osx} ;;
               *)       CH=win;   VER=${rest} ;;
             esac
@@ -447,13 +578,14 @@ jobs:
           }
 
           # Pass 1: bucket every package by channel, and collect what cannot be classified.
-          vers_win=""; vers_linux=""; vers_osx=""; unclassified=""
+          vers_win=""; vers_linux=""; vers_osx=""; vers_osx_x64=""; unclassified=""
           while IFS= read -r f; do
             if classify "${f}"; then
               case "${CH}" in
                 win)   vers_win="${vers_win}${VER}${NL}" ;;
                 linux) vers_linux="${vers_linux}${VER}${NL}" ;;
                 osx)   vers_osx="${vers_osx}${VER}${NL}" ;;
+                osx-x64) vers_osx_x64="${vers_osx_x64}${VER}${NL}" ;;
               esac
             else
               unclassified="${unclassified}${f}${NL}"
@@ -470,6 +602,7 @@ jobs:
           keep_win=$(newest "${vers_win}")
           keep_linux=$(newest "${vers_linux}")
           keep_osx=$(newest "${vers_osx}")
+          keep_osx_x64=$(newest "${vers_osx_x64}")
 
           # Pass 2: sort every file into keep-with-a-reason or delete. Nothing is deleted in this pass.
           keep_feed=""; keep_recent=""; to_delete=""
@@ -483,6 +616,7 @@ jobs:
                 win)   keepset="${keep_win}" ;;
                 linux) keepset="${keep_linux}" ;;
                 osx)   keepset="${keep_osx}" ;;
+                osx-x64) keepset="${keep_osx_x64}" ;;
               esac
               if in_list "${VER}" "${keepset}"; then
                 keep_recent="${keep_recent}${f}${NL}"
@@ -503,6 +637,7 @@ jobs:
           echo "   win:   $(printf '%s' "${keep_win}" | tr '\n' ' ')"
           echo "   linux: $(printf '%s' "${keep_linux}" | tr '\n' ' ')"
           echo "   osx:   $(printf '%s' "${keep_osx}" | tr '\n' ' ')"
+          echo "   osx-x64: $(printf '%s' "${keep_osx_x64}" | tr '\n' ' ')"
           echo "-- KEEP, manifests and anything not classifiable as a package ($(count "${unclassified}")):"
           printf '%s' "${unclassified}" | sed 's/^/   /'
           echo "-- DELETE, unreferenced packages older than the window ($(count "${to_delete}")):"
