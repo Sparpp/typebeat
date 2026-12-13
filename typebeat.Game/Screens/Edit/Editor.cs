@@ -148,6 +148,11 @@ namespace typebeat.Game.Screens.Edit
         /// </summary>
         private IBindable<bool> reviewLocked = new Bindable<bool>();
 
+        /// <summary>
+        /// The session's mode, followed by the player's activity: reviewing while placing flags.
+        /// </summary>
+        private IBindable<ReviewSessionMode> reviewMode = new Bindable<ReviewSessionMode>();
+
         private bool isReviewLocked => reviewLocked.Value;
 
         /// <summary>
@@ -241,6 +246,9 @@ namespace typebeat.Game.Screens.Edit
 
         private UserActivity getCurrentUserActivity()
         {
+            if (reviewSession?.Mode.Value == ReviewSessionMode.Placing)
+                return new UserActivity.ReviewingBeatmap(Beatmap.Value.BeatmapInfo);
+
             if (Beatmap.Value.Metadata.Author.OnlineID == api.LocalUser.Value.OnlineID)
                 return new UserActivity.EditingBeatmap(Beatmap.Value.BeatmapInfo);
 
@@ -583,6 +591,10 @@ namespace typebeat.Game.Screens.Edit
             reviewLocked = reviewSession.Locked.GetBoundCopy();
             reviewLocked.BindValueChanged(_ => applyReviewLock(), true);
 
+            // After attaching, which may have started or stopped placing since the initial activity was taken.
+            reviewMode = reviewSession.Mode.GetBoundCopy();
+            reviewMode.BindValueChanged(_ => updateReviewActivity(), true);
+
             Mode.BindValueChanged(onModeChanged, true);
 
             // Vocals Waveform shows the map's vocals stem (backlog 392), and separates one with local
@@ -621,6 +633,18 @@ namespace typebeat.Game.Screens.Edit
         }
 
         /// <summary>
+        /// Shows the player as reviewing while they place flags, and as editing or modding otherwise. Only a change of
+        /// kind is published: viewing a review, or closing it, leaves the activity as it was.
+        /// </summary>
+        private void updateReviewActivity()
+        {
+            var activity = getCurrentUserActivity();
+
+            if (Activity.Value?.GetType() != activity.GetType())
+                Activity.Value = activity;
+        }
+
+        /// <summary>
         /// Lets go of the review session: this editor is leaving, and a later one (or none) takes over.
         /// </summary>
         private void detachReviewSession()
@@ -629,6 +653,7 @@ namespace typebeat.Game.Screens.Edit
                 return;
 
             reviewLocked.UnbindAll();
+            reviewMode.UnbindAll();
             reviewSession.Detach(this);
         }
 

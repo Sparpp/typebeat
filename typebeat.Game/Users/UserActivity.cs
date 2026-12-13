@@ -35,6 +35,7 @@ namespace typebeat.Game.Users
     [Union(41, typeof(EditingBeatmap))]
     [Union(42, typeof(ModdingBeatmap))]
     [Union(43, typeof(TestingBeatmap))]
+    [Union(44, typeof(ReviewingBeatmap))]
     [Union(51, typeof(InDailyChallengeLobby))]
     [Union(52, typeof(PlayingDailyChallenge))]
     public abstract class UserActivity
@@ -191,6 +192,24 @@ namespace typebeat.Game.Users
 
             public override string GetStatus(bool hideIdentifiableInformation = false) => "Modding a beatmap";
             public override Color4 GetAppropriateColour(OsuColour colours) => colours.PurpleDark;
+        }
+
+        /// <summary>
+        /// Placing review flags on someone else's map in the editor (see <c>EditorReviewSession</c>).
+        /// </summary>
+        [MessagePackObject]
+        public class ReviewingBeatmap : EditingBeatmap
+        {
+            public ReviewingBeatmap(IBeatmapInfo info)
+                : base(info)
+            {
+            }
+
+            [SerializationConstructor]
+            public ReviewingBeatmap() { }
+
+            public override string GetStatus(bool hideIdentifiableInformation = false) => "Reviewing a beatmap";
+            public override Color4 GetAppropriateColour(OsuColour colours) => colours.DarkOrange2;
         }
 
         [MessagePackObject]

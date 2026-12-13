@@ -22,6 +22,7 @@ using typebeat.Game.Overlays.Dialog;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Screens;
 using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Edit.Components.Menus;
 using typebeat.Game.Screens.Edit.Components.Timelines.Summary;
@@ -29,6 +30,7 @@ using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Screens.Edit.Setup;
 using typebeat.Game.Screens.Edit.Timing;
 using typebeat.Game.Tests.Visual;
+using typebeat.Game.Users;
 using osuTK.Input;
 using WebCommonStrings = typebeat.Game.Resources.Localisation.Web.CommonStrings;
 
@@ -38,7 +40,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     /// While a reviewer places flags on someone else's map the editor refuses every change to it, by hotkey and
     /// by menu alike, and hides the ruleset's bottom-bar action; the tabs stay, and the setup and timing screens open
     /// read-only without changing the map. Asking to drop unsaved changes in order to place comes back up on Compose,
-    /// locked, even from Setup.
+    /// locked, even from Setup. Others see the player as reviewing the map for exactly as long as they place.
     /// </summary>
     public partial class TestSceneEditorReviewLock : EditorTestScene
     {
@@ -224,7 +226,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("mode tabs shown", () => Editor.ChildrenOfType<EditorScreenSwitcherControl>().Single().Alpha, () => Is.EqualTo(1));
             AddUntilStep("compose published its action", () => Editor.RulesetAction.Visible.Value);
             AddAssert("bottom-bar action hidden", () => actionButton().Alpha, () => Is.Zero);
+            AddAssert("the new editor shows reviewing", activity, () => Is.TypeOf<UserActivity.ReviewingBeatmap>());
         }
+
+        [Test]
+        public void TestActivityIsReviewingWhilePlacing()
+        {
+            AddAssert("modding someone else's map", activity, () => Is.TypeOf<UserActivity.ModdingBeatmap>());
+
+            AddStep("view a review", () => ReviewSession.Select(501));
+            AddAssert("viewing", () => ReviewSession.Mode.Value, () => Is.EqualTo(ReviewSessionMode.Viewing));
+            AddAssert("still modding", activity, () => Is.TypeOf<UserActivity.ModdingBeatmap>());
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddAssert("reviewing", activity, () => Is.TypeOf<UserActivity.ReviewingBeatmap>());
+
+            AddStep("stop placing", () => ReviewSession.StopPlacing());
+            AddAssert("modding again", activity, () => Is.TypeOf<UserActivity.ModdingBeatmap>());
+        }
+
+        private UserActivity? activity() => ((IOsuScreen)Editor).Activity.Value;
 
         private TypeBeatHitObject lineAt(int index) => EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>().Single(h => h.LineIndex == index);
 
