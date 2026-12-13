@@ -6,7 +6,6 @@ using osu.Framework.Graphics.Textures;
 using osu.Framework.IO.Stores;
 using osu.Framework.Platform;
 using typebeat.Game.Database;
-using typebeat.Game.Online;
 
 namespace typebeat.Game.Graphics
 {
@@ -32,10 +31,13 @@ namespace typebeat.Game.Graphics
         private readonly RealmFileStore fileStore;
         private readonly LargeTextureStore largeTextureStore;
 
-        public OnlineAssetCachingStore(GameHost host, RealmAccess realmAccess, EndpointConfiguration endpoints)
+        /// <param name="host">The game host.</param>
+        /// <param name="realmAccess">The realm to cache retrieved assets in.</param>
+        /// <param name="onlineStore">Where assets are fetched from, which also decides the hosts they may come from.</param>
+        public OnlineAssetCachingStore(GameHost host, RealmAccess realmAccess, IResourceStore<byte[]> onlineStore)
         {
             this.realmAccess = realmAccess;
-            onlineStore = new LoopbackAwareStore(new TrustedDomainOnlineStore(endpoints));
+            this.onlineStore = onlineStore;
             fileStore = new RealmFileStore(realmAccess, host.Storage);
             // largeTextureStore = new LargeTextureStore(host.Renderer, host.CreateTextureLoaderStore(new StorageBackedResourceStore(fileStore.Storage)));
             largeTextureStore = new LargeTextureStore(host.Renderer, host.CreateTextureLoaderStore(onlineStore));

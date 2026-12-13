@@ -133,6 +133,17 @@ namespace typebeat.Game
 
         protected override OnlineStore CreateOnlineStore() => new TrustedDomainOnlineStore(Endpoints);
 
+        /// <summary>
+        /// An online resource lookup made by <see cref="CreateOnlineStore"/>, so that one method decides which hosts every
+        /// online texture (avatars, covers, flags, backgrounds) may come from. A loopback <c>http://</c> address is fetched
+        /// as is (see <see cref="LoopbackAwareStore"/>).
+        /// </summary>
+        private IResourceStore<byte[]> createOnlineResourceStore()
+        {
+            var store = CreateOnlineStore();
+            return store is TrustedDomainOnlineStore trusted ? new LoopbackAwareStore(trusted) : store;
+        }
+
         public virtual Version AssemblyVersion => Assembly.GetEntryAssembly()?.GetName().Version ?? new Version();
 
         /// <summary>
@@ -339,11 +350,10 @@ namespace typebeat.Game
             dependencies.CacheAs(Storage);
 
             var largeStore = new LargeTextureStore(Host.Renderer, Host.CreateTextureLoaderStore(new NamespacedResourceStore<byte[]>(Resources, @"Textures")));
-            var onlineStore = CreateOnlineStore();
-            largeStore.AddTextureSource(Host.CreateTextureLoaderStore(onlineStore is TrustedDomainOnlineStore trusted ? new LoopbackAwareStore(trusted) : onlineStore));
+            largeStore.AddTextureSource(Host.CreateTextureLoaderStore(createOnlineResourceStore()));
             dependencies.Cache(largeStore);
 
-            dependencies.Cache(onlineAssetStore = new OnlineAssetCachingStore(Host, realm, CreateEndpoints()));
+            dependencies.Cache(onlineAssetStore = new OnlineAssetCachingStore(Host, realm, createOnlineResourceStore()));
 
             dependencies.CacheAs(LocalConfig);
             dependencies.CacheAs<IGameplaySettings>(LocalConfig);

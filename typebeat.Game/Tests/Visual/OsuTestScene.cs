@@ -25,6 +25,7 @@ using osu.Framework.Timing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
 using typebeat.Game.Graphics;
+using typebeat.Game.Online;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Overlays;
@@ -70,6 +71,11 @@ namespace typebeat.Game.Tests.Visual
         /// Whether this test scene requires real-world API access.
         /// If true, this will bypass the local <see cref="DummyAPIAccess"/> and use the <see cref="OsuGameBase"/> provided one.
         /// </summary>
+        /// <remarks>
+        /// This is the only way a headless test reaches a real server. Otherwise the game this scene runs in builds its own
+        /// services on a <see cref="DummyAPIAccess"/> too (see <see cref="OsuTestSceneTestRunner"/>), and
+        /// <see cref="RealNetworkGuard"/> refuses any request that still tries.
+        /// </remarks>
         protected virtual bool UseOnlineAPI => false;
 
         /// <summary>
@@ -388,7 +394,7 @@ namespace typebeat.Game.Tests.Visual
             RecycleLocalStorage(true);
         }
 
-        protected override ITestSceneTestRunner CreateRunner() => new OsuTestSceneTestRunner();
+        protected override ITestSceneTestRunner CreateRunner() => new OsuTestSceneTestRunner(UseOnlineAPI);
 
         public class ClockBackedTestWorkingBeatmap : TestWorkingBeatmap
         {
@@ -569,6 +575,58 @@ namespace typebeat.Game.Tests.Visual
         public partial class OsuTestSceneTestRunner : OsuGameBase, ITestSceneTestRunner
         {
             private TestSceneTestRunner.TestRunner runner;
+
+            /// <summary>
+            /// The API this game builds its own services on, unless the scene asked for the online one.
+            /// </summary>
+            [CanBeNull]
+            private readonly DummyAPIAccess offlineAPI;
+
+            [CanBeNull]
+            private readonly IDisposable realNetworkAllowance;
+
+            public OsuTestSceneTestRunner()
+                : this(false)
+            {
+            }
+
+            /// <param name="useOnlineAPI">
+            /// Whether this game should talk to the real server, as <see cref="UseOnlineAPI"/> asks for.
+            /// </param>
+            /// <remarks>
+            /// Everything this game builds on its API, which a test scene shares by resolving it from here, would
+            /// otherwise reach the real server: the beatmap updater's metadata lookup on every import and
+            /// <see cref="BeatmapManager.CreateNew"/>, the leaderboard, user and beatmap lookups, downloads, the
+            /// hubs and the notifications socket. A signed out <see cref="APIAccess"/> is no protection, since a
+            /// guest still sends public reads. So unless a scene opts in, the game gets a <see cref="DummyAPIAccess"/>,
+            /// signed out like a fresh install's, and its online stores trust only that API's loopback endpoints.
+            /// </remarks>
+            public OsuTestSceneTestRunner(bool useOnlineAPI)
+            {
+                if (useOnlineAPI)
+                {
+                    realNetworkAllowance = RealNetworkGuard.Allow();
+                    return;
+                }
+
+                API = offlineAPI = new DummyAPIAccess();
+                offlineAPI.Logout();
+            }
+
+            protected override OnlineStore CreateOnlineStore() => offlineAPI != null ? new TrustedDomainOnlineStore(offlineAPI.Endpoints) : base.CreateOnlineStore();
+
+            [BackgroundDependencyLoader]
+            private void load()
+            {
+                if (offlineAPI != null)
+                    Add(offlineAPI);
+            }
+
+            protected override void Dispose(bool isDisposing)
+            {
+                base.Dispose(isDisposing);
+                realNetworkAllowance?.Dispose();
+            }
 
             protected override void LoadAsyncComplete()
             {

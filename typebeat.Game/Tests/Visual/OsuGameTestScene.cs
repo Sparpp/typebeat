@@ -11,6 +11,7 @@ using osu.Framework.Development;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.IO.Stores;
 using osu.Framework.Platform;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
@@ -19,6 +20,7 @@ using typebeat.Game.Configuration;
 using typebeat.Game.Database;
 using typebeat.Game.Graphics.Cursor;
 using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Online;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.Spectator;
 using typebeat.Game.Overlays;
@@ -169,6 +171,13 @@ namespace typebeat.Game.Tests.Visual
                 base.Storage = storage;
                 API = api;
             }
+
+            /// <summary>
+            /// Online textures and tracks are trusted from the hosts the test's API talks to (loopback, for a
+            /// <see cref="DummyAPIAccess"/>), not the production ones this game's endpoints name, so an avatar or cover a
+            /// test shows from those is never fetched.
+            /// </summary>
+            protected override OnlineStore CreateOnlineStore() => new TrustedDomainOnlineStore(API.Endpoints);
 
             protected override void LoadComplete()
             {
