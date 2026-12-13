@@ -60,7 +60,7 @@ namespace typebeat.Game.Screens.Play
         private double displayTime;
 
         /// <summary>
-        /// Whether the gameplay clock is currently at the skippable period.
+        /// Whether the gameplay clock is currently at the skippable period, and running (see Update).
         /// </summary>
         private readonly BindableBool inSkipPeriod = new BindableBool();
 
@@ -231,7 +231,11 @@ namespace typebeat.Game.Screens.Play
 
             RemainingTimeBox.Width = (float)Interpolation.DampContinuously(RemainingTimeBox.Width, progress, 40, Math.Abs(Time.Elapsed));
 
-            inSkipPeriod.Value = progress > 0;
+            // Never while the gameplay clock is paused, whatever paused it (the pause menu, the editor's
+            // quick pause, a replay's pause): a skip seeks the running song, and the mid-song one cannot
+            // be taken on a paused clock at all (Player.PerformSkipTo says why). The button hides and the
+            // skip key falls through until the clock runs again, and then the skip is offered as before.
+            inSkipPeriod.Value = progress > 0 && !gameplayClock.IsPaused.Value;
             buttonContainer.State.Value = inSkipPeriod.Value ? Visibility.Visible : Visibility.Hidden;
         }
 

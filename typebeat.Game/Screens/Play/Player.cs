@@ -499,6 +499,12 @@ namespace typebeat.Game.Screens.Play
 
         private Drawable createOverlayComponents()
         {
+            // The mid-song skips (filled in below) sit in the stack where the intro and outro skips do, UNDER
+            // the resume and pause overlays, so the pause menu covers them and takes their clicks while it
+            // is up, as it always has the intro's. Above it, a skip button showed (and worked) on the pause
+            // screen, and a skip taken there froze the run (see PerformSkipTo).
+            var instrumentalSkips = new Container { RelativeSizeAxes = Axes.Both };
+
             var container = new Container
             {
                 RelativeSizeAxes = Axes.Both,
@@ -540,6 +546,7 @@ namespace typebeat.Game.Screens.Play
                         RequestSkip = () => progressToResults(false),
                         Alpha = 0
                     },
+                    instrumentalSkips,
                     DrawableRuleset.ResumeOverlay?.CreateProxy() ?? new Container(),
                     PauseOverlay = new PauseOverlay
                     {
@@ -567,7 +574,7 @@ namespace typebeat.Game.Screens.Play
                 };
 
                 skipInstrumentalOverlays.Add(overlay);
-                container.Add(overlay);
+                instrumentalSkips.Add(overlay);
             }
 
             if (!Configuration.AllowSkipping || !DrawableRuleset.AllowGameplayOverlays)
@@ -788,11 +795,19 @@ namespace typebeat.Game.Screens.Play
         /// (as in <see cref="SetGameplayStartTime"/>) frame stability is dropped for the seek and restored a
         /// frame later. Only used across instrumental gaps that contain no judgements, so the non-frame-stable
         /// jump has nothing to mis-apply.
+        ///
+        /// <para>Refused while the gameplay clock is paused, which is also why <see cref="SkipOverlay"/>
+        /// offers no skip then. A live play's frame-stable container processes no frame while paused, so the
+        /// one frame of dropped stability would pass unseen: the gameplay clock would wait at the target
+        /// while the frame-stable clock stayed where the pause left it, seconds behind. On resume every
+        /// frame-stable step would then land over 500 ms from the gameplay clock, which a release build's
+        /// <see cref="FrameStabilityContainer"/> throws away as a bad BASS time on EVERY frame: gameplay
+        /// frozen for good (nothing moves, no key is read) while the song plays on.</para>
         /// </remarks>
         /// <param name="skipTarget">The destination time to seek to.</param>
         protected void PerformSkipTo(double skipTarget)
         {
-            if (GameplayClockContainer.CurrentTime >= skipTarget)
+            if (GameplayClockContainer.IsPaused.Value || GameplayClockContainer.CurrentTime >= skipTarget)
                 return;
 
             if (frameStablePlaybackResetDelegate?.Cancelled == false && !frameStablePlaybackResetDelegate.Completed)

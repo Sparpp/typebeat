@@ -1,9 +1,11 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
@@ -33,10 +35,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     /// That is exactly the state <c>TypeBeatPlayfield</c>'s narrow Space fall-through is gated on
     /// (no song window open, active line untouched), so the scene now drives the shipped arm of
     /// that gate rather than the pinned one it was written against.</para>
+    ///
+    /// <para>The player here can PAUSE, as a real one can, because a skip taken while the game was
+    /// paused froze the run (a Discord report): the tests at the bottom pin that no skip, intro or
+    /// mid-song, mouse or key, is taken on a paused clock.</para>
     /// </summary>
     public partial class TestSceneTypeBeatInstrumentalSkip : PlayerTestScene
     {
+        /// <summary>
+        /// How far the frame-stable clock may trail the gameplay clock before it counts itself as
+        /// catching up (<c>FrameStabilityContainer</c>'s own threshold).
+        /// </summary>
+        private const double clock_agreement_ms = 200;
+
+        /// <summary>How far the whole map is pushed into the song, so one test has an intro long enough to skip.</summary>
+        private double introMs;
+
         protected override Ruleset CreatePlayerRuleset() => new TypeBeatRuleset();
+
+        protected override TestPlayer CreatePlayer(Ruleset ruleset) => new PausablePlayer();
 
         private Configuration.TypeBeatRulesetConfigManager config
             => (Configuration.TypeBeatRulesetConfigManager)RulesetConfigs.GetConfigFor(new TypeBeatRuleset())!;
@@ -55,6 +72,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // leave its arm standing for the next.
             AddStep("manual newlines at the shipped default", () =>
                 config.SetValue(Configuration.TypeBeatRulesetSetting.ManualNewlines, config.GetBindable<bool>(Configuration.TypeBeatRulesetSetting.ManualNewlines).Default));
+            AddStep("the map without an intro", () => introMs = 0);
             base.SetUpSteps();
         }
 
@@ -62,6 +80,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         // The single deferred (mid-song) overlay; the intro/outro overlays are not deferred.
         private SkipOverlay instrumentalOverlay => Player.ChildrenOfType<SkipOverlay>().Single(o => o.IsDeferred);
+
+        private SkipOverlay introOverlay => ((PausablePlayer)Player).SkipIntroOverlay;
+
+        private PauseOverlay pauseOverlay => Player.ChildrenOfType<PauseOverlay>().Single();
+
+        private double gameplayTime => Player.GameplayClockContainer.CurrentTime;
+
+        private double frameStableTime => Player.DrawableRuleset.FrameStableClock.CurrentTime;
 
         protected override IBeatmap CreateBeatmap(RulesetInfo ruleset)
         {
@@ -74,14 +100,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // Real decoder shape via BuildLines: line 0 sings "ab" 1000-2000, line 1 sings "cd"
             // from 14000, so line 0's WINDOW runs to 14000 (contiguous; no dead zone anywhere).
             // Perceived gap = 14000 - 2000 = 12000 >= 10s -> qualifies. Skip period opens at
-            // SingEnd + settle = 3000; line 1 activates at 14000; skip target = 11000.
+            // SingEnd + settle = 3000; line 1 activates at 14000; skip target = 11000. Every time
+            // here moves later by introMs, which is 0 except in the one test that wants an intro.
+            double t = introMs;
+
             var built = TimingJsonLoader.BuildLines(new[]
             {
-                new TimingJsonLoader.RawLine("ab", 1000, 2000, false,
-                    new List<(string, double, double, double, List<double>)> { ("ab", 1000, 2000, 1.0, new List<double>()) }),
-                new TimingJsonLoader.RawLine("cd", 14000, 15000, false,
-                    new List<(string, double, double, double, List<double>)> { ("cd", 14000, 15000, 1.0, new List<double>()) }),
-            }, songEndMs: 30000);
+                new TimingJsonLoader.RawLine("ab", t + 1000, t + 2000, false,
+                    new List<(string, double, double, double, List<double>)> { ("ab", t + 1000, t + 2000, 1.0, new List<double>()) }),
+                new TimingJsonLoader.RawLine("cd", t + 14000, t + 15000, false,
+                    new List<(string, double, double, double, List<double>)> { ("cd", t + 14000, t + 15000, 1.0, new List<double>()) }),
+            }, songEndMs: t + 30000);
 
             for (int i = 0; i < built.Count; i++)
             {
@@ -266,6 +295,167 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the abandoned cell is missed at the seal", () =>
                 playfield.Engine.Lines[0].Cells[1].State == CellState.Missed);
             AddAssert("gameplay still live", () => !Player.GameplayState.HasFailed);
+        }
+
+        /// <summary>
+        /// THE DISCORD REPORT, by mouse: "if you pause the screen in an intermission section you can
+        /// click skip and then it breaks the current song". The gap's overlay was added to the stack
+        /// AFTER the pause menu, so its SKIP button sat on top of the pause screen and took the click,
+        /// and the skip seeked the gameplay clock while it was paused. A live play's frame-stable clock
+        /// processes no paused frame, so it stayed where the pause left it, seconds behind, and once the
+        /// game resumed a release build threw every frame away as a bad BASS time: nothing moved and no
+        /// key was read, with the song playing on (see <c>Player.PerformSkipTo</c>). A debug or test
+        /// build catches the frame-stable clock up through the gap instead, which is why what this
+        /// asserts is the split itself, while paused.
+        /// </summary>
+        [Test]
+        public void TestPauseMenuTakesTheClickInAGap()
+        {
+            double pausedAt = 0;
+
+            finishLineZeroAndWaitForTheSkip();
+            pauseWithEscape(() => pausedAt = gameplayTime);
+
+            AddStep("click where the skip button is drawn", () =>
+            {
+                InputManager.MoveMouseTo(instrumentalOverlay);
+                InputManager.Click(MouseButton.Left);
+            });
+
+            assertNothingSkippedWhilePaused(() => instrumentalOverlay, () => pausedAt);
+            AddAssert("and no skip is offered on the pause screen", () => !instrumentalOverlay.InSkipPeriod && !instrumentalOverlay.IsButtonVisible);
+
+            resumeWithEscape();
+
+            AddUntilStep("the skip is offered again", () => instrumentalOverlay.InSkipPeriod);
+            AddStep("click the skip button", () =>
+            {
+                InputManager.MoveMouseTo(instrumentalOverlay);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("clock seeked past the gap", () => gameplayTime >= 10900);
+            AddAssert("exactly one skip recorded", () => instrumentalOverlay.SkipCount == 1);
+
+            AddUntilStep("line 1 becomes active", () => playfield.Engine.ActiveLineIndex == 1);
+            AddStep("type 'c'", () => InputManager.Key(Key.C));
+            AddAssert("the key reached the line", () => playfield.Engine.Lines[1].Cells[0].State == CellState.Correct);
+        }
+
+        /// <summary>
+        /// The same report by KEY. Both default bindings of the skip key (<c>GlobalAction.SkipCutscene</c>)
+        /// are pressed on the pause screen: Space never reached the overlay there (the pause menu takes it
+        /// first, as <c>Select</c>), but the forward mouse button did, as would any key a player bound the
+        /// skip to. Then the clock is stopped with NO menu, the way the editor's quick pause
+        /// (<c>EditorPlayer</c>, Ctrl+P) and a replay's pause stop it: nothing takes Space there, so it is
+        /// the skip key, and a skip on that stopped clock split the two clocks just the same.
+        /// </summary>
+        [Test]
+        public void TestSkipKeyDoesNothingOnAPausedClock()
+        {
+            double pausedAt = 0;
+
+            finishLineZeroAndWaitForTheSkip();
+            pauseWithEscape(() => pausedAt = gameplayTime);
+
+            AddStep("press the forward mouse button", () => InputManager.Click(MouseButton.Button2));
+            AddStep("press Space", () => InputManager.Key(Key.Space));
+            assertNothingSkippedWhilePaused(() => instrumentalOverlay, () => pausedAt);
+
+            resumeWithEscape();
+
+            AddStep("stop the clock with no menu, as the editor's quick pause does", () => Player.GameplayClockContainer.Stop());
+            AddUntilStep("stopped", () => !Player.GameplayClockContainer.IsRunning);
+            AddStep("note where the clock stopped", () => pausedAt = gameplayTime);
+            AddStep("press Space", () => InputManager.Key(Key.Space));
+            assertNothingSkippedWhilePaused(() => instrumentalOverlay, () => pausedAt);
+
+            AddStep("start the clock again", () => Player.GameplayClockContainer.Start());
+            AddUntilStep("the skip is offered again", () => instrumentalOverlay.InSkipPeriod);
+            AddStep("press Space", () => InputManager.Key(Key.Space));
+            AddUntilStep("clock seeked past the gap", () => gameplayTime >= 10900);
+            AddAssert("exactly one skip recorded", () => instrumentalOverlay.SkipCount == 1);
+        }
+
+        /// <summary>
+        /// The INTRO skip, held to the same rule. It was always under the pause menu, so the mouse never
+        /// reached it, but the forward mouse button did, and skipped the intro behind the menu. That seek
+        /// was harmless (it lands before gameplay starts, where the frame-stable clock jumps freely), so
+        /// this pins the rule rather than a freeze: no skip of any kind is taken on a paused clock.
+        /// </summary>
+        [Test]
+        public void TestIntroSkipWaitsForTheClock()
+        {
+            double pausedAt = 0;
+
+            AddStep("push the map ten seconds into the song", () => introMs = 10_000);
+            AddStep("reload the player with the intro", () => LoadPlayer());
+            AddUntilStep("player loaded", () => Player.IsLoaded && Player.Alpha == 1);
+            AddUntilStep("the intro skip is offered", () => introOverlay.InSkipPeriod);
+
+            pauseWithEscape(() => pausedAt = gameplayTime);
+
+            AddStep("press the forward mouse button", () => InputManager.Click(MouseButton.Button2));
+            assertNothingSkippedWhilePaused(() => introOverlay, () => pausedAt);
+
+            resumeWithEscape();
+
+            AddUntilStep("the intro skip is offered again", () => introOverlay.InSkipPeriod);
+            AddStep("press Space", () => InputManager.Key(Key.Space));
+            AddUntilStep("the intro was skipped", () => gameplayTime >= 7900);
+            AddAssert("exactly one skip recorded", () => introOverlay.SkipCount == 1);
+        }
+
+        /// <summary>Type line 0 out, then wait in the instrumental gap until its skip is offered.</summary>
+        private void finishLineZeroAndWaitForTheSkip()
+        {
+            AddUntilStep("gameplay started", () => gameplayTime > 0);
+            AddUntilStep("line 0 active", () => playfield.Engine.ActiveLineIndex == 0);
+            AddStep("type 'a'", () => InputManager.Key(Key.A));
+            AddStep("type 'b'", () => InputManager.Key(Key.B));
+            AddUntilStep("overlay skip period open", () => instrumentalOverlay.InSkipPeriod);
+        }
+
+        private void pauseWithEscape(Action notePausedAt)
+        {
+            AddStep("pause with Escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("paused, with the pause menu up", () => Player.GameplayClockContainer.IsPaused.Value && pauseOverlay.State.Value == Visibility.Visible);
+            AddStep("note where the clock stopped", notePausedAt);
+        }
+
+        /// <summary>
+        /// Escape is the pause menu's Back, which continues. Waits for the menu to be GONE rather than
+        /// hidden, because until then it still takes Space as its <c>Select</c>.
+        /// </summary>
+        private void resumeWithEscape()
+        {
+            AddStep("resume with Escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("running, with the pause menu gone", () => !Player.GameplayClockContainer.IsPaused.Value && !pauseOverlay.IsPresent);
+        }
+
+        /// <summary>
+        /// The state that froze the run is asserted FIRST: a skip on a paused clock moved the gameplay
+        /// clock to the skip target and left the frame-stable clock where the pause had stopped it.
+        /// </summary>
+        private void assertNothingSkippedWhilePaused(Func<SkipOverlay> overlay, Func<double> pausedAt)
+        {
+            AddAssert("the frame-stable clock is still with the gameplay clock", () => frameStableTime, () => Is.EqualTo(gameplayTime).Within(clock_agreement_ms));
+            AddAssert("the gameplay clock did not move", () => gameplayTime, () => Is.EqualTo(pausedAt()).Within(1));
+            AddAssert("no skip was counted", () => overlay().SkipCount, () => Is.Zero);
+            AddAssert("the clock is still paused", () => Player.GameplayClockContainer.IsPaused.Value);
+        }
+
+        /// <summary>
+        /// <see cref="PlayerTestScene"/> builds a player that cannot pause, and the tests above are about
+        /// what a pause does. Also hands out the intro overlay, which the base player keeps protected.
+        /// </summary>
+        private partial class PausablePlayer : TestPlayer
+        {
+            public PausablePlayer()
+                : base(allowPause: true, showResults: false)
+            {
+            }
+
+            public new SkipOverlay SkipIntroOverlay => base.SkipIntroOverlay;
         }
     }
 }
