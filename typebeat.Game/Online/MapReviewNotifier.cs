@@ -1,0 +1,388 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using osu.Framework.Allocation;
+using osu.Framework.Bindables;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Sprites;
+using osu.Framework.Localisation;
+using osu.Framework.Platform;
+using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
+using typebeat.Game.Database;
+using typebeat.Game.Graphics;
+using typebeat.Game.Localisation;
+using typebeat.Game.Online.API;
+using typebeat.Game.Online.API.Requests;
+using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Overlays;
+using typebeat.Game.Overlays.Notifications;
+
+namespace typebeat.Game.Online
+{
+    /// <summary>
+    /// Tells a map's owner when one of their maps is reviewed, or a reviewer adds flags to a review they already
+    /// sent (backlog 556), unless <see cref="OsuSetting.NotifyOnMapReview"/> is off. It asks the server for the
+    /// activity on the player's own sets (<see cref="GetMapReviewActivityRequest"/>) soon after they sign in and
+    /// then every five minutes while they stay signed in.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Each answer carries a cursor for the next ask, kept per player in <see cref="MapReviewActivityStore"/>, so a
+    /// restart does not tell the player again and whatever happened while they were away is told on the next
+    /// sign-in. A player's very first check asks from <see cref="BACKFILL_SINCE"/> instead, a one-time pass that
+    /// tells them, marked as such, about the reviews from before these notifications existed. Turning the setting
+    /// off stops the asking and drops the cursors; turning it back on starts from then, without that pass again.
+    /// </para>
+    /// <para>
+    /// Everything here is quiet: a failed ask posts nothing, changes nothing and is tried again at the next check,
+    /// and the server's answer to a signed-in player is never 401 or 403, so it cannot sign them out.
+    /// </para>
+    /// </remarks>
+    public partial class MapReviewNotifier : Component
+    {
+        /// <summary>
+        /// How long after signing in (or turning the setting on) the first check waits, so it does not compete with
+        /// everything else signing in starts.
+        /// </summary>
+        public const double FIRST_CHECK_DELAY = 10_000;
+
+        public const double CHECK_INTERVAL = 5 * 60 * 1000;
+
+        /// <summary>
+        /// Answers one check reads while the server says there is more. Past it the rest waits for the next check,
+        /// which starts from where this one stopped.
+        /// </summary>
+        public const int MAX_PAGES_PER_CHECK = 10;
+
+        /// <summary>
+        /// Past this many items at once, one notification sums them up instead of a stack of them.
+        /// </summary>
+        public const int MAX_SEPARATE_NOTIFICATIONS = 3;
+
+        /// <summary>
+        /// Where a player's very first check starts: before any review can exist, since map reviews went live in
+        /// December 2026. Their first check therefore brings every review of their maps from before these
+        /// notifications existed, once (the cursor it stores means it never happens again for them on this install).
+        /// </summary>
+        public const string BACKFILL_SINCE = @"2026-12-01T00:00:00Z";
+
+        /// <summary>
+        /// <see cref="FIRST_CHECK_DELAY"/>, settable for tests.
+        /// </summary>
+        public double FirstCheckDelay { get; set; } = FIRST_CHECK_DELAY;
+
+        /// <summary>
+        /// <see cref="CHECK_INTERVAL"/>, settable for tests.
+        /// </summary>
+        public double CheckInterval { get; set; } = CHECK_INTERVAL;
+
+        [Resolved]
+        private IAPIProvider api { get; set; } = null!;
+
+        [Resolved]
+        private INotificationOverlay notifications { get; set; } = null!;
+
+        [Resolved]
+        private BeatmapManager? beatmaps { get; set; }
+
+        [Resolved]
+        private OsuGame? game { get; set; }
+
+        private readonly Bindable<bool> enabled = new Bindable<bool>();
+        private IBindable<APIState> apiState = null!;
+        private IBindable<APIUser> localUser = null!;
+
+        private MapReviewActivityStore store = null!;
+
+        /// <summary>
+        /// When the next check is due, on this component's clock, or null while none can be made.
+        /// </summary>
+        private double? nextCheckAt;
+
+        /// <summary>
+        /// The check whose answer is awaited. An answer to any other is dropped, which is how a sign-out, a change of
+        /// player or the setting being turned off discards a check already sent.
+        /// </summary>
+        private Check? running;
+
+        [BackgroundDependencyLoader]
+        private void load(OsuConfigManager config, Storage storage)
+        {
+            store = new MapReviewActivityStore(storage);
+
+            config.BindWith(OsuSetting.NotifyOnMapReview, enabled);
+            apiState = api.State.GetBoundCopy();
+            localUser = api.LocalUser.GetBoundCopy();
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            enabled.BindValueChanged(e =>
+            {
+                if (!e.NewValue)
+                    store.ForgetCursors();
+
+                reschedule();
+            });
+
+            // The API changes these off the update thread.
+            apiState.BindValueChanged(_ => Schedule(reschedule));
+            localUser.BindValueChanged(_ => Schedule(reschedule), true);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (nextCheckAt is double due && Time.Current >= due)
+                CheckNow();
+        }
+
+        /// <summary>
+        /// Checks now if a check may be made and none is awaited, and starts the interval to the next one from now.
+        /// </summary>
+        public void CheckNow()
+        {
+            if (!canCheck)
+            {
+                nextCheckAt = null;
+                return;
+            }
+
+            nextCheckAt = Time.Current + CheckInterval;
+
+            if (running != null)
+                return;
+
+            long userId = api.LocalUser.Value.OnlineID;
+            var (cursor, passMade) = store.Get(userId);
+
+            // Until the one-time pass is made, a check continues it (or starts it from the beginning); after it, a
+            // check with no cursor starts from now.
+            running = new Check(userId, isPass: !passMade);
+            send(running, passMade ? cursor : cursor ?? BACKFILL_SINCE);
+        }
+
+        /// <summary>
+        /// Whether a check is waiting on the server.
+        /// </summary>
+        internal bool IsChecking => running != null;
+
+        private bool canCheck => enabled.Value && api.State.Value == APIState.Online && api.LocalUser.Value.OnlineID > APIUser.SYSTEM_USER_ID;
+
+        private void reschedule()
+        {
+            abandon();
+            nextCheckAt = canCheck ? Time.Current + FirstCheckDelay : null;
+        }
+
+        private void abandon()
+        {
+            if (running == null)
+                return;
+
+            var request = running.Request;
+            running = null;
+            request?.Cancel();
+        }
+
+        private void send(Check check, string? since)
+        {
+            var request = new GetMapReviewActivityRequest(since);
+            check.Request = request;
+
+            request.Success += answer => onAnswer(check, request, since, answer);
+            request.Failure += _ => onFailure(check, request);
+
+            api.Queue(request);
+        }
+
+        private void onAnswer(Check check, GetMapReviewActivityRequest request, string? since, APIMapReviewActivity answer)
+        {
+            if (running != check || check.Request != request)
+                return;
+
+            // Not this feed's answer: a server without the route answers the path with the player's profile.
+            if (string.IsNullOrEmpty(answer.Cursor))
+            {
+                onFailure(check, request);
+                return;
+            }
+
+            check.Take(answer);
+
+            if (answer.More && check.Pages < MAX_PAGES_PER_CHECK && answer.Cursor != since)
+            {
+                send(check, answer.Cursor);
+                return;
+            }
+
+            finish(check, caughtUp: !answer.More);
+        }
+
+        private void onFailure(Check check, GetMapReviewActivityRequest request)
+        {
+            if (running != check || check.Request != request)
+                return;
+
+            // Whatever the earlier answers of this check brought is still told; the rest waits for the next check.
+            if (check.Cursor != null)
+                finish(check, caughtUp: false);
+            else
+                running = null;
+        }
+
+        private void finish(Check check, bool caughtUp)
+        {
+            running = null;
+
+            store.Set(check.UserId, check.Cursor!, passMade: !check.IsPass || caughtUp);
+            post(check.Items, check.IsPass);
+        }
+
+        private void post(IReadOnlyList<APIMapReviewActivityItem> items, bool beforeNotifications)
+        {
+            if (items.Count == 0)
+                return;
+
+            if (items.Count > MAX_SEPARATE_NOTIFICATIONS)
+            {
+                long[] sets = items.Select(i => i.SetId).Distinct().ToArray();
+                notifications.Post(new MapReviewNotification(summaryText(items, beforeNotifications), sets.Length == 1 ? sets[0] : null, PresentSet));
+                return;
+            }
+
+            foreach (var item in items)
+                notifications.Post(new MapReviewNotification(itemText(item, beforeNotifications), item.SetId, PresentSet));
+        }
+
+        private static LocalisableString itemText(APIMapReviewActivityItem item, bool beforeNotifications)
+        {
+            string map = string.IsNullOrWhiteSpace(item.Artist) ? item.Title : $@"{item.Artist} - {item.Title}";
+
+            if (item.IsAddedFlags)
+            {
+                return beforeNotifications
+                    ? MapReviewNotificationStrings.AddedFlagsBeforeNotifications(item.ReviewerUsername, map, item.Flags)
+                    : MapReviewNotificationStrings.AddedFlags(item.ReviewerUsername, map, item.Flags);
+            }
+
+            return beforeNotifications
+                ? MapReviewNotificationStrings.ReviewedBeforeNotifications(item.ReviewerUsername, map, item.Flags)
+                : MapReviewNotificationStrings.Reviewed(item.ReviewerUsername, map, item.Flags);
+        }
+
+        private static LocalisableString summaryText(IReadOnlyList<APIMapReviewActivityItem> items, bool beforeNotifications)
+        {
+            if (beforeNotifications)
+                return MapReviewNotificationStrings.ReviewsBeforeNotifications(items.Count);
+
+            return items.Any(i => i.IsAddedFlags)
+                ? MapReviewNotificationStrings.ReviewsWithNewFlags(items.Count)
+                : MapReviewNotificationStrings.NewReviews(items.Count);
+        }
+
+        /// <summary>
+        /// What clicking a notification about one set does: shows the set at song select when it is in the local
+        /// library. A set that is not there is left alone, and the notification just closes.
+        /// </summary>
+        protected virtual void PresentSet(long setId)
+        {
+            if (game == null || beatmaps == null || setId <= 0 || setId > int.MaxValue)
+                return;
+
+            int onlineId = (int)setId;
+            var local = beatmaps.QueryBeatmapSet(s => s.OnlineID == onlineId && !s.DeletePending);
+
+            if (local != null)
+                game.PresentBeatmap(local.PerformRead(s => s.Detach()));
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            abandon();
+            base.Dispose(isDisposing);
+        }
+
+        /// <summary>
+        /// One check: possibly several answers, read one after another while the server says there is more, whose
+        /// items are merged per review and told together at the end.
+        /// </summary>
+        private class Check
+        {
+            public readonly long UserId;
+
+            /// <summary>
+            /// Whether this check belongs to the player's one-time pass over the reviews from before notifications.
+            /// </summary>
+            public readonly bool IsPass;
+
+            public GetMapReviewActivityRequest? Request;
+
+            /// <summary>
+            /// The cursor of the last answer read, null before the first.
+            /// </summary>
+            public string? Cursor;
+
+            public int Pages;
+
+            public readonly List<APIMapReviewActivityItem> Items = new List<APIMapReviewActivityItem>();
+
+            public Check(long userId, bool isPass)
+            {
+                UserId = userId;
+                IsPass = isPass;
+            }
+
+            public void Take(APIMapReviewActivity answer)
+            {
+                Pages++;
+                Cursor = answer.Cursor;
+
+                foreach (var item in answer.Items)
+                {
+                    // A review whose submissions straddle two answers is one item, as the server sends within one.
+                    var earlier = Items.FirstOrDefault(i => i.ReviewId == item.ReviewId);
+
+                    if (earlier == null)
+                    {
+                        Items.Add(item);
+                        continue;
+                    }
+
+                    earlier.Flags += item.Flags;
+                    earlier.At = item.At;
+                }
+            }
+        }
+
+        private partial class MapReviewNotification : SimpleNotification
+        {
+            public MapReviewNotification(LocalisableString text, long? setId, Action<long> present)
+            {
+                Text = text;
+
+                Activated = () =>
+                {
+                    if (setId is long id)
+                        present(id);
+
+                    return true;
+                };
+            }
+
+            [BackgroundDependencyLoader]
+            private void load(OsuColour colours)
+            {
+                Icon = FontAwesome.Solid.Flag;
+                IconColour = colours.Orange1;
+            }
+        }
+    }
+}
