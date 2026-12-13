@@ -19,6 +19,7 @@ using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Dialog;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Screens.Edit;
+using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Screens.Menu;
 using typebeat.Game.Skinning;
 using typebeat.Game.Storyboards;
@@ -30,6 +31,11 @@ namespace typebeat.Game.Tests.Visual
         private TestEditorLoader editorLoader;
 
         protected TestEditor Editor => editorLoader.Editor;
+
+        /// <summary>
+        /// The map review session the loader made for this visit, shared by every editor it opens.
+        /// </summary>
+        protected EditorReviewSession ReviewSession => editorLoader.ReviewSession;
 
         protected EditorBeatmap EditorBeatmap => Editor.ChildrenOfType<EditorBeatmap>().Single();
         protected EditorClock EditorClock => Editor.ChildrenOfType<EditorClock>().Single();
@@ -127,8 +133,6 @@ namespace typebeat.Game.Tests.Visual
             public new void Clone() => base.Clone();
 
             public new void SwitchToDifficulty(BeatmapInfo beatmapInfo) => base.SwitchToDifficulty(beatmapInfo);
-
-            public new bool HasUnsavedChanges => base.HasUnsavedChanges;
 
             public override bool OnExiting(ScreenExitEvent e)
             {

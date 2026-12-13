@@ -1,0 +1,779 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Input;
+using osu.Framework.Platform;
+using osu.Framework.Testing;
+using typebeat.Game.Beatmaps;
+using typebeat.Game.Online.API;
+using typebeat.Game.Online.API.Requests;
+using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Edit;
+using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
+using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Screens.Edit;
+using typebeat.Game.Screens.Edit.Review;
+using typebeat.Game.Tests.Visual;
+using osuTK;
+using osuTK.Input;
+
+namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
+{
+    /// <summary>
+    /// Review flags on the word strip: while placing, no gesture on the strip or the line boundaries band changes the
+    /// map; dragging a word's edge shows where it was dragged to and makes a flag with that time; a click on empty
+    /// space only seeks; a press picks what is under it, backing elements counting as nothing; pins follow their words,
+    /// lines and windows; and the owner opens a flag from its pin while every other press on the strip edits as always.
+    /// </summary>
+    public partial class TestSceneEditorReviewTimeline : EditorTestScene
+    {
+        private ReviewTestSetup server = null!;
+
+        private DummyAPIAccess dummyApi => (DummyAPIAccess)API;
+
+        [Resolved]
+        private Storage storage { get; set; } = null!;
+
+        protected override Ruleset CreateEditorRuleset() => new TypeBeatRuleset();
+
+        protected override IBeatmap CreateBeatmap(RulesetInfo ruleset)
+        {
+            var beatmap = new Beatmap
+            {
+                HitObjects = new List<Rulesets.Objects.HitObject>(),
+            };
+
+            beatmap.BeatmapInfo.Ruleset = ruleset;
+            beatmap.BeatmapInfo.Metadata.Artist = "Editor";
+            beatmap.BeatmapInfo.Metadata.Title = "Review timeline";
+
+            // The first line is the one ReviewTestSetup's flags were placed on: "hello" from 1000 to 1900, here with a
+            // subdivision at 1400 to grab. The gap between the lines is empty space.
+            addLine(beatmap, 0, 1000, 3000, Array.Empty<BackingVocal>(),
+                new TimedUnit { Text = "hello", StartTime = 1000, EndTime = 1900, SyllableBoundaries = new[] { 1400.0 } },
+                new TimedUnit { Text = "world", StartTime = 2000, EndTime = 2900 });
+
+            // The second carries everything else the strip lets a mapper grab: two words sharing an edge at 4300, a rest
+            // in the first, a hold with a tick in the second, and a backing word whose anchor sits on the line's start.
+            addLine(beatmap, 1, 3600, 5000, new[] { new BackingVocal("ooh", 4000, 4600, 0) },
+                new TimedUnit { Text = "second", StartTime = 3600, EndTime = 4300, Pauses = new[] { new WordPause(3850, 3950, 3) } },
+                new TimedUnit
+                {
+                    Text = "line", StartTime = 4300, EndTime = 4900,
+                    Objects = new WordObjects { Holds = new[] { new WordHold(1, 4450, 4800) { Ticks = new[] { 4600.0 } } } },
+                });
+
+            ReviewTestSetup.Stamp(beatmap.BeatmapInfo);
+
+            return beatmap;
+        }
+
+        private static void addLine(Beatmap beatmap, int index, double start, double end, BackingVocal[] backing, params TimedUnit[] words)
+        {
+            beatmap.HitObjects.Add(new TypeBeatHitObject
+            {
+                StartTime = start,
+                LineIndex = index,
+                Granularity = TimingGranularity.Word,
+                Line = new LyricLine
+                {
+                    RawText = string.Join(' ', words.Select(w => w.Text)),
+                    StartTime = start,
+                    EndTime = end,
+                    SingEndTime = end,
+                    Units = words,
+                    BackingVocals = backing,
+                },
+            });
+        }
+
+        public override void SetUpSteps()
+        {
+            AddStep("serve reviews as a reviewer gets them", () =>
+            {
+                dummyApi.SetState(APIState.Online);
+                dummyApi.LocalUser.Value = new APIUser { Id = DummyAPIAccess.DUMMY_USER_ID, Username = @"Local user" };
+
+                server = new ReviewTestSetup();
+                server.Install(dummyApi);
+                ReviewTestSetup.ClearUnsentFlags(storage);
+            });
+
+            base.SetUpSteps();
+
+            AddUntilStep("reviews read", () => ReviewSession.FetchState.Value, () => Is.EqualTo(ReviewFetchState.Loaded));
+            AddUntilStep("compose loaded", () => Editor.ChildrenOfType<LyricComposeScreen>().SingleOrDefault()?.IsLoaded == true);
+
+            // The line list sits over the strip; collapsed, the whole strip is in reach.
+            AddStep("collapse the line list", () => compose().LineListSidebar.Expanded.Value = false);
+            AddUntilStep("collapsed", () => compose().LineListSidebar.CoveredWidth <= LineListSidebar.TOGGLE_GUTTER + 1);
+            AddStep("put the playhead in the middle of the map", () =>
+            {
+                EditorClock.Stop();
+                EditorClock.Seek(3000);
+            });
+            AddUntilStep("the strip is built and shows the whole map", () => strip().IsLoaded && strip().DrawnBandEndTime(lineAt(0)) != null
+                                                                            && strip().TimeAt(0) < 900 && strip().TimeAt(strip().DrawWidth) > 5100);
+        }
+
+        [Test]
+        public void TestPlacingLocksEveryGestureOnTheStrip()
+        {
+            int revision = 0;
+            string before = string.Empty;
+
+            AddStep("note the map", () =>
+            {
+                revision = EditorLineSnapshot.For(EditorBeatmap).Revision;
+                before = snapshot();
+            });
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddUntilStep("compose is read-only", () => state().ReadOnly.Value);
+
+            everyGesture("a word", () => at(2450, 0.5f), () => at(2700, 0.5f));
+            everyGesture("a word's start", () => at(1000, 0.5f, 2), () => at(700, 0.5f));
+            everyGesture("a word's end", () => at(1900, 0.5f, -2), () => at(2500, 0.5f));
+            everyGesture("a subdivision", () => strip().SyllableHandleOf(lineAt(0), 0, 0).ScreenSpaceDrawQuad.Centre, () => at(1700, 0.5f));
+            everyGesture("a line start", () => at(3600, 0.97f), () => at(3200, 0.97f));
+            everyGesture("a line band", () => at(2950, 0.97f), () => at(2200, 0.97f));
+            everyGesture("the gap between two words", () => at(1950, 0.5f), () => at(2200, 0.5f));
+            everyGesture("empty space between the lines", () => at(3300, 0.5f), () => at(3450, 0.5f));
+            everyGesture("the backing lane", () => at(2450, 0.1f), () => at(2700, 0.1f));
+            everyGesture("a word, into the backing lane", () => at(2450, 0.5f), () => at(2450, 0.1f));
+            everyGesture("the edge two words share", () => at(4300, 0.5f), () => at(4150, 0.5f));
+            everyGesture("a rest", () => at(3900, 0.5f), () => at(3700, 0.5f));
+            everyGesture("a rest's end", () => strip().PauseEndLines.Single().ScreenSpaceDrawQuad.Centre, () => at(4100, 0.5f));
+            everyGesture("a hold", () => strip().HoldRegionAt(0).ScreenSpaceDrawQuad.Centre, () => at(4700, 0.5f));
+            everyGesture("a hold's end", () => atHold(4800, -1), () => at(4850, 0.5f));
+            everyGesture("a hold's tick", () => strip().HoldTickDots.Single().ScreenSpaceDrawQuad.Centre, () => at(4520, 0.5f));
+            everyGesture("a backing word", () => backingBlock().ScreenSpaceDrawQuad.Centre, () => at(4400, 0.1f));
+            everyGesture("a backing word's end", () => backingBlockEnd(), () => at(4800, 0.1f));
+            everyGesture("a backing anchor", () => backingAnchor().ScreenSpaceDrawQuad.Centre, () => at(3700, 0.2f));
+
+            doubleClickBoundariesBand();
+
+            AddStep("press the editing keys", () =>
+            {
+                InputManager.MoveMouseTo(at(2450, 0.5f));
+
+                foreach (var key in new[] { Key.D, Key.P, Key.M, Key.Q, Key.Delete, Key.BackSpace })
+                    InputManager.Key(key);
+            });
+
+            AddWaitStep("let any edit land", 3);
+            AddAssert("the lines are unchanged", snapshot, () => Is.EqualTo(before));
+            AddAssert("the line snapshot never moved", () => EditorLineSnapshot.For(EditorBeatmap).Revision, () => Is.EqualTo(revision));
+            AddAssert("nothing unsaved", () => !Editor.HasUnsavedChanges);
+            AddAssert("and nothing was flagged", () => ReviewSession.UnsentCount, () => Is.Zero);
+
+            // The same double click on the band adds a line once the review stops, so it did reach the band above.
+            AddStep("stop placing", () => ReviewSession.StopPlacing());
+            AddUntilStep("editable again", () => !state().ReadOnly.Value);
+            doubleClickBoundariesBand();
+            AddUntilStep("the band adds a line", () => TypeBeatEditorOperations.OrderedLines(EditorBeatmap).Count, () => Is.EqualTo(3));
+        }
+
+        private void doubleClickBoundariesBand() => AddStep("double click the boundaries band between the lines", () =>
+        {
+            var band = Editor.ChildrenOfType<LineBoundariesBand>().Single();
+            InputManager.MoveMouseTo(band.ToScreenSpace(new Vector2(band.PositionOf(3300), band.DrawHeight / 2)));
+            InputManager.Click(MouseButton.Left);
+            InputManager.Click(MouseButton.Left);
+        });
+
+        [Test]
+        public void TestDraggingAWordEndMakesAFlagWithTheDraggedTime()
+        {
+            ReviewFlagPopover popover = null!;
+            double dragged = 0;
+            string before = string.Empty;
+
+            AddStep("note the map", () => before = snapshot());
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddUntilStep("compose is read-only", () => state().ReadOnly.Value);
+
+            AddStep("grab the end of \"hello\"", () =>
+            {
+                InputManager.MoveMouseTo(at(1900, 0.5f, -2));
+                InputManager.PressButton(MouseButton.Left);
+            });
+            AddStep("drag it past the next word's start", () => InputManager.MoveMouseTo(at(2400, 0.5f)));
+            AddUntilStep("a ghost follows the drag, unclamped", () => strip().ReviewDragTime, () => Is.EqualTo(2400).Within(msPerPixel() * 2));
+            AddAssert("the word did not move", () => lineAt(0).Line.Units[0].EndTime, () => Is.EqualTo(1900));
+            AddStep("note the time and let go", () =>
+            {
+                dragged = strip().ReviewDragTime!.Value;
+                InputManager.ReleaseButton(MouseButton.Left);
+            });
+            AddAssert("the ghost goes with the drag", () => strip().ReviewDragTime, () => Is.Null);
+
+            AddUntilStep("the popover opens on the word's end", () => (popover = strip().ReviewPopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible);
+            AddAssert("with the dragged time and too early suggested", () =>
+                popover.Target.IsNew && popover.Target.Anchor!.Part == MapReviewWire.PART_END
+                                     && popover.Target.DraggedTime == dragged && popover.Kind.Value == ReviewFlagKind.Early);
+            AddStep("add it", () => popover.CommitButton.TriggerClick());
+
+            AddUntilStep("one unsent flag", () => ReviewSession.UnsentCount, () => Is.EqualTo(1));
+            AddAssert("on the end of \"hello\", too early, should be at the dragged time", () =>
+            {
+                var flag = ReviewSession.VisibleFlags.Single();
+                return flag.IsDraft && flag.Part == MapReviewWire.PART_END && flag.WordText == "hello" && flag.AnchorMs == 1900
+                       && flag.Kind == MapReviewWire.KIND_EARLY && flag.TargetMs is double target && Math.Abs(target - dragged) < 1;
+            });
+            AddUntilStep("its pin is on the strip, with a ghost at the time", () =>
+                strip().ReviewPinFor(ReviewSession.VisibleFlags.Single().Key) != null && strip().ReviewGhostCount == 1);
+            AddAssert("the map is as it was", snapshot, () => Is.EqualTo(before));
+            AddAssert("nothing unsaved", () => !Editor.HasUnsavedChanges);
+
+            AddStep("close any popover", () => strip().ReviewPopoverAnchor.Close());
+            AddStep("click the pin", () =>
+            {
+                InputManager.MoveMouseTo(strip().ReviewPinFor(ReviewSession.VisibleFlags.Single().Key)!);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("the pin opens that flag, not a new one", () => strip().ReviewPopoverAnchor.Popover is ReviewFlagPopover open && open.State.Value == Visibility.Visible
+                                                                         && !open.Target.IsNew && open.Target.Key == ReviewSession.VisibleFlags.Single().Key);
+        }
+
+        [Test]
+        public void TestAClickOnEmptySpaceSeeksAndFlagsNothing()
+        {
+            double expected = 0;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddUntilStep("compose is read-only", () => state().ReadOnly.Value);
+
+            AddStep("click between the lines", () =>
+            {
+                expected = strip().SnapToGrid(strip().TimeAt(strip().ToLocalSpace(at(3300, 0.5f)).X));
+                InputManager.MoveMouseTo(at(3300, 0.5f));
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("the playhead goes there", () => EditorClock.CurrentTime, () => Is.EqualTo(expected).Within(1));
+            AddAssert("no popover", () => !strip().ReviewPopoverAnchor.IsOpen);
+            AddAssert("nothing flagged", () => ReviewSession.UnsentCount, () => Is.Zero);
+
+            AddStep("click a word", () =>
+            {
+                InputManager.MoveMouseTo(at(2450, 0.5f));
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("which opens it to be flagged", () => strip().ReviewPopoverAnchor.Popover is ReviewFlagPopover popover && popover.State.Value == Visibility.Visible
+                                                               && popover.Target.Anchor?.WordText == "world" && popover.Target.Anchor.Part == MapReviewWire.PART_WHOLE);
+            AddAssert("still nothing flagged until it is added", () => ReviewSession.UnsentCount, () => Is.Zero);
+        }
+
+        [Test]
+        public void TestAPressPicksWhatIsUnderIt()
+        {
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddUntilStep("compose is read-only", () => state().ReadOnly.Value);
+
+            clickAndExpect("the subdivision", () => strip().SyllableHandleOf(lineAt(0), 0, 0).ScreenSpaceDrawQuad.Centre,
+                a => a.Scope == MapReviewWire.SCOPE_WORD && a.WordText == "hello" && a.Part == MapReviewWire.PART_BOUNDARY && a.BoundaryIndex == 0);
+            clickAndExpect("the start of \"hello\"", () => at(1000, 0.5f, 2),
+                a => a.Scope == MapReviewWire.SCOPE_WORD && a.WordText == "hello" && a.Part == MapReviewWire.PART_START);
+            clickAndExpect("the second line's start", () => at(3600, 0.97f),
+                a => a.Scope == MapReviewWire.SCOPE_LINES && a.LineIndex == 1 && a.LineCount == 1);
+
+            // Drawn over the line boundaries: before the backing elements came first, this press opened the line's start.
+            AddAssert("the backing anchor sits on the second line's boundary", () =>
+                strip().BoundaryHandles[1].ScreenSpaceDrawQuad.Contains(backingAnchor().ScreenSpaceDrawQuad.Centre));
+            AddStep("click the backing anchor", () =>
+            {
+                InputManager.MoveMouseTo(backingAnchor());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddWaitStep("let it open anything it would", 2);
+            AddAssert("it picks nothing", () => !strip().ReviewPopoverAnchor.IsOpen);
+
+            double expected = 0;
+
+            AddStep("double click \"world\"", () =>
+            {
+                expected = strip().SnapToGrid(strip().TimeAt(strip().ToLocalSpace(at(2450, 0.5f)).X));
+                InputManager.MoveMouseTo(at(2450, 0.5f));
+                InputManager.Click(MouseButton.Left);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("the playhead goes there", () => EditorClock.CurrentTime, () => Is.EqualTo(expected).Within(1));
+            AddAssert("with no popover left open", () => !strip().ReviewPopoverAnchor.IsOpen);
+
+            ReviewFlagPopover popover = null!;
+
+            AddStep("Shift-drag the end of \"second\", where \"line\" starts", () =>
+            {
+                InputManager.MoveMouseTo(at(4300, 0.5f, -2));
+                InputManager.PressKey(Key.ShiftLeft);
+                InputManager.PressButton(MouseButton.Left);
+            });
+            AddStep("drag", () => InputManager.MoveMouseTo(at(4150, 0.5f)));
+            AddStep("let go", () =>
+            {
+                InputManager.ReleaseButton(MouseButton.Left);
+                InputManager.ReleaseKey(Key.ShiftLeft);
+            });
+            AddUntilStep("one popover, on the grabbed side", () => (popover = strip().ReviewPopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                                     && popover.Target.Anchor?.WordText == "second" && popover.Target.Anchor.Part == MapReviewWire.PART_END
+                                                                     && popover.Target.DraggedTime != null);
+            AddStep("add it", () => popover.CommitButton.TriggerClick());
+            AddUntilStep("exactly one flag, on the end of \"second\"", () =>
+                ReviewSession.VisibleFlags.Count == 1 && ReviewSession.VisibleFlags[0].WordText == "second" && ReviewSession.VisibleFlags[0].Part == MapReviewWire.PART_END);
+            AddAssert("and the words are as they were", () => lineAt(1).Line.Units[0].EndTime == 4300 && lineAt(1).Line.Units[1].StartTime == 4300);
+        }
+
+        [Test]
+        public void TestDraggingASubdivisionOrALineStartMakesAFlagWithTheDraggedTime()
+        {
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddUntilStep("compose is read-only", () => state().ReadOnly.Value);
+
+            dragAndExpect("the subdivision", () => strip().SyllableHandleOf(lineAt(0), 0, 0).ScreenSpaceDrawQuad.Centre, 1600,
+                a => a.WordText == "hello" && a.Part == MapReviewWire.PART_BOUNDARY && a.BoundaryIndex == 0);
+            AddAssert("the subdivision did not move", () => lineAt(0).Line.Units[0].SyllableBoundaries.Single(), () => Is.EqualTo(1400));
+
+            dragAndExpect("the second line's start", () => at(3600, 0.97f), 3300,
+                a => a.Scope == MapReviewWire.SCOPE_LINES && a.LineIndex == 1);
+            AddAssert("the line did not move", () => lineAt(1).Line.StartTime, () => Is.EqualTo(3600));
+            AddAssert("nothing unsaved", () => !Editor.HasUnsavedChanges);
+        }
+
+        [Test]
+        public void TestAnUnsentFlagSnapsAlongItsWord()
+        {
+            long key = 0;
+            string before = string.Empty;
+
+            AddStep("note the map", () => before = snapshot());
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddUntilStep("compose is read-only", () => state().ReadOnly.Value);
+            AddStep("flag the start of \"hello\" too early, should be at 1100", () =>
+            {
+                var lines = TypeBeatEditorOperations.OrderedLines(EditorBeatmap).Select(h => h.Line).ToList();
+                var flag = ReviewAnchors.CaptureWord(lines, 0, 0, ReviewFlagPart.Start);
+
+                flag.Kind = MapReviewWire.KIND_EARLY;
+                flag.Severity = MapReviewWire.SEVERITY_MUST_FIX;
+                flag.TargetMs = 1100;
+                key = ReviewSession.AddDraft(flag);
+            });
+            AddUntilStep("its flag stands on the start", () => strip().ReviewPinFor(key) is Drawable pin && Math.Abs(xOf(pin) - strip().PositionOf(1000)) < 1);
+
+            grabPin(() => key);
+            dragPinTo(() => key, 1300);
+            AddUntilStep("it snaps to the subdivision, not the cursor", () => xOf(strip().ReviewPinFor(key)!), () => Is.EqualTo(strip().PositionOf(1400)).Within(1));
+            dragPinTo(() => key, 1700);
+            AddUntilStep("then to the end", () => xOf(strip().ReviewPinFor(key)!), () => Is.EqualTo(strip().PositionOf(1900)).Within(1));
+            dragPinTo(() => key, 2450);
+            AddWaitStep("let it follow", 2);
+            AddAssert("and never off its word", () => xOf(strip().ReviewPinFor(key)!), () => Is.EqualTo(strip().PositionOf(1900)).Within(1));
+            AddStep("let go", () => InputManager.ReleaseButton(MouseButton.Left));
+
+            AddUntilStep("the flag moved to the end, keeping its time, now too late", () =>
+            {
+                var flag = ReviewSession.VisibleFlags.SingleOrDefault();
+                return flag != null && flag.Key == key && flag.Part == MapReviewWire.PART_END && flag.AnchorMs == 1900
+                       && flag.TargetMs == 1100 && flag.Kind == MapReviewWire.KIND_LATE;
+            });
+            AddUntilStep("its flag is there", () => xOf(strip().ReviewPinFor(key)!), () => Is.EqualTo(strip().PositionOf(1900)).Within(1));
+            AddAssert("no popover opened", () => !strip().ReviewPopoverAnchor.IsOpen);
+            AddAssert("the map is as it was", snapshot, () => Is.EqualTo(before));
+            AddAssert("nothing unsaved", () => !Editor.HasUnsavedChanges);
+        }
+
+        [Test]
+        public void TestDraggingASentFlagWithdrawsItAndKeepsTheMovedCopyUnsent()
+        {
+            const long sent = 9301;
+
+            AddStep("have a review of my own with a whole-word flag on \"hello\"", () =>
+            {
+                var list = ReviewTestSetup.ReviewerList();
+                list.Reviews.Add(ReviewTestSetup.CreateReview(601, DummyAPIAccess.DUMMY_USER_ID, ReviewTestSetup.CreateFlag(sent)));
+
+                server.List = list;
+                ReviewSession.Refresh();
+            });
+            AddUntilStep("read", () => ReviewSession.FetchState.Value == ReviewFetchState.Loaded && ReviewSession.List?.Reviews.Count == 2);
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddUntilStep("its flag stands on the word's start", () => strip().ReviewPinFor(sent) is Drawable pin && Math.Abs(xOf(pin) - strip().PositionOf(1000)) < 1);
+
+            grabPin(() => sent);
+            dragPinTo(() => sent, 1450);
+            AddUntilStep("it snaps to the subdivision", () => xOf(strip().ReviewPinFor(sent)!), () => Is.EqualTo(strip().PositionOf(1400)).Within(1));
+            AddStep("let go", () => InputManager.ReleaseButton(MouseButton.Left));
+
+            AddUntilStep("the sent flag was withdrawn", () => server.RequestsOf<WithdrawMapReviewFlagRequest>().SingleOrDefault()?.FlagId == sent
+                                                             && ReviewSession.VisibleFlags.All(f => f.Id != sent));
+            AddAssert("and its copy on the subdivision is unsent, its time kept, now too late", () =>
+            {
+                var moved = ReviewSession.VisibleFlags.Single(f => f.IsDraft);
+                return ReviewSession.UnsentCount == 1 && moved.Part == MapReviewWire.PART_BOUNDARY && moved.BoundaryIndex == 0 && moved.AnchorMs == 1400
+                       && moved.TargetMs == 1100 && moved.Kind == MapReviewWire.KIND_LATE && moved.WordText == "hello";
+            });
+        }
+
+        [Test]
+        public void TestADragThatOutlivesPlacingOpensNothing()
+        {
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddUntilStep("compose is read-only", () => state().ReadOnly.Value);
+
+            AddStep("grab the end of \"hello\"", () =>
+            {
+                InputManager.MoveMouseTo(at(1900, 0.5f, -2));
+                InputManager.PressButton(MouseButton.Left);
+            });
+            AddStep("drag", () => InputManager.MoveMouseTo(at(2400, 0.5f)));
+            AddUntilStep("the drag is placing a flag", () => strip().ReviewDragTime != null);
+            AddStep("placing stops mid-drag", () => ReviewSession.StopPlacing());
+            AddUntilStep("editable again", () => !state().ReadOnly.Value);
+            AddStep("let go", () => InputManager.ReleaseButton(MouseButton.Left));
+            AddWaitStep("let it open anything it would", 2);
+
+            // Not merely closed again by the popover once it sees placing is over: never opened at all.
+            AddAssert("no popover was ever opened", () => strip().ReviewPopoverAnchor.Target, () => Is.Null);
+            AddAssert("and the word did not move", () => lineAt(0).Line.Units[0].EndTime, () => Is.EqualTo(1900));
+        }
+
+        [Test]
+        public void TestPinsFollowWhatTheyFlag()
+        {
+            const long lines_flag = 9101;
+            const long end_flag = 9102;
+            const long start_flag = 9103;
+            const long detached_flag = 9104;
+
+            AddStep("be the owner, with flags on two lines, a shared edge and a word that is gone", () =>
+            {
+                var lines = TypeBeatEditorOperations.OrderedLines(EditorBeatmap).Select(h => h.Line).ToList();
+                var list = ReviewTestSetup.OwnerList();
+
+                var gone = ReviewTestSetup.CreateFlag(detached_flag);
+                gone.LineIndex = 5;
+                gone.LineText = gone.WordText = "nowhere in this map";
+                gone.TargetMs = 2500;
+
+                list.Reviews[0].Flags.AddRange(new[]
+                {
+                    submitted(lines_flag, ReviewAnchors.CaptureLines(lines, 0, 2)),
+                    submitted(end_flag, ReviewAnchors.CaptureWord(lines, 1, 0, ReviewFlagPart.End)),
+                    submitted(start_flag, ReviewAnchors.CaptureWord(lines, 1, 1, ReviewFlagPart.Start)),
+                    gone,
+                });
+
+                server.List = list;
+                ReviewSession.Refresh();
+            });
+            AddUntilStep("read as the owner", () => ReviewSession.IsOwner && ReviewSession.FetchState.Value == ReviewFetchState.Loaded);
+            AddStep("view the first review", () => ReviewSession.Select(501));
+
+            AddUntilStep("the lines flag marks both line starts", () => strip().ReviewPinsFor(lines_flag).Count == 2);
+            AddAssert("one on each", () => strip().ReviewPinsFor(lines_flag).Select(xOf),
+                () => Is.EqualTo(new[] { strip().PositionOf(1000), strip().PositionOf(3600) }).Within(1));
+            AddAssert("the two flags on the shared edge stack up one pole without covering each other", () =>
+            {
+                var end = strip().ReviewPinFor(end_flag)!;
+                var start = strip().ReviewPinFor(start_flag)!;
+
+                return Math.Abs(xOf(end) - xOf(start)) < 1 && Math.Abs(topOf(end) - topOf(start)) >= ReviewFlagMarker.WIDTH;
+            });
+            AddAssert("the gone word has no pin, but its time has a ghost", () => strip().ReviewPinFor(detached_flag) == null && strip().ReviewGhostCount == 2);
+
+            AddStep("click the second line's mark", () =>
+            {
+                InputManager.MoveMouseTo(strip().ReviewPinsFor(lines_flag)[1]);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("the flag opens", () => strip().ReviewPopoverAnchor.IsOpen && strip().ReviewPopoverAnchor.Target?.Key == lines_flag);
+            AddWaitStep("let it follow its mark", 3);
+            AddAssert("it stays on the mark that was clicked", () => xOf(strip().ReviewPopoverAnchor), () => Is.EqualTo(strip().PositionOf(3600)).Within(1));
+
+            AddStep("showing the other review", () => ReviewSession.Select(502));
+            AddUntilStep("closes it", () => !strip().ReviewPopoverAnchor.IsOpen);
+            AddAssert("and swaps the pins", () => strip().ReviewPinFor(9004) != null && strip().ReviewPinFor(9001) == null && strip().ReviewPinFor(lines_flag) == null);
+
+            static APIMapReviewFlag submitted(long id, APIMapReviewFlag anchor)
+            {
+                anchor.Id = id;
+                anchor.BeatmapId = ReviewTestSetup.BEATMAP_ID;
+                anchor.Kind = MapReviewWire.KIND_OTHER;
+                anchor.Severity = MapReviewWire.SEVERITY_SUGGESTION;
+                anchor.Text = "look here";
+                anchor.Status = MapReviewWire.STATUS_OPEN;
+                anchor.Batch = 1;
+                anchor.CreatedAt = DateTimeOffset.UnixEpoch;
+                return anchor;
+            }
+        }
+
+        [Test]
+        public void TestTheOwnerOpensAFlagFromItsPinAndStillEdits()
+        {
+            ReviewFlagPopover popover = null!;
+            double clockBefore = 0;
+
+            AddStep("be the owner", () =>
+            {
+                server.List = ReviewTestSetup.OwnerList();
+                ReviewSession.Refresh();
+            });
+            AddUntilStep("read as the owner", () => ReviewSession.IsOwner && ReviewSession.FetchState.Value == ReviewFetchState.Loaded);
+            AddStep("view the first review", () => ReviewSession.Select(501));
+            AddAssert("nothing is locked", () => !state().ReadOnly.Value);
+
+            AddUntilStep("the flagged word has a pin", () => strip().ReviewPinFor(9001) != null);
+            AddAssert("its time a ghost", () => strip().ReviewGhostCount, () => Is.EqualTo(1));
+            AddAssert("only that flag is on the strip", () => strip().ReviewPinCount, () => Is.EqualTo(1));
+
+            AddStep("click the pin", () =>
+            {
+                clockBefore = EditorClock.CurrentTime;
+                InputManager.MoveMouseTo(strip().ReviewPinFor(9001)!);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("the flag opens", () => (popover = strip().ReviewPopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                 && popover.Target.Key == 9001);
+            AddUntilStep("offering Fixed and Won't fix", () => popover.FixedButton.IsPresent && popover.WontFixButton.IsPresent);
+            AddAssert("the press went to the pin alone", () => EditorClock.CurrentTime == clockBefore && state().SelectedLine.Value == null);
+
+            AddStep("close it", () => strip().ReviewPopoverAnchor.Close());
+            AddStep("drag the end of the flagged \"hello\" out to 1980", () =>
+            {
+                InputManager.MoveMouseTo(at(1900, 0.5f, -2));
+                InputManager.PressButton(MouseButton.Left);
+            });
+            AddStep("move", () => InputManager.MoveMouseTo(at(1980, 0.5f)));
+            AddStep("let go", () => InputManager.ReleaseButton(MouseButton.Left));
+            AddUntilStep("the word was edited", () => lineAt(0).Line.Units[0].EndTime, () => Is.EqualTo(1980).Within(msPerPixel() * 2));
+            AddAssert("no flag drag was shown", () => strip().ReviewDragTime, () => Is.Null);
+            AddAssert("and the change is unsaved", () => Editor.HasUnsavedChanges);
+            AddAssert("the whole-word pin stays on the word's start", () => xOf(strip().ReviewPinFor(9001)!), () => Is.EqualTo(strip().PositionOf(1000)).Within(1));
+
+            AddStep("undo", () => InputManager.Keys(PlatformAction.Undo));
+            AddUntilStep("the word is back", () => lineAt(0).Line.Units[0].EndTime, () => Is.EqualTo(1900));
+            AddUntilStep("and the pin is still on it", () => strip().ReviewPinFor(9001) is Drawable pin && Math.Abs(xOf(pin) - strip().PositionOf(1000)) < 1);
+
+            AddStep("open the flag again", () =>
+            {
+                InputManager.MoveMouseTo(strip().ReviewPinFor(9001)!);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("open", () => strip().ReviewPopoverAnchor.IsOpen);
+            AddStep("zoom in on the far end of the strip", () =>
+            {
+                InputManager.MoveMouseTo(strip().ToScreenSpace(new Vector2(strip().DrawWidth * 0.95f, strip().DrawHeight * 0.97f)));
+                InputManager.ScrollVerticalBy(10);
+            });
+            AddUntilStep("the word leaves the window", () => strip().TimeAt(0) > 1900 || strip().TimeAt(strip().DrawWidth) < 1000);
+            AddUntilStep("its pin hides", () => strip().ReviewPinFor(9001), () => Is.Null);
+            AddAssert("the popover stays open, on the strip", () => strip().ReviewPopoverAnchor.IsOpen
+                                                                   && strip().ReviewPopoverAnchor.X >= 0 && strip().ReviewPopoverAnchor.X <= strip().DrawWidth);
+        }
+
+        [Test]
+        public void TestANewFlagsPopoverOutlivesItsTimeLeavingTheWindow()
+        {
+            ReviewFlagPopover popover = null!;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddUntilStep("compose is read-only", () => state().ReadOnly.Value);
+            AddStep("click the start of \"hello\"", () =>
+            {
+                InputManager.MoveMouseTo(at(1000, 0.5f, 2));
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("which opens it to be flagged", () => (popover = strip().ReviewPopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible);
+            AddStep("start typing a time", () => popover.DetailBox.Text = "00:01:1");
+
+            AddStep("zoom in on the far end of the strip", () =>
+            {
+                InputManager.MoveMouseTo(strip().ToScreenSpace(new Vector2(strip().DrawWidth * 0.95f, strip().DrawHeight * 0.97f)));
+                InputManager.ScrollVerticalBy(10);
+            });
+            AddUntilStep("the word leaves the window", () => strip().TimeAt(0) > 1000 || strip().TimeAt(strip().DrawWidth) < 1000);
+            AddAssert("the same popover is still open", () => strip().ReviewPopoverAnchor.Popover == popover && popover.State.Value == Visibility.Visible);
+            AddAssert("with what was typed", () => popover.DetailBox.Text, () => Is.EqualTo("00:01:1"));
+            AddAssert("waiting on the strip's edge", () => strip().ReviewPopoverAnchor.X, () => Is.EqualTo(0).Or.EqualTo(strip().DrawWidth));
+            closePopover();
+        }
+
+        /// <summary>
+        /// A click, a double click, a drag, and the modifier versions the strip gives meaning to (Ctrl, Alt and Shift),
+        /// on <paramref name="what"/>, closing whatever popover each one opens.
+        /// </summary>
+        private void everyGesture(string what, Func<Vector2> from, Func<Vector2> to)
+        {
+            AddStep($"click {what}", () =>
+            {
+                InputManager.MoveMouseTo(from());
+                InputManager.Click(MouseButton.Left);
+            });
+            closePopover();
+
+            AddStep($"double click {what}", () =>
+            {
+                InputManager.MoveMouseTo(from());
+                InputManager.Click(MouseButton.Left);
+                InputManager.Click(MouseButton.Left);
+            });
+            closePopover();
+
+            foreach (var modifier in new[] { Key.ControlLeft, Key.AltLeft })
+            {
+                AddStep($"{modifier} click {what}", () =>
+                {
+                    InputManager.MoveMouseTo(from());
+                    InputManager.PressKey(modifier);
+                    InputManager.Click(MouseButton.Left);
+                    InputManager.ReleaseKey(modifier);
+                });
+                closePopover();
+            }
+
+            foreach (bool shift in new[] { false, true })
+            {
+                AddStep($"press {what}{(shift ? " with Shift" : string.Empty)}", () =>
+                {
+                    InputManager.MoveMouseTo(from());
+
+                    if (shift)
+                        InputManager.PressKey(Key.ShiftLeft);
+
+                    InputManager.PressButton(MouseButton.Left);
+                });
+                AddStep("drag", () => InputManager.MoveMouseTo(to()));
+                AddStep("let go", () =>
+                {
+                    InputManager.ReleaseButton(MouseButton.Left);
+                    InputManager.ReleaseKey(Key.ShiftLeft);
+                });
+                closePopover();
+            }
+        }
+
+        private void closePopover() => AddStep("close any popover", () => strip().ReviewPopoverAnchor.Close());
+
+        /// <summary>A click on <paramref name="what"/> opens the popover to flag something new that matches <paramref name="expected"/>.</summary>
+        private void clickAndExpect(string what, Func<Vector2> where, Func<APIMapReviewFlag, bool> expected)
+        {
+            AddStep($"click {what}", () =>
+            {
+                InputManager.MoveMouseTo(where());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("which opens it to be flagged", () => strip().ReviewPopoverAnchor.Popover is ReviewFlagPopover popover && popover.State.Value == Visibility.Visible
+                                                               && popover.Target.Anchor is APIMapReviewFlag anchor && expected(anchor) && popover.Target.DraggedTime == null);
+            closePopover();
+        }
+
+        /// <summary>
+        /// A drag from <paramref name="what"/> to <paramref name="time"/> opens the popover to flag something new that
+        /// matches <paramref name="expected"/>, with the time it was dragged to.
+        /// </summary>
+        private void dragAndExpect(string what, Func<Vector2> from, double time, Func<APIMapReviewFlag, bool> expected)
+        {
+            double dragged = 0;
+
+            AddStep($"grab {what}", () =>
+            {
+                InputManager.MoveMouseTo(from());
+                InputManager.PressButton(MouseButton.Left);
+            });
+            AddStep("drag", () => InputManager.MoveMouseTo(new Vector2(at(time, 0.5f).X, from().Y)));
+            // Snapped to the grid, so near the time rather than on it.
+            AddUntilStep("a ghost follows the drag", () => strip().ReviewDragTime is double at && Math.Abs(at - time) < 200);
+            AddStep("note the time and let go", () =>
+            {
+                dragged = strip().ReviewDragTime!.Value;
+                InputManager.ReleaseButton(MouseButton.Left);
+            });
+            AddUntilStep("which opens it to be flagged at that time", () => strip().ReviewPopoverAnchor.Popover is ReviewFlagPopover popover && popover.State.Value == Visibility.Visible
+                                                                            && popover.Target.Anchor is APIMapReviewFlag anchor && expected(anchor)
+                                                                            && popover.Target.DraggedTime == dragged);
+            closePopover();
+        }
+
+        /// <summary>
+        /// The screen point on the strip at <paramref name="time"/>, <paramref name="y"/> of the way down it, moved
+        /// <paramref name="nudge"/> pixels along. Refused when the time is outside the strip's window, so a gesture never
+        /// lands somewhere else on the screen by mistake.
+        /// </summary>
+        private Vector2 at(double time, float y, float nudge = 0)
+        {
+            float x = strip().PositionOf(time) + nudge;
+
+            if (x < 0 || x > strip().DrawWidth)
+                throw new InvalidOperationException($"{time} is outside the strip's window.");
+
+            return strip().ToScreenSpace(new Vector2(x, strip().DrawHeight * y));
+        }
+
+        private double msPerPixel() => (strip().TimeAt(strip().DrawWidth) - strip().TimeAt(0)) / strip().DrawWidth;
+
+        private LyricComposeScreen compose() => Editor.ChildrenOfType<LyricComposeScreen>().Single();
+
+        private LyricEditState state() => compose().EditState;
+
+        private LyricTimeline strip() => Editor.ChildrenOfType<LyricTimeline>().Single();
+
+        private TypeBeatHitObject lineAt(int index) => TypeBeatEditorOperations.OrderedLines(EditorBeatmap)[index];
+
+        /// <summary>
+        /// Everything the lines are made of that an edit could touch.
+        /// </summary>
+        private string snapshot() => string.Join("|", EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>()
+                                                                  .Select(h => $"{h.StartTime}-{h.Line.EndTime}:{h.Line.RawText}:{string.Join(",", h.Line.Units.Select(unitSnapshot))}"
+                                                                         + $":{string.Join(",", h.Line.BackingVocals.Select(b => $"{b.Text}@{b.StartTime}-{b.EndTime}/{b.Anchor}/{b.Joined}"))}"));
+
+        private static string unitSnapshot(TimedUnit u) =>
+            $"{u.Text}@{u.StartTime}-{u.EndTime}/{string.Join(";", u.SyllableBoundaries)}/{string.Join(";", u.Pauses)}"
+            + $"/{string.Join(";", u.Objects.Holds.Select(o => $"{o.Char}@{o.StartTime}-{o.EndTime}~{string.Join(";", o.Ticks)}"))}";
+
+        /// <summary>At the height of the drawn hold, so a press lands on its handles.</summary>
+        private Vector2 atHold(double time, float nudge = 0)
+        {
+            float y = strip().ToLocalSpace(strip().HoldRegionAt(0).ScreenSpaceDrawQuad.Centre).Y;
+            return strip().ToScreenSpace(new Vector2(strip().PositionOf(time) + nudge, y));
+        }
+
+        private Drawable backingBlock() => strip().BackingBlockOf(lineAt(1), 0);
+
+        private Drawable backingAnchor() => strip().BackingAnchorOf(lineAt(1), 0);
+
+        /// <summary>Just inside the backing word's end, on its edge zone.</summary>
+        private Vector2 backingBlockEnd()
+        {
+            var quad = backingBlock().ScreenSpaceDrawQuad;
+            return new Vector2(quad.TopRight.X - 2, quad.Centre.Y);
+        }
+
+        /// <summary>Where the pin <paramref name="pin"/> is drawn, along the strip.</summary>
+        private float xOf(Drawable pin) => strip().ToLocalSpace(pin.ScreenSpaceDrawQuad.Centre).X;
+
+        /// <summary>The top of the pin <paramref name="pin"/>, down the strip.</summary>
+        private float topOf(Drawable pin) => strip().ToLocalSpace(pin.ScreenSpaceDrawQuad.TopLeft).Y;
+
+        /// <summary>Holds the pin of the flag with <paramref name="key"/> and drags it across to <paramref name="time"/>, keeping its height.</summary>
+        private void dragPinTo(Func<long> key, double time) => AddStep($"drag it to {time}", () =>
+        {
+            float y = strip().ReviewPinFor(key())!.ScreenSpaceDrawQuad.Centre.Y;
+            InputManager.MoveMouseTo(new Vector2(at(time, 0.5f).X, y));
+        });
+
+        private void grabPin(Func<long> key) => AddStep("grab its flag", () =>
+        {
+            InputManager.MoveMouseTo(strip().ReviewPinFor(key())!);
+            InputManager.PressButton(MouseButton.Left);
+        });
+    }
+}

@@ -50,7 +50,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         public void QuantizeSelectedWords()
         {
-            if (state.ActiveLine.Value is not { } line)
+            if (state.ReadOnly.Value || state.ActiveLine.Value is not { } line)
                 return;
             TypeBeatEditorOperations.QuantizeWords(editorBeatmap, line, state.SelectedUnitsInOrder(line.Line.Units.Count),
                 time => timingSettings.Snap(time, editorBeatmap.ControlPointInfo, beatDivisor.Value, force: true));
@@ -143,7 +143,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                             // the button was dropped to declutter the row.
                             // Copy/paste timing stays on the standard ^C/^V hotkeys
                             // (LyricComposeScreen.Copy/Paste); the buttons were dropped.
-                            inset(actionRow("line", new[]
+                            shield(inset(actionRow("line", new[]
                             {
                                 // Named for what they make; WHERE is in the tooltip (the playhead, the
                                 // selected word), since the "@" labels read as jargon (backlog 336).
@@ -152,7 +152,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                                 actionButton("merge next (M)", mergeNext, line_button_width),
                                 actionButton("Quantize (Q)", QuantizeSelectedWords, line_button_width, "Snap selected words to the current timing grid"),
                                 actionButton("delete line", deleteLine, line_button_width),
-                            })),
+                            }))),
                         },
                         new Drawable[]
                         {
@@ -185,7 +185,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         },
                         new Drawable[]
                         {
-                            inset(new WordScriptEditor(), autoSizeY: true),
+                            shield(inset(new WordScriptEditor(), autoSizeY: true), autoSizeY: true),
                         },
                         new Drawable[]
                         {
@@ -198,7 +198,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         },
                         new Drawable[]
                         {
-                            inset(actionRow("word", new Drawable[]
+                            shield(inset(actionRow("word", new Drawable[]
                             {
                                 addWordButton = actionButton("add word", addWord, inertWhenDisabled: true),
                                 removeWordButton = actionButton("remove word", removeWord, inertWhenDisabled: true),
@@ -212,7 +212,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                                 // and dragged like. Also gated on a word being selected (backlog 390).
                                 insertPauseButton = actionButton("insert pause (P)", InsertPauseOnSelectedWords, inertWhenDisabled: true),
                                 freestyleButton = actionButton("freestyle", convertSelectedWordsToFreestyle, tooltip: "Turns the selected words into freestyle characters", inertWhenDisabled: true),
-                            })),
+                            }))),
                         },
                     },
                 },
@@ -251,6 +251,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             row.Padding = new MarginPadding { Left = controlsInset };
             insetRows.Add(row);
             return row;
+        }
+
+        /// <summary>
+        /// Shields a row of editing controls while the map is read-only for a review. Only the action rows and the script
+        /// editor are shielded: the word strip is a row of this panel too, and a reviewer picks words on it.
+        /// </summary>
+        private Drawable shield(Drawable row, bool autoSizeY = false)
+        {
+            var shielded = new ReadOnlyShield(state.ReadOnly) { Child = row };
+
+            if (autoSizeY)
+            {
+                shielded.RelativeSizeAxes = Axes.X;
+                shielded.AutoSizeAxes = Axes.Y;
+            }
+            else
+                shielded.RelativeSizeAxes = Axes.Both;
+
+            return shielded;
         }
 
         /// <summary>Width of the four LINE action buttons (see the note where they are built).</summary>
@@ -505,7 +524,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             int count = line.Line.BackingVocals.Count;
 
-            if (count == 0 || state.TapSession != null)
+            if (count == 0 || state.TapSession != null || state.ReadOnly.Value)
                 return false;
 
             int[] targets = state.SelectedBackingInOrder(count);
@@ -530,6 +549,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// </summary>
         public void SubdivideSelectedBackingWords(TypeBeatHitObject line)
         {
+            if (state.ReadOnly.Value)
+                return;
+
             editBackingWords(line, (head, caret) => TypeBeatEditorOperations.SubdivideBackingVocal(editorBeatmap, line, head, caret), refuses: true);
         }
 
@@ -653,7 +675,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// </summary>
         public void InsertPauseOnSelectedWords()
         {
-            if (state.TapSession != null || state.ActiveLine.Value is not TypeBeatHitObject line
+            if (state.TapSession != null || state.ReadOnly.Value || state.ActiveLine.Value is not TypeBeatHitObject line
                 || !editorBeatmap.HitObjects.Contains(line))
                 return;
 

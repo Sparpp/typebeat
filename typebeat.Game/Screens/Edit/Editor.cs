@@ -16,6 +16,7 @@ using osu.Framework.Audio.Track;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input;
@@ -51,6 +52,7 @@ using typebeat.Game.Screens.Backgrounds;
 using typebeat.Game.Screens.Edit.Components.Menus;
 using typebeat.Game.Screens.Edit.Compose.Components.Timeline;
 using typebeat.Game.Screens.Edit.GameplayTest;
+using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Screens.Edit.Setup;
 using typebeat.Game.Screens.Edit.Submission;
 using typebeat.Game.Screens.Edit.Timing;
@@ -61,7 +63,8 @@ namespace typebeat.Game.Screens.Edit
 {
     [Cached(typeof(IBeatSnapProvider))]
     [Cached]
-    public partial class Editor : OsuScreen, IKeyBindingHandler<GlobalAction>, IKeyBindingHandler<PlatformAction>, IBeatSnapProvider, ISamplePlaybackDisabler, IBeatSyncProvider
+    public partial class Editor : OsuScreen, IKeyBindingHandler<GlobalAction>, IKeyBindingHandler<PlatformAction>, IBeatSnapProvider, ISamplePlaybackDisabler, IBeatSyncProvider,
+                                  IEditorReviewHost, IEditorReviewSurface
     {
         /// <summary>
         /// An offset applied to waveform visuals to align them with expectations.
@@ -86,7 +89,10 @@ namespace typebeat.Game.Screens.Edit
 
         protected override bool PlayExitSound => !ExitConfirmed && !switchingDifficulty;
 
-        protected bool HasUnsavedChanges
+        /// <summary>
+        /// Whether the map differs from what was last saved (or loaded).
+        /// </summary>
+        public bool HasUnsavedChanges
         {
             get
             {
@@ -118,6 +124,43 @@ namespace typebeat.Game.Screens.Edit
 
         [Resolved]
         private Storage storage { get; set; }
+
+        [Resolved(canBeNull: true)]
+        [CanBeNull]
+        private BeatmapModelDownloader beatmapDownloader { get; set; }
+
+        [Resolved(canBeNull: true)]
+        [CanBeNull]
+        private IPerformFromScreenRunner performer { get; set; }
+
+        /// <summary>
+        /// Map reviews for the set, normally the loader's so it outlives this editor; see <see cref="EditorReviewSession"/>.
+        /// </summary>
+        private EditorReviewSession reviewSession;
+
+        /// <summary>
+        /// Whether <see cref="reviewSession"/> was made for this editor alone (there was no loader), and so ends with it.
+        /// </summary>
+        private bool ownsReviewSession;
+
+        /// <summary>
+        /// The session's lock, held while the player places flags on someone else's map: every change to the map is refused.
+        /// </summary>
+        private IBindable<bool> reviewLocked = new Bindable<bool>();
+
+        private bool isReviewLocked => reviewLocked.Value;
+
+        /// <summary>
+        /// The ruleset's layer for reviews over the setup and timing screens, or null when it has none.
+        /// </summary>
+        [CanBeNull]
+        private EditorReviewLayer reviewLayer;
+
+        /// <summary>
+        /// Whether the screen tabs work. While a review is being placed they work only with a <see cref="reviewLayer"/>,
+        /// which is what keeps the setup and timing screens read-only; without one the editor stays on compose.
+        /// </summary>
+        private bool canSwitchScreens => !isReviewLocked || reviewLayer != null;
 
         public readonly Bindable<EditorScreenMode> Mode = new Bindable<EditorScreenMode>();
 
@@ -312,10 +355,24 @@ namespace typebeat.Game.Screens.Edit
             // for its compose screen; the lyric compose screen carries timing payloads through it).
             dependencies.CacheAs(Clipboard);
 
+            // Passed through the loader rather than left to screen dependency inheritance, so every editor of
+            // the visit shares the one session.
+            reviewSession = loader?.ReviewSession;
+
+            if (reviewSession == null)
+            {
+                reviewSession = new EditorReviewSession(api, storage, notifications, beatmapDownloader, config.GetBindable<bool>(OsuSetting.PreferNoVideo), performer);
+                ownsReviewSession = true;
+            }
+
+            dependencies.CacheAs(reviewSession);
+            dependencies.CacheAs<IEditorReviewSurface>(this);
+
             editorBeatmap.UpdateInProgress.BindValueChanged(_ => updateSampleDisabledState());
 
             var rulesetInstance = editorBeatmap.BeatmapInfo.Ruleset.CreateInstance();
             canSave = rulesetInstance is ILegacyRuleset || rulesetInstance.CanEncodeToNativeFormat;
+            reviewLayer = rulesetInstance.CreateEditorReviewLayer();
 
             if (canSave)
             {
@@ -358,10 +415,11 @@ namespace typebeat.Game.Screens.Edit
             // metronome) live in the Timing menu rather than a toolbar row above the timeline, so the
             // timeline screens get that row's height back. The vocals waveform toggle is built with
             // them but shown under View.
-            timingMenuItems = new TimingMenuItems(timingSettings, beatDivisor, () => Mode.Value = EditorScreenMode.Timing);
-
-            OsuMenuItem undoMenuItem;
-            OsuMenuItem redoMenuItem;
+            timingMenuItems = new TimingMenuItems(timingSettings, beatDivisor, () =>
+            {
+                if (canSwitchScreens)
+                    Mode.Value = EditorScreenMode.Timing;
+            });
 
             editorBackgroundDim = config.GetBindable<float>(OsuSetting.EditorDim);
             editorShowStoryboard = config.GetBindable<bool>(OsuSetting.EditorShowStoryboard);
@@ -370,104 +428,141 @@ namespace typebeat.Game.Screens.Edit
             AddInternal(new OsuContextMenuContainer
             {
                 RelativeSizeAxes = Axes.Both,
-                Children = new Drawable[]
+                // The top bar sits outside every screen, so popovers raised from it (the review tray) need a container
+                // of their own here; those raised inside a screen keep using that screen's nearer one.
+                Child = new PopoverContainer
                 {
-                    new Container
+                    RelativeSizeAxes = Axes.Both,
+                    Children = new Drawable[]
                     {
-                        Name = "Screen container",
-                        RelativeSizeAxes = Axes.Both,
-                        Padding = new MarginPadding { Top = 40, Bottom = 50 },
-                        Child = screenContainer = new ScreenContainer
+                        screenArea = new ScreenArea
                         {
+                            Name = "Screen container",
                             RelativeSizeAxes = Axes.Both,
-                        }
-                    },
-                    new Container
-                    {
-                        Name = "Top bar",
-                        RelativeSizeAxes = Axes.X,
-                        Height = 40,
-                        Children = new Drawable[]
-                        {
-                            new EditorMenuBar
+                            Padding = new MarginPadding { Top = 40, Bottom = 50 },
+                            Child = screenContainer = new ScreenContainer
                             {
-                                Anchor = Anchor.CentreLeft,
-                                Origin = Anchor.CentreLeft,
                                 RelativeSizeAxes = Axes.Both,
-                                MaxHeight = 600,
-                                Items = new[]
-                                {
-                                    new MenuItem(CommonStrings.MenuBarFile)
-                                    {
-                                        Items = createFileMenuItems().ToList()
-                                    },
-                                    new MenuItem(CommonStrings.MenuBarEdit)
-                                    {
-                                        Items = new[]
-                                        {
-                                            undoMenuItem = new EditorMenuItem(CommonStrings.Undo, MenuItemType.Standard, Undo) { Hotkey = new Hotkey(PlatformAction.Undo) },
-                                            redoMenuItem = new EditorMenuItem(CommonStrings.Redo, MenuItemType.Standard, Redo) { Hotkey = new Hotkey(PlatformAction.Redo) },
-                                            new OsuMenuItemSpacer(),
-                                            cutMenuItem = new EditorMenuItem(CommonStrings.Cut, MenuItemType.Standard, Cut) { Hotkey = new Hotkey(PlatformAction.Cut) },
-                                            copyMenuItem = new EditorMenuItem(CommonStrings.Copy, MenuItemType.Standard, Copy) { Hotkey = new Hotkey(PlatformAction.Copy) },
-                                            pasteMenuItem = new EditorMenuItem(CommonStrings.Paste, MenuItemType.Standard, Paste) { Hotkey = new Hotkey(GlobalAction.EditorPaste) },
-                                            pasteTimingsMenuItem = new EditorMenuItem("Paste timings", MenuItemType.Standard, PasteTimings) { Hotkey = new Hotkey(GlobalAction.EditorPasteTimings) },
-                                            cloneMenuItem = new EditorMenuItem(CommonStrings.Clone, MenuItemType.Standard, Clone) { Hotkey = new Hotkey(GlobalAction.EditorCloneSelection) },
-                                        }
-                                    },
-                                    new MenuItem(CommonStrings.MenuBarView)
-                                    {
-                                        Items = new[]
-                                        {
-                                            new MenuItem(EditorStrings.Timeline)
-                                            {
-                                                Items =
-                                                [
-                                                    new WaveformOpacityMenuItem(config.GetBindable<float>(OsuSetting.EditorWaveformOpacity)),
-                                                    new ToggleMenuItem(EditorStrings.TimelineShowTimingChanges)
-                                                    {
-                                                        State = { BindTarget = editorTimelineShowTimingChanges }
-                                                    },
-                                                ]
-                                            },
-                                            // The timeline's waveform as the vocals stem alone (backlog 392): a view,
-                                            // not a timing control, so it lives here rather than under Timing.
-                                            timingMenuItems.VocalsWaveform,
-                                            new OsuMenuItemSpacer(),
-                                            new BackgroundDimMenuItem(editorBackgroundDim),
-                                            new ToggleMenuItem(EditorStrings.ShowStoryboard)
-                                            {
-                                                State = { BindTarget = editorShowStoryboard },
-                                            },
-                                        }
-                                    },
-                                    new MenuItem(EditorStrings.Timing)
-                                    {
-                                        Items = timingMenuItems.Items.Concat(new MenuItem[]
-                                        {
-                                            new OsuMenuItemSpacer(),
-                                            new EditorMenuItem(EditorStrings.SetPreviewPointToCurrent, MenuItemType.Standard, SetPreviewPointToCurrentTime),
-                                            bookmarkController.Menu,
-                                        }).ToArray()
-                                    }
-                                }
-                            },
-                            screenSwitcher = new EditorScreenSwitcherControl
+                            }
+                        },
+                        // Over the screens but under the top bar, whose menus drop down over them; the marks it draws on
+                        // the screen tabs go over the top bar through the proxy below.
+                        reviewLayer ?? Empty(),
+                        new Container
+                        {
+                            Name = "Top bar",
+                            RelativeSizeAxes = Axes.X,
+                            Height = 40,
+                            Children = new Drawable[]
                             {
-                                Anchor = Anchor.BottomRight,
-                                Origin = Anchor.BottomRight,
-                                X = -10,
-                                Current = Mode,
+                                new EditorMenuBar
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    RelativeSizeAxes = Axes.Both,
+                                    MaxHeight = 600,
+                                    Items = new[]
+                                    {
+                                        new MenuItem(CommonStrings.MenuBarFile)
+                                        {
+                                            Items = createFileMenuItems().ToList()
+                                        },
+                                        new MenuItem(CommonStrings.MenuBarEdit)
+                                        {
+                                            Items = new[]
+                                            {
+                                                undoMenuItem = new EditorMenuItem(CommonStrings.Undo, MenuItemType.Standard, Undo) { Hotkey = new Hotkey(PlatformAction.Undo) },
+                                                redoMenuItem = new EditorMenuItem(CommonStrings.Redo, MenuItemType.Standard, Redo) { Hotkey = new Hotkey(PlatformAction.Redo) },
+                                                new OsuMenuItemSpacer(),
+                                                cutMenuItem = new EditorMenuItem(CommonStrings.Cut, MenuItemType.Standard, Cut) { Hotkey = new Hotkey(PlatformAction.Cut) },
+                                                copyMenuItem = new EditorMenuItem(CommonStrings.Copy, MenuItemType.Standard, Copy) { Hotkey = new Hotkey(PlatformAction.Copy) },
+                                                pasteMenuItem = new EditorMenuItem(CommonStrings.Paste, MenuItemType.Standard, Paste) { Hotkey = new Hotkey(GlobalAction.EditorPaste) },
+                                                pasteTimingsMenuItem = new EditorMenuItem("Paste timings", MenuItemType.Standard, PasteTimings) { Hotkey = new Hotkey(GlobalAction.EditorPasteTimings) },
+                                                cloneMenuItem = new EditorMenuItem(CommonStrings.Clone, MenuItemType.Standard, Clone) { Hotkey = new Hotkey(GlobalAction.EditorCloneSelection) },
+                                            }
+                                        },
+                                        new MenuItem(CommonStrings.MenuBarView)
+                                        {
+                                            Items = new[]
+                                            {
+                                                new MenuItem(EditorStrings.Timeline)
+                                                {
+                                                    Items =
+                                                    [
+                                                        new WaveformOpacityMenuItem(config.GetBindable<float>(OsuSetting.EditorWaveformOpacity)),
+                                                        new ToggleMenuItem(EditorStrings.TimelineShowTimingChanges)
+                                                        {
+                                                            State = { BindTarget = editorTimelineShowTimingChanges }
+                                                        },
+                                                    ]
+                                                },
+                                                // The timeline's waveform as the vocals stem alone (backlog 392): a view,
+                                                // not a timing control, so it lives here rather than under Timing.
+                                                timingMenuItems.VocalsWaveform,
+                                                new OsuMenuItemSpacer(),
+                                                new BackgroundDimMenuItem(editorBackgroundDim),
+                                                new ToggleMenuItem(EditorStrings.ShowStoryboard)
+                                                {
+                                                    State = { BindTarget = editorShowStoryboard },
+                                                },
+                                            }
+                                        },
+                                        new MenuItem(EditorStrings.Timing)
+                                        {
+                                            Items = timingMenuItems.Items.Concat(new MenuItem[]
+                                            {
+                                                new OsuMenuItemSpacer(),
+                                                setPreviewPointMenuItem = new EditorMenuItem(EditorStrings.SetPreviewPointToCurrent, MenuItemType.Standard, SetPreviewPointToCurrentTime),
+                                                bookmarkController.Menu,
+                                            }).ToArray()
+                                        }
+                                    }
+                                },
+                                new FillFlowContainer
+                                {
+                                    Anchor = Anchor.BottomRight,
+                                    Origin = Anchor.BottomRight,
+                                    X = -10,
+                                    AutoSizeAxes = Axes.X,
+                                    RelativeSizeAxes = Axes.Y,
+                                    Direction = FillDirection.Horizontal,
+                                    Children = new Drawable[]
+                                    {
+                                        new EditorReviewButton(),
+                                        screenSwitcher = new EditorScreenSwitcherControl
+                                        {
+                                            Current = Mode,
+                                        },
+                                    }
+                                },
                             },
                         },
-                    },
-                    bottomBar = new BottomBar(),
-                    MutationTracker,
+                        reviewLayer?.CreateTabProxy() ?? Empty(),
+                        bottomBar = new BottomBar(),
+                        MutationTracker,
+                    }
                 }
             });
 
-            changeHandler?.CanUndo.BindValueChanged(v => undoMenuItem.Action.Disabled = !v.NewValue, true);
-            changeHandler?.CanRedo.BindValueChanged(v => redoMenuItem.Action.Disabled = !v.NewValue, true);
+            changeHandler?.CanUndo.BindValueChanged(_ => updateUndoRedoAvailability(), true);
+            changeHandler?.CanRedo.BindValueChanged(_ => updateUndoRedoAvailability(), true);
+        }
+
+        private OsuMenuItem undoMenuItem;
+        private OsuMenuItem redoMenuItem;
+        private EditorMenuItem setPreviewPointMenuItem;
+        private EditorMenuItem deleteDifficultyMenuItem;
+
+        private void updateUndoRedoAvailability()
+        {
+            undoMenuItem.Action.Disabled = (changeHandler != null && !changeHandler.CanUndo.Value) || isReviewLocked;
+            redoMenuItem.Action.Disabled = (changeHandler != null && !changeHandler.CanRedo.Value) || isReviewLocked;
+        }
+
+        private void updateSaveRelatedAvailability()
+        {
+            foreach (var item in saveRelatedMenuItems)
+                item.Action.Disabled = MutationTracker.InProgress.Value || isReviewLocked;
         }
 
         [Resolved]
@@ -481,23 +576,70 @@ namespace typebeat.Game.Screens.Edit
             setUpClipboardActionAvailability();
 
             Mode.Value = isNewBeatmap ? EditorScreenMode.SongSetup : EditorScreenMode.Compose;
+
+            // Before the mode is bound, so an editor reloaded to place review flags comes up locked on Compose
+            // and never builds the screen it would otherwise have restored.
+            reviewSession.Attach(this);
+            reviewLocked = reviewSession.Locked.GetBoundCopy();
+            reviewLocked.BindValueChanged(_ => applyReviewLock(), true);
+
             Mode.BindValueChanged(onModeChanged, true);
 
             // Vocals Waveform shows the map's vocals stem (backlog 392), and separates one with local
             // Demucs for a map that has none (aligner version 12); it also decides when the toggle is
             // available and what its tooltip says.
-            AddInternal(new VocalsWaveformSeparation(timingMenuItems, timingSettings, Beatmap));
+            AddInternal(new VocalsWaveformSeparation(timingMenuItems, timingSettings, Beatmap, reviewSession.Locked));
 
-            MutationTracker.InProgress.BindValueChanged(_ =>
-            {
-                foreach (var item in saveRelatedMenuItems)
-                    item.Action.Disabled = MutationTracker.InProgress.Value;
-            }, true);
+            MutationTracker.InProgress.BindValueChanged(_ => updateSaveRelatedAvailability(), true);
+        }
+
+        /// <summary>
+        /// Locks or unlocks the editor for placing review flags. Locked, the map cannot change: every mutating menu item
+        /// is off and its hotkey refused, the ruleset's bottom-bar action is hidden, and the setup and timing screens take
+        /// no keys (see <see cref="ScreenArea"/>; their presses are the review layer's). Without a review layer those two
+        /// screens can't be kept read-only, so the mode stays on Compose with the tabs hidden. Test play stays available.
+        /// </summary>
+        private void applyReviewLock()
+        {
+            bool locked = isReviewLocked;
+
+            if (!canSwitchScreens && Mode.Value != EditorScreenMode.Compose)
+                Mode.Value = EditorScreenMode.Compose;
+
+            screenSwitcher.Alpha = canSwitchScreens ? 1 : 0;
+            RulesetAction.Suppressed.Value = locked;
+            updateScreenArea();
+
+            updateUndoRedoAvailability();
+            updateClipboardAvailability();
+            updateSaveRelatedAvailability();
+
+            deleteDifficultyMenuItem.Action.Disabled = Beatmap.Value.BeatmapSetInfo.Beatmaps.Count < 2 || locked;
+            setPreviewPointMenuItem.Action.Disabled = locked;
+            timingMenuItems.BpmOffset.Action.Disabled = !canSwitchScreens;
+            discardChangesMenuItem.Action.Disabled = !HasUnsavedChanges || locked;
+        }
+
+        /// <summary>
+        /// Lets go of the review session: this editor is leaving, and a later one (or none) takes over.
+        /// </summary>
+        private void detachReviewSession()
+        {
+            if (reviewSession == null)
+                return;
+
+            reviewLocked.UnbindAll();
+            reviewSession.Detach(this);
         }
 
         protected override void Dispose(bool isDisposing)
         {
             base.Dispose(isDisposing);
+
+            detachReviewSession();
+
+            if (ownsReviewSession)
+                reviewSession?.Dispose();
 
             // redundant (should have happened via a `resetTrack()` call in `OnExiting()`), but done for safety
             musicController.TrackChanged -= onTrackChanged;
@@ -514,7 +656,8 @@ namespace typebeat.Game.Screens.Edit
         /// </param>
         public EditorState GetState([CanBeNull] RulesetInfo nextRuleset = null) => new EditorState
         {
-            Mode = Mode.Value,
+            // Locked without a review layer, the mode is held on Compose anyway; recording it keeps a reload from asking for another.
+            Mode = canSwitchScreens ? Mode.Value : EditorScreenMode.Compose,
             Time = clock.CurrentTimeAccurate,
             PlaybackRate = clock.PlaybackRate.Value,
             ClipboardContent = nextRuleset == null || editorBeatmap.BeatmapInfo.Ruleset.ShortName == nextRuleset.ShortName ? Clipboard.Content.Value : string.Empty
@@ -597,6 +740,10 @@ namespace typebeat.Game.Screens.Edit
         /// <returns>Whether the save was successful.</returns>
         internal bool Save()
         {
+            // Nothing a reviewer does while placing flags may reach the map file.
+            if (isReviewLocked)
+                return false;
+
             if (!canSave)
             {
                 notifications?.Post(new SimpleErrorNotification { Text = EditorStrings.RulesetNotSupportSaving });
@@ -631,7 +778,7 @@ namespace typebeat.Game.Screens.Edit
             base.Update();
             clock.ProcessFrame();
 
-            discardChangesMenuItem.Action.Disabled = !HasUnsavedChanges;
+            discardChangesMenuItem.Action.Disabled = !HasUnsavedChanges || isReviewLocked;
         }
 
         public bool OnPressed(KeyBindingPressEvent<PlatformAction> e)
@@ -657,6 +804,10 @@ namespace typebeat.Game.Screens.Edit
                 case PlatformAction.Save:
                     if (e.Repeat)
                         return false;
+
+                    // Swallowed while locked, so nothing else acts on the key either.
+                    if (isReviewLocked)
+                        return true;
 
                     return attemptMutationOperation(Save);
             }
@@ -773,11 +924,13 @@ namespace typebeat.Game.Screens.Edit
                     return true;
 
                 case GlobalAction.EditorComposeMode:
-                    screenSwitcher.SelectItem(EditorScreenMode.Compose);
+                    if (canSwitchScreens)
+                        screenSwitcher.SelectItem(EditorScreenMode.Compose);
                     return true;
 
                 case GlobalAction.EditorSetupMode:
-                    screenSwitcher.SelectItem(EditorScreenMode.SongSetup);
+                    if (canSwitchScreens)
+                        screenSwitcher.SelectItem(EditorScreenMode.SongSetup);
                     return true;
 
                 case GlobalAction.EditorTestGameplay:
@@ -791,6 +944,10 @@ namespace typebeat.Game.Screens.Edit
                 case GlobalAction.EditorSubmitBeatmap:
                     if (api.Endpoints.BeatmapSubmissionServiceUrl == null)
                         return false;
+
+                    // A reviewer's upload of someone else's set reaches a 403, and the game signs the player out on those.
+                    if (isReviewLocked)
+                        return true;
 
                     submitBeatmap();
                     return true;
@@ -911,6 +1068,9 @@ namespace typebeat.Game.Screens.Edit
             // which would cause `EditorClock` to reload the track and automatically reapply adjustments to it if not preceded by `resetTrack()`.
             resetTrack();
             refetchBeatmap();
+
+            // Every exit that goes ahead passes through here; a later editor of the visit takes the session over.
+            detachReviewSession();
 
             return base.OnExiting(e);
         }
@@ -1034,14 +1194,24 @@ namespace typebeat.Game.Screens.Edit
 
         private void setUpClipboardActionAvailability()
         {
-            canCut.Current.BindValueChanged(cut => cutMenuItem.Action.Disabled = !cut.NewValue, true);
-            canCopy.Current.BindValueChanged(copy =>
-            {
-                copyMenuItem.Action.Disabled = !copy.NewValue;
-                cloneMenuItem.Action.Disabled = !copy.NewValue;
-            }, true);
-            canPaste.Current.BindValueChanged(paste => pasteMenuItem.Action.Disabled = !paste.NewValue, true);
-            canPasteTimings.Current.BindValueChanged(paste => pasteTimingsMenuItem.Action.Disabled = !paste.NewValue, true);
+            canCut.Current.BindValueChanged(_ => updateClipboardAvailability());
+            canCopy.Current.BindValueChanged(_ => updateClipboardAvailability());
+            canPaste.Current.BindValueChanged(_ => updateClipboardAvailability());
+            canPasteTimings.Current.BindValueChanged(_ => updateClipboardAvailability());
+            updateClipboardAvailability();
+        }
+
+        /// <summary>
+        /// The Edit menu's clipboard items follow the current screen's availability; every one but Copy (which
+        /// changes nothing) is also off while the editor is locked for a review.
+        /// </summary>
+        private void updateClipboardAvailability()
+        {
+            cutMenuItem.Action.Disabled = !canCut.Value || isReviewLocked;
+            copyMenuItem.Action.Disabled = !canCopy.Value;
+            cloneMenuItem.Action.Disabled = !canCopy.Value || isReviewLocked;
+            pasteMenuItem.Action.Disabled = !canPaste.Value || isReviewLocked;
+            pasteTimingsMenuItem.Action.Disabled = !canPasteTimings.Value || isReviewLocked;
         }
 
         private void rebindClipboardBindables()
@@ -1053,14 +1223,18 @@ namespace typebeat.Game.Screens.Edit
             pasteMenuItem.Text.Value = currentScreen.PasteLabel;
         }
 
-        protected void Cut() => currentScreen?.Cut();
+        protected void Cut()
+        {
+            if (!isReviewLocked)
+                currentScreen?.Cut();
+        }
 
         protected void Copy() => currentScreen?.Copy();
 
         protected void Clone()
         {
             // Avoid attempting to clone if copying is not available (as it may result in pasting something unexpected).
-            if (!canCopy.Value)
+            if (!canCopy.Value || isReviewLocked)
                 return;
 
             // This is an initial implementation just to get an idea of how people used this function.
@@ -1072,19 +1246,35 @@ namespace typebeat.Game.Screens.Edit
             Paste();
         }
 
-        protected void Paste() => currentScreen?.Paste();
+        protected void Paste()
+        {
+            if (!isReviewLocked)
+                currentScreen?.Paste();
+        }
 
-        protected void PasteTimings() => currentScreen?.PasteTimings();
+        protected void PasteTimings()
+        {
+            if (!isReviewLocked)
+                currentScreen?.PasteTimings();
+        }
 
         #endregion
 
-        protected void Undo() => changeHandler?.RestoreState(-1);
+        protected void Undo()
+        {
+            if (!isReviewLocked)
+                changeHandler?.RestoreState(-1);
+        }
 
-        protected void Redo() => changeHandler?.RestoreState(1);
+        protected void Redo()
+        {
+            if (!isReviewLocked)
+                changeHandler?.RestoreState(1);
+        }
 
         protected void DiscardUnsavedChanges()
         {
-            if (!HasUnsavedChanges)
+            if (!HasUnsavedChanges || isReviewLocked)
                 return;
 
             // we're not doing this via `changeHandler` because `changeHandler` has limited number of undo actions
@@ -1096,8 +1286,41 @@ namespace typebeat.Game.Screens.Edit
             }));
         }
 
+        /// <summary>
+        /// Drops any unsaved changes and reloads the difficulty: through the usual confirmation when there are
+        /// changes, at once when there are none. <paramref name="onConfirmed"/> runs only when the reload goes
+        /// ahead, just before it starts, so it can prepare the editor that comes up next.
+        /// </summary>
+        public void DiscardAndReload([NotNull] Action onConfirmed)
+        {
+            if (!HasUnsavedChanges || dialogOverlay == null)
+            {
+                reload();
+                return;
+            }
+
+            dialogOverlay.Push(new DiscardUnsavedChangesDialog(reload));
+
+            void reload()
+            {
+                updateLastSavedHash(); // without this the exit would ask whether to save the changes being dropped.
+                onConfirmed();
+
+                // The reload comes back on Compose, where placing shows its banner, as starting a review from the tray
+                // does, rather than on the screen it was asked from.
+                var state = GetState();
+                state.Mode = EditorScreenMode.Compose;
+
+                switchingDifficulty = true;
+                loader?.ScheduleSwitchToExistingDifficulty(editorBeatmap.BeatmapInfo, state);
+            }
+        }
+
         protected void SetPreviewPointToCurrentTime()
         {
+            if (isReviewLocked)
+                return;
+
             editorBeatmap.PreviewTime.Value = (int)clock.CurrentTime;
         }
 
@@ -1136,6 +1359,14 @@ namespace typebeat.Game.Screens.Edit
 
         private void onModeChanged(ValueChangedEvent<EditorScreenMode> e)
         {
+            // Held on Compose while locked for a review with no review layer. Reverted here rather than by disabling the
+            // bindable, which would throw for every writer (tabs, hotkeys, a restored state, the Timing menu).
+            if (!canSwitchScreens && e.NewValue != EditorScreenMode.Compose)
+            {
+                Mode.Value = EditorScreenMode.Compose;
+                return;
+            }
+
             var lastScreen = currentScreen;
 
             lastScreen?.Hide();
@@ -1186,6 +1417,7 @@ namespace typebeat.Game.Screens.Edit
                 if (Mode.Value != EditorScreenMode.Compose)
                     ComposerFocusMode.Value = false;
 
+                updateScreenArea();
                 updateSampleDisabledState();
                 rebindClipboardBindables();
             }
@@ -1208,6 +1440,14 @@ namespace typebeat.Game.Screens.Edit
         private ScheduledDelegate playbackDisabledDebounce;
 
         private EditorScreenSwitcherControl screenSwitcher;
+
+        private ScreenArea screenArea;
+
+        /// <summary>
+        /// While a review is being placed, the setup and timing screens take no keys. Compose has its own read-only state,
+        /// which keeps its keyboard working for selecting, seeking and playback.
+        /// </summary>
+        private void updateScreenArea() => screenArea.KeyboardBlocked = isReviewLocked && Mode.Value != EditorScreenMode.Compose;
 
         private void updateSampleDisabledState()
         {
@@ -1338,7 +1578,10 @@ namespace typebeat.Game.Screens.Edit
             yield return createDifficultyCreationMenu();
             yield return createDifficultySwitchMenu();
             yield return new OsuMenuItemSpacer();
-            yield return new EditorMenuItem(EditorStrings.DeleteDifficulty, MenuItemType.Destructive, deleteDifficulty) { Action = { Disabled = Beatmap.Value.BeatmapSetInfo.Beatmaps.Count < 2 } };
+            yield return deleteDifficultyMenuItem = new EditorMenuItem(EditorStrings.DeleteDifficulty, MenuItemType.Destructive, deleteDifficulty)
+            {
+                Action = { Disabled = Beatmap.Value.BeatmapSetInfo.Beatmaps.Count < 2 }
+            };
             yield return new OsuMenuItemSpacer();
 
             var save = new EditorMenuItem(WebCommonStrings.ButtonsSave, MenuItemType.Standard, () => attemptMutationOperation(Save)) { Hotkey = new Hotkey(PlatformAction.Save) };
@@ -1386,6 +1629,9 @@ namespace typebeat.Game.Screens.Edit
 
         private void submitBeatmap()
         {
+            if (isReviewLocked)
+                return;
+
             if (api.State.Value != APIState.Online)
             {
                 loginOverlay?.Show();
@@ -1467,6 +1713,9 @@ namespace typebeat.Game.Screens.Edit
 
         private void runExport(Func<BeatmapManager, Task> exportAction)
         {
+            if (isReviewLocked)
+                return;
+
             if (HasUnsavedChanges)
             {
                 dialogOverlay.Push(new SaveRequiredPopupDialog(() => attemptAsyncMutationOperation(() =>
@@ -1493,6 +1742,9 @@ namespace typebeat.Game.Screens.Edit
 
         private void deleteDifficulty()
         {
+            if (isReviewLocked)
+                return;
+
             if (dialogOverlay == null)
                 delete();
             else
@@ -1537,6 +1789,9 @@ namespace typebeat.Game.Screens.Edit
 
         protected internal void CreateNewDifficulty(RulesetInfo rulesetInfo)
         {
+            if (isReviewLocked)
+                return;
+
             if (isNewBeatmap)
             {
                 dialogOverlay.Push(new SaveRequiredPopupDialog(() => attemptMutationOperation(() =>
@@ -1694,6 +1949,18 @@ namespace typebeat.Game.Screens.Edit
 
         public int BeatDivisor => beatDivisor.Value;
 
+        BeatmapInfo IEditorReviewHost.ReviewBeatmap => editorBeatmap.BeatmapInfo;
+
+        BeatmapSetInfo IEditorReviewHost.ReviewBeatmapSet => Beatmap.Value.BeatmapSetInfo;
+
+        IBindable<EditorScreenMode> IEditorReviewSurface.Mode => Mode;
+
+        EditorScreen IEditorReviewSurface.CurrentScreen => currentScreen;
+
+        Drawable IEditorReviewSurface.ScreenArea => screenContainer;
+
+        Drawable IEditorReviewSurface.TabLabelFor(EditorScreenMode mode) => screenSwitcher.TabLabelFor(mode);
+
         ControlPointInfo IBeatSyncProvider.ControlPoints => editorBeatmap.ControlPointInfo;
         IClock IBeatSyncProvider.Clock => clock;
         ChannelAmplitudes IHasAmplitudes.CurrentAmplitudes => Beatmap.Value.TrackLoaded ? Beatmap.Value.Track.CurrentAmplitudes : ChannelAmplitudes.Empty;
@@ -1704,6 +1971,44 @@ namespace typebeat.Game.Screens.Edit
                 : base(InputSettingsStrings.EditorSection, value)
             {
                 ExtraText = beatmapDisplayName;
+            }
+        }
+
+        /// <summary>
+        /// Where the screens are drawn. While <see cref="KeyboardBlocked"/>, no key reaches anything on them, and anything on
+        /// them that takes focus (a text box focusing itself as its screen opens) loses it before the next key can arrive.
+        /// Without both, a hovered slider or dropdown would take the arrow keys, and a focused text box everything typed.
+        /// </summary>
+        private partial class ScreenArea : Container
+        {
+            public bool KeyboardBlocked;
+
+            private InputManager inputManager;
+
+            public override bool PropagateNonPositionalInputSubTree => !KeyboardBlocked && base.PropagateNonPositionalInputSubTree;
+
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+                inputManager = GetContainingInputManager();
+            }
+
+            // After the children, so a focus taken in their update, or scheduled after it, is gone by the next frame's input.
+            protected override void UpdateAfterChildren()
+            {
+                base.UpdateAfterChildren();
+
+                if (!KeyboardBlocked || inputManager?.FocusedDrawable is not Drawable focused)
+                    return;
+
+                for (var parent = focused.Parent; parent != null; parent = parent.Parent)
+                {
+                    if (parent == this)
+                    {
+                        GetContainingFocusManager()?.ChangeFocus(null);
+                        return;
+                    }
+                }
             }
         }
 

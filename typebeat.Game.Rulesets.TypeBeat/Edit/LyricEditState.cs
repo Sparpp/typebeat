@@ -25,6 +25,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         public readonly BindableBool ShowOriginalLyrics = new BindableBool();
 
         /// <summary>
+        /// True while someone else's map is being reviewed: every surface refuses its edits, while selecting,
+        /// seeking, zooming and playback carry on. The compose screen keeps it in step with the review session's lock.
+        /// </summary>
+        public readonly BindableBool ReadOnly = new BindableBool();
+
+        /// <summary>
         /// All multi-selected lines (Ctrl/Shift+click in the line list). Contains
         /// <see cref="SelectedLine"/> whenever a multi-selection exists; empty when only the
         /// single primary selection (or playhead follow) is in effect. Polled by the line list.

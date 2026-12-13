@@ -7,6 +7,7 @@ using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.UserInterface;
@@ -20,9 +21,11 @@ using typebeat.Game.Overlays.OSD;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
+using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Edit.Compose.Components.Timeline;
+using typebeat.Game.Screens.Edit.Review;
 using osuTK.Input;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit
@@ -73,6 +76,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         /// <summary>The shared active/selected-line interaction state (exposed for tests).</summary>
         public LyricEditState EditState => state;
+
+        /// <summary>The editor's map review, as this screen's panels draw it.</summary>
+        [Cached]
+        private readonly LyricReviewState review = new LyricReviewState();
+
+        /// <summary>The review banner across the top of the lyric area (exposed for tests).</summary>
+        public ReviewBanner ReviewBanner { get; private set; } = null!;
+
+        /// <summary>The line list (exposed for tests).</summary>
+        public LineListPanel LineList => lineList;
+
+        [Resolved(canBeNull: true)]
+        private EditorReviewSession? reviewSession { get; set; }
+
+        private IBindable<bool>? reviewLocked;
+
+        /// <summary>Whether the clipboard holds one of this screen's payloads; pasting also needs the map to be editable.</summary>
+        private bool clipboardParsed;
 
         /// <summary>The tap-timing recording surface (exposed for tests).</summary>
         public TapTimingOverlay TapTiming => tapOverlay;
@@ -155,6 +176,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             state.SnapToCaret.BindTo(timingSettings.SnapToCaret);
 
+            // While someone else's map is reviewed, nothing here may change it. Bound before anything loads, so every
+            // panel starts out locked, and before the load-time normalisation below, which must not run then.
+            if (reviewSession != null)
+            {
+                reviewLocked = reviewSession.Locked.GetBoundCopy();
+                reviewLocked.BindValueChanged(e => state.ReadOnly.Value = e.NewValue, true);
+            }
+
             // Word starts and syllable boundaries share the same editor metronome click; only the
             // volume tells them apart (see tick_volume / syllable_tick_volume above). Ships in
             // typebeat.Game.Resources under Samples/UI.
@@ -185,7 +214,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             base.LoadComplete();
 
-            TypeBeatEditorOperations.NormalizeOriginalSubdivisions(EditorBeatmap);
+            // Normalising rewrites an older map as an undoable change. On a map under review that would be an edit to
+            // someone else's map, and one that makes the copy differ from the upload being reviewed. It is not run when
+            // placing stops either: the change would leave the map unsaved, which blocks placing again in this session,
+            // so a map first opened under review is normalised the next time the editor opens it.
+            if (!state.ReadOnly.Value)
+                TypeBeatEditorOperations.NormalizeOriginalSubdivisions(EditorBeatmap);
 
             // The last line has no following line to wall it, so the operations cap it at the song's
             // end instead (backlog 336). Live, because the track can finish loading after this.
@@ -197,9 +231,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             {
                 (clipboardLines, clipboardUnits) = LyricTimingClipboard.TryParse(content.NewValue);
                 clipboardBacking = LyricTimingClipboard.TryParseBacking(content.NewValue);
-                CanPaste.Value = clipboardLines != null || clipboardUnits != null || clipboardBacking != null;
-                CanPasteTimings.Value = CanPaste.Value;
+                clipboardParsed = clipboardLines != null || clipboardUnits != null || clipboardBacking != null;
+                updatePasteAvailability();
             }, true);
+
+            state.ReadOnly.BindValueChanged(e =>
+            {
+                updatePasteAvailability();
+
+                // A tap pass is never committed onto a map under review.
+                if (e.NewValue)
+                    tapOverlay.Cancel();
+            });
 
             // The bottom bar's ruleset slot, immediately left of Test: tap timing. The editor owns
             // the button, so this screen only publishes a label + callback and withdraws on dispose.
@@ -343,6 +386,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         #endregion
 
+        private void updatePasteAvailability()
+        {
+            CanPaste.Value = clipboardParsed && !state.ReadOnly.Value;
+            CanPasteTimings.Value = CanPaste.Value;
+        }
+
         private void updateTapButton()
         {
             rulesetAction.Text.Value = tapOverlay.Active ? "Finish" : "Time";
@@ -369,6 +418,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // that window has nothing to record into.
             if (!tapOverlay.IsLoaded)
                 return;
+
+            if (state.ReadOnly.Value)
+            {
+                tapOverlay.Cancel();
+                return;
+            }
 
             if (tapOverlay.Active)
             {
@@ -511,7 +566,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// </summary>
         public override void Paste()
         {
-            if (tapOverlay.Active)
+            if (tapOverlay.Active || state.ReadOnly.Value)
                 return;
 
             if (clipboardUnits is LyricTimingClipboard.UnitTimingsPayload words)
@@ -588,7 +643,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// </summary>
         public override void PasteTimings()
         {
-            if (tapOverlay.Active || !CanPasteTimings.Value)
+            if (tapOverlay.Active || state.ReadOnly.Value || !CanPasteTimings.Value)
                 return;
 
             if (clipboardBacking != null)
@@ -674,7 +729,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// </summary>
         private void pasteBackingRun(LyricTimingClipboard.BackingTimingsPayload run)
         {
-            if (tapOverlay.Active || state.ActiveLine.Value is not TypeBeatHitObject line)
+            if (tapOverlay.Active || state.ReadOnly.Value || state.ActiveLine.Value is not TypeBeatHitObject line)
                 return;
 
             if (TypeBeatEditorOperations.PasteBackingVocals(EditorBeatmap, line, editorClock.CurrentTime, run) is not int[] pasted)
@@ -726,6 +781,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             RelativeSizeAxes = Axes.Both,
             Children = new Drawable[]
             {
+                // First, so the flags are resolved against this frame's lines before any panel draws them.
+                review,
                 createComposeGrid(),
                 // Recording surface for the "Time" button; hidden (and inert) until a pass starts.
                 tapOverlay = new TapTimingOverlay(),
@@ -739,6 +796,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             {
                 new Dimension(GridSizeMode.Absolute, boundaries_band_height),
                 new Dimension(GridSizeMode.Absolute, 6),
+                // The review banner, taking no room unless a review is being placed or viewed.
+                new Dimension(GridSizeMode.AutoSize),
                 new Dimension(),
             },
             Content = new[]
@@ -756,6 +815,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     },
                 },
                 new[] { Empty() },
+                new Drawable[]
+                {
+                    ReviewBanner = new ReviewBanner(),
+                },
                 new Drawable[]
                 {
                     // The word block view spans the whole width; the line list is a collapsible sidebar
@@ -911,6 +974,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (tapOverlay.Active)
                 return base.OnKeyDown(e);
 
+            // A map under review: only replaying and dropping the selection, neither of which edits it.
+            if (state.ReadOnly.Value && e.Key != Key.R && e.Key != Key.Escape)
+                return base.OnKeyDown(e);
+
             if (e.Repeat || e.ControlPressed || e.AltPressed || e.SuperPressed)
                 return base.OnKeyDown(e);
 
@@ -998,7 +1065,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             // Record-then-commit: no hotkey may mutate the beatmap mid-pass (the overlay swallows
             // this action for the duration too; this is the belt-and-braces guard).
-            if (tapOverlay.Active)
+            if (tapOverlay.Active || state.ReadOnly.Value)
                 return false;
 
             var active = state.ActiveLine.Value;

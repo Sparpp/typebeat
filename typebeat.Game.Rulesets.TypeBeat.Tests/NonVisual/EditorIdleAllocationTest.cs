@@ -5,13 +5,21 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Allocation;
 using osu.Framework.Graphics;
+using osu.Framework.Platform;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Online.API;
+using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
+using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Screens.Edit;
+using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Tests.Visual;
+using osuTK;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
@@ -85,7 +93,233 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 });
             }
 
+            // Uploaded, so a review of it can be shown (see TestIdleFramesWithAReviewShownDoNotAllocate).
+            ReviewTestSetup.Stamp(beatmap.BeatmapInfo);
+
             return beatmap;
+        }
+
+        private ReviewTestSetup server = null!;
+
+        [Resolved]
+        private Storage storage { get; set; } = null!;
+
+        public override void SetUpSteps()
+        {
+            AddStep("serve reviews", () =>
+            {
+                var api = (DummyAPIAccess)API;
+                api.SetState(APIState.Online);
+                api.LocalUser.Value = new APIUser { Id = DummyAPIAccess.DUMMY_USER_ID, Username = @"Local user" };
+
+                server = new ReviewTestSetup { List = reviewedList() };
+                server.Install(api);
+                ReviewTestSetup.ClearUnsentFlags(storage);
+            });
+
+            base.SetUpSteps();
+        }
+
+        /// <summary>
+        /// A review flagging every line: a word on each (the whole word, its end or its first subdivision in turn), a run
+        /// of two lines from every other one, each with a "should be at" time, plus a whole-set, a whole-difficulty and a
+        /// detached flag for the banner's strip.
+        /// </summary>
+        private static APIMapReviewList reviewedList()
+        {
+            var list = ReviewTestSetup.ReviewerList();
+            var flags = new List<APIMapReviewFlag>();
+            long id = 30000;
+
+            for (int i = 0; i < line_count; i++)
+            {
+                double start = 1000 + i * 3000;
+
+                var word = new APIMapReviewFlag
+                {
+                    Scope = MapReviewWire.SCOPE_WORD, LineIndex = i, UnitIndex = 1, Part = MapReviewWire.PART_WHOLE,
+                    LineText = "sora kokoro yume", WordText = "kokoro", AnchorMs = start + 900, WordStartMs = start + 900, WordEndMs = start + 1800,
+                };
+
+                // Pins on an edge and on a subdivision as well as on whole words.
+                switch (i % 3)
+                {
+                    case 1:
+                        word.Part = MapReviewWire.PART_END;
+                        word.AnchorMs = start + 1800;
+                        break;
+
+                    case 2:
+                        word.Part = MapReviewWire.PART_BOUNDARY;
+                        word.BoundaryIndex = 0;
+                        word.AnchorMs = start + 1200;
+                        break;
+                }
+
+                word.TargetMs = word.AnchorMs + 100;
+                flags.Add(flagged(id++, word));
+
+                if (i % 2 == 0 && i + 1 < line_count)
+                {
+                    flags.Add(flagged(id++, new APIMapReviewFlag
+                    {
+                        Scope = MapReviewWire.SCOPE_LINES, LineIndex = i, LineCount = 2, LineText = "sora kokoro yume", AnchorMs = start, TargetMs = start - 50,
+                    }));
+                }
+            }
+
+            flags.Add(flagged(id++, new APIMapReviewFlag { Scope = MapReviewWire.SCOPE_SET }));
+            flags.Add(flagged(id++, new APIMapReviewFlag { Scope = MapReviewWire.SCOPE_DIFFICULTY }));
+            flags.Add(flagged(id++, new APIMapReviewFlag
+            {
+                Scope = MapReviewWire.SCOPE_SETTING, SettingScreen = MapReviewWire.SCREEN_SETUP, SettingKey = "setup/Resources/Background", SettingLabel = "Resources: Background",
+            }));
+            // On a field the setup screen no longer has, so it waits at the screen's corner.
+            flags.Add(flagged(id++, new APIMapReviewFlag
+            {
+                Scope = MapReviewWire.SCOPE_SETTING, SettingScreen = MapReviewWire.SCREEN_SETUP, SettingKey = "setup/Resources/Gone", SettingLabel = "Resources: Gone",
+            }));
+            flags.Add(flagged(id, new APIMapReviewFlag
+            {
+                Scope = MapReviewWire.SCOPE_WORD, LineIndex = 0, UnitIndex = 7, Part = MapReviewWire.PART_WHOLE,
+                LineText = "a line that is gone", WordText = "gone", AnchorMs = 500000, WordStartMs = 500000, WordEndMs = 500400,
+            }));
+
+            list.Reviews[0].Flags = flags;
+            return list;
+
+            static APIMapReviewFlag flagged(long id, APIMapReviewFlag flag)
+            {
+                flag.Id = id;
+                flag.Kind = MapReviewWire.KIND_LATE;
+                flag.Severity = id % 2 == 0 ? MapReviewWire.SEVERITY_MUST_FIX : MapReviewWire.SEVERITY_SUGGESTION;
+                flag.Status = MapReviewWire.STATUS_OPEN;
+                flag.Batch = 1;
+                flag.BeatmapId = MapReviewWire.NamesNoDifficulty(flag.Scope) ? null : ReviewTestSetup.BEATMAP_ID;
+                return flag;
+            }
+        }
+
+        /// <summary>
+        /// The same idle check with a review shown that flags every line: the line list's markers, the review banner, the
+        /// strip's pins and ghost lines (every line's, with a flag's popover open) and the flag index behind them allocate
+        /// nothing while nothing changes.
+        /// </summary>
+        [Test]
+        public void TestIdleFramesWithAReviewShownDoNotAllocate()
+        {
+            LyricTimeline strip = null!;
+            LineListPanel list = null!;
+            ReviewBanner banner = null!;
+            LyricReviewState review = null!;
+
+            AddUntilStep("reviews read", () => ReviewSession.FetchState.Value, () => Is.EqualTo(ReviewFetchState.Loaded));
+            AddUntilStep("list, banner and review loaded", () =>
+            {
+                var compose = Editor.ChildrenOfType<LyricComposeScreen>().SingleOrDefault();
+                strip = Editor.ChildrenOfType<LyricTimeline>().SingleOrDefault()!;
+                list = Editor.ChildrenOfType<LineListPanel>().SingleOrDefault()!;
+                banner = compose?.ReviewBanner!;
+                review = compose?.ChildrenOfType<LyricReviewState>().SingleOrDefault()!;
+                return compose?.IsLoaded == true && strip?.IsLoaded == true && list?.IsLoaded == true && review != null
+                       && list.ChildrenOfType<LineListPanel.LineRow>().Count() == line_count;
+            });
+            AddStep("stop the clock among the flagged lines", () =>
+            {
+                EditorClock.Stop();
+                EditorClock.Seek(10000);
+            });
+            AddStep("show the review", () => ReviewSession.Select(501));
+
+            // Zoomed all the way out, so the strip shows every line's pins and ghosts: a few bytes per pin then adds up
+            // to far more than the allowance, where a handful of pins would hide under it.
+            AddStep("zoom the strip all the way out", () =>
+            {
+                InputManager.MoveMouseTo(strip.ToScreenSpace(new Vector2(strip.DrawWidth * 0.95f, strip.DrawHeight * 0.97f)));
+                InputManager.ScrollVerticalBy(-30);
+            });
+            AddWaitStep("settle", 10);
+
+            // Non-vacuity: every row carries its markers and the banner its strip.
+            AddAssert("every row is flagged", () => list.ChildrenOfType<LineListPanel.LineRow>().All(r => r.FlagMarkers.Shown >= 2));
+            // The set, the difficulty and the detached word; the setting flag belongs to its own screen.
+            AddAssert("the banner shows the unplaced flags", () => banner.IsPresent && banner.Strip.Shown == 3);
+            AddAssert("the strip shows dozens of pins", () => strip.ReviewPinCount, () => Is.GreaterThanOrEqualTo(line_count));
+            AddAssert("and of ghosts", () => strip.ReviewGhostCount, () => Is.GreaterThanOrEqualTo(line_count / 2));
+
+            // An open popover is moved along with its pin every frame, so that is on the measured path too.
+            AddStep("open a pin's flag", () =>
+            {
+                long key = ReviewSession.VisibleFlags.Select(f => f.Key).First(k => strip.ReviewPinFor(k) != null);
+                strip.ReviewPopoverAnchor.Open(ReviewFlagTarget.ForFlag(key), strip.ReviewPinFor(key)!);
+            });
+            AddUntilStep("open", () => strip.ReviewPopoverAnchor.IsOpen);
+
+            AddAssert("idle frames allocate nothing", () =>
+            {
+                review.UpdateSubTree();
+                strip.UpdateSubTree();
+                list.UpdateSubTree();
+                banner.UpdateSubTree();
+
+                long before = GC.GetAllocatedBytesForCurrentThread();
+
+                for (int i = 0; i < frames; i++)
+                {
+                    review.UpdateSubTree();
+                    strip.UpdateSubTree();
+                    list.UpdateSubTree();
+                    banner.UpdateSubTree();
+                }
+
+                long perFrame = (GC.GetAllocatedBytesForCurrentThread() - before) / frames;
+                TestContext.Progress.WriteLine($"idle allocation with a review shown: {perFrame} bytes per frame");
+                return perFrame <= max_bytes_per_frame;
+            });
+        }
+
+        /// <summary>
+        /// The review layer over the setup screen with a review shown: its flags on their fields and at the screen's corner,
+        /// the fans on the screen tabs and an open flag's popover follow the screen every frame and allocate nothing while
+        /// nothing changes.
+        /// </summary>
+        [Test]
+        public void TestIdleSetupScreenWithFlagsShownDoesNotAllocate()
+        {
+            ReviewSettingsLayer layer = null!;
+
+            AddUntilStep("reviews read", () => ReviewSession.FetchState.Value, () => Is.EqualTo(ReviewFetchState.Loaded));
+            AddStep("stop the clock", () => EditorClock.Stop());
+            AddStep("show the review", () => ReviewSession.Select(501));
+            AddStep("show the setup screen", () => Editor.Mode.Value = EditorScreenMode.SongSetup);
+            AddUntilStep("its flags show", () =>
+            {
+                layer = Editor.ChildrenOfType<ReviewSettingsLayer>().Single();
+                return Editor.ReadyForUse && layer.IconsOn("setup/Resources/Background").Count == 1 && layer.IconsOn("setup/Resources/Gone").Count == 1;
+            });
+            AddAssert("and on the setup tab", () => layer.ShownOnTab(EditorScreenMode.SongSetup), () => Is.EqualTo(2));
+
+            AddStep("open the background's flag", () =>
+            {
+                var icon = layer.IconsOn("setup/Resources/Background").Single();
+                layer.PopoverAnchor.Open(ReviewFlagTarget.ForFlag(icon.Key), icon);
+            });
+            AddUntilStep("open", () => layer.PopoverAnchor.IsOpen);
+            AddWaitStep("settle", 10);
+
+            AddAssert("idle frames allocate nothing", () =>
+            {
+                layer.UpdateSubTree();
+
+                long before = GC.GetAllocatedBytesForCurrentThread();
+
+                for (int i = 0; i < frames; i++)
+                    layer.UpdateSubTree();
+
+                long perFrame = (GC.GetAllocatedBytesForCurrentThread() - before) / frames;
+                TestContext.Progress.WriteLine($"idle allocation on the setup screen with a review shown: {perFrame} bytes per frame");
+                return perFrame <= max_bytes_per_frame;
+            });
         }
 
         [Test]

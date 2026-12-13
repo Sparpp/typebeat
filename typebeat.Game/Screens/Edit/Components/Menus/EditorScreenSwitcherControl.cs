@@ -23,7 +23,16 @@ namespace typebeat.Game.Screens.Edit.Components.Menus
             TabContainer.RelativeSizeAxes &= ~Axes.X;
             TabContainer.AutoSizeAxes = Axes.X;
             TabContainer.Spacing = Vector2.Zero;
+
+            // The editor hides the tabs (alpha 0) while a review locks it on a ruleset with no review layer. Staying present
+            // keeps their room in the top bar, so the review button beside them does not jump; the overrides below keep
+            // hidden tabs inert.
+            AlwaysPresent = true;
         }
+
+        public override bool PropagatePositionalInputSubTree => Alpha > 0 && base.PropagatePositionalInputSubTree;
+
+        public override bool PropagateNonPositionalInputSubTree => Alpha > 0 && base.PropagateNonPositionalInputSubTree;
 
         [BackgroundDependencyLoader]
         private void load(OverlayColourProvider colourProvider)
@@ -38,6 +47,11 @@ namespace typebeat.Game.Screens.Edit.Components.Menus
         }
 
         protected override Dropdown<EditorScreenMode> CreateDropdown() => null!;
+
+        /// <summary>
+        /// The text of the tab for <paramref name="mode"/>, or null when there is no such tab.
+        /// </summary>
+        public Drawable? TabLabelFor(EditorScreenMode mode) => TabMap.TryGetValue(mode, out var tab) ? ((TabItem)tab).Label : null;
 
         protected override TabItem<EditorScreenMode> CreateTabItem(EditorScreenMode value) => new TabItem(value);
 
@@ -64,6 +78,8 @@ namespace typebeat.Game.Screens.Edit.Components.Menus
 
                 Bar.Expire();
             }
+
+            public Drawable Label => Text;
 
             [BackgroundDependencyLoader]
             private void load(OverlayColourProvider colourProvider)

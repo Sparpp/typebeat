@@ -15,6 +15,7 @@ using typebeat.Game.Input.Bindings;
 using typebeat.Game.Localisation;
 using typebeat.Game.Overlays;
 using typebeat.Game.Screens.Edit.Components.Menus;
+using typebeat.Game.Screens.Edit.Review;
 
 namespace typebeat.Game.Screens.Edit
 {
@@ -34,8 +35,12 @@ namespace typebeat.Game.Screens.Edit
         [Resolved]
         private IDialogOverlay? dialogOverlay { get; set; }
 
+        [Resolved]
+        private EditorReviewSession? reviewSession { get; set; }
+
         private readonly BindableList<int> bookmarks = new BindableList<int>();
 
+        private readonly EditorMenuItem addBookmarkMenuItem;
         private readonly EditorMenuItem removeBookmarkMenuItem;
         private readonly EditorMenuItem seekToPreviousBookmarkMenuItem;
         private readonly EditorMenuItem seekToNextBookmarkMenuItem;
@@ -47,7 +52,7 @@ namespace typebeat.Game.Screens.Edit
             {
                 Items = new MenuItem[]
                 {
-                    new EditorMenuItem(EditorStrings.AddBookmark, MenuItemType.Standard, addBookmarkAtCurrentTime)
+                    addBookmarkMenuItem = new EditorMenuItem(EditorStrings.AddBookmark, MenuItemType.Standard, addBookmarkAtCurrentTime)
                     {
                         Hotkey = new Hotkey(GlobalAction.EditorAddBookmark),
                     },
@@ -63,7 +68,7 @@ namespace typebeat.Game.Screens.Edit
                     {
                         Hotkey = new Hotkey(GlobalAction.EditorSeekToNextBookmark)
                     },
-                    resetBookmarkMenuItem = new EditorMenuItem(EditorStrings.ResetBookmarks, MenuItemType.Destructive, () => dialogOverlay?.Push(new BookmarkResetDialog(editorBeatmap)))
+                    resetBookmarkMenuItem = new EditorMenuItem(EditorStrings.ResetBookmarks, MenuItemType.Destructive, resetBookmarks)
                 }
             };
         }
@@ -82,14 +87,29 @@ namespace typebeat.Game.Screens.Edit
             bool hasAnyBookmark = bookmarks.Count > 0;
             bool hasBookmarkCloseEnoughForDeletion = bookmarks.Any(b => Math.Abs(b - clock.CurrentTimeAccurate) < 2000);
 
-            removeBookmarkMenuItem.Action.Disabled = !hasBookmarkCloseEnoughForDeletion;
+            // Bookmarks are part of the map, so a reviewer placing flags can neither add nor remove them.
+            addBookmarkMenuItem.Action.Disabled = isLocked;
+            removeBookmarkMenuItem.Action.Disabled = !hasBookmarkCloseEnoughForDeletion || isLocked;
             seekToPreviousBookmarkMenuItem.Action.Disabled = !hasAnyBookmark;
             seekToNextBookmarkMenuItem.Action.Disabled = !hasAnyBookmark;
-            resetBookmarkMenuItem.Action.Disabled = !hasAnyBookmark;
+            resetBookmarkMenuItem.Action.Disabled = !hasAnyBookmark || isLocked;
+        }
+
+        private bool isLocked => reviewSession?.Locked.Value == true;
+
+        private void resetBookmarks()
+        {
+            if (isLocked)
+                return;
+
+            dialogOverlay?.Push(new BookmarkResetDialog(editorBeatmap));
         }
 
         private void addBookmarkAtCurrentTime()
         {
+            if (isLocked)
+                return;
+
             int bookmark = (int)clock.CurrentTimeAccurate;
             int idx = bookmarks.BinarySearch(bookmark);
             if (idx < 0)
@@ -98,7 +118,7 @@ namespace typebeat.Game.Screens.Edit
 
         private void removeClosestBookmark()
         {
-            if (removeBookmarkMenuItem.Action.Disabled)
+            if (removeBookmarkMenuItem.Action.Disabled || isLocked)
                 return;
 
             int closestBookmark = bookmarks.MinBy(b => Math.Abs(b - clock.CurrentTimeAccurate));

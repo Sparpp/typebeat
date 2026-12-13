@@ -27,6 +27,12 @@ namespace typebeat.Game.Screens.Edit
         /// <summary>Draws the button in the armed (recording) colour instead of the idle one.</summary>
         public readonly Bindable<bool> Armed = new Bindable<bool>();
 
+        /// <summary>
+        /// Hides the slot whatever the ruleset has published, without touching what it published, so the
+        /// action comes back as it was once this clears. The editor holds it while it is locked for a review.
+        /// </summary>
+        public readonly Bindable<bool> Suppressed = new Bindable<bool>();
+
         /// <summary>Invoked on click. Null while nothing is published.</summary>
         public Action? Activated;
 

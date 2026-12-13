@@ -209,6 +209,11 @@ namespace typebeat.Game.Rulesets.TypeBeat
         public override typebeat.Game.Screens.Edit.EditorScreen CreateEditorComposeScreen() => new LyricComposeScreen();
 
         /// <summary>
+        /// Review flags on the fields of the setup and timing screens, and those screens read-only while a review is placed.
+        /// </summary>
+        public override typebeat.Game.Screens.Edit.Review.EditorReviewLayer CreateEditorReviewLayer() => new Edit.Review.ReviewSettingsLayer();
+
+        /// <summary>
         /// The editor setup screen for type!beat: song metadata, audio/background resources, and a
         /// type!beat section (global offset + in-editor auto-timing). The circle-game sections
         /// (difficulty, combo colours, design) are dropped; they are meaningless for lyrics.

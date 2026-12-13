@@ -28,6 +28,7 @@ using typebeat.Game.Localisation;
 using typebeat.Game.Models;
 using typebeat.Game.Overlays;
 using typebeat.Game.Screens.Backgrounds;
+using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Storyboards;
 using typebeat.Game.Utils;
 using FileInfo = System.IO.FileInfo;
@@ -110,6 +111,16 @@ namespace typebeat.Game.Screens.Edit.Setup
 
         [Resolved]
         private SetupScreen setupScreen { get; set; } = null!;
+
+        [Resolved]
+        private EditorReviewSession? reviewSession { get; set; }
+
+        /// <summary>
+        /// While a review is being placed the map must not change, but a file dropped onto the window still reaches the
+        /// choosers here (they take drops wherever the editor is). Every change of a resource refuses then, which puts
+        /// the chooser back.
+        /// </summary>
+        private bool reviewLocked => reviewSession?.Locked.Value == true;
 
         private SetupScreenBackgroundPreview backgroundPreview = null!;
         private SetupScreenVideoPreview videoPreview = null!;
@@ -539,6 +550,9 @@ namespace typebeat.Game.Screens.Edit.Setup
 
         public bool ChangeBackgroundImage(FileInfo source, bool applyToAllDifficulties)
         {
+            if (reviewLocked)
+                return false;
+
             if (!source.Exists)
                 return false;
 
@@ -615,6 +629,9 @@ namespace typebeat.Game.Screens.Edit.Setup
         /// </summary>
         public bool ResyncToSharedBackground()
         {
+            if (reviewLocked)
+                return false;
+
             if (!HasSeparateBackground)
                 return false;
 
@@ -664,6 +681,9 @@ namespace typebeat.Game.Screens.Edit.Setup
 
         public bool ChangeVideo(FileInfo? source)
         {
+            if (reviewLocked)
+                return false;
+
             if (source != null && !source.Exists)
                 return false;
 
@@ -688,6 +708,9 @@ namespace typebeat.Game.Screens.Edit.Setup
         /// </summary>
         public bool ChangeVideoOffset(int offsetMs)
         {
+            if (reviewLocked)
+                return false;
+
             var storyboard = currentWorkingBeatmap.Value.Storyboard;
 
             if (storyboard.PrimaryVideo == null)
@@ -801,6 +824,9 @@ namespace typebeat.Game.Screens.Edit.Setup
 
         public bool ChangeAudioTrack(FileInfo source, bool applyToAllDifficulties)
         {
+            if (reviewLocked)
+                return false;
+
             if (!source.Exists)
                 return false;
 

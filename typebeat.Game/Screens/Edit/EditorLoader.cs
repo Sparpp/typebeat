@@ -6,16 +6,22 @@
 using System;
 using JetBrains.Annotations;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Logging;
+using osu.Framework.Platform;
 using osu.Framework.Screens;
 using osu.Framework.Threading;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Online.API;
+using typebeat.Game.Overlays;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
+using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Screens.Menu;
 using typebeat.Game.Screens.Play;
 
@@ -47,12 +53,35 @@ namespace typebeat.Game.Screens.Edit
         [Resolved]
         private BeatmapManager beatmapManager { get; set; }
 
+        [Resolved]
+        private IAPIProvider api { get; set; }
+
+        [Resolved]
+        private Storage storage { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private INotificationOverlay notifications { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private BeatmapModelDownloader beatmapDownloader { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private IPerformFromScreenRunner performer { get; set; }
+
         [CanBeNull]
         private ScheduledDelegate scheduledDifficultySwitch;
 
+        /// <summary>
+        /// Map reviews for the set being edited. One per loader, so it survives every difficulty switch and
+        /// reload (each editor attaches to it) and ends with the editing visit, after an upload or on leaving.
+        /// </summary>
+        public EditorReviewSession ReviewSession { get; private set; }
+
         [BackgroundDependencyLoader]
-        private void load()
+        private void load(OsuConfigManager config)
         {
+            ReviewSession = CreateReviewSession(api, storage, notifications, beatmapDownloader, config.GetBindable<bool>(OsuSetting.PreferNoVideo), performer);
+
             AddRangeInternal(new Drawable[]
             {
                 new LoadingSpinner(true)
@@ -73,6 +102,10 @@ namespace typebeat.Game.Screens.Edit
         }
 
         protected virtual Editor CreateEditor() => new Editor(this);
+
+        protected virtual EditorReviewSession CreateReviewSession(IAPIProvider api, Storage storage, INotificationOverlay notifications, BeatmapModelDownloader downloader,
+                                                                  IBindable<bool> preferNoVideo, IPerformFromScreenRunner performer)
+            => new EditorReviewSession(api, storage, notifications, downloader, preferNoVideo, performer);
 
         protected override void LogoArriving(OsuLogo logo, bool resuming)
         {
@@ -153,6 +186,15 @@ namespace typebeat.Game.Screens.Edit
         {
             scheduledDifficultySwitch?.Cancel();
             ValidForResume = false;
+
+            // A switch that was meant to come back up placing review flags is not happening.
+            ReviewSession?.CancelPendingPlace();
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            base.Dispose(isDisposing);
+            ReviewSession?.Dispose();
         }
     }
 }

@@ -18,6 +18,7 @@ namespace typebeat.Game.Screens.Edit.Components.Timelines.Summary
     /// the active ruleset's compose screen publishes something into it.
     /// Styled as a quieter sibling of <see cref="TestGameplayButton"/>: same flat, square, full-height
     /// shape, blue instead of orange, and it turns red while the published action is armed.
+    /// It also collapses while <see cref="EditorRulesetAction.Suppressed"/> is set, whatever was published.
     /// </summary>
     public partial class RulesetActionButton : OsuButton
     {
@@ -56,23 +57,32 @@ namespace typebeat.Game.Screens.Edit.Components.Timelines.Summary
         {
             SpriteText.Colour = colourProvider.Background6;
             Content.CornerRadius = 0;
-            Action = () => rulesetAction.Activated?.Invoke();
+            Action = () =>
+            {
+                if (!rulesetAction.Suppressed.Value)
+                    rulesetAction.Activated?.Invoke();
+            };
         }
 
         protected override void LoadComplete()
         {
             base.LoadComplete();
 
-            rulesetAction.Visible.BindValueChanged(v =>
-            {
-                // Zero width collapses the auto-sized grid column, handing the space back to the
-                // summary timeline for every ruleset that publishes nothing.
-                Width = v.NewValue ? OCCUPIED_WIDTH : 0;
-                Alpha = v.NewValue ? 1 : 0;
-            }, true);
+            rulesetAction.Visible.BindValueChanged(_ => updateOccupied());
+            rulesetAction.Suppressed.BindValueChanged(_ => updateOccupied(), true);
 
             rulesetAction.Text.BindValueChanged(t => Text = t.NewValue, true);
             rulesetAction.Armed.BindValueChanged(_ => updateColour(), true);
+        }
+
+        private void updateOccupied()
+        {
+            bool occupied = rulesetAction.Visible.Value && !rulesetAction.Suppressed.Value;
+
+            // Zero width collapses the auto-sized grid column, handing the space back to the
+            // summary timeline for every ruleset that publishes nothing.
+            Width = occupied ? OCCUPIED_WIDTH : 0;
+            Alpha = occupied ? 1 : 0;
         }
 
         private void updateColour() => BackgroundColour = rulesetAction.Armed.Value ? colours.Red1 : colours.Blue1;

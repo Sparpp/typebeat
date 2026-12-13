@@ -1,0 +1,661 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Platform;
+using osu.Framework.Testing;
+using typebeat.Game.Beatmaps;
+using typebeat.Game.Graphics.UserInterfaceV2;
+using typebeat.Game.Online.API;
+using typebeat.Game.Online.API.Requests;
+using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Edit;
+using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
+using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Screens.Edit.Review;
+using typebeat.Game.Tests.Visual;
+using osuTK.Input;
+
+namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
+{
+    /// <summary>
+    /// Review flags in the compose screen: placing locks every editing surface outside the timeline while selecting
+    /// and the word strip keep working; the banner flags a run of lines and the whole set and submits them; flags show
+    /// as markers on their rows, never in the banner's strip once they have a place; the owner answers a flag from its
+    /// marker; Escape closes a flag's popover without dropping the line selection.
+    /// </summary>
+    public partial class TestSceneEditorReviewFlags : EditorTestScene
+    {
+        private ReviewTestSetup server = null!;
+
+        private DummyAPIAccess dummyApi => (DummyAPIAccess)API;
+
+        [Resolved]
+        private Storage storage { get; set; } = null!;
+
+        protected override Ruleset CreateEditorRuleset() => new TypeBeatRuleset();
+
+        protected override IBeatmap CreateBeatmap(RulesetInfo ruleset)
+        {
+            var beatmap = new Beatmap
+            {
+                HitObjects = new List<Rulesets.Objects.HitObject>(),
+            };
+
+            beatmap.BeatmapInfo.Ruleset = ruleset;
+            beatmap.BeatmapInfo.Metadata.Artist = "Editor";
+            beatmap.BeatmapInfo.Metadata.Title = "Review flags";
+
+            // The first line is the one ReviewTestSetup's flags were placed on: "hello" from 1000 to 1900.
+            addLine(beatmap, 0, 1000, 3000, ("hello", 1000, 1900), ("world", 2000, 2900));
+            addLine(beatmap, 1, 3000, 5000, ("second", 3000, 3900), ("line", 4000, 4900));
+            addLine(beatmap, 2, 5000, 7000, ("third", 5000, 5900), ("line", 6000, 6900));
+
+            ReviewTestSetup.Stamp(beatmap.BeatmapInfo);
+
+            return beatmap;
+        }
+
+        private static void addLine(Beatmap beatmap, int index, double start, double end, params (string Text, double Start, double End)[] words)
+        {
+            beatmap.HitObjects.Add(new TypeBeatHitObject
+            {
+                StartTime = start,
+                LineIndex = index,
+                Granularity = TimingGranularity.Word,
+                Line = new LyricLine
+                {
+                    RawText = string.Join(' ', words.Select(w => w.Text)),
+                    StartTime = start,
+                    EndTime = end,
+                    SingEndTime = end,
+                    Units = words.Select(w => new TimedUnit { Text = w.Text, StartTime = w.Start, EndTime = w.End }).ToArray(),
+                },
+            });
+        }
+
+        public override void SetUpSteps()
+        {
+            AddStep("serve reviews as a reviewer gets them", () =>
+            {
+                dummyApi.SetState(APIState.Online);
+                dummyApi.LocalUser.Value = new APIUser { Id = DummyAPIAccess.DUMMY_USER_ID, Username = @"Local user" };
+
+                server = new ReviewTestSetup();
+                server.Install(dummyApi);
+                ReviewTestSetup.ClearUnsentFlags(storage);
+            });
+
+            base.SetUpSteps();
+
+            AddUntilStep("reviews read", () => ReviewSession.FetchState.Value, () => Is.EqualTo(ReviewFetchState.Loaded));
+            AddUntilStep("compose loaded", () => Editor.ChildrenOfType<LyricComposeScreen>().SingleOrDefault()?.IsLoaded == true
+                                                 && rows().Count() == 3);
+        }
+
+        [Test]
+        public void TestLockRefusesEditsOutsideTheTimeline()
+        {
+            int revision = 0;
+            string before = string.Empty;
+
+            AddStep("note the map", () =>
+            {
+                revision = EditorLineSnapshot.For(EditorBeatmap).Revision;
+                before = snapshot();
+            });
+
+            // An edit already under way when the lock starts is put back rather than committed.
+            typeIntoRow(1, "edited text", commit: false);
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddUntilStep("compose is read-only", () => state().ReadOnly.Value);
+            AddStep("commit the edit", () => InputManager.Key(Key.Enter));
+            AddUntilStep("the row no longer holds it", () => rowOf(1).TextBox.HasFocus ? null : rowOf(1).TextBox.Text, () => Is.Not.Null.And.Not.EqualTo("edited text"));
+
+            AddStep("select the first line and its second word", () =>
+            {
+                state().SelectLine(lineAt(0));
+                state().SelectUnit(1);
+            });
+            AddUntilStep("first line active", () => state().ActiveLine.Value, () => Is.SameAs(lineAt(0)));
+
+            AddStep("press every editing key", () =>
+            {
+                foreach (var key in new[] { Key.Enter, Key.T, Key.S, Key.M, Key.D, Key.Q, Key.P, Key.Delete })
+                    InputManager.Key(key);
+            });
+
+            AddStep("click the second row's text and type", () =>
+            {
+                InputManager.MoveMouseTo(rowOf(1).TextBox);
+                InputManager.Click(MouseButton.Left);
+                InputManager.Key(Key.U);
+            });
+            AddWaitStep("let the typing land", 3);
+            AddAssert("the row took none of it", () => !rowOf(1).TextBox.HasFocus && !rowOf(1).TextBox.Text.Contains('u', StringComparison.Ordinal));
+
+            AddStep("copy, then paste both ways", () =>
+            {
+                compose().Copy();
+                compose().Paste();
+                compose().PasteTimings();
+            });
+            AddAssert("nothing to paste while locked", () => !compose().CanPaste.Value && !compose().CanPasteTimings.Value);
+
+            AddStep("try to start tap timing", () => compose().ToggleTapTiming());
+            AddAssert("no tap pass", () => !compose().TapTiming.Active);
+
+            AddStep("click the detail panel's add line", () =>
+            {
+                InputManager.MoveMouseTo(detailButton("add line"));
+                InputManager.Click(MouseButton.Left);
+            });
+            AddStep("click its remove word", () =>
+            {
+                InputManager.MoveMouseTo(detailButton("remove word"));
+                InputManager.Click(MouseButton.Left);
+            });
+
+            AddStep("call the panel's own word actions", () =>
+            {
+                var panel = Editor.ChildrenOfType<ActiveLineDetailPanel>().Single();
+                panel.QuantizeSelectedWords();
+                panel.InsertPauseOnSelectedWords();
+                panel.SubdivideSelectedBackingWords(lineAt(0));
+                panel.RemoveSelectedBackingVocals(lineAt(0));
+            });
+
+            AddWaitStep("let any edit land", 3);
+            AddAssert("the lines are unchanged", snapshot, () => Is.EqualTo(before));
+            AddAssert("the line snapshot never moved", () => EditorLineSnapshot.For(EditorBeatmap).Revision, () => Is.EqualTo(revision));
+            AddAssert("nothing unsaved", () => !Editor.HasUnsavedChanges);
+
+            AddStep("collapse the line list", () => compose().LineListSidebar.Expanded.Value = false);
+            AddUntilStep("collapsed", () => compose().LineListSidebar.CoveredWidth <= LineListSidebar.TOGGLE_GUTTER + 1);
+            AddUntilStep("the word strip is built", () => strip().IsLoaded && strip().DrawnBandEndTime(lineAt(0)) != null);
+            AddStep("click the first word on the strip", () =>
+            {
+                InputManager.MoveMouseTo(strip().WordBlockOf(lineAt(0), 0));
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("the strip still takes a word click", () => state().SelectedUnitIndex.Value, () => Is.EqualTo(0));
+            AddAssert("and still nothing changed", () => EditorLineSnapshot.For(EditorBeatmap).Revision, () => Is.EqualTo(revision));
+        }
+
+        [Test]
+        public void TestFlagLinesAndTheWholeSetThenSubmit()
+        {
+            ReviewFlagPopover popover = null!;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddUntilStep("banner shows placing", () => banner().FlagLinesButton.IsPresent && banner().SummaryText.StartsWith("Reviewing", StringComparison.Ordinal));
+
+            AddStep("select the second and third lines", () =>
+            {
+                state().SelectLine(lineAt(1));
+                state().SelectLineRange(TypeBeatEditorOperations.OrderedLines(EditorBeatmap), lineAt(2));
+            });
+            AddUntilStep("third line active", () => state().ActiveLine.Value, () => Is.SameAs(lineAt(2)));
+
+            AddStep("flag the selected lines", () => banner().FlagLinesButton.TriggerClick());
+            AddUntilStep("popover open", () => (popover = banner().PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible);
+            AddAssert("it asks for a time on too early", () =>
+            {
+                popover.KindButton(ReviewFlagKind.Early).TriggerClick();
+                return popover.DetailInput == ReviewDetailInput.Time && popover.DetailBox.IsPresent;
+            });
+            AddStep("too early, should start at 00:03:100", () =>
+            {
+                popover.DetailBox.Text = "00:03:100";
+                popover.CommitButton.TriggerClick();
+            });
+            AddUntilStep("popover closed", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+            AddAssert("one unsent flag", () => ReviewSession.UnsentCount, () => Is.EqualTo(1));
+
+            long linesKey = 0;
+
+            AddStep("note its key", () => linesKey = ReviewSession.VisibleFlags.Single(f => f.Scope == MapReviewWire.SCOPE_LINES).Key);
+            AddUntilStep("both rows of the run carry its marker", () => rowOf(1).MarkerFor(linesKey) != null && rowOf(2).MarkerFor(linesKey) != null);
+            AddAssert("the first row does not", () => rowOf(0).MarkerFor(linesKey), () => Is.Null);
+
+            AddStep("flag the whole difficulty", () => banner().FlagDifficultyButton.TriggerClick());
+            AddUntilStep("popover open", () => (popover = banner().PopoverAnchor.Popover!) != null && popover.Target.IsNew
+                                               && ReviewFlags.ScopeOf(popover.Target.Anchor!) == ReviewFlagScope.Difficulty
+                                               && popover.State.Value == Visibility.Visible);
+            AddStep("switch it to the whole set", () => popover.ChildrenOfType<SwitchButton>().Single().TriggerClick());
+            AddAssert("covering every difficulty", () => popover.WholeSet.Value);
+
+            AddStep("try to add it with no kind", () => popover.CommitButton.TriggerClick());
+            AddAssert("refused with a reason", () => popover.MessageText, () => Is.Not.Empty);
+            AddAssert("nothing added", () => ReviewSession.UnsentCount, () => Is.EqualTo(1));
+
+            AddStep("other, suggestion, with a note", () =>
+            {
+                popover.KindButton(ReviewFlagKind.Other).TriggerClick();
+                popover.SuggestionButton.TriggerClick();
+                popover.DetailBox.Text = "The intro is too long.";
+                popover.CommitButton.TriggerClick();
+            });
+            AddUntilStep("two unsent flags", () => ReviewSession.UnsentCount, () => Is.EqualTo(2));
+
+            AddUntilStep("the set flag is in the banner strip", () => banner().Strip.Shown, () => Is.EqualTo(1));
+            AddAssert("the lines flag is not", () => banner().Strip.MarkerFor(linesKey), () => Is.Null);
+
+            AddStep("submit", () => ReviewSession.Submit());
+            AddUntilStep("sent", () => server.RequestsOf<SubmitMapReviewRequest>().Count(), () => Is.EqualTo(1));
+            AddUntilStep("nothing unsent", () => ReviewSession.UnsentCount, () => Is.Zero);
+
+            AddAssert("the body carries both flags as placed", () =>
+            {
+                var body = JObject.Parse(server.RequestsOf<SubmitMapReviewRequest>().Single().Body);
+                var flags = (JArray)body["flags"]!;
+
+                var lines = (JObject)flags.Single(f => (string?)f["scope"] == MapReviewWire.SCOPE_LINES);
+                var set = (JObject)flags.Single(f => (string?)f["scope"] == MapReviewWire.SCOPE_SET);
+
+                return (int?)body["version_no"] == ReviewTestSetup.ROUND
+                       && (string?)lines["kind"] == MapReviewWire.KIND_EARLY && (string?)lines["severity"] == MapReviewWire.SEVERITY_MUST_FIX
+                       && (int?)lines["line_index"] == 1 && (int?)lines["line_count"] == 2
+                       && (string?)lines["line_text"] == "second line" && (double?)lines["anchor_ms"] == 3000
+                       && (double?)lines["target_ms"] == 3100
+                       && (long?)lines["beatmap_id"] == ReviewTestSetup.BEATMAP_ID && (string?)lines["beatmap_md5"] == ReviewTestSetup.MD5
+                       && (string?)set["kind"] == MapReviewWire.KIND_OTHER && (string?)set["severity"] == MapReviewWire.SEVERITY_SUGGESTION
+                       && (string?)set["text"] == "The intro is too long."
+                       && set["beatmap_id"] == null && set["line_index"] == null;
+            });
+
+            AddUntilStep("the sent flags keep their places", () =>
+            {
+                var sentLines = ReviewSession.VisibleFlags.SingleOrDefault(f => f.Scope == MapReviewWire.SCOPE_LINES && !f.IsDraft);
+                return sentLines != null && rowOf(1).MarkerFor(sentLines.Key) != null && rowOf(2).MarkerFor(sentLines.Key) != null
+                       && banner().Strip.Shown == 1 && banner().Strip.MarkerFor(sentLines.Key) == null;
+            });
+        }
+
+        [Test]
+        public void TestEditAndRemoveAnUnsentFlagFromItsMarker()
+        {
+            ReviewFlagPopover popover = null!;
+            long key = 0;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddStep("select the second line", () => state().SelectLine(lineAt(1)));
+            AddUntilStep("second line active", () => state().ActiveLine.Value, () => Is.SameAs(lineAt(1)));
+
+            AddStep("flag it too late", () => banner().FlagLinesButton.TriggerClick());
+            AddUntilStep("popover open", () => (popover = banner().PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible);
+            AddStep("too late, must fix", () =>
+            {
+                popover.KindButton(ReviewFlagKind.Late).TriggerClick();
+                popover.CommitButton.TriggerClick();
+            });
+            AddUntilStep("kept", () => ReviewSession.UnsentCount, () => Is.EqualTo(1));
+            AddStep("note its key", () => key = ReviewSession.VisibleFlags.Single().Key);
+
+            AddUntilStep("its marker is on the row", () => rowOf(1).MarkerFor(key) != null);
+            AddStep("click it", () =>
+            {
+                InputManager.MoveMouseTo(rowOf(1).MarkerFor(key)!);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("it opens for editing", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                       && popover.IsEditor && popover.Kind.Value == ReviewFlagKind.Late);
+
+            AddStep("make it a written suggestion", () =>
+            {
+                popover.KindButton(ReviewFlagKind.Other).TriggerClick();
+                popover.SuggestionButton.TriggerClick();
+                popover.DetailBox.Text = "second time";
+                popover.CommitButton.TriggerClick();
+            });
+            AddUntilStep("saved under the same key", () =>
+            {
+                var draft = ReviewSession.VisibleFlags.SingleOrDefault();
+                return draft != null && draft.Key == key && draft.Kind == MapReviewWire.KIND_OTHER
+                       && draft.Severity == MapReviewWire.SEVERITY_SUGGESTION && draft.Text == "second time" && draft.TargetMs == null;
+            });
+
+            AddStep("open it again", () => compose().LineList.PopoverAnchor.Open(ReviewFlagTarget.ForFlag(key), rowOf(1).MarkerFor(key)!));
+            AddUntilStep("open", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible);
+            AddAssert("what was said comes back", () => popover.DetailBox.Text, () => Is.EqualTo("second time"));
+            AddStep("remove it", () => popover.RemoveButton.TriggerClick());
+            AddUntilStep("gone", () => ReviewSession.UnsentCount, () => Is.Zero);
+            AddUntilStep("and so is its marker", () => rowOf(1).FlagMarkers.Shown, () => Is.Zero);
+        }
+
+        [Test]
+        public void TestOwnerAnswersAFlagFromItsMarker()
+        {
+            ReviewFlagPopover popover = null!;
+            double clockBefore = 0;
+
+            AddStep("be the owner", () =>
+            {
+                server.List = ReviewTestSetup.OwnerList();
+                ReviewSession.Refresh();
+            });
+            AddUntilStep("read as the owner", () => ReviewSession.IsOwner && ReviewSession.FetchState.Value == ReviewFetchState.Loaded);
+            AddStep("view the first review", () => ReviewSession.Select(501));
+
+            // An answered flag is hidden by default; this test follows one through its answers, so it keeps them shown.
+            AddStep("show answered flags", () => ReviewSession.ShowAnswered.Value = true);
+
+            AddUntilStep("the flagged word's row carries one marker", () => rowOf(0).FlagMarkers.Shown, () => Is.EqualTo(1));
+            AddAssert("the other rows carry none", () => rowOf(1).FlagMarkers.Shown + rowOf(2).FlagMarkers.Shown, () => Is.Zero);
+            AddUntilStep("the set flag is in the banner strip, the other difficulty's is nowhere", () => banner().Strip.Shown == 1 && banner().Strip.MarkerFor(9003) != null);
+            AddAssert("the banner says whose review", () => banner().SummaryText, () => Does.Contain($"player {ReviewTestSetup.OTHER_REVIEWER_ID}'s review"));
+
+            AddStep("click the marker", () =>
+            {
+                clockBefore = EditorClock.CurrentTime;
+                InputManager.MoveMouseTo(rowOf(0).MarkerFor(9001)!);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("the flag opens", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible);
+            AddAssert("the row was neither selected nor sought", () => state().SelectedLine.Value == null && EditorClock.CurrentTime == clockBefore);
+            AddUntilStep("it offers Fixed and Won't fix", () => popover.FixedButton.IsPresent && popover.WontFixButton.IsPresent && !popover.ReopenButton.IsPresent);
+
+            AddStep("fixed", () => popover.FixedButton.TriggerClick());
+            AddUntilStep("sent as fixed", () => server.RequestsOf<ResolveMapReviewFlagRequest>().LastOrDefault()?.Status, () => Is.EqualTo(MapReviewWire.STATUS_FIXED));
+            AddUntilStep("marked fixed and offered back", () => flag(9001).Status == MapReviewWire.STATUS_FIXED && popover.ReopenButton.IsPresent && !popover.FixedButton.IsPresent);
+
+            AddStep("reopen", () => popover.ReopenButton.TriggerClick());
+            AddUntilStep("open again", () => flag(9001).Status == MapReviewWire.STATUS_OPEN && popover.FixedButton.IsPresent);
+            AddAssert("reopened without a note", () => server.RequestsOf<ResolveMapReviewFlagRequest>().Last().Note, () => Is.Null);
+
+            AddStep("won't fix with no reason", () => popover.WontFixButton.TriggerClick());
+            AddAssert("refused with a reason", () => popover.MessageText, () => Is.Not.Empty);
+            AddAssert("nothing sent", () => server.RequestsOf<ResolveMapReviewFlagRequest>().Count(), () => Is.EqualTo(2));
+
+            AddStep("won't fix, because it is sung that way", () =>
+            {
+                popover.ReasonBox.Text = "It is sung that way.";
+                popover.WontFixButton.TriggerClick();
+            });
+            AddUntilStep("sent with the reason", () => server.RequestsOf<ResolveMapReviewFlagRequest>().Last(), () =>
+                Has.Property(nameof(ResolveMapReviewFlagRequest.Status)).EqualTo(MapReviewWire.STATUS_WONT_FIX)
+                   .And.Property(nameof(ResolveMapReviewFlagRequest.Note)).EqualTo("It is sung that way."));
+            AddUntilStep("marked won't fix", () => flag(9001).Status, () => Is.EqualTo(MapReviewWire.STATUS_WONT_FIX));
+
+            AddStep("close the review", () => banner().CloseButton.TriggerClick());
+            AddUntilStep("the flag's popover closes with it", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+            AddUntilStep("the markers go", () => rowOf(0).FlagMarkers.Shown, () => Is.Zero);
+        }
+
+        [Test]
+        public void TestEscapeClosesThePopoverAndKeepsTheSelection()
+        {
+            ReviewFlagPopover popover = null!;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddStep("select the second line", () => state().SelectLine(lineAt(1)));
+            AddUntilStep("second line active", () => state().ActiveLine.Value, () => Is.SameAs(lineAt(1)));
+
+            AddStep("flag it", () => banner().FlagLinesButton.TriggerClick());
+            AddUntilStep("popover open", () => (popover = banner().PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible);
+
+            AddStep("press escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("popover closed", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+            AddAssert("the line is still selected", () => state().SelectedLine.Value, () => Is.SameAs(lineAt(1)));
+            AddAssert("nothing was flagged", () => ReviewSession.UnsentCount, () => Is.Zero);
+        }
+
+        [Test]
+        public void TestAReviewerWithdrawsTheirOwnFlag()
+        {
+            ReviewFlagPopover popover = null!;
+
+            AddStep("have an earlier submission of their own", () =>
+            {
+                server.List.Reviews.Add(ReviewTestSetup.CreateReview(600, DummyAPIAccess.DUMMY_USER_ID, ReviewTestSetup.CreateFlag(9100)));
+                ReviewSession.Refresh();
+            });
+            AddUntilStep("read", () => ReviewSession.List?.Reviews.Any(r => r.Id == 600) == true && ReviewSession.FetchState.Value == ReviewFetchState.Loaded);
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+
+            AddUntilStep("their flag is on its row", () => rowOf(0).MarkerFor(9100) != null);
+            AddStep("open it", () =>
+            {
+                InputManager.MoveMouseTo(rowOf(0).MarkerFor(9100)!);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("it offers Withdraw only", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                         && popover.WithdrawButton.IsPresent && !popover.FixedButton.IsPresent);
+
+            AddStep("withdraw", () => popover.WithdrawButton.TriggerClick());
+            AddUntilStep("sent", () => server.RequestsOf<WithdrawMapReviewFlagRequest>().Count(), () => Is.EqualTo(1));
+            AddUntilStep("the popover closes as the flag goes", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+            AddAssert("the marker is gone", () => rowOf(0).MarkerFor(9100), () => Is.Null);
+        }
+
+        [Test]
+        public void TestLockClosesATapPassAndUnlockGivesEditingBack()
+        {
+            int revision = 0;
+            string before = string.Empty;
+
+            AddStep("note the map", () =>
+            {
+                revision = EditorLineSnapshot.For(EditorBeatmap).Revision;
+                before = snapshot();
+            });
+
+            AddStep("select the first line", () => state().SelectLine(lineAt(0)));
+            AddUntilStep("first line active", () => state().ActiveLine.Value, () => Is.SameAs(lineAt(0)));
+
+            AddStep("start tap timing", () => compose().ToggleTapTiming());
+            AddUntilStep("a tap pass is running", () => compose().TapTiming.Active);
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddUntilStep("the tap pass is closed", () => !compose().TapTiming.Active);
+            AddAssert("and nothing it recorded was kept", snapshot, () => Is.EqualTo(before));
+            AddAssert("the line snapshot never moved", () => EditorLineSnapshot.For(EditorBeatmap).Revision, () => Is.EqualTo(revision));
+            AddAssert("nothing unsaved", () => !Editor.HasUnsavedChanges);
+
+            AddStep("copy the line", () => compose().Copy());
+            AddAssert("which can't be pasted while locked", () => !compose().CanPaste.Value);
+
+            AddStep("stop placing", () => ReviewSession.StopPlacing());
+            AddUntilStep("editable again", () => !state().ReadOnly.Value);
+            AddAssert("the copied line can be pasted", () => compose().CanPaste.Value && compose().CanPasteTimings.Value);
+
+            AddStep("press M on the first line", () =>
+            {
+                state().SelectLine(lineAt(0));
+                InputManager.Key(Key.M);
+            });
+            AddUntilStep("it merges with the next", () => TypeBeatEditorOperations.OrderedLines(EditorBeatmap).Count, () => Is.EqualTo(2));
+
+            typeIntoRow(1, "edited text");
+            AddUntilStep("the row's edit is kept", () => lineAt(1).Line.RawText, () => Is.EqualTo("edited text"));
+
+            AddStep("click the detail panel's add line", () =>
+            {
+                InputManager.MoveMouseTo(detailButton("add line"));
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("a line is added", () => TypeBeatEditorOperations.OrderedLines(EditorBeatmap).Count, () => Is.EqualTo(3));
+        }
+
+        [Test]
+        public void TestWithdrawIsOnlyOfferedWhileTheFlagIsOpen()
+        {
+            ReviewFlagPopover popover = null!;
+
+            AddStep("have an earlier submission of their own, already answered", () =>
+            {
+                server.List.Reviews.Add(ReviewTestSetup.CreateReview(600, DummyAPIAccess.DUMMY_USER_ID,
+                    ReviewTestSetup.CreateFlag(9100, status: MapReviewWire.STATUS_FIXED)));
+                ReviewSession.Refresh();
+            });
+            AddUntilStep("read", () => ReviewSession.List?.Reviews.Any(r => r.Id == 600) == true && ReviewSession.FetchState.Value == ReviewFetchState.Loaded);
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddStep("show answered flags", () => ReviewSession.ShowAnswered.Value = true);
+
+            AddUntilStep("their flag is on its row", () => rowOf(0).MarkerFor(9100) != null);
+            AddStep("open it", () =>
+            {
+                InputManager.MoveMouseTo(rowOf(0).MarkerFor(9100)!);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("it opens", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible && !popover.IsEditor);
+            AddAssert("with nothing to withdraw", () => !popover.WithdrawButton.IsPresent);
+
+            // Decision 11: answering a flag is the owner's alone, and a reviewer never reopens one.
+            AddAssert("and nothing to answer or reopen", () => !popover.ReopenButton.IsPresent && !popover.FixedButton.IsPresent && !popover.WontFixButton.IsPresent);
+        }
+
+        [Test]
+        public void TestAnUnsentFlagGoesBackOntoWhatWasPicked()
+        {
+            ReviewFlagPopover popover = null!;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddStep("flag the end of the first word", () => compose().LineList.PopoverAnchor.Open(
+                ReviewFlagTarget.ForNew(ReviewAnchors.CaptureWord(lyricLines(), 0, 0, ReviewFlagPart.End)), rowOf(0)));
+            AddUntilStep("popover open", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible);
+            AddStep("as other, which takes the whole word", () =>
+            {
+                popover.KindButton(ReviewFlagKind.Other).TriggerClick();
+                popover.CommitButton.TriggerClick();
+            });
+            AddUntilStep("kept on the whole word", () => ReviewSession.VisibleFlags.SingleOrDefault()?.Part, () => Is.EqualTo(MapReviewWire.PART_WHOLE));
+
+            AddStep("open it again", () => compose().LineList.PopoverAnchor.Open(ReviewFlagTarget.ForFlag(ReviewSession.VisibleFlags.Single().Key), rowOf(0)));
+            AddUntilStep("open for editing", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible && popover.IsEditor);
+            AddStep("make it too late", () => popover.KindButton(ReviewFlagKind.Late).TriggerClick());
+            AddAssert("it goes back onto the word's end", () => popover.BuildFlag(out _) is APIMapReviewFlag flag
+                                                                && flag.Part == MapReviewWire.PART_END && flag.AnchorMs == 1900);
+
+            // Unsent flags are kept on disk, so the next test would start with this one.
+            AddStep("remove it", () => popover.RemoveButton.TriggerClick());
+            AddUntilStep("gone", () => ReviewSession.UnsentCount, () => Is.Zero);
+        }
+
+        [Test]
+        public void TestARefusalClearsAndASplitLeftAsTheWordIsSaysNothing()
+        {
+            ReviewFlagPopover popover = null!;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddStep("flag the first word", () => compose().LineList.PopoverAnchor.Open(
+                ReviewFlagTarget.ForNew(ReviewAnchors.CaptureWord(lyricLines(), 0, 0, ReviewFlagPart.Whole)), rowOf(0)));
+            AddUntilStep("popover open", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible);
+
+            AddStep("try to add it with no kind", () => popover.CommitButton.TriggerClick());
+            AddAssert("refused with a reason", () => popover.MessageText, () => Is.Not.Empty);
+
+            AddStep("pick too early", () => popover.KindButton(ReviewFlagKind.Early).TriggerClick());
+            AddAssert("the reason goes with the kind it was about", () => popover.MessageText, () => Is.Empty);
+
+            AddStep("add it with a comment too long to keep", () =>
+            {
+                popover.DetailBox.Text = new string('x', 501);
+                popover.CommitButton.TriggerClick();
+            });
+            AddAssert("refused with a reason", () => popover.MessageText, () => Is.Not.Empty);
+            AddStep("write a comment with a time in it", () => popover.DetailBox.Text = "should be at 00:01:100.");
+            AddAssert("the reason goes with the text it was about", () => popover.MessageText, () => Is.Empty);
+            AddAssert("kept as the comment, with its time read out", () =>
+                popover.BuildFlag(out _) is APIMapReviewFlag f && f.Text == "should be at 00:01:100." && f.TargetMs == 1100);
+            AddStep("a comment with no time", () => popover.DetailBox.Text = "a little soon");
+            AddAssert("kept, with no time", () => popover.BuildFlag(out _) is APIMapReviewFlag f && f.Text == "a little soon" && f.TargetMs == null);
+            AddStep("a time on its own", () => popover.DetailBox.Text = "00:01:100");
+            AddAssert("is only the time", () => popover.BuildFlag(out _) is APIMapReviewFlag f && f.Text == null && f.TargetMs == 1100);
+
+            AddStep("pick subdivisions", () => popover.KindButton(ReviewFlagKind.Subdivisions).TriggerClick());
+            AddAssert("the box holds the word as it is", () => popover.DetailInput == ReviewDetailInput.Split && popover.DetailBox.Text == "hello");
+            AddAssert("which is not sent as how it should split", () => popover.BuildFlag(out _)?.TargetSplit, () => Is.Null);
+
+            AddStep("say how it should split", () => popover.DetailBox.Text = "hel|lo");
+            AddAssert("which is", () => popover.BuildFlag(out _)?.TargetSplit, () => Is.EqualTo("hel|lo"));
+            AddStep("say how many pieces instead", () => popover.DetailBox.Text = "3");
+            AddAssert("which is a count, not a split", () => popover.BuildFlag(out _) is APIMapReviewFlag f && f.TargetCount == 3 && f.TargetSplit == null);
+        }
+
+        [Test]
+        public void TestAnUnsentBoundaryFlagKeepsItsTimeForASplit()
+        {
+            ReviewFlagPopover popover = null!;
+            long key = 0;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddStep("keep a too early flag on a subdivision boundary, dragged to 00:01:500", () =>
+            {
+                var draft = ReviewAnchors.CaptureWord(lyricLines(), 0, 0, ReviewFlagPart.Whole);
+                draft.Part = MapReviewWire.PART_BOUNDARY;
+                draft.BoundaryIndex = 0;
+                draft.AnchorMs = 1400;
+                draft.Kind = MapReviewWire.KIND_EARLY;
+                draft.Severity = MapReviewWire.SEVERITY_MUST_FIX;
+                draft.TargetMs = 1500;
+                key = ReviewSession.AddDraft(draft);
+            });
+
+            AddStep("open it", () => compose().LineList.PopoverAnchor.Open(ReviewFlagTarget.ForFlag(key), rowOf(0)));
+            AddUntilStep("open for editing", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible && popover.IsEditor);
+
+            AddStep("make it a subdivision flag", () => popover.KindButton(ReviewFlagKind.Subdivisions).TriggerClick());
+            AddAssert("the dragged time is still its detail", () => popover.DetailInput == ReviewDetailInput.Time && popover.DetailBox.Text == ReviewFlagText.FormatTime(1500));
+
+            // Unsent flags are kept on disk, so the next test would start with this one.
+            AddStep("remove it", () => popover.RemoveButton.TriggerClick());
+            AddUntilStep("gone", () => ReviewSession.UnsentCount, () => Is.Zero);
+        }
+
+        /// <summary>
+        /// Focuses a row's text box with a click, types into it once it has focus (focusing swaps in the line's editing
+        /// text), and commits with Enter unless told not to.
+        /// </summary>
+        private void typeIntoRow(int index, string text, bool commit = true)
+        {
+            AddStep($"click row {index}'s text", () =>
+            {
+                InputManager.MoveMouseTo(rowOf(index).TextBox);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("it has focus", () => rowOf(index).TextBox.HasFocus);
+            AddStep($"type \"{text}\"", () => rowOf(index).TextBox.Text = text);
+            AddAssert("the box holds it", () => rowOf(index).TextBox.Text, () => Is.EqualTo(text));
+
+            if (commit)
+                AddStep("commit", () => InputManager.Key(Key.Enter));
+        }
+
+        private APIMapReviewFlag flag(long id) => ReviewSession.VisibleFlags.Single(f => f.Id == id);
+
+        private LyricComposeScreen compose() => Editor.ChildrenOfType<LyricComposeScreen>().Single();
+
+        private LyricEditState state() => compose().EditState;
+
+        private ReviewBanner banner() => compose().ReviewBanner;
+
+        private LyricTimeline strip() => Editor.ChildrenOfType<LyricTimeline>().Single();
+
+        private List<LyricLine> lyricLines() => TypeBeatEditorOperations.OrderedLines(EditorBeatmap).Select(h => h.Line).ToList();
+
+        private TypeBeatHitObject lineAt(int index) => TypeBeatEditorOperations.OrderedLines(EditorBeatmap)[index];
+
+        private IEnumerable<LineListPanel.LineRow> rows() => Editor.ChildrenOfType<LineListPanel.LineRow>();
+
+        private LineListPanel.LineRow rowOf(int index) => rows().Single(r => r.HitObject == lineAt(index));
+
+        private Drawable detailButton(string text) =>
+            Editor.ChildrenOfType<ActiveLineDetailPanel>().Single().ChildrenOfType<RoundedButton>().Single(b => b.Text.ToString() == text);
+
+        /// <summary>
+        /// Everything the lines are made of that an edit could touch.
+        /// </summary>
+        private string snapshot() => string.Join("|", EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>()
+                                                                  .Select(h => $"{h.StartTime}:{h.Line.RawText}:{string.Join(",", h.Line.Units.Select(u => $"{u.Text}@{u.StartTime}-{u.EndTime}/{string.Join(";", u.SyllableBoundaries)}/{string.Join(";", u.Pauses)}"))}"));
+    }
+}

@@ -93,6 +93,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private readonly Container boundaryLayer;
         private readonly TapGhostLayer ghostLayer;
         private readonly Box playhead;
+        private readonly ReviewLayer reviewLayer;
         private readonly ResizeCursorContainer resizeCursor;
 
         private double windowStart, windowLength = 1;
@@ -188,6 +189,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                             Colour = TypeBeatStyle.TypedChar,
                             Alpha = 0,
                         },
+                        // On top of everything, and outside every layer rebuild() clears: a review's pins and
+                        // ghost lines, and while a review is being placed, every press on the strip
+                        // (LyricTimeline.Review.cs).
+                        reviewLayer = new ReviewLayer(this),
                     },
                 },
                 // Never drawn: measures how wide each line renders in gameplay (LyricTimeline.BackingBounds.cs).
@@ -432,6 +437,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             playhead.Alpha = playheadVisible ? 0.7f : 0;
             if (playheadVisible)
                 playhead.X = PositionOf(now);
+
+            reviewLayer.UpdateLayout(ordered);
         }
 
         private bool signatureChanged(IReadOnlyList<TypeBeatHitObject> ordered)
@@ -590,12 +597,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // Grab-and-pan the VIEW only: no seek, no clock stop. The playhead keeps its time and
             // simply slides within the view. Word/line blocks and handles consume their own drags
             // before this fires, so this is only a drag over empty strip space.
-            dragStartViewStart = viewStart;
-            following = false;
+            beginPan();
             return true;
         }
 
-        protected override void OnDrag(DragEvent e)
+        protected override void OnDrag(DragEvent e) => panWith(e);
+
+        private void beginPan()
+        {
+            dragStartViewStart = viewStart;
+            following = false;
+        }
+
+        private void panWith(DragEvent e)
         {
             if (DrawWidth <= 0)
                 return;
@@ -808,7 +822,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // word still has a central move region). Window-style: near an edge = resize.
             private const float edge_px = 7;
 
-            private enum Grab { Move, ResizeStart, ResizeEnd }
+            internal enum Grab { Move, ResizeStart, ResizeEnd }
 
             private readonly LyricTimeline strip;
             private readonly TypeBeatHitObject hitObject;
@@ -1011,6 +1025,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             /// <summary>Whether a press at this point grabs one of this block's edges (see <see cref="resizeHandleAt"/>).</summary>
             public bool ResizesAt(Vector2 screenSpacePos)
                 => strip.takesInputAt(this, screenSpacePos) && grabAt(ToLocalSpace(screenSpacePos).X) != Grab.Move;
+
+            /// <summary>Which part of the block a press at this point grabs, the same zones a press here uses.</summary>
+            internal Grab GrabAt(Vector2 screenSpacePos) => grabAt(ToLocalSpace(screenSpacePos).X);
 
             /// <summary>
             /// The LEFT unit index of the boundary an edge grab sits on, when that edge is SHARED
@@ -1247,6 +1264,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             [Resolved]
             private LyricEditState state { get; set; } = null!;
 
+            /// <summary>The line whose start this is.</summary>
+            internal TypeBeatHitObject HitObject => hitObject;
+
             public BoundaryHandle(LyricTimeline strip, TypeBeatHitObject hitObject)
             {
                 this.strip = strip;
@@ -1388,6 +1408,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             [Resolved]
             private LyricEditState state { get; set; } = null!;
+
+            /// <summary>The line of the word this subdivision is in.</summary>
+            internal TypeBeatHitObject HitObject => hitObject;
+
+            /// <summary>The word's index in its line.</summary>
+            internal int UnitIndex => unitIndex;
+
+            /// <summary>The index into the word's subdivision boundaries.</summary>
+            internal int BoundaryIndex => boundaryIndex;
 
             public SyllableHandle(LyricTimeline strip, TypeBeatHitObject hitObject, int unitIndex, int boundaryIndex)
             {

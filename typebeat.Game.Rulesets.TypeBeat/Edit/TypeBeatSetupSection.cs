@@ -27,6 +27,7 @@ using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Import;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit;
+using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Screens.Edit.Setup;
 using typebeat.Game.Screens.ImportLyrics;
 using typebeat.Game.Screens.Menu;
@@ -104,6 +105,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         [Resolved(CanBeNull = true)]
         private LyricFontManager? fontManager { get; set; }
+
+        [Resolved(CanBeNull = true)]
+        private EditorReviewSession? reviewSession { get; set; }
+
+        // Guards putting the lyrics chooser back after a file reached it while a review was being placed.
+        private bool rollingBackLyrics;
 
         private FormNumberBox beatdropBox = null!;
         private FormNumberBox offsetBox = null!;
@@ -236,6 +243,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // dropped. Plain lyrics still wait for the Generate timing button.
             lyricsSelector.Current.BindValueChanged(selected =>
             {
+                if (rollingBackLyrics)
+                    return;
+
+                // A file dropped onto the window reaches the chooser wherever the editor is, also while a review is being
+                // placed and the map must not change: it is put back and ignored.
+                if (reviewSession?.Locked.Value == true)
+                {
+                    rollingBackLyrics = true;
+                    lyricsSelector.Current.Value = selected.OldValue;
+                    rollingBackLyrics = false;
+                    return;
+                }
+
                 if (selected.NewValue is FileInfo file && tryReadLyrics(file, out string content))
                     {
                     providedLyrics = OriginalLyricGenerator.HasOriginalScript(content, Beatmap.Metadata.Language) ? content : null;

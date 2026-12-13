@@ -1,0 +1,1096 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using osu.Framework.Allocation;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
+using osu.Framework.Input.Events;
+using osuTK;
+using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
+using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Rulesets.TypeBeat.UI;
+using typebeat.Game.Screens.Edit;
+
+namespace typebeat.Game.Rulesets.TypeBeat.Edit
+{
+    public partial class LyricTimeline
+    {
+        /// <summary>Where the strip shows a review flag's popover from (test support).</summary>
+        internal ReviewPopoverAnchor ReviewPopoverAnchor => reviewLayer.PopoverAnchor;
+
+        /// <summary>The first showing pin or line mark of the flag with <paramref name="key"/>, or null (test support).</summary>
+        internal Drawable? ReviewPinFor(long key) => reviewLayer.PinFor(key);
+
+        /// <summary>Every showing pin or line mark of the flag with <paramref name="key"/> (test support).</summary>
+        internal IReadOnlyList<Drawable> ReviewPinsFor(long key) => reviewLayer.PinsFor(key).ToArray();
+
+        /// <summary>How many pins and line marks are showing in the window (test support).</summary>
+        internal int ReviewPinCount => reviewLayer.ShownPins;
+
+        /// <summary>How many "should be at" ghost lines are showing in the window (test support).</summary>
+        internal int ReviewGhostCount => reviewLayer.ShownGhosts;
+
+        /// <summary>The time a drag being placed as a flag is at, or null when none is under way (test support).</summary>
+        internal double? ReviewDragTime => reviewLayer.DragTime;
+
+        /// <summary>Subdivision <paramref name="boundaryIndex"/> of word <paramref name="unitIndex"/> on <paramref name="hitObject"/>'s line (test support).</summary>
+        internal Drawable SyllableHandleOf(TypeBeatHitObject hitObject, int unitIndex, int boundaryIndex)
+        {
+            foreach (var handle in syllableHandles)
+            {
+                if (handle.HitObject == hitObject && handle.UnitIndex == unitIndex && handle.BoundaryIndex == boundaryIndex)
+                    return handle;
+            }
+
+            throw new InvalidOperationException("No such subdivision on the strip.");
+        }
+
+        /// <summary>
+        /// The strip's review layer, on top of everything else in it.
+        /// <list type="bullet">
+        /// <item>Whenever a review's flags are shown, it draws a flag icon standing on the top of the word blocks for each
+        /// flag on the strip: on the flagged edge or subdivision, on the start of a flagged whole word, and on the start
+        /// of every line a lines flag covers. Flags on the same spot stack upwards. It also draws a faint ghost line at
+        /// each flag's "should be at" time. Clicking a flag opens it. Only the flags take input, so the owner's editing
+        /// around them is untouched.</item>
+        /// <item>While a review is being placed (the compose screen is read-only), it claims every press on the strip,
+        /// so none of the strip's own gestures can change the map. Hover, the resize cursor and the wheel still reach
+        /// the strip, since only presses are claimed. A click on a word, a word edge, a subdivision or a line start
+        /// picks it to be flagged; a drag from an edge, a subdivision or a line start shows where it was dragged to
+        /// and picks it with that time; any other drag pans, and a click elsewhere seeks.</item>
+        /// <item>While placing, the player's own too early, too late and subdivision flags can be dragged along their word.
+        /// They snap from spot to spot (its start, its subdivisions and its end, those the kind can go on) and never
+        /// stop in between. Dropping an unsent flag moves it; dropping a sent one withdraws it and leaves the moved copy
+        /// unsent (see <see cref="typebeat.Game.Screens.Edit.Review.EditorReviewSession.MoveSent"/>).</item>
+        /// </list>
+        /// </summary>
+        /// <remarks>
+        /// Pins and ghosts are pooled and rebuilt only when the review's flag index is; between rebuilds they only
+        /// move. A pin keeps line and word indexes into the ordered lines, never a drawable or hit object, and reads
+        /// its time from the lines each frame.
+        /// </remarks>
+        internal partial class ReviewLayer : CompositeDrawable
+        {
+            // The top of the main track's word blocks, which sit at 55% of the main track, centred on the strip. The
+            // flags stand on it, in the room the backing lane leaves above them.
+            private const float pin_y = 0.5f - MAIN_TRACK_HEIGHT * 0.55f / 2;
+
+            // Where the popover for a new word flag hangs from: under the word blocks, which end at 0.72 of the strip.
+            private const float new_flag_y = 0.81f;
+
+            // At the foot of the strip, on the line boundary: where a new lines flag's popover hangs from.
+            private const float line_mark_y = 0.95f;
+
+            // A flag icon, and the room between flags stacked on one spot.
+            private const float flag_size = 14;
+            private const float stack_spacing = 2;
+
+            // How far into the icon's square the flag's pole is drawn: the icon is moved left by this, so the pole
+            // stands on the spot.
+            private const float flag_pole_inset = flag_size * 0.06f;
+
+            // How far left of its pole a flag still takes a press.
+            private const float pole_grab = 4;
+
+            private const float ghost_width = 2;
+            private const float ghost_alpha = 0.4f;
+            private const float drag_ghost_alpha = 0.8f;
+
+            private readonly LyricTimeline strip;
+
+            [Resolved(canBeNull: true)]
+            private LyricReviewState? review { get; set; }
+
+            [Resolved]
+            private LyricEditState state { get; set; } = null!;
+
+            public readonly ReviewPopoverAnchor PopoverAnchor;
+
+            private readonly Container<Box> ghostContainer;
+            private readonly Box dragGhost;
+            private readonly Container<Pin> pinContainer;
+
+            private readonly List<Pin> pins = new List<Pin>();
+            private readonly List<Box> ghosts = new List<Box>();
+            private readonly List<double> ghostTimes = new List<double>();
+
+            private int usedPins;
+            private int usedGhosts;
+            private int builtRevision = -1;
+
+            // The window as the strip laid it out this frame.
+            private double windowStart, windowEnd;
+
+            // What the press that started the current gesture landed on.
+            private Pick pressed;
+
+            // A drag being placed as a flag: the time the picked thing is at, and where it was dragged to.
+            private double dragFrom;
+            private double? dragTo;
+
+            // For a popover opened on something new, the time it hangs from.
+            private double? openedAt;
+            private float openedAtY;
+
+            // For a popover opened on an existing flag, the pin or mark it hangs from.
+            private Pin? followed;
+
+            // A flag being dragged along its word: the spots it may take, the one it was on, and the one it is over.
+            private Pin? moving;
+            private readonly List<Spot> spots = new List<Spot>();
+            private int homeSpot;
+            private int overSpot;
+
+            public ReviewLayer(LyricTimeline strip)
+            {
+                this.strip = strip;
+
+                RelativeSizeAxes = Axes.Both;
+
+                InternalChildren = new Drawable[]
+                {
+                    ghostContainer = new Container<Box> { RelativeSizeAxes = Axes.Both },
+                    dragGhost = new Box
+                    {
+                        RelativeSizeAxes = Axes.Y,
+                        Width = ghost_width,
+                        Origin = Anchor.TopCentre,
+                        Alpha = 0,
+                    },
+                    pinContainer = new Container<Pin> { RelativeSizeAxes = Axes.Both },
+                    PopoverAnchor = new ReviewPopoverAnchor(),
+                };
+            }
+
+            /// <summary>Whether the map is under review: every press on the strip is the layer's.</summary>
+            private bool placing => state.ReadOnly.Value;
+
+            public int ShownPins
+            {
+                get
+                {
+                    int shown = 0;
+
+                    for (int i = 0; i < usedPins; i++)
+                    {
+                        if (pins[i].Alpha > 0)
+                            shown++;
+                    }
+
+                    return shown;
+                }
+            }
+
+            public int ShownGhosts
+            {
+                get
+                {
+                    int shown = 0;
+
+                    for (int i = 0; i < usedGhosts; i++)
+                    {
+                        if (ghosts[i].Alpha > 0)
+                            shown++;
+                    }
+
+                    return shown;
+                }
+            }
+
+            public double? DragTime => dragTo;
+
+            public Drawable? PinFor(long key) => shownPin(key);
+
+            /// <summary>Every showing pin or line mark of the flag with <paramref name="key"/>, in the order they were laid out.</summary>
+            public IEnumerable<Drawable> PinsFor(long key)
+            {
+                for (int i = 0; i < usedPins; i++)
+                {
+                    if (pins[i].Key == key && pins[i].Alpha > 0)
+                        yield return pins[i];
+                }
+            }
+
+            private Pin? shownPin(long key)
+            {
+                for (int i = 0; i < usedPins; i++)
+                {
+                    if (pins[i].Key == key && pins[i].Alpha > 0)
+                        return pins[i];
+                }
+
+                return null;
+            }
+
+            /// <summary>
+            /// Lays the pins, line marks and ghosts out against the strip's window, after the strip's own layout. Pooled
+            /// drawables are reassigned only when the review's flag index changed.
+            /// </summary>
+            public void UpdateLayout(IReadOnlyList<TypeBeatHitObject> ordered)
+            {
+                windowStart = strip.windowStart;
+                windowEnd = strip.windowStart + strip.windowLength;
+
+                if (review != null)
+                {
+                    review.Refresh();
+
+                    if (review.Index.Revision != builtRevision)
+                    {
+                        builtRevision = review.Index.Revision;
+                        assign(review.Index.TimelineEntries, review.Index.UnanchoredAndDetached, ordered);
+                    }
+                }
+
+                for (int i = 0; i < usedPins; i++)
+                    layOut(pins[i], ordered);
+
+                for (int i = 0; i < usedGhosts; i++)
+                {
+                    double time = ghostTimes[i];
+                    bool shown = inWindow(time);
+
+                    ghosts[i].Alpha = shown ? ghost_alpha : 0;
+
+                    if (shown)
+                        ghosts[i].X = strip.PositionOf(time);
+                }
+
+                if (dragTo is double to && inWindow(to))
+                {
+                    dragGhost.Alpha = drag_ghost_alpha;
+                    dragGhost.X = strip.PositionOf(to);
+                }
+                else
+                    dragGhost.Alpha = 0;
+
+                followPopover();
+            }
+
+            private bool inWindow(double time) => time >= windowStart && time <= windowEnd;
+
+            /// <summary>
+            /// Hands the pooled pins and ghosts to <paramref name="entries"/>, hiding the ones left over. A flag in
+            /// <paramref name="unplaced"/> has no pin, but a "should be at" time it carries still means a time in the
+            /// song, so it keeps its ghost.
+            /// </summary>
+            private void assign(IReadOnlyList<ReviewFlagEntry> entries, IReadOnlyList<ReviewFlagEntry> unplaced, IReadOnlyList<TypeBeatHitObject> ordered)
+            {
+                usedPins = 0;
+                usedGhosts = 0;
+
+                // The pins go to other flags: a drag under way is dropped where it is, moving nothing.
+                if (moving != null)
+                {
+                    moving.DragTime = null;
+                    moving = null;
+                }
+
+                for (int e = 0; e < entries.Count; e++)
+                {
+                    var flag = entries[e].Flag;
+                    var anchor = entries[e].Anchor;
+
+                    if (!anchor.IsPlaced)
+                        continue;
+
+                    if (ReviewFlags.ScopeOf(flag) == ReviewFlagScope.Lines)
+                    {
+                        for (int line = anchor.LineIndex; line < anchor.LineIndex + anchor.LineCount; line++)
+                            nextPin().Set(flag, PinPlace.LineStart, line, -1, -1);
+                    }
+                    else
+                    {
+                        var place = ReviewFlags.PartOf(flag) switch
+                        {
+                            ReviewFlagPart.Start => PinPlace.WordStart,
+                            ReviewFlagPart.End => PinPlace.WordEnd,
+                            // A boundary flag whose word has no subdivisions left points at the whole word.
+                            ReviewFlagPart.Boundary when anchor.BoundaryIndex >= 0 => PinPlace.Boundary,
+                            _ => PinPlace.WordWhole,
+                        };
+
+                        nextPin().Set(flag, place, anchor.LineIndex, anchor.UnitIndex, anchor.BoundaryIndex);
+                    }
+
+                    if (flag.TargetMs is double target && double.IsFinite(target))
+                        nextGhost(ReviewFlagColours.For(ReviewFlags.KindOf(flag)), target);
+                }
+
+                for (int e = 0; e < unplaced.Count; e++)
+                {
+                    var flag = unplaced[e].Flag;
+
+                    if (flag.TargetMs is double target && double.IsFinite(target))
+                        nextGhost(ReviewFlagColours.For(ReviewFlags.KindOf(flag)), target);
+                }
+
+                // Flags on the same spot stack upwards rather than covering each other. That is decided by
+                // where they are drawn, not by what they point at: the end of one word and the start of the next
+                // that touches it share a spot, as do a line's start, its first word's start and a flag on that
+                // whole word.
+                for (int i = 0; i < usedPins; i++)
+                {
+                    int stack = 0;
+
+                    if (pins[i].TimeIn(ordered) is double time)
+                    {
+                        for (int j = 0; j < i; j++)
+                        {
+                            if (pins[j].TimeIn(ordered) == time)
+                                stack++;
+                        }
+                    }
+
+                    pins[i].SetStack(stack);
+                }
+
+                for (int i = usedPins; i < pins.Count; i++)
+                    pins[i].Alpha = 0;
+
+                for (int i = usedGhosts; i < ghosts.Count; i++)
+                    ghosts[i].Alpha = 0;
+            }
+
+            private Pin nextPin()
+            {
+                if (usedPins == pins.Count)
+                {
+                    var pin = new Pin(this) { Clicked = pinClicked };
+                    pins.Add(pin);
+                    pinContainer.Add(pin);
+                }
+
+                return pins[usedPins++];
+            }
+
+            private void nextGhost(Colour4 colour, double time)
+            {
+                if (usedGhosts == ghosts.Count)
+                {
+                    var ghost = new Box
+                    {
+                        RelativeSizeAxes = Axes.Y,
+                        Width = ghost_width,
+                        Origin = Anchor.TopCentre,
+                        Alpha = 0,
+                    };
+
+                    ghosts.Add(ghost);
+                    ghostTimes.Add(0);
+                    ghostContainer.Add(ghost);
+                }
+
+                ghosts[usedGhosts].Colour = colour;
+                ghostTimes[usedGhosts] = time;
+                usedGhosts++;
+            }
+
+            private void layOut(Pin pin, IReadOnlyList<TypeBeatHitObject> ordered)
+            {
+                double? time = pin.DragTime ?? pin.TimeIn(ordered);
+
+                if (time is not double t || !inWindow(t) || hiddenByTapScope(ordered[pin.LineIndex], pin.UnitIndex))
+                {
+                    pin.Alpha = 0;
+                    return;
+                }
+
+                pin.Alpha = 1;
+                pin.X = strip.PositionOf(t);
+            }
+
+            private bool hiddenByTapScope(TypeBeatHitObject line, int unitIndex) =>
+                unitIndex < 0 ? state.HiddenByTapScope(line) : state.HiddenByTapScope(line, unitIndex);
+
+            private void pinClicked(ReviewFlagMarker pin)
+            {
+                openedAt = null;
+                followed = pin as Pin;
+                PopoverAnchor.Open(ReviewFlagTarget.ForFlag(pin.Key), pin);
+            }
+
+            /// <summary>
+            /// A drag starting on <paramref name="pin"/>. While placing it is always the pin's, so nothing beneath pans or
+            /// places a flag; it moves the flag only when the flag is one the player may move and has somewhere to go.
+            /// </summary>
+            private bool beginMove(Pin pin)
+            {
+                if (!placing)
+                    return false;
+
+                moving = null;
+
+                if (findSpots(pin))
+                {
+                    moving = pin;
+                    overSpot = homeSpot;
+                    pin.DragTime = spots[homeSpot].Time;
+                }
+
+                return true;
+            }
+
+            private void moveTo(Pin pin, Vector2 screenSpacePos)
+            {
+                if (moving != pin)
+                    return;
+
+                double cursor = strip.TimeAt(strip.ToLocalSpace(screenSpacePos).X);
+                double nearest = double.MaxValue;
+
+                for (int i = 0; i < spots.Count; i++)
+                {
+                    double distance = Math.Abs(spots[i].Time - cursor);
+
+                    if (distance < nearest)
+                    {
+                        nearest = distance;
+                        overSpot = i;
+                    }
+                }
+
+                pin.DragTime = spots[overSpot].Time;
+            }
+
+            private void endMove(Pin pin)
+            {
+                if (moving != pin)
+                    return;
+
+                moving = null;
+                pin.DragTime = null;
+
+                // A drag that outlived placing moves nothing.
+                if (placing && overSpot != homeSpot)
+                    move(pin.Key, pin.LineIndex, pin.UnitIndex, spots[overSpot]);
+            }
+
+            /// <summary>
+            /// The spots on <paramref name="pin"/>'s word its flag may be moved to, in time order, with the one it is on
+            /// as <see cref="homeSpot"/>. False when the flag can't be moved: a lines flag, someone else's, one already
+            /// answered, a kind that takes only the whole word, or one with nowhere else to go.
+            /// </summary>
+            private bool findSpots(Pin pin)
+            {
+                spots.Clear();
+                homeSpot = -1;
+
+                if (review?.Session == null || pin.Place == PinPlace.LineStart || review.Find(pin.Key) is not APIMapReviewFlag flag)
+                    return false;
+
+                if (!flag.IsDraft && !review.CanWithdraw(flag))
+                    return false;
+
+                var kind = ReviewFlags.KindOf(flag);
+                bool edges = kind == ReviewFlagKind.Early || kind == ReviewFlagKind.Late;
+
+                // Notes are about the whole word; wrong subdivisions go on a subdivision or the whole word; too early
+                // and too late on any of it.
+                if (!edges && kind != ReviewFlagKind.Subdivisions)
+                    return false;
+
+                var ordered = EditorLineSnapshot.For(strip.editorBeatmap).Lines;
+
+                if (pin.LineIndex < 0 || pin.LineIndex >= ordered.Count)
+                    return false;
+
+                var units = ordered[pin.LineIndex].Line.Units;
+
+                if (pin.UnitIndex < 0 || pin.UnitIndex >= units.Count)
+                    return false;
+
+                var unit = units[pin.UnitIndex];
+
+                // A whole-word flag stands on the word's start: it may stay whole there, but not become a flag on the
+                // start edge without being moved off it first.
+                if (pin.Place == PinPlace.WordWhole)
+                    addSpot(pin, ReviewFlagPart.Whole, -1, unit.StartTime);
+                else if (edges)
+                    addSpot(pin, ReviewFlagPart.Start, -1, unit.StartTime);
+
+                for (int i = 0; i < unit.SyllableBoundaries.Count; i++)
+                    addSpot(pin, ReviewFlagPart.Boundary, i, unit.SyllableBoundaries[i]);
+
+                if (edges)
+                    addSpot(pin, ReviewFlagPart.End, -1, unit.EndTime);
+
+                return homeSpot >= 0 && spots.Count > 1;
+            }
+
+            private void addSpot(Pin pin, ReviewFlagPart part, int boundaryIndex, double time)
+            {
+                if (homeSpot < 0 && pin.Points(part, boundaryIndex))
+                    homeSpot = spots.Count;
+
+                spots.Add(new Spot(part, boundaryIndex, time));
+            }
+
+            /// <summary>
+            /// Moves the flag with <paramref name="key"/> onto <paramref name="spot"/> of the word at
+            /// <paramref name="unitIndex"/> on line <paramref name="lineIndex"/>, keeping what it says. A time it should
+            /// be at stays, so whether that is too early or too late is worked out again from where it points now.
+            /// </summary>
+            private void move(long key, int lineIndex, int unitIndex, Spot spot)
+            {
+                var session = review?.Session;
+
+                if (session == null || review!.Find(key) is not APIMapReviewFlag flag)
+                    return;
+
+                var ordered = EditorLineSnapshot.For(strip.editorBeatmap).Lines;
+                var lines = new List<LyricLine>(ordered.Count);
+
+                for (int i = 0; i < ordered.Count; i++)
+                    lines.Add(ordered[i].Line);
+
+                var moved = ReviewAnchors.CaptureWord(lines, lineIndex, unitIndex, spot.Part, spot.BoundaryIndex);
+
+                moved.Kind = flag.Kind;
+                moved.Severity = flag.Severity;
+                moved.TargetMs = flag.TargetMs;
+                moved.TargetCount = flag.TargetCount;
+                moved.TargetSplit = flag.TargetSplit;
+                moved.Text = flag.Text;
+
+                var kind = ReviewFlags.KindOf(flag);
+
+                if ((kind == ReviewFlagKind.Early || kind == ReviewFlagKind.Late) && moved.TargetMs is double target && moved.AnchorMs is double at)
+                {
+                    var suggested = ReviewFlagDetail.SuggestKind(at, target);
+
+                    if (suggested != ReviewFlagKind.Unknown)
+                        moved.Kind = ReviewFlags.ToWire(suggested);
+                }
+
+                // Where it was moved to is what was picked now, so a kind changed back later goes back onto it.
+                moved.PickedPart = moved.Part;
+                moved.PickedBoundaryIndex = moved.BoundaryIndex;
+                moved.PickedAnchorMs = moved.AnchorMs;
+
+                if (ReviewFlagDetail.Refusal(moved) != null)
+                    return;
+
+                // A popover open on the flag holds where it was; saving it would put the flag back.
+                if (PopoverAnchor.Target?.Key == key)
+                    PopoverAnchor.Close();
+
+                if (flag.IsDraft)
+                    session.UpdateDraft(key, moved);
+                else
+                    session.MoveSent(flag.Id, moved);
+            }
+
+            /// <summary>
+            /// Keeps an open popover on what it was opened on. Once that leaves the window (the song plays on, or a zoom)
+            /// the popover waits at the strip's edge rather than closing, so nothing typed into it is lost.
+            /// </summary>
+            private void followPopover()
+            {
+                if (!PopoverAnchor.IsOpen || PopoverAnchor.Target is not ReviewFlagTarget target)
+                    return;
+
+                if (target.IsNew)
+                {
+                    if (openedAt is double time)
+                        PopoverAnchor.Position = new Vector2(Math.Clamp(strip.PositionOf(time), 0, DrawWidth), openedAtY * DrawHeight);
+
+                    return;
+                }
+
+                // The mark that was clicked, while it still shows this flag: a lines flag has one on every line of its
+                // run, and the popover stays on the one the player chose. Failing that, the flag's first showing pin.
+                if (followed == null || followed.Key != target.Key || followed.Alpha <= 0)
+                    followed = shownPin(target.Key);
+
+                if (followed != null)
+                    PopoverAnchor.MoveNextTo(followed);
+                else
+                    PopoverAnchor.X = Math.Clamp(PopoverAnchor.X, 0, DrawWidth);
+            }
+
+            // Not placing: only the pins take input, so every other press falls through to the strip as always.
+            public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => placing && base.ReceivePositionalInputAt(screenSpacePos);
+
+            protected override bool OnMouseDown(MouseDownEvent e)
+            {
+                pressed = pickAt(e.ScreenSpaceMouseDownPosition);
+
+                // Claimed whatever it landed on: nothing beneath gets the click, double click or drag.
+                return true;
+            }
+
+            protected override bool OnClick(ClickEvent e)
+            {
+                switch (pressed.What)
+                {
+                    case PickKind.Nothing:
+                        strip.SeekToScreenSpace(e.ScreenSpaceMousePosition);
+                        strip.selectTrackAt(e.ScreenSpaceMousePosition);
+                        break;
+
+                    case PickKind.LineBand:
+                        strip.SeekToScreenSpace(e.ScreenSpaceMousePosition);
+                        state.SelectedLine.Value = pressed.HitObject;
+                        strip.selectTrackAt(e.ScreenSpaceMousePosition);
+                        break;
+
+                    default:
+                        // Placing may have stopped since the press (a refresh found a newer upload): flag nothing then.
+                        if (!placing)
+                            break;
+
+                        select(pressed);
+                        open(pressed, null);
+                        break;
+                }
+
+                return true;
+            }
+
+            protected override bool OnDoubleClick(DoubleClickEvent e)
+            {
+                // Whatever the first click opened is not what a double click asks for.
+                if (PopoverAnchor.Target?.IsNew == true)
+                    PopoverAnchor.Close();
+
+                strip.SeekToScreenSpace(e.ScreenSpaceMousePosition);
+                return true;
+            }
+
+            protected override bool OnDragStart(DragStartEvent e)
+            {
+                if (pressed.What is PickKind.WordEdge or PickKind.Subdivision or PickKind.LineStart && timeOf(pressed) is double from)
+                {
+                    dragFrom = from;
+                    dragTo = from;
+
+                    if (pressed.What == PickKind.WordEdge)
+                        strip.SetEdgeDragging(true);
+                }
+                else
+                {
+                    pressed = default;
+                    strip.beginPan();
+                }
+
+                return true;
+            }
+
+            protected override void OnDrag(DragEvent e)
+            {
+                if (dragTo == null)
+                {
+                    strip.panWith(e);
+                    return;
+                }
+
+                double cursor = strip.TimeAt(strip.ToLocalSpace(e.ScreenSpaceMousePosition).X);
+
+                // The same snapping the real gesture uses, and never its clamps: a reviewer may say a word should end
+                // past where its neighbour starts now.
+                double to = pressed.What == PickKind.WordEdge
+                    ? strip.timingSettings.SnapToGrid.Value ? strip.SnapToGrid(cursor) : strip.MagnetToCaret(cursor)
+                    : strip.SnapToGrid(cursor);
+
+                dragTo = to;
+
+                var kind = ReviewFlagDetail.SuggestKind(dragFrom, to);
+                dragGhost.Colour = kind == ReviewFlagKind.Unknown ? TypeBeatStyle.TypedChar : ReviewFlagColours.For(kind);
+            }
+
+            protected override void OnDragEnd(DragEndEvent e)
+            {
+                if (dragTo is double to)
+                {
+                    strip.SetEdgeDragging(false);
+                    dragTo = null;
+
+                    // A drag that outlived placing ends without a popover: there is nothing left to add a flag to.
+                    if (placing)
+                    {
+                        select(pressed);
+                        open(pressed, to == dragFrom ? null : to);
+                    }
+                }
+
+                pressed = default;
+            }
+
+            /// <summary>
+            /// What a press at <paramref name="screenSpacePos"/> lands on, in the order the strip's own handles take it:
+            /// a subdivision, a word edge, a line start, a word, a line's band, or nothing. Rests, holds and backing
+            /// vocals are not flagged on their own: a press on one counts as the word beneath it, or as nothing.
+            /// </summary>
+            private Pick pickAt(Vector2 screenSpacePos)
+            {
+                // A backing word's anchor or divider is drawn over the line boundaries, so a press on one that sits on a
+                // line's start is the anchor's, not the line's. Backing vocals are not flagged on their own, and nothing
+                // lies beneath them in the backing lane but the band: the press picks nothing.
+                for (int i = 0; i < strip.backingAnchors.Count; i++)
+                {
+                    if (strip.takesInputAt(strip.backingAnchors[i], screenSpacePos))
+                        return default;
+                }
+
+                for (int i = 0; i < strip.backingDividers.Count; i++)
+                {
+                    if (strip.takesInputAt(strip.backingDividers[i], screenSpacePos))
+                        return default;
+                }
+
+                // Topmost first, as the input queue is: a later handle is drawn over an earlier one.
+                for (int i = strip.syllableHandles.Count - 1; i >= 0; i--)
+                {
+                    var handle = strip.syllableHandles[i];
+
+                    if (strip.takesInputAt(handle, screenSpacePos))
+                        return new Pick(PickKind.Subdivision, handle.HitObject, handle.UnitIndex, handle.BoundaryIndex, ReviewFlagPart.Boundary);
+                }
+
+                for (int i = strip.blocks.Count - 1; i >= 0; i--)
+                {
+                    var block = strip.blocks[i];
+
+                    if (!strip.takesInputAt(block, screenSpacePos))
+                        continue;
+
+                    // The grabbed side only: a Shift on an edge two words share still makes one flag, on this word.
+                    switch (block.GrabAt(screenSpacePos))
+                    {
+                        case WordBlock.Grab.ResizeStart:
+                            return new Pick(PickKind.WordEdge, block.HitObject, block.Index, -1, ReviewFlagPart.Start);
+
+                        case WordBlock.Grab.ResizeEnd:
+                            return new Pick(PickKind.WordEdge, block.HitObject, block.Index, -1, ReviewFlagPart.End);
+                    }
+                }
+
+                for (int i = strip.boundaryHandles.Count - 1; i >= 0; i--)
+                {
+                    var handle = strip.boundaryHandles[i];
+
+                    if (strip.takesInputAt(handle, screenSpacePos))
+                        return new Pick(PickKind.LineStart, handle.HitObject, -1, -1, ReviewFlagPart.Unknown);
+                }
+
+                for (int i = strip.blocks.Count - 1; i >= 0; i--)
+                {
+                    var block = strip.blocks[i];
+
+                    if (strip.takesInputAt(block, screenSpacePos))
+                        return new Pick(PickKind.Word, block.HitObject, block.Index, -1, ReviewFlagPart.Whole);
+                }
+
+                for (int i = strip.bands.Count - 1; i >= 0; i--)
+                {
+                    var band = strip.bands[i];
+
+                    if (strip.takesInputAt(band, screenSpacePos))
+                        return new Pick(PickKind.LineBand, band.HitObject, -1, -1, ReviewFlagPart.Unknown);
+                }
+
+                return default;
+            }
+
+            /// <summary>The time the picked edge, subdivision or line start is at now, or null when it is gone.</summary>
+            private static double? timeOf(Pick pick)
+            {
+                if (pick.HitObject == null)
+                    return null;
+
+                var line = pick.HitObject.Line;
+
+                if (pick.What == PickKind.LineStart)
+                    return line.StartTime;
+
+                if (pick.UnitIndex < 0 || pick.UnitIndex >= line.Units.Count)
+                    return null;
+
+                var unit = line.Units[pick.UnitIndex];
+
+                switch (pick.Part)
+                {
+                    case ReviewFlagPart.Start:
+                        return unit.StartTime;
+
+                    case ReviewFlagPart.End:
+                        return unit.EndTime;
+
+                    case ReviewFlagPart.Boundary:
+                        return pick.BoundaryIndex >= 0 && pick.BoundaryIndex < unit.SyllableBoundaries.Count ? unit.SyllableBoundaries[pick.BoundaryIndex] : null;
+
+                    default:
+                        return (unit.StartTime + unit.EndTime) / 2;
+                }
+            }
+
+            /// <summary>Selects what was picked, as a click on it selects it outside review.</summary>
+            private void select(Pick pick)
+            {
+                if (pick.HitObject == null)
+                    return;
+
+                if (pick.UnitIndex < 0)
+                    state.SelectedLine.Value = pick.HitObject;
+                else if (state.ActiveLine.Value != pick.HitObject)
+                    state.SelectLineAtWord(pick.HitObject, pick.UnitIndex);
+                else
+                    state.SelectUnit(pick.UnitIndex);
+            }
+
+            /// <summary>
+            /// Opens the popover to flag what was picked, prefilled with the time it was dragged to when it was dragged.
+            /// </summary>
+            private void open(Pick pick, double? draggedTo)
+            {
+                if (review?.Session == null || pick.HitObject == null || timeOf(pick) is not double at)
+                    return;
+
+                var ordered = EditorLineSnapshot.For(strip.editorBeatmap).Lines;
+                int lineIndex = -1;
+
+                for (int i = 0; i < ordered.Count; i++)
+                {
+                    if (ordered[i] == pick.HitObject)
+                    {
+                        lineIndex = i;
+                        break;
+                    }
+                }
+
+                if (lineIndex < 0)
+                    return;
+
+                var lines = new List<LyricLine>(ordered.Count);
+
+                for (int i = 0; i < ordered.Count; i++)
+                    lines.Add(ordered[i].Line);
+
+                var anchor = pick.What == PickKind.LineStart
+                    ? ReviewAnchors.CaptureLines(lines, lineIndex, 1)
+                    : ReviewAnchors.CaptureWord(lines, lineIndex, pick.UnitIndex, pick.Part, pick.BoundaryIndex);
+
+                var target = draggedTo is double to
+                    ? ReviewFlagTarget.ForNew(anchor, to, ReviewFlagDetail.SuggestKind(at, to))
+                    : ReviewFlagTarget.ForNew(anchor);
+
+                openedAt = at;
+                openedAtY = pick.What == PickKind.LineStart ? line_mark_y : new_flag_y;
+                PopoverAnchor.Open(target, new Vector2(strip.PositionOf(at), openedAtY * DrawHeight));
+            }
+
+            private enum PickKind
+            {
+                Nothing,
+                LineBand,
+                Word,
+                LineStart,
+                WordEdge,
+                Subdivision,
+            }
+
+            private readonly record struct Pick(PickKind What, TypeBeatHitObject? HitObject, int UnitIndex, int BoundaryIndex, ReviewFlagPart Part);
+
+            private enum PinPlace
+            {
+                WordWhole,
+                WordStart,
+                WordEnd,
+                Boundary,
+                LineStart,
+            }
+
+            /// <summary>A spot a dragged flag may be dropped on: a part of its word, and the time it is at.</summary>
+            private readonly record struct Spot(ReviewFlagPart Part, int BoundaryIndex, double Time);
+
+            /// <summary>
+            /// One flag on the strip: the icon font's flag in the kind's colour, solid for must fix and outlined for a
+            /// suggestion, standing on the top of the word blocks with its pole on its spot. Flags on one spot stack
+            /// upwards, each higher one taller. It takes the press ahead of the block beneath, and keeps the resize cursor
+            /// of a nearby edge from lingering over it.
+            /// </summary>
+            /// <remarks>
+            /// Twice the icon wide, with the icon in the right half, so its centre is on its spot.
+            /// </remarks>
+            private partial class Pin : ReviewFlagMarker
+            {
+                private readonly ReviewLayer layer;
+
+                private readonly Container flag;
+                private readonly SpriteIcon icon;
+                private readonly Circle dot;
+
+                public PinPlace Place { get; private set; }
+                public int LineIndex { get; private set; }
+                public int UnitIndex { get; private set; }
+                public int BoundaryIndex { get; private set; }
+
+                /// <summary>How many flags stand below this one on its spot.</summary>
+                public int Stack { get; private set; }
+
+                /// <summary>While the flag is being dragged, the time of the spot it is over; it is drawn there.</summary>
+                public double? DragTime;
+
+                public Pin(ReviewLayer layer)
+                    : base(false)
+                {
+                    this.layer = layer;
+
+                    Size = new Vector2(flag_size * 2, flag_size);
+                    Anchor = Anchor.TopLeft;
+                    Origin = Anchor.BottomCentre;
+                    RelativePositionAxes = Axes.Y;
+                    Y = pin_y;
+                    Alpha = 0;
+
+                    InternalChild = flag = new Container
+                    {
+                        Anchor = Anchor.TopCentre,
+                        Origin = Anchor.TopLeft,
+                        X = -flag_pole_inset,
+                        Size = new Vector2(flag_size),
+                        Children = new Drawable[]
+                        {
+                            icon = new SpriteIcon
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Icon = FontAwesome.Solid.Flag,
+                            },
+                            dot = new Circle
+                            {
+                                Anchor = Anchor.TopRight,
+                                Origin = Anchor.Centre,
+                                Size = new Vector2(5),
+                                Colour = Colour4.White,
+                                Alpha = 0,
+                            },
+                        },
+                    };
+                }
+
+                public void Set(APIMapReviewFlag flag, PinPlace place, int lineIndex, int unitIndex, int boundaryIndex)
+                {
+                    Set(flag);
+
+                    Place = place;
+                    LineIndex = lineIndex;
+                    UnitIndex = unitIndex;
+                    BoundaryIndex = boundaryIndex;
+                    DragTime = null;
+                }
+
+                public void SetStack(int stack)
+                {
+                    Stack = stack;
+                    Height = flag_size + stack * (flag_size + stack_spacing);
+                }
+
+                protected override void ShowLook(Colour4 colour, bool filled, bool answered, bool later)
+                {
+                    icon.Icon = filled ? FontAwesome.Solid.Flag : FontAwesome.Regular.Flag;
+                    icon.Colour = colour;
+                    flag.Alpha = answered ? RESOLVED_ALPHA : 1;
+                    dot.Alpha = later ? 1 : 0;
+                }
+
+                /// <summary>Whether the flag stands on <paramref name="part"/> of its word.</summary>
+                public bool Points(ReviewFlagPart part, int boundaryIndex)
+                {
+                    switch (Place)
+                    {
+                        case PinPlace.WordWhole:
+                            return part == ReviewFlagPart.Whole;
+
+                        case PinPlace.WordStart:
+                            return part == ReviewFlagPart.Start;
+
+                        case PinPlace.WordEnd:
+                            return part == ReviewFlagPart.End;
+
+                        case PinPlace.Boundary:
+                            return part == ReviewFlagPart.Boundary && boundaryIndex == BoundaryIndex;
+
+                        default:
+                            return false;
+                    }
+                }
+
+                /// <summary>Where the pin belongs in <paramref name="ordered"/> now, or null when that is gone.</summary>
+                public double? TimeIn(IReadOnlyList<TypeBeatHitObject> ordered)
+                {
+                    if (LineIndex < 0 || LineIndex >= ordered.Count)
+                        return null;
+
+                    var line = ordered[LineIndex].Line;
+
+                    if (Place == PinPlace.LineStart)
+                        return line.StartTime;
+
+                    if (UnitIndex < 0 || UnitIndex >= line.Units.Count)
+                        return null;
+
+                    var unit = line.Units[UnitIndex];
+
+                    switch (Place)
+                    {
+                        case PinPlace.WordEnd:
+                            return unit.EndTime;
+
+                        case PinPlace.Boundary:
+                            return BoundaryIndex < unit.SyllableBoundaries.Count ? unit.SyllableBoundaries[BoundaryIndex] : null;
+
+                        // A start, or a whole word, which stands on its start.
+                        default:
+                            return unit.StartTime;
+                    }
+                }
+
+                /// <summary>
+                /// The icon, and a little left of its pole. A flag high on a stack takes only its own icon, at its top: the
+                /// flags beneath it take their own presses.
+                /// </summary>
+                public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
+                {
+                    var local = ToLocalSpace(screenSpacePos);
+
+                    if (local.X < DrawWidth / 2 - pole_grab || local.X > DrawWidth + 1 || local.Y < -1)
+                        return false;
+
+                    return local.Y <= flag_size + 1;
+                }
+
+                // Only the icon grows, so a tall flag high on a stack does not jump upwards.
+                protected override bool OnHover(HoverEvent e)
+                {
+                    flag.ScaleTo(1.25f, 100, Easing.OutQuint);
+                    return true;
+                }
+
+                protected override void OnHoverLost(HoverLostEvent e)
+                {
+                    flag.ScaleTo(1, 100, Easing.OutQuint);
+                }
+
+                protected override bool OnMouseMove(MouseMoveEvent e)
+                {
+                    layer.strip.SetEdgeHovered(false);
+                    return true;
+                }
+
+                protected override bool OnDragStart(DragStartEvent e) => layer.beginMove(this);
+
+                protected override void OnDrag(DragEvent e) => layer.moveTo(this, e.ScreenSpaceMousePosition);
+
+                protected override void OnDragEnd(DragEndEvent e) => layer.endMove(this);
+            }
+        }
+    }
+}

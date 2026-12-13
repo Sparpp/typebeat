@@ -1,0 +1,1238 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using osu.Framework.Bindables;
+using osu.Framework.Localisation;
+using osu.Framework.Platform;
+using typebeat.Game.Beatmaps;
+using typebeat.Game.Localisation;
+using typebeat.Game.Online.API;
+using typebeat.Game.Online.API.Requests;
+using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Overlays;
+using typebeat.Game.Overlays.Notifications;
+using typebeat.Game.Screens.Select;
+
+namespace typebeat.Game.Screens.Edit.Review
+{
+    /// <summary>
+    /// Map reviews for the set open in the editor: the server's listing, which review is shown, the player's
+    /// unsent flags, and the lock that keeps a reviewer from changing someone else's map while placing flags.
+    /// </summary>
+    /// <remarks>
+    /// <para>One session lives on each <see cref="EditorLoader"/>, so it outlasts every difficulty switch, discard
+    /// and reload (each of which builds a new <see cref="Editor"/> that attaches to it), and dies after an upload
+    /// or on leaving the editor, which is when a review round can change.</para>
+    /// <para>Everything here is touched on the update thread only. Request callbacks arrive there through the
+    /// API, and each handler first checks it still belongs to the newest request of its kind and to the player
+    /// it was sent for.</para>
+    /// <para>The session alone tells the player how its writes went; callers never post their own feedback.</para>
+    /// </remarks>
+    public class EditorReviewSession : IDisposable
+    {
+        /// <summary>
+        /// The most flags one submission may carry; the server refuses more.
+        /// </summary>
+        public const int MAX_FLAGS_PER_SUBMISSION = 300;
+
+        /// <summary>
+        /// The most flags one review may hold at a time (withdrawn ones aside); the server refuses a submission
+        /// that would take it past this.
+        /// </summary>
+        public const int MAX_LIVE_FLAGS_PER_REVIEW = 300;
+
+        private static readonly string blocker_sign_in = EditorReviewStrings.SignInToReview.ToString();
+        private static readonly string blocker_set_not_uploaded = EditorReviewStrings.SetNotUploaded.ToString();
+        private static readonly string blocker_difficulty_not_uploaded = EditorReviewStrings.DifficultyNotUploaded.ToString();
+        private static readonly string blocker_loading = EditorReviewStrings.StillLoading.ToString();
+        private static readonly string blocker_own_map = EditorReviewStrings.OwnMap.ToString();
+        private static readonly string blocker_not_reviewable = EditorReviewStrings.NotReviewable.ToString();
+        private static readonly string blocker_out_of_date = EditorReviewStrings.OutOfDate.ToString();
+        private static readonly string blocker_difficulty_not_live = EditorReviewStrings.DifficultyNotLive.ToString();
+        private static readonly string blocker_unsaved = EditorReviewStrings.NeedsMapAsUploaded.ToString();
+        private static readonly string reviews_unavailable = EditorReviewStrings.ReviewsUnavailable.ToString();
+        private static readonly string write_failed = EditorReviewStrings.WriteFailed.ToString();
+        private static readonly string no_longer_exists = EditorReviewStrings.NoLongerExists.ToString();
+
+        public IBindable<ReviewFetchState> FetchState => fetchState;
+
+        /// <summary>
+        /// Why the listing could not be read, for the player; null unless <see cref="FetchState"/> is
+        /// <see cref="ReviewFetchState.Failed"/>.
+        /// </summary>
+        public string? FailureMessage { get; private set; }
+
+        /// <summary>
+        /// The set's reviews as last read. Kept through a refresh, so it can be older than <see cref="FetchState"/> suggests.
+        /// </summary>
+        public APIMapReviewList? List { get; private set; }
+
+        /// <summary>
+        /// Whether the signed-in player owns the set, as the server says.
+        /// </summary>
+        public bool IsOwner => List != null && userId > APIUser.SYSTEM_USER_ID && List.OwnerId == userId;
+
+        public bool CanModerate => List?.CanModerate == true;
+
+        public IBindable<ReviewSessionMode> Mode => mode;
+
+        /// <summary>
+        /// True exactly while placing flags: the editor refuses every change to the map.
+        /// </summary>
+        public IBindable<bool> Locked => locked;
+
+        /// <summary>
+        /// While viewing, the picked review. While placing, the player's own review of the current round,
+        /// or null before their first submission.
+        /// </summary>
+        public APIMapReview? Selected { get; private set; }
+
+        /// <summary>
+        /// Whether the player may mark the selected review's flags: they own the set, the review is of the
+        /// current round and the set can still be reviewed.
+        /// </summary>
+        public bool CanResolve => IsOwner && Selected != null && Selected.Current && List?.Reviewable == true;
+
+        /// <summary>
+        /// The flags to draw on the difficulty open in the editor: those on that difficulty and the ones that name no
+        /// difficulty (whole-set and setting flags). While viewing they come from the picked review; while placing,
+        /// from the player's submitted review followed by their unsent flags. Flags the owner has answered (fixed or
+        /// won't fix) are left out unless <see cref="ShowAnswered"/> is on. The same list instance is refilled
+        /// whenever <see cref="Revision"/> changes.
+        /// </summary>
+        public IReadOnlyList<APIMapReviewFlag> VisibleFlags => visibleFlags;
+
+        /// <summary>
+        /// Whether <see cref="VisibleFlags"/> keeps the flags the owner has answered. Off by default, so what is shown
+        /// is what is still open; the counts of <see cref="Summarise"/> include answered flags either way.
+        /// </summary>
+        public readonly Bindable<bool> ShowAnswered = new Bindable<bool>();
+
+        /// <summary>
+        /// Increases whenever anything a consumer draws may have changed. Polling it is free.
+        /// </summary>
+        public int Revision { get; private set; }
+
+        /// <summary>
+        /// The online id of the difficulty open in the editor, or -1 when there is none.
+        /// </summary>
+        public long CurrentBeatmapOnlineId => host?.ReviewBeatmap.OnlineID ?? -1;
+
+        /// <summary>
+        /// The md5 of the difficulty open in the editor as last saved, or empty when there is none.
+        /// </summary>
+        public string CurrentBeatmapMd5 => host?.ReviewBeatmap.MD5Hash ?? string.Empty;
+
+        /// <summary>
+        /// Null when placing flags may begin, otherwise the reason, for the player.
+        /// </summary>
+        public string? PlacingBlocker => evaluateBlocker(out _);
+
+        /// <summary>
+        /// What the player can do about <see cref="PlacingBlocker"/>.
+        /// </summary>
+        public ReviewPlacingRemedy PlacingRemedy
+        {
+            get
+            {
+                evaluateBlocker(out var remedy);
+                return remedy;
+            }
+        }
+
+        /// <summary>
+        /// How many flags the player has placed but not sent, across every difficulty.
+        /// </summary>
+        public int UnsentCount => drafts.Count;
+
+        /// <summary>
+        /// How many more flags the player may place before their review would hold more than
+        /// <see cref="MAX_LIVE_FLAGS_PER_REVIEW"/>, counting those already sent this round and the unsent ones.
+        /// </summary>
+        public int DraftRoom => Math.Max(0, MAX_LIVE_FLAGS_PER_REVIEW - (ownCurrentReview()?.Flags.Count ?? 0) - drafts.Count);
+
+        /// <summary>
+        /// How many unsent flags were dropped because a newer version was uploaded or the player changed.
+        /// Reading it resets it, so the tray says so once.
+        /// </summary>
+        public int DiscardedDraftCount
+        {
+            get
+            {
+                int count = discardedDraftCount;
+                discardedDraftCount = 0;
+                return count;
+            }
+        }
+
+        /// <summary>
+        /// True while a write is in flight. Every write refuses to start while it is.
+        /// </summary>
+        public IBindable<bool> IsBusy => isBusy;
+
+        private readonly IAPIProvider api;
+        private readonly INotificationOverlay? notifications;
+        private readonly BeatmapModelDownloader? downloader;
+        private readonly IBindable<bool> preferNoVideo;
+        private readonly IPerformFromScreenRunner? performer;
+        private readonly ReviewDraftStore draftStore;
+
+        private readonly IBindable<APIUser> localUser;
+        private readonly IBindable<APIState> apiState;
+
+        private readonly Bindable<ReviewFetchState> fetchState = new Bindable<ReviewFetchState>(ReviewFetchState.Idle);
+        private readonly Bindable<ReviewSessionMode> mode = new Bindable<ReviewSessionMode>();
+        private readonly Bindable<bool> locked = new Bindable<bool>();
+        private readonly Bindable<bool> isBusy = new Bindable<bool>();
+
+        private readonly List<APIMapReviewFlag> visibleFlags = new List<APIMapReviewFlag>();
+        private readonly List<APIMapReviewFlag> drafts = new List<APIMapReviewFlag>();
+
+        /// <summary>
+        /// The submission in flight, while the session still follows it.
+        /// </summary>
+        private Submission? submitting;
+
+        private IEditorReviewHost? host;
+
+        /// <summary>
+        /// The set the session is about; -1 until an editor attaches.
+        /// </summary>
+        private long setId = -1;
+
+        /// <summary>
+        /// The player the listing and the drafts belong to.
+        /// </summary>
+        private long userId;
+
+        private GetMapReviewsRequest? fetchRequest;
+        private APIRequest? writeRequest;
+
+        private bool draftsLoaded;
+        private int draftsRound;
+        private long lastLocalId;
+        private int discardedDraftCount;
+
+        /// <summary>
+        /// Set when the player chose to drop their changes and place flags: the next editor to attach starts placing.
+        /// </summary>
+        private bool placeOnNextAttach;
+
+        private bool disposed;
+
+        public EditorReviewSession(IAPIProvider api, Storage storage, INotificationOverlay? notifications, BeatmapModelDownloader? downloader, IBindable<bool> preferNoVideo,
+                                   IPerformFromScreenRunner? performer)
+        {
+            this.api = api;
+            this.notifications = notifications;
+            this.downloader = downloader;
+            this.preferNoVideo = preferNoVideo;
+            this.performer = performer;
+
+            draftStore = new ReviewDraftStore(storage);
+
+            userId = api.LocalUser.Value.OnlineID;
+
+            // Both can change off the update thread (the API thread drives the connection state), so the work is
+            // moved onto it before anything is touched.
+            localUser = api.LocalUser.GetBoundCopy();
+            localUser.BindValueChanged(_ => api.Schedule(onAccountChanged));
+
+            apiState = api.State.GetBoundCopy();
+            apiState.BindValueChanged(_ => api.Schedule(onConnectionChanged));
+
+            ShowAnswered.BindValueChanged(_ =>
+            {
+                if (!disposed)
+                    changed();
+            });
+        }
+
+        #region Editor attachment
+
+        /// <summary>
+        /// Called by each editor as it loads, before it shows its first screen. When the player asked to place
+        /// flags after a reload, this is where placing starts, so the editor comes up locked.
+        /// </summary>
+        internal void Attach(IEditorReviewHost newHost)
+        {
+            if (disposed)
+                return;
+
+            host = newHost;
+
+            long newSetId = newHost.ReviewBeatmapSet.OnlineID;
+            bool setChanged = newSetId != setId;
+            setId = newSetId;
+
+            if (checkAccount())
+                return;
+
+            if (setChanged || fetchState.Value == ReviewFetchState.Idle || fetchState.Value == ReviewFetchState.Unavailable)
+                Refresh();
+
+            if (placeOnNextAttach)
+            {
+                placeOnNextAttach = false;
+
+                // A refresh in flight is judged on the listing it will replace; its answer checks again.
+                if (evaluateBlocker(out _, acceptRefreshing: true) is string reason)
+                    postError(reason);
+                else
+                    enterPlacing();
+            }
+            else if (mode.Value == ReviewSessionMode.Placing && evaluateBlocker(out _, acceptRefreshing: true) is string reason)
+            {
+                // A difficulty switch can land on one that was never uploaded, or one with stray changes.
+                leavePlacing();
+                postError(reason);
+            }
+
+            changed();
+        }
+
+        /// <summary>
+        /// Called by an editor that is going away. A later editor may already have attached, in which case nothing changes.
+        /// </summary>
+        internal void Detach(IEditorReviewHost oldHost)
+        {
+            if (host != oldHost)
+                return;
+
+            host = null;
+            changed();
+        }
+
+        /// <summary>
+        /// The reload that would have started placing did not happen (the switch was cancelled).
+        /// </summary>
+        internal void CancelPendingPlace() => placeOnNextAttach = false;
+
+        #endregion
+
+        #region Listing
+
+        /// <summary>
+        /// Reads the set's reviews again. Does nothing visible when the player is signed out or the set was never
+        /// uploaded, beyond reporting <see cref="ReviewFetchState.Unavailable"/>.
+        /// </summary>
+        public void Refresh()
+        {
+            if (disposed)
+                return;
+
+            fetchRequest?.Cancel();
+            fetchRequest = null;
+
+            if (!isSignedIn || setId <= 0)
+            {
+                FailureMessage = null;
+                fetchState.Value = ReviewFetchState.Unavailable;
+                changed();
+                return;
+            }
+
+            var request = new GetMapReviewsRequest(setId);
+            long requestedFor = userId;
+            long requestedSet = setId;
+
+            request.Success += list =>
+            {
+                if (fetchRequest != request)
+                    return;
+
+                fetchRequest = null;
+
+                if (checkAccount() || requestedFor != userId || requestedSet != setId)
+                    return;
+
+                onListLoaded(list);
+            };
+
+            request.Failure += e =>
+            {
+                if (fetchRequest != request)
+                    return;
+
+                fetchRequest = null;
+
+                if (e is OperationCanceledException)
+                    return;
+
+                FailureMessage = isNotFound(e) ? reviews_unavailable : messageFor(e);
+                fetchState.Value = ReviewFetchState.Failed;
+                changed();
+            };
+
+            fetchRequest = request;
+            FailureMessage = null;
+            fetchState.Value = ReviewFetchState.Loading;
+            changed();
+
+            api.Queue(request);
+        }
+
+        private void onListLoaded(APIMapReviewList list)
+        {
+            List = list;
+            FailureMessage = null;
+            fetchState.Value = ReviewFetchState.Loaded;
+
+            reconcileDrafts(list.VersionNo);
+
+            switch (mode.Value)
+            {
+                case ReviewSessionMode.Viewing:
+                    var fresh = Selected == null ? null : findReview(Selected.Id);
+
+                    if (fresh == null)
+                    {
+                        Selected = null;
+                        setMode(ReviewSessionMode.None);
+                    }
+                    else
+                        Selected = fresh;
+
+                    break;
+
+                case ReviewSessionMode.Placing:
+                    Selected = ownCurrentReview();
+
+                    // A newer upload (or the player gaining the set) ends placing on the spot. With no editor attached
+                    // (between the editors of a difficulty switch) there is nothing to judge yet; the next to attach does.
+                    if (host != null && evaluateBlocker(out _) is string reason)
+                    {
+                        leavePlacing();
+                        postError(reason);
+                    }
+
+                    break;
+            }
+
+            changed();
+        }
+
+        #endregion
+
+        #region Viewing and placing
+
+        /// <summary>
+        /// Shows one review's flags. Leaves placing if the player was placing.
+        /// </summary>
+        public void Select(long reviewId)
+        {
+            var review = findReview(reviewId);
+
+            if (review == null)
+                return;
+
+            Selected = review;
+            setMode(ReviewSessionMode.Viewing);
+            changed();
+        }
+
+        /// <summary>
+        /// Shows no review.
+        /// </summary>
+        public void Deselect()
+        {
+            if (mode.Value == ReviewSessionMode.None && Selected == null)
+                return;
+
+            Selected = null;
+            setMode(ReviewSessionMode.None);
+            changed();
+        }
+
+        /// <summary>
+        /// Starts placing flags, which locks the editor.
+        /// </summary>
+        /// <returns>False, with nothing changed, when <see cref="PlacingBlocker"/> holds.</returns>
+        public bool StartPlacing()
+        {
+            if (mode.Value == ReviewSessionMode.Placing)
+                return true;
+
+            if (evaluateBlocker(out _) != null)
+                return false;
+
+            enterPlacing();
+            changed();
+            return true;
+        }
+
+        /// <summary>
+        /// Stops placing flags and unlocks the editor. Unsent flags stay on disk.
+        /// </summary>
+        public void StopPlacing()
+        {
+            if (mode.Value != ReviewSessionMode.Placing)
+                return;
+
+            leavePlacing();
+            changed();
+        }
+
+        /// <summary>
+        /// The remedy for unsaved changes: drops them (asking first) and reloads the difficulty, and the reloaded
+        /// editor starts placing as it comes up.
+        /// </summary>
+        public void DiscardChangesAndPlace()
+        {
+            if (host == null)
+                return;
+
+            string? reason = evaluateBlocker(out var remedy);
+
+            if (reason != null && remedy != ReviewPlacingRemedy.DiscardChanges)
+            {
+                postError(reason);
+                return;
+            }
+
+            host.DiscardAndReload(() => placeOnNextAttach = true);
+        }
+
+        /// <summary>
+        /// The remedy for an out of date copy: leaves the editor (through the usual save prompt) and downloads
+        /// the latest upload of the set.
+        /// </summary>
+        public void UpdateMapAndExit()
+        {
+            if (host == null)
+                return;
+
+            // Captured now: the editor, its loader and this session are gone by the time the download starts.
+            var set = host.ReviewBeatmapSet;
+            string title = host.ReviewBeatmap.Metadata.GetDisplayTitle();
+            var setDownloader = downloader;
+            var notificationOverlay = notifications;
+            var runner = performer;
+            bool withoutVideo = preferNoVideo.Value;
+
+            host.PromptToSaveThenExit(() =>
+            {
+                if (runner == null)
+                    startUpdate();
+                else
+                    runner.PerformFromScreen(_ => startUpdate(), new[] { typeof(SongSelect) });
+            });
+
+            void startUpdate()
+            {
+                if (setDownloader == null)
+                    return;
+
+                if (setDownloader.GetExistingDownload(set) != null)
+                {
+                    notificationOverlay?.Post(new SimpleNotification { Text = EditorReviewStrings.AlreadyUpdatingMap(title) });
+                    return;
+                }
+
+                setDownloader.DownloadAsUpdate(set, withoutVideo);
+                notificationOverlay?.Post(new SimpleNotification { Text = EditorReviewStrings.UpdatingMap(title) });
+            }
+        }
+
+        private void enterPlacing()
+        {
+            Selected = ownCurrentReview();
+            setMode(ReviewSessionMode.Placing);
+        }
+
+        private void leavePlacing()
+        {
+            Selected = null;
+            setMode(ReviewSessionMode.None);
+        }
+
+        private void setMode(ReviewSessionMode newMode)
+        {
+            mode.Value = newMode;
+            locked.Value = newMode == ReviewSessionMode.Placing;
+        }
+
+        /// <param name="remedy">What the player can do about the returned reason.</param>
+        /// <param name="acceptRefreshing">Whether the last listing still counts while a newer one is being read.
+        /// Only safe where the answer is checked again when it lands (placing re-checks in <see cref="onListLoaded"/>).</param>
+        private string? evaluateBlocker(out ReviewPlacingRemedy remedy, bool acceptRefreshing = false)
+        {
+            remedy = ReviewPlacingRemedy.None;
+
+            if (api.State.Value != APIState.Online || !isSignedIn)
+                return blocker_sign_in;
+
+            if (host == null || setId <= 0)
+                return blocker_set_not_uploaded;
+
+            var current = host.ReviewBeatmap;
+
+            if (current.OnlineID <= 0)
+                return blocker_difficulty_not_uploaded;
+
+            bool listUsable = fetchState.Value == ReviewFetchState.Loaded || (acceptRefreshing && fetchState.Value == ReviewFetchState.Loading);
+
+            if (!listUsable || List == null)
+                return FailureMessage ?? blocker_loading;
+
+            if (IsOwner)
+                return blocker_own_map;
+
+            if (!List.Reviewable)
+                return blocker_not_reviewable;
+
+            bool currentIsLive = false;
+            var localBeatmaps = host.ReviewBeatmapSet.Beatmaps;
+
+            for (int i = 0; i < List.Beatmaps.Count; i++)
+            {
+                var live = List.Beatmaps[i];
+
+                if (live.Id == current.OnlineID)
+                {
+                    currentIsLive = true;
+
+                    // The open difficulty's own info is the one a save refreshes.
+                    if (!sameChecksum(current.MD5Hash, live.Checksum))
+                        return outOfDate(out remedy);
+
+                    continue;
+                }
+
+                BeatmapInfo? local = null;
+
+                for (int j = 0; j < localBeatmaps.Count; j++)
+                {
+                    if (localBeatmaps[j].OnlineID == live.Id)
+                    {
+                        local = localBeatmaps[j];
+                        break;
+                    }
+                }
+
+                if (local == null || !sameChecksum(local.MD5Hash, live.Checksum))
+                    return outOfDate(out remedy);
+            }
+
+            // Uploaded once, but no longer part of the map: the server would refuse every flag on it.
+            if (!currentIsLive)
+                return blocker_difficulty_not_live;
+
+            if (host.HasUnsavedChanges)
+            {
+                remedy = ReviewPlacingRemedy.DiscardChanges;
+                return blocker_unsaved;
+            }
+
+            return null;
+
+            static string outOfDate(out ReviewPlacingRemedy r)
+            {
+                r = ReviewPlacingRemedy.UpdateMap;
+                return blocker_out_of_date;
+            }
+        }
+
+        private static bool sameChecksum(string local, string server) => string.Equals(local, server, StringComparison.OrdinalIgnoreCase);
+
+        #endregion
+
+        #region Drafts
+
+        /// <summary>
+        /// Keeps a new unsent flag, placed on the difficulty open in the editor.
+        /// </summary>
+        /// <returns>The flag's key (its local id), or 0 when the player is not placing or <see cref="DraftRoom"/> is used up,
+        /// in which case nothing is kept.</returns>
+        public long AddDraft(APIMapReviewFlag flag)
+        {
+            if (mode.Value != ReviewSessionMode.Placing || DraftRoom <= 0)
+                return 0;
+
+            flag.Id = 0;
+            flag.LocalId = --lastLocalId;
+            stampDifficulty(flag, null);
+
+            drafts.Add(flag);
+            saveDrafts();
+            changed();
+
+            return flag.LocalId;
+        }
+
+        /// <summary>
+        /// Replaces an unsent flag, keeping its key and the difficulty it was placed on.
+        /// </summary>
+        public void UpdateDraft(long key, APIMapReviewFlag flag)
+        {
+            int index = drafts.FindIndex(d => d.LocalId == key);
+
+            if (index < 0)
+                return;
+
+            if (submitting != null && submitting.Keys.Contains(key))
+                submitting.Edited.Add(key);
+
+            flag.Id = 0;
+            flag.LocalId = key;
+            stampDifficulty(flag, drafts[index]);
+
+            drafts[index] = flag;
+            saveDrafts();
+            changed();
+        }
+
+        public void RemoveDraft(long key)
+        {
+            if (drafts.RemoveAll(d => d.LocalId == key) == 0)
+                return;
+
+            saveDrafts();
+            changed();
+        }
+
+        private void stampDifficulty(APIMapReviewFlag flag, APIMapReviewFlag? placedAs)
+        {
+            if (MapReviewWire.NamesNoDifficulty(flag.Scope))
+            {
+                flag.BeatmapId = null;
+                flag.BeatmapMd5 = null;
+                return;
+            }
+
+            flag.BeatmapId = placedAs?.BeatmapId ?? CurrentBeatmapOnlineId;
+            flag.BeatmapMd5 = (placedAs?.BeatmapMd5 ?? CurrentBeatmapMd5).ToLowerInvariant();
+        }
+
+        /// <summary>
+        /// Brings the drafts in line with a fresh listing: read from disk the first time, dropped when they were
+        /// placed on an older round.
+        /// </summary>
+        private void reconcileDrafts(int round)
+        {
+            if (!draftsLoaded)
+            {
+                // An unreadable file reads as none; it is left alone (or set aside) rather than written over.
+                var stored = draftStore.Load(userId, setId);
+
+                drafts.Clear();
+                drafts.AddRange(stored?.Flags ?? new List<APIMapReviewFlag>());
+                draftsRound = stored?.Round ?? round;
+                draftsLoaded = true;
+
+                foreach (var draft in drafts)
+                    lastLocalId = Math.Min(lastLocalId, draft.LocalId);
+            }
+
+            bool discarded = drafts.Count > 0 && draftsRound != round;
+
+            if (discarded)
+            {
+                discardedDraftCount += drafts.Count;
+                drafts.Clear();
+            }
+
+            draftsRound = round;
+
+            // Kept drafts are on disk as they are; only dropping some changes the file.
+            if (discarded)
+                saveDrafts();
+        }
+
+        private void saveDrafts()
+        {
+            if (!draftsLoaded || setId <= 0 || userId <= APIUser.SYSTEM_USER_ID)
+                return;
+
+            draftStore.Save(userId, setId, draftsRound, drafts);
+        }
+
+        #endregion
+
+        #region Writes
+
+        /// <summary>
+        /// Sends the unsent flags that exist now as the player's review: at most <see cref="MAX_FLAGS_PER_SUBMISSION"/>,
+        /// and no more than the review has room for. On success exactly those are removed; on failure all of them stay.
+        /// </summary>
+        /// <remarks>
+        /// The server may store a submission whose answer never reaches the session (the editor closed, or the player
+        /// changed, while it was in flight), so such a submission is left to finish, and its answer still removes what it
+        /// stored from the unsent flags on disk. Otherwise the next submission would send them again.
+        /// </remarks>
+        public void Submit()
+        {
+            if (drafts.Count == 0 || !canWrite())
+                return;
+
+            if (IsOwner)
+            {
+                postError(blocker_own_map);
+                return;
+            }
+
+            int room = MAX_LIVE_FLAGS_PER_REVIEW - (ownCurrentReview()?.Flags.Count ?? 0);
+
+            if (room <= 0)
+            {
+                postError(EditorReviewStrings.ReviewFullSent(MAX_LIVE_FLAGS_PER_REVIEW));
+                return;
+            }
+
+            var sent = drafts.Take(Math.Min(MAX_FLAGS_PER_SUBMISSION, room)).ToList();
+            var submission = new Submission(userId, setId, draftsRound, sent);
+
+            submitting = submission;
+
+            runWrite(new SubmitMapReviewRequest(setId, List!.VersionNo, sent), review =>
+            {
+                forgetSent(submission);
+                replaceReview(review);
+            }, EditorReviewStrings.ReviewSent, reviews_unavailable, _ => forgetSent(submission));
+        }
+
+        /// <summary>
+        /// Takes back one of the player's own submitted flags, while the owner has not answered it.
+        /// </summary>
+        public void Withdraw(long flagId)
+        {
+            if (!canWrite())
+                return;
+
+            runWrite(new WithdrawMapReviewFlagRequest(setId, flagId), replaceReview, EditorReviewStrings.FlagWithdrawn);
+        }
+
+        /// <summary>
+        /// Moves one of the player's own submitted flags to <paramref name="moved"/>, a copy of it on its new place. The
+        /// server can't move a flag, so the flag is withdrawn and the copy becomes an unsent flag, to be submitted again.
+        /// </summary>
+        /// <remarks>
+        /// The copy is kept before the withdrawal is sent, so nothing is lost when its answer never arrives (the editor
+        /// closed, or the player changed, while it was in flight). It is taken away again when the server refuses the
+        /// withdrawal, so the flag is not left both sent and unsent.
+        /// </remarks>
+        /// <returns>Whether the move was started.</returns>
+        public bool MoveSent(long flagId, APIMapReviewFlag moved)
+        {
+            if (mode.Value != ReviewSessionMode.Placing || !canWrite())
+                return false;
+
+            if (DraftRoom <= 0)
+            {
+                postError(EditorReviewStrings.ReviewFull(MAX_LIVE_FLAGS_PER_REVIEW));
+                return false;
+            }
+
+            long key = AddDraft(moved);
+
+            if (key == 0)
+                return false;
+
+            runWrite(new WithdrawMapReviewFlagRequest(setId, flagId), replaceReview, EditorReviewStrings.FlagMoved, failed: () => RemoveDraft(key));
+            return true;
+        }
+
+        /// <summary>
+        /// The owner marks a flag fixed, won't fix (with <paramref name="note"/>), or open again.
+        /// </summary>
+        /// <param name="flagId">The flag's server id.</param>
+        /// <param name="status">One of the status strings in <see cref="MapReviewWire"/>.</param>
+        /// <param name="note">The won't fix reason; null for the other two.</param>
+        public void Resolve(long flagId, string status, string? note)
+        {
+            if (!canWrite())
+                return;
+
+            LocalisableString done = status switch
+            {
+                MapReviewWire.STATUS_FIXED => EditorReviewStrings.FlagFixed,
+                MapReviewWire.STATUS_WONT_FIX => EditorReviewStrings.FlagWontFix,
+                _ => EditorReviewStrings.FlagReopened,
+            };
+
+            runWrite(new ResolveMapReviewFlagRequest(setId, flagId, status, note), replaceReview, done);
+        }
+
+        /// <summary>
+        /// The owner hides a review from their tray, or shows it again.
+        /// </summary>
+        public void SetHidden(long reviewId, bool hidden)
+        {
+            if (!canWrite())
+                return;
+
+            runWrite(new HideMapReviewRequest(setId, reviewId, hidden), replaceReview, hidden ? EditorReviewStrings.ReviewHidden : EditorReviewStrings.ReviewShown);
+        }
+
+        /// <summary>
+        /// Deletes a review: the player's own while none of its flags is answered, or anyone's for a moderator.
+        /// </summary>
+        public void Delete(long reviewId)
+        {
+            if (!canWrite())
+                return;
+
+            runWrite(new DeleteMapReviewRequest(setId, reviewId), _ =>
+            {
+                List?.Reviews.RemoveAll(r => r.Id == reviewId);
+
+                if (Selected?.Id == reviewId)
+                {
+                    Selected = null;
+
+                    // Placing carries on: the next submission starts a fresh review.
+                    if (mode.Value == ReviewSessionMode.Viewing)
+                        setMode(ReviewSessionMode.None);
+                }
+            }, EditorReviewStrings.ReviewDeleted);
+        }
+
+        private bool canWrite()
+        {
+            if (disposed || isBusy.Value)
+                return false;
+
+            if (api.State.Value != APIState.Online || !isSignedIn)
+            {
+                postError(blocker_sign_in);
+                return false;
+            }
+
+            return List != null && setId > 0;
+        }
+
+        /// <param name="request">The write.</param>
+        /// <param name="apply">What its answer changes, while the session still follows it.</param>
+        /// <param name="done">What the player is told when it went through.</param>
+        /// <param name="notFound">What the player is told when the server no longer has what it was about; by default,
+        /// that the review or flag no longer exists.</param>
+        /// <param name="orphaned">What its answer changes when it arrives after the session let go of the write.</param>
+        /// <param name="failed">What a refusal undoes, while the session still follows the write.</param>
+        private void runWrite<T>(APIRequest<T> request, Action<T> apply, LocalisableString done, string? notFound = null, Action<T>? orphaned = null,
+                                 Action? failed = null)
+            where T : class
+        {
+            long requestedFor = userId;
+
+            request.Success += result =>
+            {
+                if (writeRequest != request)
+                {
+                    orphaned?.Invoke(result);
+                    return;
+                }
+
+                writeRequest = null;
+                submitting = null;
+                isBusy.Value = false;
+
+                if (checkAccount() || requestedFor != userId)
+                {
+                    orphaned?.Invoke(result);
+                    return;
+                }
+
+                apply(result);
+                changed();
+                post(done);
+            };
+
+            request.Failure += e =>
+            {
+                if (writeRequest != request)
+                    return;
+
+                writeRequest = null;
+                submitting = null;
+                isBusy.Value = false;
+
+                if (e is OperationCanceledException)
+                    return;
+
+                failed?.Invoke();
+
+                // The server's "not found" is not written for the player; the review or flag went away elsewhere
+                // (withdrawn, deleted by a moderator, or the set hidden).
+                bool gone = isNotFound(e);
+
+                postError(gone ? notFound ?? no_longer_exists : messageFor(e));
+
+                // A conflict means the set moved on (a new upload, a status change), and a missing target means the
+                // listing is stale: read it again either way.
+                if (gone || e is APIException { StatusCode: HttpStatusCode.Conflict })
+                    Refresh();
+            };
+
+            writeRequest = request;
+            isBusy.Value = true;
+
+            api.Queue(request);
+        }
+
+        /// <summary>
+        /// Puts a review returned by a write in place of the listed one with its id, or first in the listing when it is new.
+        /// </summary>
+        private void replaceReview(APIMapReview review)
+        {
+            if (List == null)
+                return;
+
+            int index = List.Reviews.FindIndex(r => r.Id == review.Id);
+
+            if (index >= 0)
+                List.Reviews[index] = review;
+            else
+                List.Reviews.Insert(0, review);
+
+            if (Selected?.Id == review.Id)
+                Selected = review;
+            else if (mode.Value == ReviewSessionMode.Placing && review.UserId == userId && review.Current)
+            {
+                // The player has one live review a round, so a different one coming back means the server started afresh
+                // (the one shown was deleted elsewhere): it takes the old one's place.
+                List.Reviews.RemoveAll(r => r.Id != review.Id && r.UserId == userId && r.Current);
+                Selected = review;
+            }
+        }
+
+        /// <summary>
+        /// Removes from the unsent flags those <paramref name="submission"/> stored, except any changed since it was sent,
+        /// which were not sent as they now stand. Works on the file when the session no longer holds that player's drafts.
+        /// </summary>
+        private void forgetSent(Submission submission)
+        {
+            bool stored(APIMapReviewFlag d) => submission.Keys.Contains(d.LocalId) && !submission.Edited.Contains(d.LocalId);
+
+            if (!disposed && draftsLoaded && userId == submission.UserId && setId == submission.SetId)
+            {
+                if (drafts.RemoveAll(stored) > 0)
+                {
+                    saveDrafts();
+                    changed();
+                }
+
+                return;
+            }
+
+            var file = draftStore.Load(submission.UserId, submission.SetId);
+
+            if (file == null || file.Value.Round != submission.Round)
+                return;
+
+            if (file.Value.Flags.RemoveAll(stored) > 0)
+                draftStore.Save(submission.UserId, submission.SetId, submission.Round, file.Value.Flags);
+        }
+
+        /// <summary>
+        /// Stops following the write in flight. A submission is left to finish (see <see cref="Submit"/>); any other
+        /// write is abandoned.
+        /// </summary>
+        private void letGoOfWrite()
+        {
+            if (submitting == null)
+                writeRequest?.Cancel();
+
+            submitting = null;
+            writeRequest = null;
+            isBusy.Value = false;
+        }
+
+        /// <summary>
+        /// One submission: who sent it for which set and round, the keys of the unsent flags it carries, and those of
+        /// them changed after it was sent.
+        /// </summary>
+        private class Submission
+        {
+            public readonly long UserId;
+            public readonly long SetId;
+            public readonly int Round;
+            public readonly HashSet<long> Keys = new HashSet<long>();
+            public readonly HashSet<long> Edited = new HashSet<long>();
+
+            public Submission(long userId, long setId, int round, IEnumerable<APIMapReviewFlag> sent)
+            {
+                UserId = userId;
+                SetId = setId;
+                Round = round;
+
+                foreach (var flag in sent)
+                    Keys.Add(flag.LocalId);
+            }
+        }
+
+        #endregion
+
+        public ReviewSummary Summarise(APIMapReview review)
+        {
+            long current = CurrentBeatmapOnlineId;
+            int onThisDifficulty = 0;
+            int resolved = 0;
+            int addedLater = 0;
+
+            foreach (var flag in review.Flags)
+            {
+                if (isOnDifficulty(flag, current))
+                    onThisDifficulty++;
+
+                if (isAnswered(flag))
+                    resolved++;
+
+                if (flag.Batch > 1)
+                    addedLater++;
+            }
+
+            return new ReviewSummary(review.Flags.Count, onThisDifficulty, resolved, addedLater);
+        }
+
+        #region Account
+
+        private bool isSignedIn => api.State.Value != APIState.Offline && api.LocalUser.Value.OnlineID > APIUser.SYSTEM_USER_ID;
+
+        private void onAccountChanged()
+        {
+            if (!disposed)
+                checkAccount();
+        }
+
+        private void onConnectionChanged()
+        {
+            if (disposed || checkAccount())
+                return;
+
+            // Coming back online after the listing was skipped (or flushed by an outage) reads it again.
+            if (api.State.Value == APIState.Online && (fetchState.Value == ReviewFetchState.Unavailable || fetchState.Value == ReviewFetchState.Failed))
+                Refresh();
+            else
+                changed();
+        }
+
+        /// <summary>
+        /// When the signed-in player is not the one the session was built for, starts over for the new one:
+        /// stops placing or viewing, drops the listing and the unsent flags held in memory (theirs stay on disk),
+        /// abandons any request in flight and reads the listing again.
+        /// </summary>
+        /// <returns>Whether the player had changed.</returns>
+        private bool checkAccount()
+        {
+            long now = api.LocalUser.Value.OnlineID;
+
+            if (now == userId)
+                return false;
+
+            userId = now;
+
+            fetchRequest?.Cancel();
+            fetchRequest = null;
+            letGoOfWrite();
+
+            placeOnNextAttach = false;
+            Selected = null;
+            setMode(ReviewSessionMode.None);
+
+            List = null;
+            FailureMessage = null;
+            fetchState.Value = ReviewFetchState.Idle;
+
+            drafts.Clear();
+            draftsLoaded = false;
+            draftsRound = 0;
+
+            Refresh();
+            return true;
+        }
+
+        #endregion
+
+        private void changed()
+        {
+            visibleFlags.Clear();
+
+            long current = CurrentBeatmapOnlineId;
+
+            switch (mode.Value)
+            {
+                case ReviewSessionMode.Viewing:
+                    if (Selected != null)
+                        addVisible(Selected.Flags, current);
+                    break;
+
+                case ReviewSessionMode.Placing:
+                    if (Selected != null)
+                        addVisible(Selected.Flags, current);
+
+                    addVisible(drafts, current);
+                    break;
+            }
+
+            Revision++;
+        }
+
+        private void addVisible(List<APIMapReviewFlag> flags, long current)
+        {
+            bool showAnswered = ShowAnswered.Value;
+
+            foreach (var flag in flags)
+            {
+                if (isOnDifficulty(flag, current) && (showAnswered || !isAnswered(flag)))
+                    visibleFlags.Add(flag);
+            }
+        }
+
+        private static bool isOnDifficulty(APIMapReviewFlag flag, long beatmapId)
+            => MapReviewWire.NamesNoDifficulty(flag.Scope) || (beatmapId > 0 && flag.BeatmapId == beatmapId);
+
+        /// <summary>
+        /// Whether the owner has marked the flag fixed or won't fix. An unsent flag has no status, so it never is.
+        /// </summary>
+        private static bool isAnswered(APIMapReviewFlag flag)
+            => flag.Status == MapReviewWire.STATUS_FIXED || flag.Status == MapReviewWire.STATUS_WONT_FIX;
+
+        private APIMapReview? findReview(long reviewId) => List?.Reviews.Find(r => r.Id == reviewId);
+
+        private APIMapReview? ownCurrentReview() => List?.Reviews.Find(r => r.UserId == userId && r.Current);
+
+        private static bool isNotFound(Exception e)
+            => e is APIException { StatusCode: HttpStatusCode.NotFound }
+               // A body without an error message arrives as the bare status name.
+               || (e is WebException && e.Message == nameof(HttpStatusCode.NotFound));
+
+        /// <summary>
+        /// The server's own words when it sent some, otherwise a general apology.
+        /// </summary>
+        private static string messageFor(Exception e)
+        {
+            if (e is APIException && !string.IsNullOrEmpty(e.Message))
+                return e.Message;
+
+            if (e is WebException && e.Message == APIAccess.NOT_LOGGED_IN_MESSAGE)
+                return blocker_sign_in;
+
+            return write_failed;
+        }
+
+        private void post(LocalisableString text) => notifications?.Post(new SimpleNotification { Text = text });
+
+        private void postError(LocalisableString text) => notifications?.Post(new SimpleErrorNotification { Text = text });
+
+        public void Dispose()
+        {
+            if (disposed)
+                return;
+
+            disposed = true;
+
+            fetchRequest?.Cancel();
+            fetchRequest = null;
+            letGoOfWrite();
+
+            localUser.UnbindAll();
+            apiState.UnbindAll();
+
+            GC.SuppressFinalize(this);
+        }
+    }
+}

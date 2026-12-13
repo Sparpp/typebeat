@@ -1,0 +1,765 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using osu.Framework.Allocation;
+using osu.Framework.Bindables;
+using osu.Framework.Extensions;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
+using typebeat.Game.Graphics;
+using typebeat.Game.Graphics.Containers;
+using typebeat.Game.Graphics.Sprites;
+using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Graphics.UserInterfaceV2;
+using typebeat.Game.Localisation;
+using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Rulesets.TypeBeat.UI;
+using typebeat.Game.Screens.Edit;
+using typebeat.Game.Screens.Edit.Review;
+using osuTK;
+
+namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
+{
+    /// <summary>
+    /// One flag, in the shape the player can act on it:
+    /// <list type="bullet">
+    /// <item>something just picked, or an unsent flag: what is flagged, the six kinds, must fix or suggestion, the one
+    /// detail the kind takes there, and Add or Save (with Remove for an unsent flag) and Cancel. A field of the setup or
+    /// timing screen is only ever flagged with a note, so its kind is fixed and the kinds are not offered;</item>
+    /// <item>the player's own sent flag: its description, and Withdraw while the owner has not answered it;</item>
+    /// <item>the owner, while they may answer the review: its description, Fixed, Won't fix with a reason, and Reopen
+    /// once answered;</item>
+    /// <item>anyone else: the description alone.</item>
+    /// </list>
+    /// It holds a <see cref="ReviewFlagTarget"/>, never the mark it was opened from, and closes itself when its flag
+    /// stops being shown (withdrawn, removed, sent, or the review closed), or for a new flag when placing stops.
+    /// </summary>
+    public partial class ReviewFlagPopover : OsuPopover
+    {
+        private const float width = 320;
+
+        public ReviewFlagTarget Target { get; }
+
+        /// <summary>The kind being picked (new and unsent flags).</summary>
+        public readonly Bindable<ReviewFlagKind> Kind = new Bindable<ReviewFlagKind>();
+
+        /// <summary>Must fix or suggestion (new and unsent flags). Must fix by default.</summary>
+        public readonly Bindable<ReviewFlagSeverity> Severity = new Bindable<ReviewFlagSeverity>(ReviewFlagSeverity.MustFix);
+
+        /// <summary>For a whole-difficulty flag, whether it covers every difficulty of the set instead.</summary>
+        public readonly BindableBool WholeSet = new BindableBool();
+
+        /// <summary>The detail input the kind takes on what is flagged, if any.</summary>
+        public ReviewDetailInput DetailInput { get; private set; }
+
+        /// <summary>Why the last action was refused, for the player; empty when it was not.</summary>
+        public string MessageText { get; private set; } = string.Empty;
+
+        /// <summary>Whether this popover edits a flag (a new or unsent one) rather than showing a sent one.</summary>
+        public bool IsEditor { get; private set; }
+
+        public OsuTextBox DetailBox { get; private set; } = null!;
+        public OsuTextBox ReasonBox { get; private set; } = null!;
+
+        public RoundedButton CommitButton { get; private set; } = null!;
+        public RoundedButton RemoveButton { get; private set; } = null!;
+        public RoundedButton CancelButton { get; private set; } = null!;
+        public RoundedButton WithdrawButton { get; private set; } = null!;
+        public RoundedButton FixedButton { get; private set; } = null!;
+        public RoundedButton WontFixButton { get; private set; } = null!;
+        public RoundedButton ReopenButton { get; private set; } = null!;
+
+        /// <summary>The button that picks <paramref name="kind"/> (new and unsent flags).</summary>
+        public ChoiceButton KindButton(ReviewFlagKind kind) => kindButtons[kind];
+
+        [Resolved]
+        private LyricReviewState review { get; set; } = null!;
+
+        [Resolved]
+        private EditorBeatmap editorBeatmap { get; set; } = null!;
+
+        private readonly Dictionary<ReviewFlagKind, ChoiceButton> kindButtons = new Dictionary<ReviewFlagKind, ChoiceButton>();
+        private readonly Dictionary<ReviewDetailInput, string> detailTexts = new Dictionary<ReviewDetailInput, string>();
+
+        public ChoiceButton MustFixButton { get; private set; } = null!;
+        public ChoiceButton SuggestionButton { get; private set; } = null!;
+        private OsuTextFlowContainer description = null!;
+        private OsuTextFlowContainer message = null!;
+
+        /// <summary>For a new or unsent flag: where it goes, as captured (its scope, anchor and snapshot).</summary>
+        private APIMapReviewFlag? anchor;
+
+        private bool hasDraggedTime;
+
+        /// <summary>For a word, its split as it is now, which the split box is prefilled with.</summary>
+        private string? currentSplitText;
+        private bool detailShown;
+        private int seenRevision = -1;
+
+        private static readonly ReviewFlagKind[] kinds =
+        {
+            ReviewFlagKind.Early, ReviewFlagKind.Late, ReviewFlagKind.Subdivisions, ReviewFlagKind.Other,
+        };
+
+        public ReviewFlagPopover(ReviewFlagTarget target)
+        {
+            Target = target;
+            AutoSizeAxes = Axes.Both;
+        }
+
+        [BackgroundDependencyLoader]
+        private void load(OsuColour colours)
+        {
+            var shown = Target.IsNew ? null : review.Find(Target.Key);
+
+            anchor = Target.Anchor;
+
+            if (shown?.IsDraft == true)
+                anchor = anchorOf(shown);
+
+            IsEditor = anchor != null;
+
+            message = new OsuTextFlowContainer(s => s.Font = OsuFont.GetFont(size: 14))
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Colour = colours.RedLight,
+                Alpha = 0,
+            };
+
+            Child = new FillFlowContainer
+            {
+                Direction = FillDirection.Vertical,
+                AutoSizeAxes = Axes.Y,
+                Width = width,
+                Spacing = new Vector2(8),
+                Children = IsEditor ? createEditor(shown) : createViewer(),
+            };
+
+            if (IsEditor)
+            {
+                Kind.BindValueChanged(_ => updateEditor());
+                Severity.BindValueChanged(_ => updateEditor());
+                WholeSet.BindValueChanged(_ => updateEditor());
+                updateEditor();
+            }
+
+            // A refusal is about what was entered when it was given, so it goes as soon as that changes.
+            (IsEditor ? DetailBox : ReasonBox).Current.BindValueChanged(_ => hideMessage());
+        }
+
+        #region Editing a new or unsent flag
+
+        private Drawable[] createEditor(APIMapReviewFlag? draft)
+        {
+            var place = anchor!;
+            var scope = ReviewFlags.ScopeOf(place);
+
+            if (draft != null)
+            {
+                Kind.Value = ReviewFlags.KindOf(draft);
+                Severity.Value = ReviewFlags.SeverityOf(draft) == ReviewFlagSeverity.Suggestion ? ReviewFlagSeverity.Suggestion : ReviewFlagSeverity.MustFix;
+                // A time kept on a boundary came from where it was dragged to, so a split there can still say it.
+                hasDraggedTime = ReviewFlags.PartOf(draft) == ReviewFlagPart.Boundary && draft.TargetMs != null;
+
+                if (draft.TargetMs is double time)
+                    detailTexts[ReviewDetailInput.Time] = ReviewFlagText.FormatTime(time);
+
+                // A count and a split share the subdivision box.
+                if (draft.TargetCount is int count)
+                    detailTexts[ReviewDetailInput.Split] = count.ToString(CultureInfo.InvariantCulture);
+
+                if (draft.TargetSplit != null)
+                    detailTexts[ReviewDetailInput.Split] = draft.TargetSplit;
+
+                if (draft.Text != null)
+                {
+                    detailTexts[ReviewDetailInput.Text] = draft.Text;
+
+                    // A timing flag's text is the comment typed in its time box.
+                    if (draft.TargetCount == null && draft.TargetSplit == null)
+                        detailTexts[ReviewDetailInput.Time] = draft.Text;
+                }
+            }
+            else
+            {
+                Kind.Value = Target.SuggestedKind;
+                hasDraggedTime = Target.DraggedTime != null;
+
+                if (Target.DraggedTime is double dragged)
+                    detailTexts[ReviewDetailInput.Time] = ReviewFlagText.FormatTime(dragged);
+            }
+
+            WholeSet.Value = scope == ReviewFlagScope.Set;
+
+            // A setting takes only a note (ReviewFlagDetail.Refusal says so too).
+            bool setting = scope == ReviewFlagScope.Setting;
+
+            if (setting)
+                Kind.Value = ReviewFlagKind.Other;
+
+            if (scope == ReviewFlagScope.Word)
+            {
+                currentSplitText = currentSplit(place, draft?.Key ?? 0);
+                detailTexts.TryAdd(ReviewDetailInput.Split, currentSplitText);
+            }
+
+            var kindFlow = new FillFlowContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Full,
+                Spacing = new Vector2(4),
+                Alpha = setting ? 0 : 1,
+            };
+
+            foreach (var kind in kinds)
+            {
+                var button = new ChoiceButton(kindLabel(kind), ReviewFlagColours.For(kind)) { Width = (width - 8) / 3 };
+                button.Action = () => Kind.Value = kind;
+                kindButtons[kind] = button;
+                kindFlow.Add(button);
+            }
+
+            var children = new Drawable[]
+            {
+                new OsuTextFlowContainer(s => s.Font = OsuFont.GetFont(size: 15, weight: FontWeight.SemiBold))
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Text = draft != null ? "Unsent flag on " + ReviewFlagText.Place(draft) : "Flag " + ReviewFlagText.Place(place),
+                },
+                kindFlow,
+                new FillFlowContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Direction = FillDirection.Horizontal,
+                    Spacing = new Vector2(4),
+                    Children = new Drawable[]
+                    {
+                        MustFixButton = new ChoiceButton("must fix", TypeBeatStyle.UntypedChar)
+                        {
+                            Width = (width - 4) / 2,
+                            Action = () => Severity.Value = ReviewFlagSeverity.MustFix,
+                        },
+                        SuggestionButton = new ChoiceButton("suggestion", TypeBeatStyle.UntypedChar)
+                        {
+                            Width = (width - 4) / 2,
+                            Action = () => Severity.Value = ReviewFlagSeverity.Suggestion,
+                        },
+                    },
+                },
+                new Container
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Alpha = scope == ReviewFlagScope.Difficulty || scope == ReviewFlagScope.Set ? 1 : 0,
+                    Child = new FillFlowContainer
+                    {
+                        AutoSizeAxes = Axes.Both,
+                        Direction = FillDirection.Horizontal,
+                        Spacing = new Vector2(8, 0),
+                        Children = new Drawable[]
+                        {
+                            new SwitchButton { Current = WholeSet },
+                            new OsuSpriteText
+                            {
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                Text = "the whole set (every difficulty)",
+                                Font = OsuFont.GetFont(size: 14),
+                            },
+                        },
+                    },
+                },
+                DetailBox = new OsuTextBox
+                {
+                    RelativeSizeAxes = Axes.X,
+                    Height = 30,
+                    FontSize = 15,
+                    CommitOnFocusLost = false,
+                },
+                message,
+                new FillFlowContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Direction = FillDirection.Horizontal,
+                    Spacing = new Vector2(4),
+                    Children = new Drawable[]
+                    {
+                        CommitButton = actionButton(draft != null ? "Save" : "Add", commitEdit),
+                        RemoveButton = actionButton("Remove", removeDraft),
+                        CancelButton = actionButton("Cancel", this.HidePopover),
+                    },
+                },
+            };
+
+            // Only an unsent flag has anything to remove.
+            RemoveButton.Alpha = draft != null ? 1 : 0;
+
+            return children;
+        }
+
+        private void updateEditor()
+        {
+            var place = anchor!;
+            var kind = Kind.Value;
+
+            hideMessage();
+
+            foreach (var (k, button) in kindButtons)
+                button.Selected = k == kind;
+
+            MustFixButton.Selected = Severity.Value == ReviewFlagSeverity.MustFix;
+            SuggestionButton.Selected = Severity.Value == ReviewFlagSeverity.Suggestion;
+
+            var input = ReviewFlagDetail.InputFor(kind, scopeFor(place), partFor(place, kind), hasDraggedTime);
+
+            DetailBox.PlaceholderText = placeholderFor(input);
+
+            if (input == DetailInput && detailShown)
+                return;
+
+            // What was typed for one kind of detail comes back when a kind taking the same detail is picked again.
+            if (detailShown && DetailInput != ReviewDetailInput.None)
+                detailTexts[DetailInput] = DetailBox.Text;
+
+            detailShown = true;
+            DetailInput = input;
+            DetailBox.Text = detailTexts.GetValueOrDefault(input, string.Empty);
+            DetailBox.Alpha = input == ReviewDetailInput.None ? 0 : 1;
+        }
+
+        /// <summary>
+        /// The flag as the player has set it up, or null with <paramref name="refusal"/> saying why it can't be kept.
+        /// </summary>
+        public APIMapReviewFlag? BuildFlag(out string? refusal)
+        {
+            var place = anchor!;
+            var kind = Kind.Value;
+            var scope = scopeFor(place);
+            var part = partFor(place, kind);
+
+            var flag = new APIMapReviewFlag
+            {
+                Kind = kind == ReviewFlagKind.Unknown ? string.Empty : ReviewFlags.ToWire(kind),
+                Severity = ReviewFlags.ToWire(Severity.Value),
+                Scope = ReviewFlags.ToWire(scope),
+                LineIndex = place.LineIndex,
+                LineCount = place.LineCount,
+                UnitIndex = place.UnitIndex,
+                Part = scope == ReviewFlagScope.Word ? ReviewFlags.ToWire(part) : null,
+                BoundaryIndex = part == ReviewFlagPart.Boundary ? place.BoundaryIndex : null,
+                LineText = place.LineText,
+                WordText = place.WordText,
+                AnchorMs = place.AnchorMs,
+                WordStartMs = place.WordStartMs,
+                WordEndMs = place.WordEndMs,
+                SettingScreen = place.SettingScreen,
+                SettingKey = place.SettingKey,
+                SettingLabel = place.SettingLabel,
+            };
+
+            // A word flag moved off its edge onto the whole word is anchored where the word starts.
+            if (scope == ReviewFlagScope.Word && part != ReviewFlags.PartOf(place) && part == ReviewFlagPart.Whole)
+                flag.AnchorMs = place.WordStartMs;
+
+            // What was picked is kept, so an unsent flag whose kind changes back goes back onto it.
+            if (scope == ReviewFlagScope.Word)
+            {
+                flag.PickedPart = place.Part;
+                flag.PickedBoundaryIndex = place.BoundaryIndex;
+                flag.PickedAnchorMs = place.AnchorMs;
+            }
+
+            string typed = (DetailInput == ReviewDetailInput.None ? string.Empty : DetailBox.Text).Trim();
+
+            if (typed.Length > 0)
+            {
+                switch (DetailInput)
+                {
+                    case ReviewDetailInput.Time:
+                        // A time on its own is the time; anything else is a comment, and a time written in it is
+                        // where the ghost line goes.
+                        if (ReviewFlagText.TryParseTime(typed, out double time))
+                            flag.TargetMs = time;
+                        else
+                        {
+                            flag.Text = typed;
+
+                            if (ReviewFlagText.FindTime(typed, out double found))
+                                flag.TargetMs = found;
+                        }
+
+                        break;
+
+                    case ReviewDetailInput.Split:
+                        // A number is how many pieces; anything else is how it should split. The box starts out holding
+                        // the word's split as it is, which says nothing about how it should be.
+                        if (int.TryParse(typed, NumberStyles.None, CultureInfo.InvariantCulture, out int count))
+                            flag.TargetCount = count;
+                        else if (typed != currentSplitText)
+                            flag.TargetSplit = typed;
+                        break;
+
+                    case ReviewDetailInput.Text:
+                        flag.Text = typed;
+                        break;
+                }
+            }
+
+            refusal = ReviewFlagDetail.Refusal(flag);
+            return refusal == null ? flag : null;
+        }
+
+        private void commitEdit()
+        {
+            var session = review.Session;
+
+            if (session == null)
+                return;
+
+            if (BuildFlag(out string? refusal) is not APIMapReviewFlag flag)
+            {
+                showMessage(refusal!);
+                return;
+            }
+
+            if (Target.IsNew)
+            {
+                if (session.DraftRoom <= 0)
+                {
+                    showMessage(EditorReviewStrings.ReviewFull(EditorReviewSession.MAX_LIVE_FLAGS_PER_REVIEW).ToString());
+                    return;
+                }
+
+                if (session.AddDraft(flag) == 0)
+                {
+                    showMessage("Start a review to place flags.");
+                    return;
+                }
+            }
+            else
+                session.UpdateDraft(Target.Key, flag);
+
+            this.HidePopover();
+        }
+
+        private void removeDraft()
+        {
+            review.Session?.RemoveDraft(Target.Key);
+            this.HidePopover();
+        }
+
+        private ReviewFlagScope scopeFor(APIMapReviewFlag place)
+        {
+            var scope = ReviewFlags.ScopeOf(place);
+
+            if (scope == ReviewFlagScope.Difficulty || scope == ReviewFlagScope.Set)
+                return WholeSet.Value ? ReviewFlagScope.Set : ReviewFlagScope.Difficulty;
+
+            return scope;
+        }
+
+        /// <summary>
+        /// The part of the word a flag of <paramref name="kind"/> goes on: subdivisions, lyrics and other take the whole
+        /// word whichever edge was picked, and a split takes a subdivision or else the whole word.
+        /// </summary>
+        private static ReviewFlagPart partFor(APIMapReviewFlag place, ReviewFlagKind kind)
+        {
+            var part = ReviewFlags.PartOf(place);
+
+            if (ReviewFlags.ScopeOf(place) != ReviewFlagScope.Word)
+                return ReviewFlagPart.Unknown;
+
+            switch (kind)
+            {
+                case ReviewFlagKind.Other:
+                    return ReviewFlagPart.Whole;
+
+                case ReviewFlagKind.Subdivisions:
+                    return part == ReviewFlagPart.Boundary ? part : ReviewFlagPart.Whole;
+
+                default:
+                    return part;
+            }
+        }
+
+        /// <summary>
+        /// The word's split as it is now (its letters with <c>|</c> at each cut), found where the flag points today;
+        /// the snapshotted word when it can't be found.
+        /// </summary>
+        private string currentSplit(APIMapReviewFlag place, long key)
+        {
+            string word = place.WordText ?? string.Empty;
+            var lines = EditorLineSnapshot.For(editorBeatmap).Lines;
+
+            int lineIndex = place.LineIndex ?? -1;
+            int unitIndex = place.UnitIndex ?? -1;
+
+            if (key != 0 && review.Index.TryGetAnchor(key, out var resolved) && resolved.IsPlaced && resolved.UnitIndex >= 0)
+            {
+                lineIndex = resolved.LineIndex;
+                unitIndex = resolved.UnitIndex;
+            }
+
+            if (lineIndex < 0 || lineIndex >= lines.Count || unitIndex < 0 || unitIndex >= lines[lineIndex].Line.Units.Count)
+                return word;
+
+            var unit = lines[lineIndex].Line.Units[unitIndex];
+
+            if (unit.Text != word)
+                return word;
+
+            var split = new StringBuilder(word);
+
+            for (int i = unit.SyllableSplits.Count - 1; i >= 0; i--)
+            {
+                int at = unit.SyllableSplits[i];
+
+                if (at > 0 && at < word.Length)
+                    split.Insert(at, MapReviewWire.SPLIT_CUT);
+            }
+
+            return split.ToString();
+        }
+
+        /// <summary>An unsent flag's place as it was picked, with nothing of what was said about it.</summary>
+        private static APIMapReviewFlag anchorOf(APIMapReviewFlag flag) => new APIMapReviewFlag
+        {
+            Scope = flag.Scope,
+            LineIndex = flag.LineIndex,
+            LineCount = flag.LineCount,
+            UnitIndex = flag.UnitIndex,
+            Part = flag.PickedPart ?? flag.Part,
+            BoundaryIndex = flag.PickedPart != null ? flag.PickedBoundaryIndex : flag.BoundaryIndex,
+            LineText = flag.LineText,
+            WordText = flag.WordText,
+            AnchorMs = flag.PickedPart != null ? flag.PickedAnchorMs : flag.AnchorMs,
+            WordStartMs = flag.WordStartMs,
+            WordEndMs = flag.WordEndMs,
+            SettingScreen = flag.SettingScreen,
+            SettingKey = flag.SettingKey,
+            SettingLabel = flag.SettingLabel,
+        };
+
+        private static string kindLabel(ReviewFlagKind kind)
+        {
+            switch (kind)
+            {
+                case ReviewFlagKind.Early: return "too early";
+                case ReviewFlagKind.Late: return "too late";
+                case ReviewFlagKind.Subdivisions: return "subdivisions";
+                default: return "other";
+            }
+        }
+
+        private static string placeholderFor(ReviewDetailInput input)
+        {
+            switch (input)
+            {
+                case ReviewDetailInput.Time: return "should be at, like 00:37:485, or a comment (optional)";
+                case ReviewDetailInput.Split: return "how it should split, like wa|nna, or how many pieces (optional)";
+                case ReviewDetailInput.Text: return "what is wrong (optional)";
+                default: return string.Empty;
+            }
+        }
+
+        #endregion
+
+        #region Showing a sent flag
+
+        private Drawable[] createViewer()
+        {
+            ReasonBox = new OsuTextBox
+            {
+                RelativeSizeAxes = Axes.X,
+                Height = 30,
+                FontSize = 15,
+                PlaceholderText = "why it won't be fixed",
+                CommitOnFocusLost = false,
+            };
+
+            return new Drawable[]
+            {
+                description = new OsuTextFlowContainer(s => s.Font = OsuFont.GetFont(size: 15))
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                },
+                WithdrawButton = wideButton("Withdraw", () => review.Session?.Withdraw(Target.Key)),
+                FixedButton = wideButton("Fixed", () => resolve(MapReviewWire.STATUS_FIXED, null)),
+                ReasonBox,
+                WontFixButton = wideButton("Won't fix", resolveWontFix),
+                ReopenButton = wideButton("Reopen", () => resolve(MapReviewWire.STATUS_OPEN, null)),
+                message,
+            };
+        }
+
+        private void refreshViewer(APIMapReviewFlag flag)
+        {
+            var session = review.Session!;
+            var status = ReviewFlags.StatusOf(flag);
+
+            bool own = review.CanWithdraw(flag);
+            bool answering = session.CanResolve && !own;
+            bool resolved = status == ReviewFlagStatus.Fixed || status == ReviewFlagStatus.WontFix;
+
+            description.Text = ReviewFlagText.Describe(flag);
+            WithdrawButton.Alpha = own ? 1 : 0;
+            FixedButton.Alpha = ReasonBox.Alpha = WontFixButton.Alpha = answering && !resolved ? 1 : 0;
+            ReopenButton.Alpha = answering && resolved ? 1 : 0;
+        }
+
+        private void resolveWontFix()
+        {
+            string note = ReasonBox.Text.Trim();
+
+            if (ReviewFlagDetail.ResolutionNoteRefusal(note) is string refusal)
+            {
+                showMessage(refusal);
+                return;
+            }
+
+            resolve(MapReviewWire.STATUS_WONT_FIX, note);
+        }
+
+        private void resolve(string status, string? note)
+        {
+            hideMessage();
+            review.Session?.Resolve(Target.Key, status, note);
+        }
+
+        #endregion
+
+        protected override void Update()
+        {
+            base.Update();
+
+            var session = review.Session;
+
+            if (session == null)
+            {
+                close();
+                return;
+            }
+
+            if (Target.IsNew)
+            {
+                if (session.Mode.Value != ReviewSessionMode.Placing)
+                    close();
+            }
+            else if (session.Revision != seenRevision)
+            {
+                seenRevision = session.Revision;
+
+                if (review.Find(Target.Key) is not APIMapReviewFlag flag)
+                {
+                    close();
+                    return;
+                }
+
+                if (!IsEditor)
+                    refreshViewer(flag);
+            }
+
+            if (!IsEditor)
+            {
+                bool idle = !session.IsBusy.Value;
+
+                WithdrawButton.Enabled.Value = idle;
+                FixedButton.Enabled.Value = idle;
+                WontFixButton.Enabled.Value = idle;
+                ReopenButton.Enabled.Value = idle;
+            }
+        }
+
+        private void close()
+        {
+            if (State.Value == Visibility.Visible)
+                this.HidePopover();
+        }
+
+        private void showMessage(string text)
+        {
+            MessageText = text;
+            message.Text = text;
+            message.Alpha = 1;
+        }
+
+        private void hideMessage()
+        {
+            MessageText = string.Empty;
+            message.Alpha = 0;
+        }
+
+        private static RoundedButton actionButton(string text, System.Action action) => new RoundedButton
+        {
+            Text = text,
+            Action = action,
+            Width = (width - 8) / 3,
+            Height = 30,
+        };
+
+        private static RoundedButton wideButton(string text, System.Action action) => new RoundedButton
+        {
+            Text = text,
+            Action = action,
+            RelativeSizeAxes = Axes.X,
+            Height = 30,
+        };
+
+        /// <summary>
+        /// One of a set of choices: a block in the choice's colour, full while picked and faint otherwise.
+        /// </summary>
+        public partial class ChoiceButton : OsuClickableContainer
+        {
+            private readonly Box background;
+            private readonly OsuSpriteText label;
+
+            public ChoiceButton(string text, Colour4 colour)
+            {
+                Height = 28;
+                Masking = true;
+                CornerRadius = 5;
+
+                // Dark lettering on the pale kinds, light on the rest.
+                float luminance = 0.299f * colour.R + 0.587f * colour.G + 0.114f * colour.B;
+
+                Children = new Drawable[]
+                {
+                    background = new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = colour,
+                    },
+                    label = new OsuSpriteText
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Text = text,
+                        Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
+                        Colour = luminance > 0.55f ? TypeBeatStyle.Background : Colour4.White,
+                    },
+                };
+
+                Selected = false;
+            }
+
+            public bool Selected
+            {
+                set
+                {
+                    background.Alpha = value ? 1 : 0.25f;
+                    label.Alpha = value ? 1 : 0.7f;
+                }
+            }
+        }
+    }
+}

@@ -23,6 +23,7 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
+using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.UI;
@@ -60,6 +61,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private LyricFontManager? fontManager { get; set; }
 
         private readonly FillFlowContainer<LineRow> rows;
+
+        /// <summary>Where the list shows a flag's popover from, kept next to the flag's marker while it is open.</summary>
+        public readonly ReviewPopoverAnchor PopoverAnchor;
+
         private readonly OsuScrollContainer scroll;
         private readonly Container listArea;
         private readonly RoundedButton lyricViewButton;
@@ -67,6 +72,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private readonly List<TypeBeatHitObject> displayed = new List<TypeBeatHitObject>();
         private BeatmapLanguage? lastCheckedLanguage;
         private int lastCheckedRevision = -1;
+        private bool lastCheckedReadOnly;
         private readonly EditorLyricFontResolutionCache lyricFontResolution = new EditorLyricFontResolutionCache();
         private string? lyricFontFamily;
 
@@ -117,6 +123,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     Alpha = 0,
                     Action = () =>
                     {
+                        if (state.ReadOnly.Value)
+                            return;
+
                         foreach (LineRow row in rows)
                             row.CommitPendingText();
                         TypeBeatEditorOperations.AddOriginalScript(editorBeatmap);
@@ -138,6 +147,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         state.ShowOriginalLyrics.Toggle();
                     },
                 },
+                PopoverAnchor = new ReviewPopoverAnchor(),
             };
 
             lyricViewButton.Alpha = 0;
@@ -172,11 +182,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             updateLyricFont();
 
-            if (lastCheckedRevision != snapshot.Revision || lastCheckedLanguage != language)
+            bool readOnly = state.ReadOnly.Value;
+
+            if (lastCheckedRevision != snapshot.Revision || lastCheckedLanguage != language || lastCheckedReadOnly != readOnly)
             {
                 bool canAddOriginal = language is not (BeatmapLanguage.English or BeatmapLanguage.Instrumental);
-                addOriginalButton.Alpha = canAddOriginal ? 1 : 0;
-                addOriginalButton.Enabled.Value = canAddOriginal && current.Any(h => h.Line.Units.Any(u => u.Original == null));
+
+                // Adding an original script edits every line, so it is not offered on a map under review.
+                addOriginalButton.Alpha = canAddOriginal && !readOnly ? 1 : 0;
+                addOriginalButton.Enabled.Value = canAddOriginal && !readOnly && current.Any(h => h.Line.Units.Any(u => u.Original == null));
                 bool canShowOriginal = language != BeatmapLanguage.English
                                        && language != BeatmapLanguage.Instrumental
                                        && current.Any(h => h.Line.Original != null || h.Line.UnromanisedWords.Count > 0
@@ -191,6 +205,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 lyricViewButton.Alpha = canAddOriginal ? 1 : 0;
                 lastCheckedLanguage = language;
                 lastCheckedRevision = snapshot.Revision;
+                lastCheckedReadOnly = readOnly;
             }
             string buttonText = state.ShowOriginalLyrics.Value ? "Lyrics: Original" : "Lyrics: Romanized";
 
@@ -205,7 +220,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 rows.Clear();
 
                 foreach (var hitObject in current)
-                    rows.Add(new LineRow(hitObject, syllableMarkers, lyricFontFamily));
+                    rows.Add(new LineRow(hitObject, syllableMarkers, lyricFontFamily) { FlagClicked = openFlag });
             }
 
             // A tap-timing pass shows only the section it is recording. Alpha 0 makes a row
@@ -221,6 +236,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             for (int i = 0; i < children.Count; i++)
                 children[i].Alpha = state.HiddenByTapScope(children[i].HitObject) ? 0 : 1;
         }
+
+        protected override void UpdateAfterChildren()
+        {
+            base.UpdateAfterChildren();
+
+            // An open flag stays pinned to its marker as the list scrolls or its row is rebuilt.
+            if (PopoverAnchor.IsOpen && PopoverAnchor.Target is { IsNew: false } target)
+            {
+                var children = rows.Children;
+
+                for (int i = 0; i < children.Count; i++)
+                {
+                    if (children[i].MarkerFor(target.Key) is ReviewFlagMarker marker)
+                    {
+                        PopoverAnchor.MoveNextTo(marker);
+                        break;
+                    }
+                }
+            }
+        }
+
+        private void openFlag(ReviewFlagMarker marker) => PopoverAnchor.Open(ReviewFlagTarget.ForFlag(marker.Key), marker);
 
         private bool sameAsDisplayed(IReadOnlyList<TypeBeatHitObject> current)
         {
@@ -386,6 +423,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             [Resolved]
             private EditorClock editorClock { get; set; } = null!;
 
+            [Resolved(canBeNull: true)]
+            private LyricReviewState? review { get; set; }
+
+            /// <summary>Called when one of the row's flag markers is clicked.</summary>
+            public Action<ReviewFlagMarker>? FlagClicked;
+
             private readonly Box background;
             private readonly FillFlowContainer body;
             private readonly Triangle selectionNotch;
@@ -403,6 +446,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             private LyricLine? builtLine;
             private int builtIndex = -1;
             private bool builtShowOriginal;
+
+            // The review flags on this line, refreshed only when the flags or the line's place changed.
+            private ReviewMarkerFlow flagMarkers = null!;
+            private int builtFlagsRevision = -1;
+            private int builtFlagsIndex = -1;
 
             // What the box shows while FOCUSED: the pipe form, the editing syntax (or the line's
             // original in the original view). Also the committed text an edit is compared against.
@@ -438,6 +486,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             /// <summary>The row's background box, for scene tests asserting the selection tint.</summary>
             public Box Background => background;
+
+            /// <summary>The row's review flag markers, one per flag on the line (for scene tests).</summary>
+            public ReviewMarkerFlow FlagMarkers => flagMarkers;
+
+            /// <summary>The showing marker of the flag with <paramref name="key"/>, or null.</summary>
+            public ReviewFlagMarker? MarkerFor(long key) => flagMarkers.MarkerFor(key);
 
             public LineRow(TypeBeatHitObject hitObject, IBindable<bool>? syllableMarkers = null, string? lyricFontFamily = null)
             {
@@ -517,6 +571,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         new Dimension(GridSizeMode.Absolute, 34),
                         new Dimension(GridSizeMode.Absolute, 76),
                         new Dimension(),
+                        // Review flag markers: no room at all on a line without flags.
+                        new Dimension(GridSizeMode.AutoSize),
                     },
                     Content = new[]
                     {
@@ -549,6 +605,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                                 CommittedText = committedText,
                                 IsJapaneseOriginal = () => state.ShowOriginalLyrics.Value && JapaneseReading.IsJapanese(TypeBeatEditorOperations.OriginalSubdivisionLanguage(editorBeatmap, HitObject.Line)),
                             },
+                            flagMarkers = new ReviewMarkerFlow
+                            {
+                                Anchor = Anchor.CentreRight,
+                                Origin = Anchor.CentreRight,
+                                Margin = new MarginPadding { Horizontal = 4 },
+                                MarkerClicked = m => FlagClicked?.Invoke(m),
+                            },
                         },
                     },
                 });
@@ -560,6 +623,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             {
                 if (!editorBeatmap.HitObjects.Contains(HitObject))
                     return;
+
+                // Someone else's map under review: what was typed is put back, never kept.
+                if (state.ReadOnly.Value)
+                {
+                    textBox.Text = textBox.HasFocus ? committedText() : restText;
+                    return;
+                }
 
                 if (textBox.Text == committedText())
                     return;
@@ -672,7 +742,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 bool modeChanged = renderedOriginalView != showOriginal;
                 renderedOriginalView = showOriginal;
 
-                textBox.ReadOnly = false;
+                textBox.ReadOnly = state.ReadOnly.Value;
+
+                if (review != null && (review.Index.Revision != builtFlagsRevision || HitObject.LineIndex != builtFlagsIndex))
+                {
+                    builtFlagsRevision = review.Index.Revision;
+                    builtFlagsIndex = HitObject.LineIndex;
+                    flagMarkers.Set(review.Index.OnLine(builtFlagsIndex));
+                }
 
                 bool focused = textBox.HasFocus;
                 string shown = focused ? display : restText;

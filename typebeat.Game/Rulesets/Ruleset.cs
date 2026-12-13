@@ -339,6 +339,13 @@ namespace typebeat.Game.Rulesets
         public virtual Screens.Edit.EditorScreen? CreateEditorComposeScreen() => null;
 
         /// <summary>
+        /// Supplies the editor's layer for map reviews over the setup and timing screens (see
+        /// <see cref="Screens.Edit.Review.EditorReviewLayer"/>). While a review is being placed the editor offers those two
+        /// screens only when there is one, since the layer is what keeps them read-only; without one it stays on compose.
+        /// </summary>
+        public virtual Screens.Edit.Review.EditorReviewLayer? CreateEditorReviewLayer() => null;
+
+        /// <summary>
         /// Whether this ruleset persists beatmaps in a native on-disk text format of its own
         /// rather than the legacy <c>.osu</c> encoder. When true, <see cref="EncodeToNativeFormat"/>
         /// is used to serialise beatmaps for saving and editor undo/redo, and the editor treats

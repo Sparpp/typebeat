@@ -217,6 +217,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     if (sender.Text == committed)
                         return;
 
+                    // Someone else's map under review: nothing typed here is kept.
+                    if (state.ReadOnly.Value)
+                    {
+                        sender.Text = committed;
+                        return;
+                    }
+
                     if (!commit(sender.Text))
                     {
                         sender.Text = committed;

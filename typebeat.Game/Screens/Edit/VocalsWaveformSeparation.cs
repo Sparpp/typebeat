@@ -46,9 +46,13 @@ namespace typebeat.Game.Screens.Edit
         /// <summary>The toggle's tooltip while Demucs is running.</summary>
         public const string SEPARATING_TOOLTIP = "Separating the song's vocals with Demucs...";
 
+        /// <summary>The toggle's tooltip on a map with no stem while review flags are being placed.</summary>
+        public const string REVIEW_LOCKED_TOOLTIP = "Separating vocals adds a file to the map, which can't change while placing review flags";
+
         private readonly TimingMenuItems items;
         private readonly EditorTimingSettings settings;
         private readonly IBindable<WorkingBeatmap> beatmap = new Bindable<WorkingBeatmap>();
+        private readonly IBindable<bool> reviewLocked = new Bindable<bool>();
 
         [Resolved(CanBeNull = true)]
         private ILocalAlignerManager? manager { get; set; }
@@ -61,11 +65,17 @@ namespace typebeat.Game.Screens.Edit
 
         private bool separating;
 
-        public VocalsWaveformSeparation(TimingMenuItems items, EditorTimingSettings settings, IBindable<WorkingBeatmap> beatmap)
+        /// <param name="items">The menu items holding the toggle.</param>
+        /// <param name="settings">The editor's timing view settings, which hold the toggle's state.</param>
+        /// <param name="beatmap">The map open in the editor.</param>
+        /// <param name="reviewLocked">True while review flags are being placed: a map with no stem cannot be given
+        /// one then (an existing stem can still be shown).</param>
+        public VocalsWaveformSeparation(TimingMenuItems items, EditorTimingSettings settings, IBindable<WorkingBeatmap> beatmap, IBindable<bool> reviewLocked)
         {
             this.items = items;
             this.settings = settings;
             this.beatmap.BindTo(beatmap);
+            this.reviewLocked.BindTo(reviewLocked);
         }
 
         protected override void LoadComplete()
@@ -73,6 +83,7 @@ namespace typebeat.Game.Screens.Edit
             base.LoadComplete();
 
             beatmap.BindValueChanged(_ => Refresh(), true);
+            reviewLocked.BindValueChanged(_ => Refresh());
             settings.VocalsWaveform.BindValueChanged(onToggled);
             Scheduler.AddDelayed(Refresh, 3000, true);
         }
@@ -87,6 +98,8 @@ namespace typebeat.Game.Screens.Edit
                 items.SetVocalsWaveformAvailability(false, SEPARATING_TOOLTIP);
             else if (hasStem)
                 items.SetVocalsWaveformAvailability(true, default(LocalisableString));
+            else if (reviewLocked.Value)
+                items.SetVocalsWaveformAvailability(false, REVIEW_LOCKED_TOOLTIP);
             else if (manager?.DemucsInstalled == true)
                 items.SetVocalsWaveformAvailability(true, WILL_SEPARATE_TOOLTIP);
             else
@@ -107,7 +120,7 @@ namespace typebeat.Game.Screens.Edit
         {
             var demucs = manager;
 
-            if (separating || demucs == null || !demucs.DemucsInstalled)
+            if (separating || reviewLocked.Value || demucs == null || !demucs.DemucsInstalled)
                 return;
 
             var working = beatmap.Value;

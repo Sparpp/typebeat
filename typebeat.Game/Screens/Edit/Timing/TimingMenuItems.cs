@@ -41,6 +41,11 @@ namespace typebeat.Game.Screens.Edit.Timing
         /// </summary>
         public ToggleMenuItem VocalsWaveform { get; }
 
+        /// <summary>
+        /// The entry that opens the Timing screen, so the editor can turn it off while the map must not change.
+        /// </summary>
+        public OsuMenuItem BpmOffset { get; }
+
         private readonly EditorTimingSettings settings;
         private readonly BindableBeatDivisor divisor = new BindableBeatDivisor();
         private readonly BindableInt multiplier = new BindableInt(1);
@@ -77,7 +82,7 @@ namespace typebeat.Game.Screens.Edit.Timing
 
             Items = new MenuItem[]
             {
-                new OsuMenuItem(BPM_OFFSET, MenuItemType.Standard, openTimingScreen),
+                BpmOffset = new OsuMenuItem(BPM_OFFSET, MenuItemType.Standard, openTimingScreen),
                 subdivision,
                 new ToggleMenuItem(OVERLAY_GRID) { State = { BindTarget = settings.ShowGrid } },
                 new ToggleMenuItem(SNAP_TO_GRID) { State = { BindTarget = settings.SnapToGrid } },

@@ -184,6 +184,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (Session is not TapTimingSession session)
                 return;
 
+            // The map became read-only for a review mid-pass: the recording is dropped, never written.
+            if (state.ReadOnly.Value)
+            {
+                end();
+                return;
+            }
+
             if (session.TappedCount == 0)
             {
                 end();

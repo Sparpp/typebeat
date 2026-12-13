@@ -233,7 +233,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         protected override bool OnDoubleClick(DoubleClickEvent e)
         {
             // Empty-gap double click = author a new line at that time (AddLine itself rejects
-            // times colliding with an existing line start).
+            // times colliding with an existing line start). Someone else's map under review takes no new
+            // lines; the double click is still claimed, so nothing beneath acts on it either.
+            if (state.ReadOnly.Value)
+                return true;
+
             double time = TimeAt(ToLocalSpace(e.ScreenSpaceMousePosition).X);
             var added = TypeBeatEditorOperations.AddLine(editorBeatmap, snap(time));
 
