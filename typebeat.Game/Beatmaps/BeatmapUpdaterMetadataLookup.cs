@@ -53,6 +53,8 @@ namespace typebeat.Game.Beatmaps
                 //
                 // additionally note that the online ID stored to the map is EXPLICITLY NOT USED because some users in a silly attempt to "fix" things for themselves on stable
                 // would reuse online IDs of already submitted beatmaps, which means that information is pretty much expected to be bogus in a nonzero number of beatmapsets.
+                // type!beat does send it (APIBeatmapMetadataSource), but its server reads it only after the MD5 and the filename have not
+                // named one difficulty, as a tie-break between live difficulties that share a filename.
                 if (!tryLookup(beatmapInfo, preferOnlineFetch, out var res))
                     continue;
 

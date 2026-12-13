@@ -61,6 +61,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             lookUp(set, v1, md5, BeatmapOnlineStatus.Ranked);
             Assert.That(set.AllBeatmapsUpToDate, Is.True);
 
+            // The server's answer once the difficulty is re-uploaded: the local copy's checksum is no longer any row's, so
+            // beatmaps/lookup finds the difficulty by its filename (or online id) and reports its current checksum
+            // (CrossDeviceResubmitUpdateTest runs this end to end).
             lookUp(set, v2, other_md5, BeatmapOnlineStatus.Ranked);
 
             Assert.Multiple(() =>

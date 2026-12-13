@@ -66,7 +66,10 @@ namespace typebeat.Game.Beatmaps
 
             Debug.Assert(beatmapInfo.BeatmapSet != null);
 
-            var req = new GetBeatmapRequest(md5Hash: beatmapInfo.MD5Hash, filename: beatmapInfo.Path);
+            // The one deviation from upstream, which sends the MD5 and the filename only: a copy that has an online id
+            // sends it too. The server resolves the checksum, then the filename, then the id (osu-web's order), and the
+            // id is what settles a filename two live difficulties share. An unlinked copy sends none.
+            var req = new GetBeatmapRequest(onlineId: beatmapInfo.OnlineID > 0 ? beatmapInfo.OnlineID : -1, md5Hash: beatmapInfo.MD5Hash, filename: beatmapInfo.Path);
 
             try
             {
