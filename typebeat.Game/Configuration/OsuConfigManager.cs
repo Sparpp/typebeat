@@ -170,6 +170,9 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.ShowFirstRunSetup, true);
             SetDefault(OsuSetting.ShowMobileDisclaimer, RuntimeInfo.IsMobile);
 
+            // The beatmap change feed's queue position (backlog 560); -1 is none yet.
+            SetDefault(OsuSetting.BeatmapUpdateQueuePosition, -1);
+
             SetDefault(OsuSetting.ScreenshotFormat, ScreenshotFormat.Jpg);
             SetDefault(OsuSetting.ScreenshotCaptureMenuCursor, false);
 
@@ -250,6 +253,7 @@ namespace typebeat.Game.Configuration
                 // Bookkeeping and one-time flows.
                 case OsuSetting.Version:
                 case OsuSetting.ShowFirstRunSetup:
+                case OsuSetting.BeatmapUpdateQueuePosition:
                 case OsuSetting.ShowMobileDisclaimer:
                 case OsuSetting.Ruleset:
                     return true;
@@ -490,6 +494,16 @@ namespace typebeat.Game.Configuration
         /// <see cref="OsuConfigManager.ParseBackgroundFillColour"/>.
         /// </summary>
         BackgroundFillColour,
+
+        /// <summary>
+        /// The beatmap change feed's queue position this install has caught up to (backlog 560): on every
+        /// connect the server's metadata hub is asked for the sets changed since it, so a map re-uploaded while
+        /// the game was closed is still looked up again (<see cref="Online.Metadata.OnlineMetadataClient"/>). -1
+        /// is no position yet, which asks the server for its head. Bookkeeping, not a setting: no control shows
+        /// it, and a reset keeps it. A new name rather than osu!'s <c>LastProcessedMetadataId</c>, which backlog
+        /// 483 retired (see the note below).
+        /// </summary>
+        BeatmapUpdateQueuePosition,
 
         // NOTE (backlog 483): the legacy osu! settings below were retired after an audit found they did
         // nothing in type!beat or misled the player. Their readers now use what the setting defaulted

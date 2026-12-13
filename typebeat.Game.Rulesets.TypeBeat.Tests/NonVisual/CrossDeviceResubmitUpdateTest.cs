@@ -16,16 +16,19 @@ using NUnit.Framework;
 using osu.Framework.Platform;
 using Realms;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Database;
 using typebeat.Game.Models;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Online.Metadata;
 using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit.Submission;
 using typebeat.Game.Screens.Select;
+using typebeat.Game.Tests.Visual.Metadata;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
@@ -36,7 +39,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     /// a stand-in that answers the way the live one does.
     /// </summary>
     [TestFixture]
-    public class CrossDeviceResubmitUpdateTest
+    public partial class CrossDeviceResubmitUpdateTest
     {
         private const string osu_filename = "Synth Rider - Neon Nights (mapper) [Normal].osu";
 
@@ -174,6 +177,85 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public async Task TheChangeFeedOffersTheUploaderTheUpdate_AfterARestart_WithoutASelection()
+        {
+            using var context = new SynchronousRealmTestContext();
+            var server = new Server();
+
+            using var a = new Device(Path.Combine(directory, "a"), server);
+            using var b = new Device(Path.Combine(directory, "b"), server);
+            using var c = new Device(Path.Combine(directory, "c"), server);
+
+            var feed = a.ListenToChangeFeed();
+
+            await runScenario(server, a, b, c, afterAsSubmission: async () =>
+            {
+                server.PollChanges();
+
+                // A's game connects once after its own submission, then closes: no position yet, so it asks for the head.
+                using var firstLaunch = a.OpenConfig();
+                await OnlineMetadataClient.CatchUpAsync(firstLaunch.GetBindable<int>(OsuSetting.BeatmapUpdateQueuePosition), server.ChangesSince, feed.Arrive)
+                                          .ConfigureAwait(false);
+            }).ConfigureAwait(false);
+
+            // B's upload is announced while A's game is closed: A hears nothing.
+            server.PollChanges();
+            Assert.That(a.Set().AllBeatmapsUpToDate, Is.True, "nothing has told A yet");
+
+            // A's game starts again and catches up from the position it kept.
+            using (var relaunch = a.OpenConfig())
+            {
+                var position = relaunch.GetBindable<int>(OsuSetting.BeatmapUpdateQueuePosition);
+                Assert.That(position.Value, Is.GreaterThan(0), "the first launch kept a position");
+
+                await OnlineMetadataClient.CatchUpAsync(position, server.ChangesSince, feed.Arrive).ConfigureAwait(false);
+            }
+
+            a.Log("after the catch-up");
+
+            Assert.Multiple(() =>
+            {
+                var beatmap = a.Set().Beatmaps.Single();
+
+                Assert.That(beatmap.OnlineMD5Hash, Is.EqualTo(server.CurrentChecksum(Server.BEATMAP_ID)), "the feed's lookup saw B's version");
+                Assert.That(a.Set().AllBeatmapsUpToDate, Is.False, "and A is offered it, with no selection and no lookup of its own");
+            });
+        }
+
+        [Test]
+        public async Task TheChangeFeedOffersTheUpdate_ToAGameThatIsRunning()
+        {
+            using var context = new SynchronousRealmTestContext();
+            var server = new Server();
+
+            using var a = new Device(Path.Combine(directory, "a"), server);
+            using var b = new Device(Path.Combine(directory, "b"), server);
+            using var c = new Device(Path.Combine(directory, "c"), server);
+
+            var aFeed = a.ListenToChangeFeed();
+            var cFeed = c.ListenToChangeFeed();
+
+            await runScenario(server, a, b, c, afterAsSubmission: () =>
+            {
+                server.PollChanges();
+                return Task.CompletedTask;
+            }).ConfigureAwait(false);
+
+            // The hub's broadcast of B's upload reaches both running games.
+            var told = server.PollChanges();
+            Assert.That(told, Is.Not.Null);
+
+            await aFeed.Arrive(told!.BeatmapSetIDs).ConfigureAwait(false);
+            await cFeed.Arrive(told.BeatmapSetIDs).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(a.Set().AllBeatmapsUpToDate, Is.False, "the uploader is offered B's version");
+                Assert.That(c.Set().AllBeatmapsUpToDate, Is.False, "and so is any other player holding it");
+            });
+        }
+
+        [Test]
         public async Task SelectingTheSetOffersTheUpdate()
         {
             using var context = new SynchronousRealmTestContext();
@@ -196,7 +278,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// A submits from the editor, C downloads that upload, then B (A's account on another device) downloads it,
         /// edits and submits again. A and C are left holding the same, now outdated, version.
         /// </summary>
-        private static async Task runScenario(Server server, Device a, Device b, Device c)
+        private static async Task runScenario(Server server, Device a, Device b, Device c, Func<Task>? afterAsSubmission = null)
         {
             // ---- device A: the editor map, then its submission ----
             await a.Import(package(encode("hello world", onlineId: 0, onlineSetId: -1)), "new.typb").ConfigureAwait(false);
@@ -212,6 +294,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             await a.ImportAsUpdate(uploadA, $"{created.BeatmapSetId}.typb", original).ConfigureAwait(false);
             a.Log("after its own submission");
+
+            if (afterAsSubmission != null)
+                await afterAsSubmission().ConfigureAwait(false);
 
             // ---- device C: any other player downloading that upload ----
             await c.Import(server.Download(Server.SET_ID), $"{Server.SET_ID}.typb").ConfigureAwait(false);
@@ -383,6 +468,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 };
             }
 
+            /// <summary>The change feed's rows, the queue position being the index plus one (every version cut writes one).</summary>
+            private readonly List<int> changes = new List<int>();
+
+            /// <summary>The position the metadata hub has announced up to.</summary>
+            private int feedHead;
+
+            /// <summary>The metadata hub's poll: the sets changed since the last one, as broadcast to every connected game.</summary>
+            public BeatmapUpdates? PollChanges()
+            {
+                if (changes.Count == feedHead)
+                    return null;
+
+                var updates = new BeatmapUpdates(changes.Skip(feedHead).Distinct().ToArray(), changes.Count);
+                feedHead = changes.Count;
+                return updates;
+            }
+
+            /// <summary>The metadata hub's GetChangesSince: the head for no position, else the sets changed after it, up to the head.</summary>
+            public Task<BeatmapUpdates> ChangesSince(int queueId)
+            {
+                if (queueId < 0 || queueId >= feedHead)
+                    return Task.FromResult(new BeatmapUpdates(Array.Empty<int>(), feedHead));
+
+                return Task.FromResult(new BeatmapUpdates(changes.Skip(queueId).Take(feedHead - queueId).Distinct().ToArray(), feedHead));
+            }
+
             public void Ingest(int setId, byte[] package)
             {
                 using var zip = new ZipArchive(new MemoryStream(package), ZipArchiveMode.Read);
@@ -405,6 +516,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 }
 
                 packages[setId] = package;
+                changes.Add(setId);
                 published = true;
                 bump();
             }
@@ -631,7 +743,52 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                                           + $"AllBeatmapsUpToDate={set.AllBeatmapsUpToDate}");
             }
 
+            /// <summary>The game's settings, as one launch of it holds them.</summary>
+            public OsuConfigManager OpenConfig() => new OsuConfigManager(storage);
+
+            /// <summary>
+            /// What the game wires the feed into (OsuGameBase): <see cref="BeatmapOnlineChangeIngest"/> listening to the
+            /// metadata client, queueing an online-first update of every set it holds that a change names.
+            /// </summary>
+            public FeedClient ListenToChangeFeed()
+            {
+                var client = new FeedClient();
+                _ = new BeatmapOnlineChangeIngest(new LookupOnlyUpdater(this), realm, client);
+                return client;
+            }
+
             public void Dispose() => realm.Dispose();
+
+            /// <summary>BeatmapUpdater's queue, run at once and reduced to its lookup half.</summary>
+            private class LookupOnlyUpdater : IBeatmapUpdater
+            {
+                private readonly Device device;
+
+                public LookupOnlyUpdater(Device device) => this.device = device;
+
+                public void Queue(Live<BeatmapSetInfo> beatmapSet, MetadataLookupScope lookupScope = MetadataLookupScope.LocalCacheFirst)
+                    => beatmapSet.PerformWrite(set =>
+                    {
+                        using var lookup = device.newLookup();
+                        lookup.Update(set, lookupScope == MetadataLookupScope.OnlineFirst);
+                    });
+
+                public void Process(BeatmapSetInfo beatmapSet, MetadataLookupScope lookupScope = MetadataLookupScope.LocalCacheFirst)
+                    => throw new NotSupportedException();
+
+                public void ProcessObjectCounts(BeatmapInfo beatmapInfo, MetadataLookupScope lookupScope = MetadataLookupScope.LocalCacheFirst)
+                    => throw new NotSupportedException();
+
+                public void Dispose()
+                {
+                }
+            }
+        }
+
+        /// <summary>A metadata client whose incoming changes the test delivers: a broadcast, or a catch-up page.</summary>
+        private partial class FeedClient : TestMetadataClient
+        {
+            public Task Arrive(int[] beatmapSetIds) => ProcessChanges(beatmapSetIds);
         }
 
         private class UnavailableSource : IOnlineBeatmapMetadataSource

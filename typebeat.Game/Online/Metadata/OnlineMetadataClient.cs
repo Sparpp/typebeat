@@ -41,11 +41,11 @@ namespace typebeat.Game.Online.Metadata
         private IHubClientConnector? connector;
 
         /// <summary>
-        /// The last beatmap update queue position processed, for catching up after a reconnect. It used to
-        /// persist across launches (LastProcessedMetadataId, removed in backlog 483); every launch now starts
-        /// with no position, which skips the catch-up exactly as a fresh install always did.
+        /// The beatmap update queue position caught up to, kept across launches
+        /// (<see cref="OsuSetting.BeatmapUpdateQueuePosition"/>, backlog 560), so a map changed on the server
+        /// while the game was closed is still looked up again on the next connect (<see cref="CatchUpAsync"/>).
         /// </summary>
-        private readonly Bindable<int> lastQueueId = new Bindable<int>(-1);
+        private Bindable<int> lastQueueId = null!;
 
         private IBindable<APIUser> localUser = null!;
         private IBindable<UserActivity?> userActivity = null!;
@@ -58,8 +58,11 @@ namespace typebeat.Game.Online.Metadata
         }
 
         [BackgroundDependencyLoader]
-        private void load(SessionStatics session)
+        private void load(OsuConfigManager config, SessionStatics session)
         {
+            // Bound before the connection is set up below: a connect reads it.
+            lastQueueId = config.GetBindable<int>(OsuSetting.BeatmapUpdateQueuePosition);
+
             // Importantly, we are intentionally not using MessagePack here to correctly support derived class serialization.
             // More information on the limitations / reasoning can be found in osu-server-spectator's initialisation code.
             connector = api.GetHubConnector(nameof(OnlineMetadataClient), endpoint);
@@ -130,39 +133,49 @@ namespace typebeat.Game.Online.Metadata
                 UpdateStatus(UserStatus.Online).FireAndForget();
             }
 
-            if (lastQueueId.Value >= 0)
+            // Every connect catches up, a game with no position included: it asks from -1, which the server
+            // answers with its head and no sets, so the position exists from the first connect on (backlog 560).
+            catchingUp = true;
+
+            Task.Run(async () =>
             {
-                catchingUp = true;
-
-                Task.Run(async () =>
+                try
                 {
-                    try
-                    {
-                        while (true)
-                        {
-                            Logger.Log($"Requesting catch-up from {lastQueueId.Value}");
-                            var catchUpChanges = await GetChangesSince(lastQueueId.Value).ConfigureAwait(true);
+                    await CatchUpAsync(lastQueueId, GetChangesSince, ProcessChanges).ConfigureAwait(true);
+                }
+                catch (Exception e)
+                {
+                    Logger.Log($"Error while processing catch-up of metadata ({e.Message})");
+                }
+                finally
+                {
+                    catchingUp = false;
+                }
+            });
+        }
 
-                            lastQueueId.Value = catchUpChanges.LastProcessedQueueID;
+        /// <summary>
+        /// Asks for the changes since <paramref name="position"/> until a page names no set, handing each page's
+        /// sets to <paramref name="process"/> and storing each page's position. A <paramref name="position"/> of -1
+        /// (none kept yet) is answered with the server's head and no sets, which is stored and ends the loop; a
+        /// server without the feed answers every position with itself and no sets, which changes nothing.
+        /// </summary>
+        internal static async Task CatchUpAsync(Bindable<int> position, Func<int, Task<BeatmapUpdates>> changesSince, Func<int[], Task> process)
+        {
+            while (true)
+            {
+                Logger.Log($"Requesting catch-up from {position.Value}");
+                var catchUpChanges = await changesSince(position.Value).ConfigureAwait(true);
 
-                            if (catchUpChanges.BeatmapSetIDs.Length == 0)
-                            {
-                                Logger.Log($"Catch-up complete at {lastQueueId.Value}");
-                                break;
-                            }
+                position.Value = catchUpChanges.LastProcessedQueueID;
 
-                            await ProcessChanges(catchUpChanges.BeatmapSetIDs).ConfigureAwait(true);
-                        }
-                    }
-                    catch (Exception e)
-                    {
-                        Logger.Log($"Error while processing catch-up of metadata ({e.Message})");
-                    }
-                    finally
-                    {
-                        catchingUp = false;
-                    }
-                });
+                if (catchUpChanges.BeatmapSetIDs.Length == 0)
+                {
+                    Logger.Log($"Catch-up complete at {position.Value}");
+                    break;
+                }
+
+                await process(catchUpChanges.BeatmapSetIDs).ConfigureAwait(true);
             }
         }
 
