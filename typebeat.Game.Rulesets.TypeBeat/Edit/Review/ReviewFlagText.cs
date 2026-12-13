@@ -16,37 +16,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
     public static class ReviewFlagText
     {
         /// <summary>
-        /// One line for tooltips and popovers: what is wrong and how much it matters, where (as snapshotted, lines
-        /// counted from 1), the detail, then the owner's answer and whether it was added after the first submission.
-        /// For example <c>Too late, must fix: line 11 "company" end. Should be at 00:37:485 (was 00:37:611).</c>
+        /// What a flag says, short, for its tooltip and as its popover's heading (owner decisions 2026-12-13). The
+        /// reviewer's own words when they wrote any (an other flag's note, or a comment on a timing flag); otherwise
+        /// a short sentence made from what they picked, like <c>wanna should be split as wan|na</c>,
+        /// <c>company should end at 00:37:485</c> or <c>company ends too early</c>. The owner's answer and whether
+        /// it was added after the review's first submission follow it. The kind, the severity and the place, which
+        /// the flag's colour, fill and position already show, are in <see cref="Details"/>.
         /// </summary>
         public static string Describe(APIMapReviewFlag flag)
         {
-            var kind = ReviewFlags.KindOf(flag);
-            var severity = ReviewFlags.SeverityOf(flag);
-            var scope = ReviewFlags.ScopeOf(flag);
-            var part = ReviewFlags.PartOf(flag);
-
-            var text = new StringBuilder();
-
-            text.Append(KindName(kind));
-
-            if (severity != ReviewFlagSeverity.Unknown)
-                text.Append(", ").Append(SeverityName(severity));
-
-            text.Append(": ");
-            appendPlace(text, flag, scope, part);
-            text.Append('.');
-
-            appendDetail(text, flag, scope, part);
+            var text = new StringBuilder(summary(flag));
 
             switch (ReviewFlags.StatusOf(flag))
             {
                 case ReviewFlagStatus.Fixed:
+                    closeSentence(text);
                     text.Append(" Fixed.");
                     break;
 
                 case ReviewFlagStatus.WontFix:
+                    closeSentence(text);
                     text.Append(" Won't fix");
 
                     if (!string.IsNullOrWhiteSpace(flag.ResolutionNote))
@@ -57,8 +46,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             }
 
             if (flag.Batch > 1)
+            {
+                closeSentence(text);
                 text.Append(" Added later.");
+            }
 
+            return text.ToString();
+        }
+
+        /// <summary>
+        /// The line under <see cref="Describe"/> in a flag's popover: what kind of flag it is, how much it matters
+        /// and where (as snapshotted, lines counted from 1), for example <c>Too late, must fix: line 11 "company" end</c>.
+        /// </summary>
+        public static string Details(APIMapReviewFlag flag)
+        {
+            var severity = ReviewFlags.SeverityOf(flag);
+            var text = new StringBuilder(KindName(ReviewFlags.KindOf(flag)));
+
+            if (severity != ReviewFlagSeverity.Unknown)
+                text.Append(", ").Append(SeverityName(severity));
+
+            text.Append(": ");
+            appendPlace(text, flag, ReviewFlags.ScopeOf(flag), ReviewFlags.PartOf(flag));
             return text.ToString();
         }
 
@@ -220,39 +229,112 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             }
         }
 
-        private static void appendDetail(StringBuilder text, APIMapReviewFlag flag, ReviewFlagScope scope, ReviewFlagPart part)
+        /// <summary>The short sentence of <see cref="Describe"/>, before any status.</summary>
+        private static string summary(APIMapReviewFlag flag)
         {
-            // A timing flag with a comment says it in the reviewer's words, which already hold any time it has.
-            if (flag.TargetMs is double target && string.IsNullOrWhiteSpace(flag.Text))
-            {
-                // A whole word's target, and a line's, is where it should start.
-                bool startsAt = (scope == ReviewFlagScope.Word && part == ReviewFlagPart.Whole) || scope == ReviewFlagScope.Lines;
-
-                text.Append(startsAt ? " Should start at " : " Should be at ").Append(FormatTime(target));
-
-                if (flag.AnchorMs is double was)
-                    text.Append(" (was ").Append(FormatTime(was)).Append(')');
-
-                text.Append('.');
-            }
-
-            if (flag.TargetCount is int count)
-                text.Append(" Should have ").Append(count).Append(count == 1 ? " piece." : " pieces.");
-
-            if (flag.TargetSplit is string split)
-                text.Append(" Should split as ").Append(split).Append('.');
-
             if (!string.IsNullOrWhiteSpace(flag.Text))
-                text.Append(' ').Append(sentence(oneLine(flag.Text)));
+                return oneLine(flag.Text);
+
+            var kind = ReviewFlags.KindOf(flag);
+            var scope = ReviewFlags.ScopeOf(flag);
+            var part = ReviewFlags.PartOf(flag);
+
+            string word = string.IsNullOrEmpty(flag.WordText) ? "the word" : flag.WordText;
+            string cut = $"{word}'s {ordinal((flag.BoundaryIndex ?? 0) + 1)} cut";
+            bool onWord = scope == ReviewFlagScope.Word;
+            bool onCut = onWord && part == ReviewFlagPart.Boundary;
+            bool plural = scope == ReviewFlagScope.Lines && (flag.LineCount ?? 1) > 1;
+
+            // What the sentence is about when it is not a word: the line or lines, the difficulty, the set, or a
+            // Setup / Timing field. Capitalised, since it starts the sentence; a lyric word keeps its own case.
+            string subject = onWord ? word : capitalise(Place(flag));
+
+            switch (kind)
+            {
+                case ReviewFlagKind.Early:
+                case ReviewFlagKind.Late:
+                {
+                    string when = kind == ReviewFlagKind.Early ? "too early" : "too late";
+
+                    if (flag.TargetMs is double target)
+                    {
+                        string at = FormatTime(target);
+
+                        if (onCut)
+                            return $"{cut} should be at {at}";
+
+                        if (onWord && part == ReviewFlagPart.End)
+                            return $"{word} should end at {at}";
+
+                        // A whole word's time, and a line's, is where it should start.
+                        if (onWord || scope == ReviewFlagScope.Lines)
+                            return $"{subject} should start at {at}";
+
+                        return $"{subject} should be at {at}";
+                    }
+
+                    if (onCut)
+                        return $"{cut} is {when}";
+
+                    if (onWord)
+                    {
+                        switch (part)
+                        {
+                            case ReviewFlagPart.Start: return $"{word} starts {when}";
+                            case ReviewFlagPart.End: return $"{word} ends {when}";
+                            default: return $"{word} is {when}";
+                        }
+                    }
+
+                    if (scope == ReviewFlagScope.Lines)
+                        return $"{subject} {(plural ? "start" : "starts")} {when}";
+
+                    return $"{subject} is {when}";
+                }
+
+                case ReviewFlagKind.Subdivisions:
+                    if (flag.TargetSplit is string split)
+                        return $"{word} should be split as {split}";
+
+                    if (flag.TargetCount is int count)
+                        return $"{word} should have {count} {(count == 1 ? "piece" : "pieces")}";
+
+                    if (onCut && flag.TargetMs is double cutAt)
+                        return $"{cut} should be at {FormatTime(cutAt)}";
+
+                    if (onCut)
+                        return $"{cut} is in the wrong place";
+
+                    return $"{subject} {(plural ? "have" : "has")} the wrong subdivisions";
+
+                case ReviewFlagKind.Other:
+                    return $"Something's off with {(onWord ? word : Place(flag))}";
+
+                default:
+                    return capitalise(Place(flag));
+            }
+        }
+
+        private static string ordinal(int n)
+        {
+            string suffix = (n % 100) is 11 or 12 or 13
+                ? "th"
+                : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" };
+
+            return $"{n}{suffix}";
+        }
+
+        private static string capitalise(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+
+        /// <summary>Ends the sentence in <paramref name="text"/> so whatever follows it does not read as part of it.</summary>
+        private static void closeSentence(StringBuilder text)
+        {
+            string current = text.ToString().TrimEnd('"', '\'', ')');
+
+            if (!current.EndsWith('.') && !current.EndsWith('!') && !current.EndsWith('?'))
+                text.Append('.');
         }
 
         private static string oneLine(string text) => text.Trim().ReplaceLineEndings(" ");
-
-        /// <summary>A written note closed as a sentence, so whatever follows it does not read as part of it.</summary>
-        private static string sentence(string note)
-        {
-            string closing = note.TrimEnd('"', '\'', ')');
-            return closing.EndsWith('.') || closing.EndsWith('!') || closing.EndsWith('?') ? note : note + ".";
-        }
     }
 }

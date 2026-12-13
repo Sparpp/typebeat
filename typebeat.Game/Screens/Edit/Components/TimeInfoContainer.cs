@@ -11,6 +11,7 @@ using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays;
+using typebeat.Game.Screens.Edit.Review;
 using osuTK;
 
 namespace typebeat.Game.Screens.Edit.Components
@@ -64,6 +65,9 @@ namespace typebeat.Game.Screens.Edit.Components
 
             [Resolved]
             private Editor? editor { get; set; }
+
+            [Resolved(canBeNull: true)]
+            private EditorReviewSession? reviewSession { get; set; }
 
             [Resolved]
             private EditorClock editorClock { get; set; } = null!;
@@ -120,6 +124,10 @@ namespace typebeat.Game.Screens.Edit.Components
 
                 Action = () =>
                 {
+                    // A review flag being written takes the time instead (see EditorReviewSession.TimestampTarget).
+                    if (reviewSession?.TimestampTarget?.Invoke(editorClock.CurrentTime) == true)
+                        return;
+
                     trackTimer.Alpha = 0;
                     inputTextBox.Alpha = 1;
                     inputTextBox.Text = editorClock.CurrentTime.ToEditorFormattedString();

@@ -12,6 +12,8 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Platform;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Graphics.Containers;
+using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
@@ -20,6 +22,7 @@ using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Screens.Edit.Components;
 using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Tests.Visual;
 using osuTK.Input;
@@ -581,6 +584,48 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("say how many pieces instead", () => popover.DetailBox.Text = "3");
             AddAssert("which is a count, not a split", () => popover.BuildFlag(out _) is APIMapReviewFlag f && f.TargetCount == 3 && f.TargetSplit == null);
         }
+
+        [Test]
+        public void TestTheEditorsTimestampFillsTheDetailBox()
+        {
+            ReviewFlagPopover popover = null!;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddStep("flag the first word too early", () => compose().LineList.PopoverAnchor.Open(
+                ReviewFlagTarget.ForNew(ReviewAnchors.CaptureWord(lyricLines(), 0, 0, ReviewFlagPart.Whole)), rowOf(0)));
+            AddUntilStep("popover open", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible);
+            AddStep("pick too early", () => popover.KindButton(ReviewFlagKind.Early).TriggerClick());
+
+            AddStep("put the clock at 1234", () =>
+            {
+                EditorClock.Stop();
+                EditorClock.Seek(1234);
+            });
+            clickTimestamp();
+            AddUntilStep("the box takes the time", () => popover.DetailBox.Text, () => Is.EqualTo(ReviewFlagText.FormatTime(1234)));
+            AddAssert("and the popover stays open", () => popover.State.Value == Visibility.Visible);
+            AddAssert("the timestamp's own seek box did not open", () => timestampBox().Alpha, () => Is.Zero);
+
+            AddStep("write a comment instead", () => popover.DetailBox.Text = "should start at");
+            AddStep("put the clock at 1500", () => EditorClock.Seek(1500));
+            clickTimestamp();
+            AddUntilStep("the time is added to the comment", () => popover.DetailBox.Text, () => Is.EqualTo("should start at " + ReviewFlagText.FormatTime(1500)));
+            AddAssert("which reads as that time", () => popover.BuildFlag(out _) is APIMapReviewFlag f && f.TargetMs == 1500);
+
+            AddStep("close the popover", () => compose().LineList.PopoverAnchor.Close());
+            AddUntilStep("closed", () => popover.State.Value == Visibility.Hidden);
+            clickTimestamp();
+            AddUntilStep("with no popover the timestamp opens its seek box as always", () => timestampBox().Alpha, () => Is.EqualTo(1));
+        }
+
+        private void clickTimestamp() => AddStep("click the editor's timestamp", () =>
+        {
+            var timestamp = Editor.ChildrenOfType<TimeInfoContainer>().Single().ChildrenOfType<OsuClickableContainer>().First();
+            InputManager.MoveMouseTo(timestamp);
+            InputManager.Click(MouseButton.Left);
+        });
+
+        private OsuTextBox timestampBox() => Editor.ChildrenOfType<TimeInfoContainer>().Single().ChildrenOfType<OsuTextBox>().Single();
 
         [Test]
         public void TestAnUnsentBoundaryFlagKeepsItsTimeForASplit()

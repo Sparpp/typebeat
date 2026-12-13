@@ -113,6 +113,13 @@ namespace typebeat.Game.Screens.Edit.Review
         public readonly Bindable<bool> ShowAnswered = new Bindable<bool>();
 
         /// <summary>
+        /// While a flag popover is open for writing, it takes the time when the player clicks the editor's
+        /// timestamp (the clock at the bottom left), instead of that click opening the seek box. Given the
+        /// clock's time; answers whether it took it. Set and cleared by the popover itself; null otherwise.
+        /// </summary>
+        public Func<double, bool>? TimestampTarget { get; set; }
+
+        /// <summary>
         /// Increases whenever anything a consumer draws may have changed. Polling it is free.
         /// </summary>
         public int Revision { get; private set; }

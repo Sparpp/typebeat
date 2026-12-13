@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -83,11 +84,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         private EditorBeatmap editorBeatmap { get; set; } = null!;
 
         private readonly Dictionary<ReviewFlagKind, ChoiceButton> kindButtons = new Dictionary<ReviewFlagKind, ChoiceButton>();
+
+        // Handed to the session while this popover is open for writing, so a click on the editor's timestamp
+        // fills the detail box (see takeTimestamp). One instance, so the popover only ever clears its own.
+        private readonly Func<double, bool> timestampTarget;
         private readonly Dictionary<ReviewDetailInput, string> detailTexts = new Dictionary<ReviewDetailInput, string>();
 
         public ChoiceButton MustFixButton { get; private set; } = null!;
         public ChoiceButton SuggestionButton { get; private set; } = null!;
         private OsuTextFlowContainer description = null!;
+        private OsuTextFlowContainer details = null!;
         private OsuTextFlowContainer message = null!;
 
         /// <summary>For a new or unsent flag: where it goes, as captured (its scope, anchor and snapshot).</summary>
@@ -109,6 +115,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         {
             Target = target;
             AutoSizeAxes = Axes.Both;
+            timestampTarget = takeTimestamp;
         }
 
         [BackgroundDependencyLoader]
@@ -593,6 +600,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
                 },
+                // The kind, severity and place, which the short text above leaves to the flag's look.
+                details = new OsuTextFlowContainer(s => s.Font = OsuFont.GetFont(size: 12))
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Colour = Colour4.White.Opacity(0.55f),
+                },
                 WithdrawButton = wideButton("Withdraw", () => review.Session?.Withdraw(Target.Key)),
                 FixedButton = wideButton("Fixed", () => resolve(MapReviewWire.STATUS_FIXED, null)),
                 ReasonBox,
@@ -612,6 +626,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             bool resolved = status == ReviewFlagStatus.Fixed || status == ReviewFlagStatus.WontFix;
 
             description.Text = ReviewFlagText.Describe(flag);
+            details.Text = ReviewFlagText.Details(flag);
             WithdrawButton.Alpha = own ? 1 : 0;
             FixedButton.Alpha = ReasonBox.Alpha = WontFixButton.Alpha = answering && !resolved ? 1 : 0;
             ReopenButton.Alpha = answering && resolved ? 1 : 0;
@@ -684,6 +699,55 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         {
             if (State.Value == Visibility.Visible)
                 this.HidePopover();
+        }
+
+        protected override void PopIn()
+        {
+            base.PopIn();
+
+            if (IsEditor && review.Session is EditorReviewSession session)
+                session.TimestampTarget = timestampTarget;
+        }
+
+        protected override void PopOut()
+        {
+            base.PopOut();
+            releaseTimestamp();
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            releaseTimestamp();
+            base.Dispose(isDisposing);
+        }
+
+        private void releaseTimestamp()
+        {
+            if (review?.Session is EditorReviewSession session && session.TimestampTarget == timestampTarget)
+                session.TimestampTarget = null;
+        }
+
+        /// <summary>
+        /// The editor's timestamp was clicked: puts the clock's time in the detail box, when the box takes a time
+        /// or a comment. A box that is empty, or holds only a time, takes the new time in its place; a comment
+        /// gets it added at its end, so "should start at" and a click reads "should start at 00:21:751".
+        /// </summary>
+        /// <returns>Whether the time was taken; false leaves the click to the timestamp's own seek box.</returns>
+        private bool takeTimestamp(double time)
+        {
+            if (State.Value != Visibility.Visible || (DetailInput != ReviewDetailInput.Time && DetailInput != ReviewDetailInput.Text))
+                return false;
+
+            string stamp = ReviewFlagText.FormatTime(time);
+            string typed = DetailBox.Text;
+
+            DetailBox.Text = string.IsNullOrWhiteSpace(typed) || ReviewFlagText.TryParseTime(typed, out _)
+                ? stamp
+                : typed.TrimEnd() + " " + stamp;
+
+            // Back to the box, caret at the end, so the reviewer can go on typing.
+            Schedule(() => GetContainingFocusManager()?.ChangeFocus(DetailBox));
+            return true;
         }
 
         private void showMessage(string text)
