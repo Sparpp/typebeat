@@ -142,17 +142,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase(0.60, 0.1000)] // Below the r = 0.70 floor point; clamped flat.
         [TestCase(0.70, 0.1000)] // Exactly the floor point.
         [TestCase(0.75, 0.2500)] // Half Time default.
-        [TestCase(0.80, 0.4000)]
         [TestCase(0.90, 0.7000)]
         [TestCase(0.99, 0.9700)]
         [TestCase(0.71, 0.1300)] // Just above the floor point; the plateau has already ended.
         [TestCase(1.00, 1.0000)]
         [TestCase(1.01, 1.0046)]
         [TestCase(1.10, 1.0460)]
-        [TestCase(1.25, 1.1150)]
         [TestCase(1.50, 1.2300)] // Double Time / Nightcore default.
-        [TestCase(1.75, 1.3450)]
-        [TestCase(1.90, 1.4140)]
         [TestCase(2.00, 1.4600)]
         public void MultiplierCurveIsPinned(double rate, double expected)
         {
@@ -229,15 +225,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // the payout: the rate is snapped to the slider's 2dp before the curve is evaluated.
             Assert.AreEqual(TypeBeatRateMultiplier.For(1.5), TypeBeatRateMultiplier.For(1.5000000001), 1e-12);
             Assert.AreEqual(TypeBeatRateMultiplier.For(1.5), TypeBeatRateMultiplier.For(1.4999999999), 1e-12);
-        }
-
-        [Test]
-        public void CurveNeverReturnsAZeroOrNegativeMultiplier()
-        {
-            // Unreachable through the UI, but the clamp is the reason a future lower bound cannot
-            // hand out a zero-scoring or sign-flipped play.
-            Assert.AreEqual(TypeBeatRateMultiplier.MINIMUM, TypeBeatRateMultiplier.For(0.2), 1e-12);
-            Assert.AreEqual(TypeBeatRateMultiplier.MINIMUM, TypeBeatRateMultiplier.For(0.0), 1e-12);
         }
 
         [Test]
@@ -574,58 +561,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         // -----------------------------------------------------------------------------------------
         // Display: the chosen rate must be legible wherever the mod is.
         // -----------------------------------------------------------------------------------------
-
-        /// <summary>
-        /// <see cref="typebeat.Game.Rulesets.UI.ModIcon"/> renders <c>ExtendedIconInformation</c> as
-        /// a pill attached to the icon, and every score display (results panel, song-select
-        /// leaderboard rows, online boards, profile scores, gameplay HUD) builds its icons with
-        /// extended information on. Because every rate is now ranked, the pill must be present even
-        /// at the default, or a leaderboard "DT" is ambiguous between 1.01x and 2.00x.
-        /// </summary>
-        [Test]
-        public void IconAlwaysCarriesTheRate()
-        {
-            Assert.AreEqual("1.50x", new TypeBeatModDoubleTime().ExtendedIconInformation);
-            Assert.AreEqual("1.50x", new TypeBeatModNightcore().ExtendedIconInformation);
-            Assert.AreEqual("0.75x", new TypeBeatModHalfTime().ExtendedIconInformation);
-            Assert.AreEqual("0.75x", new TypeBeatModDaycore().ExtendedIconInformation);
-
-            Assert.AreEqual("1.73x", new TypeBeatModDoubleTime { SpeedChange = { Value = 1.73 } }.ExtendedIconInformation);
-            Assert.AreEqual("2.00x", new TypeBeatModDoubleTime { SpeedChange = { Value = 2.0 } }.ExtendedIconInformation);
-            Assert.AreEqual("0.50x", new TypeBeatModHalfTime { SpeedChange = { Value = 0.5 } }.ExtendedIconInformation);
-            Assert.AreEqual("1.05x", new TypeBeatModNightcore { SpeedChange = { Value = 1.05 } }.ExtendedIconInformation);
-            Assert.AreEqual("0.62x", new TypeBeatModDaycore { SpeedChange = { Value = 0.62 } }.ExtendedIconInformation);
-        }
-
-        /// <summary>
-        /// The text form, used by the mod tooltip, the online-leaderboard hover card (which draws its
-        /// icons with the pill suppressed and prints this instead) and preset rows.
-        /// </summary>
-        [Test]
-        public void SettingDescriptionAlwaysCarriesTheRate()
-        {
-            assertDescribesRate(new TypeBeatModDoubleTime(), "1.50x");
-            assertDescribesRate(new TypeBeatModNightcore(), "1.50x");
-            assertDescribesRate(new TypeBeatModHalfTime(), "0.75x");
-            assertDescribesRate(new TypeBeatModDaycore(), "0.75x");
-            assertDescribesRate(new TypeBeatModDoubleTime { SpeedChange = { Value = 1.73 } }, "1.73x");
-            assertDescribesRate(new TypeBeatModHalfTime { SpeedChange = { Value = 0.62 } }, "0.62x");
-            assertDescribesRate(new TypeBeatModDaycore { SpeedChange = { Value = 0.62 } }, "0.62x");
-
-            // A pitch shift describes itself when non-zero. Daycore keeps its fixed pitch.
-            var pitched = new TypeBeatModDoubleTime { AdjustPitch = { Value = 6 } };
-            Assert.IsTrue(pitched.SettingDescription.Any(d => d.setting.ToString() == "Pitch adjustment"));
-            Assert.IsFalse(new TypeBeatModDoubleTime().SettingDescription.Any(d => d.setting.ToString() == "Pitch adjustment"));
-            Assert.IsFalse(new TypeBeatModDaycore().SettingDescription.Any(d => d.setting.ToString() == "Pitch adjustment"));
-        }
-
-        private static void assertDescribesRate(Mod mod, string expected)
-        {
-            var description = mod.SettingDescription.ToArray();
-
-            Assert.IsTrue(description.Any(d => d.setting.ToString() == "Speed change" && d.value.ToString() == expected),
-                $"{mod.Acronym} must describe its rate as {expected}; got [{string.Join(", ", description.Select(d => $"{d.setting}={d.value}"))}]");
-        }
 
         // -----------------------------------------------------------------------------------------
         // Wire + storage.

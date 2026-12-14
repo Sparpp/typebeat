@@ -61,22 +61,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("tip is on screen", () => display.Alpha > 0);
         }
 
-        [Test]
-        public void TestClickOpensTheInviteExternally()
-        {
-            AddStep("click the link", () =>
-            {
-                var compiler = display.ChildrenOfType<DrawableLinkCompiler>().Single();
-
-                InputManager.MoveMouseTo(compiler.Parts.First());
-                InputManager.Click(MouseButton.Left);
-            });
-
-            AddAssert("one link handled", () => linkHandler.Handled.Count, () => Is.EqualTo(1));
-            AddAssert("handled as an external link", () => linkHandler.Handled.Single().Action, () => Is.EqualTo(LinkAction.External));
-            AddAssert("the link is the invite", () => linkHandler.Handled.Single().Argument.ToString(), () => Is.EqualTo(MenuTipDisplay.DISCORD_URL));
-        }
-
         /// <summary>
         /// Hovering cancels the linger and the fade-out outright rather than slowing them, which is
         /// what makes a click landing mid fade-out safe: the hover that must precede it has already

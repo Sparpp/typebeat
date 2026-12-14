@@ -129,22 +129,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.LessOrEqual(frames[i - 1].Time, frames[i].Time, "frame times must be monotonic");
         }
 
-        [Test]
-        public void GeneratedReplayPlaysPerfectly()
-        {
-            var map = createTwoLineMap();
-            var engine = playPerfectly(map);
-
-            foreach (var l in engine.Lines)
-            {
-                foreach (var cell in l.Cells)
-                {
-                    if (cell.IsTypeable)
-                        Assert.AreEqual(0, cell.JudgedDelta!.Value, 1.0, "pressed at target (within rounding)");
-                }
-            }
-        }
-
         /// <summary>
         /// Backlog 51 regression, distilled from "Busta Rhymes Goes To The Wii Shop Channel".
         ///

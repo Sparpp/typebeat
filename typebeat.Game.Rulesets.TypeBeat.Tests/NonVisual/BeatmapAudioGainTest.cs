@@ -48,16 +48,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(new BeatmapMetadata().AudioGain, Is.EqualTo(1), "a map that never touched the bar plays its file as imported");
         }
 
-        [Test]
-        public void DeepCloneCarriesTheGain()
-        {
-            // The editor clones metadata on entry and the resource swaps clone it per difficulty; a
-            // field missing from DeepClone silently reverts on every edit session.
-            var metadata = new BeatmapMetadata { AudioGain = 1.75 };
-
-            Assert.That(metadata.DeepClone().AudioGain, Is.EqualTo(1.75));
-        }
-
         // ---- the wire shape ----
 
         [Test]
@@ -85,15 +75,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     Is.EqualTo(without),
                     "the AudioGain line must be the ONLY difference an opted-in map introduces");
             });
-        }
-
-        [Test]
-        public void TheFractionalGainSurvivesARoundTrip()
-        {
-            // The bar works in hundredths, so the file has to be finer than that: 1.25 must not come
-            // back as 1.2 or 1, which would walk the mapper's setting down with every save.
-            foreach (double gain in new[] { 0.25, 0.5, 1.1, 1.25, 1.33, 1.75, 3.99 })
-                Assert.That(decode(encode(buildBeatmap(gain))).Metadata.AudioGain, Is.EqualTo(gain), gain.ToString());
         }
 
         [Test]

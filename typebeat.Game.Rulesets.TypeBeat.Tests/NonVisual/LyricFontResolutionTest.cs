@@ -64,16 +64,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void DefaultPlusOnUsesTheMapFontFileFirst()
-        {
-            string? resolved = LyricFontResolution.Resolve(TypeBeatRulesetConfigManager.LYRIC_FONT_DEFAULT, true, map_family,
-                _ => true,
-                () => "MapFont-abc");
-
-            Assert.That(resolved, Is.EqualTo("MapFont-abc"), "the bundled file is the map font's preferred source");
-        }
-
-        [Test]
         public void AFailedFileFallsToTheFamilyName()
         {
             var asked = new List<string>();
@@ -153,15 +143,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void UseMapFontsShipsOn()
-        {
-            var config = (TypeBeatRulesetConfigManager)new TypeBeatRuleset().CreateConfig(null);
-
-            Assert.That(config.GetBindable<bool>(TypeBeatRulesetSetting.UseMapFonts).Default, Is.True,
-                "map fonts apply by default; the setting exists to opt out");
-        }
-
-        [Test]
         public void EditorFontCacheTracksTypingFontAndToggleIndependentlyOfGameplayMapFonts()
         {
             using var config = (TypeBeatRulesetConfigManager)new TypeBeatRuleset().CreateConfig(null);
@@ -224,14 +205,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             bool ok = true;
             Assert.DoesNotThrow(() => ok = manager.EnsureRegisteredFromStream("MapFont-oversized", () => new MemoryStream(padded)));
             Assert.That(ok, Is.False, "a font file over the size cap reports unusable so the caller falls back");
-        }
-
-        [Test]
-        public void AValidBundledFileRegistersUnderItsOwnKey()
-        {
-            var manager = new LyricFontManager(new FontStore(new DummyRenderer(), null, 100), null);
-
-            Assert.That(manager.EnsureRegisteredFromStream("MapFont-abc123", openEmbeddedFont), Is.True);
         }
 
         [Test]

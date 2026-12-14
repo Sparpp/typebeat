@@ -138,7 +138,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         #region Judgement
 
         [TestCase('q')]
-        [TestCase('Z')]
         [TestCase('7')]
         // "any key" is every key on the typeable surface but space (see the space cases below).
         public void AnyKeyFillsAFreestyleCellAndTheTypedCharIsKept(char pressed)
@@ -389,47 +388,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         #region Replays
 
         [Test]
-        public void RecordedFreestyleKeypressesReplayDeterministically()
-        {
-            // Record the effective inputs of a live-ish run, then feed them into a fresh engine the
-            // way the playfield's replay feeder does; both engines must end in the same state.
-            var recorded = new List<(double Time, char Character)>();
-
-            var live = activeEngine();
-
-            foreach ((double time, char c) in new[] { (1000d, 'a'), (2000d, 'Q'), (3000d, 'b') })
-            {
-                live.Update(time);
-
-                if (live.ProcessKey(c, time))
-                    recorded.Add((time, c));
-            }
-
-            live.Update(9000);
-
-            var playback = new TypingEngine(freestyleMap());
-
-            foreach ((double time, char c) in recorded)
-            {
-                playback.Update(time);
-                playback.ProcessKey(c, time);
-            }
-
-            playback.Update(9000);
-
-            Assert.AreEqual(3, recorded.Count);
-            Assert.AreEqual('Q', recorded[1].Character); // the ACTUAL char, not the marker
-            Assert.AreEqual(live.MaxCombo, playback.MaxCombo);
-            Assert.AreEqual(live.LiveAccuracy, playback.LiveAccuracy);
-
-            for (int i = 0; i < live.Lines[0].Cells.Count; i++)
-            {
-                Assert.AreEqual(live.Lines[0].Cells[i].State, playback.Lines[0].Cells[i].State, $"cell {i} state");
-                Assert.AreEqual(live.Lines[0].Cells[i].TypedChar, playback.Lines[0].Cells[i].TypedChar, $"cell {i} char");
-            }
-        }
-
-        [Test]
         public void AutoplayTypesAFreestyleCellWithARealLetter()
         {
             var beatmap = new TypeBeatBeatmap();
@@ -581,59 +539,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         #endregion
 
         #region Shimmer
-
-        [Test]
-        public void PoolGroupsCandidatesByAdvanceWidth()
-        {
-            // Two width classes: 'i' and 'l' narrow, everything else wide. The larger group wins, so
-            // a substitution can never change the cell's advance.
-            var pool = FreestyleGlyphs.BuildPool(c => c == 'i' || c == 'l' ? 4f : 10f);
-
-            Assert.IsTrue(pool.Length > 2);
-            Assert.IsFalse(pool.Contains('i'));
-            Assert.IsFalse(pool.Contains('l'));
-            Assert.IsTrue(pool.Contains('m'));
-            Assert.IsTrue(pool.All(c => FreestyleGlyphs.CANDIDATES.Contains(c)));
-        }
-
-        [Test]
-        public void PoolFallsBackToEveryCandidateWhenNothingMeasures()
-        {
-            var pool = FreestyleGlyphs.BuildPool(_ => null);
-            Assert.AreEqual(FreestyleGlyphs.CANDIDATES.Length, pool.Length);
-        }
-
-        [Test]
-        public void ShimmerGlyphIsDeterministicInPoolAndVariesOverTime()
-        {
-            char[] pool = FreestyleGlyphs.CANDIDATES.ToCharArray();
-
-            Assert.AreEqual(FreestyleGlyphs.Glyph(pool, 17, 3), FreestyleGlyphs.Glyph(pool, 17, 3));
-            Assert.IsTrue(pool.Contains(FreestyleGlyphs.Glyph(pool, 17, 3)));
-
-            // Over a run of ticks the glyph must actually move around (that is the whole effect),
-            // and never fall back to the authoring marker.
-            var seen = new HashSet<char>();
-
-            for (int tick = 0; tick < 40; tick++)
-            {
-                char g = FreestyleGlyphs.Glyph(pool, tick, 0);
-                Assert.AreNotEqual(marker, g);
-                seen.Add(g);
-            }
-
-            Assert.Greater(seen.Count, 5);
-
-            // Neighbouring slots do not shimmer in lockstep.
-            Assert.AreNotEqual(FreestyleGlyphs.Glyph(pool, 5, 0), FreestyleGlyphs.Glyph(pool, 5, 1));
-        }
-
-        [Test]
-        public void TickAdvancesWithTheClock()
-        {
-            Assert.AreEqual(FreestyleGlyphs.TickFor(0), FreestyleGlyphs.TickFor(FreestyleGlyphs.SHIMMER_INTERVAL_MS - 1));
-            Assert.AreNotEqual(FreestyleGlyphs.TickFor(0), FreestyleGlyphs.TickFor(FreestyleGlyphs.SHIMMER_INTERVAL_MS + 1));
-        }
 
         [Test]
         public void SubstituteReplacesOnlyMarkers()

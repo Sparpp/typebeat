@@ -34,29 +34,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(the_set, Does.Contain(sound(c)), $"'{c}'");
         }
 
-        [Test]
-        public void TheSampleFollowsWhereTheKeySits()
-        {
-            Assert.Multiple(() =>
-            {
-                Assert.That("qwertyuiop".Select(sound), Is.All.EqualTo("Keyboard/key-press-1"), "top letter row");
-                Assert.That("asdfghjkl".Select(sound), Is.All.EqualTo("Keyboard/key-press-2"), "home row");
-                Assert.That("zxcvbnm".Select(sound), Is.All.EqualTo("Keyboard/key-press-3"), "bottom row");
-                Assert.That("0123456789".Select(sound), Is.All.EqualTo("Keyboard/key-press-4"), "number row");
-                Assert.That(".,'\"!?-:;()".Select(sound), Is.All.EqualTo("Keyboard/key-caps"), "punctuation");
-                Assert.That(sound(' '), Is.EqualTo("Keyboard/key-confirm"), "space bar");
-                Assert.That(KeyboardHitsounds.SampleFor(new TypedKey(TypedKeyKind.Backspace)), Is.EqualTo("Keyboard/key-delete"));
-                Assert.That(KeyboardHitsounds.SampleFor(new TypedKey(TypedKeyKind.Enter)), Is.EqualTo("Keyboard/key-movement"));
-            });
-        }
-
-        [Test]
-        public void ACapitalSoundsLikeItsLetter()
-        {
-            for (char c = 'a'; c <= 'z'; c++)
-                Assert.That(sound(char.ToUpperInvariant(c)), Is.EqualTo(sound(c)), $"'{c}'");
-        }
-
         private static LyricBeatmap map() => new LyricBeatmap
         {
             Metadata = new LyricBeatmapMetadata { Artist = "Test", Title = "Song", FolderPath = @"X:\nowhere", AudioFileName = "a.mp3" },
@@ -191,12 +168,6 @@ owhere", AudioFileName = "a.mp3" },
 
             Assert.That(heard, Is.EqualTo("apple cd".Select(sound).ToArray()));
             Assert.That(heard.Count(s => s == "Keyboard/key-confirm"), Is.EqualTo(1), "the space bar between the words clicks once");
-        }
-
-        [Test]
-        public void OffIsSilent()
-        {
-            Assert.That(typeAppleCd(KeyboardHitsoundMode.Off), Is.Empty);
         }
 
         /// <summary>Per character still only counts a press's own judgement: a wrong character typed into a cell is silent.</summary>

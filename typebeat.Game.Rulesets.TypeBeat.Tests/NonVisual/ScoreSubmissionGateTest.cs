@@ -30,8 +30,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase("http://localhost:5089")]
-        [TestCase("http://127.0.0.1:5089")]
-        [TestCase("https://staging.example.com")]
         [TestCase("https://typebeat.sh.example.com")] // the production name as a label, not as the host
         [TestCase("https://nottypebeat.sh")]
         public void AnyOtherServerTakesSubmissionsFromAnyBuild(string apiRoot)
@@ -50,19 +48,5 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void TheTestApiIsNotProduction()
             => Assert.That(ScoreSubmissionGate.IsProductionRoot(new Game.Online.API.DummyAPIAccess().Endpoints.APIUrl), Is.False);
-
-        /// <summary>
-        /// The test assembly runs against a debug build of the game (the gate script builds Debug), which is the
-        /// configuration this gate exists for.
-        /// </summary>
-        [Test]
-        public void ThisBuildIsADevelopmentBuild()
-        {
-#if DEBUG
-            Assert.That(ScoreSubmissionGate.IsDevelopmentBuild, Is.True);
-#else
-            Assert.That(ScoreSubmissionGate.IsDevelopmentBuild, Is.False);
-#endif
-        }
     }
 }

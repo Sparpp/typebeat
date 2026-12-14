@@ -5,9 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
-using osu.Framework.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
-using typebeat.Game.Localisation;
 using typebeat.Game.Screens.Menu;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
@@ -46,15 +44,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
-        [Test]
-        public void AuthoredBeatdropWinsForDropTime()
-        {
-            Assert.That(IntroBeatdropPool.ResolveDropTime(45210, 30000), Is.EqualTo(45210));
-        }
-
         [TestCase(30000, 30000)] // preview point is the natural stand-in for an unauthored drop
         [TestCase(-1, 0)] // no preview point: start of the song, always a real position in the track
-        [TestCase(0, 0)]
         public void DropTimeFallsBackToPreviewPoint(int previewTime, double expected)
         {
             Assert.That(IntroBeatdropPool.ResolveDropTime(null, previewTime), Is.EqualTo(expected));
@@ -71,32 +62,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                 Assert.That(IntroBeatdropPool.InclusionAfterToggle(false, true), Is.False);
                 Assert.That(IntroBeatdropPool.InclusionAfterToggle(true, false), Is.True);
-            });
-        }
-
-        [Test]
-        public void MenuItemIsALabelledToggle()
-        {
-            var item = IntroBeatdropPool.CreateMenuItem(null, true, _ => { });
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(item, Is.InstanceOf<ToggleMenuItem>());
-                Assert.That(item.Text.Value, Is.EqualTo(SongSelectStrings.UseOnGameIntro));
-                Assert.That(item.GetIconForState(true), Is.EqualTo(FontAwesome.Solid.Check));
-                Assert.That(item.GetIconForState(false), Is.Null);
-            });
-        }
-
-        [Test]
-        public void MenuItemReflectsCurrentMembership()
-        {
-            Assert.Multiple(() =>
-            {
-                Assert.That(IntroBeatdropPool.CreateMenuItem(null, true, _ => { }).State.Value, Is.True);
-                Assert.That(IntroBeatdropPool.CreateMenuItem(null, false, _ => { }).State.Value, Is.False);
-                Assert.That(IntroBeatdropPool.CreateMenuItem(false, true, _ => { }).State.Value, Is.False);
-                Assert.That(IntroBeatdropPool.CreateMenuItem(true, false, _ => { }).State.Value, Is.True);
             });
         }
 

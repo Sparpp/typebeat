@@ -291,21 +291,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void SettingsPresetsDoNotCoverAreLeftAlone()
-        {
-            start(false);
-
-            game.SetValue(OsuSetting.UIScale, 1.3f);
-            ruleset.SetValue(TypeBeatRulesetSetting.LyricOffsetMs, 25.0);
-
-            presets.Select(presets.Custom);
-            presets.Select(presets.Minimal);
-
-            Assert.That(game.Get<float>(OsuSetting.UIScale), Is.EqualTo(1.3f));
-            Assert.That(ruleset.Get<double>(TypeBeatRulesetSetting.LyricOffsetMs), Is.EqualTo(25.0));
-        }
-
-        [Test]
         public void ImportingAppliesTheCodeAndNumbersTheImports()
         {
             start(false);

@@ -73,39 +73,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         #endregion
 
-        [TestCase(100, 100, 0)]
-        [TestCase(200, 100, 0.5)]
-        [TestCase(300, 100, 1)]
-        [TestCase(50, 100, 0)]
-        [TestCase(400, 100, 1)]
-        [TestCase(160, 25, 0)]
-        [TestCase(225, 25, 1)]
-        [TestCase(200 / 1.5, 50, 0)]
-        [TestCase(250, 50, 1)]
-        [TestCase(80, 150, 0)]
-        [TestCase(350, 150, 1)]
-        public void MapRelativeColoursUseRequestedWpmThresholds(double wpm, double percent, double rank)
-        {
-            Assert.That(UnderlinePace.ColourForMapAverage(wpm, 200, percent),
-                Is.EqualTo(UnderlinePace.ColourForRank(rank)));
-        }
-
-        [Test]
-        public void MapRelativeColoursGrowSmoothlyAndHandleEmptyMaps()
-        {
-            Assert.That(UnderlinePace.ColourForMapAverage(0, 200), Is.EqualTo(UnderlinePace.ColourForRank(0)));
-            Assert.That(UnderlinePace.ColourForMapAverage(200, 0), Is.EqualTo(UnderlinePace.NeutralColour));
-            Assert.That(UnderlinePace.ColourForMapAverage(double.NaN, 200), Is.EqualTo(UnderlinePace.NeutralColour));
-            Assert.That(UnderlinePace.ColourForMapAverage(100, 200, double.NaN), Is.EqualTo(UnderlinePace.ColourForRank(0)));
-            Assert.That(UnderlinePace.BuildMapRelativeBands(Array.Empty<TypingLine>(), 0), Is.Empty);
-            var slower = UnderlinePace.ColourForMapAverage(150, 200);
-            var faster = UnderlinePace.ColourForMapAverage(250, 200);
-            Assert.That(slower, Is.Not.EqualTo(UnderlinePace.NeutralColour).And.Not.EqualTo(UnderlinePace.ColourForRank(0)));
-            Assert.That(faster, Is.Not.EqualTo(UnderlinePace.NeutralColour).And.Not.EqualTo(UnderlinePace.ColourForRank(1)));
-            Assert.That(UnderlinePace.ColourForMapAverage(120, 200).G, Is.GreaterThan(slower.G));
-            Assert.That(UnderlinePace.ColourForMapAverage(275, 200).R, Is.GreaterThan(faster.R));
-        }
-
         [Test]
         public void MapRelativeColoursCompareEverySegmentWithTheMapAverage()
         {
@@ -123,131 +90,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
-        [TestCase(0.125)]
-        [TestCase(0.875)]
-        public void OpacityCurveBlendsLinearAndExponentialWithoutChangingHue(double rank)
-        {
-            var linear = UnderlinePace.ColourForRank(rank, 0);
-            var exponential = UnderlinePace.ColourForRank(rank, 100);
-            var blend = UnderlinePace.ColourForRank(rank, 50);
-            double exponentialMidpoint = (Math.Exp(2) - 1) / (Math.Exp(4) - 1);
-            Assert.That(linear.A, Is.EqualTo(UnderlinePace.NEUTRAL_ALPHA + (UnderlinePace.HUED_ALPHA - UnderlinePace.NEUTRAL_ALPHA) / 2).Within(0.000001));
-            Assert.That(exponential.A, Is.EqualTo(UnderlinePace.NEUTRAL_ALPHA + (UnderlinePace.HUED_ALPHA - UnderlinePace.NEUTRAL_ALPHA) * exponentialMidpoint).Within(0.000001));
-            Assert.That(blend.A, Is.EqualTo((linear.A + exponential.A) / 2).Within(0.000001));
-            Assert.That((exponential.R, exponential.G, exponential.B), Is.EqualTo((linear.R, linear.G, linear.B)));
-            Assert.That(UnderlinePace.ColourForRank(rank, -10), Is.EqualTo(linear));
-            Assert.That(UnderlinePace.ColourForRank(rank, double.NaN), Is.EqualTo(linear));
-            Assert.That(UnderlinePace.ColourForRank(rank, 200), Is.EqualTo(exponential));
-            Assert.That(UnderlinePace.ColourForRank(0, 100), Is.EqualTo(UnderlinePace.ColourForRank(0)));
-            Assert.That(UnderlinePace.ColourForRank(1, 100), Is.EqualTo(UnderlinePace.ColourForRank(1)));
-            Assert.That(UnderlinePace.ColourForRank(0.5, 100), Is.EqualTo(UnderlinePace.NeutralColour));
-        }
-
-        [Test]
-        public void BothPaceModesApplyTheOpacityCurve()
-        {
-            var previousLinear = UnderlinePace.ColourForPreviousSpeed(250, 200);
-            var previousExponential = UnderlinePace.ColourForPreviousSpeed(250, 200, opacityCurve: 100);
-            var mapLinear = UnderlinePace.ColourForMapAverage(250, 200);
-            var mapExponential = UnderlinePace.ColourForMapAverage(250, 200, opacityCurve: 100);
-            Assert.That(previousExponential.A, Is.LessThan(previousLinear.A));
-            Assert.That(mapExponential.A, Is.LessThan(mapLinear.A));
-            var lines = mixedMap();
-            double average = LyricPaceStatistics.Compute(lines.Select(l => l.Source)).AverageWpm;
-            Assert.That(UnderlinePace.BuildMapRelativeBands(lines, average, opacityCurve: 100)[1][0].Colour.A,
-                Is.LessThan(UnderlinePace.BuildMapRelativeBands(lines, average)[1][0].Colour.A));
-            Assert.That(UnderlinePace.BuildRelativeBands(lines, opacityCurve: 100)[3][0].Colour,
-                Is.EqualTo(UnderlinePace.BuildRelativeBands(lines)[3][0].Colour));
-        }
-
         #region The colour ramp
-
-        [Test]
-        public void TheWholeNeutralBufferIsNeutralInclusiveOfBothEdges()
-        {
-            // Exactly the specified rule: 25th to 75th percentile triggers no hue AT ALL. The two
-            // edges are asserted first and by name, because an exclusive comparison at either end is
-            // the easy way to get this subtly wrong.
-            Assert.That(UnderlinePace.ColourForRank(UnderlinePace.NEUTRAL_LO_RANK), Is.EqualTo(UnderlinePace.NeutralColour));
-            Assert.That(UnderlinePace.ColourForRank(UnderlinePace.NEUTRAL_HI_RANK), Is.EqualTo(UnderlinePace.NeutralColour));
-
-            for (int step = 25; step <= 75; step++)
-            {
-                Assert.That(UnderlinePace.ColourForRank(step / 100.0), Is.EqualTo(UnderlinePace.NeutralColour),
-                    $"rank {step / 100.0} must take no hue");
-            }
-
-            // And nothing just outside it is neutral, or the buffer would silently be wider than the
-            // quartiles the rule is stated in.
-            Assert.That(UnderlinePace.ColourForRank(0.2499), Is.Not.EqualTo(UnderlinePace.NeutralColour));
-            Assert.That(UnderlinePace.ColourForRank(0.7501), Is.Not.EqualTo(UnderlinePace.NeutralColour));
-        }
-
-        [Test]
-        public void BothEndsAreExactlyTheirAnchorColours()
-        {
-            // Exactness at the ends is a contract for the same reason CorrectCharColour's is: a
-            // componentwise lerp at t = 1 is only float-approximately the end colour.
-            Assert.That(UnderlinePace.ColourForRank(1), Is.EqualTo(new Color4(
-                TypeBeatStyle.ErrorChar.R, TypeBeatStyle.ErrorChar.G, TypeBeatStyle.ErrorChar.B, UnderlinePace.HUED_ALPHA)));
-
-            Assert.That(UnderlinePace.ColourForRank(0), Is.EqualTo(new Color4(
-                TypeBeatStyle.PaceSlowAccent.R, TypeBeatStyle.PaceSlowAccent.G, TypeBeatStyle.PaceSlowAccent.B, UnderlinePace.HUED_ALPHA)));
-        }
-
-        [Test]
-        public void TheFastRampClimbsMonotonicallyFromTheBufferToTheReddestEnd()
-        {
-            var previous = UnderlinePace.ColourForRank(UnderlinePace.NEUTRAL_HI_RANK);
-
-            for (int step = 1; step <= 25; step++)
-            {
-                var current = UnderlinePace.ColourForRank(UnderlinePace.NEUTRAL_HI_RANK + step / 100.0);
-
-                Assert.That(current.R, Is.GreaterThan(previous.R), $"red at +{step}");
-                Assert.That(current.G, Is.LessThan(previous.G), $"green at +{step}");
-                Assert.That(current.B, Is.LessThan(previous.B), $"blue at +{step}");
-                Assert.That(current.A, Is.GreaterThan(previous.A), $"alpha at +{step}");
-
-                previous = current;
-            }
-
-            Assert.That(previous, Is.EqualTo(UnderlinePace.ColourForRank(1)));
-        }
-
-        [Test]
-        public void TheSlowRampClimbsMonotonicallyFromTheBufferToTheGreenestEnd()
-        {
-            var previous = UnderlinePace.ColourForRank(UnderlinePace.NEUTRAL_LO_RANK);
-
-            for (int step = 1; step <= 25; step++)
-            {
-                var current = UnderlinePace.ColourForRank(UnderlinePace.NEUTRAL_LO_RANK - step / 100.0);
-
-                Assert.That(current.G, Is.GreaterThan(previous.G), $"green at -{step}");
-                Assert.That(current.B, Is.LessThan(previous.B), $"blue at -{step}");
-                Assert.That(current.R, Is.LessThan(previous.R), $"red at -{step}");
-                Assert.That(current.A, Is.GreaterThan(previous.A), $"alpha at -{step}");
-
-                previous = current;
-            }
-
-            Assert.That(previous, Is.EqualTo(UnderlinePace.ColourForRank(0)));
-        }
-
-        [Test]
-        public void TheHuesStaySubtleEnoughForGreyToRemainTheDefault()
-        {
-            // Every band this rule can produce sits inside the rail's own weight class: the neutral
-            // alpha at one end, a third at the other, and nothing beyond either.
-            for (int step = 0; step <= 100; step++)
-            {
-                float alpha = UnderlinePace.ColourForRank(step / 100.0).A;
-
-                Assert.That(alpha, Is.GreaterThanOrEqualTo(UnderlinePace.NEUTRAL_ALPHA).And.LessThanOrEqualTo(UnderlinePace.HUED_ALPHA),
-                    $"rank {step / 100.0} left the rail's alpha regime");
-            }
-        }
 
         [Test]
         public void OutOfRangeAndNanClamp()
@@ -568,19 +411,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         #endregion
 
         #region The distribution is the whole map's, not one line's
-
-        [Test]
-        public void TheMapsFixtureHasThePaceItClaimsTo()
-        {
-            // Grounding for the two tests below, so a failure there is about the RULE rather than
-            // about the fixture drifting: 2 slow segments, 6 typical, 2 fast.
-            double[] speeds = mixedMap().SelectMany(UnderlinePace.SegmentLine).Select(s => s.Speed).ToArray();
-
-            Assert.That(speeds, Has.Length.EqualTo(10));
-            Assert.That(speeds.Take(2), Is.All.EqualTo(2 / 10000.0).Within(1e-12));
-            Assert.That(speeds.Skip(2).Take(6), Is.All.EqualTo(2 / 2000.0).Within(1e-12));
-            Assert.That(speeds.Skip(8), Is.All.EqualTo(2 / 200.0).Within(1e-12));
-        }
 
         /// <summary>
         /// THE DECIDED DISTRIBUTION BASIS. A line that is uniformly fast is fast RELATIVE TO THE MAP

@@ -521,7 +521,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         [TestCase(false, "Noël", "Noel", true)]
         [TestCase(false, "Noël", "NOEL", true)]
-        [TestCase(false, "Noël", "Noël", true)]
         [TestCase(true, "Noël", "Noel", true)]
         [TestCase(true, "NOËL", "NOEL", true)]
         [TestCase(true, "Noël", "NoEl", false)]

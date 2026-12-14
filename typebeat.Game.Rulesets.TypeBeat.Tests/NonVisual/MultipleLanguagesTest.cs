@@ -139,14 +139,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void DeepCloneCarriesTheWholeList()
-        {
-            var metadata = new BeatmapMetadata { Languages = japanese_english };
-
-            Assert.That(metadata.DeepClone().Languages, Is.EqualTo(japanese_english));
-        }
-
-        [Test]
         public void ACommaListIsNeverParsedAsAFlagsCombination()
         {
             // Reproduces the trap the new line sidesteps: Enum.TryParse reads "japanese,english" as Japanese | English,

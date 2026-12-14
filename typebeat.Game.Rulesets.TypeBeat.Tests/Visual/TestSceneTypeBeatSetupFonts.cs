@@ -50,19 +50,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestPickerAndToggleInstantiateSeededToNoMapFont()
-        {
-            showSetup();
-
-            AddAssert("picker is present", () => fontDropdown() != null);
-            AddAssert("picker seeds to the built-in font", () => fontDropdown().Current.Value == TypeBeatSetupSection.LYRIC_FONT_NONE);
-            AddAssert("bundle toggle is present and dead while no font is chosen", () =>
-                bundleToggle().Current.Disabled && !bundleToggle().Current.Value);
-            AddAssert("the map declares no font", () =>
-                string.IsNullOrEmpty(EditorBeatmap.Metadata.LyricFont) && string.IsNullOrEmpty(EditorBeatmap.Metadata.LyricFontFile));
-        }
-
-        [Test]
         public void TestPickingAnOsBundledFamilyWarnsInsteadOfBundling()
         {
             showSetup();

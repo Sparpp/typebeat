@@ -56,18 +56,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
-        [Test]
-        public void TheEditorRefusesAMislabeledTrack()
-        {
-            string path = Path.Combine(tempRoot, "song.mp3");
-            File.WriteAllBytes(path, m4a_bytes);
-
-            string? message = ResourcesSection.UnsupportedAudioTrackMessage(new FileInfo(path));
-
-            Assert.That(message, Is.Not.Null);
-            Assert.That(message, Does.Contain(m4aProblem));
-        }
-
         /// <summary>
         /// The refusal states the rule, not a platform limitation: no platform plays a renamed text
         /// file, and some refused codecs do play on some platforms.

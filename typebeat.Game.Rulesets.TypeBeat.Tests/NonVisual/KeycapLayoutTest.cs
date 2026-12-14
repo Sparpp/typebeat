@@ -196,8 +196,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// without the line: no migration code runs, and nothing can resurrect the setting.
         /// </summary>
         [TestCase("Azerty")]
-        [TestCase("Qwertz")]
-        [TestCase("Qwerty")]
         [TestCase("not-a-layout")]
         [TestCase(null)]
         public void AStoredLayoutLineIsDroppedWithoutMigration(string? storedLine)

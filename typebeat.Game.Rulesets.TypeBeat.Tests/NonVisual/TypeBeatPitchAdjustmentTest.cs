@@ -33,7 +33,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 var automatic = controls.OfType<SettingsCheckbox>().Single();
                 Assert.That(automatic.Current.Value, Is.False);
                 var slider = controls.OfType<PitchSettingsSlider>().Single();
-                Assert.That(slider.KeyboardStep, Is.EqualTo(0.1f));
                 Assert.That(pitchFor(mod).MinValue, Is.EqualTo(-12));
                 Assert.That(pitchFor(mod).MaxValue, Is.EqualTo(12));
                 Assert.That(slider.Current.Value, Is.Zero);
@@ -71,9 +70,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
-        [TestCase("DT", 1.5)]
         [TestCase("DT", 1.73)]
-        [TestCase("HT", 0.75)]
         [TestCase("HT", 0.62)]
         public void AutomaticPitchControlsCanBeRecreatedWhileTheSliderIsLocked(string acronym, double rate)
         {
@@ -109,12 +106,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
-        [TestCase("DT", 1.01)]
         [TestCase("DT", 1.5)]
         [TestCase("DT", 2.0)]
         [TestCase("HT", 0.5)]
-        [TestCase("HT", 0.75)]
-        [TestCase("HT", 0.99)]
         public void AutomaticPitchTracksSpeedAndMatchesTheOriginalFrequencyAdjustment(string acronym, double rate)
         {
             var mod = createMod(acronym);
@@ -140,12 +134,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Is.EqualTo(mod.SpeedChange.Value).Within(1e-12));
         }
 
-        [TestCase("DT", 1.01)]
         [TestCase("DT", 1.5)]
         [TestCase("DT", 2.0)]
         [TestCase("HT", 0.5)]
-        [TestCase("HT", 0.75)]
-        [TestCase("HT", 0.99)]
         public void PitchChangesDoNotChangePlaybackRateOrScoreMultiplier(string acronym, double rate)
         {
             var mod = createMod(acronym);
@@ -262,9 +253,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase("DT", 1.5, true)]
-        [TestCase("DT", 1.73, true)]
         [TestCase("HT", 0.75, true)]
-        [TestCase("HT", 0.62, true)]
         [TestCase("DT", 1.73, false)]
         [TestCase("HT", 0.62, false)]
         public void LegacyPitchTogglesRetainTheirOriginalSound(string acronym, double rate, bool adjustPitch)

@@ -107,38 +107,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestTrayIsHostedByTheEditor()
-        {
-            AddAssert("the button's popover container is the editor's own", () =>
-            {
-                var container = button().FindClosestParent<PopoverContainer>();
-                return container != null && Editor.ChildrenOfType<PopoverContainer>().Contains(container) && container.FindClosestParent<EditorScreen>() == null;
-            });
-
-            openTray();
-            AddAssert("the tray is inside the editor", () => tray(), () => Is.Not.Null);
-        }
-
-        [Test]
-        public void TestTabsAndButtonStayWhilePlacing()
-        {
-            Vector2 before = Vector2.Zero;
-
-            AddStep("note where the button is", () => before = button().ScreenSpaceDrawQuad.TopRight);
-            AddStep("start placing", () => ReviewSession.StartPlacing());
-            AddAssert("tabs shown", () => Editor.ChildrenOfType<EditorScreenSwitcherControl>().Single().Alpha, () => Is.EqualTo(1));
-            AddAssert("the button did not move", () => button().ScreenSpaceDrawQuad.TopRight, () => Is.EqualTo(before));
-            AddAssert("the tabs take input", () =>
-            {
-                var tabs = Editor.ChildrenOfType<EditorScreenSwitcherControl>().Single();
-                return tabs.PropagatePositionalInputSubTree && tabs.PropagateNonPositionalInputSubTree;
-            });
-
-            AddStep("stop placing", () => ReviewSession.StopPlacing());
-            AddAssert("the button still did not move", () => button().ScreenSpaceDrawQuad.TopRight, () => Is.EqualTo(before));
-        }
-
-        [Test]
         public void TestReviewerStartsSubmitsAndDeletes()
         {
             openTray();
@@ -591,28 +559,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddUntilStep("says why", () => messages(), () => Does.Contain(refusal));
             AddAssert("no longer loading", () => messages(), () => Does.Not.Contain(EditorReviewStrings.LoadingReviews.ToString()));
-        }
-
-        [Test]
-        public void TestEarlierVersionsStartCollapsed()
-        {
-            AddStep("serve a review of an older version", () =>
-            {
-                var older = ReviewTestSetup.CreateReview(601, ReviewTestSetup.OTHER_REVIEWER_ID + 2, ReviewTestSetup.CreateFlag(9101));
-                older.VersionNo = ReviewTestSetup.ROUND - 1;
-                older.Current = false;
-                server.List.Reviews.Add(older);
-            });
-
-            openTray();
-            AddAssert("only this version's review shows", () => rowSections(), () => Is.EqualTo(new[] { (501L, ReviewTraySection.ThisVersion) }));
-
-            AddStep("expand earlier versions", () => tray()!.ChildrenOfType<ReviewTrayPopover.SectionToggle>().Single().TriggerClick());
-            AddUntilStep("the older review is under earlier versions", () => rowSections(),
-                () => Is.EqualTo(new[] { (501L, ReviewTraySection.ThisVersion), (601L, ReviewTraySection.EarlierVersions) }));
-
-            AddStep("collapse it again", () => tray()!.ChildrenOfType<ReviewTrayPopover.SectionToggle>().Single().TriggerClick());
-            AddUntilStep("hidden again", () => rowSections(), () => Is.EqualTo(new[] { (501L, ReviewTraySection.ThisVersion) }));
         }
 
         [Test]

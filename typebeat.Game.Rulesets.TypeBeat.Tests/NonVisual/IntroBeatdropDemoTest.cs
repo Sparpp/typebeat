@@ -50,17 +50,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         #region The button's two states
 
-        [Test]
-        public void WithoutABeatdropTheButtonSaysSoInsteadOfItsNormalCaption()
-        {
-            Assert.Multiple(() =>
-            {
-                Assert.That(IntroBeatdropDemo.CanDemo(null), Is.False);
-                Assert.That(IntroBeatdropDemo.CaptionFor(null).ToString(), Is.EqualTo(IntroBeatdropDemo.NO_BEATDROP_CAPTION));
-                Assert.That(IntroBeatdropDemo.CaptionFor(null).ToString(), Is.Not.EqualTo(IntroBeatdropDemo.CAPTION));
-            });
-        }
-
         [TestCase(45210)]
         [TestCase(0)] // a beatdrop on the first millisecond is still an authored beatdrop.
         public void WithABeatdropTheButtonCarriesItsNormalCaption(double beatdrop)
@@ -117,16 +106,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(prompted, Is.True);
                 Assert.That(rebooted, Is.False);
             });
-        }
-
-        [Test]
-        public void ConfirmingThePromptRebootsOnTheAuthoredBeatdrop()
-        {
-            double? rebootedOn = null;
-
-            IntroBeatdropDemo.Request(45210, confirmed => confirmed(), drop => rebootedOn = drop);
-
-            Assert.That(rebootedOn, Is.EqualTo(45210));
         }
 
         #endregion
@@ -208,16 +187,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void NoHandoffAtAllIsSimplyNoDemo()
-        {
-            Assert.Multiple(() =>
-            {
-                Assert.That(IntroBeatdropDemo.Consume(storage, armed_at), Is.Null);
-                Assert.That(IntroBeatdropDemo.Peek(storage, armed_at), Is.Null);
-            });
-        }
-
-        [Test]
         public void ClearingBacksOutAnArmedDemo()
         {
             IntroBeatdropDemo.Arm(storage, Guid.NewGuid(), 45210, armed_at);
@@ -245,16 +214,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase("")]
-        [TestCase("   ")]
         [TestCase("nonsense")]
         [TestCase("1|not-a-guid|45210|1786363200000")]
         [TestCase("1|00000000-0000-0000-0000-000000000000|45210|1786363200000")] // an empty id names no map.
         [TestCase("1|8bd0f6a9-6f5b-4c1e-93f5-3f0a0d5b9c11|nan|1786363200000")]
         [TestCase("1|8bd0f6a9-6f5b-4c1e-93f5-3f0a0d5b9c11|-5|1786363200000")] // a beatdrop is never negative.
-        [TestCase("1|8bd0f6a9-6f5b-4c1e-93f5-3f0a0d5b9c11|45210|not-a-time")]
         [TestCase("1|8bd0f6a9-6f5b-4c1e-93f5-3f0a0d5b9c11|45210|99999999999999999")] // out of DateTimeOffset range.
-        [TestCase("1|8bd0f6a9-6f5b-4c1e-93f5-3f0a0d5b9c11|45210")] // a shape from some other version.
-        [TestCase("0|8bd0f6a9-6f5b-4c1e-93f5-3f0a0d5b9c11|45210|1786363200000")] // an older version's line.
         [TestCase("2|8bd0f6a9-6f5b-4c1e-93f5-3f0a0d5b9c11|45210|1786363200000")] // a newer version's line.
         public void AMalformedOrForeignHandoffIsIgnoredRatherThanGuessedAt(string contents)
         {

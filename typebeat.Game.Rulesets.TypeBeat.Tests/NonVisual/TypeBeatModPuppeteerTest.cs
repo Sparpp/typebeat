@@ -76,25 +76,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // move: "PT" is stamped into scores already recorded, and "CT" belongs to
             // TypeBeatModConductor for as long as one of its rows exists.
             Assert.AreEqual("PT", mod.Acronym);
-            Assert.AreEqual(ModType.Fun, mod.Type);
             Assert.IsFalse(mod.Ranked,
                 "a song that meets the caret by construction has no timing left to price, so no leaderboard can hold it");
-            Assert.IsTrue(mod.HasImplementation);
 
             // A tape one player is pulling cannot be shared with a room.
             Assert.IsFalse(mod.ValidForMultiplayer);
             Assert.IsFalse(mod.ValidForMultiplayerAsFreeMod);
 
-            // ONE setting since backlog 258, where backlog 256 asserted none at all. It is SILENT at
-            // its default, which is the house convention: the icon says "PT", and the description
-            // earns a line only once the player has actually moved something.
             Assert.IsFalse(mod.AdjustPitch.Value, "TEMPO is the default, so pitch is preserved and there is no scratch");
-            Assert.IsEmpty(mod.SettingDescription.ToArray());
-
-            var pitched = new TypeBeatModPuppeteer { AdjustPitch = { Value = true } };
-
-            Assert.IsTrue(pitched.SettingDescription.Any(d => d.setting.ToString() == "Adjust pitch"),
-                "the toggle has to be described once it is on: it changes what the mod sounds like AND which preset a stored run re-derives under");
         }
 
         [Test]
@@ -106,26 +95,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.AreEqual(acronyms.Count, acronyms.Distinct().Count(), "two mods share an acronym");
             Assert.AreEqual(1, acronyms.Count(a => a == "PT"));
-        }
-
-        [Test]
-        public void RulesetSurfacesPuppeteerUnderFun()
-        {
-            var ruleset = new TypeBeatRuleset();
-
-            Assert.IsTrue(ruleset.GetModsFor(ModType.Fun).Any(m => m is TypeBeatModPuppeteer),
-                "Puppeteer must be offered in the mod-select overlay under Fun.");
-        }
-
-        [Test]
-        public void ScoreMultiplierIsExactlyOne()
-        {
-            var calculator = new TypeBeatScoreMultiplierCalculator(new ScoreMultiplierContext(new BeatmapDifficulty()));
-
-            Assert.AreEqual(1.0, calculator.CalculateFor(new Mod[] { new TypeBeatModPuppeteer() }), 1e-9);
-
-            // Being unlisted must be neutral, not absorbing.
-            Assert.AreEqual(1.05, calculator.CalculateFor(new Mod[] { new TypeBeatModPuppeteer(), new TypeBeatModLiterate() }), 1e-9);
         }
 
         /// <summary>

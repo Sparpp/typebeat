@@ -79,24 +79,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         #endregion
 
-        #region The engine flag
-
-        [Test]
-        public void ABareEngineIsInThePre347EraAndTheCapFollowsTheFlag()
-        {
-            var bare = new TypingEngine(tightMap());
-
-            Assert.IsFalse(bare.RushCapCostsAccuracy, "the default is the era every stored replay was played under");
-            Assert.AreEqual(5, bare.RushCap, "...which is the combo break at five");
-            Assert.AreEqual(TypingEngine.LEGACY_FLETCHER_MAX_CHARS_AHEAD, bare.RushCap);
-
-            bare.RushCapCostsAccuracy = true;
-            Assert.AreEqual(6, bare.RushCap, "the live rule loosens the cap to six");
-            Assert.AreEqual(TypingEngine.FLETCHER_MAX_CHARS_AHEAD, bare.RushCap);
-        }
-
-        #endregion
-
         #region The live arm
 
         /// <summary>

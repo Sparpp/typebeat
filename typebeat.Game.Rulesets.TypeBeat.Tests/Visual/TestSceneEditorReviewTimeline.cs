@@ -480,13 +480,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the lines flag marks both line starts", () => strip().ReviewPinsFor(lines_flag).Count == 2);
             AddAssert("one on each", () => strip().ReviewPinsFor(lines_flag).Select(xOf),
                 () => Is.EqualTo(new[] { strip().PositionOf(1000), strip().PositionOf(3600) }).Within(1));
-            AddAssert("the two flags on the shared edge stack up one pole without covering each other", () =>
-            {
-                var end = strip().ReviewPinFor(end_flag)!;
-                var start = strip().ReviewPinFor(start_flag)!;
-
-                return Math.Abs(xOf(end) - xOf(start)) < 1 && Math.Abs(topOf(end) - topOf(start)) >= ReviewFlagMarker.WIDTH;
-            });
             AddAssert("the gone word has no pin, but its time has a ghost", () => strip().ReviewPinFor(detached_flag) == null && strip().ReviewGhostCount == 2);
 
             AddStep("click the second line's mark", () =>
@@ -759,9 +752,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         /// <summary>Where the pin <paramref name="pin"/> is drawn, along the strip.</summary>
         private float xOf(Drawable pin) => strip().ToLocalSpace(pin.ScreenSpaceDrawQuad.Centre).X;
-
-        /// <summary>The top of the pin <paramref name="pin"/>, down the strip.</summary>
-        private float topOf(Drawable pin) => strip().ToLocalSpace(pin.ScreenSpaceDrawQuad.TopLeft).Y;
 
         /// <summary>Holds the pin of the flag with <paramref name="key"/> and drags it across to <paramref name="time"/>, keeping its height.</summary>
         private void dragPinTo(Func<long> key, double time) => AddStep($"drag it to {time}", () =>

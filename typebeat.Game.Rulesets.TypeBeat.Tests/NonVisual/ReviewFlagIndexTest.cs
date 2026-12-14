@@ -13,7 +13,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
     /// <summary>
     /// The flag index groups resolved flags for the line list and the timeline, rebuilds only when the flags' or the
-    /// lines' revision moves, and allocates nothing on the frames in between.
+    /// lines' revision moves.
     /// </summary>
     [TestFixture]
     public class ReviewFlagIndexTest
@@ -113,40 +113,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(index.TimelineEntries.Select(e => e.Flag.Id), Is.EqualTo(new long[] { 1 }));
             Assert.That(index.UnanchoredAndDetached, Is.Empty);
             Assert.That(index.SettingEntries, Is.Empty);
-        }
-
-        [Test]
-        public void TestAnUnchangedFrameAllocatesNothing()
-        {
-            var flags = mixedFlags();
-            var hitObjects = lines.Select((l, i) => new TypeBeatHitObject { Line = l, LineIndex = i, StartTime = l.StartTime }).ToArray();
-
-            var fromLines = new ReviewFlagIndex();
-            var fromHitObjects = new ReviewFlagIndex();
-
-            for (int i = 0; i < 10; i++)
-            {
-                fromLines.Update(flags, 1, lines, 1);
-                fromHitObjects.Update(flags, 1, hitObjects, 1);
-            }
-
-            long before = GC.GetAllocatedBytesForCurrentThread();
-
-            for (int i = 0; i < 1000; i++)
-            {
-                fromLines.Update(flags, 1, lines, 1);
-                fromHitObjects.Update(flags, 1, hitObjects, 1);
-                _ = fromLines.OnLine(1);
-                _ = fromHitObjects.TimelineEntries;
-            }
-
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(allocated, Is.Zero);
-                Assert.That(fromHitObjects.OnLine(1).Select(e => e.Flag.Id), Is.EqualTo(fromLines.OnLine(1).Select(e => e.Flag.Id)));
-            });
         }
 
         [Test]

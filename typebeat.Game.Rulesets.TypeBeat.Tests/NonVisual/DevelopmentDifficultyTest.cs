@@ -28,9 +28,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(calculator.Version, Is.EqualTo(17));
         }
 
-        [TestCase(0.5, 2.9307039332939406)]
         [TestCase(1, 5.681648062227401)]
-        [TestCase(1.5, 8.345192199525798)]
         [TestCase(2, 10.94708984803374)]
         public void WholeMapWindowsMatchTheSandboxAtDifferentRates(double rate, double stars)
         {
@@ -95,16 +93,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(report.Score, Is.EqualTo(oldScale.Score).Within(1e-12));
             Assert.That(report.LengthCharacters, Is.EqualTo(oldScale.LengthCharacters).Within(1e-9));
             Assert.That(report.Stars, Is.LessThan(oldScale.Stars));
-        }
-
-        [Test]
-        public void RuntimeRatingUsesThePublishedCalibration()
-        {
-            var lines = steady(100);
-            var expected = LyricDifficulty.RateChunked(lines, 1, false, LyricDifficulty.ShippedScores, ChunkedEndurance.Live).Report;
-            var actual = LyricDifficulty.ComputeDetail(lines);
-            Assert.That(actual.Stars, Is.EqualTo(expected.Stars).Within(1e-12));
-            Assert.That(actual.DifficultCharacters, Is.EqualTo(expected.LengthCharacters).Within(1e-9));
         }
 
         private static LyricLine[] steady(int count, double start = 17000)

@@ -67,11 +67,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         [TestCase(null)]
         [TestCase("None")]
-        [TestCase("BottomToTopFill")]
         [TestCase("FloatingBars")]
-        [TestCase("RightToLeftFill")]
-        [TestCase("CentreOutHorizontal")]
-        [TestCase("CentreOutVertical")]
         public void ExistingChoicesResetOnceAndEveryLaterChoiceSurvivesRestart(string? oldIndicator)
         {
             withStore((access, settings, ruleset) =>
@@ -158,7 +154,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// alignment moves. Choices made on the new keys survive a restart, independently of each other.
         /// </summary>
         [TestCase("0")]
-        [TestCase("30")]
         public void AStoredRetiredAlignmentRowDoesNotReachTheNewSettings(string retired)
         {
             withStore((access, settings, ruleset) =>

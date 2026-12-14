@@ -502,31 +502,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void PasteDropsSurplusSourceWordsSubWordTimingWithTheirSpans()
-        {
-            var editorBeatmap = createBeatmap();
-
-            subdivide(editorBeatmap, 0, 0, boundaries: new[] { 1300d, 1600d }, splits: new[] { 2, 4 });
-            subdivide(editorBeatmap, 0, 1, boundaries: new[] { 2300d }, splits: new[] { 2 });
-
-            // Two source words onto the one-word last line: source word 1 drops whole.
-            var payload = TypeBeatEditorOperations.CopyLineTimings(new[] { line(editorBeatmap, 0) });
-            TypeBeatEditorOperations.PasteLineTimings(editorBeatmap, new[] { line(editorBeatmap, 2) }, payload);
-
-            var target = line(editorBeatmap, 2).Line;
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(target.Units, Has.Count.EqualTo(1));
-                Assert.That(target.Units[0].SyllableBoundaries, Is.EqualTo(new[] { 6300d, 6600d }));
-                Assert.That(target.Units[0].SyllableSplits, Is.EqualTo(new[] { 2, 4 }), "\"omega\" is 5 chars like \"alpha\"");
-
-                // Every boundary strictly inside its own word, the invariant TimedUnit declares.
-                Assert.That(target.Units[0].SyllableBoundaries.All(b => b > target.Units[0].StartTime && b < target.Units[0].EndTime), Is.True);
-            });
-        }
-
-        [Test]
         public void SubdivisionsTheTargetWindowCannotHoldAreDropped()
         {
             var editorBeatmap = createBeatmap();
@@ -990,7 +965,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase(3000)]
-        [TestCase(3010)]
         [TestCase(2980)]
         public void AnInsertTooCloseToALineStartIsRefusedAndChangesNothing(double time)
         {

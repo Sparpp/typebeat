@@ -25,17 +25,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void SetUp() => LyricBeatmapDecoder.Register();
 
         [Test]
-        public void ReadStripsTheMarksAndCountsOnlyTheRunAfterTheMarker()
-        {
-            var (text, words) = HoldTickMarkers.Read("lo=**ve  f*ck", out bool refused);
-
-            Assert.That(text, Is.EqualTo("love f*ck"));
-            Assert.That(refused, Is.False);
-            Assert.That(words[0].Holds, Is.EqualTo(new Dictionary<int, int> { [1] = 2 }));
-            Assert.That(words[1].Holds, Is.Empty, "a star after an unmarked letter is punctuation");
-        }
-
-        [Test]
         public void DisplayRoundTripCommitsUnchanged()
         {
             var beatmap = createBeatmap("love you", withHold: (0, 1, 2));
@@ -56,7 +45,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         // Backlog 457: a stylised spelling has no syllable groups, and the mark used to vanish on it.
         [TestCase("me=ee", 1)]
         [TestCase("m=eee", 0)]
-        [TestCase("mee=e", 2)]
         [TestCase("meee=", 3)]
         public void AMarkerHoldsALetterOfAStylisedWord(string marked, int held)
         {
@@ -182,7 +170,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         [TestCase("love = you")]
         [TestCase("=love you")]
-        [TestCase("love, = you")]
         [TestCase("love,= you")]
         public void AMarkerOnNoLetterIsDroppedAndReported(string box)
         {

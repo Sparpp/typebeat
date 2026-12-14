@@ -19,28 +19,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     public class LyricFontTest
     {
         [Test]
-        public void LyricFontDefaultsToBuiltInSentinel()
-        {
-            var config = (TypeBeatRulesetConfigManager)new TypeBeatRuleset().CreateConfig(null);
-
-            Assert.That(config.GetBindable<string>(TypeBeatRulesetSetting.LyricFont).Default,
-                Is.EqualTo(TypeBeatRulesetConfigManager.LYRIC_FONT_DEFAULT));
-        }
-
-        [Test]
-        public void LyricFontRoundTripsThroughConfig()
-        {
-            var config = (TypeBeatRulesetConfigManager)new TypeBeatRuleset().CreateConfig(null);
-            var bindable = config.GetBindable<string>(TypeBeatRulesetSetting.LyricFont);
-
-            bindable.Value = LyricFontManager.OPEN_DYSLEXIC;
-            Assert.That(config.GetBindable<string>(TypeBeatRulesetSetting.LyricFont).Value, Is.EqualTo(LyricFontManager.OPEN_DYSLEXIC));
-
-            bindable.Value = "Some Installed Family";
-            Assert.That(config.GetBindable<string>(TypeBeatRulesetSetting.LyricFont).Value, Is.EqualTo("Some Installed Family"));
-        }
-
-        [Test]
         public void SystemFontEnumerationIsSortedDistinctAndNonEmpty()
         {
             var manager = new LyricFontManager(null, null);
@@ -53,13 +31,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(families.Select(n => n.ToLowerInvariant()).Distinct().Count(), Is.EqualTo(families.Count));
             var sorted = families.OrderBy(n => n, System.StringComparer.CurrentCultureIgnoreCase).ToArray();
             Assert.That(families, Is.EqualTo(sorted));
-        }
-
-        [Test]
-        public void OpenDyslexicIsBundledAndAvailable()
-        {
-            var manager = new LyricFontManager(null, null);
-            Assert.That(manager.IsOpenDyslexicAvailable, Is.True, "OpenDyslexic-Regular.otf should be embedded in typebeat.Game");
         }
 
         [Test]

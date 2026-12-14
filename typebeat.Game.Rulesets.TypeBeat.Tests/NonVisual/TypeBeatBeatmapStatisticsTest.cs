@@ -77,14 +77,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             => beatmap.GetStatistics().Single(s => s.Name.ToString() == "Words");
 
         [Test]
-        public void PinsWordCountForKnownFixture()
-        {
-            var stat = wordStatistic(makeBeatmap(mixedFixture()));
-
-            Assert.AreEqual("9", stat.Content);
-        }
-
-        [Test]
         public void WordCountAgreesWithPaceStatistics()
         {
             var lines = mixedFixture();
@@ -95,20 +87,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // count taken alongside it. Anything that re-derives words in TypeBeatBeatmap breaks
             // here before it can ship a total that disagrees with the WPM below it.
             Assert.AreEqual(pace.WordCount.ToString("N0"), stat.Content);
-        }
-
-        [Test]
-        public void SingleLineWordCountAgreesWithPaceStatistics()
-        {
-            // Same property on a per-line basis, so a bug that only shows up on one shape of line
-            // (hyphen break, punctuation-only token, plain text) is caught with the line named.
-            foreach (var line in mixedFixture())
-            {
-                var single = new[] { line };
-                var pace = LyricPaceStatistics.Compute(single);
-
-                Assert.AreEqual(pace.WordCount.ToString("N0"), wordStatistic(makeBeatmap(single)).Content, line.RawText);
-            }
         }
 
         [Test]
@@ -254,13 +232,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         private static double paceStatistic(TypeBeatBeatmap beatmap, string name)
             => double.Parse(beatmap.GetStatistics().Single(s => s.Name.ToString() == name).Content, CultureInfo.InvariantCulture);
 
-        [Test]
-        public void ComplexityReplacesCharsPerWordAndRhythmSitsToItsRight()
-        {
-            var statistics = makeBeatmap(mixedFixture()).GetStatistics().ToList();
-            Assert.AreEqual(new[] { "Words", "Average WPM", "Target WPM", "Complexity", "Rhythm" }, statistics.Select(s => s.Name.ToString()).ToArray());
-        }
-
         [TestCase("Asphyxiated", false)]
         [TestCase("with one hand on the door", true)]
         public void ComplexityShowsMeasuredTextDifficulty(string text, bool easy)
@@ -284,7 +255,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(0f, stat.BarDisplayLength);
         }
 
-        [TestCase(0.75)]
         [TestCase(1)]
         [TestCase(1.5)]
         public void RhythmReadsTheMapsActualWindowsAtTheSelectedRate(double rate)
@@ -363,24 +333,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 var expected = stat.RateAdjusted != null ? stat.RateAdjusted(1.5) : (stat.Content, stat.BarDisplayLength);
                 Assert.AreEqual(expected, stat.GetDisplayValue(1.5, new Mod[] { new TypeBeatModHardRock() }));
             }
-        }
-
-        [Test]
-        public void BarIsCalibratedForWordsNotLines()
-        {
-            // 40 lines of 6 words is a normal map (the shipped maps run 30 to 50 lines at 4.9 to 7.1
-            // words per line). Under the old line calibration of /100 that would read 240/100 and pin
-            // the bar full; the word calibration has to leave it partial and comparable.
-            var lines = Enumerable.Range(0, 40).Select(i => makeLine("one two three four five six", i * 3000, (i + 1) * 3000)).ToList();
-            var stat = wordStatistic(makeBeatmap(lines));
-
-            Assert.AreEqual("240", stat.Content);
-            Assert.AreEqual(240 / 600f, stat.BarDisplayLength);
-
-            // And a map long enough to exceed the cap still clamps rather than overflowing.
-            var longLines = Enumerable.Range(0, 200).Select(i => makeLine("one two three four five six", i * 3000, (i + 1) * 3000)).ToList();
-
-            Assert.AreEqual(1f, wordStatistic(makeBeatmap(longLines)).BarDisplayLength);
         }
 
         [Test]

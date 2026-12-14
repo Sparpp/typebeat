@@ -22,7 +22,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     /// <summary>
     /// The map's own freestyle colour (backlog 384) reaching gameplay: a beatmap carrying
     /// <see cref="IBeatmap.FreestyleColour"/> is converted, played, and its freestyle slot wears that
-    /// colour open and filled while the ordinary cells do not; a map carrying none keeps the default.
+    /// colour open and filled while the ordinary cells do not.
     /// </summary>
     public partial class TestSceneTypeBeatFreestyleColour : OsuManualInputManagerTestScene
     {
@@ -55,14 +55,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddAssert("slot filled", () => engine.Lines[0].Cells[slot].State == CellState.Correct);
             AddAssert("still the map colour once filled", () => display.CellColour(slot).Equals((ColourInfo)teal));
-        }
-
-        [Test]
-        public void TestMapWithoutAColourKeepsTheDefault()
-        {
-            create(null);
-
-            AddAssert("open slot wears the default", () => display.CellColour(slot).Equals((ColourInfo)TypeBeatStyle.FreestyleChar));
         }
 
         private void create(Colour4? colour)

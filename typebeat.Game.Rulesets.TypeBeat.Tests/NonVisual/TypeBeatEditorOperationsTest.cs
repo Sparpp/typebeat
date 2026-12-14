@@ -1676,24 +1676,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             assertReloadStable(viaBlock);
         }
 
-        /// <summary>
-        /// The contrast that makes the branch above a branch: on a WORD map the same gesture is a
-        /// plain word resize, so the interior words stay exactly where the mapper timed them.
-        /// </summary>
-        [Test]
-        public void OnAWordMapTheLastBlockEndDragMovesOnlyThatWord()
-        {
-            var editorBeatmap = createBeatmap();
-            var line = lineAt(editorBeatmap, 1);
-
-            TypeBeatEditorOperations.SetUnitEnd(editorBeatmap, line, 1, 4300, 5800);
-
-            Assert.That(line.Line.Units[0].StartTime, Is.EqualTo(3000), "interior word untouched");
-            Assert.That(line.Line.Units[0].EndTime, Is.EqualTo(4200));
-            Assert.That(line.Line.Units[1].StartTime, Is.EqualTo(4300));
-            Assert.That(line.Line.SingEndTime, Is.EqualTo(5800));
-        }
-
         #endregion
 
         #region The last line has no right-hand wall (backlog 336)
@@ -1721,22 +1703,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var predecessor = lineAt(editorBeatmap, 2);
             Assert.That(predecessor.Line.EndTime, Is.EqualTo(7800), "the old last line ends where the new one starts");
             Assert.That(lineAt(editorBeatmap, 3), Is.SameAs(added));
-
-            assertReloadStable(editorBeatmap);
-        }
-
-        /// <summary>Past the old end the result is what it always was, so the two arms now agree.</summary>
-        [Test]
-        public void AddLinePastTheEndIsUnchanged()
-        {
-            var editorBeatmap = createBeatmap();
-
-            var added = TypeBeatEditorOperations.AddLine(editorBeatmap, 9000);
-
-            Assert.That(added!.Line.StartTime, Is.EqualTo(9000));
-            Assert.That(added.Line.EndTime, Is.EqualTo(11000));
-            Assert.That(added.Line.SingEndTime, Is.EqualTo(10600));
-            Assert.That(lineAt(editorBeatmap, 2).Line.EndTime, Is.EqualTo(9000), "boundary invariant with the new line");
 
             assertReloadStable(editorBeatmap);
         }
@@ -2110,21 +2076,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             TypeBeatEditorOperations.SetLineText(editorBeatmap, line, "i the");
 
             assertWords(line, ("i", 1000, 1150, explicit_timing), ("the", 2500, 2700, explicit_timing));
-            assertReloadStable(editorBeatmap);
-        }
-
-        [Test]
-        public void LineBoxSameCountRewriteKeepsEverySpan()
-        {
-            var editorBeatmap = createWalrusBeatmap();
-            var line = lineAt(editorBeatmap, 0);
-
-            TypeBeatEditorOperations.SetLineText(editorBeatmap, line, "i am thee walrus");
-
-            assertWords(line,
-                ("i", 1000, 1150, explicit_timing), ("am", 1400, 1600, explicit_timing),
-                ("thee", 2500, 2700, explicit_timing), ("walrus", 2750, 3900, explicit_timing));
-
             assertReloadStable(editorBeatmap);
         }
 

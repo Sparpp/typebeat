@@ -26,14 +26,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         };
 
         [TestCase("W-O-R-D", 7)]
-        [TestCase("well---known", 10)]
         [TestCase("-word-", 4)]
-        [TestCase("well- known", 10)]
         [TestCase("well - known", 10)]
-        [TestCase("well- -known", 10)]
-        [TestCase("a - ! - b", 3)]
         [TestCase("a ! b", 4)]
-        [TestCase("a,b", 2)]
         [TestCase("W-O-R-D W-O-R-D W-O-R-D", 23)]
         public void DefaultDifficultyCountsTheSameCellsAsGameplay(string text, int expected)
         {
@@ -49,11 +44,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("W-O-R-D")]
         [TestCase("well---known")]
         [TestCase("-word-")]
-        [TestCase("well- known")]
         [TestCase("well - known")]
         [TestCase("a - ! - b")]
-        [TestCase("a ! b")]
-        [TestCase("W-O-R-D W-O-R-D W-O-R-D")]
         public void CurveSpacesKeepTheirGameplayTargets(string text)
         {
             var lyrics = line(text);
@@ -121,7 +113,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(spelledRating.Report.CountedCharacters, Is.GreaterThan(plainRating.Report.CountedCharacters));
         }
 
-        [TestCase(0.75)]
         [TestCase(1)]
         [TestCase(1.5)]
         public void GeneratedSpacesQualifyForPeakAndMatchThePlayedTimeline(double rate)

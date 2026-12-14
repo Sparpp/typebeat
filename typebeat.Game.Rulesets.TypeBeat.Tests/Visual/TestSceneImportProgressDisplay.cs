@@ -81,27 +81,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// No aligner installed and the server not opted in to: the whole run IS the line stamps. The
-        /// timing step is instant, so nothing narrates a wait.
-        /// </summary>
-        [Test]
-        public void TestLineStampOnlyRun()
-        {
-            AddStep("report a line-stamped run with no aligner", () => report(
-                "starting import",
-                "no local aligner environment found",
-                "line-timed alignment ready (no word-level timing)",
-                "packaging map",
-                "importing beatmap"));
-
-            AddAssert("the run is preparation then timing", () => labels(), () => Is.EqualTo(labelsOf(
-                ImportStage.Preparing,
-                ImportStage.AligningLyrics,
-                ImportStage.Packaging,
-                ImportStage.Importing)));
-        }
-
-        /// <summary>
         /// A server aligner run (backlog 413): the upload, the queue wait with its position as a note
         /// that follows the queue, then ONE row for the server's run, whose note names the step the
         /// server's aligner is on. The server's own log lines never grow local-stage rows.

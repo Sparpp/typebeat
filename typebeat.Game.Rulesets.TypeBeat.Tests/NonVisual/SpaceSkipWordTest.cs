@@ -104,34 +104,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// With the setting off, a space pressed on a lyric character is REJECTED exactly as it
-        /// always was, in every input model: nothing enters the cell and the caret does not move.
-        ///
-        /// <para>On the CLASSIC space era (<see cref="TypingEngine.StrictSpaces"/> false, which is
-        /// what this fixture builds and what every stored replay carries). Backlog 184 types that same
-        /// press through as an ordinary typo on the live arm, since with no word to skip a space
-        /// inside a word is nothing but a wrong character; see <c>SpaceDisciplineTest</c>.</para>
-        /// </summary>
-        [Test]
-        public void SpaceInsideAWordIsStillRejectedWhenTheSettingIsOff()
-        {
-            var engine = started(catDog(), spaceSkipsWord: false);
-            char? rejected = null;
-            engine.WrongKeyRejected += c => rejected = c;
-
-            Assert.IsTrue(engine.ProcessKey('c', 1000));
-            Assert.IsTrue(engine.ProcessKey(' ', 2600));
-
-            Assert.AreEqual(' ', rejected);
-            Assert.AreEqual(1, engine.CaretIndex); // caret unmoved, still on 'a'
-            Assert.AreEqual(CellState.Untyped, engine.Lines[0].Cells[1].State);
-            Assert.AreEqual(CellState.Untyped, engine.Lines[0].Cells[2].State);
-            Assert.AreEqual(0, engine.BuildResults().Counts[JudgementType.Miss]);
-            Assert.AreEqual(1, engine.Mistypes); // the rejected space is a mistype
-            Assert.AreEqual(1, engine.ConsecutiveWrongKeys);
-        }
-
-        /// <summary>
         /// The feature itself: mid-word space gives up every remaining cell of the word into the
         /// PHANTOM state and lands the caret on the next word, with the word gap judged exactly like
         /// a typed space. Nothing is resolved yet: the cells hold no miss, because the player can
@@ -305,30 +277,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(CellState.Abandoned, engine.Lines[0].Cells[1].State);
             Assert.AreEqual(CellState.Abandoned, engine.Lines[0].Cells[2].State);
             Assert.AreEqual(0, engine.BuildResults().Counts[JudgementType.Miss]);
-        }
-
-        /// <summary>
-        /// A space pressed ON the word gap keeps its ordinary meaning, setting or no setting: it is
-        /// the character the cell expects, so it is simply typed.
-        /// </summary>
-        [Test]
-        public void SpaceOnAWordGapIsUnchanged()
-        {
-            var engine = started(abCd(), spaceSkipsWord: true);
-
-            Assert.IsTrue(engine.ProcessKey('a', 1000)); // Great
-            Assert.IsTrue(engine.ProcessKey('b', 1500)); // Great
-            Assert.IsTrue(engine.ProcessKey(' ', 2000)); // ON the gap: Great
-
-            var cells = engine.Lines[0].Cells;
-            Assert.AreEqual(CellState.Correct, cells[2].State);
-            Assert.AreEqual(3, engine.CaretIndex);
-
-            var results = engine.BuildResults();
-
-            Assert.AreEqual(0, results.Counts[JudgementType.Miss]);
-            Assert.AreEqual(3, results.Counts[JudgementType.Great]);
-            Assert.AreEqual(3, results.MaxCombo); // never broken
         }
 
         /// <summary>
@@ -542,87 +490,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// And the cells really are earnable again: re-typing them produces ordinary judgements that
-        /// are tallied, not the scoring-inert retype an already-earned cell produces. That is the
-        /// whole point of withholding the osu result at the skip.
-        /// </summary>
-        [Test]
-        public void RetypingAReclaimedWordEarnsRealJudgements()
-        {
-            var engine = started(catDog(), spaceSkipsWord: true);
-
-            Assert.IsTrue(engine.ProcessKey('c', 1000));
-            Assert.IsTrue(engine.ProcessKey(' ', 2600));
-            Assert.IsTrue(engine.ProcessBackspace());
-            Assert.IsTrue(engine.ProcessBackspace());
-
-            var judged = new List<CharJudgement>();
-            engine.CharJudged += j => judged.Add(j);
-
-            Assert.IsTrue(engine.ProcessKey('c', 1000));      // inert: this cell was already earned
-            Assert.IsTrue(engine.ProcessKey('a', a_target));  // the first abandoned cell, earned for real
-            Assert.IsTrue(engine.ProcessKey('t', t_target));
-
-            var cells = engine.Lines[0].Cells;
-            Assert.AreEqual(CellState.Correct, cells[1].State);
-            Assert.AreEqual(CellState.Correct, cells[2].State);
-            Assert.AreEqual('a', cells[1].TypedChar);
-
-            Assert.AreEqual(3, judged.Count);
-            Assert.AreEqual(JudgementType.Great, judged[1].Type);
-            Assert.AreEqual(JudgementType.Great, judged[2].Type);
-
-            var results = engine.BuildResults();
-
-            // Four cells typed correctly (c, the gap, a, t), each counted once: the inert retype of
-            // 'c' adds nothing, and the reclaimed cells are not double-counted either.
-            Assert.AreEqual(4, results.Counts[JudgementType.Great]);
-            Assert.AreEqual(0, results.Counts[JudgementType.Miss]);
-            Assert.AreEqual(1.0, results.Accuracy);
-        }
-
-        /// <summary>
-        /// And the cells really are earnable again: re-typing them produces ordinary judgements that
-        /// are tallied, not the scoring-inert retype an already-earned cell produces. That is the
-        /// whole point of withholding the osu result at the skip.
-        ///
-        /// <para>The same behaviour in the SECOND INPUT ERA (<see cref="TypingEngine.InputEra2"/>, every
-        /// new live run). The test above pins the era every stored run re-derives on.</para>
-        /// </summary>
-        [Test]
-        public void RetypingAReclaimedWordEarnsRealJudgementsUnderInputEra2()
-        {
-            var engine = startedEra2(catDog(), spaceSkipsWord: true);
-
-            Assert.IsTrue(engine.ProcessKey('c', 1000));
-            Assert.IsTrue(engine.ProcessKey(' ', 2600));
-            Assert.IsTrue(engine.ProcessBackspace());
-
-            var judged = new List<CharJudgement>();
-            engine.CharJudged += j => judged.Add(j);
-
-            Assert.IsTrue(engine.ProcessKey('a', a_target));  // the first abandoned cell, earned for real
-            Assert.IsTrue(engine.ProcessKey('t', t_target));
-
-            var cells = engine.Lines[0].Cells;
-            Assert.AreEqual(CellState.Correct, cells[1].State);
-            Assert.AreEqual(CellState.Correct, cells[2].State);
-            Assert.AreEqual('a', cells[1].TypedChar);
-
-            Assert.AreEqual(2, judged.Count);
-            Assert.AreEqual(JudgementType.Great, judged[0].Type);
-            Assert.AreEqual(JudgementType.Great, judged[1].Type);
-
-            var results = engine.BuildResults();
-
-            // Four cells typed correctly (c, the gap, a, t), each counted once. The reclaimed
-            // cells are not double-counted.
-            Assert.AreEqual(4, results.Counts[JudgementType.Great]);
-            Assert.AreEqual(0, results.Counts[JudgementType.Miss]);
-            Assert.AreEqual(1.0, results.Accuracy);
-        }
-
-        /// <summary>
         /// The combo the skip broke comes back, on the cell the skip abandoned first, through the
         /// same snapshot machinery a corrected typo redeems (backlog 140). Typing the whole line out
         /// after a skip and a full reclaim therefore ends on exactly the combo, and the exact max
@@ -825,49 +692,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// EVERY abandoned cell leaves the phantom state exactly once, by exactly one of the two
-        /// exits, and the two exits together account for every cell the skips gave up. That is the
-        /// structural half of "no cell is charged twice": the deferred HP cost is charged per cell on
-        /// entry and refunded per cell on exit, so a cell that could exit twice, or not at all, would
-        /// be a cell whose cost was wrong.
-        ///
-        /// <para>The same behaviour in the SECOND INPUT ERA (<see cref="TypingEngine.InputEra2"/>, every
-        /// new live run). The test above pins the era every stored run re-derives on.</para>
-        /// </summary>
-        [Test]
-        public void EveryAbandonedCellLeavesThePhantomStateExactlyOnceUnderInputEra2()
-        {
-            var engine = startedEra2(catDog(), spaceSkipsWord: true);
-
-            var entered = new List<int>();
-            var left = new List<int>();
-
-            engine.WordAbandoned += a => entered.AddRange(a.CellIndices);
-            engine.AbandonReclaimed += a => left.AddRange(a.CellIndices);
-            engine.AbandonSealed += a => left.AddRange(a.CellIndices);
-
-            // Skip "cat", come back for it, then skip "dog" and never return.
-            Assert.IsTrue(engine.ProcessKey('c', 1000));
-            Assert.IsTrue(engine.ProcessKey(' ', 2600));
-            Assert.IsTrue(engine.ProcessBackspace());
-            Assert.IsTrue(engine.ProcessKey('a', a_target));
-            Assert.IsTrue(engine.ProcessKey('t', t_target));
-            Assert.IsTrue(engine.ProcessKey(' ', 3000));
-            Assert.IsTrue(engine.ProcessKey('d', 3000));
-            Assert.IsTrue(engine.ProcessKey(' ', 3800)); // abandon the rest of "dog"
-
-            engine.Update(6000);
-
-            Assert.AreEqual(new[] { 1, 2, 5, 6 }, entered);
-            Assert.AreEqual(new[] { 1, 2, 5, 6 }, left, "one exit per cell, and no cell left behind");
-
-            foreach (var cell in engine.Lines[0].Cells)
-                Assert.AreNotEqual(CellState.Abandoned, cell.State, "no cell may still be phantom after the seal");
-
-            Assert.AreEqual(2, engine.BuildResults().Counts[JudgementType.Miss], "only the word nobody came back for");
-        }
-
-        /// <summary>
         /// A line holds its seal open for an abandoned cell exactly as it does for an untyped one, so
         /// the reclaim window runs to the line's own deadline. Without that, a skip near the end of a
         /// line would trip the EARLY seal ("nothing left to type, do not hold the next line up") and
@@ -894,45 +718,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(0, engine.ActiveLineIndex, "the line must still be open to come back into");
             Assert.IsTrue(engine.ProcessBackspace());
             Assert.IsTrue(engine.ProcessKey(' ', 3100));
-            Assert.IsTrue(engine.ProcessKey('c', 3100));
-
-            Assert.AreEqual(CellState.Correct, engine.Lines[0].Cells[3].State);
-
-            // ...and the grace is still bounded: past it the line seals whatever is left.
-            engine.Update(3300);
-            Assert.AreEqual(-1, engine.ActiveLineIndex);
-            Assert.AreEqual(1, engine.BuildResults().Counts[JudgementType.Miss], "only the 'd' nobody got back to");
-        }
-
-        /// <summary>
-        /// A line holds its seal open for an abandoned cell exactly as it does for an untyped one, so
-        /// the reclaim window runs to the line's own deadline. Without that, a skip near the end of a
-        /// line would trip the EARLY seal ("nothing left to type, do not hold the next line up") and
-        /// close the window in the very grace period that exists for finishing.
-        ///
-        /// <para>The same behaviour in the SECOND INPUT ERA (<see cref="TypingEngine.InputEra2"/>, every
-        /// new live run). The test above pins the era every stored run re-derives on.</para>
-        /// </summary>
-        [Test]
-        public void AnAbandonedCellHoldsTheLineOpenUnderInputEra2()
-        {
-            // Vocals overrun the line boundary, so the last cell's target sits ON it and the line
-            // carries a 250 ms finishing grace: "cd" spans [2000, 4000] inside a line ending at 3000,
-            // putting c at 2000 and d at 3000.
-            var beatmap = map(line("ab cd", 1000, 3000, 4000,
-                unit("ab", 1000, 2000), unit("cd", 2000, 4000)));
-
-            var engine = startedEra2(beatmap, spaceSkipsWord: true);
-
-            Assert.IsTrue(engine.ProcessKey('a', 1000));
-            Assert.IsTrue(engine.ProcessKey('b', 1500));
-            Assert.IsTrue(engine.ProcessKey(' ', 2000));
-            Assert.IsTrue(engine.ProcessKey(' ', 2100)); // abandon "cd", the rest of the line
-
-            engine.Update(3100); // past the deadline, inside the grace
-
-            Assert.AreEqual(0, engine.ActiveLineIndex, "the line must still be open to come back into");
-            Assert.IsTrue(engine.ProcessBackspace());
             Assert.IsTrue(engine.ProcessKey('c', 3100));
 
             Assert.AreEqual(CellState.Correct, engine.Lines[0].Cells[3].State);

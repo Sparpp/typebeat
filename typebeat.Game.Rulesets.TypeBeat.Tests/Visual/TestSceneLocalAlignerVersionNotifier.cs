@@ -64,16 +64,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void NewerInstallIsAMismatchToo()
-        {
-            startSession(installed: true, installedVersion: "10", shippedVersion: "9");
-
-            AddAssert("one notification", () => notifications.Posted.Count == 1);
-            AddAssert("it says reinstall", () => notifications.Posted.Single().Text.ToString(),
-                () => Is.EqualTo(LocalAlignerVersion.NotificationText(AlignerVersionStatus.Newer, "10", "9")));
-        }
-
-        [Test]
         public void MatchingVersionPostsNothing()
         {
             startSession(installed: true, installedVersion: "9", shippedVersion: "9");

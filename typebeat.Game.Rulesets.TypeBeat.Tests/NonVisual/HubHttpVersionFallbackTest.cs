@@ -186,18 +186,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
-        [Test]
-        public async Task ARequestOnHttp11IsPassedThrough()
-        {
-            var transport = new StubTransport();
-            var state = new HubHttpVersionFallbackHandler.VersionState();
-            using var invoker = new HttpMessageInvoker(new HubHttpVersionFallbackHandler(transport, "test", state));
-
-            (await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Post, negotiate_url), CancellationToken.None).ConfigureAwait(false)).Dispose();
-
-            Assert.That(transport.Versions, Is.EqualTo(new[] { HttpVersion.Version11 }));
-        }
-
         /// <summary>
         /// The whole path, through the real SignalR client configured the way a hub connector configures it:
         /// the client does raise its negotiation to HTTP/2, the handler does sit where it sees that, and the

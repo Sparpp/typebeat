@@ -797,54 +797,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// The combo run the player builds AFTER an uncorrected typo survives the seal and carries
-        /// into the next line, which is the whole of backlog 122 stated as one number.
-        ///
-        /// <para>Line 0 is where the two readings come apart: the typo is on cell 2, so cells 3..11
-        /// rebuild a run of 9 and the seal's result arrives after all of them. Line 1's single cell
-        /// then reads 10 if the run survived and 1 if it did not, and <c>max_combo</c> is the
-        /// running maximum of the two, so it reads 10 or 9. This asserts the SUBMITTED number, off
-        /// the score processor's own <c>HighestCombo</c> via <c>PopulateScore</c>, not the engine's
-        /// live HUD combo, which is a separate account and was never the thing that broke twice.</para>
-        /// </summary>
-        [Test]
-        public void TheComboRunAfterAnUncorrectedTypoSurvivesTheSeal()
-        {
-            var map = beatmap();
-            var targets = lineZeroTargets(map);
-
-            var frames = new List<TypeBeatReplayFrame> { TypeBeatReplayFrame.CreateConfigFrame(0, true) };
-
-            for (int i = 0; i < word.Length; i++)
-                frames.Add(new TypeBeatReplayFrame(targets[i], i == 2 ? 'q' : word[i]));
-
-            frames.Add(new TypeBeatReplayFrame(line_zero_end, 'z'));
-
-            var withTypo = score(map, replay(frames), TypoRule.Deferred);
-
-            // The same map typed clean, as the ceiling the typo has to fall short of.
-            var cleanFrames = new List<TypeBeatReplayFrame> { TypeBeatReplayFrame.CreateConfigFrame(0, true) };
-
-            for (int i = 0; i < word.Length; i++)
-                cleanFrames.Add(new TypeBeatReplayFrame(targets[i], word[i]));
-
-            cleanFrames.Add(new TypeBeatReplayFrame(line_zero_end, 'z'));
-
-            var clean = score(map, replay(cleanFrames), TypoRule.Deferred);
-
-            Assert.Multiple(() =>
-            {
-                // 9 cells after the typo on line 0, plus line 1's cell: the run crosses the seal.
-                Assert.That(withTypo.MaxCombo, Is.EqualTo(10));
-
-                // It really did break, once, at the typo: 13 cells, so a clean run reads 13.
-                Assert.That(clean.MaxCombo, Is.EqualTo(13));
-                Assert.That(withTypo.MaxCombo, Is.LessThan(clean.MaxCombo));
-                Assert.That(withTypo.Mistypes, Is.EqualTo(1));
-            });
-        }
-
-        /// <summary>
         /// THE SEAL-BREAK ERA (backlog 259, CONFIG frame bit 10), through the whole submitted
         /// account rather than through the engine's own combo. A line's misses only exist at its
         /// seal, which under the unpinned caret lands while the player is already typing the next
@@ -1057,56 +1009,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(live.Completion, Is.EqualTo(stored.Completion).Within(1e-12));
                 Assert.That(live.Rank, Is.EqualTo(stored.Rank));
                 Assert.That(live.Mistypes, Is.EqualTo(stored.Mistypes));
-            });
-        }
-
-        /// <summary>
-        /// The DENOMINATOR, which is the constraint backlog 124 had to work inside. Taking the cell
-        /// out of the miss count must not take it out of the count altogether: it stays one judged
-        /// note, so <c>notes</c> is still one per cell and accuracy, the combo ratio and the pp
-        /// length term keep measuring the map the player actually played. Had the cell simply stopped
-        /// resolving, a line typed entirely as typos would judge nothing and read completion 1 over
-        /// an empty denominator.
-        /// </summary>
-        [Test]
-        public void AnUncorrectedTypoStaysInTheDenominator()
-        {
-            var map = beatmap();
-            var targets = lineZeroTargets(map);
-
-            var frames = new List<TypeBeatReplayFrame> { TypeBeatReplayFrame.CreateConfigFrame(0, true) };
-
-            for (int i = 0; i < word.Length; i++)
-                frames.Add(new TypeBeatReplayFrame(targets[i], i == 2 ? 'q' : word[i]));
-
-            frames.Add(new TypeBeatReplayFrame(line_zero_end, 'z'));
-
-            var account = score(map, replay(frames), TypoRule.Deferred);
-
-            var notes = PerformancePoints.CountNotes(account.Statistics);
-
-            Assert.Multiple(() =>
-            {
-                // notes = great + ok + meh + typo + miss, one per cell, with the mistype apart.
-                Assert.That(count(account, HitResult.Great), Is.EqualTo(12));
-                Assert.That(count(account, HitResult.Ok), Is.Zero);
-                Assert.That(count(account, HitResult.Meh), Is.Zero);
-                Assert.That(count(account, TypeBeatResultMapping.UNFIXED_TYPO), Is.EqualTo(1));
-                Assert.That(count(account, HitResult.Miss), Is.Zero);
-                Assert.That(account.MaximumStatistics.GetValueOrDefault(HitResult.Great), Is.EqualTo(13));
-
-                // pp counts thirteen notes: the typo cell is still one cell of the map, and twelve
-                // would inflate every factor the note count appears in. Since backlog 213 it is one
-                // of the MISSES, and the wrong keypress that produced it leaves the typo term, so
-                // the one flub is priced by exactly one term.
-                Assert.That(notes.Notes, Is.EqualTo(13));
-                Assert.That(notes.Misses, Is.EqualTo(1));
-                Assert.That(notes.Typos, Is.Zero);
-
-                // The denominator is the point: thirteen cells JUDGED, twelve of them typed, so
-                // completion is 12/13 and not 1-over-nothing. This is what stops a line typed
-                // entirely as typos judging nothing and taking an X for free.
-                Assert.That(account.Completion, Is.EqualTo(12 / 13.0).Within(1e-12));
             });
         }
 

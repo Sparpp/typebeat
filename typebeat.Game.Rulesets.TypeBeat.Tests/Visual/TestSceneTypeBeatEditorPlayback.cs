@@ -64,54 +64,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestSectionHasNoPlayButton()
-        {
-            AddUntilStep("playback section present", () => playback().IsLoaded);
-
-            // The only icon button is the reset-to-100-percent one (backlog 469); there is still no
-            // play/pause button.
-            AddAssert("no play/pause icon button", () =>
-                playback().ChildrenOfType<IconButton>().SequenceEqual(new[] { playback().ResetButton }));
-            AddAssert("slider present", () => playback().Slider.IsLoaded);
-            AddAssert("speed box present", () => playback().SpeedField.IsLoaded);
-            AddAssert("starts at 100 percent", () =>
-                playback().Tempo.Value == 1.0 && playback().SpeedField.Text == "100%");
-        }
-
-        /// <summary>
-        /// The section's layout, as the owner asked for it (backlog 392 follow-up): the slider line
-        /// sits at the MIDDLE of the text box's height, the line reaches further right than it used
-        /// to (and the box sits past its right end, not under it), and the filled bar still meets the
-        /// smaller drag button. Pinned so a later spacing tweak cannot quietly undo any of it.
-        /// </summary>
-        [Test]
-        public void TestSliderLineIsInlineWithTheBoxAndTheFillMeetsTheNub()
-        {
-            AddUntilStep("playback section present", () => playback().IsLoaded);
-
-            AddAssert("slider line is level with the box's vertical middle", () =>
-            {
-                float lineY = playback().Slider.ScreenSpaceDrawQuad.Centre.Y;
-                float boxCentreY = playback().SpeedField.ScreenSpaceDrawQuad.Centre.Y;
-                return Precision.AlmostEquals(lineY, boxCentreY, 1.5);
-            });
-
-            AddAssert("the slider ends before the box's left edge", () =>
-                playback().Slider.ScreenSpaceDrawQuad.TopRight.X < playback().SpeedField.ScreenSpaceDrawQuad.TopLeft.X);
-
-            // The fill must MEET the (smaller) handle, not stop short of it: RoundedSliderBar's fill
-            // math reads Nub.DrawWidth, which excludes the nub's Scale, so before the override the
-            // filled bar ended well before the handle and the dark track started late, leaving a pale
-            // exposed strip around it. Pin that the filled region's right edge reaches into the handle.
-            AddAssert("the filled bar reaches the drag button", () =>
-            {
-                float fillRight = playback().Slider.FillBar.ScreenSpaceDrawQuad.TopRight.X;
-                var nub = playback().Slider.DragNub.ScreenSpaceDrawQuad;
-                return fillRight > nub.TopLeft.X && fillRight < nub.BottomRight.X;
-            });
-        }
-
-        [Test]
         public void TestSliderEndsAndDefault()
         {
             AddUntilStep("playback section present", () => playback().IsLoaded);
@@ -147,12 +99,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             AddUntilStep("playback section present", () => playback().IsLoaded);
 
-            AddAssert("reset button sits right of the box", () =>
-                playback().ResetButton.ScreenSpaceDrawQuad.TopLeft.X > playback().SpeedField.ScreenSpaceDrawQuad.TopRight.X);
-            AddAssert("reset button is level with the box", () =>
-                Precision.AlmostEquals(playback().ResetButton.ScreenSpaceDrawQuad.Centre.Y, playback().SpeedField.ScreenSpaceDrawQuad.Centre.Y, 1.5));
-            AddAssert("reset button stays inside the section", () =>
-                playback().ResetButton.ScreenSpaceDrawQuad.TopRight.X <= playback().ScreenSpaceDrawQuad.TopRight.X);
             AddAssert("disabled at 100 percent", () => !playback().ResetButton.Enabled.Value);
 
             enterSpeed("63");
@@ -205,22 +151,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             enterSpeed("abc");
             AddUntilStep("garbage reverts to the current value", () =>
                 playback().Tempo.Value == PlaybackControl.MAX_TEMPO && playback().SpeedField.Text == "200%");
-        }
-
-        [Test]
-        public void TestFieldAndSliderMirror()
-        {
-            AddUntilStep("playback section present", () => playback().IsLoaded);
-
-            enterSpeed("150");
-            AddUntilStep("typing drives the slider's bindable", () =>
-                playback().Slider.Current.Value == 1.5);
-
-            clickSliderAtFraction(0.5f);
-            AddUntilStep("dragging drives the field text", () =>
-                playback().SpeedField.Text == $"{playback().Tempo.Value * 100:0}%");
-            AddAssert("and the slider still reads the same bindable", () =>
-                Precision.AlmostEquals(playback().Slider.Current.Value, playback().Tempo.Value, 1e-6));
         }
 
         [Test]

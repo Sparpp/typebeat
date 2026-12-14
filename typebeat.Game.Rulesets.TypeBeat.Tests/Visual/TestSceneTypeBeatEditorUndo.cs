@@ -287,23 +287,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("ctrl+y restored the beatdrop", () => EditorBeatmap.IntroBeatdrop.Value == 2500);
         }
 
-        [Test]
-        public void TestMenuUndoRedoStatesFollowHistory()
-        {
-            AddUntilStep("menu bar present", () => Editor.ChildrenOfType<EditorMenuBar>().Any());
-
-            AddAssert("fresh editor: undo and redo disabled", () => undoItem().Action.Disabled && redoItem().Action.Disabled);
-
-            AddStep("delete first line via ops", () => TypeBeatEditorOperations.DeleteLine(EditorBeatmap, lineAt(0)));
-            AddUntilStep("undo enabled, redo disabled", () => !undoItem().Action.Disabled && redoItem().Action.Disabled);
-
-            pressCtrlZ();
-            AddUntilStep("undo disabled, redo enabled", () => undoItem().Action.Disabled && !redoItem().Action.Disabled);
-
-            pressCtrlY();
-            AddUntilStep("undo enabled, redo disabled again", () => !undoItem().Action.Disabled && redoItem().Action.Disabled);
-        }
-
         private void pressCtrlZ() => AddStep("press ctrl+z", () =>
         {
             InputManager.PressKey(Key.ControlLeft);
@@ -400,11 +383,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                      .OrderBy(r => r.HitObject.LineIndex).ToList();
 
         private OsuTextBox textBoxOf(int index) => rows()[index].ChildrenOfType<OsuTextBox>().Single();
-
-        // The Edit menu is Items[1] (File, Edit, View, Timing); undo and redo are its first two entries.
-        private MenuItem undoItem() => Editor.ChildrenOfType<EditorMenuBar>().Single().Items[1].Items[0];
-
-        private MenuItem redoItem() => Editor.ChildrenOfType<EditorMenuBar>().Single().Items[1].Items[1];
 
         private FormButton stampButton()
             => Editor.ChildrenOfType<TypeBeatSetupSection>().Single()

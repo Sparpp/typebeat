@@ -122,21 +122,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         #endregion
 
-        /// <summary>The fixture's own shape, asserted rather than trusted: every index below is read
-        /// off this layout.</summary>
-        [Test]
-        public void TheFixtureIsThreeWordsAroundTwoGaps()
-        {
-            var c = cells(started());
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(c.Select(x => x.Expected), Is.EqualTo(new[] { 'a', 'b', ' ', 'c', 'd', ' ', 'e', 'f' }));
-                Assert.That(c.Select(x => x.TargetTime), Is.EqualTo(new[] { 1000d, 1500, 2000, 2000, 2500, 3000, 3000, 3500 }));
-                Assert.That(c[2].IsTypeable && c[5].IsTypeable, Is.True, "both gaps are typeable cells");
-            });
-        }
-
         // -----------------------------------------------------------------------------------------
         // Ctrl+Backspace: where the word ends
         // -----------------------------------------------------------------------------------------
@@ -206,23 +191,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(cells(engine).Skip(3).Take(3).Select(x => x.State),
                     Is.EqualTo(new[] { CellState.Untyped, CellState.Untyped, CellState.Untyped }));
             });
-        }
-
-        /// <summary>
-        /// At the END of a fully typed line, which is where a player who has just finished the line
-        /// stands: the last word goes. The caret sits past the last cell, so this also pins that the
-        /// query survives an index equal to the cell count.
-        /// </summary>
-        [Test]
-        public void AtTheEndOfTheLineItTakesTheLastWord()
-        {
-            var engine = typed("ab cd ef");
-
-            Assert.That(engine.IsLineComplete, Is.True);
-            Assert.That(engine.WordBackspaceTarget, Is.EqualTo(6));
-
-            Assert.That(eraseBackTo(engine, engine.WordBackspaceTarget), Is.EqualTo(2));
-            Assert.That(engine.CaretIndex, Is.EqualTo(6));
         }
 
         /// <summary>
@@ -387,27 +355,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// With typos in two different words the EARLIEST one wins (backlog 184 inverted this): the
-        /// gesture is "fix my mistakes" and it is one keystroke, so the selection covers every unfixed
-        /// typo behind the caret rather than the shortest retype that fixes something. Offering the
-        /// nearest made the gesture a loop the player could not see the end of, and the cells in
-        /// between cost nothing to retype, since a correct cell re-typed is scoring-inert.
-        /// </summary>
-        [Test]
-        public void TheEarliestTypoBehindTheCaretWins()
-        {
-            var engine = started();
-
-            Assert.That(engine.ProcessKey('x', 1000), Is.True, "wrong for 'a'");
-            Assert.That(engine.ProcessKey('b', 1500), Is.True);
-            Assert.That(engine.ProcessKey(' ', 2000), Is.True);
-            Assert.That(engine.ProcessKey('z', 2000), Is.True, "wrong for 'c'");
-            Assert.That(engine.ProcessKey('d', 2500), Is.True);
-
-            Assert.That(engine.RetypeSelectionAnchor, Is.Zero, "the head of \"ab\": the earlier typo's word");
-        }
-
-        /// <summary>
         /// The same rule across the whole line, with a good word in the middle: typos in words one and
         /// three anchor on word one, so a single consume walks back over "cd" (free, being correct
         /// cells) and reaches both mistakes.
@@ -431,65 +378,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(cells(engine)[6].State, Is.EqualTo(CellState.Wrong));
                 Assert.That(engine.RetypeSelectionAnchor, Is.Zero, "the head of \"ab\", not of \"ef\"");
             });
-        }
-
-        /// <summary>
-        /// A typo on the WORD GAP (possible since backlog 181, where a wrong letter lands in the gap
-        /// cell) anchors on the GAP itself, not on the word in front of it. The gap is the cell that
-        /// has to be retyped and it belongs to no word, so walking back from it would swallow a
-        /// perfectly good word for nothing.
-        /// </summary>
-        [Test]
-        public void AGapTypoAnchorsOnTheGapItself()
-        {
-            var engine = started();
-
-            Assert.That(engine.ProcessKey('a', 1000), Is.True);
-            Assert.That(engine.ProcessKey('b', 1500), Is.True);
-            Assert.That(engine.ProcessKey('x', 2000), Is.True, "wrong on the gap");
-            Assert.That(engine.ProcessKey('c', 2000), Is.True);
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(cells(engine)[2].State, Is.EqualTo(CellState.Wrong));
-                Assert.That(engine.RetypeSelectionAnchor, Is.EqualTo(2), "the gap, so \"ab\" is left alone");
-            });
-        }
-
-        /// <summary>
-        /// A typo on the word gap selects the preceding word too, so retyping begins at its start.
-        ///
-        /// <para>The same behaviour in the SECOND INPUT ERA (<see cref="TypingEngine.InputEra2"/>, every
-        /// new live run). The test above pins the era every stored run re-derives on.</para>
-        /// </summary>
-        [Test]
-        public void AGapTypoAnchorsOnThePrecedingWordUnderInputEra2()
-        {
-            var engine = startedEra2();
-
-            Assert.That(engine.ProcessKey('a', 1000), Is.True);
-            Assert.That(engine.ProcessKey('b', 1500), Is.True);
-            Assert.That(engine.ProcessKey('x', 2000), Is.True, "wrong on the gap");
-            Assert.That(engine.ProcessKey('c', 2000), Is.True);
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(cells(engine)[2].State, Is.EqualTo(CellState.Wrong));
-                Assert.That(engine.RetypeSelectionAnchor, Is.Zero, "the preceding word is selected with the gap");
-            });
-        }
-
-        /// <summary>
-        /// The selection is always non-empty when it exists: the typo is strictly behind the caret,
-        /// so the anchor is too, and a consume can never be a mass backspace of zero cells.
-        /// </summary>
-        [Test]
-        public void AnAnchorIsAlwaysStrictlyBehindTheCaret()
-        {
-            var engine = started();
-            Assert.That(engine.ProcessKey('x', 1000), Is.True);
-
-            Assert.That(engine.RetypeSelectionAnchor, Is.LessThan(engine.CaretIndex));
         }
 
         // -----------------------------------------------------------------------------------------

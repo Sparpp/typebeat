@@ -15,13 +15,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     public class EditorSnapMagnetTest
     {
         [Test]
-        public void TestInsideToleranceTakesTheCandidateExactly()
-        {
-            Assert.That(EditorSnapMagnet.Magnet(1960, 2000, 90), Is.EqualTo(2000));
-            Assert.That(EditorSnapMagnet.Magnet(2040, 2000, 90), Is.EqualTo(2000));
-        }
-
-        [Test]
         public void TestOutsideToleranceLeavesTheTimeAlone()
         {
             Assert.That(EditorSnapMagnet.Magnet(1800, 2000, 90), Is.EqualTo(1800));

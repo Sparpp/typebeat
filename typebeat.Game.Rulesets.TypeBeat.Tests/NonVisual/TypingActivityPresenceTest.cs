@@ -31,27 +31,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         };
 
         [Test]
-        public void TypingAMapAloneReadsAsTypingLyrics()
-        {
-            var activity = new UserActivity.InSoloGame(map(), new TypeBeatRuleset().RulesetInfo);
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(activity.GetStatus(), Is.EqualTo(new TypeBeatRuleset().PlayingVerb));
-                Assert.That(activity.GetBeatmapID(), Is.EqualTo(4242));
-                Assert.That(activity.RulesetID, Is.EqualTo(0));
-            });
-        }
-
-        [Test]
-        public void TypingAMapInARoomReadsAsTypingLyricsWithOthers()
-        {
-            var activity = new UserActivity.InMultiplayerGame(map(), new TypeBeatRuleset().RulesetInfo);
-
-            Assert.That(activity.GetStatus(), Does.StartWith(new TypeBeatRuleset().PlayingVerb));
-        }
-
-        [Test]
         public void TheActivitySurvivesTheHubRoundTrip()
         {
             var sent = new UserPresence

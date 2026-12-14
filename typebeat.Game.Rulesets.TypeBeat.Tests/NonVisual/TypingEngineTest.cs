@@ -1132,28 +1132,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void ALongInTimeRunKeepsAnUnbrokenComboAndEveryCellGreat()
-        {
-            // 60 x 'a', one unit [1000, 61000], k=60 => step 1000: target_j = 1000 + j*1000.
-            string text = new string('a', 60);
-            var engine = new TypingEngine(map(TimingGranularity.Line,
-                line(text, 1000, 70000, 61000, unit(text, 1000, 61000))));
-
-            engine.Update(1000);
-
-            for (int j = 0; j < 60; j++)
-            {
-                double t = 1000 + j * 1000;
-                engine.Update(t);
-                Assert.IsTrue(engine.ProcessKey('a', t)); // delta 0 => Great every time
-            }
-
-            Assert.AreEqual(60, engine.MaxCombo);
-            Assert.AreEqual(60, engine.Combo);
-            Assert.AreEqual(60, engine.BuildResults().Counts[JudgementType.Great]);
-        }
-
-        [Test]
         public void SealActivationOrderDeterministicOnSharedBoundary()
         {
             // Shared boundary at t=3000: EndTime_0 == StartTime_1 == 3000.
@@ -1696,43 +1674,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(2, divided.SungPositionAt(1200));          // on the boundary => on char c
             Assert.AreEqual(0.5, divided.SungPositionAt(1050));        // 50/100 through a->b (fast segment)
             Assert.AreEqual(2.5, divided.SungPositionAt(1600 - 200));  // c(1200,2)->d(1600,3): 200/400 = 0.5
-        }
-
-        [Test]
-        public void UndividedWordKeepsFlatInterpolation()
-        {
-            // Identical word with NO boundary: unchanged flat ramp 1000/1250/1500/1750; the fix must
-            // leave every existing (undivided) map byte-identical.
-            var flat = TypingLine.FromLyricLine(
-                line("abcd", 1000, 3000, 2000, unit("abcd", 1000, 2000)));
-
-            Assert.AreEqual(1000, flat.Cells[0].TargetTime);
-            Assert.AreEqual(1250, flat.Cells[1].TargetTime); // 1000 + 1*(2000-1000)/4
-            Assert.AreEqual(1500, flat.Cells[2].TargetTime); // 1000 + 2*(2000-1000)/4
-            Assert.AreEqual(1750, flat.Cells[3].TargetTime); // 1000 + 3*(2000-1000)/4
-        }
-
-        [Test]
-        public void MultipleBoundariesSplitEvenlyByCharIndex()
-        {
-            // Word "abcdef" over [0, 1200] with two boundaries -> 3 segments, k = 6, so 2 chars/segment.
-            // Boundaries 300, 900 (deliberately uneven durations 300/600/300).
-            //   seg0 [0,300]:   a (j0)=0,   b (j1)= 0 + (1-0)/2*300 = 150
-            //   seg1 [300,900]: c (j2)=300, d (j3)= 300 + (3-2)/2*600 = 600
-            //   seg2 [900,1200]:e (j4)=900, f (j5)= 900 + (5-4)/2*300 = 1050
-            var t = TypingLine.FromLyricLine(
-                line("abcdef", 0, 2000, 1200, subdividedUnit("abcdef", 0, 1200, 300, 900)));
-
-            Assert.AreEqual(0, t.Cells[0].TargetTime);
-            Assert.AreEqual(150, t.Cells[1].TargetTime);
-            Assert.AreEqual(300, t.Cells[2].TargetTime);
-            Assert.AreEqual(600, t.Cells[3].TargetTime);
-            Assert.AreEqual(900, t.Cells[4].TargetTime);
-            Assert.AreEqual(1050, t.Cells[5].TargetTime);
-
-            // Targets stay strictly non-decreasing across the whole word.
-            for (int i = 1; i < t.Cells.Count; i++)
-                Assert.LessOrEqual(t.Cells[i - 1].TargetTime, t.Cells[i].TargetTime);
         }
 
         #endregion

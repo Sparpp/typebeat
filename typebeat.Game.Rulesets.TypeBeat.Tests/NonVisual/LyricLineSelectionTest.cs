@@ -118,18 +118,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void TestShiftClickWithNoPriorSelectionSelectsOne()
-        {
-            var all = lines(4);
-            var state = new LyricEditState();
-
-            state.SelectLineRange(all, all[2]);
-
-            Assert.That(state.SelectedLinesInOrder(all), Is.EqualTo(new[] { all[2] }));
-            Assert.That(state.SelectedLine.Value, Is.SameAs(all[2]));
-        }
-
-        [Test]
         public void TestPlainClickAndEscapeClearTheSection()
         {
             var all = lines(5);

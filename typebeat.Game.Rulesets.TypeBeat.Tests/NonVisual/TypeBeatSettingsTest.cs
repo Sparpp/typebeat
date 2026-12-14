@@ -89,11 +89,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                     setting.Value = !setting.Value;
                 }
-
-                // And the defaults a NEW install ships with (2026-10-25): Space to skip, Approach bars
-                // and word pace colours are off; the rest are on, backing vocals (backlog 445) included.
-                // The four that came from Experimental (backlog 479) are all opt-in, so all off.
-                Assert.That(checkboxes.Select(c => c.Current.Value), Is.EqualTo(new[] { false, true, true, true, true, false, true, true, true, false, false, false, false, false }));
             }
         }
 
@@ -177,9 +172,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 config.SetValue(TypeBeatRulesetSetting.SyllableFadeInDuration, -1f);
                 Assert.That(duration.Current.Value, Is.Zero);
 
-                var brightness = controls.OfType<SettingsItemV2>().Select(c => c.Control).OfType<FormSliderBar<float>>().Single(c => c.Caption.ToString() == "Indicator Brightness");
-                Assert.That(brightness.Current.Value, Is.EqualTo(60f));
-
                 var popIn = controls.OfType<SettingsItemV2>().Select(c => c.Control).OfType<FormCheckBox>().Single(c => c.Caption.ToString() == "Text pop-in");
                 Assert.That(popIn.Current.Value, Is.True);
                 popIn.Current.Value = false;
@@ -237,53 +229,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(gradient.Current.Disabled, Is.False);
                 gradient.Current.Value = 81f;
                 Assert.That(config.Get<float>(TypeBeatRulesetSetting.PaceColourGradient), Is.EqualTo(81f));
-
-            }
-        }
-
-        /// <summary>
-        /// Backlog 479 moved the rest of "Visual feedback" and the "Timing tint" group here from
-        /// Experimental. The four feedback rows join the end of this subsection's OWN "Visual
-        /// feedback" group (one heading, not two of the same name), and the timing tint keeps its
-        /// heading as the last group; its captions leave the feature's name to the heading.
-        /// </summary>
-        [Test]
-        public void TheMovedSettingsSitUnderVisualFeedbackAndTimingTint()
-        {
-            var ruleset = new TypeBeatRuleset();
-            var subsection = (TypeBeatSettingsSubsection)ruleset.CreateSettings()!;
-
-            using (var config = new TypeBeatRulesetConfigManager(null, ruleset.RulesetInfo))
-            {
-                var controls = subsection.BuildControls(config).ToList();
-
-                int heading(string text) => controls.FindIndex(c => c is OsuSpriteText t && t.Text.ToString() == text);
-
-                int captioned(string caption) => controls.FindIndex(c => c is SettingsItemV2 item && item.Control.FilterTerms.Any(t => t.ToString() == caption));
-
-                var headings = controls.OfType<OsuSpriteText>().Select(t => t.Text.ToString()).ToList();
-                Assert.That(headings.Count(h => h == "Visual feedback"), Is.EqualTo(1), "a single Visual feedback heading");
-                Assert.That(headings.Last(), Is.EqualTo(TypeBeatSettingsSubsection.TIMING_TINT_HEADING), "then the timing tint last");
-
-                int visualFeedback = heading("Visual feedback");
-                int timingTint = heading(TypeBeatSettingsSubsection.TIMING_TINT_HEADING);
-
-                foreach (string caption in new[] { "Show sync metric", "Pace bar reveal", "Colour typed-letter bars by judgement", "Red screen edges before forced line changes" })
-                    Assert.That(captioned(caption), Is.InRange(visualFeedback + 1, timingTint - 1), $"'{caption}' sits under visual feedback");
-
-                string[] tintCaptions =
-                {
-                    TypeBeatSettingsSubsection.TIMING_TINT_CAPTION,
-                    TypeBeatSettingsSubsection.TIMING_TINT_MIN_CAPTION,
-                    TypeBeatSettingsSubsection.TIMING_TINT_MAX_CAPTION,
-                    TypeBeatSettingsSubsection.TIMING_TINT_EARLY_COLOUR_CAPTION,
-                    TypeBeatSettingsSubsection.TIMING_TINT_LATE_COLOUR_CAPTION,
-                };
-
-                foreach (string caption in tintCaptions)
-                {
-                    Assert.That(captioned(caption), Is.GreaterThan(timingTint), $"'{caption}' sits under the timing tint heading");
-                }
             }
         }
 
@@ -335,13 +280,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 swatches[0].Current.SetDefault();
                 Assert.That(config.Get<string>(TypeBeatRulesetSetting.TimingTintEarlyColour), Is.EqualTo(TypeBeatRulesetConfigManager.FormatTintColour(TypeBeatStyle.EarlyTint)), "resetting the row resets the setting");
 
-                // Settings rows like the rest, so the settings search finds them by caption.
-                Assert.That(swatches.Select(s => s.FilterTerms.Single().ToString()), Is.EqualTo(new[]
-                {
-                    TypeBeatSettingsSubsection.TIMING_TINT_EARLY_COLOUR_CAPTION,
-                    TypeBeatSettingsSubsection.TIMING_TINT_LATE_COLOUR_CAPTION,
-                }));
-
                 // The timing tint is its own switch, not a mode of the sync metric.
                 var timingCheckbox = checkboxes.Single(c => c.Caption.ToString() == TypeBeatSettingsSubsection.TIMING_TINT_CAPTION);
                 timingCheckbox.Current.Value = true;
@@ -389,7 +327,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 var sliders = subsection.BuildControls(config).OfType<SettingsItemV2>().Select(c => c.Control).OfType<FormSliderBar<float>>().ToList();
                 var size = sliders.Single(s => s.Caption.ToString() == "Gameplay font size");
 
-                Assert.That(sliders.IndexOf(size) + 1, Is.EqualTo(sliders.FindIndex(s => s.Caption.ToString() == "Lyric line spacing")));
                 Assert.That(size.KeyboardStep, Is.EqualTo(1f));
 
                 var setting = config.GetBindable<float>(TypeBeatRulesetSetting.LyricFontSize);

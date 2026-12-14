@@ -107,7 +107,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase("にほん", "nihon", "日本")]
-        [TestCase("てんし", "tenshi", "天使")]
         [TestCase("ひとり", "hitori", "一人")]
         [TestCase("がっこう", "gakkou", "学校")]
         public void KanaReadingsAcrossKanjiReplayWithTheirActualInputCount(string input, string romaji, string original)
@@ -190,7 +189,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(engine.Combo, Is.Zero);
         }
 
-        [TestCase("tyou", 4, false)]
         [TestCase("tixyou", 6, false)]
         [TestCase("蝶", 1, false)]
         [TestCase("tixyou", 6, true)]

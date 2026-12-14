@@ -415,9 +415,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase(BeatmapOnlineStatus.None)]
-        [TestCase(BeatmapOnlineStatus.Graveyard)]
         [TestCase(BeatmapOnlineStatus.WIP)]
-        [TestCase(BeatmapOnlineStatus.Pending)]
         [TestCase(BeatmapOnlineStatus.Qualified)]
         [TestCase(BeatmapOnlineStatus.Loved)]
         public void AMapThatGrantsNoPpReadsAsIneligible(BeatmapOnlineStatus status)

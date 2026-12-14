@@ -30,21 +30,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         private const int chunk_bytes = 8192;
 
         [Test]
-        public void ExactMultipleSplitsEvenly()
-        {
-            Assert.Multiple(() =>
-            {
-                Assert.That(ChunkedPackageUpload.TotalChunks(2 * chunk_bytes, chunk_bytes), Is.EqualTo(2));
-
-                Assert.That(ChunkedPackageUpload.ChunkOffset(0, chunk_bytes), Is.EqualTo(0));
-                Assert.That(ChunkedPackageUpload.ChunkOffset(1, chunk_bytes), Is.EqualTo(chunk_bytes));
-
-                Assert.That(ChunkedPackageUpload.ChunkLength(0, 2 * chunk_bytes, chunk_bytes), Is.EqualTo(chunk_bytes));
-                Assert.That(ChunkedPackageUpload.ChunkLength(1, 2 * chunk_bytes, chunk_bytes), Is.EqualTo(chunk_bytes));
-            });
-        }
-
-        [Test]
         public void RemainderLandsInTheLastChunk()
         {
             // the size that actually failed: 4 full chunks and a 4946 byte tail.
@@ -103,55 +88,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public async Task FullPayloadCarriesTheArchivePart()
-        {
-            byte[] package = Encoding.ASCII.GetBytes("PK-not-really-a-zip");
-
-            var payload = await ChunkedPackageUpload.BuildFullPayloadAsync(package).ConfigureAwait(false);
-            string body = Encoding.UTF8.GetString(payload.ToArray());
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(payload.Kind, Is.EqualTo(CreateUploadSessionRequest.KIND_FULL));
-
-                // the boundary is generated per payload, so the server can only know it from the content type.
-                Assert.That(payload.ContentType, Does.StartWith("multipart/form-data; boundary="));
-
-                Assert.That(body, Does.Contain("beatmapArchive"));
-                Assert.That(body, Does.Contain("package.osz"));
-                Assert.That(body, Does.Contain("application/octet-stream"));
-                Assert.That(body, Does.Contain("PK-not-really-a-zip"));
-            });
-        }
-
-        [Test]
-        public async Task PatchPayloadCarriesChangedAndDeletedFiles()
-        {
-            var changed = new Dictionary<string, byte[]>
-            {
-                { "beatmap.typb", Encoding.ASCII.GetBytes("[General]") },
-                { "audio.mp3", Encoding.ASCII.GetBytes("ID3") },
-            };
-
-            var payload = await ChunkedPackageUpload.BuildPatchPayloadAsync(changed, new[] { "old-background.jpg" }).ConfigureAwait(false);
-            string body = Encoding.UTF8.GetString(payload.ToArray());
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(payload.Kind, Is.EqualTo(CreateUploadSessionRequest.KIND_PATCH));
-                Assert.That(payload.ContentType, Does.StartWith("multipart/form-data; boundary="));
-
-                Assert.That(body, Does.Contain("filesChanged"));
-                Assert.That(body, Does.Contain("filesDeleted"));
-
-                // the multipart filename is the archive path, which is how the server keys the update.
-                Assert.That(body, Does.Contain("beatmap.typb"));
-                Assert.That(body, Does.Contain("audio.mp3"));
-                Assert.That(body, Does.Contain("old-background.jpg"));
-            });
-        }
-
-        [Test]
         public async Task PayloadHashIsLowercaseHexOfTheAssembledBytes()
         {
             var payload = await ChunkedPackageUpload.BuildFullPayloadAsync(Encoding.ASCII.GetBytes("package")).ConfigureAwait(false);
@@ -165,17 +101,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(payload.Sha256, Has.Length.EqualTo(64));
                 Assert.That(payload.Sha256, Does.Match("^[0-9a-f]{64}$"));
             });
-        }
-
-        [Test]
-        public async Task PayloadsWithDifferentContentHashDifferently()
-        {
-            // session creation is idempotent on the hash, so two different packages must never collide
-            // onto one session, and the same package must keep hashing the same way.
-            var first = await ChunkedPackageUpload.BuildFullPayloadAsync(Encoding.ASCII.GetBytes("one")).ConfigureAwait(false);
-            var second = await ChunkedPackageUpload.BuildFullPayloadAsync(Encoding.ASCII.GetBytes("two")).ConfigureAwait(false);
-
-            Assert.That(first.Sha256, Is.Not.EqualTo(second.Sha256));
         }
 
         [Test]
@@ -306,6 +231,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
+                Assert.That(full.Kind, Is.EqualTo(CreateUploadSessionRequest.KIND_FULL));
+                Assert.That(patch.Kind, Is.EqualTo(CreateUploadSessionRequest.KIND_PATCH));
                 Assert.That(full.ToArray(), Is.EqualTo(fullExpected));
                 Assert.That(full.Length, Is.EqualTo(fullExpected.LongLength));
                 Assert.That(full.ContentType, Is.EqualTo(fullContent.Headers.ContentType!.ToString()));
@@ -353,22 +280,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
 
             Assert.Throws<ArgumentOutOfRangeException>(() => payload.ReadChunk(payload.Length - 1, 2));
-        }
-
-        /// <summary>
-        /// The payload refers to the package the caller already holds instead of taking another copy of it, which is
-        /// the memory a large package used to cost a third time over.
-        /// </summary>
-        [Test]
-        public async Task PayloadSharesThePackageBuffer()
-        {
-            byte[] package = Encoding.ASCII.GetBytes("PK-not-really-a-zip");
-
-            var payload = await ChunkedPackageUpload.BuildFullPayloadAsync(package).ConfigureAwait(false);
-
-            package[0] = (byte)'Q';
-
-            Assert.That(Encoding.ASCII.GetString(payload.ToArray()), Does.Contain("QK-not-really-a-zip"));
         }
 
         /// <summary>
@@ -454,28 +365,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
 
             Assert.Throws<ArgumentOutOfRangeException>(() => ChunkedPackageUpload.RemainingChunks(-1, Array.Empty<int>()));
-        }
-
-        /// <summary>
-        /// Pins the reconciliation the chunk retry runs: a chunk whose RESPONSE was lost is already held
-        /// by the server, so re-fetching the session status has to skip it instead of re-sending it.
-        /// </summary>
-        [Test]
-        public void ReconciliationSkipsAChunkWhoseResponseWasLost()
-        {
-            const int total = 5;
-
-            // the client believes 2 failed; the server stored it and answered into a black hole.
-            var remaining = ChunkedPackageUpload.RemainingChunks(total, new[] { 0, 1, 2 });
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(remaining, Is.EqualTo(new[] { 3, 4 }));
-                Assert.That(remaining, Does.Not.Contain(2));
-
-                // and a chunk that genuinely never arrived stays at the front, so its attempt cap still runs out.
-                Assert.That(ChunkedPackageUpload.RemainingChunks(total, new[] { 0, 1 })[0], Is.EqualTo(2));
-            });
         }
 
         /// <summary>

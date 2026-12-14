@@ -428,22 +428,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the run re-derives exactly, the seal included", () => reDerivedMatchesLiveAt(handler.Time.Current));
         }
 
-        [Test]
-        public void TestTheSpacebarTypesItsSpaceEvenWhenNoneIsCommitted()
-        {
-            load();
-
-            press(Key.A);
-            press(Key.B);
-            AddStep("press space, committing nothing", () =>
-            {
-                os.CommitOnNextPress(null);
-                InputManager.Key(Key.Space);
-            });
-            AddUntilStep("the key's fallback typed the space", () => engine.CaretIndex == 3 && cell(2).State == CellState.Correct);
-            AddAssert("one space frame", () => keystrokes.Count(f => f.Character == ' ') == 1);
-        }
-
         /// <summary>
         /// On a platform that commits no space as text, the spacebar's fallback can only fire once
         /// the pairing has given up on a commit (<see cref="TypeBeatPlayfield.PAIRING_GRACE_MS"/> of

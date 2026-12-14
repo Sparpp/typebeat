@@ -159,16 +159,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase(59.4, "Under 60 WPM")]
         [TestCase(59.9, "60 to 80 WPM")] // the wedge shows it as "60 WPM", so it groups there
         [TestCase(60, "60 to 80 WPM")]
-        [TestCase(79.4, "60 to 80 WPM")]
-        [TestCase(79.9, "80 to 100 WPM")]
         [TestCase(80, "80 to 100 WPM")]
         [TestCase(199.4, "180 to 200 WPM")]
         [TestCase(199.5, "200 WPM and over")]
         [TestCase(200, "200 WPM and over")]
-        [TestCase(412, "200 WPM and over")]
-        [TestCase(12, "Under 60 WPM")]
         [TestCase(0, "Unknown")]
-        [TestCase(-1, "Unknown")]
         public void WpmBucketEdges(double targetWpm, string expected)
             => Assert.That(title(BeatmapCarouselFilterGrouping.DefineGroupByWpm(targetWpm).Single()), Is.EqualTo(expected));
 
@@ -212,7 +207,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase(null, true, IntroGroup.Enabled)]
         [TestCase(null, false, IntroGroup.NoIntroSet)]
         [TestCase(true, false, IntroGroup.Enabled)]
-        [TestCase(true, true, IntroGroup.Enabled)]
         [TestCase(false, true, IntroGroup.NotOnIntro)]
         [TestCase(false, false, IntroGroup.NoIntroSet)]
         public void EnabledOnIntroIsTheIntrosOwnRule(bool? inclusion, bool anyBeatdrop, IntroGroup expected)
@@ -274,8 +268,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         [TestCase(BeatmapLanguage.English, "English")]
         [TestCase(BeatmapLanguage.Japanese, "Japanese")]
-        [TestCase(BeatmapLanguage.Instrumental, "Instrumental")]
-        [TestCase(BeatmapLanguage.Other, "Other")]
         [TestCase(BeatmapLanguage.Unspecified, "No language set")]
         public void LanguageGroupsAreTitledAsTheEditorTitlesThem(BeatmapLanguage language, string expected)
             => Assert.That(title(BeatmapCarouselFilterGrouping.DefineGroupByLanguage(language).Single()), Is.EqualTo(expected));

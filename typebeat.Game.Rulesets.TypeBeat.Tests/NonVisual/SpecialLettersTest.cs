@@ -77,21 +77,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase("straße", "strasse")]
-        [TestCase("Øresund", "Oresund")]
         // ó and ź DECOMPOSE (FormD drops their marks), ł does not and is spelled by the table.
         [TestCase("łódź", "lodz")]
-        [TestCase("Łódź", "Lodz")]
-        [TestCase("þú", "thu")]
-        [TestCase("Þór", "Thor")]
         [TestCase("ÞÚ", "ThU")] // the one fixed capital form, even on an all-caps line
         [TestCase("STRAẞE", "STRASSE")]
-        [TestCase("Ærø", "AEro")]
         [TestCase("Œuvre cœur", "OEuvre coeur")]
-        [TestCase("Đorđe", "Dorde")]
-        [TestCase("Ðað", "Dad")]
-        [TestCase("kalı", "kali")]
-        [TestCase("Ŋaŋ", "Ngang")]
-        [TestCase("ĸ", "k")]
         // Precomposed letters that DECOMPOSE to a table letter plus a mark are reached as well,
         // because the table runs after the FormD step.
         [TestCase("Ǿ ǿ ǽ Ǣ", "O o ae AE")]

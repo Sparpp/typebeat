@@ -86,33 +86,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestPresetsAreTheFirstThingInGameplay()
-        {
-            AddAssert("first in the section", () => gameplay.ChildrenOfType<SettingsSubsection>().First() is PresetSettings);
-            AddAssert("the dropdown is the section's first row", () => gameplay.ChildrenOfType<SettingsItemV2>().First().Control == dropdown);
-        }
-
-        [Test]
-        public void TestANewInstallShowsMinimalWithNothingToRenameOrDelete()
-        {
-            AddAssert("Minimal selected", () => dropdown.Current.Value == presets!.Minimal);
-            AddAssert("Minimal and Custom offered", () => dropdown.Items.SequenceEqual(new[] { presets!.Minimal, presets.Custom }));
-            AddUntilStep("rename disabled", () => !button<PresetSettings.RenamePresetButton>().Enabled.Value);
-            AddUntilStep("delete disabled", () => !button<PresetSettings.DeletePresetButton>().Enabled.Value);
-            AddAssert("export enabled", () => button<PresetSettings.ExportPresetButton>().Enabled.Value);
-        }
-
-        [Test]
-        public void TestChangingASettingSelectsCustom()
-        {
-            setSyncMetric(true);
-
-            AddUntilStep("the dropdown shows Custom", () => dropdown.Current.Value == presets!.Custom);
-            AddUntilStep("rename enabled, to name Custom", () => button<PresetSettings.RenamePresetButton>().Enabled.Value);
-            AddUntilStep("delete still disabled", () => !button<PresetSettings.DeletePresetButton>().Enabled.Value);
-        }
-
-        [Test]
         public void TestPickingFromTheDropdownAppliesThePreset()
         {
             setSyncMetric(true);

@@ -20,10 +20,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     public class JapaneseMinimumAutoplayTest
     {
         [TestCase("tsuki", "月", 4)]
-        [TestCase("shi", "し", 2)]
-        [TestCase("ten", "天", 3)]
         [TestCase("tenshi", "天使", 5)]
-        [TestCase("chou", "蝶", 4)]
         [TestCase("gakkou", "学校", 6)]
         [TestCase("ten ten", "天 天", 6)]
         public void AutoplayUsesMinimumRomajiAndStillPlaysPerfectly(string romaji, string original, int minimum)

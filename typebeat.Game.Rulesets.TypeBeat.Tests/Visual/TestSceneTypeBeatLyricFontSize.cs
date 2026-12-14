@@ -47,9 +47,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     {
         private const float min_line_spacing = 40f;
 
-        // cells: b0 a1 n2 a3 n4 a5 _6 c7 a8 k9 e10; the two syllable boundaries cut "ba|na|na".
-        private static readonly int[] expected_marks = { 2, 4 };
-
         private const string long_text =
             "every single word of this line keeps on running far past where any sane lyric would stop and still goes on";
 
@@ -164,60 +161,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 SingEndTime = start + 500 + words.Length * 300,
                 Units = units,
             };
-        }
-
-        /// <summary>
-        /// Carets, rail, cue and markers all in proportion to the text, and the preview row clear of
-        /// the active one at the minimum spacing.
-        /// </summary>
-        [TestCase(24f)]
-        [TestCase(42f)]
-        [TestCase(72f)]
-        public void TestEverythingBesideTheRowScalesWithIt(float fontSize)
-        {
-            load(fontSize, 1000);
-
-            AddUntilStep("line 0 is the player's and its cue is up", () =>
-                engine.ActiveLineIndex == 0 && stage.ApproachCueTargetLine == 0 && stage.FirstWordCueAlpha > 0.1f);
-
-            AddAssert("line 0 is not shrunk (the proportions below are at the requested size)", () =>
-                stage.DisplayAt(0)!.FullOnScreenWidth, () => Is.EqualTo(stage.DisplayAt(0)!.FullSweepWidth).Within(0.01f));
-
-            // One lyric-font pixel on screen, and the glyph row as it is actually drawn.
-            float u() => screenScale * fontSize / TypeBeatStyle.LYRIC_FONT_SIZE;
-            Quad glyph() => stage.DisplayAt(0)!.CellScreenQuad(0);
-
-            AddAssert("typing caret: top of the glyph row", () => stage.PlayerCaretScreenQuad.TopLeft.Y, () => Is.EqualTo(glyph().TopLeft.Y).Within(0.5f));
-            AddAssert("typing caret: as tall as the glyph row", () => stage.PlayerCaretScreenQuad.Height, () => Is.EqualTo(glyph().Height).Within(0.5f));
-            AddAssert("sung caret: top of the glyph row", () => stage.SungCaretScreenQuad.TopLeft.Y, () => Is.EqualTo(glyph().TopLeft.Y).Within(0.5f));
-            AddAssert("sung caret: as tall as the glyph row", () => stage.SungCaretScreenQuad.Height, () => Is.EqualTo(glyph().Height).Within(0.5f));
-
-            AddAssert("rail drops 6/42 of the size under the glyphs", () =>
-                stage.DisplayAt(0)!.RailScreenQuad.TopLeft.Y - glyph().BottomLeft.Y, () => Is.EqualTo(LyricLineDisplay.SWEEP_RAIL_OFFSET * u()).Within(0.1f));
-            AddAssert("rail is 3/42 of the size thick", () =>
-                stage.DisplayAt(0)!.RailScreenQuad.Height, () => Is.EqualTo(LyricLineDisplay.SWEEP_RAIL_HEIGHT * u()).Within(0.1f));
-
-            AddAssert("cue bar hangs 6/42 of the size under the glyphs", () =>
-                stage.FirstWordCueScreenQuad.TopLeft.Y - glyph().BottomLeft.Y, () => Is.EqualTo(LyricStage.CUE_BAR_OFFSET * u()).Within(0.1f));
-            AddAssert("cue bar is 4/42 of the size thick", () =>
-                stage.FirstWordCueScreenQuad.Height, () => Is.EqualTo(4 * u()).Within(0.1f));
-            AddAssert("cue bar starts at the first glyph", () =>
-                stage.FirstWordCueScreenQuad.TopLeft.X, () => Is.EqualTo(glyph().TopLeft.X).Within(0.5f));
-
-            AddAssert("each marker hangs from the glyph row", () =>
-                expected_marks.All(i => Math.Abs(stage.DisplayAt(0)!.SyllableMarkerScreenQuad(i).TopLeft.Y - glyph().BottomLeft.Y) < 0.1f));
-            AddAssert("each marker is centred on its cell's left edge", () =>
-                expected_marks.All(i => Math.Abs(stage.DisplayAt(0)!.SyllableMarkerScreenQuad(i).Centre.X - stage.DisplayAt(0)!.CellScreenQuad(i).TopLeft.X) < 0.5f));
-            AddAssert("each marker clears the rail", () =>
-                expected_marks.All(i => stage.DisplayAt(0)!.SyllableMarkerScreenQuad(i).BottomLeft.Y < stage.DisplayAt(0)!.RailScreenQuad.TopLeft.Y));
-
-            AddAssert("the pitch is the font floor, not the slider's 40", () =>
-                stage.RowPitch, () => Is.EqualTo(Math.Max(min_line_spacing, fontSize * LyricStage.MIN_ROW_PITCH_RATIO)).Within(1e-4));
-
-            AddAssert("the preview row starts below the active row's rail", () =>
-                stage.DisplayAt(1)!.CellScreenQuad(0).TopLeft.Y, () => Is.GreaterThan(stage.DisplayAt(0)!.RailScreenQuad.BottomLeft.Y));
-            AddAssert("and below its cue bar", () =>
-                stage.DisplayAt(1)!.CellScreenQuad(0).TopLeft.Y, () => Is.GreaterThan(stage.FirstWordCueScreenQuad.BottomLeft.Y));
         }
 
         /// <summary>

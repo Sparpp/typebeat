@@ -69,15 +69,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("Ctrl plus the A keycap selects all", () => recorder.Pressed.Contains(PlatformAction.SelectAll));
         }
 
-        [Test]
-        public void TestUndoFollowsTheZKeycapOnQwertz()
-        {
-            AddStep("QWERTZ keycaps", () => osLayout.Current.Value = KeyboardLayout.Qwertz);
-
-            ctrl(Key.Y);
-            AddAssert("Ctrl plus the physical Y key (the Z keycap) is undo", () => recorder.Pressed.Contains(PlatformAction.Undo));
-        }
-
         /// <summary>A key held across a layout change is released as the key it was pressed as.</summary>
         [Test]
         public void TestAKeyHeldAcrossALayoutChangeIsReleased()

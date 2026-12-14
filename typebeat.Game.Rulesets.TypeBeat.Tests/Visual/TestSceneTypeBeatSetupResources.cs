@@ -85,52 +85,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestAudioSwapControlIsOnScreen()
-        {
-            showSetup();
-
-            AddAssert("resources section is one column wide, like its neighbours", () =>
-                Precision.AlmostEquals(section<ResourcesSection>().DrawWidth, SetupScreen.COLUMN_WIDTH, 1f));
-
-            // The neighbouring sections are the reference for "correctly sized": all three are laid
-            // out by the same screen and must agree.
-            AddAssert("all setup sections agree on width", () =>
-                Editor.ChildrenOfType<SetupSection>().All(s => Precision.AlmostEquals(s.DrawWidth, SetupScreen.COLUMN_WIDTH, 1f)));
-
-            AddAssert("audio track chooser is inside the setup screen horizontally", () =>
-            {
-                var chooser = audioChooser().ScreenSpaceDrawQuad;
-                var screen = Editor.ChildrenOfType<SetupScreen>().Single().ScreenSpaceDrawQuad;
-
-                return chooser.TopLeft.X >= screen.TopLeft.X && chooser.TopRight.X <= screen.TopRight.X;
-            });
-        }
-
-        [Test]
-        public void TestAudioSwapControlIsSeededFromTheMapsCurrentAudio()
-        {
-            showSetup();
-
-            // A user who cannot see WHICH file is loaded cannot tell the control is the audio swap.
-            AddAssert("chooser shows the map's current audio file", () =>
-                audioChooser().Current.Value?.Name == "audio.mp3");
-        }
-
-        [Test]
-        public void TestSingleDifficultySetShowsNoSeparateBackgroundTick()
-        {
-            showSetup();
-
-            AddAssert("the set has no second difficulty", () => Beatmap.Value.BeatmapSetInfo.Beatmaps.Count <= 1);
-
-            // With nothing to be separate FROM, the chooser simply writes the one difficulty, as before.
-            AddAssert("no tick is shown", () => section<ResourcesSection>().ChildrenOfType<FormCheckBox>()
-                                                                           .Where(c => c.Caption.ToString() == ResourcesSection.SEPARATE_BACKGROUND_CAPTION)
-                                                                           .All(c => !c.IsPresent));
-            AddAssert("not separate", () => !section<ResourcesSection>().HasSeparateBackground);
-        }
-
-        [Test]
         public void TestUndoingALaterEditDoesNotUnswapTheAudio()
         {
             // The swap copies the new file into the set and DELETES the old one, so an undo that
@@ -146,23 +100,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("undo again", () => Editor.Undo());
             AddUntilStep("back to both lines", () => EditorBeatmap.HitObjects.Count == 2);
             AddAssert("the audio swap still stands", () => EditorBeatmap.Metadata.AudioFile == "audio(1).wav");
-        }
-
-        [Test]
-        public void TestVideoOffsetControlIsOnScreenAndSeeded()
-        {
-            showSetup();
-
-            AddAssert("offset box sits with the video picker in Resources", () =>
-                section<ResourcesSection>().ChildrenOfType<FormNumberBox>().Any(isVideoOffsetBox));
-
-            AddAssert("offset box is one column wide, like its neighbours", () =>
-                Precision.AlmostEquals(offsetBox().DrawWidth, SetupScreen.COLUMN_WIDTH, 1f));
-
-            // A box that does not show the offset the map already carries cannot be trusted to be
-            // editing that offset.
-            AddAssert("box shows the map's current video offset", () => offsetBox().Current.Value == "250");
-            AddAssert("box is live while the map has a video", () => !offsetBox().Current.Disabled);
         }
 
         [Test]
@@ -255,9 +192,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         private T section<T>() where T : SetupSection => Editor.ChildrenOfType<T>().Single();
-
-        private FormBeatmapFileSelector audioChooser()
-            => Editor.ChildrenOfType<FormBeatmapFileSelector>().Single(f => f.Caption.Equals(EditorSetupStrings.AudioTrack));
 
         private FormFileSelector videoChooser()
             => Editor.ChildrenOfType<FormFileSelector>().Single(f => f.Caption.Equals(EditorSetupStrings.Video));

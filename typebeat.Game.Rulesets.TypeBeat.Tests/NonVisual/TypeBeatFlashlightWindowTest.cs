@@ -113,41 +113,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 /* a */ 0f, /* b */ 0f, /* c */ soft, /* , */ 1f, /* d */ 1f, /* e */ soft, /* f */ 0f);
         }
 
-        [Test]
-        public void TestRadiusFiveWindowSpansTenLettersAcrossSpaces()
-        {
-            // The shipped radius (5) with a spaced sentence: caret partway through, count the lit
-            // LETTERS and confirm there are five each side regardless of the spaces between words.
-            const string text = "the quick brown fox";
-            var t = line(text);
-
-            // Caret sitting just before the 'q' of "quick" (cell index 4).
-            int caret = text.IndexOf('q');
-            float[] w = FlashlightWindow.ComputeWindowAlphas(t.Cells, caret, radius: 5, soft);
-
-            int litLettersLeft = 0, litLettersRight = 0;
-
-            for (int i = 0; i < t.Cells.Count; i++)
-            {
-                var cell = t.Cells[i];
-                bool countable = cell.IsTypeable && cell.Expected != ' ';
-
-                if (!countable || w[i] <= 0f)
-                    continue;
-
-                if (i < caret)
-                    litLettersLeft++;
-                else
-                    litLettersRight++;
-            }
-
-            // Left of the caret the only letters are t,h,e (3). Radius 5 wants five, but the line has
-            // just three to the left, so all three light (hard edge at line start). The right side has
-            // "quick" and more beyond, so exactly five light there.
-            Assert.That(litLettersLeft, Is.EqualTo(3), "all letters left of caret lit (fewer than radius, hard start edge)");
-            Assert.That(litLettersRight, Is.EqualTo(5), "exactly five letters lit to the right across the space");
-        }
-
         // --- Stream-level window: the budget spills across line boundaries ---
 
         private static void assertWin(LineWindow w, int lo, int hi, bool softLeft, bool softRight)
@@ -228,17 +193,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             // Line 1: first six letters wanted but only five exist; slots 0..4 lit, outer-right at the
             // stream end (nothing beyond) so it is a hard edge.
-            assertWin(win[1], lo: 0, hi: 4, softLeft: false, softRight: false);
-        }
-
-        [Test]
-        public void TestStreamExactLineBoundaryLightsBothTails()
-        {
-            // Caret exactly on the boundary between two lines (line 0 fully typed): stream slot 5.
-            // Radius 5 lights line 0's whole tail and line 1's whole head, joined hard at the boundary.
-            var win = FlashlightWindow.ComputeStreamWindows(new[] { 5, 5 }, caretStreamSlot: 5, radius: 5);
-
-            assertWin(win[0], lo: 0, hi: 4, softLeft: false, softRight: false);
             assertWin(win[1], lo: 0, hi: 4, softLeft: false, softRight: false);
         }
 

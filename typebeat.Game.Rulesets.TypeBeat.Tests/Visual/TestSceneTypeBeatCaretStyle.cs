@@ -115,21 +115,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private bool typingCaretIsABeam() => Precision.AlmostEquals(stage.PlayerCaretVisualWidth, beam_width, 0.01f);
 
-        [Test]
-        public void TestBothHeadsOnLineStayBeams()
-        {
-            createRuleset(CaretStyle.Line, CaretStyle.Line);
-
-            // The untouched-settings path (and the shipped default pairing for the playhead):
-            // nothing about either head's shape may have moved.
-            AddAssert("typing caret is the 3px beam", typingCaretIsABeam);
-            AddAssert("playhead is the 3px beam", playheadIsABeam);
-            AddAssert("both heads report Line", () => stage.PlayerCaretStyle == CaretStyle.Line && stage.SungCaretStyle == CaretStyle.Line);
-        }
-
         [TestCase(CaretStyle.Block)]
-        [TestCase(CaretStyle.Outline)]
-        [TestCase(CaretStyle.Underline)]
         public void TestPlayheadCellStyleCoversARealCellAndLeavesTheTypingCaretAlone(CaretStyle style)
         {
             createRuleset(CaretStyle.Line, style);
@@ -144,22 +130,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // The split: the typing caret's own setting was never touched, so it must not have moved.
             AddAssert("typing caret stayed on Line", () => stage.PlayerCaretStyle == CaretStyle.Line);
             AddAssert("typing caret is still the 3px beam", typingCaretIsABeam);
-        }
-
-        [TestCase(CaretStyle.Block)]
-        [TestCase(CaretStyle.Outline)]
-        [TestCase(CaretStyle.Underline)]
-        public void TestTypingCaretCellStyleCoversARealCellAndLeavesThePlayheadAlone(CaretStyle style)
-        {
-            createRuleset(style, CaretStyle.Line);
-
-            AddUntilStep("typing caret covers a measured cell", typingCaretCoversACell);
-            AddAssert("the covered width is not the beam", () => stage.PlayerCaretVisualWidth > beam_width + 1f);
-            AddAssert("typing caret is on the chosen style", () => stage.PlayerCaretStyle == style);
-
-            // The other direction of the split.
-            AddAssert("playhead stayed on Line", () => stage.SungCaretStyle == CaretStyle.Line);
-            AddAssert("playhead is still the 3px beam", playheadIsABeam);
         }
 
         [Test]

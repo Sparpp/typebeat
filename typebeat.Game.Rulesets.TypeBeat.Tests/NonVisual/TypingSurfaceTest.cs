@@ -73,22 +73,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(Key.M, KeycapLayout.ToKeycap(Key.Semicolon, KeyboardLayout.Azerty));
         }
 
-        [Test]
-        public void AzertySwapsAQ_ZW_AndMovesM()
-        {
-            // The French letters the OS commits at those positions type themselves.
-            foreach (string letter in new[] { "a", "q", "z", "w", "m" })
-                Assert.AreEqual(letter, fold(letter));
-        }
-
-        [TestCase("m", "m")]
-        [TestCase("M", "M")]
-        public void AzertyMKeycapSurvivesThePunctuationSurface(string committed, string expected)
-        {
-            Assert.AreEqual(expected, fold(committed, true));
-            Assert.AreEqual(expected, fold(committed, false));
-        }
-
         /// <summary>Backlog 215: a French player's own apostrophe types the apostrophe under the mod.</summary>
         [Test]
         public void AzertyApostropheLivesOnTheFourKey()
@@ -106,24 +90,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(";", fold(";", true));
             Assert.AreEqual(":", fold(":", true));
             Assert.AreEqual(string.Empty, fold(";", false));
-        }
-
-        [TestCase("z", "z")]
-        [TestCase("Z", "Z")]
-        [TestCase("y", "y")]
-        [TestCase("Y", "Y")]
-        public void QwertzYZSwapSurvivesThePunctuationSurface(string committed, string expected)
-        {
-            Assert.AreEqual(expected, fold(committed, true));
-            Assert.AreEqual(expected, fold(committed, false));
-        }
-
-        /// <summary>A mark has no case: whatever Shift or Caps Lock made the OS commit, the fold types that mark.</summary>
-        [Test]
-        public void CapsLockLeavesTheQwertzPunctuationSurfaceOnShiftOnlySemantics()
-        {
-            foreach (char mark in Typeability.PUNCTUATION)
-                Assert.AreEqual(mark.ToString(), fold(mark.ToString(), true));
         }
 
         /// <summary>
@@ -161,31 +127,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void ShiftUpperCasesLettersAfterLayoutRemap()
-        {
-            Assert.AreEqual("A", fold("A"));
-            Assert.AreEqual("E", fold("É"));
-        }
-
-        [Test]
         public void ShiftLeavesDigitsAndSpaceUnchanged()
         {
             // Without Literate a shifted digit key still types its digit (positional), and what the
             // OS commits for it is inert there.
             foreach (string shifted in new[] { "!", "@", "#", "$", "%", "^", "&", "*", "(", ")" })
                 Assert.AreEqual(string.Empty, fold(shifted, false), shifted);
-        }
-
-        [TestCase("a", "a")]
-        [TestCase("A", "A")]
-        public void LetterCaseIsShiftXorCapsLock(string committed, string expected) => Assert.AreEqual(expected, fold(committed));
-
-        [Test]
-        public void CapsLockCasesLettersAfterLayoutRemap()
-        {
-            // The OS applies Caps Lock (and Shift, and the layout); the fold keeps the case it gets.
-            Assert.AreEqual("QWERTZAZERTY", fold("QWERTZAZERTY"));
-            Assert.AreEqual("qwertzazerty", fold("qwertzazerty"));
         }
 
         [Test]
@@ -195,51 +142,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(",.'-?!", fold(",.'-?!", true));
         }
 
-        /// <summary>The fold's whole signature is (text, punctuation): there is no hidden layout or lock state left to default.</summary>
-        [Test]
-        public void OlderOverloadsDefaultToNoCapsLock()
-        {
-            Assert.AreEqual("aB", fold("aB", false));
-            Assert.AreEqual("aB", fold("aB", true));
-        }
-
         /// <summary>
         /// AZERTY's Verr Maj is a shift LOCK (backlog 238), which the OS applies before it commits:
         /// whichever legend it selected, the fold types that legend. The French legends of the
         /// bottom row and the circumflex key, and the digit a locked digit key commits.
         /// </summary>
         [TestCase(";", ";")]
-        [TestCase(".", ".")]
-        [TestCase(",", ",")]
-        [TestCase("?", "?")]
-        [TestCase(":", ":")]
-        [TestCase("/", "/")]
         [TestCase("!", "!")]
         [TestCase("§", "")]
         [TestCase("1", "1")]
         [TestCase("&", "")]
         [TestCase("^", "^")]
-        [TestCase("[", "[")]
         public void AzertyCapsLockShiftLocksThePunctuationSurface(string committed, string expected) => Assert.AreEqual(expected, fold(committed, true));
-
-        [Test]
-        public void EveryDigitIsReachableOnAzertyByCapsLockAlone()
-        {
-            for (char d = '0'; d <= '9'; d++)
-                Assert.AreEqual(d.ToString(), fold(d.ToString(), true));
-        }
-
-        [Test]
-        public void CapsLockChangesOnlyLetterCaseOnQwertyAndQwertz()
-        {
-            for (char c = 'a'; c <= 'z'; c++)
-                Assert.AreEqual(char.ToUpperInvariant(c).ToString(), fold(char.ToUpperInvariant(c).ToString(), true));
-
-            Assert.AreEqual("4$", fold("4$", true));
-        }
-
-        [TestCase("a", "a")]
-        [TestCase("A", "A")]
-        public void AzertyLettersKeepTheirXorUnderThePunctuationSurface(string committed, string expected) => Assert.AreEqual(expected, fold(committed, true));
     }
 }

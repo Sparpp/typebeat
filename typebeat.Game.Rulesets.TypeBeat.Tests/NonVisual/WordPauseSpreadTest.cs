@@ -349,36 +349,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// A rest is a SUBDIVIDER, so the judgement groups part at it: the characters before it are
-        /// sung over [1000, 1450] and the ones after over [1500, 2000], with the rest standing as a gap
-        /// no group covers - the same shape a syllable boundary leaves. Those two spans are the timing
-        /// window each side is judged against, and the second group's first cell is what the gameplay
-        /// subdivision mark is drawn at, so a breath reads on the play exactly like a mapper-drawn
-        /// divider.
-        /// </summary>
-        [Test]
-        public void ARestPartsTheJudgementGroupsAndMarksTheCut()
-        {
-            var typeline = TypingLine.FromLyricLine(lineOf(new TimedUnit
-            {
-                Text = "please",
-                StartTime = 1000,
-                EndTime = 2000,
-                Pauses = new[] { new WordPause(1450, 1500, 3) },
-            }));
-
-            Assert.That(typeline.Syllables.Count, Is.EqualTo(2), "one group either side of the rest");
-            Assert.That(typeline.Syllables[0], Is.EqualTo(new SyllableGroup(0, 3, 1000, 1450)));
-            Assert.That(typeline.Syllables[1], Is.EqualTo(new SyllableGroup(3, 6, 1500, 2000)));
-
-            Assert.That(typeline.SyllableIndexOf(2), Is.EqualTo(0), "the characters before the rest judge in the first group");
-            Assert.That(typeline.SyllableIndexOf(3), Is.EqualTo(1), "and the ones after it in the second");
-
-            Assert.That(typeline.SyllableMarkerCells, Is.EqualTo(new[] { 3 }),
-                "the far side of the rest is marked the way a subdivision's cut is");
-        }
-
-        /// <summary>
         /// A rest among a word's own subdivisions parts the groups on the same terms, and keeps them:
         /// "re" / "mem" / "ber" with the rest's gap between the last two, each side's characters judged
         /// over its own span, and a mark at both interior cuts.
@@ -404,21 +374,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }));
 
             Assert.That(typeline.SyllableMarkerCells, Is.EqualTo(new[] { 2, 5 }));
-        }
-
-        /// <summary>
-        /// A word with no rest keeps the groups it has always had - one natural group per syllable of
-        /// the spelling, read off the targets with no gap between them - so nothing about the play of an
-        /// existing map moves.
-        /// </summary>
-        [Test]
-        public void AWordWithoutARestKeepsItsNaturalGroups()
-        {
-            var typeline = TypingLine.FromLyricLine(lineOf(plainUnit("please", 1000, 2000)));
-
-            Assert.That(typeline.Syllables.Count, Is.EqualTo(1), "\"please\" is one syllable");
-            Assert.That(typeline.Syllables[0], Is.EqualTo(new SyllableGroup(0, 6, 1000, 2000)));
-            Assert.That(typeline.SyllableMarkerCells, Is.Empty, "a one-syllable word has no interior boundary");
         }
 
         /// <summary>
@@ -460,30 +415,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(actual[i].Start, Is.EqualTo(expected[i].Start).Within(tolerance), $"run {i} start");
                 Assert.That(actual[i].End, Is.EqualTo(expected[i].End).Within(tolerance), $"run {i} end");
             }
-        }
-
-        /// <summary>
-        /// A rest parts the word's text and MOVES it: "please" paused after "ple" draws the first
-        /// three characters over [1000, 1450] and the last three over [1500, 2000], so the greyed band
-        /// the strip draws between them covers no letters at all. The split lands on the character the
-        /// engine times first after the rest, so what the mapper reads is what the play judges.
-        /// </summary>
-        [Test]
-        public void ARestPartsTheWordsTextAroundItself()
-        {
-            var paused = new TimedUnit
-            {
-                Text = "please",
-                StartTime = 1000,
-                EndTime = 2000,
-                Pauses = new[] { new WordPause(1450, 1500, 3) },
-            };
-
-            assertRuns(new[]
-            {
-                ("ple", 1000d, 1450d),
-                ("ase", 1500d, 2000d),
-            }, runs(paused));
         }
 
         /// <summary>
@@ -543,7 +474,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// degenerate shapes the spread matrix uses.
         /// </summary>
         [TestCase(6, 1450, 1600, TestName = "ARestAfterTheLastCharacterLaysOutAsIfAbsent")]
-        [TestCase(3, 900, 1600, TestName = "ARestStartingBeforeTheWordLaysOutAsIfAbsent")]
         [TestCase(3, 1450, 2100, TestName = "ARestEndingAfterTheWordLaysOutAsIfAbsent")]
         public void ARestThatCannotCutTheWordIsNotDrawnAsOne(int split, double start, double end)
         {

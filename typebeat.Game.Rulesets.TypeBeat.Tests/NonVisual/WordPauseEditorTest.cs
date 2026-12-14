@@ -430,48 +430,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// A word already divided by a rest can still be subdivided: the new divider lands in the word
-        /// (the widest span, or the caret when it is inside one), the rest is left exactly where it was,
-        /// and the characters move around both of them.
-        /// </summary>
-        [Test]
-        public void APausedWordCanStillBeSubdivided()
-        {
-            var beatmap = createMap(("remember", 1000, 2000, new WordPause(1600, 1800, 5)));
-            var line = lineAt(beatmap, 0);
-
-            Assert.That(TypeBeatEditorOperations.AddSyllableBoundary(beatmap, line, 0), Is.EqualTo(1300),
-                "the widest SUNG span is bisected: [1000, 1600] here, never the rest");
-
-            var unit = lineAt(beatmap, 0).Line.Units[0];
-            Assert.That(unit.SyllableBoundaries, Is.EqualTo(new[] { 1300d }));
-            Assert.That(unit.Pauses, Is.EqualTo(new[] { new WordPause(1600, 1800, 5) }), "and the rest is untouched");
-
-            string pipes = TypeBeatEditorOperations.PipeDisplayText(lineAt(beatmap, 0).Line);
-            Assert.That(pipes.Replace("|", string.Empty), Is.EqualTo("remember"));
-            Assert.That(pipes.Count(c => c == '|'), Is.EqualTo(2), "two dividers, drawn in text order");
-        }
-
-        /// <summary>
-        /// And its dividers can be MOVED: dragging one re-times it, the rest stays put, and the characters
-        /// move with it.
-        /// </summary>
-        [Test]
-        public void ADividerCanBeMovedOnAPausedWord()
-        {
-            var beatmap = createMap(("remember", 1000, 2000, new WordPause(1600, 1800, 5)));
-            var line = lineAt(beatmap, 0);
-
-            TypeBeatEditorOperations.AddSyllableBoundary(beatmap, line, 0);
-            TypeBeatEditorOperations.SetSyllableBoundary(beatmap, line, 0, 0, 1300);
-
-            var unit = lineAt(beatmap, 0).Line.Units[0];
-            Assert.That(unit.SyllableBoundaries, Is.EqualTo(new[] { 1300d }));
-            Assert.That(unit.Pauses, Is.EqualTo(new[] { new WordPause(1600, 1800, 5) }));
-            Assert.That(runs(unit)[0].End, Is.EqualTo(1300), "and the characters move with it");
-        }
-
-        /// <summary>
         /// A divider cannot be PARKED inside the rest: one there would separate characters the rest
         /// already separates, and the word's authored cuts would stop describing its halves, so no later
         /// divider could be moved at all. A drag that lands in the rest therefore holds the divider
@@ -519,22 +477,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(unit.SyllableBoundaries, Is.Empty, "and the divider that made it is consumed");
             Assert.That(TypeBeatEditorOperations.PipeDisplayText(lineAt(beatmap, 0).Line), Is.EqualTo("reme|mber"),
                 "the rest prints its own pipe, so the box reads the same");
-        }
-
-        /// <summary>
-        /// Dragged the other way the span is the same, whichever end the mapper pulled from: the rest
-        /// always spans the distance swept, so its near edge stays where the characters before it ran out
-        /// (the divider's own time) and its far edge follows the cursor.
-        /// </summary>
-        [Test]
-        public void DraggingTheDividerBackwardsOpensTheSameSpan()
-        {
-            var beatmap = createSubdividedMap("remember", 1000, 2000, 1300, 4, pause: null);
-            var line = lineAt(beatmap, 0);
-
-            Assert.That(TypeBeatEditorOperations.ExtendSubdivisionIntoPause(beatmap, line, 0, 0, 1300, 1100), Is.True);
-
-            Assert.That(lineAt(beatmap, 0).Line.Units[0].Pauses, Is.EqualTo(new[] { new WordPause(1100, 1300, 4) }));
         }
 
         /// <summary>

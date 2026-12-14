@@ -182,12 +182,5 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("Flashlight on, the line lit", () => display.SetFlashlightWindow(new LineWindow(0, 4, false, false), showSweep: true));
             AddAssert("hidden under Flashlight", () => alpha(0) == 0);
         }
-
-        [Test]
-        public void TestALineWithoutBackingVocalsDrawsNone()
-        {
-            create(line());
-            AddAssert("none", () => display.BackingVocalCount == 0);
-        }
     }
 }

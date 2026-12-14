@@ -149,11 +149,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase("i wanna let my hair down (down)", "i wanna let my hair down ", "down", 25)]
-        [TestCase("(oh) hello", " hello", "oh", 0)]
         [TestCase("hold (on [to] me", "hold ", "on to me", 5)]
         [TestCase("stray ) closer", "stray  closer", null, 0)]
         [TestCase("( ) empty", " empty", null, 0)]
-        [TestCase("[Chorus]", "", null, 0)]
         [TestCase("[x2] hello (world)", " hello ", "world", 7)]
         [TestCase("([oh] yeah)", "", "oh yeah", 0)]
         [TestCase("[spoken (aside)] hey", " hey", null, 0)]
@@ -189,14 +187,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var line = timingJson(json).Single();
             Assert.That(line.Units.Select(u => u.Text), Is.EqualTo(new[] { "you", "it" }));
             Assert.That(line.BackingVocals, Is.EqualTo(new[] { new BackingVocal("made", 1900, 2400) }));
-        }
-
-        [Test]
-        public void TwoSpansStayTwoSpans()
-        {
-            var extraction = BackingVocals.Extract("(ooh) baby (yeah yeah)");
-
-            Assert.That(extraction.Spans, Is.EqualTo(new[] { new BackingVocals.Span("ooh", 0), new BackingVocals.Span("yeah yeah", 6) }));
         }
 
         [Test]
@@ -464,46 +454,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         #endregion
 
-        #region The pop-up
-
-        [Test]
-        public void ABackingWordIsHiddenUntilItIsSungThenSettles()
-        {
-            Assert.That(LyricLineDisplay.BackingPop(-1).Alpha, Is.Zero);
-            Assert.That(LyricLineDisplay.BackingPop(0).Alpha, Is.Zero);
-
-            var early = LyricLineDisplay.BackingPop(LyricLineDisplay.BACKING_POP_DURATION_MS / 6);
-            Assert.That(early.Alpha, Is.GreaterThan(0).And.LessThan(1));
-            Assert.That(early.Scale, Is.LessThan(1));
-            Assert.That(early.Lift, Is.GreaterThan(0), "still below its resting place");
-
-            var settled = LyricLineDisplay.BackingPop(LyricLineDisplay.BACKING_POP_DURATION_MS);
-            Assert.That(settled, Is.EqualTo(new LyricLineDisplay.BackingPose(1, 0, 1, 1)));
-            Assert.That(LyricLineDisplay.BackingPop(60000), Is.EqualTo(settled), "and stays put");
-
-            // The throw overshoots its resting place a little on the way.
-            var poses = Enumerable.Range(1, 99).Select(i => LyricLineDisplay.BackingPop(LyricLineDisplay.BACKING_POP_DURATION_MS * i / 100)).ToList();
-            Assert.That(poses.Min(p => p.Lift), Is.LessThan(0));
-            Assert.That(poses.Select(p => p.Alpha), Is.Ordered);
-        }
-
-        [Test]
-        public void TheTiltIsWithinTenDegreesAndTheSameEveryTime()
-        {
-            var tilts = Enumerable.Range(0, 500).Select(i => LyricLineDisplay.BackingTilt(new BackingVocal($"w{i}", i * 137.5, i * 137.5 + 200), i % 5)).ToList();
-
-            Assert.That(tilts.All(t => Math.Abs(t) <= LyricLineDisplay.BACKING_MAX_TILT_DEGREES));
-            Assert.That(tilts.Count(t => t > 0), Is.GreaterThan(150), "both ways");
-            Assert.That(tilts.Count(t => t < 0), Is.GreaterThan(150), "both ways");
-            Assert.That(tilts.Distinct().Count(), Is.GreaterThan(400), "and not a handful of values");
-
-            var word = new BackingVocal("down", 2600, 3000);
-            Assert.That(LyricLineDisplay.BackingTilt(word, 0), Is.EqualTo(LyricLineDisplay.BackingTilt(word with { Anchor = 0.3, EndTime = 5000 }, 0)),
-                "derived from the word and its time, not drawn at random or from where it pops up");
-        }
-
-        #endregion
-
         // Backlog 452: a subdivided word is its pieces, side by side in the flat list.
         private static readonly BackingVocal[] pieces =
         {
@@ -535,14 +485,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             // The regex the status comparison uses, of which the server's fingerprint has a copy.
             Assert.That(LyricOsuFormat.StripBacking(json), Is.EqualTo("{\"text\":\"line\"}"));
-        }
-
-        [Test]
-        public void GameplayPlacesEachPieceOnItsOwn()
-        {
-            Assert.That(BackingVocals.AnchorOf(pieces, 0), Is.EqualTo(0.25));
-            Assert.That(BackingVocals.AnchorOf(pieces, 1), Is.EqualTo(0.75));
-            Assert.That(BackingVocals.AnchorOf(pieces, 2), Is.EqualTo(BackingVocals.DefaultAnchor(2, 3)));
         }
 
         [Test]

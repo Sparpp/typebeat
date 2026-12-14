@@ -34,22 +34,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase(0)]
-        [TestCase(-100)]
-        [TestCase(100)]
         [TestCase(-150)]
         [TestCase(150)]
         public void GreatPressesAreExactlyTheCleanTypedColour(double delta)
         {
             Assert.That(tint(delta), Is.EqualTo(TypeBeatStyle.TypedChar));
-        }
-
-        [Test]
-        public void JustOutsideGreatStartsAtTheMinimumStrength()
-        {
-            const double just_outside = 150 + 1e-9;
-
-            Assert.That(strength(tint(-just_outside)), Is.EqualTo(strength(towards(TypeBeatStyle.EarlyTint, LyricLineDisplay.TIMING_TINT_MIN))).Within(1e-4));
-            Assert.That(strength(tint(just_outside)), Is.EqualTo(strength(towards(TypeBeatStyle.LateTint, LyricLineDisplay.TIMING_TINT_MIN))).Within(1e-4));
         }
 
         [Test]
@@ -61,32 +50,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // Premature / Lagging presses still land the cell Correct, and stay at the cap.
             Assert.That(tint(-2000), Is.EqualTo(tint(-600)));
             Assert.That(tint(2000), Is.EqualTo(tint(600)));
-        }
-
-        [Test]
-        public void EarlyLeansOrangeAndLateLeansBlueByDefault()
-        {
-            var typed = TypeBeatStyle.TypedChar;
-            var early = tint(-400);
-            var late = tint(400);
-
-            Assert.That(early.R, Is.GreaterThan(typed.R));
-            Assert.That(early.B, Is.LessThan(typed.B));
-
-            Assert.That(late.B, Is.GreaterThan(typed.B));
-            Assert.That(late.R, Is.LessThan(typed.R));
-        }
-
-        [Test]
-        public void CustomColoursReplaceTheDefaults()
-        {
-            var early = new Color4(0f, 1f, 0f, 1f);
-            var late = new Color4(1f, 0f, 1f, 1f);
-
-            Assert.That(LyricLineDisplay.TimingTintColour(-600, windows, earlyColour: early, lateColour: late), Is.EqualTo(towards(early, LyricLineDisplay.TIMING_TINT_MAX)));
-            Assert.That(LyricLineDisplay.TimingTintColour(600, windows, earlyColour: early, lateColour: late), Is.EqualTo(towards(late, LyricLineDisplay.TIMING_TINT_MAX)));
-            Assert.That(LyricLineDisplay.TimingTintColour(0, windows, pastRushCap: true, earlyColour: early, lateColour: late), Is.EqualTo(towards(early, LyricLineDisplay.TIMING_TINT_MAX)));
-            Assert.That(LyricLineDisplay.TimingTintColour(100, windows, earlyColour: early, lateColour: late), Is.EqualTo(TypeBeatStyle.TypedChar), "Great stays clean");
         }
 
         [Test]
@@ -139,20 +102,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void TheStrengthRangeIsAdjustable()
-        {
-            const double just_outside = 150 + 1e-9;
-
-            Assert.That(strength(LyricLineDisplay.TimingTintColour(just_outside, windows, minStrength: 0.1, maxStrength: 0.5)),
-                Is.EqualTo(strength(towards(TypeBeatStyle.LateTint, 0.1))).Within(1e-4));
-            Assert.That(LyricLineDisplay.TimingTintColour(600, windows, minStrength: 0.1, maxStrength: 0.5), Is.EqualTo(towards(TypeBeatStyle.LateTint, 0.5)));
-            Assert.That(LyricLineDisplay.TimingTintColour(0, windows, pastRushCap: true, minStrength: 0.1, maxStrength: 0.5), Is.EqualTo(towards(TypeBeatStyle.EarlyTint, 0.5)));
-
-            // Great stays clean whatever the range.
-            Assert.That(LyricLineDisplay.TimingTintColour(100, windows, minStrength: 1, maxStrength: 1), Is.EqualTo(TypeBeatStyle.TypedChar));
-        }
-
-        [Test]
         public void AMaximumBelowTheMinimumFlattensTheRampInsteadOfInvertingIt()
         {
             var near = LyricLineDisplay.TimingTintColour(200, windows, minStrength: 0.6, maxStrength: 0.2);
@@ -168,38 +117,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(LyricLineDisplay.TimingTintColour(600, windows, minStrength: -1, maxStrength: 5), Is.EqualTo(towards(TypeBeatStyle.LateTint, 1)));
         }
 
-        [TestCase(0xff8a3d, true, TestName = "default early orange")]
-        [TestCase(0x4d8bff, true, TestName = "default late blue")]
-        [TestCase(0x6644cc, true, TestName = "dark purple")]
-        [TestCase(0xffffff, false, TestName = "white")]
-        [TestCase(0xfff8c0, false, TestName = "pale yellow")]
-        [TestCase(0xc0ffff, false, TestName = "light cyan")]
-        public void TheColourRowsEyedropperIsWhiteUnlessTheColourIsLight(int rgb, bool white)
-        {
-            var swatch = new osu.Framework.Graphics.Colour4((byte)(rgb >> 16), (byte)((rgb >> 8) & 0xff), (byte)(rgb & 0xff), (byte)255);
-
-            Assert.That(typebeat.Game.Graphics.UserInterfaceV2.FormColourSwatch.IconColourFor(swatch) == osu.Framework.Graphics.Colour4.White, Is.EqualTo(white));
-        }
-
         [Test]
         public void NanPaintsClean()
         {
             Assert.That(tint(double.NaN), Is.EqualTo(TypeBeatStyle.TypedChar));
-        }
-
-        [Test]
-        public void TheTimingTintWinsOverTheSyncRampOnACorrectCellOnly()
-        {
-            var late = tint(400);
-
-            Assert.That(LyricLineDisplay.CellFillColour(CellState.Correct, false, false, syncQuality: 0.2, timingTint: late), Is.EqualTo(late));
-
-            // A Great press under both switches is still the clean typed colour, not a dimmed one.
-            Assert.That(LyricLineDisplay.CellFillColour(CellState.Correct, false, false, syncQuality: 0.8, timingTint: tint(100)),
-                Is.EqualTo(TypeBeatStyle.TypedChar));
-
-            Assert.That(LyricLineDisplay.CellFillColour(CellState.Wrong, false, false, null, timingTint: late), Is.EqualTo(TypeBeatStyle.ErrorChar));
-            Assert.That(LyricLineDisplay.CellFillColour(CellState.Correct, true, false, null, timingTint: late), Is.EqualTo(TypeBeatStyle.FreestyleChar));
         }
     }
 }

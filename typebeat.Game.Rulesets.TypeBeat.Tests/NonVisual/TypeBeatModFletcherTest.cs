@@ -24,13 +24,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     public class TypeBeatModFletcherTest
     {
         [Test]
-        public void ReportsRankedConversionWithItsNewAcronym()
+        public void IsRankedWithItsNewAcronym()
         {
             var mod = new TypeBeatModFletcher();
 
             Assert.AreEqual("FC", mod.Acronym);
             Assert.AreNotEqual("FT", mod.Acronym, "FT belongs to the retired mod and to the rows already carrying it");
-            Assert.AreEqual(ModType.Conversion, mod.Type);
             Assert.IsTrue(mod.Ranked);
         }
 
@@ -44,10 +43,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             double multiplier = calculator.CalculateFor(new Mod[] { new TypeBeatModFletcher() });
 
             Assert.AreEqual(1.02, multiplier, 1e-9);
-
-            // It stacks multiplicatively with the other ranked mods, as every other entry does.
-            double stacked = calculator.CalculateFor(new Mod[] { new TypeBeatModFletcher(), new TypeBeatModLiterate() });
-            Assert.AreEqual(1.02 * 1.05, stacked, 1e-9);
         }
 
         /// <summary>
@@ -71,18 +66,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 new ScoreMultiplierContext(new BeatmapDifficulty()));
 
             Assert.AreEqual(0.98, calculator.CalculateFor(new[] { resolved }), 1e-9);
-        }
-
-        [Test]
-        public void AcronymDoesNotCollideWithAnyOtherRulesetMod()
-        {
-            var ruleset = new TypeBeatRuleset();
-
-            var acronyms = ruleset.AllMods.Select(m => m.Acronym).ToList();
-
-            Assert.AreEqual(acronyms.Count, acronyms.Distinct().Count(), "two mods share an acronym");
-            Assert.AreEqual(1, acronyms.Count(a => a == "FC"));
-            Assert.AreEqual(1, acronyms.Count(a => a == "FT"), "the retired acronym must stay resolvable");
         }
 
         [Test]

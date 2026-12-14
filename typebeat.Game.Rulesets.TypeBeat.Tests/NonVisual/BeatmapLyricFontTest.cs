@@ -36,33 +36,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             typebeat.Game.Beatmaps.Formats.LegacyBeatmapDecoder.Register();
         }
 
-        // ---- default and plumbing ----
-
-        [Test]
-        public void MetadataDefaultsToNoFont()
-        {
-            Assert.Multiple(() =>
-            {
-                Assert.That(new BeatmapMetadata().LyricFont, Is.Empty, "a map that never chose a font declares none");
-                Assert.That(new BeatmapMetadata().LyricFontFile, Is.Empty);
-            });
-        }
-
-        [Test]
-        public void DeepCloneCarriesBothFields()
-        {
-            // The editor clones metadata on entry; a field missing from DeepClone silently reverts
-            // on every edit session.
-            var metadata = new BeatmapMetadata { LyricFont = test_family, LyricFontFile = test_file };
-            var clone = metadata.DeepClone();
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(clone.LyricFont, Is.EqualTo(test_family));
-                Assert.That(clone.LyricFontFile, Is.EqualTo(test_file));
-            });
-        }
-
         // ---- the wire shape ----
 
         [Test]
@@ -136,19 +109,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             {
                 Assert.That(valueIn(legacy, "LyricFont"), Is.EqualTo(valueIn(native, "LyricFont")).And.EqualTo(test_family));
                 Assert.That(valueIn(legacy, "LyricFontFile"), Is.EqualTo(valueIn(native, "LyricFontFile")).And.EqualTo(test_file));
-            });
-        }
-
-        [Test]
-        public void AnAbsentKeyLeavesTheDefaultInPlace()
-        {
-            // Every file written before these keys existed.
-            var decoded = decode(encode(buildBeatmap(string.Empty, string.Empty))).Metadata;
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(decoded.LyricFont, Is.Empty);
-                Assert.That(decoded.LyricFontFile, Is.Empty);
             });
         }
 

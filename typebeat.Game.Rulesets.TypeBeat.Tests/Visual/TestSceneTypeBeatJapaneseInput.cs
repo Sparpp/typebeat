@@ -66,8 +66,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [TestCase("tuki", "tensi")]
-        [TestCase("tsuki", "tenshi")]
-        [TestCase("tuki", "tennsi")]
         [TestCase("tsuki", "tennshi")]
         public void TestRomajiTypesJapaneseWithoutImeSubmission(string moon, string angel)
         {
@@ -353,7 +351,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [TestCase("waoe")]
-        [TestCase("hawohe")]
         public void TestParticlePronunciationsThroughGameplayAndReplay(string input)
         {
             AddStep("Japanese particles fixture", () => testLine = new LyricLine

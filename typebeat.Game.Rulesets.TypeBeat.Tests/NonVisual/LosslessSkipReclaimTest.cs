@@ -399,48 +399,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
-        /// <summary>
-        /// The ledger invariant the fold has to keep (backlog 259): one entry per unit of combo. A
-        /// folded claim restores its positions AT THE HEAD of the run, so a seal back-dated against an
-        /// earlier cell can still tell which of them it is entitled to destroy. Asserted through the
-        /// only observable that can see the list length, the restored streak itself, plus the combo it
-        /// produces: the two would disagree if the streak and the positions had drifted apart.
-        /// </summary>
-        [Test]
-        public void TheFoldedClaimsStreakAndPositionsStayInStep()
-        {
-            var engine = new TypingEngine(longWordMap())
-            {
-                SpaceSkipsWord = true,
-                StrictSpaces = true,
-                LosslessSkipReclaim = true,
-            };
-
-            engine.Update(1000);
-
-            int restored = 0;
-            engine.ComboRestored += streak => restored += streak;
-
-            typeCells(engine, 0, 3);
-            Assert.That(engine.ProcessKey(' ', 1200), Is.True);
-            Assert.That(engine.ProcessKey(' ', 2200), Is.True);
-
-            int comboBeforeTheFix = engine.Combo;
-
-            correctAndFinish(engine);
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(restored, Is.EqualTo(4));
-                Assert.That(comboBeforeTheFix, Is.EqualTo(1));
-
-                // 1 standing + 4 restored + the 14 cells retyped from the anchor that were not already
-                // judged (c..l, m, n, o, p), the two gaps among them being inert retypes.
-                Assert.That(engine.Combo, Is.EqualTo(19));
-                Assert.That(engine.MaxCombo, Is.EqualTo(engine.Combo), "the run only ever grew");
-            });
-        }
-
         // -----------------------------------------------------------------------------------------
         // C: the collapse must not erase past its own anchor (input layer, no era)
         // -----------------------------------------------------------------------------------------

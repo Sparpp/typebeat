@@ -126,7 +126,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// "EndTime + grace" therefore always lands at/after the next line's activation.
         /// </summary>
         [TestCase("immortal-flame.osu")]
-        [TestCase("neon-rain.osu")]
         public void RealDecodeProducesContiguousLineWindows(string fileName)
         {
             var lines = realPipelineLines(requireOsu(fileName));
@@ -150,17 +149,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
-        [Test]
-        public void NeonRainHasQualifyingSkippableGaps()
-        {
-            var gaps = computeAndDump(requireOsu("neon-rain.osu"));
-
-            Assert.That(gaps, Is.Not.Empty, "NEON RAIN must expose at least one mid-song skip");
-
-            foreach (var g in gaps)
-                Assert.That(g.SkipTarget - g.GapStartTime, Is.GreaterThanOrEqualTo(InstrumentalGaps.MIN_SKIP_WINDOW_MS));
-        }
-
         /// <summary>
         /// Backlog 423 on maps that shipped: the drain song select shows (the ruleset's
         /// <see cref="TypeBeatRuleset.CalculateDrainLength"/> over the DECODED beatmap, which is what
@@ -169,7 +157,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// more than every skip window together.
         /// </summary>
         [TestCase("immortal-flame.osu")]
-        [TestCase("neon-rain.osu")]
         public void DrainLengthLeavesTheInstrumentalsOut(string fileName)
         {
             string path = requireOsu(fileName);

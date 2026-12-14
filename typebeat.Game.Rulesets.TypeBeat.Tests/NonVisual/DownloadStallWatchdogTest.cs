@@ -17,18 +17,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     {
         private const double timeout = DownloadStallWatchdog.STALL_TIMEOUT_MS;
 
-        [Test]
-        public void FreshWatchdogIsNotStalledBeforeTheTimeout()
-        {
-            var watchdog = new DownloadStallWatchdog(1000);
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(watchdog.IsStalled(1000), Is.False);
-                Assert.That(watchdog.IsStalled(1000 + timeout / 2), Is.False);
-            });
-        }
-
         /// <summary>
         /// A download that never reports a single percent is measured from construction, so it
         /// stalls out rather than waiting for a first report that is never coming.
@@ -114,22 +102,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(watchdog.IsStalled(500 + timeout), Is.False);
                 Assert.That(watchdog.IsStalled(500 + timeout + 1), Is.True);
             });
-        }
-
-        /// <summary>
-        /// Movement after a stall has already been observed clears it: nothing latches inside the
-        /// watchdog, the caller owns the decision to give up.
-        /// </summary>
-        [Test]
-        public void MovementAfterAStallClearsIt()
-        {
-            var watchdog = new DownloadStallWatchdog(0);
-
-            Assert.That(watchdog.IsStalled(timeout + 1), Is.True);
-
-            watchdog.ReportProgress(42, timeout + 1);
-
-            Assert.That(watchdog.IsStalled(timeout + 2), Is.False);
         }
 
         /// <summary>

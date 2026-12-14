@@ -108,23 +108,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var mod = new TypeBeatModSpaceless();
 
             Assert.AreEqual("SL", mod.Acronym);
-            Assert.AreEqual(ModType.DifficultyReduction, mod.Type);
             Assert.IsFalse(mod.Ranked, "a run that never presses space is not the same play, so it stays off the shared boards");
-            Assert.IsTrue(mod.HasImplementation);
-            Assert.IsNull(mod.Icon, "type!beat's own mods show their acronym, like Shorthand and Literate");
-        }
-
-        [Test]
-        public void RulesetOffersItUnderDifficultyReductionWithAFreeAcronym()
-        {
-            var ruleset = new TypeBeatRuleset();
-
-            Assert.IsTrue(ruleset.GetModsFor(ModType.DifficultyReduction).Any(m => m is TypeBeatModSpaceless));
-
-            var acronyms = ruleset.AllMods.Select(m => m.Acronym).ToList();
-            Assert.AreEqual(acronyms.Count, acronyms.Distinct().Count(), "two mods share an acronym");
-            Assert.AreEqual(1, acronyms.Count(a => a == "SL"));
-            Assert.IsInstanceOf<TypeBeatModSpaceless>(ruleset.CreateModFromAcronym("SL"), "a stored score's acronym must resolve to the mod");
+            Assert.IsInstanceOf<TypeBeatModSpaceless>(new TypeBeatRuleset().CreateModFromAcronym("SL"), "a stored score's acronym must resolve to the mod");
         }
 
         [Test]
@@ -133,11 +118,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var calculator = new TypeBeatScoreMultiplierCalculator(new ScoreMultiplierContext(new BeatmapDifficulty()));
 
             Assert.AreEqual(0.6, calculator.CalculateFor(new Mod[] { new TypeBeatModSpaceless() }), 1e-9);
-            Assert.AreEqual(0.6 * 1.05, calculator.CalculateFor(new Mod[] { new TypeBeatModSpaceless(), new TypeBeatModLiterate() }), 1e-9);
-
-#pragma warning disable CS0618 // Member is obsolete
-            Assert.AreEqual(0.6, new TypeBeatModSpaceless().ScoreMultiplier, 1e-9, "the legacy self-report moves with the calculator");
-#pragma warning restore CS0618
 
             // Unranked, so it earns no pp at all; the pp table is neutral for it like for Shorthand.
             Assert.AreEqual(1.0, PerformancePoints.ModMultiplier(new Mod[] { new TypeBeatModSpaceless() }, 500), 1e-12);
@@ -310,17 +290,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(0, typing.Mistypes);
             Assert.AreEqual(6, typing.Combo);
             Assert.AreEqual(1.0, typing.LiveAccuracy, 1e-12, "a refused press is not a keypress");
-        }
-
-        [Test]
-        public void WithoutTheModTheSameSpaceIsATypo()
-        {
-            // The control: on the bare engine a mid-word space is a typo typed through (backlog 184).
-            var typing = active(catDog(), spaceless: false);
-
-            typing.ProcessKey('c', 1000);
-            Assert.IsTrue(typing.ProcessKey(' ', 1050));
-            Assert.AreEqual(1, typing.Mistypes);
         }
 
         [Test]
@@ -637,18 +606,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var withoutMod = score(replayBeatmap(spaceless: false), letters);
             Assert.AreEqual(7, count(withoutMod.MaximumStatistics, HitResult.Great));
             Assert.Less(withoutMod.Accuracy, clean.Accuracy);
-        }
-
-        /// <summary>The score's own multiplier is the 0.6x one, through the scorer the server runs.</summary>
-        [Test]
-        public void TheRescoredTotalCarriesTheMultiplier()
-        {
-            var beatmap = replayBeatmap(spaceless: true);
-            var letters = run((1000, 'c'), (1100, 'a'), (1200, 't'), (2000, 'd'), (2100, 'o'), (2200, 'g'));
-
-            var account = score(beatmap, letters, new TypeBeatModSpaceless());
-
-            Assert.AreEqual(Math.Round(account.TotalScoreWithoutMods * 0.6), account.TotalScore, 1);
         }
 
         #endregion

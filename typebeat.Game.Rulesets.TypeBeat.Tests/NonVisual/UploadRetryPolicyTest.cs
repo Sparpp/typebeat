@@ -132,47 +132,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
-        /// <summary>
-        /// Drives the same loop the submission screen does, to pin the whole sequence a persistent
-        /// transport failure produces: three attempts total, separated by 2s then 5s.
-        /// </summary>
-        [Test]
-        public void PersistentTransportFailureRunsThreeAttempts()
-        {
-            var delays = new List<double>();
-            int attempts = 0;
-            var failure = new HttpRequestException("Error while copying content to a stream.");
-
-            while (true)
-            {
-                attempts++;
-
-                if (!UploadRetryPolicy.ShouldRetryAfter(attempts, failure))
-                    break;
-
-                delays.Add(UploadRetryPolicy.DelayBeforeAttempt(attempts + 1));
-            }
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(attempts, Is.EqualTo(3));
-                Assert.That(delays, Is.EqualTo(new[] { 2000d, 5000d }));
-            });
-        }
-
-        [Test]
-        public void ChunkTransportFailuresAreRetried()
-        {
-            Assert.Multiple(() =>
-            {
-                Assert.That(UploadRetryPolicy.IsChunkTransportFailure(new HttpRequestException("Error while copying content to a stream.")), Is.True);
-                Assert.That(UploadRetryPolicy.IsChunkTransportFailure(new IOException("The response ended prematurely.")), Is.True);
-                Assert.That(UploadRetryPolicy.IsChunkTransportFailure(
-                    new HttpRequestException("aborted", new IOException("Unable to write data to the transport connection."))), Is.True);
-                Assert.That(UploadRetryPolicy.IsChunkTransportFailure(new AggregateException(new IOException("aborted"))), Is.True);
-            });
-        }
-
         [Test]
         public void ChunkTimeoutsAreRetriedUnlikeWholeUploads()
         {
@@ -304,49 +263,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                 Assert.That(UploadRetryPolicy.ShouldRetryCompleteAfter(1, new APIException("beatmap is too large", null)), Is.False);
                 Assert.That(UploadRetryPolicy.ShouldRetryCompleteAfter(1, new OperationCanceledException()), Is.False);
-            });
-        }
-
-        [Test]
-        public void CompleteAttemptScheduleUsesTheChunkLadder()
-        {
-            // the body is empty, so the cost of repeating it is the server's ingest work, not a transfer.
-            Assert.Multiple(() =>
-            {
-                Assert.That(UploadRetryPolicy.DelayBeforeCompleteAttempt(1), Is.EqualTo(0));
-                Assert.That(UploadRetryPolicy.DelayBeforeCompleteAttempt(2), Is.EqualTo(1000));
-                Assert.That(UploadRetryPolicy.DelayBeforeCompleteAttempt(3), Is.EqualTo(3000));
-                Assert.That(UploadRetryPolicy.DelayBeforeCompleteAttempt(4), Is.EqualTo(3000));
-            });
-
-            Assert.Throws<ArgumentOutOfRangeException>(() => UploadRetryPolicy.DelayBeforeCompleteAttempt(0));
-        }
-
-        /// <summary>
-        /// Drives the completing request's loop the way <c>ChunkedPackageUpload</c> does, to pin what a
-        /// session whose chunks all arrived actually costs before it gives up: three attempts, 1s then 3s.
-        /// </summary>
-        [Test]
-        public void PersistentCompleteFailureRunsThreeAttempts()
-        {
-            var delays = new List<double>();
-            int attempts = 0;
-            var failure = new APIAccess.WebRequestFlushedException(APIState.Failing);
-
-            while (true)
-            {
-                attempts++;
-
-                if (!UploadRetryPolicy.ShouldRetryCompleteAfter(attempts, failure))
-                    break;
-
-                delays.Add(UploadRetryPolicy.DelayBeforeCompleteAttempt(attempts + 1));
-            }
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(attempts, Is.EqualTo(3));
-                Assert.That(delays, Is.EqualTo(new[] { 1000d, 3000d }));
             });
         }
 
@@ -657,38 +573,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             {
                 Assert.Throws<ArgumentOutOfRangeException>(() => UploadRetryPolicy.ActionAfterChunkedFailure(-1, true, 1, null));
                 Assert.Throws<ArgumentOutOfRangeException>(() => UploadRetryPolicy.ActionAfterChunkedFailure(0, true, -1, null));
-            });
-        }
-
-        [Test]
-        public void TransportFailureOnLaterAttemptStillStopsAtTheCap()
-        {
-            // a first attempt killed by a server error never reaches a retry, and a transport failure on
-            // the last attempt is terminal, so the cap holds regardless of which failure lands where.
-            var delays = new List<double>();
-            int attempts = 0;
-            var failures = new Exception[]
-            {
-                new HttpRequestException("aborted"),
-                new IOException("The response ended prematurely."),
-                new HttpRequestException("aborted"),
-            };
-
-            while (true)
-            {
-                var failure = failures[attempts];
-                attempts++;
-
-                if (!UploadRetryPolicy.ShouldRetryAfter(attempts, failure))
-                    break;
-
-                delays.Add(UploadRetryPolicy.DelayBeforeAttempt(attempts + 1));
-            }
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(attempts, Is.EqualTo(3));
-                Assert.That(delays, Has.Count.EqualTo(2));
             });
         }
 

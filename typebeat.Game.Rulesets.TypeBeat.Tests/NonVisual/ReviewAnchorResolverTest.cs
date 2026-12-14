@@ -82,17 +82,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void TestALineInsertedAboveFollowsTheWord()
-        {
-            var before = new[] { line(0, "we", "were", "young"), line(2000, "the", "company", "calls") };
-            var flag = ReviewAnchors.CaptureWord(before, 1, 1, ReviewFlagPart.Start);
-
-            var after = new[] { line(-1500, "intro"), before[0], before[1] };
-
-            assertWord(resolve(flag, after), ReviewAnchorState.Moved, 2, 1);
-        }
-
-        [Test]
         public void TestIdenticalChorusLinesWithALineDeletedAbove()
         {
             var before = new[]

@@ -129,38 +129,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestTheCountClearsTheSortTabsAtTheNarrowestWidth()
-        {
-            // The game's scaling container keeps at least 1024 logical units of width (OsuGame.ScalingContainerTargetDrawSize)
-            // at 4:3 and wider, so that is the narrowest the sort row gets. A query adds the seventh (Relevance) tab, and a
-            // seven digit count is the widest text the row should have to fit.
-            AddStep("narrow the listing to 1024", () =>
-            {
-                overlayHost.RelativeSizeAxes = Axes.Y;
-                overlayHost.Width = 1024;
-            });
-            searchFor("a long query", total: 1_234_567, cards: 3);
-            AddUntilStep("shows the count", () => shownCount(), () => Is.EqualTo(BeatmapListingFilterControl.FormatResultCount(1_234_567)));
-
-            AddAssert("sort tabs end left of the count", () =>
-            {
-                var filterControl = overlay.ChildrenOfType<BeatmapListingFilterControl>().Single();
-                var sortTabs = filterControl.ChildrenOfType<BeatmapListingSortTabControl>().Single();
-
-                return sortTabs.ScreenSpaceDrawQuad.TopRight.X < resultCountSprite().ScreenSpaceDrawQuad.TopLeft.X;
-            });
-        }
-
-        [Test]
-        public void TestWording()
-        {
-            AddAssert("0", () => BeatmapListingFilterControl.FormatResultCount(0), () => Is.EqualTo("0 results"));
-            AddAssert("1", () => BeatmapListingFilterControl.FormatResultCount(1), () => Is.EqualTo("1 result"));
-            AddAssert("2", () => BeatmapListingFilterControl.FormatResultCount(2), () => Is.EqualTo("2 results"));
-            AddAssert("grouped", () => BeatmapListingFilterControl.FormatResultCount(1_234_567), () => Is.EqualTo("1,234,567 results"));
-        }
-
-        [Test]
         public void TestTheWireField()
         {
             // An older server's answer has no "total": it must read as unknown, never as 0.

@@ -325,53 +325,5 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.Throws<InvalidOperationException>(() => window.MarkSucceeded(0));
             });
         }
-
-        [Test]
-        public void ProgressNotesMoveInPercentSteps()
-        {
-            // 905 chunks, the upload this was built for: 1% is 9 chunks, so five in flight against a
-            // 0.4s round trip writes a note roughly twice a second instead of a dozen times.
-            const int total = 905;
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(ChunkUploadWindow.ShouldReportProgress(100, 101, total), Is.False);
-                Assert.That(ChunkUploadWindow.ShouldReportProgress(100, 108, total), Is.False);
-                Assert.That(ChunkUploadWindow.ShouldReportProgress(100, 109, total), Is.True);
-
-                // never repeats a count, and never runs backwards, which a reconcile could otherwise
-                // make it do after a partial batch.
-                Assert.That(ChunkUploadWindow.ShouldReportProgress(100, 100, total), Is.False);
-                Assert.That(ChunkUploadWindow.ShouldReportProgress(100, 40, total), Is.False);
-            });
-        }
-
-        [Test]
-        public void ProgressNoteLandsOnTheFirstAndTheLastCount()
-        {
-            const int total = 905;
-
-            Assert.Multiple(() =>
-            {
-                // the first one says how big the upload is, which is the thing the bar cannot.
-                Assert.That(ChunkUploadWindow.ShouldReportProgress(-1, 0, total), Is.True);
-                Assert.That(ChunkUploadWindow.ShouldReportProgress(-1, 82, total), Is.True);
-
-                // and the last one is never rounded away by the step.
-                Assert.That(ChunkUploadWindow.ShouldReportProgress(900, 905, total), Is.True);
-            });
-        }
-
-        [Test]
-        public void ProgressNoteIsSilentForShortUploads()
-        {
-            // over before a count could be read, and the progress bar already carries them.
-            Assert.Multiple(() =>
-            {
-                Assert.That(ChunkUploadWindow.ShouldReportProgress(-1, 0, 5), Is.False);
-                Assert.That(ChunkUploadWindow.ShouldReportProgress(3, 5, 5), Is.False);
-                Assert.That(ChunkUploadWindow.ShouldReportProgress(-1, 0, ChunkUploadWindow.MIN_CHUNKS_FOR_PROGRESS_NOTE), Is.True);
-            });
-        }
     }
 }

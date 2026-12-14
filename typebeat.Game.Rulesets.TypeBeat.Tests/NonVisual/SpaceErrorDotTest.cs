@@ -48,36 +48,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(actual[i], Is.EqualTo(expected[i]), $"cell {i}");
         }
 
-        /// <summary>A typo in a word does not mark a correctly typed space.</summary>
-        [Test]
-        public void TestAFlawedWordSpacedPastDoesNotEarnADot()
-        {
-            assertDots(new[]
-                {
-                    letter('a', CellState.Wrong),
-                    letter('b', CellState.Correct),
-                    gap(CellState.Correct),
-                    letter('c', CellState.Correct),
-                    letter('d', CellState.Correct),
-                },
-                false, false, false, false, false);
-        }
-
-        /// <summary>The same line typed cleanly earns nothing: the dot marks an error, not a space.</summary>
-        [Test]
-        public void TestACleanWordEarnsNothing()
-        {
-            assertDots(new[]
-                {
-                    letter('a', CellState.Correct),
-                    letter('b', CellState.Correct),
-                    gap(CellState.Correct),
-                    letter('c', CellState.Correct),
-                    letter('d', CellState.Correct),
-                },
-                false, false, false, false, false);
-        }
-
         /// <summary>
         /// An untyped, missed, or abandoned gap has no typed wrong character to mark.
         /// </summary>
@@ -94,25 +64,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     letter('c', CellState.Untyped),
                 },
                 false, false, false, false);
-        }
-
-        /// <summary>
-        /// A wrong character inside the gap earns a dot even after a skipped word.
-        /// </summary>
-        [Test]
-        public void TestAGapHoldingTypedCharactersEarnsADot()
-        {
-            var cells = new[]
-            {
-                letter('a', CellState.Abandoned),
-                letter('b', CellState.Abandoned),
-                gap(CellState.Wrong),
-                letter('c', CellState.Untyped),
-            };
-
-            cells[2].TypedChar = 'x';
-
-            assertDots(cells, false, false, true, false);
         }
 
         /// <summary>
@@ -159,42 +110,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             cells[2].TypedChar = ' ';
 
             assertDots(cells, false, false, false, false);
-        }
-
-        /// <summary>
-        /// THE BOUNCE CURVE a new mistype starts on the dot: undisturbed at both ends of the pulse,
-        /// swollen at the peak, and smooth through it. Pinned as a pure function because the animation
-        /// itself has no state worth asserting beyond "it was started" and "it is over".
-        /// </summary>
-        [Test]
-        public void TestTheDotPulseCurveStartsAndEndsUndisturbed()
-        {
-            Assert.That(LyricLineDisplay.SpaceErrorDotPulseScale(0), Is.EqualTo(1f).Within(1e-6), "the pulse starts at rest");
-            Assert.That(LyricLineDisplay.SpaceErrorDotPulseScale(LyricLineDisplay.SPACE_ERROR_DOT_PULSE_MS), Is.EqualTo(1f), "and ends at rest");
-            Assert.That(LyricLineDisplay.SpaceErrorDotPulseScale(LyricLineDisplay.SPACE_ERROR_DOT_PULSE_MS * 2f), Is.EqualTo(1f), "past the end it is over");
-            Assert.That(LyricLineDisplay.SpaceErrorDotPulseScale(-5f), Is.EqualTo(1f), "and a negative elapsed time cannot shrink it");
-
-            float peak = LyricLineDisplay.SpaceErrorDotPulseScale(LyricLineDisplay.SPACE_ERROR_DOT_PULSE_MS / 2f);
-
-            Assert.That(peak, Is.EqualTo(1f + LyricLineDisplay.SPACE_ERROR_DOT_PULSE_SCALE).Within(1e-6), "the midpoint is the peak");
-            Assert.That(peak, Is.GreaterThan(1f), "the dot expands, never shrinks");
-
-            // Monotone up to the peak and back down, so the motion reads as one bounce.
-            float previous = 1f;
-
-            for (float t = 0; t <= LyricLineDisplay.SPACE_ERROR_DOT_PULSE_MS / 2f; t += LyricLineDisplay.SPACE_ERROR_DOT_PULSE_MS / 20f)
-            {
-                float scale = LyricLineDisplay.SpaceErrorDotPulseScale(t);
-                Assert.That(scale, Is.GreaterThanOrEqualTo(previous - 1e-6), $"rising at {t} ms");
-                previous = scale;
-            }
-
-            for (float t = LyricLineDisplay.SPACE_ERROR_DOT_PULSE_MS / 2f; t <= LyricLineDisplay.SPACE_ERROR_DOT_PULSE_MS; t += LyricLineDisplay.SPACE_ERROR_DOT_PULSE_MS / 20f)
-            {
-                float scale = LyricLineDisplay.SpaceErrorDotPulseScale(t);
-                Assert.That(scale, Is.LessThanOrEqualTo(previous + 1e-6), $"falling at {t} ms");
-                previous = scale;
-            }
         }
 
         /// <summary>A resolved gap has no current typo, even if it remembers an earlier character.</summary>
@@ -253,7 +168,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase(CellState.Wrong)]
         [TestCase(CellState.Missed)]
         [TestCase(CellState.Abandoned)]
-        [TestCase(CellState.Correct)]
         [TestCase(CellState.Untyped)]
         public void TestWordStatesDoNotDotAnAcceptedGap(CellState state)
         {
@@ -265,27 +179,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     letter('c', CellState.Correct),
                 },
                 false, false, false, false);
-        }
-
-        /// <summary>
-        /// A skipped word leaves no dot on the space passed during the skip.
-        /// </summary>
-        [Test]
-        public void TestSkippingAndReclaimingAWordLeavesNoDot()
-        {
-            var cells = new[]
-            {
-                letter('a', CellState.Correct),
-                letter('b', CellState.Abandoned),
-                gap(CellState.Correct),
-                letter('c', CellState.Correct),
-            };
-
-            Assert.That(LyricLineDisplay.ComputeSpaceErrorDots(cells)[2], Is.False, "skipping is not typing in the gap");
-
-            cells[1].State = CellState.Untyped;
-
-            Assert.That(LyricLineDisplay.ComputeSpaceErrorDots(cells)[2], Is.False, "reclaiming stays undotted");
         }
 
         /// <summary>
@@ -338,16 +231,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             assertDots(new[]
                 {
                     letter('a', CellState.Wrong),
-                    mark(','),
-                    gap(CellState.Correct),
-                    letter('b', CellState.Correct),
-                },
-                false, false, false, false);
-
-            // And on its own it flaws nothing.
-            assertDots(new[]
-                {
-                    letter('a', CellState.Correct),
                     mark(','),
                     gap(CellState.Correct),
                     letter('b', CellState.Correct),

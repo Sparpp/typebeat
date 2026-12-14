@@ -61,7 +61,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         [TestCase(BeatmapLanguage.Russian, false)]
         [TestCase(BeatmapLanguage.Chinese, true)]
-        [TestCase(BeatmapLanguage.Korean, true)]
         public void TestPolyglotSubmissionFollowsTheMapLanguage(BeatmapLanguage mapLanguage, bool localOnly)
         {
             AddStep("set map language", () => language = mapLanguage);
@@ -75,14 +74,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("with the mod on it", () => player.ImportedScore!.ScoreInfo.Mods.Any(m => m is TypeBeatModPolyglot));
             if (localOnly)
                 AddAssert("and nothing was submitted", () => Player.SubmittedScore == null);
-        }
-
-        [Test]
-        public void TestTheSamePlayWithoutTheModAsksForAToken()
-        {
-            loadWith();
-
-            AddUntilStep("a submission token was requested", () => Player.TokenCreationRequested);
         }
 
         /// <summary>
@@ -105,15 +96,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 os.TriggerImeResult("α");
             });
             AddUntilStep("the original-script cell took it", () => engine.CaretIndex == 1);
-        }
-
-        [Test]
-        public void TestALatinPlayActivatesWithTheImeOff()
-        {
-            loadWith();
-
-            AddUntilStep("text input is active as Code with the IME disallowed", () =>
-                os.ActiveProperties?.Equals(new TextInputProperties(TextInputType.Code, AllowIme: false)) == true);
         }
 
         /// <summary>

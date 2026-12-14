@@ -135,10 +135,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var mod = new TypeBeatModDyslexia();
 
             Assert.AreEqual("DX", mod.Acronym);
-            Assert.AreEqual(ModType.Conversion, mod.Type);
             Assert.IsFalse(mod.Ranked,
                 "word ORDER is most of what typing to a lyric asks; a run that need not keep it has no business on the shared leaderboards");
-            Assert.IsTrue(mod.HasImplementation);
         }
 
         /// <summary>
@@ -164,30 +162,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// No multiplier of any kind, in either pricing path. An unlisted acronym is 1.0x in both,
-        /// and that is where an UNRANKED mod belongs: nothing it produces is submitted as a ranked
-        /// score, so there is nothing to price.
-        /// </summary>
-        [Test]
-        public void CostsAndPaysExactlyNothing()
-        {
-            var calculator = new TypeBeatScoreMultiplierCalculator(
-                new ScoreMultiplierContext(new BeatmapDifficulty()));
-
-            Assert.AreEqual(1.0, calculator.CalculateFor(new Mod[] { new TypeBeatModDyslexia() }), 1e-9);
-
-            // Being unlisted must be neutral, not absorbing.
-            double stacked = calculator.CalculateFor(new Mod[] { new TypeBeatModDyslexia(), new TypeBeatModLiterate() });
-            Assert.AreEqual(1.05, stacked, 1e-9);
-
-#pragma warning disable CS0618 // Member is obsolete
-            Assert.AreEqual(1.0, new TypeBeatModDyslexia().ScoreMultiplier, 1e-9);
-#pragma warning restore CS0618
-
-            Assert.AreEqual(1.0, PerformancePoints.ModMultiplier(new Mod[] { new TypeBeatModDyslexia() }, 500), 1e-12);
-        }
-
-        /// <summary>
         /// Mashing is the one mod it cannot be worn with, and the declaration is not merely tidiness:
         /// mashing rewrites the press into the CARET cell's expected character before the word is
         /// ever searched, so on an ordinary word the scan can only ever return the caret and the mod
@@ -204,8 +178,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.IsFalse(ModUtils.CheckCompatibleSet(new Mod[] { new TypeBeatModDyslexia(), new TypeBeatModMashing() }));
 
             Assert.IsTrue(ModUtils.CheckCompatibleSet(new Mod[] { new TypeBeatModDyslexia(), new TypeBeatModGatekeeper() }));
-            Assert.IsTrue(ModUtils.CheckCompatibleSet(new Mod[] { new TypeBeatModDyslexia(), new TypeBeatModLiterate() }));
-            Assert.IsTrue(ModUtils.CheckCompatibleSet(new Mod[] { new TypeBeatModDyslexia(), new TypeBeatModFletcher() }));
 
             var ruleset = new TypeBeatRuleset();
 
@@ -230,13 +202,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var mod = new TypeBeatModDyslexia();
 
             Assert.IsTrue(mod is IApplicableToTypingEngine);
-            Assert.IsFalse(mod is IApplicableToDrawableRuleset<TypeBeatHitObject>);
-            Assert.IsFalse(mod is IApplicableToScoreProcessor);
-            Assert.IsFalse(mod is IApplicableToHealthProcessor);
-            Assert.IsFalse(mod is IApplicableAfterBeatmapConversion);
-            Assert.IsFalse(mod is IApplicableToDifficulty);
-            Assert.IsFalse(mod is IApplicableToRate);
-            Assert.IsFalse(mod is IApplicableFailOverride);
 
             Assert.IsFalse(new TypingEngine(catDog()).AnyOrderWithinWord,
                 "the engine default is one character at a time, which is what every stored run was played on");

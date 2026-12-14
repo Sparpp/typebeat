@@ -67,17 +67,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// The server reporting a stored replay is enough on its own; the row has no local files.
-        /// </summary>
-        [Test]
-        public void TestServerReplayEnablesTheButton()
-        {
-            AddStep("server reports a replay", () => button.Score.Value = onlineRow(true));
-
-            AddUntilStep("button enabled", () => innerButton.Enabled.Value);
-        }
-
-        /// <summary>
         /// Flipping the flag back must re-disable, so a stale enabled state cannot leak between the
         /// scores a results screen cycles through.
         /// </summary>

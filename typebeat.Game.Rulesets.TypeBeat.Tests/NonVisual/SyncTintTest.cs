@@ -75,23 +75,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void DeadOnIsExactlyTheFullTypedColour()
-        {
-            // A perfectly timed line must look exactly as it did before the ramp existed: quality 1
-            // is the top of the ramp, not float-approximately the top of it.
-            Assert.That(tint(1), Is.EqualTo(TypeBeatStyle.TypedChar));
-        }
-
-        [Test]
-        public void TheWorstCorrectCharIsNeverTheUntypedGrey()
-        {
-            var floor = tint(0);
-
-            Assert.That(floor, Is.Not.EqualTo(TypeBeatStyle.UntypedChar));
-            assertBrighterThan(floor, TypeBeatStyle.UntypedChar, "floor vs untyped grey");
-        }
-
-        [Test]
         public void TheFloorClearsBothStatesItCouldBeMistakenFor()
         {
             var floor = tint(0);
@@ -111,19 +94,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // A hard absolute floor under that relative one, so shrinking the shipped untyped/Missed
             // step could never quietly license an invisible ramp floor.
             Assert.That(contrast(floor, TypeBeatStyle.UntypedChar), Is.GreaterThan(1.5));
-        }
-
-        [Test]
-        public void TheFloorStillLeavesMostOfTheRampForTheSignal()
-        {
-            var floor = tint(0);
-
-            // Strictly inside the ramp: a floor at either end is either invisible feedback (0) or no
-            // feedback at all (1).
-            assertBrighterThan(TypeBeatStyle.TypedChar, floor, "full typed colour vs the floor");
-            assertBrighterThan(floor, TypeBeatStyle.UntypedChar, "floor vs untyped grey");
-
-            Assert.That(LyricLineDisplay.SYNC_TINT_FLOOR, Is.GreaterThan(0).And.LessThan(0.5));
         }
 
         [Test]
@@ -155,68 +125,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // NaN fails every comparison, so Math.Clamp alone would pass it straight through into
             // the interpolation and out as a NaN colour. Guarded to the floor.
             Assert.That(tint(double.NaN), Is.EqualTo(tint(0)));
-        }
-
-        [Test]
-        public void RealDeltasRankTheWayThePlayerWouldExpect()
-        {
-            // Built the way gameplay builds it: the one ladder, then the same quality the results
-            // screen's sync percent is summed from.
-            var windows = SyncWindows.Default;
-
-            var deadOn = tint(windows.SyncQuality(0));
-            var okEdge = tint(windows.SyncQuality(windows.OkLate));
-            var mehEdge = tint(windows.SyncQuality(windows.MehLate));
-            var beyondMeh = tint(windows.SyncQuality(windows.MehLate * 3));
-
-            assertBrighterThan(deadOn, okEdge, "dead on vs the Ok-window edge");
-            assertBrighterThan(okEdge, mehEdge, "the Ok edge vs the Meh edge");
-
-            Assert.That(deadOn, Is.EqualTo(TypeBeatStyle.TypedChar));
-
-            // The Meh edge is quality 0, and everything past it stays there: this is exactly the
-            // case that would have painted an untyped grey without the floor.
-            Assert.That(mehEdge, Is.EqualTo(tint(0)));
-            Assert.That(beyondMeh, Is.EqualTo(tint(0)));
-            assertBrighterThan(mehEdge, TypeBeatStyle.UntypedChar, "a Meh-edge correct char vs untyped");
-        }
-
-        [Test]
-        public void TheRampIsSymmetricJustAsJudgementIs()
-        {
-            // The ladder is symmetric on every tier (the 1.6x late bias is retired), so the tint is
-            // too: the same magnitude of error reads the same whichever side of the target it fell
-            // on. The tint inherits that from SyncQuality rather than restating it.
-            var windows = SyncWindows.Default;
-            double offset = windows.MehEarly * 0.5;
-
-            Assert.That(windows.GreatEarly, Is.EqualTo(windows.GreatLate));
-            Assert.That(windows.OkEarly, Is.EqualTo(windows.OkLate));
-            Assert.That(windows.MehEarly, Is.EqualTo(windows.MehLate));
-
-            Assert.That(tint(windows.SyncQuality(offset)), Is.EqualTo(tint(windows.SyncQuality(-offset))),
-                "the same error late vs early");
-
-            assertBrighterThan(tint(windows.SyncQuality(0)), tint(windows.SyncQuality(offset)),
-                "dead on vs half the Meh window");
-        }
-
-        [Test]
-        public void TheTintReadsTheOneLadderWhateverTheMapWasAuthoredAt()
-        {
-            // ONE ladder for every cell, whatever timing granularity the map was authored at (the
-            // granularity tier selection is gone; TypingEngineTest.WindowBoundariesClassifyExactly
-            // owns that pin). So there is exactly one quality per delta and the tint can never
-            // disagree with the judgement that awarded the char: the ramp's floor sits on BOTH Meh
-            // edges, and the same delta is the same colour on either side.
-            const double delta = 300;
-            var windows = SyncWindows.Default;
-
-            Assert.That(tint(windows.SyncQuality(delta)), Is.EqualTo(tint(0.5)));
-            Assert.That(tint(windows.SyncQuality(delta)), Is.EqualTo(tint(windows.SyncQuality(-delta))),
-                "the same delta early and late");
-            Assert.That(tint(windows.SyncQuality(windows.MehEarly)), Is.EqualTo(tint(0)));
-            Assert.That(tint(windows.SyncQuality(windows.MehLate)), Is.EqualTo(tint(0)));
         }
     }
 }

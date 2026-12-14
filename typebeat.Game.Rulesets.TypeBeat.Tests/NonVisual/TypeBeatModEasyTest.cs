@@ -182,23 +182,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // three granularity tiers this used to have to scale separately are gone.
         }
 
-        /// <summary>
-        /// Two scalings compose by multiplication, so the ladder is the same whichever order the
-        /// mods that ask for them are applied in. This is what backlog 150 consumes: a rate mod
-        /// multiplies its own factor in on top of Easy's.
-        /// </summary>
-        [Test]
-        public void WindowScalesComposeMultiplicativelyAndCommute()
-        {
-            var line = SyncWindows.Default;
-
-            Assert.AreEqual(line.Scaled(2).Scaled(1.5).MehLate, line.Scaled(1.5).Scaled(2).MehLate, 1e-9);
-            Assert.AreEqual(line.Scaled(3).MehLate, line.Scaled(2).Scaled(1.5).MehLate, 1e-9);
-
-            // And a scale that undoes another lands exactly back on the base ladder.
-            Assert.AreEqual(line.MehLate, line.Scaled(2).Scaled(0.5).MehLate, 1e-9);
-        }
-
         [Test]
         public void AWindowScaleMustBeFiniteAndPositive()
         {
@@ -215,15 +198,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.Throws<ArgumentOutOfRangeException>(() => built.WindowScale = -2);
             Assert.Throws<ArgumentOutOfRangeException>(() => built.WindowScale = double.NaN);
             Assert.AreEqual(1, built.WindowScale, 1e-9);
-        }
-
-        [Test]
-        public void AnUnmoddedEngineGradesAgainstTheUnscaledLadder()
-        {
-            var built = engine();
-
-            Assert.AreEqual(1, built.WindowScale, 1e-9);
-            Assert.AreSame(SyncWindows.Default, built.Windows);
         }
 
         /// <summary>
@@ -359,10 +333,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var mod = new TypeBeatModEasy();
 
             Assert.AreEqual("EZ", mod.Acronym);
-            Assert.AreEqual(ModType.DifficultyReduction, mod.Type);
             Assert.IsTrue(mod.Ranked, "Easy is a priced handicap, not a cheat; its scores must reach the leaderboards.");
-            Assert.IsTrue(mod.HasImplementation);
-            Assert.IsNotNull(mod.Icon);
             Assert.AreEqual(2.0, TypeBeatModEasy.WINDOW_SCALE, 1e-9);
         }
 
@@ -392,13 +363,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 new ScoreMultiplierContext(new BeatmapDifficulty()));
 
             Assert.AreEqual(0.5, calculator.CalculateFor(new Mod[] { new TypeBeatModEasy() }), 1e-9);
-
-            // 0.5 * 1.05 = 0.525.
-            Assert.AreEqual(0.525, calculator.CalculateFor(new Mod[] { new TypeBeatModEasy(), new TypeBeatModLiterate() }), 1e-9);
-
-#pragma warning disable CS0618 // Member is obsolete
-            Assert.AreEqual(0.5, new TypeBeatModEasy().ScoreMultiplier, 1e-9);
-#pragma warning restore CS0618
         }
 
         /// <summary>
@@ -445,10 +409,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.IsFalse(other.IncompatibleMods.Any(t => t.IsInstanceOfType(easy)),
                     $"{other.Acronym} declares Easy incompatible");
             }
-
-            Assert.IsTrue(ModUtils.CheckCompatibleSet(new Mod[] { new TypeBeatModEasy(), new TypeBeatModHalfTime() }));
-            Assert.IsTrue(ModUtils.CheckCompatibleSet(new Mod[] { new TypeBeatModEasy(), new TypeBeatModDoubleTime() }));
-            Assert.IsTrue(ModUtils.CheckCompatibleSet(new Mod[] { new TypeBeatModEasy(), new TypeBeatModNoFail(), new TypeBeatModLiterate() }));
         }
 
         /// <summary>

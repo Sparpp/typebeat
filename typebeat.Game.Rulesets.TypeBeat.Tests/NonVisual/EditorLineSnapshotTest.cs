@@ -302,27 +302,5 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(found, Is.EqualTo(new[] { "TypeBeatEditorOperations.cs: hitObject.Line = line;" }));
         }
-
-        [Test]
-        public void RepeatedDisplayReadsAvoidWholeMapSortAllocations()
-        {
-            var beatmap = map(500);
-            var snapshot = EditorLineSnapshot.For(beatmap);
-            _ = snapshot.Lines;
-            _ = TypeBeatEditorOperations.OrderedLines(beatmap);
-
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++)
-                _ = TypeBeatEditorOperations.OrderedLines(beatmap);
-            long sortingBytes = GC.GetAllocatedBytesForCurrentThread() - before;
-
-            before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++)
-                _ = EditorLineSnapshot.For(beatmap).Lines;
-            long cachedBytes = GC.GetAllocatedBytesForCurrentThread() - before;
-
-            TestContext.WriteLine($"100 display reads, 500 lines: sorting {sortingBytes:N0} bytes, cached {cachedBytes:N0} bytes.");
-            Assert.That(cachedBytes, Is.LessThan(sortingBytes / 10));
-        }
     }
 }

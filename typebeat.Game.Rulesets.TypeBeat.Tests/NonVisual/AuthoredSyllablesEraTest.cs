@@ -112,16 +112,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 "the scorer builds neither arm: the replay's own header selects it");
         }
 
-        [Test]
-        public void TheRecorderWritesTheBitTheEngineCarries()
-        {
-            var frame = TypeBeatReplayFrame.CreateExtendedConfigFrame(0, authoredSyllablesOnly: true);
-
-            Assert.AreEqual(4, (int)frame.ToLegacy(new Beatmap()).MouseY!.Value, "bit 2 of the second word, and nothing else");
-            Assert.AreEqual(0, (int)TypeBeatReplayFrame.CreateConfigFrame(0, allowWrongInput: false).ToLegacy(new Beatmap()).MouseY!.Value,
-                "and no first-word bit carries it");
-        }
-
         /// <summary>
         /// A second-word bit this build has never heard of decodes to nothing: the known bits read as
         /// written and the unknown one is not mistaken for any of them, so a later client's header

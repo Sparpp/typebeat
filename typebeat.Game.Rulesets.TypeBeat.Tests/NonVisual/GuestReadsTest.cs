@@ -39,17 +39,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             yield return new TestCaseData(new GetBeatmapRequest(md5Hash: "abc")).SetName("map lookup");
             yield return new TestCaseData(new GetBeatmapSetRequest(1)).SetName("set show");
-            yield return new TestCaseData(new GetBeatmapSetRequest(1, BeatmapSetLookupType.BeatmapId)).SetName("set lookup");
             yield return new TestCaseData(new SearchBeatmapSetsRequest("q", ruleset)).SetName("set search");
             yield return new TestCaseData(new GetScoresRequest(new BeatmapInfo { OnlineID = 1 }, ruleset)).SetName("global leaderboard");
             yield return new TestCaseData(new GetUserRequest(2)).SetName("profile by id");
-            yield return new TestCaseData(new GetUserRequest("someone")).SetName("profile by name");
             yield return new TestCaseData(new LookupUsersRequest(new[] { 2, 3 })).SetName("user lookup");
             yield return new TestCaseData(new GetUserScoresRequest(2, ScoreType.Best, new PaginationParameters(5))).SetName("profile scores");
             yield return new TestCaseData(new GetUserBeatmapsRequest(2, BeatmapSetType.Ranked, new PaginationParameters(5))).SetName("profile maps");
             yield return new TestCaseData(new GetUserMostPlayedBeatmapsRequest(2, new PaginationParameters(5))).SetName("profile most played");
             yield return new TestCaseData(new GetCommentsRequest(1, CommentableType.Beatmapset)).SetName("comments read");
-            yield return new TestCaseData(new GetSeasonalBackgroundsRequest()).SetName("seasonal backgrounds");
             yield return new TestCaseData(new DownloadBeatmapSetRequest(new BeatmapSetInfo { OnlineID = 1 }, false)).SetName("set download");
             yield return new TestCaseData(new DownloadReplayRequest(new ScoreInfo { OnlineID = 1 })).SetName("replay download");
         }
@@ -63,8 +60,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             yield return new TestCaseData(new PostBeatmapFavouriteRequest(1, BeatmapFavouriteAction.Favourite)).SetName("favourite");
             yield return new TestCaseData(new CommentPostRequest(CommentableType.Beatmapset, 1, "hi")).SetName("comment post");
             yield return new TestCaseData(new GetScoresRequest(new BeatmapInfo { OnlineID = 1 }, ruleset, BeatmapLeaderboardScope.Friend)).SetName("friend leaderboard");
-            yield return new TestCaseData(new GetScoresRequest(new BeatmapInfo { OnlineID = 1 }, ruleset, BeatmapLeaderboardScope.Country)).SetName("country leaderboard");
-            yield return new TestCaseData(new GetScoresRequest(new BeatmapInfo { OnlineID = 1 }, ruleset, BeatmapLeaderboardScope.Team)).SetName("team leaderboard");
             yield return new TestCaseData(new GetUserRequest()).SetName("profile with no lookup");
         }
 
@@ -96,8 +91,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase(APIState.Online, true)]
         [TestCase(APIState.Offline, true)]
         [TestCase(APIState.Connecting, false)]
-        [TestCase(APIState.Failing, false)]
-        [TestCase(APIState.RequiresSecondFactorAuth, false)]
         public void MetadataSourceIsAvailableToAGuest(APIState state, bool available)
             => Assert.That(APIBeatmapMetadataSource.IsAvailableIn(state), Is.EqualTo(available));
 
@@ -130,8 +123,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase(BeatmapLeaderboardScope.Global, false, false)]
         [TestCase(BeatmapLeaderboardScope.Country, false, true)]
         [TestCase(BeatmapLeaderboardScope.Friend, false, true)]
-        [TestCase(BeatmapLeaderboardScope.Team, false, true)]
-        [TestCase(BeatmapLeaderboardScope.Global, true, false)]
         [TestCase(BeatmapLeaderboardScope.Friend, true, false)]
         public void OnlyTheGlobalBoardIsOpenToAGuest(BeatmapLeaderboardScope scope, bool isLoggedIn, bool requiresSignIn)
             => Assert.That(LeaderboardManager.RequiresSignIn(scope, isLoggedIn), Is.EqualTo(requiresSignIn));

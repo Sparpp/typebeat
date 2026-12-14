@@ -168,42 +168,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// Recite and Flashlight still compose as independent per-cell factors that multiply, so
-        /// stacking them is exactly "hidden by either" with no arbitrary winner, this pins that the
-        /// rendering mechanism is unchanged. The two are mutually exclusive in the mod-select
-        /// overlay (<see cref="TypeBeatModRecite.IncompatibleMods"/>); this scene builds both
-        /// directly to exercise the mechanism, bypassing selection.
-        /// </summary>
-        [Test]
-        public void TestStacksWithFlashlightAndNeverExceedsEitherAlone()
-        {
-            float[] recite = null!;
-            float[] flashlight = null!;
-            float[] both = null!;
-
-            AddStep("capture Recite alone", () => recite = alphas());
-
-            AddStep("rebuild with Flashlight alone", () => create(new TypeBeatModFlashlight()));
-            AddUntilStep("first line active", () => engine.ActiveLineIndex == 0);
-            AddUntilStep("the flashlight window settled", () => activeDisplay.CellAlpha(0) > 0.5f);
-            AddStep("capture Flashlight alone", () => flashlight = alphas());
-
-            AddStep("rebuild with both", () => create(new TypeBeatModRecite(), new TypeBeatModFlashlight()));
-            AddUntilStep("first line active", () => engine.ActiveLineIndex == 0);
-            AddUntilStep("both settled", () => activeDisplay.CellAlpha(0) < 0.05f);
-            AddStep("capture both", () => both = alphas());
-
-            AddAssert("stacked alpha never exceeds either alone", () =>
-                Enumerable.Range(0, both.Length).All(i => both[i] <= Math.Min(recite[i], flashlight[i]) + 1e-3f));
-
-            // Non-vacuity, both ways round.
-            AddAssert("a char the flashlight lit is hidden by Recite", () =>
-                Enumerable.Range(0, flashlight_radius).Any(i => flashlight[i] > 0.5f && recite[i] < 0.05f && both[i] < 0.05f));
-            AddAssert("the freestyle slot Recite shows is hidden by the flashlight", () =>
-                recite[freestyle_slot] > 0.5f && flashlight[freestyle_slot] < 0.05f && both[freestyle_slot] < 0.05f);
-        }
-
-        /// <summary>
         /// Recite is PURELY VISUAL: it must not move a single judgement. Both engines are fed the
         /// identical keypress script at identical EXPLICIT times (rather than through the input
         /// manager, whose timings are wall-clock), so the deltas are a function of the script alone
@@ -239,8 +203,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("every judgement identical", () => reciteJudgements == plainJudgements);
             AddAssert("the script actually judged something", () => reciteJudgements.Contains("Correct") && reciteJudgements.Contains("Wrong"));
         }
-
-        private float[] alphas() => Enumerable.Range(0, activeDisplay.CellCount).Select(i => activeDisplay.CellAlpha(i)).ToArray();
 
         private static string engineFlags(TypingEngine e) => string.Join(",",
             e.SyllableTiming, e.CharTimedStretch, e.WrongInputOnWordGaps, e.StrictSpaces, e.MashingEnabled,

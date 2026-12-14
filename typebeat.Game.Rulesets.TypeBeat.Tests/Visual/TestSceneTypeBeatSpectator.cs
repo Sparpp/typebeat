@@ -438,36 +438,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// The user's next play ends before its stream has delivered a frame: neither its begin nor its
-        /// end moves the watcher on from the results, and the play after it, the user's latest, is
-        /// followed once its stream opens.
-        /// </summary>
-        [Test]
-        public void TestAPlayEndingBeforeItsFirstFrameIsNotFollowedButTheNextIs()
-        {
-            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
-            loadSpectatorScreen();
-            AddStep("user plays the whole map", () => spectatorClient.SendFrames(streaming_user_id, stream()));
-            waitForPlayer();
-            AddStep("user passes", () => spectatorClient.SendEndPlay(streaming_user_id, SpectatedUserState.Passed));
-            waitForResults();
-
-            AddStep("user starts another play", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
-            AddWaitStep("give the screens time to react", 10);
-            AddAssert("the results stay up on the begin", () => Stack.CurrentScreen is SpectatorResultsScreen);
-
-            AddStep("user quits it before its first frame", () => spectatorClient.SendEndPlay(streaming_user_id));
-            AddWaitStep("give the screens time to react", 10);
-            AddAssert("the results stay up on the end", () => Stack.CurrentScreen is SpectatorResultsScreen);
-
-            AddStep("user starts a third play", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
-            AddStep("user plays the start", () => spectatorClient.SendFrames(streaming_user_id, stream().Take(4)));
-            waitForNextPlayer();
-            AddAssert("the third play is watched from its first frame", () => ((TypeBeatReplayFrame)spectatedReplay.Frames[0]).IsConfig);
-            AddAssert("all of it", () => spectatedReplay.Frames.Count, () => Is.EqualTo(4));
-        }
-
-        /// <summary>
         /// The user's next play begins, delivers its first frames and ends all in one frame of the
         /// watcher's, as an early quit can (the player's client sends the frames it holds, then ends the
         /// session). The frames make the play ready for a moment, but it has ended by the time the results

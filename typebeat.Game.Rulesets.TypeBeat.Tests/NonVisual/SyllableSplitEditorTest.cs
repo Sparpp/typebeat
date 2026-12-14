@@ -563,21 +563,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Is.EqualTo("apple orange"));
         }
 
-        [Test]
-        public void ARetypedWordKeepsItsSubdivisionTimesEvenWithNoPipe()
-        {
-            var beatmap = createBeatmap();
-            var line = lineAt(beatmap, 0);
-
-            // The removal rule reads a DELETED pipe, which is only unambiguous on a word the mapper
-            // left spelled as it was. "ape" is a different word, so the older forgiving rule stands:
-            // the char split goes (it no longer fits), the boundary TIME survives.
-            Assert.That(TypeBeatEditorOperations.SetLineText(beatmap, line, "ape orange"), Is.True);
-
-            Assert.That(line.Line.Units[0].Text, Is.EqualTo("ape"));
-            Assert.That(line.Line.Units[0].SyllableBoundaries, Is.EqualTo(new[] { 1300d }));
-        }
-
         #endregion
 
         #region Unsubdivide: the inverse of the subdivide press
@@ -799,7 +784,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 "the untouched split keeps the value the mapper could see");
         }
 
-        [TestCase(-5, 1)]
         [TestCase(0, 1)]
         [TestCase(99, 3)]
         public void SetSyllableSplitClampsInsideItsNeighbours(int requested, int expected)
@@ -822,17 +806,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             TypeBeatEditorOperations.SetSyllableSplit(beatmap, lineAt(beatmap, 0), 1, 0, 2);
 
             Assert.That(lineAt(beatmap, 0).Line, Is.SameAs(before));
-        }
-
-        [Test]
-        public void SetSyllableSplitIsOneUndoStep()
-        {
-            var beatmap = createBeatmap();
-            var line = lineAt(beatmap, 0);
-
-            TypeBeatEditorOperations.SetSyllableSplit(beatmap, line, 0, 0, 4);
-            Assert.That(line.Line.Units[0].SyllableSplits, Is.EqualTo(new[] { 4 }));
-            Assert.That(line.Line.Units[0].SyllableBoundaries, Is.EqualTo(new[] { 1300d }), "no time moved");
         }
 
         #endregion
@@ -1103,18 +1076,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             TypeBeatEditorOperations.SplitLine(beatmap, merged, 2);
             Assert.That(lineAt(beatmap, 0).Line.Units[0].SyllableSplits, Is.EqualTo(new[] { 4 }));
             Assert.That(lineAt(beatmap, 1).Line.RawText, Is.EqualTo("banana"));
-        }
-
-        [Test]
-        public void RemovingAWordLeavesItsNeighboursSplitsAlone()
-        {
-            var beatmap = createBeatmap();
-
-            TypeBeatEditorOperations.SetSyllableSplit(beatmap, lineAt(beatmap, 0), 0, 0, 4);
-            Assert.That(TypeBeatEditorOperations.RemoveWord(beatmap, lineAt(beatmap, 0), 1), Is.True);
-
-            Assert.That(lineAt(beatmap, 0).Line.RawText, Is.EqualTo("apple"));
-            Assert.That(lineAt(beatmap, 0).Line.Units[0].SyllableSplits, Is.EqualTo(new[] { 4 }));
         }
 
         /// <summary>

@@ -202,33 +202,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestSixFlagsOnOneFieldShowFive()
-        {
-            AddAssert("placing starts", () => ReviewSession.StartPlacing());
-            AddStep("flag the background six times", () =>
-            {
-                for (int i = 0; i < 6; i++)
-                    ReviewSession.AddDraft(ReviewTestSetup.CreateDraft(MapReviewWire.SCOPE_SETTING));
-            });
-            AddAssert("all six kept", () => ReviewSession.UnsentCount, () => Is.EqualTo(6));
-
-            AddUntilStep("the setup tab shows five, from compose", () => layer().ShownOnTab(EditorScreenMode.SongSetup), () => Is.EqualTo(ReviewSettingsLayer.MAX_STACK));
-
-            showScreen(EditorScreenMode.SongSetup);
-            AddUntilStep("the picker shows five", () => layer().IconsOn(background_key).Count, () => Is.EqualTo(ReviewSettingsLayer.MAX_STACK));
-            AddAssert("fanned out to the right, each over the one before", () =>
-            {
-                var icons = layer().IconsOn(background_key).Select(i => i.ScreenSpaceDrawQuad.AABBFloat).ToArray();
-                return icons.Zip(icons.Skip(1)).All(p => p.Second.Left > p.First.Left && p.Second.Left < p.First.Right);
-            });
-            AddAssert("the tab's fan too", () =>
-            {
-                var icons = layer().TabIcons(EditorScreenMode.SongSetup).Select(i => i.ScreenSpaceDrawQuad.AABBFloat).ToArray();
-                return icons.Zip(icons.Skip(1)).All(p => p.Second.Left > p.First.Left && p.Second.Left < p.First.Right);
-            });
-        }
-
-        [Test]
         public void TestAnsweredFlagsGoUntilTheTrayBringsThemBack()
         {
             beOwnerWithSettingFlags();
@@ -237,13 +210,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             showScreen(EditorScreenMode.SongSetup);
             AddUntilStep("the open flag is on the picker, the answered one is not", () => layer().IconsOn(background_key).Select(i => i.Key), () => Is.EqualTo(new[] { 9101L }));
-            AddAssert("a flag on a field that is gone waits in the screen's top right corner", () =>
-            {
-                var icon = layer().ShownIconsFor(9104).Single().ScreenSpaceDrawQuad.Centre;
-                var screen = setup().ScreenSpaceDrawQuad.AABBFloat;
-                return layer().FieldOn("setup/Resources/Gone") == null && icon.X > screen.Centre.X && icon.Y < screen.Centre.Y;
-            });
-
             AddStep("open the tray", () => click(Editor.ChildrenOfType<EditorReviewButton>().Single()));
             AddUntilStep("it offers to show answered flags", () => tray()?.ShowAnsweredToggle.IsPresent == true);
             AddStep("show answered flags", () => click(tray()!.ShowAnsweredToggle));

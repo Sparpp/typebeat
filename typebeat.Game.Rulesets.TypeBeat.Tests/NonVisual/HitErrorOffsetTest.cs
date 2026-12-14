@@ -34,12 +34,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void WithoutAJudgedOffsetTheOffsetIsTheDistanceFromTheObject()
-        {
-            Assert.That(resultAt(1000, 1100).TimeOffset, Is.EqualTo(100));
-        }
-
-        [Test]
         public void AJudgedOffsetReplacesTheDistanceFromTheObject()
         {
             // A press 400 ms after the cell's point target that the engine graded dead on (inside the

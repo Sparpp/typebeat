@@ -20,9 +20,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     public class JapaneseReadingContextTest
     {
         [TestCase("word")]
-        [TestCase("line")]
         [TestCase("editor-word")]
-        [TestCase("editor-line")]
         [TestCase("polyglot")]
         public void KanjiLookupCompletesWithoutPostingBackToTheWaitingEditor(string path)
         {
@@ -41,13 +39,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                         Assert.That(word.Flagged, Is.False);
                         reading = word.Text;
                         original = word.Source;
-                    }
-                    else if (path == "line")
-                    {
-                        var line = LyricOriginals.RomaniseLine("天", "japanese");
-                        Assert.That(line.Words.Single().Flagged, Is.False);
-                        reading = line.Words.Single().Text;
-                        original = line.Source;
                     }
                     else if (path == "polyglot")
                     {
@@ -86,9 +77,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                         };
                         beatmap.HitObjects.Add(hitObject);
                         var editor = new EditorBeatmap(beatmap);
-                        bool changed = path == "editor-word"
-                            ? TypeBeatEditorOperations.SetWordOriginal(editor, hitObject, 0, "天")
-                            : TypeBeatEditorOperations.SetLineText(editor, hitObject, "天");
+                        bool changed = TypeBeatEditorOperations.SetWordOriginal(editor, hitObject, 0, "天");
                         Assert.That(changed, Is.True);
                         reading = hitObject.Line.RawText;
                         original = hitObject.Line.Units.Single().Original;

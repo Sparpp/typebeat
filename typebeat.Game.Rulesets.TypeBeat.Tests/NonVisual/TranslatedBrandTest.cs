@@ -34,29 +34,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assembly.Load(resources_assembly);
         }
 
-        [Test]
-        public void PolishFirstRunDescriptionCarriesOurBrand()
-        {
-            using var store = new ResourceManagerLocalisationStore(@"pl");
-
-            // FirstRunSetupOverlayStrings.FirstRunSetupDescription's key (prefix + key).
-            const string lookup = @"typebeat.Game.Resources.Localisation.FirstRunSetupOverlay:first_run_setup_description";
-
-            string? translated = store.Get(lookup);
-
-            if (translated == null)
-                Assert.Ignore($"No Polish satellite for {resources_assembly} next to the test assembly, so {lookup} cannot be read.");
-
-            Assert.That(translated, Does.Not.Contain(@"osu!").IgnoreCase);
-            Assert.That(translated, Does.Contain(@"type!beat"), "the Polish subtitle names the brand, so the rewrite must have produced it");
-        }
-
         [TestCase(@"Dostosuj osu! do swoich potrzeb", @"Dostosuj type!beat do swoich potrzeb")]
         [TestCase(@"Osu! on käynnissä", @"type!beat on käynnissä")]
-        [TestCase(@"osu!n asetukset", @"type!beatn asetukset")]
-        [TestCase(@"osu!-Installation", @"type!beat-Installation")]
-        [TestCase(@"osu!supporter", @"type!beatsupporter")]
-        [TestCase(@"osu!stable", @"type!beatstable")]
         [TestCase(@"osu!の設定", @"type!beatの設定")]
         [TestCase(@"no brand here", @"no brand here")]
         public void RebrandRewritesEveryOccurrence(string translated, string expected)

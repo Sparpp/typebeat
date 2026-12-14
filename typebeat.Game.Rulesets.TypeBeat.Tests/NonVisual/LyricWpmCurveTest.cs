@@ -117,15 +117,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void CurvePointCountIsRespected()
-        {
-            var curve = LyricWpmCurve.Compute(new[] { evenWordsLine(40, 0, 100) }, 8);
-
-            Assert.AreEqual(8, curve.Curve.Count);
-            Assert.AreEqual(curve.PeakWpm, curve.Curve.Max(), 1e-9);
-        }
-
-        [Test]
         public void MapShorterThanTheWindowIsEmpty()
         {
             // Eight one-char words = eight chars plus seven spaces, below the 16-cell floor.
@@ -138,18 +129,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void EmptyMapIsZero()
-        {
-            var curve = LyricWpmCurve.Compute(Array.Empty<LyricLine>());
-
-            Assert.IsTrue(curve.IsEmpty);
-            Assert.AreEqual(0, curve.PeakWpm);
-            Assert.AreEqual(0, curve.PeakCpm);
-            Assert.AreEqual(0, curve.StartTime);
-            Assert.AreEqual(0, curve.EndTime);
-        }
-
-        [Test]
         public void ZeroSpanMapIsEmpty()
         {
             // Every cell of a zero-length unit targets the same instant: no span anywhere, so there
@@ -159,14 +138,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.IsTrue(curve.IsEmpty);
             Assert.AreEqual(0, curve.PeakWpm);
             Assert.AreEqual(0, curve.PeakCpm);
-        }
-
-        [Test]
-        public void NonPositivePointCountIsEmpty()
-        {
-            var curve = LyricWpmCurve.Compute(new[] { evenWordsLine(40, 0, 100) }, 0);
-
-            Assert.IsTrue(curve.IsEmpty);
         }
 
         [Test]

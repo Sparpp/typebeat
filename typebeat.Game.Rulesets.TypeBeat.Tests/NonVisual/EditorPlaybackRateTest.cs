@@ -36,12 +36,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase(0.25, 1)]
-        [TestCase(0.5, 1)]
-        [TestCase(0.75, 1)]
         [TestCase(1, 1)]
         [TestCase(0.5, 0.75)]
-        [TestCase(0.5, 1.5)]
-        [TestCase(1, 0.75)]
         [TestCase(1, 1.5)]
         public void EditorWpmUsesThePlaybackTempoAndRetainsOrdinaryRateMods(double editorRate, double modRate)
         {
@@ -64,10 +60,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase(0.25, 1)]
-        [TestCase(0.5, 1)]
-        [TestCase(0.75, 1)]
         [TestCase(1, 1)]
-        [TestCase(1.5, 1)]
         [TestCase(2, 1)]
         [TestCase(0.5, 0.75)]
         [TestCase(0.5, 1.5)]

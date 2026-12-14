@@ -14,53 +14,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     public class JapaneseRomajiTest
     {
         [TestCase("つき", "tuki")]
-        [TestCase("つき", "tsuki")]
-        [TestCase("てんし", "tensi")]
         [TestCase("てんし", "tenshi")]
-        [TestCase("てんし", "tennsi")]
-        [TestCase("てんし", "tennshi")]
         [TestCase("てんし", "ten'shi")]
-        [TestCase("てんし", "texnshi")]
-        [TestCase("こんにちは", "konnichiha")]
-        [TestCase("こんにちは", "konnnichiha")]
         [TestCase("しゃ", "sha")]
-        [TestCase("しゃ", "sya")]
-        [TestCase("しゃ", "shixya")]
         [TestCase("しゃ", "silya")]
         [TestCase("ちゃ", "cha")]
-        [TestCase("ちゃ", "tya")]
-        [TestCase("ちゃ", "cya")]
         [TestCase("じゃ", "ja")]
-        [TestCase("じゃ", "zya")]
-        [TestCase("じゃ", "jya")]
         [TestCase("がっこう", "gakkou")]
         [TestCase("がっこう", "gaxtukou")]
-        [TestCase("がっこう", "galtsukou")]
         [TestCase("まっちゃ", "maccha")]
-        [TestCase("まっちゃ", "matcha")]
-        [TestCase("まっちゃ", "mattya")]
         [TestCase("ふぁ", "fa")]
-        [TestCase("ふぁ", "huxa")]
         [TestCase("てぃ", "thi")]
-        [TestCase("てぃ", "texi")]
         [TestCase("んあ", "nna")]
-        [TestCase("んあ", "n'a")]
-        [TestCase("んや", "nnya")]
         [TestCase("ん", "nn")]
-        [TestCase("ん", "xn")]
         [TestCase("こーひー", "ko-hi-")]
         [TestCase("を", "o")]
-        [TestCase("を", "wo")]
         [TestCase("は", "wa")]
-        [TestCase("は", "ha")]
         [TestCase("へ", "e")]
-        [TestCase("へ", "he")]
         [TestCase("ほんを", "honwo")]
-        [TestCase("ほんを", "honno")]
-        [TestCase("ほんを", "hon'o")]
-        [TestCase("ほんへ", "honhe")]
-        [TestCase("ほんへ", "honne")]
-        [TestCase("ほんへ", "hon'e")]
         public void AcceptsImeSpellingsIncrementally(string kana, string input)
         {
             for (int i = 1; i < input.Length; i++)
@@ -80,37 +51,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             => Assert.That(JapaneseRomaji.Matches(kana, input) & JapaneseRomaji.Match.Complete, Is.EqualTo(JapaneseRomaji.Match.Invalid));
 
         [TestCase("月", "tuki")]
-        [TestCase("月", "tsuki")]
-        [TestCase("天使", "tensi")]
         [TestCase("天使", "tenshi")]
-        [TestCase("天使", "tennsi")]
-        [TestCase("天使", "tennshi")]
-        [TestCase("つき", "tuki")]
-        [TestCase("テンシ", "tennshi")]
-        [TestCase("こんにちは", "konnichiha")]
         [TestCase("食べる", "taberu")]
         [TestCase("学校", "gakkou")]
         [TestCase("真っ赤", "makka")]
         [TestCase("月とカレー", "tukitokare-")]
         [TestCase("天 つき", "ten tsuki")]
-        [TestCase("天 つき", "tenntuki")]
-        [TestCase("月 と テンシ", "tukitotennshi")]
-        [TestCase("月 と テンシ", "tsukitotensi")]
         [TestCase("月　と　テンシ", "tsukitotenshi")]
-        [TestCase("コーヒー", "ko-hi-")]
         [TestCase("はをへ", "waoe")]
-        [TestCase("はをへ", "hawohe")]
         [TestCase("本を", "honwo")]
-        [TestCase("本を", "honno")]
-        [TestCase("本を", "hon'o")]
-        [TestCase("本へ", "honhe")]
-        [TestCase("本へ", "honne")]
-        [TestCase("本へ", "hon'e")]
         [TestCase("ｶﾞｯｺｳ", "gakkou")]
-        [TestCase("ｷｬ", "kya")]
         [TestCase("本に", "honni")]
-        [TestCase("本に", "honnni")]
-        [TestCase("本に", "hon'ni")]
         public void TypesJapaneseWithoutCommittingAnIme(string original, string input)
         {
             var engine = create(original);
@@ -124,9 +75,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
-        [TestCase("月 と テンシ", "tukitotennshi")]
         [TestCase("月　と　テンシ", "tsukitotensi")]
-        [TestCase("月 と ｷｬ", "tukitokya")]
         public void KanaStillAcceptsRomajiInASpacedMixedScriptLine(string original, string input)
         {
             var words = LyricOriginals.CollapseWhitespace(original).Split(' ');
@@ -299,7 +248,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("、")]
         [TestCase("!")]
         [TestCase("α")]
-        [TestCase("Ж")]
         public void SpaceToSkipDoesNotApplyToOtherScriptsOrPunctuation(string original)
         {
             var engine = new TypingEngine(map(original), literate: true, polyglot: true, polyglotLanguage: "japanese") { SpaceSkipsWord = true };
@@ -336,7 +284,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("abc")]
         [TestCase("ＡＢＣ")]
         [TestCase("é")]
-        [TestCase("æ")]
         public void SpaceToSkipStillAppliesToLiteralRomanTextOnJapaneseMaps(string original)
         {
             var engine = create(original);

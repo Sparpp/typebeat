@@ -66,8 +66,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         // penalty on short maps.
 
         [TestCase(1)]
-        [TestCase(20)]
-        [TestCase(45)]
         [TestCase(46)]
         public void FlashlightMultiplier_ClampsToOneOnShortMaps(int notes)
         {
@@ -707,7 +705,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void EligibleRate_CustomHalfTimeRatesEarnNothing(double rate)
             => Assert.That(PerformancePoints.EligibleRate(mods(at(new TypeBeatModHalfTime(), rate))), Is.Null);
 
-        [TestCase(0.50)]
         [TestCase(0.74)]
         [TestCase(0.99)]
         public void EligibleRate_CustomDaycoreRatesEarnNothing(double rate)

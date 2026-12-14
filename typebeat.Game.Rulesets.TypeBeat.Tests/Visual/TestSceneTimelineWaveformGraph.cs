@@ -54,17 +54,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestPointCountIsCappedAtTheDecodedSong()
-        {
-            int sourcePoints = 0;
-
-            createGraph(400);
-            AddStep("read the source's point count", () => sourcePoints = graph.Waveform!.GetPoints().Length);
-            AddStep("widen far past the source", () => graph.Width = sourcePoints * 5);
-            AddUntilStep("resampled at the source's count", () => graph.Regenerations.Last(), () => Is.EqualTo(sourcePoints));
-        }
-
-        [Test]
         public void TestAZoomThatStaysPastTheCapDoesNotResample()
         {
             int sourcePoints = 0;

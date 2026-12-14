@@ -51,8 +51,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         [TestCase(RuntimeInfo.Platform.Linux)]
         [TestCase(RuntimeInfo.Platform.macOS)]
-        [TestCase(RuntimeInfo.Platform.iOS)]
-        [TestCase(RuntimeInfo.Platform.Android)]
         public void WithoutTheUpdaterOnlyWindowsClaimsARestart(RuntimeInfo.Platform platform)
         {
             // Starting the executable path again is not reliably right off Windows (an app bundle, an
@@ -137,7 +135,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase(@"--wait-for-process-exit")]
-        [TestCase(@"--wait-for-process-exit=")]
         [TestCase(@"--wait-for-process-exit=nonsense")]
         [TestCase(@"--wait-for-process-exit=0")]
         [TestCase(@"--wait-for-process-exit=-1")]

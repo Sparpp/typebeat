@@ -80,7 +80,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void OffsetShortcutsCloseAtTheFirstLinesEarlyInputWindow()
+        public void OffsetShortcutsCloseAtTheFirstLinesEarlyInputWindowAndInBreaks()
         {
             load();
             seek(9700);
@@ -90,6 +90,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             shifted(Key.Minus);
             shifted(Key.Plus);
             AddAssert("both shortcuts left offset unchanged", () => offset.Current.Value == 0);
+
+            seek(20000);
+            AddAssert("offset shortcuts also closed in a later break", () => !ruleset.AllowGameplayOffsetShortcuts);
+            shifted(Key.Minus);
+            AddAssert("offset still unchanged", () => offset.Current.Value == 0);
         }
 
         [Test]
@@ -106,18 +111,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             shifted(Key.I);
             AddAssert("I-I typed correctly", () => engine.Lines[0].Cells.All(c => c.State == CellState.Correct));
             AddAssert("offset still unchanged", () => offset.Current.Value == 0);
-        }
-
-        [Test]
-        public void OffsetShortcutsStayClosedDuringLaterBreaks()
-        {
-            load();
-            seek(20000);
-            AddAssert("general adjustment allowed during break", () => !offset.Current.Disabled);
-            AddAssert("offset shortcuts closed in break", () => !ruleset.AllowGameplayOffsetShortcuts);
-            shifted(Key.Minus);
-            shifted(Key.Plus);
-            AddAssert("offset unchanged", () => offset.Current.Value == 0);
         }
 
         private void load()

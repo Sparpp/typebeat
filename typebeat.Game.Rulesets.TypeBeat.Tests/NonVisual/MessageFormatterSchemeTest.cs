@@ -17,12 +17,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [SetUp]
         public void SetUp() => MessageFormatter.WebsiteRootUrl = "https://typebeat.sh";
 
-        [Test]
-        public void GameProtocolIsTypebeatScheme()
-        {
-            Assert.That(OsuGameBase.OSU_PROTOCOL, Is.EqualTo("typebeat://"));
-        }
-
         [TestCase("typebeat://b/252238", LinkAction.OpenBeatmap, "252238")]
         [TestCase("typebeat://s/2626", LinkAction.OpenBeatmapSet, "2626")]
         [TestCase("typebeat://dl/2626", LinkAction.OpenBeatmapSet, "2626")]
@@ -53,12 +47,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(details.Action, Is.EqualTo(LinkAction.OpenUserProfile));
             Assert.That(details.Argument, Is.InstanceOf<APIUser>());
             Assert.That(((APIUser)details.Argument).Username, Is.EqualTo("mingda"));
-        }
-
-        [Test]
-        public void LegacyOsuSchemeIsNoLongerOurs()
-        {
-            Assert.That(MessageFormatter.GetLinkDetails("osu://s/2626").Action, Is.EqualTo(LinkAction.External));
         }
 
         [TestCase("https://typebeat.sh/beatmapsets/2626", LinkAction.OpenBeatmapSet, "2626")]

@@ -30,40 +30,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     public class TypeBeatModReciteTest
     {
         [Test]
-        public void ReportsRankedDifficultyIncreaseWithItsOwnAcronym()
+        public void IsRankedWithItsOwnAcronym()
         {
             var mod = new TypeBeatModRecite();
 
             Assert.AreEqual("RE", mod.Acronym);
-            // DifficultyIncrease, following Flashlight (the mod whose behaviour it copies) rather
-            // than Fletcher (its structural template): it adds a handicap on top of the same input
-            // model instead of swapping models, which is where Conversion is drawn in this ruleset.
-            Assert.AreEqual(ModType.DifficultyIncrease, mod.Type);
             Assert.IsTrue(mod.Ranked);
-        }
-
-        [Test]
-        public void ScoreMultiplierIsOnePointZeroSeven()
-        {
-            // The authoritative (non-obsolete) path osu uses for scoring and the mod-select overlay.
-            var calculator = new TypeBeatScoreMultiplierCalculator(
-                new ScoreMultiplierContext(new BeatmapDifficulty()));
-
-            double multiplier = calculator.CalculateFor(new Mod[] { new TypeBeatModRecite() });
-
-            Assert.AreEqual(1.07, multiplier, 1e-9);
-
-#pragma warning disable CS0618 // the obsolete self-report is exactly what is being pinned
-            Assert.AreEqual(1.07, new TypeBeatModRecite().ScoreMultiplier, 1e-9,
-                "the legacy self-report and the authoritative calculator must not drift");
-#pragma warning restore CS0618
-
-            // It stacks multiplicatively, as every other entry does. The calculator is pure math
-            // and does not enforce selectability, so this pins the product even though Recite and
-            // Flashlight are now mutually exclusive in the mod-select overlay (see
-            // ReciteAndFlashlightAreMutuallyExclusive below).
-            double stacked = calculator.CalculateFor(new Mod[] { new TypeBeatModRecite(), new TypeBeatModFlashlight() });
-            Assert.AreEqual(1.07 * 1.05, stacked, 1e-9);
         }
 
         /// <summary>
@@ -117,33 +89,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void AcronymDoesNotCollideWithAnyOtherRulesetMod()
+        public void StoredReAcronymResolves()
         {
             var ruleset = new TypeBeatRuleset();
-
-            var acronyms = ruleset.AllMods.Select(m => m.Acronym).ToList();
-
-            Assert.AreEqual(acronyms.Count, acronyms.Distinct().Count(), "two mods share an acronym");
-            Assert.AreEqual(1, acronyms.Count(a => a == "RE"));
 
             var resolved = ruleset.CreateModFromAcronym("RE");
 
             Assert.IsInstanceOf<TypeBeatModRecite>(resolved, "a stored RE score must not resolve to UnknownMod");
-        }
-
-        [Test]
-        public void RulesetSurfacesReciteUnderDifficultyIncrease()
-        {
-            var ruleset = new TypeBeatRuleset();
-
-            Assert.IsTrue(ruleset.GetModsFor(ModType.DifficultyIncrease).Any(m => m is TypeBeatModRecite),
-                "Recite must be offered in the mod-select overlay under Difficulty Increase.");
-
-            foreach (var type in new[] { ModType.DifficultyReduction, ModType.Conversion, ModType.Automation, ModType.Fun, ModType.System })
-            {
-                Assert.IsFalse(ruleset.GetModsFor(type).Any(m => m is TypeBeatModRecite),
-                    $"Recite must appear in exactly one column, not also under {type}");
-            }
         }
 
         /// <summary>

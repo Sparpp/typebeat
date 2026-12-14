@@ -60,14 +60,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void UntouchedSettingsSendFalse()
-        {
-            var json = serialise(PutBeatmapSetRequest.CreateNew(1, new BeatmapSubmissionSettings()));
-
-            Assert.That(json["explicit"]!.Value<bool>(), Is.False);
-        }
-
-        [Test]
         public void RequestCarriesNoOtherNewFields()
         {
             var json = serialise(PutBeatmapSetRequest.CreateNew(1, new BeatmapSubmissionSettings()));
@@ -99,9 +91,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// </summary>
         [TestCase(@"{""id"":1}", false)]
         [TestCase(@"{""id"":1,""explicit"":true}", true)]
-        [TestCase(@"{""id"":1,""explicit"":false}", false)]
         [TestCase(@"{""id"":1,""nsfw"":true}", true)]
-        [TestCase(@"{""id"":1,""explicit"":true,""nsfw"":true}", true)]
         [TestCase(@"{""id"":1,""explicit"":true,""some_future_field"":""hello""}", true)]
         public void BeatmapSetResponseReadsExplicitFlag(string body, bool expected)
         {

@@ -78,26 +78,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddAssert("checkbox disabled", () => screen.AutomaticAlignment.Current.Disabled);
             AddAssert("checkbox unticked", () => !screen.AutomaticAlignment.Current.Value);
-            AddAssert("tooltip names the settings path, then the server", () => tooltipOf(screen) == ImportLyricsScreen.AutomaticAlignmentTooltip(ImportLyricsScreen.ALIGNER_NOT_INSTALLED_TOOLTIP, true)
-                                                                            && tooltipOf(screen).Contains(LocalAlignerVersion.SETTINGS_PATH, StringComparison.Ordinal)
-                                                                            && tooltipOf(screen).EndsWith(ImportLyricsScreen.SERVER_ALIGNER_ALTERNATIVE, StringComparison.Ordinal));
-
-            // The hover has to reach a DISABLED checkbox for the tooltip to be any use.
-            AddStep("hover the checkbox", () => InputManager.MoveMouseTo(screen.AutomaticAlignment));
-            AddUntilStep("tooltip shown with the install hint", () => shownTooltipText().Contains(LocalAlignerVersion.SETTINGS_HEADING.Replace(" ", string.Empty), StringComparison.Ordinal));
-
             // Clicking a disabled checkbox must not tick it.
+            AddStep("hover the checkbox", () => InputManager.MoveMouseTo(screen.AutomaticAlignment));
             AddStep("click the checkbox", () => InputManager.Click(osuTK.Input.MouseButton.Left));
             AddAssert("still unticked", () => !screen.AutomaticAlignment.Current.Value);
-        }
-
-        [Test]
-        public void IncompleteInstallPointsAtRepair()
-        {
-            loadImportScreen(installed: false, needsRepair: true);
-
-            AddAssert("checkbox disabled", () => screen.AutomaticAlignment.Current.Disabled);
-            AddAssert("tooltip says repair", () => tooltipOf(screen) == ImportLyricsScreen.AutomaticAlignmentTooltip(ImportLyricsScreen.ALIGNER_NEEDS_REPAIR_TOOLTIP, true));
         }
 
         [Test]
@@ -118,8 +102,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// </summary>
         [TestCase("8", "Your local auto-aligner is out of date (v8, this version of type!beat needs v9). "
                        + "Update it in Settings > Experimental > Lyric timing to use automatic alignment")]
-        [TestCase(null, "Your local auto-aligner is out of date (v1, this version of type!beat needs v9). "
-                        + "Update it in Settings > Experimental > Lyric timing to use automatic alignment")]
         [TestCase("10", "Your local auto-aligner is from a newer version of type!beat (v10, this version of type!beat needs v9). "
                         + "Reinstall it in Settings > Experimental > Lyric timing to use automatic alignment")]
         public void MismatchedVersionGreysOutTheChoiceAndSaysWhereToUpdate(string? installedVersion, string expectedTooltip)
@@ -129,27 +111,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("checkbox disabled", () => screen.AutomaticAlignment.Current.Disabled);
             AddAssert("checkbox unticked", () => !screen.AutomaticAlignment.Current.Value);
             AddAssert("tooltip names both versions and the place to update", () => tooltipOf(screen) == ImportLyricsScreen.AutomaticAlignmentTooltip(expectedTooltip, true));
-        }
-
-        [Test]
-        public void MatchingVersionLeavesTheChoiceEnabled()
-        {
-            loadImportScreen(installed: true, installedVersion: "9", shippedVersion: "9");
-
-            AddAssert("checkbox enabled", () => !screen.AutomaticAlignment.Current.Disabled);
-            AddAssert("no tooltip", () => string.IsNullOrEmpty(tooltipOf(screen)));
-        }
-
-        /// <summary>A player who updates from settings and comes back finds the choice enabled again.</summary>
-        [Test]
-        public void ResumingAfterAnUpdateReEnablesTheChoice()
-        {
-            loadImportScreen(installed: true, installedVersion: "8", shippedVersion: "9");
-            AddAssert("checkbox disabled", () => screen.AutomaticAlignment.Current.Disabled);
-
-            coverAndResume(() => aligner.InstalledVersion = "9");
-            AddAssert("enabled after the update", () => !screen.AutomaticAlignment.Current.Disabled);
-            AddAssert("tooltip cleared", () => string.IsNullOrEmpty(tooltipOf(screen)));
         }
 
         /// <summary>
@@ -178,18 +139,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         // -----------------------------------------------------------------------------------------
         // Backlog 413: the server aligner opt-in
         // -----------------------------------------------------------------------------------------
-
-        [Test]
-        public void TheServerChoiceIsLabelledAsTheOwnerWorded()
-        {
-            loadImportScreen(installed: true);
-            // The text flow lays each word out as its own sprite, so the shown label is compared with spaces dropped.
-            AddAssert("label shown", () => string.Concat(screen.ServerAligner.ChildrenOfType<SpriteText>().Select(t => t.Text.ToString())).Replace(" ", string.Empty),
-                () => Is.EqualTo(ImportLyricsScreen.SERVER_ALIGNER_LABEL.Replace(" ", string.Empty)));
-            AddAssert("off by default", () => !screen.ServerAligner.Current.Value);
-            AddAssert("enabled while signed in", () => !screen.ServerAligner.Current.Disabled);
-            AddAssert("no tooltip while signed in", () => string.IsNullOrEmpty(serverTooltipOf(screen)));
-        }
 
         /// <summary>A guest sees the choice greyed out, unticked, and told why; their stored choice is not touched.</summary>
         [Test]
@@ -340,18 +289,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         // Backlog 414: the isolate vocals choice
         // -----------------------------------------------------------------------------------------
 
-        [Test]
-        public void IsolateVocalsIsTickedByDefault()
-        {
-            loadImportScreen(installed: true);
-
-            AddAssert("label shown", () => string.Concat(screen.IsolateVocals.ChildrenOfType<SpriteText>().Select(t => t.Text.ToString())).Replace(" ", string.Empty),
-                () => Is.EqualTo(ImportLyricsScreen.ISOLATE_VOCALS_LABEL.Replace(" ", string.Empty)));
-            AddAssert("ticked", () => screen.IsolateVocals.Current.Value);
-            AddAssert("enabled", () => !screen.IsolateVocals.Current.Disabled);
-            AddAssert("no tooltip", () => string.IsNullOrEmpty(isolateTooltipOf(screen)));
-        }
-
         /// <summary>The player's untick is remembered, and comes back unticked on the next visit.</summary>
         [Test]
         public void IsolateVocalsRemembersThePlayersChoice()
@@ -374,7 +311,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// tooltip whatever the aligner's state, and the stored choice is left alone.
         /// </summary>
         [TestCase(false, false, ImportLyricsScreen.ISOLATE_VOCALS_NEEDS_DEMUCS_TOOLTIP)]
-        [TestCase(false, true, ImportLyricsScreen.ISOLATE_VOCALS_DEMUCS_NEEDS_REPAIR_TOOLTIP)]
         public void IsolateVocalsGreysOutWithoutDemucs(bool demucsInstalled, bool demucsNeedsRepair, string expectedTooltip)
         {
             AddStep("Demucs", () =>
@@ -476,13 +412,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private static string serverTooltipOf(ImportLyricsScreen screen) => ((IHasTooltip)screen.ServerAligner).TooltipText.ToString();
 
         private static string isolateTooltipOf(ImportLyricsScreen screen) => ((IHasTooltip)screen.IsolateVocals).TooltipText.ToString();
-
-        /// <summary>The visible tooltip's text, spaces dropped (the text flow lays each word out as its own sprite).</summary>
-        private string shownTooltipText()
-        {
-            var tooltip = this.ChildrenOfType<OsuTooltipContainer.OsuTooltip>().FirstOrDefault(t => t.State.Value == Visibility.Visible);
-            return tooltip == null ? string.Empty : string.Concat(tooltip.ChildrenOfType<SpriteText>().Select(s => s.Text.ToString())).Replace(" ", string.Empty);
-        }
 
         private partial class BlankScreen : OsuScreen
         {

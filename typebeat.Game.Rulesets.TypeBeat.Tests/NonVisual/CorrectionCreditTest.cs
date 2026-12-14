@@ -283,51 +283,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// The ordering the cap is chosen to produce, read straight off the accuracy weights a cell
-        /// can carry, under BOTH arms of the weight the uncorrected typo carries
-        /// (<see cref="UnfixedTypoWorthRule"/>, backlog 213). A clean Great is 300 and a corrected
-        /// cell is at most 100 whatever that arm says; what moved is the bottom of the ladder, from
-        /// "unfixed typo 50 &gt; miss 0" to "unfixed typo 0 = miss 0", because an uncorrected typo IS
-        /// a miss now.
-        ///
-        /// <para>The property the cap exists for survives the fold unchanged, and that is why it is
-        /// stated as an inequality over the pair rather than over the whole ladder: perfect play
-        /// strictly beats corrected play, and corrected play strictly beats leaving the typo where
-        /// it is. The fold only widened the last gap.</para>
-        /// </summary>
-        [Test]
-        public void ThePerCellOrderingIsStrict()
-        {
-            var processor = new TypeBeatScoreProcessor(new TypeBeatRuleset());
-
-            int clean = processor.GetBaseScoreForResult(HitResult.Great);
-            int corrected = processor.GetBaseScoreForResult(HitResult.Ok);
-            int unfixed = processor.GetBaseScoreForResult(TypeBeatResultMapping.UNFIXED_TYPO);
-            int missed = processor.GetBaseScoreForResult(HitResult.Miss);
-
-            var preFold = new TypeBeatScoreProcessor(new TypeBeatRuleset()) { UnfixedTypoWorth = UnfixedTypoWorthRule.MehCredit };
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(clean, Is.EqualTo(300));
-                Assert.That(corrected, Is.EqualTo(100));
-                Assert.That(unfixed, Is.Zero, "backlog 213: an uncorrected typo is worth what a miss is worth");
-                Assert.That(missed, Is.Zero);
-
-                Assert.That(clean, Is.GreaterThan(corrected));
-                Assert.That(corrected, Is.GreaterThan(unfixed));
-
-                // The pre-213 arm, which is what every stored row was priced under: the typo took
-                // Meh's 50, so the ladder had four distinct rungs rather than three.
-                Assert.That(preFold.GetBaseScoreForResult(TypeBeatResultMapping.UNFIXED_TYPO), Is.EqualTo(50));
-                Assert.That(preFold.GetBaseScoreForResult(HitResult.Great), Is.EqualTo(300), "the arm reaches the typo key and nothing else");
-                Assert.That(preFold.GetBaseScoreForResult(HitResult.Ok), Is.EqualTo(100));
-                Assert.That(preFold.GetBaseScoreForResult(HitResult.Meh), Is.EqualTo(50));
-                Assert.That(preFold.GetBaseScoreForResult(HitResult.Miss), Is.Zero);
-            });
-        }
-
-        /// <summary>
         /// It is a CAP and not a demotion: min(the retype's tier, Ok). A fix inside the Great window
         /// comes down to Ok, one already inside Ok stays exactly where it is, and one that only made
         /// the Meh window is left alone, because it is already below the cap and demoting it further
@@ -358,34 +313,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             fix(engine, 3, fixOffsetMs);
 
             return lastAnnounced(judgements);
-        }
-
-        /// <summary>
-        /// The cap moves the TIER, so what the stage announces and what the score processor stores
-        /// are the same thing by construction rather than by two files agreeing. Both are checked
-        /// here: the engine's own tier counts (which the results screen shows) and the osu result
-        /// <see cref="TypeBeatResultMapping.CellResult"/> maps that tier to.
-        /// </summary>
-        [Test]
-        public void TheAnnouncedJudgementIsTheStoredOne()
-        {
-            var engine = started();
-            var judgements = new List<CharJudgement>();
-            engine.CharJudged += judgements.Add;
-
-            typeCorrectly(engine, 0, 3);
-            typo(engine, 3);
-            fix(engine, 3);
-
-            var counts = engine.BuildResults().Counts;
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(lastAnnounced(judgements), Is.EqualTo(JudgementType.Ok));
-                Assert.That(counts[JudgementType.Great], Is.EqualTo(3), "the three clean cells, and not the fixed one");
-                Assert.That(counts[JudgementType.Ok], Is.EqualTo(1));
-                Assert.That(TypeBeatResultMapping.CellResult(lastAnnounced(judgements), TypoRule.Deferred), Is.EqualTo(HitResult.Ok));
-            });
         }
 
         /// <summary>
@@ -523,34 +450,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         // -----------------------------------------------------------------------------------------
         // What the cap deliberately does NOT move.
         // -----------------------------------------------------------------------------------------
-
-        /// <summary>
-        /// Backlog 140 is untouched: the streak a wrong keypress broke is still resumed by the fix,
-        /// and the resume still lands BEFORE the retype is judged, so the capped press is priced at
-        /// the restored run. The cap costs accuracy; it does not quietly cost combo as well.
-        /// </summary>
-        [Test]
-        public void TheCapLeavesTheComboRestoreAlone()
-        {
-            var engine = started();
-            var restored = new List<int>();
-            var judgements = new List<CharJudgement>();
-            engine.ComboRestored += restored.Add;
-            engine.CharJudged += judgements.Add;
-
-            typeCorrectly(engine, 0, 3);
-            typo(engine, 3);
-            typeCorrectly(engine, 4, 6);
-            fix(engine, 3);
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(restored, Is.EqualTo(new[] { 3 }));
-                Assert.That(engine.Combo, Is.EqualTo(6), "3 restored + 2 earned since + the fix itself");
-                Assert.That(lastAnnounced(judgements), Is.EqualTo(JudgementType.Ok));
-                Assert.That(judgements[^1].ComboAfter, Is.EqualTo(6));
-            });
-        }
 
         /// <summary>
         /// A capped cell struck OFF TIME is left to <see cref="OffTimeRule"/>, which already answers

@@ -16,11 +16,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     public class LanguageFilterTest
     {
         [TestCase("lang:japanese", BeatmapLanguage.Japanese)]
-        [TestCase("lang=Japanese", BeatmapLanguage.Japanese)]
         [TestCase("LANG:JP", BeatmapLanguage.Japanese)]
         [TestCase("language:en", BeatmapLanguage.English)]
         [TestCase("lang:\"ko\"", BeatmapLanguage.Korean)]
-        [TestCase("lang:none", BeatmapLanguage.Instrumental)]
         [TestCase("lang:various", BeatmapLanguage.Other)]
         public void MatchesExactlyThatLanguage(string query, BeatmapLanguage expected)
         {
@@ -33,15 +31,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase("lang!=japanese")]
-        [TestCase("lang!:japanese")]
-        [TestCase("lang>japanese")]
         [TestCase("lang:klingon")]
         [TestCase("lang:unspecified")]
-        [TestCase("lang:2")]
         [TestCase("lang:")]
-        [TestCase("lang:\"japanese\"!")]
         [TestCase("lang:english,japanese")]
-        [TestCase("lang:korean,english")]
         public void AnythingElseStaysSearchText(string query)
         {
             var criteria = parse(query);

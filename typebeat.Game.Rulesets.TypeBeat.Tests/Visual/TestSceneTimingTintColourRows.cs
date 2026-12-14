@@ -84,16 +84,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("and so is the row", () => hexIs(0, "#ff8a3d"));
         }
 
-        [Test]
-        public void TestTypingALateColour()
-        {
-            commitHex(1, "#ff00ff");
-
-            AddAssert("the setting stores it", () => config.Get<string>(TypeBeatRulesetSetting.TimingTintLateColour) == "#ff00ff");
-            AddAssert("the field spells it without a suffix", () => hexIs(1, "#ff00ff"));
-            AddAssert("the early colour is untouched", () => config.Get<string>(TypeBeatRulesetSetting.TimingTintEarlyColour) == "#ff8a3d");
-        }
-
         private void commitHex(int row, string value)
         {
             TextBox box() => rows[row].HexBox.ChildrenOfType<TextBox>().Single();

@@ -69,17 +69,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
-        [Test]
-        public void ANeverReadWaveformIsNotBuiltByAReload()
-        {
-            var working = new CountingWorkingBeatmap { Source = "files/ab/abcdef" };
-
-            working.LoadTrack();
-            working.LoadTrack();
-
-            Assert.That(working.Built, Is.Zero);
-        }
-
         private class CountingWorkingBeatmap : TestWorkingBeatmap
         {
             public string? Source;

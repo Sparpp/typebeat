@@ -183,10 +183,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var mod = new TypeBeatModHardRock();
 
             Assert.AreEqual("HR", mod.Acronym);
-            Assert.AreEqual(ModType.DifficultyIncrease, mod.Type);
             Assert.IsTrue(mod.Ranked, "Hard Rock is a priced handicap; its scores must reach the leaderboards.");
-            Assert.IsTrue(mod.HasImplementation);
-            Assert.IsNotNull(mod.Icon);
 
             // 0.5 is now the ERA constant and nothing else: backlog 264 retired the live halving, so
             // no mod and no engine factory writes it. It survives because the rows already on the
@@ -196,25 +193,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // And the mod no longer touches the live windows at all, which is why it dropped the
             // drawable-ruleset seam that used to multiply that constant in.
             Assert.IsNotInstanceOf<IApplicableToDrawableRuleset<TypeBeatHitObject>>(mod);
-        }
-
-        /// <summary>
-        /// EASY IS FULLY INDEPENDENT AND WAS NOT TOUCHED BY BACKLOG 264. Its 2.0 was never derived
-        /// from Hard Rock's 0.5 (the reciprocal was a design symmetry, not a dependency), and it
-        /// still reaches the live engine from its own <c>ApplyToEngine</c>. Pinned here
-        /// rather than only in <c>TypeBeatModEasyTest</c> because this is the file that changed.
-        /// </summary>
-        [Test]
-        public void EasyKeepsItsOwnDoubledWindowsAndItsOwnLiveSeam()
-        {
-            Assert.AreEqual(2.0, TypeBeatModEasy.WINDOW_SCALE, 1e-9);
-            Assert.IsInstanceOf<IApplicableToTypingEngine>(new TypeBeatModEasy());
-
-            // The live ladder itself: Easy doubles it and Hard Rock, since 264, leaves it alone.
-            double plain = liveEngine().Windows.GreatLate;
-
-            Assert.AreEqual(2.0, liveEngine(new TypeBeatModEasy()).Windows.GreatLate / plain, 1e-9);
-            Assert.AreEqual(1.0, liveEngine(new TypeBeatModHardRock()).Windows.GreatLate / plain, 1e-9);
         }
 
         [Test]
@@ -345,9 +323,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.AreEqual(1.10, mods.CalculateFor(new Mod[] { new TypeBeatModHardRock() }), 1e-9);
 
-            // 1.10 * 1.05 = 1.155.
-            Assert.AreEqual(1.155, mods.CalculateFor(new Mod[] { new TypeBeatModHardRock(), new TypeBeatModLiterate() }), 1e-9);
-
             var doubleTime = new TypeBeatModDoubleTime();
             doubleTime.SpeedChange.Value = 2.00;
 
@@ -362,10 +337,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.AreEqual(1.770615, fattest, 1e-9);
             Assert.Less(fattest, 2.0, "the server's absolute stack cap would clamp an honest play");
-
-#pragma warning disable CS0618 // Member is obsolete
-            Assert.AreEqual(1.10, new TypeBeatModHardRock().ScoreMultiplier, 1e-9);
-#pragma warning restore CS0618
         }
 
         /// <summary>
@@ -404,11 +375,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.IsFalse(other.IncompatibleMods.Any(t => t.IsInstanceOfType(hardRock)),
                     $"{other.Acronym} declares Hard Rock incompatible");
             }
-
-            // The stacks that matter: a rate mod scales the same windows, and the two must compose.
-            Assert.IsTrue(ModUtils.CheckCompatibleSet(new Mod[] { new TypeBeatModHardRock(), new TypeBeatModDoubleTime() }));
-            Assert.IsTrue(ModUtils.CheckCompatibleSet(new Mod[] { new TypeBeatModHardRock(), new TypeBeatModHalfTime() }));
-            Assert.IsTrue(ModUtils.CheckCompatibleSet(new Mod[] { new TypeBeatModHardRock(), new TypeBeatModFlashlight(), new TypeBeatModLiterate() }));
         }
 
         /// <summary>

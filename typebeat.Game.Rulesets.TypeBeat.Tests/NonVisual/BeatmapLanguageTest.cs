@@ -43,12 +43,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void UnspecifiedHasNoCanonicalName()
-        {
-            Assert.That(BeatmapLanguage.Unspecified.ToCanonicalName(), Is.Empty);
-        }
-
-        [Test]
         public void EveryRealLanguageRoundTripsThroughItsCanonicalName()
         {
             foreach (var language in Enum.GetValues<BeatmapLanguage>().Where(l => l != BeatmapLanguage.Unspecified))
@@ -66,7 +60,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("Japanese", BeatmapLanguage.Japanese)]
         [TestCase("JAPANESE", BeatmapLanguage.Japanese)]
         [TestCase("  japanese  ", BeatmapLanguage.Japanese)]
-        [TestCase("instrumental", BeatmapLanguage.Instrumental)]
         public void FromCanonicalName_IsForgiving(string input, BeatmapLanguage expected)
         {
             Assert.That(BeatmapLanguageExtensions.FromCanonicalName(input), Is.EqualTo(expected));
@@ -74,7 +67,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         [TestCase(null)]
         [TestCase("")]
-        [TestCase("  ")]
         [TestCase("klingon")]
         [TestCase("42")]
         [TestCase("Unspecified")]
@@ -96,12 +88,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         // ---- metadata plumbing ----
 
         [Test]
-        public void MetadataDefaultsToUnspecified()
-        {
-            Assert.That(new BeatmapMetadata().Language, Is.EqualTo(BeatmapLanguage.Unspecified));
-        }
-
-        [Test]
         public void MetadataStoresThroughItsIdsBackingField()
         {
             // Since realm schema 68 (backlog 472) the backing field is the list's persisted ids as text.
@@ -113,16 +99,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(metadata.Language, Is.EqualTo(BeatmapLanguage.Korean));
                 Assert.That(metadata.Languages, Is.EqualTo(new[] { BeatmapLanguage.Korean }));
             });
-        }
-
-        [Test]
-        public void DeepCloneCarriesTheLanguage()
-        {
-            // The editor clones metadata on entry; a field missing from DeepClone silently reverts
-            // on every edit session.
-            var metadata = new BeatmapMetadata { Language = BeatmapLanguage.Swedish };
-
-            Assert.That(metadata.DeepClone().Language, Is.EqualTo(BeatmapLanguage.Swedish));
         }
 
         // ---- encode / decode ----

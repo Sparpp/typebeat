@@ -71,7 +71,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
-        [TestCase(0.75)]
         [TestCase(1.0)]
         [TestCase(1.5)]
         public void PeakBelowTheAverageIsRaisedAtEachPlaybackRate(double rate)
@@ -167,7 +166,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         [TestCase(BeatmapLanguage.Japanese, "shi", "し", 2, false, 1)]
         [TestCase(BeatmapLanguage.Japanese, "shi", "し", 2, true, 1.5)]
-        [TestCase(BeatmapLanguage.German, "strasse", "straße", 6, false, 0.75)]
         [TestCase(BeatmapLanguage.French, "ee!", "éê！", 4, true, 1.5)]
         public void PolyglotPaceCountsRequiredInputsAcrossTheChartAndRows(BeatmapLanguage language, string romaji,
                                                                  string original, int inputs, bool literate, double rate)

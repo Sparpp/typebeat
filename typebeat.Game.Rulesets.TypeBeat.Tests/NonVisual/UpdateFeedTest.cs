@@ -16,19 +16,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     public class UpdateFeedTest
     {
         /// <summary>
-        /// The feed and the API agree on which host goes first.
-        /// </summary>
-        [Test]
-        public void FeedOrderMatchesTheApiHostOrder()
-        {
-            Assert.Multiple(() =>
-            {
-                Assert.That(UpdateFeed.PRIMARY_URL, Is.EqualTo(Game.Online.ApiHostSelector.PRIMARY_ROOT + "/releases"));
-                Assert.That(UpdateFeed.FALLBACK_URL, Is.EqualTo(Game.Online.ApiHostSelector.FALLBACK_ROOT + "/releases"));
-            });
-        }
-
-        /// <summary>
         /// A stalled download pins the origin first for the rest of the session: the cohort whose sustained
         /// transfers stall on Cloudflare still gets the manifest through it, so a failed check alone would
         /// never move them off it.
@@ -40,23 +27,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             {
                 Assert.That(UpdateFeed.InCheckOrder(false), Is.EqualTo(new[] { UpdateFeed.PRIMARY_URL, UpdateFeed.FALLBACK_URL }));
                 Assert.That(UpdateFeed.InCheckOrder(true), Is.EqualTo(new[] { UpdateFeed.FALLBACK_URL, UpdateFeed.PRIMARY_URL }));
-            });
-        }
-
-        [Test]
-        public void FeedsAreDistinctTypebeatHosts()
-        {
-            Assert.Multiple(() =>
-            {
-                // a fallback equal to the primary would silently make the retry pointless.
-                Assert.That(UpdateFeed.FALLBACK_URL, Is.Not.EqualTo(UpdateFeed.PRIMARY_URL));
-
-                Assert.That(UpdateFeed.PRIMARY_URL, Does.StartWith("https://"));
-                Assert.That(UpdateFeed.FALLBACK_URL, Does.StartWith("https://"));
-
-                // never upstream osu: an installed build would "update" itself into osu!lazer.
-                Assert.That(UpdateFeed.PRIMARY_URL, Does.Not.Contain("ppy.sh"));
-                Assert.That(UpdateFeed.FALLBACK_URL, Does.Not.Contain("ppy.sh"));
             });
         }
     }

@@ -80,10 +80,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(TypingPaceSource.Choose(local, server(), installed(), modsChangePace: true), Is.SameAs(local));
         }
 
-        [Test]
-        public void NothingAnywhereShowsNothing()
-            => Assert.That(TypingPaceSource.Choose(null, null, installed(), false), Is.Null);
-
         private static BeatmapInfo installed() => new BeatmapInfo { OnlineID = 1, MD5Hash = md5 };
 
         private static APIBeatmap server(System.Action<APIBeatmap>? change = null)

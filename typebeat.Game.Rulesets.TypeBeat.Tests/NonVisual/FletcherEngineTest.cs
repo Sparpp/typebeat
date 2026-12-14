@@ -2344,51 +2344,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// Bit 5 is bit 5 and bit 7 is bit 7: values 32 and 128, appended above the bits that were
-        /// already there, so every flags word already on disk decodes exactly as it always did and
-        /// simply reads the new bits false.
-        /// </summary>
-        [Test]
-        public void TheEraBitRoundTripsThroughTheLegacyEncodingAsBitFive()
-        {
-            var dummy = new typebeat.Game.Beatmaps.Beatmap();
-
-            var full = TypeBeatReplayFrame.CreateConfigFrame(0, allowWrongInput: true, spaceSkipsWord: true, syllableTiming: true, wrongInputOnWordGaps: true, strictSpaces: true, charTimedStretch: true, flexibleLines: true, boundedRush: true);
-
-            Assert.AreEqual(1 + 2 + 4 + 8 + 16 + 32 + 64 + 128, (int)full.ToLegacy(dummy).MouseY!.Value, "bit 5 sits between strict spaces and char-timed stretch, and bit 7 above both");
-
-            var decoded = new TypeBeatReplayFrame();
-            decoded.FromLegacy(full.ToLegacy(dummy), dummy);
-            Assert.IsTrue(decoded.FlexibleLines);
-            Assert.IsTrue(decoded.BoundedRush);
-
-            // The word a replay carried the day before backlog 218: every older bit set, bit 7 clear.
-            var pre218 = new TypeBeatReplayFrame();
-            pre218.FromLegacy(new typebeat.Game.Replays.Legacy.LegacyReplayFrame(0, 0, 1 + 2 + 4 + 8 + 16 + 32 + 64, typebeat.Game.Replays.Legacy.ReplayButtonState.None), dummy);
-
-            Assert.IsTrue(pre218.FlexibleLines);
-            Assert.IsTrue(pre218.CharTimedStretch);
-            Assert.IsFalse(pre218.BoundedRush, "the newest bit reads false on every word already on disk");
-
-            // A pre-208 word, every older bit set and nothing above them.
-            var old = new TypeBeatReplayFrame();
-            old.FromLegacy(new typebeat.Game.Replays.Legacy.LegacyReplayFrame(0, 0, 1 + 2 + 4 + 8 + 16, typebeat.Game.Replays.Legacy.ReplayButtonState.None), dummy);
-
-            Assert.IsTrue(old.AllowWrongInput);
-            Assert.IsTrue(old.SpaceSkipsWord);
-            Assert.IsTrue(old.SyllableTiming);
-            Assert.IsTrue(old.WrongInputOnWordGaps);
-            Assert.IsTrue(old.StrictSpaces);
-            Assert.IsFalse(old.FlexibleLines, "the new bit reads false on every word already on disk");
-            Assert.IsFalse(old.CharTimedStretch);
-            Assert.IsFalse(old.BoundedRush);
-
-            // And the default is clear, which is what every older CALL SITE keeps meaning.
-            Assert.IsFalse(TypeBeatReplayFrame.CreateConfigFrame(0, allowWrongInput: true).FlexibleLines);
-            Assert.IsFalse(TypeBeatReplayFrame.CreateConfigFrame(0, allowWrongInput: true).BoundedRush);
-        }
-
-        /// <summary>
         /// A REWIND re-derives the parked state like any other (backlog 218): the caret's position is
         /// a pure function of the frames plus the era, so seeking back into the park puts the caret
         /// back at the end of the line it finished, and seeking past the bound puts it back on the

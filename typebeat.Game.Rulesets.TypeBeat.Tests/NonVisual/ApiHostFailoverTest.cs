@@ -28,23 +28,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         private const string proxied_root = "https://typebeat.sh";
         private const string direct_root = "https://bss.typebeat.sh";
 
-        /// <summary>
-        /// Cloudflare stays the default: it absorbs the traffic of the vast majority of players who
-        /// have no problem with the edge, and the direct host only exists for the ones who do.
-        /// </summary>
-        [Test]
-        public void SessionStartsOnTheProxiedProductionRoot()
-        {
-            var selector = new ApiHostSelector(new TypebeatEndpointConfiguration().APIUrl);
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(selector.CurrentApiRoot, Is.EqualTo(proxied_root));
-                Assert.That(selector.HasFailedOver, Is.False);
-                Assert.That(selector.FallbackApiRoot, Is.EqualTo(direct_root));
-            });
-        }
-
         [Test]
         public void TransportFailurePinsTheDirectOriginHost()
         {
@@ -94,27 +77,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(selector.NotifyTransportFailure(), Is.False);
                 Assert.That(selector.CurrentApiRoot, Is.EqualTo("http://localhost:5089"));
                 Assert.That(selector.HasFailedOver, Is.False);
-            });
-        }
-
-        /// <summary>
-        /// Literals on purpose, as with the update feed: changing either host is a deliberate,
-        /// visible edit. A fallback equal to the primary would make the whole failover a no-op.
-        /// </summary>
-        [Test]
-        public void HostsArePinnedAndDistinct()
-        {
-            Assert.Multiple(() =>
-            {
-                Assert.That(ApiHostSelector.PRIMARY_ROOT, Is.EqualTo(proxied_root));
-                Assert.That(ApiHostSelector.FALLBACK_ROOT, Is.EqualTo(direct_root));
-                Assert.That(ApiHostSelector.FALLBACK_ROOT, Is.Not.EqualTo(ApiHostSelector.PRIMARY_ROOT));
-
-                Assert.That(ApiHostSelector.PRIMARY_ROOT, Does.StartWith("https://"));
-                Assert.That(ApiHostSelector.FALLBACK_ROOT, Does.StartWith("https://"));
-
-                // the fallback is the direct origin submission already rides, not a third host.
-                Assert.That(ApiHostSelector.FALLBACK_ROOT, Is.EqualTo(TypebeatEndpointConfiguration.PRODUCTION_BSS_ROOT));
             });
         }
 

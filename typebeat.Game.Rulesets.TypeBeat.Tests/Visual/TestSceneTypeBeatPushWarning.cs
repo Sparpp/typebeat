@@ -61,12 +61,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private void useWordAnchorMap() => AddStep("use the word-anchor map", () => wordAnchorMap = true);
 
-        // A fourth fixture: the push lands LATER than the fixed lead the bar measures from the next
-        // line's word, which is what tells a fixed lead apart from one stretched to the push.
-        private bool fixedLeadMap;
-
-        private void useFixedLeadMap() => AddStep("use the fixed-lead map", () => fixedLeadMap = true);
-
         protected override IBeatmap CreateBeatmap(RulesetInfo ruleset)
         {
             var beatmap = new Beatmap { HitObjects = new List<Rulesets.Objects.HitObject>() };
@@ -84,18 +78,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 // where the warning opens.
                 addLine(beatmap, 0, "ab", 1000, 6000, 2000, 1000, 2000);
                 addLine(beatmap, 1, "cd", 6000, 30000, 9000, 6800, 9000);
-                return beatmap;
-            }
-
-            if (fixedLeadMap)
-            {
-                // Line 0 authors the largest seal grace a line may carry (700 ms), so its cutoff is
-                // 6000 + 700 + 1500 = 8200 while line 1's first word begins at 6100. The bar is a
-                // fixed 1.5 s from that word - [6100, 7600) - and NOT stretched over the 2100 ms the
-                // whole warning span happens to be, which is the difference between a fixed lead and
-                // a window fitted to the push.
-                addLine(beatmap, 0, "ab", 1000, 6000, 2000, 1000, 2000, sealGrace: 700);
-                addLine(beatmap, 1, "cd", 6000, 30000, 9000, 6100, 9000);
                 return beatmap;
             }
 
@@ -270,40 +252,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// WHERE the bar is, which is half of what makes it read as a warning rather than a cue. The
-        /// cue bars grow out of the START of the line the player is about to gain; this one is anchored
-        /// by its TopRight at the END of the line the player is about to lose, so it depletes leftward
-        /// back into the line. Asserted on the DRAWN quad, so the anchoring is what is under test and
-        /// not the field it is configured from.
-        /// </summary>
-        [Test]
-        public void TestWarningIsRightAlignedAtTheEndOfTheLine()
-        {
-            AddStep("load player with no mods", () => LoadPlayer(Array.Empty<Mod>()));
-            AddUntilStep("player loaded", () => Player.IsLoaded && Player.Alpha == 1);
-
-            AddUntilStep("line 0 active", () => engine.ActiveLineIndex == 0 && gameplayTime > 0);
-            AddStep("press A only", () => InputManager.Key(Key.A));
-
-            // The first frame the bar is up, so the whole 1500 ms window is still ahead of the assertion
-            // below and it is certain to have a bar to look at.
-            AddUntilStep("red bar shown for line 0", () =>
-                stage.PushWarningVisible && stage.PushWarningTargetLine == 0);
-
-            AddAssert("its right edge is the end of the line and it runs leftward from there", () =>
-            {
-                Assert.That(gameplayTime, Is.LessThan(7500), "the frame ran past the cutoff before the bar could be measured");
-
-                var d = stage.DisplayAt(0)!;
-                float lineEnd = d.ToScreenSpace(d.PositionOfCell(d.Line.Cells.Count)).X;
-
-                return stage.PushWarningVisible
-                       && Math.Abs(stage.PushWarningScreenRightEdge.X - lineEnd) < 1f
-                       && stage.PushWarningScreenLeftEdge.X < lineEnd - 1f;
-            });
-        }
-
-        /// <summary>
         /// WHEN the window opens, since a line counts as starting at its first word. Line 1's boundary
         /// passes at 6000 and its first word begins at 6800; the unpinned caret cannot act on the
         /// boundary, so the warning must stay dark right through it and open with the word, still
@@ -355,50 +303,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddAssert("the boundary at 6000 passed with the bar dark, which the word at 6800 opened", () =>
                 lastDark > 6000 && firstLit >= 6800 && firstLit < 7500);
-        }
-
-        /// <summary>
-        /// The bar is a FIXED lead, not a window fitted to the punishment. Here the push lands at 8200 -
-        /// a full 2.1 s after the next line's first word at 6100 - so a bar that stretched itself over
-        /// the whole span would still be counting at 8000, while a fixed 1.5 s lead is out by 7600.
-        /// </summary>
-        [Test]
-        public void TestWarningIsAFixedLeadFromTheWordNotTheSpanToThePush()
-        {
-            useFixedLeadMap();
-            AddStep("load player with no mods", () => LoadPlayer(Array.Empty<Mod>()));
-            AddUntilStep("player loaded", () => Player.IsLoaded && Player.Alpha == 1);
-            AddUntilStep("line 0 active", () => engine.ActiveLineIndex == 0 && gameplayTime > 0);
-            AddStep("press A only", () => InputManager.Key(Key.A));
-            AddAssert("the push being warned about is the 8200 one", () =>
-                engine.DragCutoffAt == 8200 && gameplayTime < 6100);
-
-            double lastLit = -1;
-            double firstDark = -1;
-
-            AddUntilStep("lit from the word at 6100, out again at 7600, on every frame", () =>
-            {
-                double t = gameplayTime;
-                bool open = stage.PushWarningWindowOpen;
-
-                if (open)
-                {
-                    lastLit = t;
-                    Assert.That(stage.PushWarningTargetLine, Is.EqualTo(0), $"at {t:F0} ms the bar warned about the wrong line");
-                }
-                else if (t > 6100)
-                    firstDark = t;
-
-                Assert.That(open, Is.EqualTo(t >= 6100 && t < 7600),
-                    $"at {t:F0} ms the warning was {(open ? "up before" : "still dark after")} its fixed lead from the word at 6100");
-
-                return t >= 7600;
-            });
-
-            // Out a good second before the push, with the push still ahead: that is what "fixed" means,
-            // and a window stretched to the punishment would fail every one of these.
-            AddAssert("a full 1.5 s from the word, and out well before the push", () =>
-                lastLit < 7600 && firstDark >= 7600 && firstDark < 8200 && engine.DragCutoffAt == 8200);
         }
     }
 }

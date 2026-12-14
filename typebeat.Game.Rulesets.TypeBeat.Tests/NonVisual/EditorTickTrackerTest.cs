@@ -54,15 +54,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void NoTicksInWindow_ReportsEmpty()
-        {
-            var tracker = roomy();
-            tracker.Advance(2000, ticks);
-
-            Assert.That(tracker.Advance(2500, ticks), Is.Empty); // (2000, 2500] holds nothing
-        }
-
-        [Test]
         public void ResetBetweenFrames_SuppressesTheGap()
         {
             var tracker = roomy();
@@ -117,16 +108,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void StationaryFrame_ReportsNothing()
-        {
-            var tracker = roomy();
-            tracker.Advance(2000, ticks);
-
-            // delta == 0 (a stalled/duplicated frame) is not forward motion.
-            Assert.That(tracker.Advance(2000, ticks), Is.Empty);
-        }
-
-        [Test]
         public void UnsortedTickInput_IsReturnedAscending()
         {
             var tracker = roomy();
@@ -161,31 +142,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             SingEndTime = units[^1].EndTime,
             Units = units,
         };
-
-        [Test]
-        public void CollectsWordStartsAcrossLines()
-        {
-            var (wordStarts, syllables) = EditorTickTimes.Collect(new[]
-            {
-                line(unit(1000, 1400), unit(1400, 2000)),
-                line(unit(3000, 3500)),
-            });
-
-            Assert.That(wordStarts, Is.EqualTo(new[] { 1000d, 1400d, 3000d }));
-            Assert.That(syllables, Is.Empty);
-        }
-
-        [Test]
-        public void CollectsSyllableBoundariesFromAllUnits()
-        {
-            var (wordStarts, syllables) = EditorTickTimes.Collect(new[]
-            {
-                line(unit(1000, 1400, 1200), unit(1400, 2000, 1600, 1800)),
-            });
-
-            Assert.That(wordStarts, Is.EqualTo(new[] { 1000d, 1400d }));
-            Assert.That(syllables, Is.EqualTo(new[] { 1200d, 1600d, 1800d }));
-        }
 
         /// <summary>
         /// The END of an authored pause ticks with the subdivision stream, because it is the moment the

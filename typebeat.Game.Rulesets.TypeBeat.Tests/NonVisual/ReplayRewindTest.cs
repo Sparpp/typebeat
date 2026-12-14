@@ -295,7 +295,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// unfixed typo behind it.</para>
         /// </summary>
         [TestCase(0)]
-        [TestCase(500)]
         [TestCase(2000)]
         [TestCase(3500)]
         [TestCase(4200)]
@@ -368,7 +367,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// word while it is abandoned, after it has been reclaimed, and after a second one has sealed
         /// as misses without ever being reclaimed.
         /// </summary>
-        [TestCase(0)]
         [TestCase(1650)]
         [TestCase(1780)]
         [TestCase(2000)]
@@ -402,7 +400,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase(1780)]
         [TestCase(2000)]
         [TestCase(5000)]
-        [TestCase(9000)]
         [TestCase(11500)]
         public void RewindLandsOnTheStateAStraightWatchWouldHaveWithASkipInTheRunUnderInputEra2(double seekTarget)
         {

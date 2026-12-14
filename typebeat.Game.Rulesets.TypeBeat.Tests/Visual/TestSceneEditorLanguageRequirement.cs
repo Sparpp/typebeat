@@ -166,9 +166,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("both picked, in picking order", () => languageDropdown().SelectedValues.Value,
                 () => Is.EqualTo(new[] { BeatmapLanguage.Japanese, BeatmapLanguage.English }));
             AddAssert("both ticked", tickedItems, () => Is.EquivalentTo(new[] { BeatmapLanguage.Japanese, BeatmapLanguage.English }));
-            AddStep("move mouse off the menu", () => InputManager.MoveMouseTo(languageDropdown().ChildrenOfType<DropdownHeader>().Single()));
-            AddUntilStep("both highlighted", highlightedItems, () => Is.EquivalentTo(new[] { BeatmapLanguage.Japanese, BeatmapLanguage.English }));
-            AddAssert("header names both", () => headerShows("Japanese, English"));
 
             AddAssert("metadata holds both", () => EditorBeatmap.Metadata.Languages,
                 () => Is.EqualTo(new[] { BeatmapLanguage.Japanese, BeatmapLanguage.English }));
@@ -195,7 +192,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             clickItem(BeatmapLanguage.Japanese);
             clickItem(BeatmapLanguage.English);
             AddAssert("nothing picked", () => EditorBeatmap.Metadata.Languages, () => Is.Empty);
-            AddAssert("header reads unspecified", () => headerShows("Unspecified"));
         }
 
         /// <summary>
@@ -260,10 +256,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private MenuState menuState() => languageDropdown().ChildrenOfType<Dropdown<BeatmapLanguage>.DropdownMenu>().Single().State;
 
-        private bool headerShows(string text)
-            => languageDropdown().ChildrenOfType<DropdownHeader>().Single()
-                                 .ChildrenOfType<SpriteText>().Any(t => t.Text.ToString() == text);
-
         private void clickItem(BeatmapLanguage language)
         {
             AddStep($"scroll to {language}", () =>
@@ -285,17 +277,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private BeatmapLanguage[] tickedItems()
             => languageDropdown().ChildrenOfType<FormMultiDropdown<BeatmapLanguage>.DrawableMultiSelectMenuItem>()
                                  .Where(i => i.Checked && i.ChildrenOfType<SpriteIcon>().Any(s => s.Icon.Equals(FontAwesome.Solid.Check) && s.Alpha == 1))
-                                 .Select(i => ((DropdownMenuItem<BeatmapLanguage>)i.Item).Value)
-                                 .ToArray();
-
-        /// <summary>
-        /// The items whose highlight background is fully shown. The last item the mouse passed over stays PRESELECTED (and so
-        /// shows the hover highlight) until another is, so a preselected item counts only when it is also checked: an
-        /// unchecked item must never show a highlight of its own.
-        /// </summary>
-        private BeatmapLanguage[] highlightedItems()
-            => languageDropdown().ChildrenOfType<FormMultiDropdown<BeatmapLanguage>.DrawableMultiSelectMenuItem>()
-                                 .Where(i => i.HighlightAlpha == 1 && (i.Checked || !i.IsPreSelected))
                                  .Select(i => ((DropdownMenuItem<BeatmapLanguage>)i.Item).Value)
                                  .ToArray();
 

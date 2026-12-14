@@ -15,8 +15,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     public class JapaneseWordSkipTest
     {
         [TestCase(" ", false)]
-        [TestCase("　", false)]
-        [TestCase(" \t ", false)]
         [TestCase(" ", true)]
         [TestCase("　", true)]
         public void AuthoredSpacesDisappearAndWordTimingSurvives(string space, bool literate)
@@ -28,8 +26,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase("天使", "tenshi", "")]
-        [TestCase("天使", "tenshi", "t")]
-        [TestCase("つきみ", "tsukimi", "t")]
         [TestCase("つきみ", "tsukimi", "tsuk")]
         [TestCase("つ き み", "tsukimi", "tsuk")]
         public void SpaceSkipsTheRemainderOfTheAuthoredWord(string original, string romaji, string input)

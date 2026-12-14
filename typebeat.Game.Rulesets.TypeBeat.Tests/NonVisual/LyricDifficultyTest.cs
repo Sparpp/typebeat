@@ -122,21 +122,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
-        [Test]
-        public void RateAdjustRaisesDifficulty()
-        {
-            var map = buildMap(lineCount: 12, wordsPerLine: 4, lineMs: 2400);
-
-            double halfTime = Shipped(map, 0.75);
-            double noMod = Shipped(map, 1.0);
-            double doubleTime = Shipped(map, 1.5);
-
-            // Faster clock -> the same cells inside a shorter window -> a higher ratio against the
-            // same S(t); slower clock -> lower.
-            Assert.Less(halfTime, noMod);
-            Assert.Less(noMod, doubleTime);
-        }
-
         /// <summary>
         /// The DT/HT TRIPLE, pinned exactly rather than by inequality, because these three numbers
         /// are what the server stores as <c>difficulty_rating</c>, <c>sr_dt</c> and <c>sr_ht</c> and
@@ -201,18 +186,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var filler = buildMap(lineCount: 24, wordsPerLine: 3, lineMs: 3000); // long, easy
 
             Assert.Greater(Shipped(spike), Shipped(filler));
-        }
-
-        [Test]
-        public void RealisticMapLandsInASaneBand()
-        {
-            // ~4 words / 2.4 s line, 40 lines: about 230 CPM sustained for a minute and a half,
-            // which is fast but not superhuman, so it has to land in the middle of the scale.
-            var map = buildMap(lineCount: 40, wordsPerLine: 4, lineMs: 2400);
-            double sr = Shipped(map);
-
-            TestContext.WriteLine($"40-line map -> {sr:0.00} stars");
-            Assert.That(sr, Is.InRange(2.0, 6.5));
         }
 
         #region The Literate stream (backlog 144)

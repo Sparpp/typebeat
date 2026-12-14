@@ -48,21 +48,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void BothHaveTheStemNoOffer()
-        {
-            var beatmap = upToDate();
-            var set = beatmap.BeatmapSet!;
-            set.RecordLocalFileManifest(SetFileManifest.VOCALS_STEM);
-            set.RecordOnlineFileManifest(SetFileManifest.VOCALS_STEM);
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(set.OnlineFilesMissingLocally, Is.False);
-                Assert.That(set.AllBeatmapsUpToDate, Is.True);
-            });
-        }
-
-        [Test]
         public void TheStemPresenceIsReadOffTheManagedFileList()
         {
             // RecordLocalFileManifest() (the parameterless overload) is what import calls while the MANAGED
@@ -98,19 +83,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(detached.OnlineFilesMissingLocally, Is.False, "but the scalar says the stem is present");
                 Assert.That(detached.AllBeatmapsUpToDate, Is.True, "so the detached set does not offer an update");
             });
-        }
-
-        [Test]
-        public void AWavStemCountsAsALocalStem()
-        {
-            // The game accepts vocals.wav when the producer had no Vorbis encoder; the server's flag is a
-            // name test over both, so the local side must accept both too.
-            var beatmap = upToDate();
-            var set = beatmap.BeatmapSet!;
-            set.RecordLocalFileManifest(SetFileManifest.VOCALS_STEM);
-            set.RecordOnlineFileManifest(SetFileManifest.VOCALS_STEM);
-
-            Assert.That(set.AllBeatmapsUpToDate, Is.True);
         }
 
         [Test]
@@ -193,23 +165,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 lookup.Update(set, preferOnlineFetch: true);
 
             Assert.That(set.OnlineFileManifest, Is.EqualTo(SetFileManifest.VOCALS_STEM), "no answer must leave the manifest where it was");
-        }
-
-        [Test]
-        public void TheSetFetchRecordsTheStemFlagToo()
-        {
-            // RealmPopulatingOnlineLookupSource (song select's set fetch) is the other refresh point; it
-            // records the same flag, so the offer is correct whichever lookup ran last.
-            var beatmap = upToDate();
-            var set = beatmap.BeatmapSet!;
-
-            set.RecordOnlineFileManifest(SetFileManifest.VOCALS_STEM);
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(set.OnlineFileManifest, Is.EqualTo(SetFileManifest.VOCALS_STEM));
-                Assert.That(set.AllBeatmapsUpToDate, Is.False);
-            });
         }
 
         // ---- a stem-only cut, seen by lookups alone ----

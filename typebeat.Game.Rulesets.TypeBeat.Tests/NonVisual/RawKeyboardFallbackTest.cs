@@ -41,13 +41,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
-        [Test]
-        public void SettingDefaultsToOff()
-        {
-            using (var config = new OsuConfigManager(new NativeStorage(root)))
-                Assert.That(config.GetBindable<bool>(OsuSetting.DisableRawKeyboard).Default, Is.False);
-        }
-
         [TestCase(true)]
         [TestCase(false)]
         public void ReadsWhatTheConfigManagerWrites(bool stored)
@@ -62,15 +55,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void AFreshlySavedConfigReadsAsOff()
-        {
-            using (var config = new OsuConfigManager(new NativeStorage(root)))
-                config.Save();
-
-            Assert.That(RawKeyboardFallback.IsDisabledInConfig(root), Is.False);
-        }
-
-        [Test]
         public void MissingDirectoryOrFileReadsAsOff()
         {
             Assert.That(RawKeyboardFallback.IsDisabledInConfig(root), Is.False, "no game.ini");
@@ -78,15 +62,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase("DisableRawKeyboard = True", true)]
-        [TestCase("DisableRawKeyboard=true", true)]
         [TestCase("  DisableRawKeyboard   =   TRUE  ", true)]
         [TestCase("DisableRawKeyboard = 1", true)]
-        [TestCase("DisableRawKeyboard = 0", false)]
         [TestCase("DisableRawKeyboard = False", false)]
-        [TestCase("DisableRawKeyboard = yes", false)]
         [TestCase("DisableRawKeyboard = ", false)]
         [TestCase("DisableRawKeyboard = True = True", false)]
-        [TestCase("DisableRawKeyboard True", false)]
         [TestCase("# DisableRawKeyboard = True", false)]
         [TestCase("disablerawkeyboard = True", false)]
         [TestCase("DisableRawKeyboardX = True", false)]

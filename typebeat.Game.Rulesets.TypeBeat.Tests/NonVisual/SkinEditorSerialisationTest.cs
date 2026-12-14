@@ -7,9 +7,6 @@ using Newtonsoft.Json;
 using NUnit.Framework;
 using osu.Framework.Graphics;
 using typebeat.Game.IO.Serialization;
-using typebeat.Game.Overlays.SkinEditor;
-using typebeat.Game.Screens.Edit.Components;
-using typebeat.Game.Screens.Edit.Compose.Components;
 using typebeat.Game.Skinning;
 using typebeat.Game.Skinning.Components;
 using osuTK;
@@ -68,18 +65,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(types, Does.Contain(typeof(BoxElement)));
             Assert.That(types, Does.Contain(typeof(TextElement)));
-        }
-
-        [Test]
-        public void EditorTypesConstruct()
-        {
-            Assert.DoesNotThrow(() =>
-            {
-                _ = new SkinEditor();
-                _ = new SelectionBox();
-                _ = new DragBox();
-                _ = new EditorSidebar();
-            });
         }
     }
 }

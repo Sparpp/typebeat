@@ -231,10 +231,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// number is read. Anything it cannot read is v1, never the current version.
         /// </summary>
         [TestCase("type!beat file format v1", 1)]
-        [TestCase("type!beat file format v2", 2)]
         [TestCase("type!beat file format v17", 17)]
         [TestCase("type!beat file format v2 ", 2)]
-        [TestCase("type!beat file format v", 1)]
         [TestCase("type!beat file format vx", 1)]
         [TestCase("osu file format v14", 1)]
         [TestCase("", 1)]

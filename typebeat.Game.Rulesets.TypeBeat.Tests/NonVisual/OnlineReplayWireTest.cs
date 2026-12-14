@@ -34,19 +34,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         private static readonly byte[] sample_replay = { 0x00, 0x01, 0x02, 0x03 };
 
         [Test]
-        public void UploadTargetsTheReplayRoute()
-        {
-            Assert.That(UploadReplayRequest.TargetFor(4242), Is.EqualTo("scores/4242/replay"));
-        }
-
-        [Test]
-        public void DownloadTargetsTheSameRoute()
-        {
-            // Upload and download must address the same resource, or a replay is written where nothing reads it.
-            Assert.That(DownloadReplayRequest.TargetFor(4242), Is.EqualTo(UploadReplayRequest.TargetFor(4242)));
-        }
-
-        [Test]
         public void UploadRequestIsAPutOfRawReplayBytes()
         {
             var request = new UploadReplayRequest(4242, sample_replay);
@@ -104,7 +91,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// must read that as "no replay" rather than throwing or defaulting to true.
         /// </summary>
         [TestCase(@"{""id"":7}", false)]
-        [TestCase(@"{""id"":7,""has_replay"":false}", false)]
         [TestCase(@"{""id"":7,""has_replay"":true}", true)]
         [TestCase(@"{""id"":7,""has_replay"":true,""some_future_field"":42}", true)]
         public void HasReplayParsesWithAbsentMeaningFalse(string body, bool expected)

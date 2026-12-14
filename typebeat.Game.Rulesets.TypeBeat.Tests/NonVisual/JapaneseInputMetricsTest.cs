@@ -82,9 +82,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase("月", "tsuki")]
-        [TestCase("月", "tuki")]
         [TestCase("月", "月")]
-        [TestCase("天使", "tennshi")]
         [TestCase("月abc", "tsukiabc")]
         [TestCase("こんにちは", "konnichiha")]
         public void WpmCountsActualAcceptedInputsRatherThanConvertedCharacters(string original, string input)

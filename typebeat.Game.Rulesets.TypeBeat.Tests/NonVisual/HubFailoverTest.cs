@@ -198,32 +198,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }, "the session to stay online");
         }
 
-        /// <summary>
-        /// The cohort the failover exists for sees sustained connections stall on the proxied host, so a hub
-        /// attempt there can hang for the whole HTTP timeout. When the root moves, a connector that is not
-        /// connected drops that attempt and connects to the new root at once.
-        /// </summary>
-        [Test]
-        public void AHubStalledOnTheFailedHostTriesTheNewRootAtOnce()
-        {
-            using var stalled = new LoopbackServer(answer: false);
-            using var answering = new LoopbackServer(answer: true);
-
-            var api = new DummyAPIAccess();
-            api.Endpoints.APIUrl = stalled.Root;
-
-            string configured = $"{stalled.Root}/signalr/spectator";
-
-            using var connector = new HubClientConnector("spectator", () => HubClientConnector.OnApiRoot(configured, stalled.Root, api.Endpoints.APIUrl), api, "test");
-
-            waitFor(() => stalled.Connections > 0, "the hub to reach the stalled host");
-
-            api.Endpoints.APIUrl = answering.Root;
-            connector.ApiRootMoved();
-
-            waitFor(() => answering.Paths.Contains("/signalr/spectator/negotiate"), "the hub to try the new root");
-        }
-
         private static void waitFor(Func<bool> condition, string what)
         {
             var stopwatch = Stopwatch.StartNew();

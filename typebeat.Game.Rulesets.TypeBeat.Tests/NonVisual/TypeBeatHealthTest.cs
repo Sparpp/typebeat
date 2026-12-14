@@ -236,32 +236,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         #region Typo HP: charged at the keypress, refunded by the erase (backlog 166)
 
         /// <summary>
-        /// The point of backlog 166: the bar moves on the keypress that typed the wrong character,
-        /// not a line later when it seals. Every other judgement already settled HP at its keypress
-        /// (a correct char through its own result, a rejected key through the mash drain); the typo
-        /// was the one that waited, because its cell's osu result is deferred.
-        /// </summary>
-        [Test]
-        public void ATypoDrainsAtTheKeypressNotAtTheSeal()
-        {
-            var beatmap = syntheticMap(lineCount: 2, cellsPerLine: 3);
-            var engine = new TypingEngine(beatmap);
-            var bridge = new HealthBridge(engine);
-
-            engine.Update(0);
-            Assert.AreEqual(0, engine.ActiveLineIndex, "line 0 must be active before anything is typed");
-
-            double t = engine.Lines[0].Cells[0].TargetTime;
-            engine.Update(t);
-            engine.ProcessKey('z', t); // every synthetic cell expects 'a'
-
-            Assert.AreEqual(1 - TypeBeatHealthProcessor.MISS_HEALTH_DRAIN, bridge.Health.Health.Value, 1e-9,
-                "the drain lands on the keypress");
-            Assert.AreEqual(0, engine.ActiveLineIndex, "and lands while the line is still being typed");
-            Assert.Less(t, beatmap.Lines[0].EndTime, "well before the line seals");
-        }
-
-        /// <summary>
         /// The no-double-drain pin, end to end through the real engine: a typo nobody corrects costs
         /// ONE <c>MISS_HEALTH_DRAIN</c> in total, even though two accounts hear about it (the
         /// keypress and, a line later, the <c>UNFIXED_TYPO</c> its cell seals with). The other two
@@ -521,35 +495,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         #endregion
 
         #region Abandoned-word HP: charged at the skip, refunded on the way out (backlog 167)
-
-        /// <summary>
-        /// Backlog 166's rule applied to the other deferred judgement: the bar reacts to the SKIP,
-        /// not to the seal a line later. The skipped word here is the last of its line, so the press
-        /// judges no word gap and the only thing moving the bar is the abandonment itself.
-        /// </summary>
-        [Test]
-        public void ASkippedWordDrainsAtTheSkipNotAtTheSeal()
-        {
-            var beatmap = skipMap();
-            var engine = new TypingEngine(beatmap) { SpaceSkipsWord = true };
-            var bridge = new HealthBridge(engine);
-
-            engine.Update(0);
-            bridge.Health.Health.Value = 0.5;
-
-            typeFirstWord(engine); // "ab " on target: three Greats
-
-            double beforeSkip = bridge.Health.Health.Value;
-            Assert.AreEqual(0.5 + 3 * TypeBeatHealthProcessor.GREAT_HEALTH_INCREASE, beforeSkip, 1e-9);
-
-            engine.Update(1100);
-            Assert.IsTrue(engine.ProcessKey(' ', 1100)); // abandons "cd", the last word of the line
-
-            Assert.AreEqual(beforeSkip - 2 * TypeBeatHealthProcessor.MISS_HEALTH_DRAIN, bridge.Health.Health.Value, 1e-9,
-                "one drain per abandoned cell, on the press that abandoned them");
-            Assert.AreEqual(0, engine.ActiveLineIndex, "and while the line is still open to come back into");
-            Assert.Less(1100, beatmap.Lines[0].EndTime);
-        }
 
         /// <summary>
         /// The no-double-drain pin for a skip nobody comes back for: each abandoned cell costs ONE

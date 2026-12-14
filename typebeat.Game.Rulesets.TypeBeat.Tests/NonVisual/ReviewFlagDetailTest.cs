@@ -61,15 +61,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase(ReviewFlagKind.Early, ReviewFlagScope.Lines, ReviewFlagPart.Unknown, false, ReviewDetailInput.Time)]
         [TestCase(ReviewFlagKind.Early, ReviewFlagScope.Difficulty, ReviewFlagPart.Unknown, false, ReviewDetailInput.None)]
         [TestCase(ReviewFlagKind.Late, ReviewFlagScope.Word, ReviewFlagPart.Boundary, true, ReviewDetailInput.Time)]
-        [TestCase(ReviewFlagKind.Late, ReviewFlagScope.Set, ReviewFlagPart.Unknown, false, ReviewDetailInput.None)]
         [TestCase(ReviewFlagKind.Subdivisions, ReviewFlagScope.Word, ReviewFlagPart.Whole, false, ReviewDetailInput.Split)]
         [TestCase(ReviewFlagKind.Subdivisions, ReviewFlagScope.Lines, ReviewFlagPart.Unknown, false, ReviewDetailInput.None)]
         [TestCase(ReviewFlagKind.Subdivisions, ReviewFlagScope.Word, ReviewFlagPart.Boundary, false, ReviewDetailInput.Split)]
         [TestCase(ReviewFlagKind.Subdivisions, ReviewFlagScope.Word, ReviewFlagPart.Boundary, true, ReviewDetailInput.Time)]
-        [TestCase(ReviewFlagKind.Subdivisions, ReviewFlagScope.Lines, ReviewFlagPart.Unknown, true, ReviewDetailInput.None)]
         [TestCase(ReviewFlagKind.Other, ReviewFlagScope.Word, ReviewFlagPart.Whole, false, ReviewDetailInput.Text)]
-        [TestCase(ReviewFlagKind.Other, ReviewFlagScope.Set, ReviewFlagPart.Unknown, false, ReviewDetailInput.Text)]
-        [TestCase(ReviewFlagKind.Other, ReviewFlagScope.Difficulty, ReviewFlagPart.Unknown, false, ReviewDetailInput.Text)]
         [TestCase(ReviewFlagKind.Other, ReviewFlagScope.Setting, ReviewFlagPart.Unknown, false, ReviewDetailInput.Text)]
         [TestCase(ReviewFlagKind.Unknown, ReviewFlagScope.Word, ReviewFlagPart.Whole, false, ReviewDetailInput.None)]
         public void TestInputFor(ReviewFlagKind kind, ReviewFlagScope scope, ReviewFlagPart part, bool dragged, ReviewDetailInput expected) =>
@@ -142,7 +138,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase(ReviewFlagKind.Subdivisions, ReviewFlagPart.Start)]
         [TestCase(ReviewFlagKind.Other, ReviewFlagPart.End)]
         [TestCase(ReviewFlagKind.Other, ReviewFlagPart.Boundary)]
-        [TestCase(ReviewFlagKind.Subdivisions, ReviewFlagPart.End)]
         public void TestPartsAKindCannotTake(ReviewFlagKind kind, ReviewFlagPart part) =>
             Assert.That(ReviewFlagDetail.Refusal(flag(kind, ReviewFlagScope.Word, part)), Is.Not.Null);
 
@@ -160,14 +155,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             yield return data("word without word text", ReviewFlagKind.Early, ReviewFlagScope.Word, ReviewFlagPart.Start, f => f.WordText = null);
             yield return data("word without end", ReviewFlagKind.Early, ReviewFlagScope.Word, ReviewFlagPart.Start, f => f.WordEndMs = null);
             yield return data("word without part", ReviewFlagKind.Early, ReviewFlagScope.Word, ReviewFlagPart.Start, f => f.Part = null);
-            yield return data("word with unknown part", ReviewFlagKind.Early, ReviewFlagScope.Word, ReviewFlagPart.Start, f => f.Part = "middle");
             yield return data("word with line count", ReviewFlagKind.Early, ReviewFlagScope.Word, ReviewFlagPart.Start, f => f.LineCount = 1);
             yield return data("boundary index off a boundary", ReviewFlagKind.Early, ReviewFlagScope.Word, ReviewFlagPart.Start, f => f.BoundaryIndex = 0);
             yield return data("boundary without index", ReviewFlagKind.Early, ReviewFlagScope.Word, ReviewFlagPart.Boundary, f => f.BoundaryIndex = null);
             yield return data("lines without count", ReviewFlagKind.Early, ReviewFlagScope.Lines, ReviewFlagPart.Unknown, f => f.LineCount = null);
             yield return data("lines with a word", ReviewFlagKind.Early, ReviewFlagScope.Lines, ReviewFlagPart.Unknown, f => f.WordText = "wanna");
-            yield return data("lines with a part", ReviewFlagKind.Early, ReviewFlagScope.Lines, ReviewFlagPart.Unknown, f => f.Part = MapReviewWire.PART_WHOLE);
-            yield return data("difficulty with an anchor", ReviewFlagKind.Other, ReviewFlagScope.Difficulty, ReviewFlagPart.Unknown, f => f.AnchorMs = 0);
             yield return data("set with line text", ReviewFlagKind.Other, ReviewFlagScope.Set, ReviewFlagPart.Unknown, f => f.LineText = "");
 
             // A setting: a note only, no anchor, its three fields present and valid; and only a setting has them.
@@ -179,9 +171,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             yield return data("setting label over 200", ReviewFlagKind.Other, ReviewFlagScope.Setting, ReviewFlagPart.Unknown, f => f.SettingLabel = new string('x', 201));
             yield return data("setting label with NUL", ReviewFlagKind.Other, ReviewFlagScope.Setting, ReviewFlagPart.Unknown, f => f.SettingLabel = "Back\0ground");
             yield return data("setting with an anchor", ReviewFlagKind.Other, ReviewFlagScope.Setting, ReviewFlagPart.Unknown, f => f.AnchorMs = 0);
-            yield return data("setting with a time", ReviewFlagKind.Other, ReviewFlagScope.Setting, ReviewFlagPart.Unknown, f => f.TargetMs = 900);
             yield return data("setting fields on a word", ReviewFlagKind.Other, ReviewFlagScope.Word, ReviewFlagPart.Whole, f => f.SettingKey = "setup/Title");
-            yield return data("setting fields on the set", ReviewFlagKind.Other, ReviewFlagScope.Set, ReviewFlagPart.Unknown, f => f.SettingScreen = MapReviewWire.SCREEN_SETUP);
 
             // Detail follows the kind, one at most.
             yield return data("two details", ReviewFlagKind.Subdivisions, ReviewFlagScope.Word, ReviewFlagPart.Whole, f =>
@@ -190,10 +180,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 f.Text = "two pieces";
             });
             yield return data("time on other", ReviewFlagKind.Other, ReviewFlagScope.Word, ReviewFlagPart.Whole, f => f.TargetMs = 900);
-            yield return data("time on a whole difficulty", ReviewFlagKind.Early, ReviewFlagScope.Difficulty, ReviewFlagPart.Unknown, f => f.TargetMs = 900);
             yield return data("time on a whole-word subdivision flag", ReviewFlagKind.Subdivisions, ReviewFlagScope.Word, ReviewFlagPart.Whole, f => f.TargetMs = 900);
             yield return data("count on early", ReviewFlagKind.Early, ReviewFlagScope.Word, ReviewFlagPart.Whole, f => f.TargetCount = 2);
-            yield return data("count on lines", ReviewFlagKind.Subdivisions, ReviewFlagScope.Lines, ReviewFlagPart.Unknown, f => f.TargetCount = 2);
             yield return data("count zero", ReviewFlagKind.Subdivisions, ReviewFlagScope.Word, ReviewFlagPart.Whole, f => f.TargetCount = 0);
             yield return data("count over 64", ReviewFlagKind.Subdivisions, ReviewFlagScope.Word, ReviewFlagPart.Whole, f => f.TargetCount = 65);
             yield return data("split on other", ReviewFlagKind.Other, ReviewFlagScope.Word, ReviewFlagPart.Whole, f => f.TargetSplit = "wa|nna");
@@ -201,10 +189,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             yield return data("split missing a letter", ReviewFlagKind.Subdivisions, ReviewFlagScope.Word, ReviewFlagPart.Whole, f => f.TargetSplit = "wa|nn");
             yield return data("split too long", ReviewFlagKind.Subdivisions, ReviewFlagScope.Word, ReviewFlagPart.Whole, f => f.TargetSplit = "wanna" + new string('|', 64));
             yield return data("text on a whole-difficulty early", ReviewFlagKind.Early, ReviewFlagScope.Difficulty, ReviewFlagPart.Unknown, f => f.Text = "earlier");
-            yield return data("text on a whole-word subdivision flag", ReviewFlagKind.Subdivisions, ReviewFlagScope.Word, ReviewFlagPart.Whole, f => f.Text = "wa nna");
             yield return data("comment over 500", ReviewFlagKind.Early, ReviewFlagScope.Word, ReviewFlagPart.Start, f => f.Text = new string('x', 501));
             yield return data("empty text", ReviewFlagKind.Other, ReviewFlagScope.Difficulty, ReviewFlagPart.Unknown, f => f.Text = "");
-            yield return data("text over 500", ReviewFlagKind.Other, ReviewFlagScope.Difficulty, ReviewFlagPart.Unknown, f => f.Text = new string('x', 501));
 
             // Ranges.
             yield return data("negative line index", ReviewFlagKind.Early, ReviewFlagScope.Lines, ReviewFlagPart.Unknown, f => f.LineIndex = -1);

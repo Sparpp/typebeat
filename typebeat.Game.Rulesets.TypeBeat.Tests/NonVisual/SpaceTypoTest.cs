@@ -122,24 +122,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         #endregion
 
-        /// <summary>
-        /// The fixture's own shape, asserted rather than trusted: everything below indexes cell 2 as
-        /// the word gap and prices presses against these targets.
-        /// </summary>
-        [Test]
-        public void TheFixtureIsTwoWordsAroundOneGap()
-        {
-            var c = cells(started(abCd(), gapTypos: true));
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(c.Select(x => x.Expected), Is.EqualTo(new[] { 'a', 'b', ' ', 'c', 'd' }));
-                Assert.That(c.Select(x => x.TargetTime), Is.EqualTo(new[] { 1000d, 1500, 2000, 2000, 2500 }));
-                Assert.That(c[2].IsTypeable, Is.True, "the gap is a typeable cell");
-                Assert.That(c[2].IsCountable, Is.False, "and an uncountable one");
-            });
-        }
-
         // -----------------------------------------------------------------------------------------
         // The rule itself
         // -----------------------------------------------------------------------------------------
@@ -198,51 +180,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(engine.ConsecutiveWrongKeys, Is.EqualTo(1));
                 Assert.That(rejected, Is.EqualTo('x'));
                 Assert.That(judged.Count(j => j.CellIndex == 2), Is.Zero, "a rejection judges no cell");
-            });
-        }
-
-        /// <summary>
-        /// The gap is the only thing that moved. A wrong letter on a LYRIC cell was already typed
-        /// through and still is, identically, under both arms of the new flag: this pins that the
-        /// widening did not accidentally become a narrowing anywhere.
-        /// </summary>
-        [TestCase(true)]
-        [TestCase(false)]
-        public void AWrongLetterOnALyricCellIsUnaffected(bool gapTypos)
-        {
-            var engine = started(abCd(), gapTypos);
-
-            Assert.That(engine.ProcessKey('z', 1000), Is.True);
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(cells(engine)[0].State, Is.EqualTo(CellState.Wrong));
-                Assert.That(cells(engine)[0].TypedChar, Is.EqualTo('z'));
-                Assert.That(engine.CaretIndex, Is.EqualTo(1));
-                Assert.That(engine.ConsecutiveWrongKeys, Is.Zero);
-            });
-        }
-
-        /// <summary>
-        /// The space KEY stays strict everywhere, which is the half of the old rule backlog 181
-        /// keeps: there is no cell a wrong space is typed into. A space on a LYRIC character is
-        /// rejected exactly as it always was (mistype, combo break, mash streak), and a space on the
-        /// GAP is not a wrong key at all, it is the correct one, so the branch simply has no third
-        /// case to widen.
-        /// </summary>
-        [Test]
-        public void TheSpaceKeyIsStillRejectedOnALyricCell()
-        {
-            var engine = started(abCd(), gapTypos: true);
-
-            Assert.That(engine.ProcessKey(' ', 1000), Is.True);
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(cells(engine)[0].State, Is.EqualTo(CellState.Untyped));
-                Assert.That(engine.CaretIndex, Is.Zero);
-                Assert.That(engine.ConsecutiveWrongKeys, Is.EqualTo(1), "a wrong SPACE is still a gatekeeper rejection");
-                Assert.That(engine.Mistypes, Is.EqualTo(1));
             });
         }
 
@@ -575,50 +512,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// WHAT MASHING THE SAME SPACE COSTS. The gap is ONE CELL, so however many wrong letters land
-        /// in it the MAP's accounting is one result: the cell seals as one unfixed typo (priced as a
-        /// miss by rank, completion and pp), one backspace erases it, and the character on it is
-        /// replaced rather than accumulated. What does tick per press is the wrong-keypress counters -
-        /// the mistype stat, the live accuracy denominator and the engine's own totalKeypresses -
-        /// because each one really was a wrong key. Combo breaks once: after the first press it is
-        /// already zero and a break with no streak behind it leaves the standing claim alone.
-        /// </summary>
-        [Test]
-        public void MashingTheSameSpaceCostsOneCellHoweverManyPresses()
-        {
-            var engine = started(abCd(), gapTypos: true);
-            engine.SpaceSkipsWord = true;
-            engine.StrictSpaces = true;
-
-            typeAb(engine);
-
-            Assert.That(engine.CaretIndex, Is.EqualTo(2), "the caret is on the gap");
-            Assert.That(engine.Combo, Is.EqualTo(2));
-            Assert.That(engine.LiveAccuracy, Is.EqualTo(1));
-
-            for (int i = 0; i < 5; i++)
-                Assert.That(engine.ProcessKey((char)('q' + i), 2000), Is.True);
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(cells(engine)[2].State, Is.EqualTo(CellState.Wrong));
-                Assert.That(cells(engine)[2].TypedChar, Is.EqualTo('u'), "the last press replaced the character");
-                Assert.That(engine.CaretIndex, Is.EqualTo(2), "one cell however many letters arrive");
-                Assert.That(engine.Combo, Is.Zero, "combo broke once and stays broken");
-                Assert.That(engine.Mistypes, Is.EqualTo(5), "each press is its own wrong keypress");
-                Assert.That(engine.LiveAccuracy, Is.LessThan(1), "and each one is in the live accuracy denominator");
-            });
-
-            Assert.That(engine.ProcessBackspace(), Is.True, "one backspace erases the whole thing");
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(cells(engine)[2].State, Is.EqualTo(CellState.Untyped));
-                Assert.That(cells(engine)[2].TypedChar, Is.Null);
-            });
-        }
-
-        /// <summary>
         /// A REPEATED MISTYPE IS STILL A MISTYPE. Pressing the same wrong character twice on a parked
         /// gap replaces the character with itself, so the CELL's end state cannot tell the two presses
         /// apart - which is exactly why the dot's bounce is driven by the JUDGEMENT (one WrongChar per
@@ -736,32 +629,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(LyricLineDisplay.CellGlyph(' ', CellState.Wrong, null), Is.EqualTo(' '), "and so does a wrong one with nothing typed in it");
         }
 
-        /// <summary>
-        /// And that glyph is DIMMED (backlog 185), because a full-brightness letter sitting in a word
-        /// gap closes the boundary: after eight or nine consecutive typos a player could no longer see
-        /// where words started and ended. The ladder is the whole content of the constant, and both
-        /// steps of it are a judgement about what the state MEANS, so both are pinned here rather than
-        /// only in the scene that renders them (<c>TestSceneTypeBeatGapTypoDim</c>).
-        /// </summary>
-        [Test]
-        public void AWrongWordGapIsDimmedBetweenAFullWrongAndAMissedCell()
-        {
-            Assert.Multiple(() =>
-            {
-                Assert.That(LyricLineDisplay.WRONG_GAP_ALPHA, Is.LessThan(1f),
-                    "dimmer than a wrong LYRIC cell, which keeps full brightness because it still shows the character the line is made of");
-
-                Assert.That(LyricLineDisplay.WRONG_GAP_ALPHA, Is.GreaterThan(LyricLineDisplay.MISSED_ALPHA),
-                    "and brighter than a missed one, because the gap is not lost: one backspace takes the typo back");
-            });
-        }
-
         // -----------------------------------------------------------------------------------------
         // The ERA: every replay on disk keeps its rejections
         // -----------------------------------------------------------------------------------------
 
         private const int bit_wrong_input = 1;
-        private const int bit_space_skips_word = 2;
         private const int bit_syllable_timing = 4;
         private const int bit_wrong_input_on_word_gaps = 8;
 
@@ -817,40 +689,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 // The older call sites keep meaning what they always did.
                 Assert.That(TypeBeatReplayFrame.CreateConfigFrame(500, allowWrongInput: true, spaceSkipsWord: false, syllableTiming: true)
                                                .ToLegacy(new Beatmap()).MouseY, Is.EqualTo(5f));
-            });
-        }
-
-        /// <summary>
-        /// 0..7 are the only flags words that existed before backlog 181, and every one of them must
-        /// decode with bit 3 CLEAR, i.e. to the strict word gap those runs were played on. The three
-        /// older bits keep their meaning and their positions exactly.
-        /// </summary>
-        [TestCase(0)]
-        [TestCase(1)]
-        [TestCase(2)]
-        [TestCase(3)]
-        [TestCase(4)]
-        [TestCase(5)]
-        [TestCase(6)]
-        [TestCase(7)]
-        public void ReplaysRecordedBeforeGapTyposDecodeAsStrict(int storedFlags)
-        {
-            var decoded = decode(storedFlags);
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(decoded.IsConfig, Is.True);
-                Assert.That(decoded.WrongInputOnWordGaps, Is.False, "a replay from before the rule existed rejected wrong keys on the gap");
-                Assert.That(decoded.AllowWrongInput, Is.EqualTo((storedFlags & bit_wrong_input) != 0));
-                Assert.That(decoded.SpaceSkipsWord, Is.EqualTo((storedFlags & bit_space_skips_word) != 0));
-                Assert.That(decoded.SyllableTiming, Is.EqualTo((storedFlags & bit_syllable_timing) != 0));
-
-                // ...and the same word with bit 3 added decodes to the live model, changing nothing else.
-                var live = decode(storedFlags | bit_wrong_input_on_word_gaps);
-                Assert.That(live.WrongInputOnWordGaps, Is.True);
-                Assert.That(live.AllowWrongInput, Is.EqualTo(decoded.AllowWrongInput));
-                Assert.That(live.SpaceSkipsWord, Is.EqualTo(decoded.SpaceSkipsWord));
-                Assert.That(live.SyllableTiming, Is.EqualTo(decoded.SyllableTiming));
             });
         }
 

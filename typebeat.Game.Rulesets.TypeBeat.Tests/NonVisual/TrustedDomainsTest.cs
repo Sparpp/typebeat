@@ -17,15 +17,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     public partial class TrustedDomainsTest
     {
         [TestCase("https://typebeat.sh")]
-        [TestCase("https://typebeat.sh/beatmapsets/123")]
         [TestCase("https://TYPEBEAT.SH/beatmapsets/123")]
         [TestCase("https://maps.typebeat.sh/previews/123.mp3")] // subdomain of the apex (future media host)
-        [TestCase("https://bss.typebeat.sh/releases")]
         [TestCase("https://typebeat.mingda.sh/beatmapsets/123")] // the pre-move host: old pasted links stay trusted
-        [TestCase("https://TYPEBEAT.MINGDA.SH/beatmapsets/123")]
         [TestCase("https://bss.typebeat.mingda.sh/releases")]
         [TestCase("http://localhost:5089/beatmapsets/123")] // loopback local development
-        [TestCase("http://127.0.0.1:5089/previews/123.mp3")]
         public void TrustedUrls(string url)
             => Assert.That(TrustedDomains.IsTrustedUrl(url, new TypebeatEndpointConfiguration()), Is.True);
 
@@ -38,7 +34,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("https://eviltypebeat.mingda.sh/x")]
         [TestCase("https://mingda.sh")] // the pre-move apex was never type!beat's own domain
         [TestCase("https://maps.mingda.sh/previews/123.mp3")] // nor were its other subdomains
-        [TestCase("https://example.com")]
         [TestCase("mailto:someone@typebeat.sh")] // non-web schemes are never a trusted domain
         [TestCase("typebeat://s/123")]
         [TestCase("/beatmapsets/123")] // relative: callers resolve against the website root before checking

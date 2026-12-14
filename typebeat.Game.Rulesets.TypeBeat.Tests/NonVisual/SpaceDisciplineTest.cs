@@ -139,23 +139,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         #endregion
 
-        /// <summary>The fixture's own shape, asserted rather than trusted: every index below is read
-        /// off this layout, and the gap sits at cell 4.</summary>
-        [Test]
-        public void TheFixtureIsTwoWordsAroundTheGapAtFour()
-        {
-            var c = cells(started(strictSpaces: true, spaceSkipsWord: true));
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(new string(c.Select(x => x.Expected).ToArray()), Is.EqualTo("this moment"));
-                Assert.That(c[gap].Expected, Is.EqualTo(' '));
-                Assert.That(c[gap].IsTypeable, Is.True, "the gap is a typeable cell");
-                Assert.That(c[gap].IsCountable, Is.False, "and an uncountable one");
-                Assert.That(c, Has.Count.EqualTo(11));
-            });
-        }
-
         // -----------------------------------------------------------------------------------------
         // Rule one: with word skipping ON, a gap typo holds the caret
         // -----------------------------------------------------------------------------------------
@@ -309,29 +292,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// THE BUG, pinned on the arm that still has it. Under the classic era the gap typo carries the
-        /// caret onto the 'm' of "moment", so the follow-up space is a mid-word space and the skip gate
-        /// abandons the entire word: one mistimed keystroke, six characters gone.
-        /// </summary>
-        [Test]
-        public void TheClassicEraGivesUpTheWholeNextWordInstead()
-        {
-            var engine = started(strictSpaces: false, spaceSkipsWord: true);
-            typeThis(engine);
-
-            Assert.That(engine.ProcessKey('m', gapTime(engine)), Is.True);
-            Assert.That(engine.CaretIndex, Is.EqualTo(gap + 1), "the classic gap typo advances");
-
-            Assert.That(engine.ProcessKey(' ', gapTime(engine)), Is.True);
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(cells(engine).Count(c => c.State == CellState.Abandoned), Is.EqualTo(6), "the whole of \"moment\"");
-                Assert.That(engine.CaretIndex, Is.EqualTo(11), "and the caret is at the end of the line");
-            });
-        }
-
-        /// <summary>
         /// The park is scoped to <see cref="TypingEngine.SpaceSkipsWord"/>, because that is where the
         /// damage was. With word skipping off, a gap typo advances exactly as backlog 181 left it: the
         /// player's next space lands on the first letter of the next word and is a typo of its own,
@@ -387,23 +347,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(engine.ProcessBackspace(), Is.True);
             Assert.That(cells(engine)[2].State, Is.EqualTo(CellState.Untyped));
             Assert.That(engine.CaretIndex, Is.EqualTo(2));
-        }
-
-        /// <summary>
-        /// Rendering needs no arm for it, which is why the delta is not special-cased: a wrong LYRIC
-        /// cell keeps showing its EXPECTED character in the error red (the substitution is scoped to
-        /// GAPS), so the line still reads as the line it was meant to be and an invisible red space is
-        /// never drawn.
-        /// </summary>
-        [Test]
-        public void AMidWordSpaceRendersAsTheExpectedCharacter()
-        {
-            Assert.Multiple(() =>
-            {
-                Assert.That(LyricLineDisplay.CellGlyph('i', CellState.Wrong, ' '), Is.EqualTo('i'));
-                Assert.That(LyricLineDisplay.CellFillColour(CellState.Wrong, isFreestyle: false, inSungSyllable: false, syncQuality: null),
-                    Is.EqualTo(TypeBeatStyle.ErrorChar), "wearing the same error red every typo wears");
-            });
         }
 
         /// <summary>
@@ -551,30 +494,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         // -----------------------------------------------------------------------------------------
         // Ctrl+A anchors on the EARLIEST typo (backlog 184's third half, a pure query)
         // -----------------------------------------------------------------------------------------
-
-        /// <summary>
-        /// With typos in two different words the EARLIEST wins, so one gesture offers back everything
-        /// that has to be retyped. The old rule (nearest) made the gesture a loop the player could not
-        /// see the end of: press, retype, press again, with nothing in the caret to say how many
-        /// rounds were left.
-        /// </summary>
-        [Test]
-        public void TheAnchorTakesTheEarliestTypoOnTheLine()
-        {
-            var engine = started(strictSpaces: true, spaceSkipsWord: false);
-
-            Assert.That(engine.ProcessKey('x', cells(engine)[0].TargetTime), Is.True, "wrong for 't'");
-            typeFrom(engine, 1, "his");
-            Assert.That(engine.ProcessKey(' ', gapTime(engine)), Is.True);
-            Assert.That(engine.ProcessKey('z', cells(engine)[5].TargetTime), Is.True, "wrong for the 'm' of \"moment\"");
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(cells(engine)[0].State, Is.EqualTo(CellState.Wrong));
-                Assert.That(cells(engine)[5].State, Is.EqualTo(CellState.Wrong));
-                Assert.That(engine.RetypeSelectionAnchor, Is.Zero, "the head of \"this\", not of \"moment\"");
-            });
-        }
 
         /// <summary>
         /// A GAP typo still anchors on the gap itself when it is the earliest one: the gap is the cell

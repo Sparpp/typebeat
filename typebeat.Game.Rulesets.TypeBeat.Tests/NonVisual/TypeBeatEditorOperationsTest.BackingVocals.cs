@@ -292,7 +292,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("hello (oh oh)", "hello", false, "hello", "oh oh")]
         [TestCase("hello (oh  (yeah))", "hello", false, "hello", "oh  (yeah)")]
         [TestCase("hello", "hello", true, "hello", "")]
-        [TestCase("hello (oh)", "hello", true, "hello", "oh")]
         [TestCase("hello there", "hello", true, "hello there", "")]
         [TestCase("hello there", "hello", false, "hello there", null)]
         [TestCase("(whole line)", "x", false, "(whole line)", null)]

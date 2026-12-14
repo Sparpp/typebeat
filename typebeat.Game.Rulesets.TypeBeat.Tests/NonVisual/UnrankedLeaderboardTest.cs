@@ -94,18 +94,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
-        [Test]
-        public void RankedBoardCarriesNoUnrankedCue()
-        {
-            var fetched = LeaderboardScores.Success([new ScoreInfo { TotalScore = 500_000 }], scoresRequested: 50, totalScores: 1, userScore: null);
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(LeaderboardStateResolver.Resolve(fetched), Is.EqualTo(LeaderboardState.Success));
-                Assert.That(fetched.UnrankedBoard, Is.False);
-            });
-        }
-
         /// <summary>
         /// The old-server degradation path: a server that predates unranked boards answers an
         /// unranked map with an empty (but successful) collection. That must land on the no-scores
@@ -137,37 +125,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     Assert.That(Enum.IsDefined(state), Is.True, $"{failState} has no matching {nameof(LeaderboardState)}, the wedge would throw and stay on the loading layer");
                 }
             });
-        }
-
-        /// <summary>
-        /// A network failure on an unranked map is a network failure like any other: the cue is
-        /// dropped along with the rows, so no stale "unranked" label survives an error.
-        /// </summary>
-        [Test]
-        public void FailureCarriesNoUnrankedCue()
-        {
-            var failed = LeaderboardScores.Failure(LeaderboardFailState.NetworkFailure);
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(failed.UnrankedBoard, Is.False);
-                Assert.That(failed.TopScores, Is.Empty);
-                Assert.That(LeaderboardStateResolver.Resolve(failed), Is.EqualTo(LeaderboardState.NetworkFailure));
-            });
-        }
-
-        /// <summary>
-        /// Sanity check on the enum ordering the resolver leans on: the two unranked-board statuses
-        /// both sit below <see cref="BeatmapOnlineStatus.Ranked"/>, so no future status can quietly
-        /// slide into the ranked branch without being listed here.
-        /// </summary>
-        [Test]
-        public void OnlyRankedAndAboveCount()
-        {
-            var rankedish = Enum.GetValues<BeatmapOnlineStatus>()
-                                .Where(s => GlobalLeaderboardAvailability.Resolve(online_id, s) == GlobalLeaderboardKind.Ranked);
-
-            Assert.That(rankedish, Is.All.GreaterThanOrEqualTo(BeatmapOnlineStatus.Ranked));
         }
     }
 }

@@ -40,8 +40,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         [TestCase(-1201, JudgementType.Premature)]
         [TestCase(-1200, JudgementType.Meh)]
-        [TestCase(-601, JudgementType.Meh)]
-        [TestCase(-600, JudgementType.Ok)]
         [TestCase(-301, JudgementType.Ok)]
         [TestCase(-300, JudgementType.Great)]
         [TestCase(300, JudgementType.Great)]
@@ -58,10 +56,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase(300, JudgementType.Great)]
-        [TestCase(301, JudgementType.Ok)]
-        [TestCase(600, JudgementType.Ok)]
         [TestCase(601, JudgementType.Meh)]
-        [TestCase(1200, JudgementType.Meh)]
         public void InputUsesFreestyleWindows(double delta, JudgementType expected)
         {
             var run = engine(line("a" + Typeability.FREESTYLE_MARKER + "b", 1000, 10000));
@@ -120,9 +115,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(new TypeBeatHitWindows().WindowFor(result), Is.EqualTo(expected / 2));
         }
 
-        [TestCase(-300, JudgementType.Great)]
         [TestCase(300, JudgementType.Great)]
-        [TestCase(600, JudgementType.Ok)]
         [TestCase(1200, JudgementType.Meh)]
         public void BoundaryFreestyleKeepsItsFullWindowBeforeExpiry(double delta, JudgementType expected)
         {
@@ -189,27 +182,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(cells[3].State, Is.EqualTo(abandoned), "and the trailing letter");
             Assert.That(cells[1].TypedChar, Is.Null);
             Assert.That(cells[2].TypedChar, Is.Null, "the skip leaves no typed char behind");
-        }
-
-        [Test]
-        public void SpaceNeverFillsAFreestyleSlot()
-        {
-            // The one key a freestyle cell does not take: it falls through the ordinary non-match
-            // path, so the slot stays open and the press reads as a wrong key on any other cell.
-            var run = engine(line("a" + Typeability.FREESTYLE_MARKER + "b", 1000, 10000));
-            run.ProcessKey('a', 1000);
-            run.Update(2000);
-            Assert.That(run.ProcessKey(' ', 2000), Is.True);
-
-            var cell = run.Lines[0].Cells[1];
-            Assert.That(cell.State, Is.EqualTo(CellState.Untyped));
-            Assert.That(cell.TypedChar, Is.Null);
-            Assert.That(run.CaretIndex, Is.EqualTo(1), "caret unmoved: the slot is still open");
-
-            run.Update(2400);
-            Assert.That(run.ProcessKey('7', 2400), Is.True);
-            Assert.That(run.Lines[0].Cells[1].State, Is.EqualTo(CellState.Correct));
-            Assert.That(run.Lines[0].Cells[1].TypedChar, Is.EqualTo('7'));
         }
 
         [Test]

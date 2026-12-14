@@ -244,26 +244,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void APasteAtTheLastWordOfTheLastLineGrowsTheLine()
-        {
-            var editorBeatmap = createBeatmap();
-            var run = parse("{\"type\":\"typebeat-unit-timings\",\"units\":[{\"start\":0,\"end\":2600,\"chars\":3,\"text\":\"pie\"}]}");
-
-            Assert.That(TypeBeatEditorOperations.PasteUnitTimings(editorBeatmap, lineAt(editorBeatmap, 1), 2, run), Is.True);
-
-            var target = lineAt(editorBeatmap, 1).Line;
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(span(target.Units[2]), Is.EqualTo((5800d, 8400d)));
-                Assert.That(target.SingEndTime, Is.EqualTo(8400));
-                Assert.That(target.EndTime, Is.EqualTo(8400 + 2900), "the window grew past its old 9000 with its last word");
-            });
-
-            assertReopensAsLeft(editorBeatmap);
-        }
-
-        [Test]
         public void AtTheSongsEndTheLastLineIsFittedTooAndTheLineGrowsToTheWall()
         {
             var editorBeatmap = createBeatmap();

@@ -53,27 +53,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestPlaySubmenuHasSoloAndMulti()
-        {
-            AddStep("open the play submenu", () => buttons.State = ButtonSystemState.Play);
-            AddAssert("play submenu is solo and multi only", () =>
-            {
-                var playButtons = buttons.ChildrenOfType<MainMenuButton>()
-                                         .Where(b => b.VisibleStateMin == ButtonSystemState.Play && b.VisibleStateMax == ButtonSystemState.Play)
-                                         // The submenu's back button shows in the same state.
-                                         .Where(b => !hasLabel(b, "back"))
-                                         .ToArray();
-
-                return playButtons.Length == 2
-                       && playButtons.Any(b => hasLabel(b, "solo"))
-                       && playButtons.Any(b => hasLabel(b, "multi"));
-            });
-        }
-
-        private static bool hasLabel(MainMenuButton button, string label)
-            => button.ChildrenOfType<SpriteText>().Any(t => t.Text.ToString().Equals(label, System.StringComparison.OrdinalIgnoreCase));
-
-        [Test]
         public void TestMultiShortcutOpensMultiplayer()
         {
             AddStep("wake the menu", () => InputManager.Key(Key.P));

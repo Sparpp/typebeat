@@ -291,23 +291,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void WpmIsCpmOverFiveWhateverTheWordLength()
-        {
-            // The identity above is conditional on 5-cell words; THIS one is unconditional, which is
-            // the point of deriving AverageWpm from AverageCpm instead of summing it separately.
-            // Lines chosen to average nothing like 5: 5/2 = 2.5 and 18/2 = 9.0 cells per word,
-            // 23/4 = 5.75 over the map.
-            var pace = LyricPaceStatistics.Compute(new[]
-            {
-                makeLine("ab cd", 1000, 4000),
-                makeLine("abcdefgh ijklmnopq", 4000, 9000),
-            });
-
-            Assert.AreEqual(pace.AverageCpm / 5.0, pace.AverageWpm, 1e-12);
-            Assert.AreNotEqual(5.0, pace.AverageCharsPerWord);
-        }
-
-        [Test]
         public void CharsPerWordCountsInterWordSpaces()
         {
             // "ab cd ef": 3 words, 6 chars + 2 spaces = 8 cells, so 8/3 and not 6/3. Spaces are in

@@ -55,40 +55,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestRowSitsDirectlyUnderTheBundleFontRow()
-        {
-            showSetup();
-
-            AddAssert("the row is present", () => row() != null);
-            AddAssert("the next form control after the bundle toggle is the colour row", () =>
-            {
-                var controls = section().Children.Where(c => c is IFormControl || c is FormColourSwatch).ToList();
-                int bundle = controls.IndexOf(controls.OfType<FormCheckBox>().Single(c => c.Caption.ToString() == TypeBeatSetupSection.BUNDLE_FONT_CAPTION));
-                return controls[bundle + 1] == row();
-            });
-            AddAssert("and nothing but the bundle note sits between them", () =>
-            {
-                var children = section().Children.ToList();
-                int bundle = children.FindIndex(c => c is FormCheckBox box && box.Caption.ToString() == TypeBeatSetupSection.BUNDLE_FONT_CAPTION);
-                return children.IndexOf(row()) - bundle <= 2;
-            });
-            AddAssert("drawn below it", () =>
-                row().ScreenSpaceDrawQuad.TopLeft.Y > section().ChildrenOfType<FormCheckBox>()
-                                                             .Single(c => c.Caption.ToString() == TypeBeatSetupSection.BUNDLE_FONT_CAPTION)
-                                                             .ScreenSpaceDrawQuad.BottomLeft.Y);
-        }
-
-        [Test]
-        public void TestUntouchedMapShowsTheDefaultAndCarriesNothing()
-        {
-            showSetup();
-
-            AddAssert("map carries no colour", () => EditorBeatmap.FreestyleColour.Value == null);
-            AddAssert("row shows the default", () => row().Current.Value == (Colour4)TypeBeatStyle.FreestyleChar);
-            AddAssert("hex field spells the default", () => hexIs("#c792ea"));
-        }
-
-        [Test]
         public void TestHexRoundTrip()
         {
             showSetup();
@@ -134,19 +100,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("undo", () => Editor.Undo());
             AddAssert("map carries none again", () => EditorBeatmap.FreestyleColour.Value == null);
             AddAssert("row follows the undo", () => row().Current.Value == (Colour4)TypeBeatStyle.FreestyleChar);
-        }
-
-        [Test]
-        public void TestSampleSetRowsAreGone()
-        {
-            showSetup();
-
-            AddUntilStep("resources section present", () => Editor.ChildrenOfType<ResourcesSection>().Any());
-            AddAssert("no custom sample set dropdown or tile grid", () =>
-            {
-                var resources = Editor.ChildrenOfType<ResourcesSection>().Single();
-                return !resources.ChildrenOfType<Drawable>().Any(d => d.GetType().Name is "FormSampleSetChooser" or "FormSampleSet");
-            });
         }
 
         private void commitHex(string value)

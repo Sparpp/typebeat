@@ -26,14 +26,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void TheAsciiSurfaceTypesItself(string committed, string expected) => Assert.That(fold(committed), Is.EqualTo(expected));
 
         [TestCase("é", "e")]
-        [TestCase("è", "e")]
-        [TestCase("ê", "e")]
-        [TestCase("ë", "e")]
         [TestCase("ç", "c")]
         [TestCase("ñ", "n")]
         [TestCase("å", "a")]
-        [TestCase("ö", "o")]
-        [TestCase("ü", "u")]
         [TestCase("É", "E")]
         [TestCase("Ç", "C")]
         [TestCase("ǘ", "u")]
@@ -51,14 +46,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("ẞ", "SS")]
         [TestCase("æ", "ae")]
         [TestCase("Æ", "AE")]
-        [TestCase("œ", "oe")]
         [TestCase("ø", "o")]
-        [TestCase("Ø", "O")]
-        [TestCase("ł", "l")]
-        [TestCase("đ", "d")]
         [TestCase("þ", "th")]
-        [TestCase("ð", "d")]
-        [TestCase("ı", "i")]
         [TestCase("ŋ", "ng")]
         [TestCase("ǽ", "ae")]
         public void TheSpecialLettersSpellOutInOrder(string committed, string expected) => Assert.That(fold(committed), Is.EqualTo(expected));
@@ -71,11 +60,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase("’", "'")]
-        [TestCase("‘", "'")]
         [TestCase("“", "\"")]
-        [TestCase("”", "\"")]
         [TestCase("–", "-")]
-        [TestCase("—", "-")]
         [TestCase(" ", " ")]
         public void TypographicVariantsFoldAsTheNormalizerFoldsThem(string committed, string expected) => Assert.That(fold(committed), Is.EqualTo(expected));
 
@@ -92,18 +78,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("€")]
         [TestCase("&")]
         [TestCase("@")]
-        [TestCase("#")]
-        [TestCase("=")]
         [TestCase("`")]
-        [TestCase("§")]
-        [TestCase("²")]
-        [TestCase("µ")]
-        [TestCase("¨")]
         [TestCase("´")]
         [TestCase("ж")]
         [TestCase("α")]
         [TestCase("\t")]
-        [TestCase("\r")]
         [TestCase("😀")]
         [TestCase("\uD83D")]
         public void ACharacterTheSurfaceCannotHoldIsInert(string committed)

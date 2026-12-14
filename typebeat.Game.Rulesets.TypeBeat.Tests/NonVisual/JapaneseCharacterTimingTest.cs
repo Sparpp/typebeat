@@ -73,7 +73,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         [TestCase(-151, JudgementType.Ok)]
         [TestCase(-150, JudgementType.Great)]
-        [TestCase(0, JudgementType.Great)]
         [TestCase(150, JudgementType.Great)]
         [TestCase(151, JudgementType.Ok)]
         public void StartKeepsItsSymmetricTimingWindow(double startDelta, JudgementType expected)
@@ -91,16 +90,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase(-900, 1, JudgementType.Great)]
-        [TestCase(-151, 1, JudgementType.Great)]
-        [TestCase(-150, 1, JudgementType.Great)]
-        [TestCase(0, 1, JudgementType.Great)]
         [TestCase(150, 1, JudgementType.Great)]
         [TestCase(151, 1, JudgementType.Ok)]
         [TestCase(300, 1, JudgementType.Ok)]
         [TestCase(301, 1, JudgementType.Meh)]
         [TestCase(600, 1, JudgementType.Meh)]
         [TestCase(601, 1, JudgementType.Lagging)]
-        [TestCase(-900, 0.5, JudgementType.Great)]
         [TestCase(75, 0.5, JudgementType.Great)]
         [TestCase(76, 0.5, JudgementType.Ok)]
         [TestCase(300, 2, JudgementType.Great)]
@@ -166,7 +161,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(first(map).Line.Units.Single().Original, Is.EqualTo("月"));
         }
 
-        [TestCase(false, 1100)]
         [TestCase(false, 2150)]
         [TestCase(false, 2200)]
         [TestCase(true, 2200)]

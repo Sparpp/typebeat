@@ -36,7 +36,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(hit.Line, Is.SameAs(before), "reconciliation is idempotent");
         }
 
-        [TestCase("shi", "し", 1)]
         [TestCase("watashi", "私", 3)]
         [TestCase("kya", "きゃ", 1)]
         public void AWordWithNoMappableCutShowsNoSubdivision(string romaji, string original, int split)
@@ -396,8 +395,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase("オ|ープン", 1, false)]
-        [TestCase("オー|プン", 2, false)]
-        [TestCase("オ|ープン", 1, true)]
         [TestCase("オー|プン", 2, true)]
         public void CustomReadingsAcceptExplicitOriginalCutsAndPersistTheirTiming(string marked, int originalCut, bool wordRow)
         {

@@ -36,16 +36,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         // --- The derivation ---------------------------------------------------------------------
 
         [Test]
-        public void TheNormativeExample()
-        {
-            // The whole feature in one line: the map holds this,
-            Assert.AreEqual("The bad-cat sat.", Typeability.Normalize("The bad-cat sat."));
-
-            // and without the mod the player types (and sees) this.
-            Assert.AreEqual("the bad cat sat", Typeability.ToDefaultStream("The bad-cat sat."));
-        }
-
-        [Test]
         public void TheSupportedSetIsExactlyTheDocumentedTwentyTwoMarks()
         {
             Assert.AreEqual(",.'-?!;:()[]\"$%^*<>/_~", Typeability.PUNCTUATION);
@@ -154,14 +144,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             // The hyphen alone is a WORD BREAK.
             Assert.AreEqual("a b", Typeability.ToDefaultStream("a-b"));
-        }
-
-        [Test]
-        public void CaseIsFoldedForTheDefaultStream()
-        {
-            Assert.AreEqual("mixed case here", Typeability.ToDefaultStream("MiXeD CaSe HeRe"));
-            Assert.AreEqual("shouting", Typeability.ToDefaultStream("SHOUTING"));
-            Assert.AreEqual("42 apples", Typeability.ToDefaultStream("42 Apples")); // digits have no case
         }
 
         [Test]
@@ -297,36 +279,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.IsTrue(literate.Cells.Where(c => c.Expected == '(' || c.Expected == ')').All(c => c.IsTypeable));
         }
 
-        /// <summary>
-        /// The reachability invariant stated for exactly the four marks backlog 255 turns into
-        /// cells the editor and the format can now emit: '(' and ')' (literal at last) and the two
-        /// new marks. A mark with no way to type it makes every lyric containing it uncompletable
-        /// under Literate. Since backlog 383 the key a mark lives on is the OS layout's business (the
-        /// hand-written tables that used to place, and park, these marks are gone), so what is
-        /// pinned is the half that is still the game's: the character the keyboard commits types
-        /// the mark under the mod, and nothing without it.
-        /// </summary>
-        [Test]
-        public void TheFourNewlyReachableMarksHaveAKeyOnEveryLayout()
-        {
-            foreach (char mark in "()_~")
-                assertProduces(mark);
-        }
-
-        /// <summary>A committed <paramref name="mark"/> types itself under Literate and is inert without the mod.</summary>
-        private static void assertProduces(char mark)
-        {
-            CollectionAssert.AreEqual(new[] { mark }, TextInputFold.Fold(mark.ToString(), true).ToArray(), $"'{mark}' under Literate");
-            CollectionAssert.IsEmpty(TextInputFold.Fold(mark.ToString(), false).ToArray(), $"'{mark}' leaked outside Literate");
-        }
-
-        /// <summary>A committed <paramref name="legend"/> outside the supported set is inert with the mod and without.</summary>
-        private static void assertInert(string legend)
-        {
-            CollectionAssert.IsEmpty(TextInputFold.Fold(legend, true).ToArray(), $"'{legend}' under Literate");
-            CollectionAssert.IsEmpty(TextInputFold.Fold(legend, false).ToArray(), $"'{legend}' without the mod");
-        }
-
         [Test]
         public void ATrailingMarkAttachesToThePrecedingChar()
         {
@@ -419,10 +371,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         // Until backlog 383 these pinned three hand-written key tables (US QWERTY, German QWERTZ and
         // French AZERTY: which physical key carried which mark, under Shift and under Caps Lock, and
         // where the AltGr-only marks were parked). The OS layout now says what a key commits, for
-        // every layout, so the tables are gone and so is the parking. What stays the game's, and is
-        // pinned below with the legends those keyboards actually show, is what a COMMITTED character
-        // types: a supported mark under Literate and nothing without it, an unsupported legend
-        // nothing at all, a letter its base letter, a digit itself.
+        // every layout, so the tables are gone and so is the parking. What stays the game's is what a
+        // COMMITTED character types, which TextInputFoldTest pins character by character; the one
+        // pin kept here is the mod's half of it: a supported mark under Literate and nothing without.
 
         [Test]
         public void ThePunctuationSurfaceIsOpenedOnlyForTheMod()
@@ -439,195 +390,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // And the letters and digits never depend on the mod.
             CollectionAssert.AreEqual("aZ7".ToCharArray(), TextInputFold.Fold("aZ7", false).ToArray());
             CollectionAssert.AreEqual("aZ7".ToCharArray(), TextInputFold.Fold("aZ7", true).ToArray());
-        }
-
-        [Test]
-        public void AzertyCommaKeyComesAliveOnlyWithTheMod()
-        {
-            // The French bottom-row key left of ';' shows ',' and '?': inert without the mod...
-            assertProduces(',');
-            assertProduces('?');
-
-            // ...and the 'm' that sits on the US semicolon position is a letter either way.
-            CollectionAssert.AreEqual(new[] { 'm' }, TextInputFold.Fold("m", false).ToArray());
-            CollectionAssert.AreEqual(new[] { 'M' }, TextInputFold.Fold("M", true).ToArray());
-        }
-
-        /// <summary>The French bottom row: ', ; : !' unshifted, '? . / §' shifted, and the ISO key's angle brackets.</summary>
-        [Test]
-        public void AzertyBottomRowCarriesItsOwnLegendsUnderTheMod()
-        {
-            foreach (char mark in ",;:!?./<>")
-                assertProduces(mark);
-
-            // The section sign is outside the supported set.
-            assertInert("§");
-        }
-
-        /// <summary>
-        /// The French digit row shows marks and accented letters unshifted ('&amp; é " ' ( - è _ ç à')
-        /// and the digits shifted. Under Literate the OS's character is typed: the supported marks
-        /// are marks, the accented letters type their base letter, '&amp;' is inert. (Without the mod
-        /// the playfield types a digit-row key's DIGIT whatever it commits, which the playfield's own
-        /// scene pins.)
-        /// </summary>
-        [Test]
-        public void AzertyDigitRowIsMarksUnshiftedAndDigitsShifted()
-        {
-            foreach (char mark in "\"'(-_")
-                assertProduces(mark);
-
-            assertInert("&");
-
-            CollectionAssert.AreEqual(new[] { 'e' }, TextInputFold.Fold("é", true).ToArray());
-            CollectionAssert.AreEqual(new[] { 'e' }, TextInputFold.Fold("è", true).ToArray());
-            CollectionAssert.AreEqual(new[] { 'c' }, TextInputFold.Fold("ç", true).ToArray());
-            CollectionAssert.AreEqual(new[] { 'a' }, TextInputFold.Fold("à", true).ToArray());
-
-            for (char digit = '0'; digit <= '9'; digit++)
-                CollectionAssert.AreEqual(new[] { digit }, TextInputFold.Fold(digit.ToString(), true).ToArray(), $"digit {digit}");
-        }
-
-        /// <summary>The marks the French keyboard keeps somewhere other than the US one: ')' right of 0, '$' and the circumflex on the top row, '%' over the u-grave, '*' by Enter.</summary>
-        [Test]
-        public void AzertyRelocatedMarksSitOnTheirFrenchKeycaps()
-        {
-            foreach (char mark in ")$^%*")
-                assertProduces(mark);
-
-            // The u-grave keycap types its base letter now (it used to be inert): a lyric's "où" is
-            // stored "ou", so the letter lands on its cell. The micro and degree signs are inert.
-            CollectionAssert.AreEqual(new[] { 'u' }, TextInputFold.Fold("ù", true).ToArray());
-            assertInert("µ");
-            assertInert("°");
-        }
-
-        /// <summary>
-        /// '[' and ']' are AltGr marks on a French keyboard, which the tables could not model and so
-        /// parked on spare legends. AltGr is the OS's now, and the marks it commits type.
-        /// </summary>
-        [Test]
-        public void AzertyParksTheBracketsOnTheSpareShiftedLegends()
-        {
-            assertProduces('[');
-            assertProduces(']');
-
-            // The diaeresis and pound legends those brackets were parked on are inert.
-            assertInert("¨");
-            assertInert("£");
-        }
-
-        /// <summary>The US keyboard's legends, every one: the supported marks type, the rest are inert.</summary>
-        [Test]
-        public void TheUsTableIsPinnedKeyByKey()
-        {
-            foreach (char legend in ",<.>'\"-_/?;:[]~!$%^*()")
-                assertProduces(legend);
-
-            foreach (string legend in new[] { "`", "@", "#", "&", "=", "+", "{", "}", "\\", "|" })
-                assertInert(legend);
-        }
-
-        /// <summary>The German digit row: US digits unshifted, '! " $ % / ( )' among the shifted legends, '§ &amp; =' outside the set.</summary>
-        [Test]
-        public void QwertzDigitRowIsUsDigitsWithGermanMarksAbove()
-        {
-            foreach (char mark in "!\"$%/()")
-                assertProduces(mark);
-
-            // The AMPERSAND is the freestyle marker and must never be typed as a cell.
-            foreach (string legend in new[] { "§", "&", "=" })
-                assertInert(legend);
-
-            for (char digit = '0'; digit <= '9'; digit++)
-                CollectionAssert.AreEqual(new[] { digit }, TextInputFold.Fold(digit.ToString(), false).ToArray(), $"digit {digit}");
-        }
-
-        /// <summary>The rest of the German legends: '- _' on the US slash position, '+ *', ', ; . :', '# '' and the circumflex.</summary>
-        [Test]
-        public void QwertzCarriesItsOwnGermanLegendsUnderTheMod()
-        {
-            foreach (char mark in "-_*,;.:'^<>?")
-                assertProduces(mark);
-
-            foreach (string legend in new[] { "+", "#", "°", "´", "`" })
-                assertInert(legend);
-        }
-
-        /// <summary>
-        /// The umlaut and eszett keycaps carry LETTERS. They used to be inert (the tables had no
-        /// letter for them); now the OS commits the letter and the fold types it the way the lyric
-        /// stores it: the base vowel, and "ss" for the eszett.
-        /// </summary>
-        [Test]
-        public void QwertzUmlautAndEszettPositionsDoNotHandOverUsMarks()
-        {
-            CollectionAssert.AreEqual(new[] { 'o' }, TextInputFold.Fold("ö", false).ToArray());
-            CollectionAssert.AreEqual(new[] { 'a' }, TextInputFold.Fold("ä", false).ToArray());
-            CollectionAssert.AreEqual(new[] { 'u' }, TextInputFold.Fold("ü", false).ToArray());
-            CollectionAssert.AreEqual(new[] { 'U' }, TextInputFold.Fold("Ü", true).ToArray());
-            CollectionAssert.AreEqual("ss".ToCharArray(), TextInputFold.Fold("ß", false).ToArray());
-
-            // None of them is ever a US mark.
-            foreach (string letter in new[] { "ö", "ä", "ü", "ß" })
-                Assert.IsFalse(TextInputFold.Fold(letter, true).Any(Typeability.IsPunctuation), letter);
-        }
-
-        /// <summary>'[' ']' and '~' are AltGr marks on a German keyboard (AltGr+8, AltGr+9, AltGr on '+'), committed by the OS and typed.</summary>
-        [Test]
-        public void QwertzParksTheBracketsOnTheUsBracketPositions()
-        {
-            assertProduces('[');
-            assertProduces(']');
-            assertProduces('~');
-        }
-
-        [Test]
-        public void EverySupportedMarkStaysReachableOnQwertz()
-        {
-            foreach (char mark in Typeability.PUNCTUATION)
-                assertProduces(mark);
-        }
-
-        /// <summary>
-        /// What used to differ between the German and the US table was WHERE a mark lived. The
-        /// fold is layout-blind by construction: one character in, one answer out, whichever
-        /// keyboard committed it.
-        /// </summary>
-        [Test]
-        public void QwertzDiffersFromQwertyExactlyWhereTheGermanKeycapsDo()
-        {
-            // Same positions, different keyboards, each commit folded on its own: the US Minus
-            // position commits '-', the German one 'ß'; the US Semicolon ';', the German 'ö'; the US
-            // Slash '/', the German '-'.
-            CollectionAssert.AreEqual(new[] { '-' }, TextInputFold.Fold("-", true).ToArray());
-            CollectionAssert.AreEqual("ss".ToCharArray(), TextInputFold.Fold("ß", true).ToArray());
-            CollectionAssert.AreEqual(new[] { ';' }, TextInputFold.Fold(";", true).ToArray());
-            CollectionAssert.AreEqual(new[] { 'o' }, TextInputFold.Fold("ö", true).ToArray());
-            CollectionAssert.AreEqual(new[] { '/' }, TextInputFold.Fold("/", true).ToArray());
-
-            // The letters are the same letters on both keyboards; only Y and Z swap places.
-            CollectionAssert.AreEqual(new[] { 'y', 'z' }, TextInputFold.Fold("yz", false).ToArray());
-        }
-
-        [Test]
-        public void EveryDigitStaysReachableOnAzertyUnderTheMod()
-        {
-            for (char digit = '0'; digit <= '9'; digit++)
-                CollectionAssert.AreEqual(new[] { digit }, TextInputFold.Fold(digit.ToString(), true).ToArray(), $"digit {digit}");
-
-            CollectionAssert.AreEqual(new[] { ' ' }, TextInputFold.Fold(" ", true).ToArray());
-        }
-
-        [Test]
-        public void EverySupportedMarkStaysReachableOnAzerty()
-        {
-            foreach (char mark in Typeability.PUNCTUATION)
-                assertProduces(mark);
-
-            // And the letters are all still there too, 'm' included.
-            for (char letter = 'a'; letter <= 'z'; letter++)
-                CollectionAssert.AreEqual(new[] { letter }, TextInputFold.Fold(letter.ToString(), true).ToArray(), $"'{letter}'");
         }
 
         // --- Mod plumbing and replays -----------------------------------------------------------

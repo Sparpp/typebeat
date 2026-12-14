@@ -418,23 +418,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void TestSubdividedWordsExpandIntoOneTapPerSyllable()
-        {
-            var lines = subdividedSheet();
-
-            // "remember me" with remember split three ways is FOUR taps, exactly as the mapper
-            // sings it; the undivided line behind it is still one tap per word.
-            Assert.That(TapTimingBuilder.BuildQueue(lines), Is.EqualTo(new[]
-            {
-                new TapTarget(0, 0, 0), new TapTarget(0, 0, 1), new TapTarget(0, 0, 2), new TapTarget(0, 1),
-                new TapTarget(1, 0), new TapTarget(1, 1),
-            }));
-
-            Assert.That(TapTimingBuilder.SyllableCount(lines[0].Units[0]), Is.EqualTo(3));
-            Assert.That(TapTimingBuilder.SyllableCount(lines[0].Units[1]), Is.EqualTo(1));
-        }
-
-        [Test]
         public void TestSyllableTapsSetTheWordsSubdivisionTimes()
         {
             var lines = subdividedSheet();

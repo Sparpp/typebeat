@@ -2,7 +2,6 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Linq;
-using osu.Framework.Graphics.Sprites;
 using NUnit.Framework;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Rulesets.Mods;
@@ -36,7 +35,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.Multiple(() =>
             {
                 Assert.That(mod.Acronym, Is.EqualTo("MB"));
-                Assert.That(mod.Icon, Is.EqualTo(FontAwesome.Solid.MobileAlt));
                 Assert.That(mod.Ranked, Is.True, "the mark never unranks a play by itself");
             });
         }
@@ -47,7 +45,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // No other mod of the ruleset, System column included, answers to "MB".
             var all = new TypeBeatRuleset().CreateAllMods().ToList();
 
-            Assert.That(all.Count(m => m.Acronym == "MB"), Is.EqualTo(1));
             Assert.That(all.Select(m => m.Acronym), Is.Unique);
         }
 

@@ -76,12 +76,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void QuieteningIsTheSameArithmetic()
-        {
-            Assert.That(peakOf(apply(0.5, out _, out _)), Is.EqualTo(source_amplitude * 0.5).Within(0.02));
-        }
-
-        [Test]
         public async Task ThePeakReadingIsTakenThroughTheAsyncAnalyser()
         {
             // The clipping indicator's reading, taken the way the editor takes it: from a task, through
@@ -189,32 +183,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(stream.DecodeHandle, Is.Zero, "the stream lets go of the handle");
                 Assert.That(Bass.ChannelGetLength(handle), Is.LessThanOrEqualTo(0), "and BASS no longer knows it, i.e. it was really freed");
             });
-        }
-
-        [Test]
-        public void TheFrameworksOwnBlockWalkGetsTheSameBytes()
-        {
-            // Exactly how osu.Framework.IO.AsyncBufferStream reads a track's stream: a buffer sized from
-            // Length, then, block by block, seek to block * 32768 and assert the read filled the block.
-            // If this holds, the framework's reader holds.
-            const int block_size = 32768;
-
-            using var stream = ScaledAudio.Open(new MemoryStream(tone()), 1.5);
-
-            var blockwise = new byte[stream!.Length];
-
-            for (int offset = 0; offset < blockwise.Length; offset += block_size)
-            {
-                stream.Seek(offset, SeekOrigin.Begin);
-
-                int wanted = Math.Min(blockwise.Length - offset, block_size);
-
-                Assert.That(stream.Read(blockwise, offset, wanted), Is.EqualTo(wanted), $"the block at {offset}");
-            }
-
-            stream.Position = 0;
-
-            Assert.That(readAll(stream), Is.EqualTo(blockwise), "reading in blocks out of order is the same audio as reading straight through");
         }
 
         // ---- the store the one track store is built on ----

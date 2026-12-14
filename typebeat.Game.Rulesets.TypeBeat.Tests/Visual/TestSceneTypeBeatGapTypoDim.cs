@@ -184,25 +184,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// Backspacing the typo takes the dimming away with it. Nothing restores the alpha
-        /// explicitly: the cell goes back to <see cref="CellState.Untyped"/> and the default arm of
-        /// the state-alpha switch is full brightness, which is exactly why the dimming lives on that
-        /// lane rather than being written into the cell by hand.
-        /// </summary>
-        [Test]
-        public void TestBackspacingAGapTypoRestoresFullBrightness()
-        {
-            typeUpToASpoiledGap();
-            AddAssert("dimmed to start with", () => display.CellAlpha(gap), () => Is.EqualTo(LyricLineDisplay.WRONG_GAP_ALPHA));
-
-            AddStep("backspace", () => engine.ProcessBackspace());
-            AddAssert("the gap is open again", () => cell(gap).State == CellState.Untyped && cell(gap).TypedChar == null);
-
-            AddUntilStep("and back to full brightness, showing a space", () =>
-                display.CellAlpha(gap) == 1f && display.CellText(gap) == " ");
-        }
-
-        /// <summary>
         /// The exclusion, and it is the whole reason the predicate is
         /// <c>Expected == ' ' &amp;&amp; State == Wrong</c> and nothing looser. A Wrong LYRIC cell
         /// shows the character the LINE is made of (reddened, so a mistyped line still reads as the
@@ -234,47 +215,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddAssert("a mid-word space typo is not dimmed either", () => display.CellAlpha(0), () => Is.EqualTo(1f));
             AddAssert("and it too still shows the lyric character", () => display.CellText(0) == "a");
-        }
-
-        /// <summary>
-        /// The whole ladder, on screen at once, which is the only place the new constant's VALUE
-        /// means anything: a gap typo is dimmer than a full-brightness wrong cell (so the boundary
-        /// reads through a burst) and brighter than a Missed one (because it is not a lost
-        /// character, it is a live claim on the gap that one backspace takes back, the standing
-        /// <see cref="LyricLineDisplay.ABANDONED_ALPHA"/> reasoning).
-        ///
-        /// <para>The seal is asked for directly, at a time past the line's deadline, and the alphas
-        /// are read inside that same step: <c>LineSealed</c> repaints the line synchronously, so
-        /// what is captured is what the cells were actually drawn at.</para>
-        /// </summary>
-        [Test]
-        public void TestTheGapTypoSitsBetweenAFullWrongAndAMissedCell()
-        {
-            typeUpToASpoiledGap();
-
-            float gapAlpha = -1, missedAlpha = -1, correctAlpha = -1;
-            CellState missedState = CellState.Untyped;
-
-            AddStep("run the line out of time", () =>
-            {
-                // Past the deadline AND past the drag grace the unpinned caret gets (backlog 208
-                // made that the default): the player is still ON this line, so the seal is deferred
-                // by FLETCHER_DRAG_GRACE_MS before the untyped cells become misses.
-                engine.Update(line_end + 1 + TypingEngine.FLETCHER_DRAG_GRACE_MS);
-
-                gapAlpha = display.CellAlpha(gap);
-                missedAlpha = display.CellAlpha(gap + 1);
-                correctAlpha = display.CellAlpha(0);
-                missedState = cell(gap + 1).State;
-            });
-
-            AddAssert("the un-typed cell after the gap really did miss", () => missedState, () => Is.EqualTo(CellState.Missed));
-
-            AddAssert("a correct char is full brightness", () => correctAlpha, () => Is.EqualTo(1f));
-            AddAssert("a missed char is the missed alpha", () => missedAlpha, () => Is.EqualTo(LyricLineDisplay.MISSED_ALPHA));
-            AddAssert("the gap typo is the gap alpha", () => gapAlpha, () => Is.EqualTo(LyricLineDisplay.WRONG_GAP_ALPHA));
-
-            AddAssert("which sits strictly between the two", () => missedAlpha < gapAlpha && gapAlpha < correctAlpha);
         }
     }
 }

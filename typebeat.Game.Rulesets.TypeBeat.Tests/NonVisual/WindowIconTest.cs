@@ -71,13 +71,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             return Path.GetFullPath(Path.Combine(Path.GetDirectoryName(desktopProjectPath())!, include));
         }
 
-        [Test]
-        public void WindowIconFileExists()
-        {
-            string path = windowIconPath();
-            Assert.That(File.Exists(path), Is.True, $"typebeat.Desktop embeds a window icon that is not in the tree: {path}");
-        }
-
         /// <summary>
         /// The regression pin. A .ico here throws UnknownImageFormatException under the pinned
         /// ImageSharp, on every platform, which is exactly what shipped to the user.

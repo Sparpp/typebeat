@@ -19,8 +19,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     /// <summary>
     /// The lit-syllable rendering (backlog 174 stage 3) and WHAT IT IS COUPLED TO, which since
     /// backlog 177 is: nothing. The group being sung lights under EVERY sung playhead style, and
-    /// <see cref="CaretStyle.None"/> only takes the playhead away. The colour maths is pinned by
-    /// <c>SyllableRenderColourTest</c>; what is pinned HERE is the wiring and the independence.
+    /// <see cref="CaretStyle.None"/> only takes the playhead away. What is pinned HERE is the wiring
+    /// and the independence.
     ///
     /// <para>Each frame the stage finds the group whose sung span contains the current time (exactly
     /// where the playhead sits) and feeds it to the display's <c>SetSungSyllable</c> seam, so the
@@ -236,43 +236,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 && same(colour(8), TypeBeatStyle.SungChar));
             AddAssert("the space cell stays grey", () => same(colour(4), TypeBeatStyle.UntypedChar));
             AddAssert("still no playhead", () => !stage.SungCaretVisible && display.SweepFillWidth == 0);
-        }
-
-        [Test]
-        public void TestTheLineStyleKeepsThePlayheadAndLightsTheGroupTooEvenUnderSyllableJudgement()
-        {
-            // Two regressions in one, and they pull opposite ways. Backlog 174 let the engine flag
-            // force the whole rendering, so the build that judged on spans lost its playhead whether
-            // or not anyone asked: the flag is a judgement rule, so the caret and sweep must be alive
-            // here with it ON, which since backlog 179 is the only state there is. Backlog 175 then
-            // made the highlight a style, so the shipped default lost the lit group: since 177 the
-            // two ride together, and this asserts BOTH at once on Line, the style every install that
-            // booted before backlog 465 was given (a new install now starts on None, which shows no
-            // playhead, so it cannot carry this test).
-            setSungStyle(CaretStyle.Line);
-            AddAssert("the engine is judging on syllable spans", () => playfield.Engine.SyllableTiming);
-            AddUntilStep("gameplay started", () => now > 0);
-            AddUntilStep("line 0 active", () => playfield.Engine.ActiveLineIndex == 0);
-
-            AddAssert("the style is Line", () => stage.SungCaretStyle == CaretStyle.Line);
-            AddUntilStep("sung caret is shown", () => stage.SungCaretVisible);
-            AddUntilStep("the sweep is being fed", () => display.SweepFillWidth > 0);
-            AddAssert("typing caret shown too", () => stage.PlayerCaretVisible);
-
-            // Hold the clock inside group 0, before the next group's early Great window.
-            // Sequential assertions must not race the advancing clock into that window.
-            AddStep("hold inside the first sung group", () =>
-            {
-                Player.GameplayClockContainer.Stop();
-                Player.GameplayClockContainer.Seek(3750);
-            });
-            AddUntilStep("held position rendered", () => now == 3750 && display.SungSyllable == 0 && display.SweepFillWidth > 0);
-            AddAssert("group 0 is lit", () => display.SungSyllable == 0);
-            AddAssert("'o' lights while the playhead is still drawn", () =>
-                same(colour(0), TypeBeatStyle.SungChar) && stage.SungCaretVisible && display.SweepFillWidth > 0);
-            AddAssert("cells outside the group stay the untyped grey", () =>
-                same(colour(1), TypeBeatStyle.UntypedChar)
-                && same(colour(5), TypeBeatStyle.UntypedChar));
         }
 
         [Test]

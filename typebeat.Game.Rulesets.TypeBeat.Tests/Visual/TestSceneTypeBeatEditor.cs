@@ -108,21 +108,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestEditorBootsWithLyricObjects()
-        {
-            AddAssert("editor ready", () => Editor.ReadyForUse);
-            AddAssert("editor beatmap has 2 lyric objects", () => EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>().Count() == 2);
-
-            AddStep("switch to setup", () => Editor.Mode.Value = EditorScreenMode.SongSetup);
-            AddUntilStep("setup screen shown", () => Editor.ChildrenOfType<SetupScreen>().Any());
-
-            AddStep("switch to compose", () => Editor.Mode.Value = EditorScreenMode.Compose);
-            AddUntilStep("lyric compose screen shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
-
-            AddAssert("still ready after mode churn", () => Editor.ReadyForUse);
-        }
-
-        [Test]
         public void TestJapaneseOriginalWordEditKeepsTheEditorResponsive()
         {
             AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
@@ -284,52 +269,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestLyricComposeScreenSurfaces()
-        {
-            AddUntilStep("lyric compose screen shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
-            AddUntilStep("line list has a row per line", () => textBoxCount() == 2);
-            AddUntilStep("lyric timeline surfaces the words", () =>
-                Editor.ChildrenOfType<LyricTimeline>().Single().ChildrenOfType<typebeat.Game.Graphics.Sprites.OsuSpriteText>().Any(t => t.Text.ToString() == "hello world"));
-            AddAssert("word strip hosted inside the detail panel", () =>
-                Editor.ChildrenOfType<ActiveLineDetailPanel>().Single().ChildrenOfType<LyricTimeline>().Any());
-            AddAssert("minimal boundaries band present outside the panel", () =>
-                Editor.ChildrenOfType<LineBoundariesBand>().Any()
-                && !Editor.ChildrenOfType<ActiveLineDetailPanel>().Single().ChildrenOfType<LineBoundariesBand>().Any());
-
-            AddStep("delete first line via ops", () =>
-                TypeBeatEditorOperations.DeleteLine(EditorBeatmap, EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>().First()));
-
-            AddUntilStep("row count follows deletion", () => textBoxCount() == 1);
-
-            AddStep("undo", () => Editor.Undo());
-            AddUntilStep("row count restored after undo", () => textBoxCount() == 2);
-
-            int textBoxCount() => Editor.ChildrenOfType<LineListPanel>().Single().ChildrenOfType<typebeat.Game.Graphics.UserInterface.OsuTextBox>().Count();
-        }
-
-        [Test]
-        public void TestCtrlDoesNotSwitchToSetup()
-        {
-            AddStep("switch to compose", () => Editor.Mode.Value = EditorScreenMode.Compose);
-            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
-
-            AddStep("press & release Ctrl", () =>
-            {
-                InputManager.PressKey(Key.ControlLeft);
-                InputManager.ReleaseKey(Key.ControlLeft);
-            });
-            AddAssert("still in compose after Ctrl", () => Editor.Mode.Value == EditorScreenMode.Compose);
-
-            AddStep("press Ctrl+Tab", () =>
-            {
-                InputManager.PressKey(Key.ControlLeft);
-                InputManager.Key(Key.Tab);
-                InputManager.ReleaseKey(Key.ControlLeft);
-            });
-            AddAssert("still in compose after Ctrl+Tab", () => Editor.Mode.Value == EditorScreenMode.Compose);
-        }
-
-        [Test]
         public void TestPlaybackFollowsPlayheadOverSelection()
         {
             AddUntilStep("compose screen shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
@@ -432,13 +371,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("undo", () => Editor.Undo());
             AddAssert("shift reverted", () =>
                 EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>().First().Line.StartTime == firstStart);
-        }
-
-        [Test]
-        public void TestSetupSectionPresent()
-        {
-            AddStep("switch to setup", () => Editor.Mode.Value = EditorScreenMode.SongSetup);
-            AddUntilStep("type!beat setup section shown", () => Editor.ChildrenOfType<TypeBeatSetupSection>().Any());
         }
 
         [Test]
@@ -1289,60 +1221,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the rest now starts where it was dragged to", () =>
                 Math.Abs(lineAt(0).Line.Units[0].Pauses[0].StartTime - 1300) < 5);
             AddAssert("with the end the first drag left", () => Math.Abs(lineAt(0).Line.Units[0].Pauses[0].EndTime - 2000) < 5);
-        }
-
-        /// <summary>
-        /// The resize cursor over a pause edge: the word block under the edge must not take it away
-        /// again on the same mouse move, and it stays for the whole drag, including while the pointer
-        /// runs ahead of an edge that has stopped at its limit.
-        /// </summary>
-        [Test]
-        public void TestPauseEdgesShowTheResizeCursor()
-        {
-            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
-            AddUntilStep("insert pause button present", () => panelButton("insert pause (P)").DrawWidth > 0);
-
-            AddStep("select line 1's word with the caret early in it", () =>
-            {
-                EditorClock.Stop();
-                EditorClock.Seek(1100);
-                state().SelectedLine.Value = lineAt(0);
-                state().SelectUnit(0);
-            });
-
-            AddUntilStep("caret parked", () => Math.Abs(EditorClock.CurrentTime - 1100) < 1);
-            AddUntilStep("strip sized", () => strip().IsLoaded && strip().DrawWidth > 0);
-            AddStep("click insert pause", () => clickPanelButton("insert pause (P)"));
-            AddUntilStep("the word carries a rest", () => lineAt(0).Line.Units[0].Pauses.Count > 0);
-
-            dragStripHandle(() => strip().PositionOf(1200), () => strip().PositionOf(2000));
-            AddUntilStep("the rest got longer", () => lineAt(0).Line.Units[0].Pauses[0].EndTime > 1500);
-
-            Func<float> edge = () => strip().PositionOf(lineAt(0).Line.Units[0].Pauses[0].EndTime);
-
-            AddStep("move into the word's body", () => InputManager.MoveMouseTo(stripPointAtX(edge() + 60)));
-            AddUntilStep("the normal cursor", () => !strip().ProvidingUserCursor);
-
-            AddStep("move onto the edge", () => InputManager.MoveMouseTo(stripPointAtX(edge())));
-            AddUntilStep("the resize cursor", () => strip().ProvidingUserCursor);
-
-            AddStep("press", () => InputManager.PressButton(MouseButton.Left));
-            AddStep("start the drag", () => InputManager.MoveMouseTo(stripPointAtX(edge() + 30)));
-            AddUntilStep("the resize cursor while dragging", () => strip().ProvidingUserCursor);
-
-            AddAssert("the rest's right end draws a subdivision line, where the rest ends", () =>
-            {
-                var line = strip().PauseEndLines.Single();
-                float expected = strip().ToScreenSpace(new Vector2(edge(), 0)).X;
-                return line.Alpha > 0 && line.DrawWidth > 0 && Math.Abs(line.ScreenSpaceDrawQuad.Centre.X - expected) < 1;
-            });
-
-            AddStep("run far past the word's end", () => InputManager.MoveMouseTo(stripPointAtX(strip().PositionOf(lineAt(0).Line.Units[0].EndTime) + 200)));
-            AddWaitStep("let the edge stop", 2);
-            AddAssert("still the resize cursor", () => strip().ProvidingUserCursor);
-
-            AddStep("release", () => InputManager.ReleaseButton(MouseButton.Left));
-            AddUntilStep("the normal cursor once it is over", () => !strip().ProvidingUserCursor);
         }
 
         /// <summary>

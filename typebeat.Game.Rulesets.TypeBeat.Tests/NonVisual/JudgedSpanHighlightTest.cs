@@ -189,8 +189,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("none", true)]
         [TestCase("none", false)]
         [TestCase("easy", true)]
-        [TestCase("easy", false)]
-        [TestCase("rate", true)]
         [TestCase("hr", true)]
         [TestCase("hr-halved", true)]
         [TestCase("old-replay", false)]

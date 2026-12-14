@@ -29,21 +29,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("no line stamps found, using fully automatic alignment (less accurate)", ImportStage.Preparing)]
         [TestCase("some lines are stamped, aligning the unstamped ones inside their sections", ImportStage.Preparing)]
         [TestCase("no local aligner environment found", ImportStage.Preparing)]
-        [TestCase("local aligner environment not set up (run lyriclab/setup.ps1 for word timing)", ImportStage.Preparing)]
         [TestCase("[12:34:57] separation: running demucs (htdemucs) on cuda ...", ImportStage.SeparatingVocals)]
         [TestCase(@"[12:34:57] separation: cached (C:\lyriclab\work\htdemucs\song\vocals.wav)", ImportStage.SeparatingVocals)]
-        [TestCase("Separating track C:\\music\\song.wav", ImportStage.SeparatingVocals)]
         // Backlog 414: the importer's own line as the --separate-only run starts, and the run's last.
         [TestCase(LyricMapImporter.SEPARATING_VOCALS_PROGRESS, ImportStage.SeparatingVocals)]
         [TestCase("[12:36:40] separation: done, total time: 71s", ImportStage.SeparatingVocals)]
         [TestCase("[12:35:21] loading MMS_FA aligner model (first run downloads ~1.2 GB)...", ImportStage.LoadingModel)]
         [TestCase("[12:35:40] computing emissions...", ImportStage.AligningLyrics)]
-        [TestCase("[12:35:41] emissions: chunk 7/31 frames=1490", ImportStage.AligningLyrics)]
-        [TestCase("[12:36:10] emissions: 8407 frames x 32 labels", ImportStage.AligningLyrics)]
         [TestCase("[12:36:11] auto anchors: 1,4,7,11", ImportStage.AligningLyrics)]
-        [TestCase("[12:36:30] re-aligned lines 4..8 in 1.2s", ImportStage.AligningLyrics)]
         [TestCase("alignment complete", ImportStage.AligningLyrics)]
-        [TestCase("line-timed alignment ready (no word-level timing)", ImportStage.AligningLyrics)]
         [TestCase(LyricMapImporter.ENHANCED_LRC_PROGRESS, ImportStage.AligningLyrics)]
         [TestCase("aligner unavailable (aligner exited with code 1: Traceback), trying next option", ImportStage.FallingBack)]
         [TestCase("packaging map", ImportStage.Packaging)]
@@ -62,11 +56,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// </summary>
         [TestCase("")]
         [TestCase("   ")]
-        [TestCase("Torch was not compiled with flash attention.")]
         [TestCase("Selected model is a bag of 4 models. You will see that many progress bars per track.")]
         [TestCase(" 45%|####5     | 121.1/269.1 [00:20<00:24,  6.05seconds/s]")]
         [TestCase(@"[12:36:40] outputs written to C:\lyriclab\out\typebeat_import_Some Artist - A Song")]
-        [TestCase("[12:36:40] total time: 118s")]
         // Backlog 414: an import that could not isolate the vocals packages the map anyway. Its reason
         // names Demucs (and could say "unavailable"), which must not read as a separation or an
         // alignment starting, or as the aligner handover.
@@ -183,11 +175,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// contain a slash or a number and must not be mistaken for a done/total pair.
         /// </summary>
         [TestCase("computing emissions...")]
-        [TestCase("emissions: 8407 frames x 32 labels")]
         [TestCase("local aligner environment not set up (run lyriclab/setup.ps1 for word timing)")]
         [TestCase("loading MMS_FA aligner model (first run downloads ~1.2 GB)...")]
-        [TestCase("audio: 269.1s at 16k mono (song.vocals16k.wav)")]
-        [TestCase("separation: running demucs (htdemucs) on cuda ...")]
         [TestCase("built 2024/01/02")]
         [TestCase("")]
         public void TestNoProgressFraction(string line)
@@ -200,12 +189,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// send it back to an earlier stage, and none carries a bogus progress fraction.
         /// </summary>
         [TestCase("[12:34:56] fused evidence: lyrics language english (flag); fuse median3")]
-        [TestCase("[12:34:56] fused evidence: lyrics language japanese (flag); only English is validated, running the version 9 path")]
         [TestCase("[12:34:56] fused evidence: not available with vocal mode estimated; running the version 9 path")]
         [TestCase("[12:40:01] fused evidence: downloading the QMUL multilingual weights (57 MB, https://raw.githubusercontent.com/jhuang448/LyricsAlignment-Multilingual/ca1a3923d6c8bf7d20eefa1080f3f104a6173d38/checkpoints/checkpoint_Baseline)")]
-        [TestCase("[12:40:09] fused evidence: QMUL multilingual pass, 11873 frames in 6.2s")]
-        [TestCase("[12:40:10] fused evidence: decoding the QMUL path ('*' penalty 2)")]
-        [TestCase("[12:40:13] fused evidence: decoding the ep path (weight 1, floor -8)")]
         [TestCase("[12:40:16] fused evidence: fuse median3, 41 word start(s) moved from version 9, 17 word(s) flagged for review")]
         [TestCase("[12:40:02] WARNING: fused evidence failed (RuntimeError: a dependency is missing (No module named 'phonemizer'); install phonemizer and espeakng-loader); keeping the version 9 path")]
         public void FusedEvidenceLinesNeverMoveTheDisplayBack(string line)

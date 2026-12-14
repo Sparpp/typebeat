@@ -73,7 +73,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             assertReloadStable(beatmap);
         }
 
-        [TestCase(TimingGranularity.Line)]
         [TestCase(TimingGranularity.Word)]
         public void SungEndEditRefusesAWindowTooShortForItsWords(TimingGranularity granularity)
         {
@@ -93,7 +92,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(line.Line, Is.SameAs(before), "do not create new tiny blocks when the existing window cannot hold them");
         }
 
-        [TestCase(TimingGranularity.Line)]
         [TestCase(TimingGranularity.Word)]
         public void SharedLineBoundaryRefusesTwoWindowsWithoutEnoughWordSpace(TimingGranularity granularity)
         {

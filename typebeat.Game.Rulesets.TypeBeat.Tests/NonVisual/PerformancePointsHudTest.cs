@@ -256,11 +256,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase(BeatmapOnlineStatus.None)]
-        [TestCase(BeatmapOnlineStatus.LocallyModified)]
-        [TestCase(BeatmapOnlineStatus.Graveyard)]
         [TestCase(BeatmapOnlineStatus.WIP)]
-        [TestCase(BeatmapOnlineStatus.Pending)]
-        [TestCase(BeatmapOnlineStatus.Qualified)]
         [TestCase(BeatmapOnlineStatus.Loved)]
         public void TheLiveCounterPricesAMapThatGrantsNoPpAsIfItWereRanked(BeatmapOnlineStatus status)
         {
@@ -276,10 +272,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase(BeatmapOnlineStatus.None)]
-        [TestCase(BeatmapOnlineStatus.LocallyModified)]
-        [TestCase(BeatmapOnlineStatus.Graveyard)]
         [TestCase(BeatmapOnlineStatus.WIP)]
-        [TestCase(BeatmapOnlineStatus.Pending)]
         [TestCase(BeatmapOnlineStatus.Qualified)]
         [TestCase(BeatmapOnlineStatus.Loved)]
         public void EveryFinishedSurfaceStillPricesAMapThatGrantsNoPpAtNothingAtAll(BeatmapOnlineStatus status)

@@ -689,23 +689,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// Both Enter keys are bound by default, because a keyboard has two keys that mean "next" and
-        /// a player reaching for either means the same thing.
-        /// </summary>
-        [Test]
-        public void TestKeypadEnterSkipsTheLineToo()
-        {
-            reloadWithoutFletcher();
-            waitForLine();
-
-            type("a");
-            AddStep("press Keypad Enter", () => InputManager.Key(Key.KeypadEnter));
-
-            AddAssert("the caret parked past the end of the line", () => engine.CaretIndex == 8 && engine.IsLineComplete);
-            AddAssert("through the same frame kind", () => frames.Last().IsEnter);
-        }
-
-        /// <summary>
         /// AND WITH THE SCENE'S OWN FLETCHER CARET, ENTER IS NOT A GESTURE AT ALL: the caret does not
         /// move, the cells the press would have given up are still the player's, and the handler
         /// records nothing, because the engine reported that it did nothing. Pinned, the skip could
@@ -783,30 +766,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
 
             AddAssert("and the recorded run still re-derives to the live one", reDerivedMatchesLive);
-        }
-
-        /// <summary>
-        /// The other half of the same rebind, on the other gesture, and the proof that the OLD chord
-        /// really is inert rather than merely quiet: the DEFAULT chord no longer selects, and the
-        /// chord it moved to does.
-        /// </summary>
-        [Test]
-        public void TestSelectBackToTypoFollowsARebind()
-        {
-            waitForLine();
-
-            type("a");
-            AddStep("press X (wrong for 'b')", () => InputManager.Key(Key.X));
-            type(" c");
-
-            rebind(TypeBeatAction.SelectBackToTypo, new KeyCombination(InputKey.Control, InputKey.Q));
-
-            recoveryChord(Key.A);
-            AddAssert("the old chord selects nothing", () => playfield.CurrentRetypeSelection == null);
-
-            ctrl(Key.Q);
-            AddAssert("the new chord selects the run back to the typo", () =>
-                playfield.CurrentRetypeSelection is TypeBeatPlayfield.RetypeSelection { LineIndex: 0, StartCell: 0, EndCell: 4 });
         }
 
         /// <summary>

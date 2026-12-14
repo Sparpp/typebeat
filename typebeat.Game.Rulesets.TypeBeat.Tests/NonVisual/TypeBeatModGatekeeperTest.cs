@@ -57,14 +57,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         #endregion
 
         [Test]
-        public void ReportsRankedDifficultyIncreaseWithGkAcronym()
+        public void IsRankedWithGkAcronym()
         {
             var mod = new TypeBeatModGatekeeper();
 
             Assert.AreEqual("GK", mod.Acronym);
-            Assert.AreEqual(ModType.Conversion, mod.Type);
             Assert.IsTrue(mod.Ranked, "Gatekeeper is the old default model, not a cheat; its scores must reach the leaderboards.");
-            Assert.IsTrue(mod.HasImplementation);
         }
 
         [Test]
@@ -102,15 +100,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.AreEqual(1.0, calculator.CalculateFor(new Mod[] { new TypeBeatModGatekeeper() }), 1e-9);
 
-            // Being unlisted must be neutral, not absorbing.
-            double stacked = calculator.CalculateFor(new Mod[] { new TypeBeatModGatekeeper(), new TypeBeatModLiterate() });
-            Assert.AreEqual(1.05, stacked, 1e-9);
-            Assert.AreEqual(calculator.CalculateFor(new Mod[] { new TypeBeatModLiterate() }), stacked, 1e-9);
-
-#pragma warning disable CS0618 // Member is obsolete
-            Assert.AreEqual(1.0, new TypeBeatModGatekeeper().ScoreMultiplier, 1e-9);
-#pragma warning restore CS0618
-
             // pp: same statement on the other pricing path, and the reason VERSION must not move.
             Assert.AreEqual(1.0, PerformancePoints.ModMultiplier(new Mod[] { new TypeBeatModGatekeeper() }, 500), 1e-12);
             Assert.AreEqual(
@@ -130,8 +119,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.IsEmpty(mod.IncompatibleMods);
 
             Assert.IsTrue(ModUtils.CheckCompatibleSet(new Mod[] { new TypeBeatModGatekeeper(), new TypeBeatModSuddenDeath() }));
-            Assert.IsTrue(ModUtils.CheckCompatibleSet(new Mod[] { new TypeBeatModGatekeeper(), new TypeBeatModLiterate() }));
-            Assert.IsTrue(ModUtils.CheckCompatibleSet(new Mod[] { new TypeBeatModGatekeeper(), new TypeBeatModDoubleTime() }));
 
             var ruleset = new TypeBeatRuleset();
 

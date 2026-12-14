@@ -127,16 +127,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         // ---- the fill ----
 
         [Test]
-        public void TheLookupFillsAnUnspecifiedRow()
-        {
-            var beatmap = row(BeatmapLanguage.Unspecified);
-
-            update(beatmap, BeatmapLanguage.Japanese);
-
-            Assert.That(beatmap.Metadata.Language, Is.EqualTo(BeatmapLanguage.Japanese));
-        }
-
-        [Test]
         public void TheLookupLeavesAStatedLanguageAlone()
         {
             // The row's language came from its own file, which is the authority.

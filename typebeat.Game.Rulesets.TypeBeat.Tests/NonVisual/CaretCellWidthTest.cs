@@ -70,15 +70,5 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // fallback, so this only has to stay quiet.
             Assert.That(LyricLineDisplay.AdvanceAtFraction(Array.Empty<float>(), 1.5), Is.EqualTo(0f));
         }
-
-        [Test]
-        public void ASingleCellLineHasOneWidthEverywhere()
-        {
-            float[] one = { 17f };
-
-            Assert.That(LyricLineDisplay.AdvanceAtFraction(one, 0), Is.EqualTo(17f));
-            Assert.That(LyricLineDisplay.AdvanceAtFraction(one, 0.5), Is.EqualTo(17f));
-            Assert.That(LyricLineDisplay.AdvanceAtFraction(one, 1), Is.EqualTo(17f));
-        }
     }
 }

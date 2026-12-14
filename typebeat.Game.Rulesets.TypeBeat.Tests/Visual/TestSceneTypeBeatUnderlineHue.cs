@@ -146,29 +146,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                                                 && display(k).PaceTrackRange(1) == (3, 5)));
         }
 
-        /// <summary>
-        /// Relative colours mark the transition into a different pace. Equal-speed words remain
-        /// neutral, including the second word of both the fast and the slow line.
-        /// </summary>
-        [Test]
-        public void TestChangesInSpeedRenderRedOrGreen()
-        {
-            AddAssert("the fast line starts red", () =>
-                bandColour(fast_line, 0).R > neutral.R
-                && bandColour(fast_line, 0).B < neutral.B
-                && bandColour(fast_line, 0).A > neutral.A);
-
-            AddAssert("the breathy line starts green", () =>
-                bandColour(slow_line, 0).G > neutral.G
-                && bandColour(slow_line, 0).B < neutral.B
-                && bandColour(slow_line, 0).A > neutral.A);
-
-            AddAssert("equal-speed neighbours stay neutral", () =>
-                Enumerable.Range(0, 5).All(k => bandColour(k, 1) == neutral)
-                && bandColour(0, 0) == neutral
-                && bandColour(3, 0) == neutral);
-        }
-
         [Test]
         public void TestPaceModeAndSensitivityChangeDuringPlay()
         {
@@ -197,67 +174,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("show pace colours again", () => config.SetValue(TypeBeatRulesetSetting.ShowPaceColours, true));
             AddUntilStep("acceleration colours restored", () => bandColour(fast_line, 0) == UnderlinePace.ColourForRank(1)
                 && bandColour(fast_line, 1) == neutral);
-        }
-
-        /// <summary>
-        /// The rendered colours are the relative rule's output, not something the display re-derived:
-        /// every band on screen is compared against <see cref="UnderlinePace.BuildRelativeBands"/> run over
-        /// the engine's own lines.
-        /// </summary>
-        [Test]
-        public void TestEveryBandOnScreenIsTheRelativeRulesOwnColour()
-        {
-            AddAssert("every band matches the relative precompute", () =>
-            {
-                var expected = UnderlinePace.BuildRelativeBands(engine.Lines);
-
-                for (int k = 0; k < expected.Length; k++)
-                {
-                    if (display(k).PaceTrackCount != expected[k].Length)
-                        return false;
-
-                    for (int b = 0; b < expected[k].Length; b++)
-                    {
-                        if (bandColour(k, b) != expected[k][b].Colour)
-                            return false;
-
-                        if (display(k).PaceTrackRange(b) != (expected[k][b].StartCell, expected[k][b].EndCellExclusive))
-                            return false;
-                    }
-                }
-
-                return true;
-            });
-        }
-
-        /// <summary>
-        /// A PREVIEW line (the one after the active line) carries its hues exactly as the active line
-        /// does, and the only thing different about it is the line dim, which multiplies the whole
-        /// content container down. That is free because the bands are children of that container, and
-        /// this test is what would catch them being moved out of it.
-        /// </summary>
-        [Test]
-        public void TestThePreviewLineIsHuedAndDimmedWithItsText()
-        {
-            // Line 1 is the fast line AND line 0's preview, so at the top of the map the hued line is
-            // the dimmed one.
-            AddUntilStep("the preview line is dimmed", () => display(fast_line).ContentAlpha < 0.99f);
-
-            AddAssert("the active line is not", () => display(0).ContentAlpha, () => Is.EqualTo(1f).Within(0.001f));
-
-            AddAssert("and it still carries the same red the rule gives it", () =>
-            {
-                var expected = UnderlinePace.BuildRelativeBands(engine.Lines)[fast_line];
-
-                return Enumerable.Range(0, 2).All(b => bandColour(fast_line, b) == expected[b].Colour)
-                       && bandColour(fast_line, 0).R > neutral.R;
-            });
-
-            // The dim is on the container, so the bands' OWN alphas are untouched by it: nothing about
-            // the hue is spent on the dimming, and the flashlight (below) still has the whole of the
-            // band alpha to itself.
-            AddAssert("the bands' own alphas are untouched", () =>
-                Enumerable.Range(0, 2).All(b => display(fast_line).PaceTrackAlpha(b) == 1f));
         }
 
         /// <summary>

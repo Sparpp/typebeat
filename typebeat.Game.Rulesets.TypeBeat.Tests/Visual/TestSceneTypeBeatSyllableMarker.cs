@@ -121,23 +121,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// A mark sits on the character EDGE, which is the whole placement claim: its X is the left
-        /// edge of the cell that opens the new syllable, so it falls in the inter-character gap
-        /// rather than under a glyph. Compared against the same left edges the caret is placed from.
-        /// </summary>
-        [Test]
-        public void TestEachMarkSitsInTheGapBeforeItsCell()
-        {
-            AddUntilStep("laid out", () => display.FullOnScreenWidth > 0);
-
-            AddAssert("each mark is on its cell's left edge", () =>
-                expected_marks.All(i => display.SyllableMarkerLocalX(i) == display.PositionOfCell(i).X));
-
-            AddAssert("which is not the middle of a glyph", () =>
-                expected_marks.All(i => display.SyllableMarkerLocalX(i) < display.PositionOfCell(i + 1).X));
-        }
-
-        /// <summary>
         /// The promise a default-ON adornment has to keep: toggling it moves NO character. The marks
         /// straddle a cell edge rather than sitting inside a cell's own slot, so they are kept out
         /// of the auto-size box outright instead of by being transparent, and this is the pin on

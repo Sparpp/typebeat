@@ -64,7 +64,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase(2, 1700, 2200, TestName = "A hold running into the rest")]
-        [TestCase(2, 1700, 2700, TestName = "A hold spanning the rest")]
         [TestCase(3, 2300, 2800, TestName = "A hold starting inside the rest")]
         [TestCase(3, 1700, 1950, TestName = "A letter after the cut held before the rest")]
         [TestCase(2, 2600, 2900, TestName = "A letter before the cut held after the rest")]

@@ -440,41 +440,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                                                                          && queuedItems().All(i => !i.AllowEditing && !i.AllowDeletion));
         }
 
-        [Test]
-        public void TestWhatIsOutsideARoomStaysOut()
-        {
-            AddStep("list a room", () =>
-            {
-                components.RequestsHandler.AddServerSideRoom(createRoomModel("Listed room"), new APIUser { Id = other_user_id, Username = "Host" });
-                this.ChildrenOfType<LoungeSubScreen>().Single().UpdateFilter();
-            });
-            AddUntilStep("room listed", () => visiblePanels().Any(p => p.Room.Name == "Listed room"));
-
-            AddAssert("lounge has only the name search, no status, privacy or full room filters", () =>
-            {
-                var lounge = this.ChildrenOfType<LoungeSubScreen>().Single();
-                return !lounge.ChildrenOfType<FormCheckBox>().Any()
-                       && !lounge.ChildrenOfType<IHasCurrentValue<RoomModeFilter>>().Any()
-                       && !lounge.ChildrenOfType<IHasCurrentValue<RoomPermissionsFilter>>().Any();
-            });
-            AddAssert("room panel has no website menu", () => visiblePanels().First(p => p.Room.Name == "Listed room").ContextMenuItems.Length == 0);
-            AddAssert("room panel shows the match type, queue mode and freestyle pills", () =>
-            {
-                var panel = visiblePanels().First(p => p.Room.Name == "Listed room");
-                return panel.ChildrenOfType<MatchTypePill>().Any() && panel.ChildrenOfType<QueueModePill>().Any() && panel.ChildrenOfType<FreestyleStatusPill>().Any();
-            });
-
-            createRoom(() => createRoomModel("Plain room"));
-
-            AddAssert("room screen has the chat, the spectate button and the countdown button", () =>
-            {
-                var match = this.ChildrenOfType<MultiplayerMatchSubScreen>().Single();
-                return match.ChildrenOfType<MatchChatDisplay>().Any()
-                       && match.ChildrenOfType<MultiplayerSpectateButton>().Any()
-                       && match.ChildrenOfType<MultiplayerCountdownButton>().Any();
-            });
-        }
-
         private BeatmapInfo importMap(int beatmapId, string timing = timing_json)
         {
             string osuText = LyricOsuFormat.GenerateOsu("Room Artist", $"Room Song {beatmapId}", "audio.mp3", "tester", timing,

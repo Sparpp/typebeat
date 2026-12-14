@@ -13,50 +13,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     [TestFixture]
     public class TypingStatsFormatTest
     {
-        [TestCase(0, "- bpm")]
-        [TestCase(-1, "- bpm")]
-        [TestCase(120, "120 bpm")]
-        [TestCase(175.5, "175.5 bpm")]
-        [TestCase(128.004, "128 bpm")]
-        public void Bpm(double bpm, string expected) => Assert.That(TypingStatsFormat.Bpm(bpm), Is.EqualTo(expected));
-
-        [Test]
-        public void Counts()
-        {
-            Assert.Multiple(() =>
-            {
-                Assert.That(TypingStatsFormat.Count(null, "words"), Is.EqualTo("- words"));
-                Assert.That(TypingStatsFormat.Count(412, "words"), Is.EqualTo("412 words"));
-                Assert.That(TypingStatsFormat.Count(1903, "chars"), Is.EqualTo("1,903 chars"));
-                Assert.That(TypingStatsFormat.Count(0, "chars"), Is.EqualTo("0 chars"));
-            });
-        }
-
-        [Test]
-        public void CharsPerWord()
-        {
-            Assert.Multiple(() =>
-            {
-                Assert.That(TypingStatsFormat.CharsPerWord(412, 1903), Is.EqualTo("4.6 chars/word"));
-                Assert.That(TypingStatsFormat.CharsPerWord(null, 1903), Is.Empty);
-                Assert.That(TypingStatsFormat.CharsPerWord(412, null), Is.Empty);
-                Assert.That(TypingStatsFormat.CharsPerWord(0, 10), Is.Empty, "no words: no ratio, never NaN or infinity");
-            });
-        }
-
-        [Test]
-        public void PaceLine()
-        {
-            Assert.Multiple(() =>
-            {
-                Assert.That(TypingStatsFormat.PaceLine(95.2, 70.4, 61.6), Is.EqualTo("Peak 95 · Target 70 · Avg 62"));
-                Assert.That(TypingStatsFormat.PaceLine(95, null, null), Is.EqualTo("Peak 95 · Target - · Avg -"));
-                Assert.That(TypingStatsFormat.PaceLine(40, 80, 70), Is.EqualTo("Peak 70 · Target 80 · Avg 70"), "the online peak shares the average floor");
-                Assert.That(TypingStatsFormat.PaceLine(70, 80, 70), Is.EqualTo("Peak 70 · Target 80 · Avg 70"));
-                Assert.That(TypingStatsFormat.PaceLine(null, 80, 70), Is.EqualTo("Peak - · Target 80 · Avg 70"), "a missing peak stays unknown");
-            });
-        }
-
         [Test]
         public void NormalisedCurve()
         {

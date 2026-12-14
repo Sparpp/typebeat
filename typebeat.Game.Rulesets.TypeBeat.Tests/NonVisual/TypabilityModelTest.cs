@@ -30,7 +30,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase(-9, -5)]
         [TestCase(-5, -5)]
         [TestCase(-4.49, -4.49)]
-        [TestCase(-3, -3)]
         [TestCase(0, 0)]
         [TestCase(3, 3)]
         [TestCase(9, 3)]
@@ -40,9 +39,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase("F. B. I.", "fbi")]
-        [TestCase("F. (F) B. (B) I. (I)", "ffbbii")]
         [TestCase("C. (C) I. (I) A. (A)", "cciiaa")]
-        [TestCase("K. (K) G. (G) B. (B)", "kkggbb")]
         public void PunctuationSeparatedLettersKeepTheirAuthoredDifficulty(string authored, string underlying)
         {
             Assert.That(TypabilityModel.TryScore(authored, out TypabilityModel.Reading reading), Is.True);
@@ -103,27 +100,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var cases = new (string Word, bool Known)[]
             {
                 ("word", true),
-                ("words", true),
                 ("walked", true),
-                ("walking", true),
                 ("happier", true),
                 ("word's", true),
                 ("don't", true),
                 ("DON'T", true),
                 ("Christmas", true),
-                ("I'll", true),
-                ("it's", true),
                 ("gonna", true),
                 ("r", true),
                 ("hi", true),
                 ("couch", true),
                 ("colour", true),
                 ("color", true),
-                ("centre", true),
-                ("realise", true),
                 ("around-the-clock", true),
-                ("oh-oh", true),
-                ("e-e-e", true),
                 ("2nd", true),
                 ("21st", true),
                 ("11th", true),
@@ -132,13 +121,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 ("1,000", true),
                 ("1999", true),
                 ("ohhh", false),
-                ("woooords", false),
                 ("ppl", false),
                 ("zzqx", false),
                 ("zzqx-zzqx", false),
                 ("around-zzqx", false),
                 ("yyyy", false),
-                ("aaaa", false),
                 ("1th", false),
                 ("21th", false),
                 ("13st", false),

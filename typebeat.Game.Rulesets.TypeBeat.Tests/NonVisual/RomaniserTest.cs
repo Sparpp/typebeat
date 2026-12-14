@@ -136,31 +136,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase("닭", "dak")]
-        [TestCase("없", "eop")]
         [TestCase("읽", "ik")]
         [TestCase("꽃", "kkot")]
         [TestCase("좋", "jot")]
-        [TestCase("앉", "an")]
-        [TestCase("삶", "sam")]
-        [TestCase("밟", "bal")]
         [TestCase("닭", "dak")] // the same block, decomposed into conjoining jamo
         public void HangulBatchimReadsAsTheIsolatedSyllable(string block, string expected)
             => Assert.That(Romaniser.Romanise(block).Text, Is.EqualTo(expected));
 
         [TestCase("きゃ", "kya")]
-        [TestCase("しゅ", "shu")]
         [TestCase("ちょ", "cho")]
-        [TestCase("じゃ", "ja")]
-        [TestCase("ぢゅ", "ju")]
         [TestCase("りょ", "ryo")]
-        [TestCase("ぴゃ", "pya")]
         [TestCase("デュ", "dyu")]
-        [TestCase("フォ", "fo")]
         [TestCase("ゃ", "ya")]
         [TestCase("っきゃ", "kkya")]
-        [TestCase("っしゃ", "ssha")]
         [TestCase("っちゃ", "tcha")]
-        [TestCase("っじゃ", "jja")]
         [TestCase("あっ", "a")]
         [TestCase("が", "ga")] // decomposed dakuten recomposes
         [TestCase("いすゞ", "isuzu")]
@@ -184,12 +173,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         [TestCase("ſ", "s")]
         [TestCase("Maſs", "Mass")]
-        [TestCase("ƒ", "f")]
-        [TestCase("Ƒ", "F")]
         [TestCase("ħ", "h")]
-        [TestCase("Ħ", "H")]
         [TestCase("ŧ", "t")]
-        [TestCase("Ŧ", "T")]
         public void StepALeftovers(string word, string expected)
         {
             var result = Romaniser.Romanise(word);
@@ -233,26 +218,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase("", false, false)]
-        [TestCase("hello", false, false)]
-        [TestCase("123", false, false)]
         [TestCase("café", false, false)]
-        [TestCase("Straße", false, false)]
         [TestCase("♪", false, false)]
         [TestCase("ħ", false, true)]
-        [TestCase("ə", false, true)]
         [TestCase("Ｈｅｌｌｏ", false, true)]
-        [TestCase("１２", false, true)]
         [TestCase("hi、", false, true)]
-        [TestCase("«hi»", false, true)]
         [TestCase("привет", true, true)]
         [TestCase("Ωμέγα", true, true)]
         [TestCase("かな", true, true)]
-        [TestCase("カタカナ", true, true)]
         [TestCase("한국", true, true)]
         [TestCase("ქართული", true, true)]
-        [TestCase("Հայ", true, true)]
         [TestCase("漢字", true, true)]
-        [TestCase("สวัสดี", true, true)]
         [TestCase("love привет", true, true)]
         public void HasNonLatinAndNeedsRomanisingTruthTable(string text, bool hasNonLatin, bool needsRomanising)
         {

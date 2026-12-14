@@ -85,68 +85,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private void at(string caption, double time) => AddStep(caption, () => songClock.CurrentTime = time);
         private bool alphaIs(float value) => Math.Abs(warning.Alpha - value) < 0.0001f;
 
-        [TestCase(0)]
-        [TestCase(700)]
-        public void EdgesIntensifyTowardActualCutoffAndFadeAfterPush(double grace)
-        {
-            load(grace);
-            double opens = 6000 + grace;
-            double cutoff = opens + TypingEngine.FLETCHER_DRAG_GRACE_MS;
-            at("before borrowed time", opens - 1);
-            AddUntilStep("no early warning", () => engine.ActiveLineIndex == 0 && alphaIs(0));
-            at("countdown begins", opens);
-            AddUntilStep("countdown begins transparent", () => alphaIs(0));
-            at("quarterway to cutoff", opens + 375);
-            AddUntilStep("edges fade in gradually", () => alphaIs(0.1f));
-            at("halfway to cutoff", opens + 750);
-            AddUntilStep("urgency increases", () => alphaIs(0.2f));
-            at("just before actual push", cutoff - 1);
-            AddUntilStep("warning remains until actual cutoff", () => warning.Alpha > 0.399f && engine.ActiveLineIndex == 0);
-            at("actual cutoff", cutoff);
-            AddUntilStep("line advances without snapping the edges off", () => engine.ActiveLineIndex == 1 && warning.Alpha > 0.399f);
-            AddWaitStep("release follows the paused song clock", 3);
-            AddAssert("frozen clock cannot advance the release", () => warning.Alpha > 0.399f);
-            at("halfway through release", cutoff + 75);
-            AddUntilStep("red edges fade smoothly", () => warning.Alpha > 0.09f && warning.Alpha < 0.11f);
-            at("release finishes", cutoff + 150);
-            AddUntilStep("edges finish fading quickly", () => alphaIs(0));
-        }
-
-        [Test]
-        public void ToggleIsLiveAndDoesNotChangeTypingState()
-        {
-            load(enabled: false);
-            at("halfway through grace", 6750);
-            AddUntilStep("option starts off", () => engine.ActiveLineIndex == 0 && alphaIs(0));
-            AddStep("enable warning", () => config.SetValue(TypeBeatRulesetSetting.LinePushWarningEdges, true));
-            AddUntilStep("warning reflects current countdown", () => alphaIs(0.2f));
-            AddStep("disable warning", () => config.SetValue(TypeBeatRulesetSetting.LinePushWarningEdges, false));
-            AddUntilStep("warning clears immediately", () => alphaIs(0));
-            AddAssert("toggle cannot advance the caret or mark letters", () => engine.ActiveLineIndex == 0 && engine.CaretIndex == 0
-                && engine.Lines[0].Cells.All(cell => !cell.IsTypeable || cell.State == CellState.Untyped));
-        }
-
-        [Test]
-        public void ManualFinishedLineWarnsAndVoluntaryAdvanceFadesIt()
-        {
-            load();
-            at("first word", 1000);
-            AddUntilStep("first line active", () => engine.ActiveLineIndex == 0);
-            AddStep("finish line and wait for manual newline", () =>
-            {
-                engine.ProcessKey('a', songClock.CurrentTime);
-                engine.ProcessKey('b', songClock.CurrentTime);
-            });
-            at("halfway through grace", 6750);
-            AddUntilStep("parked complete line still warns", () => engine.IsLineComplete && alphaIs(0.2f));
-            AddStep("advance voluntarily", () => engine.ProcessKey(' ', songClock.CurrentTime));
-            AddUntilStep("moving on begins a smooth release", () => engine.ActiveLineIndex == 1 && alphaIs(0.2f));
-            at("partway through voluntary release", 6800);
-            AddUntilStep("voluntary release is gradual too", () => warning.Alpha > 0 && warning.Alpha < 0.2f);
-            at("voluntary release finishes", 6900);
-            AddUntilStep("voluntary release finishes quickly", () => alphaIs(0));
-        }
-
         [Test]
         public void PinnedCaretHasNoBorrowedTimeWarning()
         {

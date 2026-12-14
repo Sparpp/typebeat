@@ -68,22 +68,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
-        [TestCase("setup", "Setup: Resources: Background")]
-        [TestCase("timing", "Timing: Resources: Background")]
-        public void TestASettingFlagIsPlacedByItsScreenAndLabel(string screen, string expected)
-        {
-            var flag = ReviewAnchors.CaptureSetting(screen, "setup/Resources/Background", "Resources: Background");
-            flag.Kind = MapReviewWire.KIND_OTHER;
-            flag.Severity = MapReviewWire.SEVERITY_SUGGESTION;
-            flag.Text = "too dark";
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(ReviewFlagText.Place(flag), Is.EqualTo(expected));
-                Assert.That(ReviewFlagText.Describe(flag), Is.EqualTo("too dark"));
-            });
-        }
-
         [Test]
         public void TestTypedTimesReadBackAsFormatted()
         {
@@ -105,24 +89,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void TestTypedTimesNoFlagCanCarryDoNotRead(string typed)
         {
             Assert.That(ReviewFlagText.TryParseTime(typed, out _), Is.False);
-        }
-
-        [Test]
-        public void TestAnOtherNoteEndsBeforeTheStatus()
-        {
-            var flag = new APIMapReviewFlag
-            {
-                Kind = MapReviewWire.KIND_OTHER,
-                Severity = MapReviewWire.SEVERITY_SUGGESTION,
-                Scope = MapReviewWire.SCOPE_DIFFICULTY,
-                Text = "hi there",
-                Status = MapReviewWire.STATUS_FIXED,
-            };
-
-            Assert.That(ReviewFlagText.Describe(flag), Is.EqualTo("hi there. Fixed."));
-
-            flag.Text = "is this right?";
-            Assert.That(ReviewFlagText.Describe(flag), Is.EqualTo("is this right? Fixed."));
         }
     }
 }

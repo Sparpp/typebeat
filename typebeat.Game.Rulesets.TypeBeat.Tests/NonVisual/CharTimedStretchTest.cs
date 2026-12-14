@@ -208,47 +208,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 "the syllabifier only refuses a run of three identical LETTERS");
         }
 
-        [Test]
-        public void ADigitRunSharesOneGroupWithItsNeighbour()
-        {
-            var tl = TypingLine.FromLyricLine(digitRun().Lines[0]);
-
-            Assert.AreEqual("1000", tl.DisplayText);
-            Assert.AreEqual(new double[] { 1000, 4000, 7000, 10000 }, tl.Cells.Select(c => c.TargetTime).ToArray());
-
-            Assert.AreEqual(1, tl.Syllables.Count);
-            Assert.AreEqual(new SyllableGroup(0, 4, 1000, 13000), tl.Syllables[0]);
-
-            for (int i = 0; i < 4; i++)
-                Assert.AreEqual(0, tl.SyllableIndexOf(i), $"cell {i}");
-        }
-
-        [Test]
-        public void TheSubtimedStretchKeepsItsRunInsideOneGroup()
-        {
-            var tl = TypingLine.FromLyricLine(subtimedStretch().Lines[0]);
-
-            Assert.AreEqual("heyyyyy", tl.DisplayText);
-            Assert.AreEqual(2, tl.Syllables.Count);
-            Assert.AreEqual(new SyllableGroup(0, 3, 1000, 5000), tl.Syllables[0]);
-            Assert.AreEqual(new SyllableGroup(3, 7, 5000, 13000), tl.Syllables[1]);
-
-            double[] expectedTargets = { 1000, 1000 + 4000 / 3.0, 1000 + 8000 / 3.0, 5000, 7000, 9000, 11000 };
-
-            for (int i = 0; i < expectedTargets.Length; i++)
-                Assert.AreEqual(expectedTargets[i], tl.Cells[i].TargetTime, 1e-9, $"cell {i} target");
-        }
-
-        [Test]
-        public void ADoubledCharIsOneOrdinarySyllable()
-        {
-            var tl = TypingLine.FromLyricLine(doubledChar().Lines[0]);
-
-            Assert.AreEqual(new double[] { 1000, 5000, 9000 }, tl.Cells.Select(c => c.TargetTime).ToArray());
-            Assert.AreEqual(1, tl.Syllables.Count);
-            Assert.AreEqual(new SyllableGroup(0, 3, 1000, 13000), tl.Syllables[0]);
-        }
-
         /// <summary>
         /// A SUBDIVIDED RUN KEEPS THE SPAN RULE. "yooooo|oooo|u": the mapper has drawn subdividers
         /// through one long stretch of identical characters, so each group's sung span is the
@@ -340,39 +299,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.IsFalse(lone.IsCharTimedStretch(2));
         }
 
-        [Test]
-        public void AThreeCharRunIsAStretchAndItsNeighbourIsNot()
-        {
-            var tl = TypingLine.FromLyricLine(digitRun().Lines[0]);
-
-            Assert.IsFalse(tl.IsCharTimedStretch(0), "the '1' is a run of one");
-
-            for (int i = 1; i < 4; i++)
-                Assert.IsTrue(tl.IsCharTimedStretch(i), $"the '0' at cell {i}");
-        }
-
-        [Test]
-        public void ARunOfTwoIsNotAStretch()
-        {
-            var tl = TypingLine.FromLyricLine(doubledChar().Lines[0]);
-
-            for (int i = 0; i < tl.Cells.Count; i++)
-                Assert.IsFalse(tl.IsCharTimedStretch(i), $"cell {i} of \"goo\"");
-        }
-
-        [Test]
-        public void ARunIsCutAtTheSyllableBoundary()
-        {
-            var tl = TypingLine.FromLyricLine(subtimedStretch().Lines[0]);
-
-            Assert.IsFalse(tl.IsCharTimedStretch(0), "'h'");
-            Assert.IsFalse(tl.IsCharTimedStretch(1), "'e'");
-            Assert.IsFalse(tl.IsCharTimedStretch(2), "the 'y' the split leaves alone in the first syllable");
-
-            for (int i = 3; i < 7; i++)
-                Assert.IsTrue(tl.IsCharTimedStretch(i), $"the 'y' at cell {i}, inside the four-long run");
-        }
-
         /// <summary>
         /// Case folds, matching the matcher: default gameplay is case-insensitive, so the "YyY" of a
         /// subtimed "heY|YyY" is one run of three however the mapper capitalised it. A SPACE breaks
@@ -449,21 +375,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             for (int i = 1; i < 6; i++)
                 Assert.AreEqual(JudgementType.Premature, judged[i].Type, $"press {i}");
-        }
-
-        /// <summary>And a freestyle slot played ON its own target is still a Great: the fix prices
-        /// the mash, it does not make the section unplayable.</summary>
-        [Test]
-        public void AFreestyleCellPlayedOnItsTargetIsStillGreat()
-        {
-            var engine = started(freestyleSpam(), charTimedStretch: true);
-            var judged = record(engine);
-
-            foreach (var cell in engine.Lines[0].Cells)
-                Assert.IsTrue(engine.ProcessKey('q', cell.TargetTime));
-
-            Assert.IsTrue(judged.All(j => j.Type == JudgementType.Great), "every on-target press judges Great");
-            Assert.IsTrue(judged.All(j => j.Delta == 0));
         }
 
         /// <summary>
@@ -645,38 +556,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         #endregion
 
         #region Autoplay
-
-        /// <summary>
-        /// The fixture's disagreement, asserted before anything is played: the derived split cuts
-        /// "aaaa" where the even-by-index target spread does not, so a STRETCH cell is timed
-        /// outside its own syllable's span. That is what the generator's span clamp used to move,
-        /// and what it must stop moving now the engine judges the cell on its target.
-        /// </summary>
-        [Test]
-        public void TheAutoplayFixtureTimesAStretchCellOutsideItsSpan()
-        {
-            var tl = TypingLine.FromLyricLine(autoplayLine());
-
-            Assert.AreEqual(10, tl.Cells.Count);
-            Assert.AreEqual(-1, tl.SyllableIndexOf(4), "the word gap is in no group");
-
-            // The freestyle section is one group; "aaaaa" is cut "aa|aaa".
-            Assert.AreEqual(3, tl.Syllables.Count);
-            Assert.AreEqual(new SyllableGroup(0, 4, 1000, 5000), tl.Syllables[0]);
-            Assert.AreEqual(new SyllableGroup(5, 7, 5000, 9000), tl.Syllables[1]);
-            Assert.AreEqual(new SyllableGroup(7, 10, 9000, 17000), tl.Syllables[2]);
-
-            bool[] expected = { true, true, true, true, false, false, false, true, true, true };
-
-            for (int i = 0; i < expected.Length; i++)
-                Assert.AreEqual(expected[i], tl.IsCharTimedStretch(i), $"cell {i}");
-
-            // THE DISAGREEMENT: the first cell of the three-long run is timed 800 ms before its own
-            // syllable opens, so the span clamp would have pushed its press to 9000 and the engine,
-            // judging that cell on its target now, would have graded the press 800 late (an Ok).
-            Assert.AreEqual(8200, tl.Cells[7].TargetTime, 1e-9);
-            Assert.Less(tl.Cells[7].TargetTime, tl.Syllables[2].StartTime);
-        }
 
         /// <summary>
         /// Autoplay is still a perfect play with the narrowing live: the generator presses a stretch

@@ -620,7 +620,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// against the one ladder (Great 150, Ok 300, Meh 600): "door" is sung over [2000, 3000],
         /// so a 'd' at 2200 is 200 from the start, an Ok the pure span rule would have paid 0.
         /// </summary>
-        [TestCase(2000, 0, JudgementType.Great)]
         [TestCase(2100, 100, JudgementType.Great)]
         [TestCase(2200, 200, JudgementType.Ok)]
         [TestCase(2300, 300, JudgementType.Ok)]

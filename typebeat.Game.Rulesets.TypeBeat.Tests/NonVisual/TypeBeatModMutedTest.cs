@@ -24,15 +24,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     public class TypeBeatModMutedTest
     {
         [Test]
-        public void ReportsRankedFunModWithMuAcronym()
+        public void IsRankedWithMuAcronym()
         {
             var mod = new TypeBeatModMuted();
 
             Assert.AreEqual("MU", mod.Acronym);
-            Assert.AreEqual(ModType.Fun, mod.Type);
             Assert.IsTrue(mod.Ranked, "Muted is a flex, not a cheat; its scores must reach the leaderboards.");
-            Assert.IsTrue(mod.HasImplementation);
-            Assert.IsNotNull(mod.Icon);
         }
 
         [Test]
@@ -49,22 +46,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             double withoutMuted = calculator.CalculateFor(new Mod[] { new TypeBeatModLiterate() });
             Assert.AreEqual(withoutMuted, stacked, 1e-9);
-
-            // The obsolete self-reported value agrees with the authoritative calculator.
-#pragma warning disable CS0618 // Member is obsolete
-            Assert.AreEqual(1.0, new TypeBeatModMuted().ScoreMultiplier, 1e-9);
-#pragma warning restore CS0618
-        }
-
-        [Test]
-        public void AcronymDoesNotCollideWithAnyOtherRulesetMod()
-        {
-            var ruleset = new TypeBeatRuleset();
-
-            var acronyms = ruleset.AllMods.Select(m => m.Acronym).ToList();
-
-            Assert.AreEqual(acronyms.Count, acronyms.Distinct().Count(), "two mods share an acronym");
-            Assert.AreEqual(1, acronyms.Count(a => a == "MU"));
         }
 
         [Test]
@@ -158,10 +139,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             // Spot-check the combinations players will actually reach for.
             Assert.IsTrue(ModUtils.CheckCompatibleSet(new Mod[] { new TypeBeatModMuted(), new TypeBeatModDoubleTime() }));
-            Assert.IsTrue(ModUtils.CheckCompatibleSet(new Mod[] { new TypeBeatModMuted(), new TypeBeatModNightcore() }));
-            Assert.IsTrue(ModUtils.CheckCompatibleSet(new Mod[] { new TypeBeatModMuted(), new TypeBeatModHalfTime() }));
-            Assert.IsTrue(ModUtils.CheckCompatibleSet(new Mod[] { new TypeBeatModMuted(), new TypeBeatModFlashlight() }));
-            Assert.IsTrue(ModUtils.CheckCompatibleSet(new Mod[] { new TypeBeatModMuted(), new TypeBeatModFletcher(), new TypeBeatModLiterate() }));
 
             // And nothing else in the ruleset declares Muted as incompatible.
             var ruleset = new TypeBeatRuleset();

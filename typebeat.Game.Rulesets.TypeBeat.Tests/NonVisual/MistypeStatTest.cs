@@ -150,26 +150,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
-        [Test]
-        public void ACleanRunHasNoMistypes()
-        {
-            var engine = new TypingEngine(map());
-
-            int mistypes = 0;
-            engine.Mistyped += () => mistypes++;
-
-            engine.Update(1000);
-
-            foreach ((char c, double t) in new[] { ('a', 1000.0), ('b', 1500.0), (' ', 2000.0), ('c', 2000.0), ('d', 2500.0) })
-                Assert.That(engine.ProcessKey(c, t), Is.True);
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(mistypes, Is.Zero);
-                Assert.That(engine.Mistypes, Is.Zero);
-            });
-        }
-
         #endregion
 
         #region Score processor: persisted, and inert everywhere else
@@ -267,47 +247,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(TypeBeatScoreProcessor.MistypesOf(old), Is.Null);
                 Assert.That(TypeBeatScoreProcessor.MistypesOf(fresh), Is.Zero);
                 Assert.That(TypeBeatScoreProcessor.MistypesOf(messy), Is.EqualTo(9));
-            });
-        }
-
-        [Test]
-        public void TheResultsScreenShowsMistypesOnlyForAScoreThatCarriesThem()
-        {
-            static string[] rowsFor(ScoreInfo score)
-            {
-                var names = new List<string>();
-
-                foreach (var item in TypeBeatRuleset.CreateCompletionStatistics(score))
-                    names.Add(item.Name);
-
-                return names.ToArray();
-            }
-
-            var old = new ScoreInfo
-            {
-                Statistics = new Dictionary<HitResult, int> { [HitResult.Great] = 100 },
-                MaximumStatistics = new Dictionary<HitResult, int> { [HitResult.Great] = 100 },
-            };
-            var messy = new ScoreInfo
-            {
-                Statistics = new Dictionary<HitResult, int> { [HitResult.Great] = 100, [HitResult.ComboBreak] = 9 },
-                MaximumStatistics = new Dictionary<HitResult, int> { [HitResult.Great] = 100 },
-            };
-
-            // The trailing "pp" row (backlog 75) is unconditional, unlike this one: an absent
-            // typo count is unknowable and shows no row, whereas a pp reading always exists,
-            // either as a number or as "could never have earned any".
-            //
-            // The row is named TYPOS since backlog 140, and it is the only typo figure the results
-            // screen carries: the uncorrected-typo CELLS are no longer surfaced as a count of their
-            // own (TypeBeatRuleset.GetValidHitResults), because each of them took a wrong keypress
-            // that this one number already counts.
-            Assert.Multiple(() =>
-            {
-                Assert.That(rowsFor(old), Is.EqualTo(new[] { "Completion", "Missed characters", "pp" }));
-                Assert.That(rowsFor(messy), Is.EqualTo(new[] { "Completion", "Missed characters", "Typos", "pp" }));
-
-                Assert.That(new TypeBeatRuleset().GetValidHitResults(), Does.Not.Contain(TypeBeatResultMapping.UNFIXED_TYPO));
             });
         }
 

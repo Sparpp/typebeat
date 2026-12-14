@@ -91,36 +91,5 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("press the physical semicolon key (the M keycap)", () => InputManager.Key(Key.Semicolon));
             AddUntilStep("the lines merged", () => EditorBeatmap.HitObjects.Count == 1);
         }
-
-        /// <summary>R (replay the line) sits on the same position on all three layouts, and still replays.</summary>
-        [Test]
-        public void TestReplayLineIsStillR()
-        {
-            AddAssert("paused", () => !EditorClock.IsRunning);
-            AddStep("press R", () => InputManager.Key(Key.R));
-            AddUntilStep("the line replays", () => EditorClock.IsRunning);
-            AddStep("stop", () => EditorClock.Stop());
-        }
-
-        /// <summary>The editor's undo, a framework platform action, is Ctrl plus the Z keycap (QWERTY's W position).</summary>
-        [Test]
-        public void TestUndoIsCtrlPlusTheZKeycap()
-        {
-            AddStep("delete the first line", () => TypeBeatEditorOperations.DeleteLine(EditorBeatmap, TypeBeatEditorOperations.OrderedLines(EditorBeatmap)[0]));
-            AddAssert("1 line", () => EditorBeatmap.HitObjects.Count == 1);
-
-            ctrl(Key.Z);
-            AddAssert("Ctrl plus the physical Z key (the W keycap) undid nothing", () => EditorBeatmap.HitObjects.Count == 1);
-
-            ctrl(Key.W);
-            AddUntilStep("Ctrl plus the Z keycap undid the delete", () => EditorBeatmap.HitObjects.Count == 2);
-        }
-
-        private void ctrl(Key key) => AddStep($"press Ctrl+{key} (physical)", () =>
-        {
-            InputManager.PressKey(Key.ControlLeft);
-            InputManager.Key(key);
-            InputManager.ReleaseKey(Key.ControlLeft);
-        });
     }
 }

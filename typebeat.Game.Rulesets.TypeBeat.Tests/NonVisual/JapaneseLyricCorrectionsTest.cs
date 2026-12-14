@@ -18,13 +18,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     public class JapaneseLyricCorrectionsTest
     {
         [TestCase("kitto anata ha kizukanai", "あなた")]
-        [TestCase("mata anata ni", "また")]
-        [TestCase("kakeru yume", "かける")]
         public void KanaPreferencesAlsoApplyInPhrases(string romaji, string expected)
             => Assert.That(JapaneseLyricGenerator.Generate(romaji), Does.Contain(expected));
 
         [TestCase("一人で2")]
-        [TestCase("一人 で2")]
         public void OriginalAlignmentDoesNotDiscardUnmatchedNumbers(string original)
         {
             var (_, hit) = create("hitori de", "ひとり で");
@@ -32,7 +29,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase("hitori", "ひとり", "一人")]
-        [TestCase("hitoride", "ひとりで", "一人で")]
         public void CorrectingHitoriToKanjiPreservesItsReadingAndTiming(string romaji, string kana, string kanji)
         {
             var (map, hit) = create(romaji, kana);

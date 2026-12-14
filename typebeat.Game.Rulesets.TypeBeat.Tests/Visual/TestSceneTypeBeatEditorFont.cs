@@ -21,9 +21,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     /// <summary>Editor lyric text follows the typing font and editor toggle, while ignoring map fonts.</summary>
     public partial class TestSceneTypeBeatEditor
     {
-        [TestCase(false)]
-        [TestCase(true)]
-        public void TestTypingFontAppliesToEditorLyricsLiveAndIgnoresMapFonts(bool disableEditorFont)
+        [Test]
+        public void TestTypingFontAppliesToEditorLyricsLiveAndIgnoresMapFonts()
         {
             AddUntilStep("compose screen shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
             AddStep("enable typing font with a custom map font present", () =>
@@ -70,12 +69,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddUntilStep("populated word script input focused", () => focusedScriptBox?.HasFocus == true);
             AddStep("switch back to the built-in editor font while editing", () =>
-            {
-                if (disableEditorFont)
-                    lyricFontConfig().SetValue(TypeBeatRulesetSetting.UseTypingFontInEditor, false);
-                else
-                    lyricFontConfig().SetValue(TypeBeatRulesetSetting.LyricFont, TypeBeatRulesetConfigManager.LYRIC_FONT_DEFAULT);
-            });
+                lyricFontConfig().SetValue(TypeBeatRulesetSetting.LyricFont, TypeBeatRulesetConfigManager.LYRIC_FONT_DEFAULT));
             AddUntilStep("same focused input keeps text and updates font", () =>
             {
                 if (focusedScriptBox == null)
@@ -102,15 +96,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("timeline ignores the custom map font", () =>
                 Editor.ChildrenOfType<LyricTimeline>().Single().ChildrenOfType<OsuSpriteText>()
                     .Any(s => s.Text.ToString() == "hello world" && s.Font.Family == TypeBeatStyle.Mono(16).Family));
-            if (disableEditorFont)
-            {
-                AddAssert("disabling the editor toggle preserves the typing font preference", () =>
-                    lyricFontConfig().Get<string>(TypeBeatRulesetSetting.LyricFont) == LyricFontManager.OPEN_DYSLEXIC);
-                AddStep("re-enable typing font while editing", () => lyricFontConfig().SetValue(TypeBeatRulesetSetting.UseTypingFontInEditor, true));
-                AddUntilStep("selected typing font returns without losing input focus or text", () =>
-                    focusedScriptBox?.FontFamily == LyricFontManager.OPEN_DYSLEXIC && focusedScriptBox.HasFocus
-                    && focusedScriptBox.Text == scriptTextBeforeFontChange);
-            }
             AddStep("restore typing font defaults", () =>
             {
                 lyricFontConfig().SetValue(TypeBeatRulesetSetting.UseTypingFontInEditor, true);

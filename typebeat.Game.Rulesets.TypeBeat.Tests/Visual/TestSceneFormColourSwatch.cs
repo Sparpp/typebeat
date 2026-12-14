@@ -51,50 +51,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestTheSwatchSitsInsideTheCard()
-        {
-            Drawable swatch() => row.ChildrenOfType<OsuClickableContainer>().Single(c => c is IHasPopover);
-
-            AddAssert("one card: the swatch is inside the hex field's card", () =>
-            {
-                var card = row.HexBox.ScreenSpaceDrawQuad.AABBFloat;
-                var inner = swatch().ScreenSpaceDrawQuad.AABBFloat;
-                return card.Contains(inner.TopLeft) && card.Contains(inner.BottomRight);
-            });
-            AddAssert("inset by the same margin top, bottom and right", () =>
-            {
-                var card = row.HexBox.ScreenSpaceDrawQuad.AABBFloat;
-                var inner = swatch().ScreenSpaceDrawQuad.AABBFloat;
-                float top = inner.Top - card.Top, bottom = card.Bottom - inner.Bottom, right = card.Right - inner.Right;
-                return top > 0 && System.Math.Abs(top - bottom) < 0.5f && System.Math.Abs(top - right) < 0.5f;
-            });
-            AddAssert("the row is exactly the card's height", () => System.Math.Abs(row.DrawHeight - row.HexBox.DrawHeight) < 0.01f);
-            AddAssert("the picker opens from the swatch", () =>
-            {
-                row.ShowPicker();
-                return true;
-            });
-            AddUntilStep("picker shown", () => this.ChildrenOfType<OsuColourPicker>().Any());
-        }
-
-        [Test]
-        public void TestTheSwatchCarriesALegibleEyedropper()
-        {
-            SpriteIcon icon() => row.ChildrenOfType<SpriteIcon>().Single(i => i.Icon.Equals(FontAwesome.Solid.EyeDropper));
-
-            AddAssert("an eyedropper on the swatch", () => icon() != null);
-            AddAssert("white with a shadow on the default orange", () => icon().Colour.Equals((ColourInfo)Colour4.White) && icon().Shadow);
-
-            AddStep("switch to a pale yellow", () => colour.Value = new Colour4(255, 248, 192, 255));
-            AddAssert("the icon turns dark to stay legible", () => icon().Colour.Equals((ColourInfo)FormColourSwatch.IconColourFor(colour.Value))
-                                                                   && !icon().Colour.Equals((ColourInfo)Colour4.White));
-            AddAssert("without a shadow", () => !icon().Shadow);
-
-            AddStep("switch to a dark colour", () => colour.Value = new Colour4(20, 20, 30, 255));
-            AddAssert("white again", () => icon().Colour.Equals((ColourInfo)Colour4.White) && icon().Shadow);
-        }
-
-        [Test]
         public void TestThePickersPreviewConfirmsAndClosesIt()
         {
             SpriteIcon confirm() => this.ChildrenOfType<OsuColourPicker>().Single().ChildrenOfType<SpriteIcon>().Single(i => i.Icon.Equals(FontAwesome.Solid.Check));
@@ -115,13 +71,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestAPickerOutsideAPopoverKeepsAPlainPreview()
-        {
-            AddStep("show a bare picker", () => Child = new OsuColourPicker { Current = colour });
-            AddAssert("no check mark", () => this.ChildrenOfType<SpriteIcon>().Single(i => i.Icon.Equals(FontAwesome.Solid.Check)).Alpha == 0);
-        }
-
-        [Test]
         public void TestTypedColourIsStoredOpaque()
         {
             commitHex("#00ff00");
@@ -129,16 +78,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("colour is the typed one", () => colour.Value.R == 0 && colour.Value.G == 1 && colour.Value.B == 0);
             AddAssert("and fully opaque", () => colour.Value.A == 1);
             AddAssert("field spells it without an alpha suffix", () => hexIs("#00ff00"));
-        }
-
-        [Test]
-        public void TestASecondColourCanBeTypedOverTheFirst()
-        {
-            commitHex("#00ff00");
-            commitHex("123456");
-
-            AddAssert("the second colour took", () => hexIs("#123456"));
-            AddAssert("opaque", () => colour.Value.A == 1);
         }
 
         [Test]

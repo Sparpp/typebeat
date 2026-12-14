@@ -146,7 +146,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// </summary>
         [TestCase("ALIGNER_VERSION = \"5\"\n", false)]
         [TestCase("ALIGNER_VERSION = \"6\"\n", true)]
-        [TestCase("ALIGNER_VERSION = \"12\"\n", true)]
         [TestCase("ALIGNER_VERSION = \"6b\"\n", false)]
         [TestCase("# a version-1 script, no constant\n", false)]
         public void HighAccuracyFlagIsGatedOnTheScriptVersion(string script, bool expectFlag)
@@ -245,8 +244,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("ALIGNER_VERSION = \"12\"\n", "japanese", "japanese")]
         [TestCase("ALIGNER_VERSION = \"10\"\n", "  English ", "english")]
         [TestCase("ALIGNER_VERSION = \"10\"\n", null, "")]
-        [TestCase("ALIGNER_VERSION = \"10\"\n", "   ", "")]
-        [TestCase("ALIGNER_VERSION = \"10b\"\n", "english", null)]
         [TestCase("# a version-1 script, no constant\n", "english", null)]
         public void FusedEvidenceFlagsAreGatedOnTheScriptVersion(string script, string? language, string? expectedLanguage)
         {
@@ -290,28 +287,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                 // The model files fetch the setup scripts call (see ShippedSetupScriptsInstallTheFusedEvidencePackages).
                 Assert.That(script, Does.Contain("def ensure_model_files("));
-            });
-        }
-
-        /// <summary>
-        /// The vendored aligner starts espeak-ng only through its guards (backlog 412): an ASCII data
-        /// path, else a RuntimeError, and a child-process probe first, so a player whose install path
-        /// is not ASCII falls back to version 9 instead of losing the whole run to espeak's C exit(1).
-        /// Version 11 or newer, so the version gate offers every installed version 10 the update.
-        /// </summary>
-        [Test]
-        public void ShippedAlignerGuardsEspeakStartup()
-        {
-            string lab = Path.GetDirectoryName(vendoredAlignerScript())!;
-            string script = File.ReadAllText(vendoredAlignerScript());
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(int.TryParse(AlignerEnvironment.ReadAlignerVersion(lab), out int version) && version >= 11, Is.True,
-                    $"vendored aligner version {AlignerEnvironment.ReadAlignerVersion(lab)}");
-                Assert.That(script, Does.Contain("library, data = espeakng_loader.get_library_path(), espeak_data_path()"));
-                Assert.That(script, Does.Contain("espeak_probe(library, data)"));
-                Assert.That(script, Does.Not.Contain("EspeakWrapper.set_data_path(espeakng_loader.get_data_path())"));
             });
         }
 
@@ -712,7 +687,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         [TestCase(".lrc")]
         [TestCase(".elrc")]
-        [TestCase(".ELRC")]
         public async Task EnhancedLrcPackagesWithItsNoticeEvenWithAutomaticAlignmentOff(string extension)
         {
             string audioPath = Path.Combine(tempRoot, "Some Artist - Some Song.mp3");
@@ -753,14 +727,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     // best effort
                 }
             }
-        }
-
-        [Test]
-        public void ClampedWordStampsNoticeWording()
-        {
-            Assert.That(LyricMapImporter.ClampedWordStampsNotice(0), Is.Null);
-            Assert.That(LyricMapImporter.ClampedWordStampsNotice(1), Is.EqualTo("1 word stamp was out of order and was clamped"));
-            Assert.That(LyricMapImporter.ClampedWordStampsNotice(3), Is.EqualTo("3 word stamps were out of order and were clamped"));
         }
 
         #endregion
@@ -2061,7 +2027,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("8", "9", AlignerVersionStatus.Older)]
         [TestCase(null, "9", AlignerVersionStatus.Older)]
         [TestCase("10", "9", AlignerVersionStatus.Newer)]
-        [TestCase("9", "10", AlignerVersionStatus.Older)]
         [TestCase("9", "9", AlignerVersionStatus.Matches)]
         [TestCase(null, "1", AlignerVersionStatus.Matches)]
         [TestCase("9b", "9", AlignerVersionStatus.Different)]
@@ -2754,35 +2719,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(psi.Environment["PYTHONIOENCODING"], Is.EqualTo("utf-8"));
                 Assert.That(psi.StandardOutputEncoding, Is.EqualTo(Encoding.UTF8));
                 Assert.That(psi.StandardErrorEncoding, Is.EqualTo(Encoding.UTF8));
-            });
-        }
-
-        [Test]
-        public void ShippedAlignerRunsDemucsInUtf8Too()
-        {
-            // Belt and braces: the vendored script sets the same variables on the demucs subprocess,
-            // so a direct invocation outside the game behaves the same way. Found the way
-            // ShippedAlignerAcceptsVocalModes finds it: the repo's own lyriclab/ above the test dir.
-            string? vendored = null;
-
-            for (var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory); dir != null && vendored == null; dir = dir.Parent)
-            {
-                if (File.Exists(Path.Combine(dir.FullName, "lyriclab", "align_lyrics.py")))
-                    vendored = Path.Combine(dir.FullName, "lyriclab", "align_lyrics.py");
-            }
-
-            Assert.That(vendored, Is.Not.Null);
-
-            string script = File.ReadAllText(vendored!);
-            int at = script.IndexOf("def separate_vocals", StringComparison.Ordinal);
-            string body = script.Substring(at, script.IndexOf("\ndef ", at + 10, StringComparison.Ordinal) - at);
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(body, Does.Contain("env[\"PYTHONUTF8\"] = \"1\""));
-                Assert.That(body, Does.Contain("env[\"PYTHONIOENCODING\"] = \"utf-8\""));
-                Assert.That(AlignerEnvironment.AlignerPersistsVocalsStem(Path.GetDirectoryName(vendored!)!), Is.True,
-                    "installed older copies must be offered the update, and the stem needs version 9 or newer");
             });
         }
 

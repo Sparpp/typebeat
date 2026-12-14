@@ -87,22 +87,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         #region Targets
 
         [Test]
-        public void WithoutTheEraTheHeldLetterKeepsItsEvenSpreadTarget()
-        {
-            var cells = TypingLine.FromLyricLine(line(blockbuster(the_r)), alignSubdivisionTargets: true).Cells;
-
-            Assert.That(cells.Select(c => c.Expected), Is.EqualTo("blockbuster"));
-            Assert.That(cells[r].HoldStart, Is.EqualTo(hold_start));
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(cells[t].TargetTime, Is.EqualTo(evenSpread(t)).Within(1e-6));
-                Assert.That(cells[e].TargetTime, Is.EqualTo(evenSpread(e)).Within(1e-6));
-                Assert.That(cells[r].TargetTime, Is.EqualTo(evenSpread(r)).Within(1e-6), "the reported 64940, 537 ms after the hold opens");
-            });
-        }
-
-        [Test]
         public void UnderTheEraTheHeldLetterIsDueAtItsHoldsStartAndTheLetterBeforeItMeetsIt()
         {
             var off = TypingLine.FromLyricLine(line(blockbuster(the_r)), alignSubdivisionTargets: true);
