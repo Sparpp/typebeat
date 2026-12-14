@@ -297,7 +297,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             var result = convert(up, local);
 
-            Assert.That(signatures(result), Is.EqualTo(new[] { "lines 1 early @3100 Move everything on this line 100 ms later" }));
+            Assert.That(signatures(result), Is.EqualTo(new[] { "lines 1 early @3100 Move this line 100 ms later" }));
             Assert.That(result.Grouped, Is.EqualTo(8));
         }
 
@@ -310,7 +310,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(signatures(convert(up, local)), Is.EqualTo(new[]
             {
-                "lines 1 early @3080 Move everything on this line 80 ms later",
+                "lines 1 early @3080 Move this line 80 ms later",
                 "word 1:1 end late @3700",
             }));
         }
@@ -387,7 +387,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // Every word of the line selected and dragged: the line's start and its backing vocal stay where they are.
             string local = edited(up, (editor, lines) => moveGroup(editor, lines[1], 100));
 
-            Assert.That(signatures(convert(chart(up), local)), Is.EqualTo(new[] { "lines 1 early @3100 Move everything on this line 100 ms later" }));
+            Assert.That(signatures(convert(chart(up), local)), Is.EqualTo(new[] { "lines 1 early @3100 Move this line 100 ms later" }));
         }
 
         [Test]
@@ -404,7 +404,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(signatures(convert(chart(up), local)), Is.EqualTo(new[]
             {
-                "lines 1 early @3100 Move everything on this line 100 ms later",
+                "lines 1 early @3100 Move this line 100 ms later",
                 "word 1:1 whole early @3450",
             }));
         }
@@ -421,8 +421,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var shifted = new[] { up[0], TypeBeatEditorOperations.ShiftLine(up[1], 100), up[2] };
 
             Assert.That(decodeLines(chart(up))[1].UnromanisedWords, Has.Count.EqualTo(1), "the upload keeps its unromanised word");
-            Assert.That(signatures(convert(chart(up), grouped)), Is.EqualTo(new[] { "lines 1 early @3100 Move everything on this line 100 ms later" }));
-            Assert.That(signatures(convert(up, shifted)), Is.EqualTo(new[] { "lines 1 early @3100 Move everything on this line 100 ms later" }));
+            Assert.That(signatures(convert(chart(up), grouped)), Is.EqualTo(new[] { "lines 1 early @3100 Move this line 100 ms later" }));
+            Assert.That(signatures(convert(up, shifted)), Is.EqualTo(new[] { "lines 1 early @3100 Move this line 100 ms later" }));
 
             // Moved some other way, they are.
             var retimed = new[] { up[0], withUnromanised(withBacking(middle, new BackingVocal("ooh", 3150, 3500)), new UnromanisedWord(1, "日", 3340, 3370)), up[2] };
@@ -442,7 +442,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(signatures(convert(chart(up), local)), Is.EqualTo(new[]
             {
-                "lines 1 early @3100 Move everything on this line 100 ms later",
+                "lines 1 early @3100 Move this line 100 ms later",
                 "word 1:1 whole late @3800",
             }));
         }
@@ -456,7 +456,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             var result = convert(up, local);
 
-            Assert.That(signatures(result), Is.EqualTo(new[] { "lines 0 early @1100 Move everything on this line 100 ms later" }));
+            Assert.That(signatures(result), Is.EqualTo(new[] { "lines 0 early @1100 Move this line 100 ms later" }));
             Assert.That(result.Grouped, Is.EqualTo(6));
         }
 

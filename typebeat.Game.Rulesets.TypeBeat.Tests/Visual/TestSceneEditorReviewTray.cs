@@ -290,8 +290,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("leave an unsaved change", () => TypeBeatEditorOperations.StampUnitStart(EditorBeatmap, line(), 0, 1600));
 
             openTray();
-            AddAssert("says the copy differs, and stays", () => messages(),
-                () => Does.Contain(EditorReviewStrings.LocalCopyDiffers.ToString()).And.Contain(EditorReviewStrings.LocalCopyStays.ToString()));
+            AddAssert("says the copy differs", () => messages(), () => Does.Contain(EditorReviewStrings.LocalCopyDiffers.ToString()));
             AddAssert("start, convert, then discard", () => trayButtons().Select(b => b.Text.ToString()), () => Is.EqualTo(startConvertDiscard));
 
             clickTrayButton("discard changes", EditorReviewStrings.DiscardChanges);
@@ -363,8 +362,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("save a change", () => EditorBeatmap.BeatmapInfo.MD5Hash = ReviewTestSetup.OTHER_MD5);
 
             openTray();
-            AddAssert("says the copy differs, and stays", () => messages(),
-                () => Does.Contain(EditorReviewStrings.LocalCopyDiffers.ToString()).And.Contain(EditorReviewStrings.LocalCopyStays.ToString()));
+            AddAssert("says the copy differs", () => messages(), () => Does.Contain(EditorReviewStrings.LocalCopyDiffers.ToString()));
             AddAssert("start, convert, then discard", () => trayButtons().Select(b => b.Text.ToString()), () => Is.EqualTo(startConvertDiscard));
             AddAssert("an edit of the current upload converts without asking", () => messages(),
                 () => Does.Not.Contain(EditorReviewStrings.ChangesFromOlderVersion(ReviewTestSetup.ROUND).ToString()));
@@ -409,7 +407,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
 
             openTray();
-            AddUntilStep("says the copy is the version before", () => messages(), () => Does.Contain(EditorReviewStrings.OlderVersion(ReviewTestSetup.ROUND).ToString()));
+            AddUntilStep("says the copy is the version before", () => messages(), () => Does.Contain(EditorReviewStrings.OlderVersion.ToString()));
             AddAssert("start, then update my copy, and nothing to discard or convert", () => trayButtons().Select(b => b.Text.ToString()),
                 () => Is.EqualTo(new[] { EditorReviewStrings.StartReview.ToString(), EditorReviewStrings.UpdateMyCopy.ToString() }));
         }
@@ -447,7 +445,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("leave an unsaved change", () => TypeBeatEditorOperations.StampUnitStart(EditorBeatmap, line(), 0, 1600));
 
             openTray();
-            AddUntilStep("says the copy is the version before", () => messages(), () => Does.Contain(EditorReviewStrings.OlderVersion(ReviewTestSetup.ROUND).ToString()));
+            AddUntilStep("says the copy is the version before", () => messages(), () => Does.Contain(EditorReviewStrings.OlderVersion.ToString()));
             AddAssert("warns the changes started there", () => messages(), () => Does.Contain(EditorReviewStrings.ChangesFromOlderVersion(ReviewTestSetup.ROUND).ToString()));
             AddAssert("start, convert, then update my copy", () => trayButtons().Select(b => b.Text.ToString()), () => Is.EqualTo(new[]
             {

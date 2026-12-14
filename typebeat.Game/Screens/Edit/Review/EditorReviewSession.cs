@@ -1005,7 +1005,7 @@ namespace typebeat.Game.Screens.Edit.Review
 
             if (DraftRoom <= 0)
             {
-                postError(EditorReviewStrings.ReviewFull(MAX_LIVE_FLAGS_PER_REVIEW));
+                postError(EditorReviewStrings.ReviewFull);
                 return false;
             }
 

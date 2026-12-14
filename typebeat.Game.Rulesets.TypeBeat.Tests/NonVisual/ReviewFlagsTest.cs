@@ -115,7 +115,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase(MapReviewWire.KIND_LATE, MapReviewWire.PART_BOUNDARY, 1, null, null, null, null, "wanna's 2nd cut is too late")]
         [TestCase(MapReviewWire.KIND_LATE, MapReviewWire.PART_START, -1, 1500.0, null, null, "should start when the drums come in", "should start when the drums come in")]
         [TestCase(MapReviewWire.KIND_OTHER, MapReviewWire.PART_WHOLE, -1, null, null, null, "the word got compressed", "the word got compressed")]
-        [TestCase(MapReviewWire.KIND_OTHER, MapReviewWire.PART_WHOLE, -1, null, null, null, null, "Something's off with wanna")]
+        [TestCase(MapReviewWire.KIND_OTHER, MapReviewWire.PART_WHOLE, -1, null, null, null, null, "Check wanna")]
         public void TestAWordFlagsShortText(string kind, string part, int boundary, double? target, int? count, string? split, string? text, string expected)
         {
             var flag = new APIMapReviewFlag

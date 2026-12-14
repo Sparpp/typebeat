@@ -53,10 +53,10 @@ namespace typebeat.Game.Localisation
         public static LocalisableString ReviewsWithNewFlags(int count) => new TranslatableString(getKey(@"reviews_with_new_flags"), @"{0} reviews on your maps have new flags", count);
 
         /// <summary>
-        /// "You have {0} reviews on your maps from before notifications existed"
+        /// "{0} reviews on your maps"
         /// </summary>
         public static LocalisableString ReviewsBeforeNotifications(int count) => new TranslatableString(getKey(@"reviews_before_notifications"),
-            @"You have {0} reviews on your maps from before notifications existed", count);
+            @"{0} reviews on your maps", count);
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

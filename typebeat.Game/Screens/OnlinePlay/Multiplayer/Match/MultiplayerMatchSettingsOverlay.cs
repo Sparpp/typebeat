@@ -226,12 +226,11 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
                                                                     {
                                                                         maximumParticipantsCheckbox = new FormCheckBox
                                                                         {
-                                                                            Caption = "Limited slots",
-                                                                            HintText = "When enabled, total players allowed in a room will be limited. Unlimited when disabled"
+                                                                            Caption = "Player limit",
                                                                         },
                                                                         maximumParticipantsSliderBar = new FormSliderBar<byte>
                                                                         {
-                                                                            Caption = "Slot count",
+                                                                            Caption = "Players",
                                                                             RelativeSizeAxes = Axes.X,
                                                                             Margin = new MarginPadding { Top = 5 },
                                                                             Current = new BindableNumber<byte>(16)

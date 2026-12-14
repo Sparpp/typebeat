@@ -161,9 +161,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString CheckingBeatmapsForUpdates(int checkedCount, int total) => new TranslatableString(getKey(@"checking_beatmaps_for_updates"), @"Checking for updates ({0} of {1})", checkedCount, total);
 
         /// <summary>
-        /// "Could not reach the server to check for beatmap updates."
+        /// "Couldn't reach the server"
         /// </summary>
-        public static LocalisableString BeatmapUpdateCheckUnavailable => new TranslatableString(getKey(@"beatmap_update_check_unavailable"), @"Could not reach the server to check for beatmap updates.");
+        public static LocalisableString BeatmapUpdateCheckUnavailable => new TranslatableString(getKey(@"beatmap_update_check_unavailable"), @"Couldn't reach the server");
 
         /// <summary>
         /// "Updating beatmaps ({0} of {1})"
@@ -171,19 +171,19 @@ namespace typebeat.Game.Localisation
         public static LocalisableString UpdatingBeatmaps(int started, int total) => new TranslatableString(getKey(@"updating_beatmaps"), @"Updating beatmaps ({0} of {1})", started, total);
 
         /// <summary>
-        /// "All your beatmaps are up to date."
+        /// "All your beatmaps are up to date"
         /// </summary>
-        public static LocalisableString AllBeatmapsUpToDate => new TranslatableString(getKey(@"all_beatmaps_up_to_date"), @"All your beatmaps are up to date.");
+        public static LocalisableString AllBeatmapsUpToDate => new TranslatableString(getKey(@"all_beatmaps_up_to_date"), @"All your beatmaps are up to date");
 
         /// <summary>
-        /// "Updated {0} of {1} beatmaps."
+        /// "Updated {0} of {1} beatmaps"
         /// </summary>
-        public static LocalisableString BeatmapsUpdated(int updated, int total) => new TranslatableString(getKey(@"beatmaps_updated"), @"Updated {0} of {1} beatmaps.", updated, total);
+        public static LocalisableString BeatmapsUpdated(int updated, int total) => new TranslatableString(getKey(@"beatmaps_updated"), @"Updated {0} of {1} beatmaps", updated, total);
 
         /// <summary>
-        /// "{0} that you edited locally were left alone; update those one at a time from song select."
+        /// "skipped {0} maps containing local edits"
         /// </summary>
-        public static LocalisableString LocallyModifiedBeatmapsSkipped(int count) => new TranslatableString(getKey(@"locally_modified_beatmaps_skipped"), @"{0} that you edited locally were left alone; update those one at a time from song select.", count);
+        public static LocalisableString LocallyModifiedBeatmapsSkipped(int count) => new TranslatableString(getKey(@"locally_modified_beatmaps_skipped"), @"skipped {0} maps containing local edits", count);
 
         private static string getKey(string key) => $"{prefix}:{key}";
     }

@@ -31,7 +31,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         /// The server's words for text carrying U+0000, which it cannot store: word and line snapshots, a split, a
         /// flag's text and a Won't fix reason.
         /// </summary>
-        public const string INVALID_CHARACTER = "That text contains a character that can't be saved.";
+        public const string INVALID_CHARACTER = "text contains an invalid character";
 
         /// <summary>
         /// The detail input to offer for a flag of <paramref name="kind"/> on <paramref name="scope"/>.
@@ -86,13 +86,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             var part = ReviewFlags.PartOf(flag);
 
             if (kind == ReviewFlagKind.Unknown)
-                return "Pick what is wrong.";
+                return "Pick what's wrong";
 
             if (ReviewFlags.SeverityOf(flag) == ReviewFlagSeverity.Unknown)
-                return "Pick how important this is.";
+                return "Pick must fix or suggestion";
 
             if (scope == ReviewFlagScope.Unknown)
-                return "This flag isn't attached to anything.";
+                return "This flag isn't attached to anything";
 
             if (shapeRefusal(flag, scope, part) is string shape)
                 return shape;
@@ -110,7 +110,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 };
 
                 if (!partAllowed)
-                    return "This kind of flag can't go on that part of a word.";
+                    return "This kind of flag can't go on that part of a word";
             }
 
             if (hasNul(flag.WordText) || hasNul(flag.LineText) || hasNul(flag.TargetSplit) || hasNul(flag.Text))
@@ -124,7 +124,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
         private static string? shapeRefusal(APIMapReviewFlag flag, ReviewFlagScope scope, ReviewFlagPart part)
         {
-            const string malformed = "This flag's place in the map is incomplete.";
+            const string malformed = "This flag's place in the map is incomplete";
 
             // A setting flag carries its screen, key and label in place of an anchor; every other flag carries none of them.
             bool setting = scope == ReviewFlagScope.Setting;
@@ -174,13 +174,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         private static string? settingRefusal(APIMapReviewFlag flag, ReviewFlagKind kind)
         {
             if (kind != ReviewFlagKind.Other)
-                return "A setting can only be flagged with a note.";
+                return "A setting can only be flagged with a note";
 
             if (flag.SettingScreen != MapReviewWire.SCREEN_SETUP && flag.SettingScreen != MapReviewWire.SCREEN_TIMING)
-                return "This flag is on a screen that can't be flagged.";
+                return "This flag is on a screen that can't be flagged";
 
             if (!settingLengthFits(flag.SettingKey) || !settingLengthFits(flag.SettingLabel))
-                return $"A setting's key and name must be 1 to {MAX_SETTING_LENGTH} characters.";
+                return $"A setting's key and name must be 1 to {MAX_SETTING_LENGTH} characters";
 
             return hasNul(flag.SettingScreen) || hasNul(flag.SettingKey) || hasNul(flag.SettingLabel) ? INVALID_CHARACTER : null;
         }
@@ -201,39 +201,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                           + (flag.Text != null && !comment ? 1 : 0);
 
             if (details > 1)
-                return "A flag can only say one thing it should be.";
+                return "A flag can only say one thing it should be";
 
             if (flag.TargetMs != null && !timed)
-                return "This kind of flag can't carry a time.";
+                return "This kind of flag can't carry a time";
 
             if (flag.TargetCount is int count)
             {
                 if (kind != ReviewFlagKind.Subdivisions || !word)
-                    return "Only a subdivision flag on a word can say how many pieces it should have.";
+                    return "Only a subdivision flag on a word can say how many pieces it should have";
 
                 if (count < 1 || count > MAX_TARGET_COUNT)
-                    return $"A word can have 1 to {MAX_TARGET_COUNT} pieces.";
+                    return $"A word can have 1 to {MAX_TARGET_COUNT} pieces";
             }
 
             if (flag.TargetSplit is string split)
             {
                 if (kind != ReviewFlagKind.Subdivisions || !word)
-                    return "Only a subdivision flag on a word can say where the cuts go.";
+                    return "Only a subdivision flag on a word can say where the cuts go";
 
                 // The shape check has already made sure a word flag has its word text.
                 string wordText = flag.WordText!;
 
                 if (split.Length > wordText.Length + MAX_SPLIT_EXTRA || !IsSplitOf(split, wordText))
-                    return "The split must be the word's own letters with | at each cut.";
+                    return "Add subdivisions with |";
             }
 
             if (flag.Text is string text)
             {
                 if (kind != ReviewFlagKind.Other && !comment)
-                    return "Only an other or timing flag can carry text.";
+                    return "Only an other or timing flag can carry text";
 
                 if (text.Length < 1 || text.Length > MAX_TEXT_LENGTH)
-                    return $"Write 1 to {MAX_TEXT_LENGTH} characters.";
+                    return $"max {MAX_TEXT_LENGTH} characters";
             }
 
             return null;
@@ -242,19 +242,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         private static string? rangeRefusal(APIMapReviewFlag flag)
         {
             if (!indexInRange(flag.LineIndex) || !indexInRange(flag.UnitIndex) || !indexInRange(flag.BoundaryIndex))
-                return "This flag's place in the map is out of range.";
+                return "This flag's place in the map is out of range";
 
             if (flag.LineCount is int lineCount && (lineCount < 1 || lineCount > MAX_INDEX))
-                return "This flag's place in the map is out of range.";
+                return "This flag's place in the map is out of range";
 
             if (!timeInRange(flag.AnchorMs) || !timeInRange(flag.WordStartMs) || !timeInRange(flag.WordEndMs) || !timeInRange(flag.TargetMs))
-                return "That time is outside the song.";
+                return "timestamp out of bounds";
 
             if (flag.WordText is string wordText && (wordText.Length < 1 || wordText.Length > ReviewAnchors.MAX_WORD_TEXT_LENGTH))
-                return $"Words over {ReviewAnchors.MAX_WORD_TEXT_LENGTH} characters can't be flagged.";
+                return $"Words over {ReviewAnchors.MAX_WORD_TEXT_LENGTH} characters can't be flagged";
 
             if (flag.LineText is string lineText && lineText.Length > ReviewAnchors.LINE_TEXT_LENGTH)
-                return "This flag's line text is too long.";
+                return "This flag's line text is too long";
 
             return null;
         }
@@ -266,10 +266,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         public static string? ResolutionNoteRefusal(string? note)
         {
             if (string.IsNullOrWhiteSpace(note))
-                return "Say why it won't be fixed.";
+                return "Say why it won't be fixed";
 
             if (note.Length > MAX_NOTE_LENGTH)
-                return $"Say why in at most {MAX_NOTE_LENGTH} characters.";
+                return $"Say why in under {MAX_NOTE_LENGTH} characters";
 
             return hasNul(note) ? INVALID_CHARACTER : null;
         }

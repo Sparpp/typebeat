@@ -211,7 +211,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                                 // edit, so it lives beside the subdivision buttons that it is clamped
                                 // and dragged like. Also gated on a word being selected (backlog 390).
                                 insertPauseButton = actionButton("insert pause (P)", InsertPauseOnSelectedWords, inertWhenDisabled: true),
-                                freestyleButton = actionButton("freestyle", convertSelectedWordsToFreestyle, tooltip: "Turns the selected words into freestyle characters", inertWhenDisabled: true),
+                                freestyleButton = actionButton("freestyle", convertSelectedWordsToFreestyle, inertWhenDisabled: true),
                             }))),
                         },
                     },

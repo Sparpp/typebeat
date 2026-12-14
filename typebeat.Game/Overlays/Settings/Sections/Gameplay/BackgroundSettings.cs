@@ -91,7 +91,6 @@ namespace typebeat.Game.Overlays.Settings.Sections.Gameplay
             return new SettingsItemV2(new FormColourSwatch
             {
                 Caption = GameplaySettingsStrings.BackgroundFillColour,
-                HintText = GameplaySettingsStrings.BackgroundFillColourHint,
                 Current = colour,
             })
             {

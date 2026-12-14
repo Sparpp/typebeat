@@ -310,7 +310,7 @@ namespace typebeat.Game.Screens.Edit.Review
             var target = copyDifficultyFor(copy, current);
 
             if (target.OnlineId != current.OnlineID)
-                post(EditorReviewStrings.ReviewingOtherDifficulty(target.BeatmapInfo.DifficultyName));
+                post(EditorReviewStrings.ReviewingOtherDifficulty);
 
             holdEdits(host);
 

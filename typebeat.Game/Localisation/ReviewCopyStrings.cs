@@ -13,25 +13,25 @@ namespace typebeat.Game.Localisation
         private const string prefix = @"typebeat.Game.Resources.Localisation.ReviewCopy";
 
         /// <summary>
-        /// "The map changed while it was being fetched. Try again."
+        /// "The map changed while fetching, try again"
         /// </summary>
         public static LocalisableString MapChangedWhileFetching => new TranslatableString(getKey(@"map_changed_while_fetching"),
-            @"The map changed while it was being fetched. Try again.");
+            @"The map changed while fetching, try again");
 
         /// <summary>
-        /// "Couldn't fetch the uploaded map. Try again."
+        /// "Couldn't fetch the map, try again"
         /// </summary>
-        public static LocalisableString FetchFailed => new TranslatableString(getKey(@"fetch_failed"), @"Couldn't fetch the uploaded map. Try again.");
+        public static LocalisableString FetchFailed => new TranslatableString(getKey(@"fetch_failed"), @"Couldn't fetch the map, try again");
 
         /// <summary>
-        /// "The uploaded map couldn't be read."
+        /// "Couldn't read the server's map"
         /// </summary>
-        public static LocalisableString Unreadable => new TranslatableString(getKey(@"unreadable"), @"The uploaded map couldn't be read.");
+        public static LocalisableString Unreadable => new TranslatableString(getKey(@"unreadable"), @"Couldn't read the server's map");
 
         /// <summary>
-        /// "The server is busy right now. Try again shortly."
+        /// "Server busy, try again soon"
         /// </summary>
-        public static LocalisableString Busy => new TranslatableString(getKey(@"busy"), @"The server is busy right now. Try again shortly.");
+        public static LocalisableString Busy => new TranslatableString(getKey(@"busy"), @"Server busy, try again soon");
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

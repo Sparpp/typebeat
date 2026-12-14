@@ -308,7 +308,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                     return $"{subject} {(plural ? "have" : "has")} the wrong subdivisions";
 
                 case ReviewFlagKind.Other:
-                    return $"Something's off with {(onWord ? word : Place(flag))}";
+                    return $"Check {(onWord ? word : Place(flag))}";
 
                 default:
                     return capitalise(Place(flag));

@@ -155,7 +155,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddAssert("one summary, marked as from before", () => texts, () => Is.EqualTo(new[]
             {
-                @"You have 5 reviews on your maps from before notifications existed",
+                @"5 reviews on your maps",
             }));
         }
 
@@ -174,7 +174,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("asked until caught up", () => feed.Requests, () => Has.Count.EqualTo(4));
             AddAssert("every one counted in the summary", () => texts, () => Is.EqualTo(new[]
             {
-                @"You have 7 reviews on your maps from before notifications existed",
+                @"7 reviews on your maps",
             }));
 
             checkNow();
@@ -195,7 +195,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             startNotifier();
 
             AddAssert("stopped at the page limit", () => feed.Requests, () => Has.Count.EqualTo(MapReviewNotifier.MAX_PAGES_PER_CHECK));
-            AddAssert("told of those", () => texts, () => Is.EqualTo(new[] { @"You have 10 reviews on your maps from before notifications existed" }));
+            AddAssert("told of those", () => texts, () => Is.EqualTo(new[] { @"10 reviews on your maps" }));
 
             checkNow();
 

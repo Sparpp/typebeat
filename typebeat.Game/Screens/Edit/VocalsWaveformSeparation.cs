@@ -46,9 +46,6 @@ namespace typebeat.Game.Screens.Edit
         /// <summary>The toggle's tooltip while Demucs is running.</summary>
         public const string SEPARATING_TOOLTIP = "Separating the song's vocals with Demucs...";
 
-        /// <summary>The toggle's tooltip on a map with no stem while review flags are being placed.</summary>
-        public const string REVIEW_LOCKED_TOOLTIP = "Separating vocals adds a file to the map, which can't change while placing review flags";
-
         private readonly TimingMenuItems items;
         private readonly EditorTimingSettings settings;
         private readonly IBindable<WorkingBeatmap> beatmap = new Bindable<WorkingBeatmap>();
@@ -99,7 +96,7 @@ namespace typebeat.Game.Screens.Edit
             else if (hasStem)
                 items.SetVocalsWaveformAvailability(true, default(LocalisableString));
             else if (reviewLocked.Value)
-                items.SetVocalsWaveformAvailability(false, REVIEW_LOCKED_TOOLTIP);
+                items.SetVocalsWaveformAvailability(false, default(LocalisableString));
             else if (manager?.DemucsInstalled == true)
                 items.SetVocalsWaveformAvailability(true, WILL_SEPARATE_TOOLTIP);
             else

@@ -317,7 +317,6 @@ namespace typebeat.Game.Screens.Edit.Review
                     case ReviewLocalCopy.UnsavedChanges:
                     case ReviewLocalCopy.Changed:
                         addText(EditorReviewStrings.LocalCopyDiffers);
-                        addSubline(EditorReviewStrings.LocalCopyStays);
                         addChangesBase(local);
                         addUnsentCount();
                         addStart(started, viaCopy: local.State == ReviewLocalCopy.Changed);
@@ -329,7 +328,7 @@ namespace typebeat.Game.Screens.Edit.Review
                         // Unsaved edits on an older version can still be converted, warned that they started there.
                         bool unsaved = session.HasUnsavedEdits;
 
-                        addText(local.OlderVersion is int version ? EditorReviewStrings.OlderVersion(version) : EditorReviewStrings.OlderVersionUnnumbered);
+                        addText(EditorReviewStrings.OlderVersion);
 
                         if (unsaved)
                             addSubline(local.OlderVersion is int from ? EditorReviewStrings.ChangesFromOlderVersion(from) : EditorReviewStrings.ChangesFromOlderVersionUnnumbered);
@@ -426,10 +425,6 @@ namespace typebeat.Game.Screens.Edit.Review
             {
                 case ReviewChangesBase.Older:
                     addSubline(local.BaseVersion is int version ? EditorReviewStrings.ChangesFromOlderVersion(version) : EditorReviewStrings.ChangesFromOlderVersionUnnumbered);
-                    break;
-
-                case ReviewChangesBase.Unknown:
-                    addSubline(EditorReviewStrings.ChangesBaseUnknown);
                     break;
             }
         }
@@ -795,12 +790,7 @@ namespace typebeat.Game.Screens.Edit.Review
             {
                 EditorReviewStrings.VersionNumber(Review.VersionNo),
                 EditorReviewStrings.FlagCount(summary.Flags),
-                EditorReviewStrings.FlagsHere(summary.OnThisDifficulty),
-                EditorReviewStrings.ResolvedCount(summary.Resolved),
             };
-
-            if (summary.AddedLater > 0)
-                details.Add(EditorReviewStrings.AddedLaterCount(summary.AddedLater));
 
             var detailText = new OsuTextFlowContainer(s =>
             {

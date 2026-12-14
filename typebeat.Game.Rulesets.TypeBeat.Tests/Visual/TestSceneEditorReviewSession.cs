@@ -1407,8 +1407,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddAssert("both kept, unsent", () => reviews.UnsentCount, () => Is.EqualTo(2));
             AddAssert("said how many, and what was grouped and left out", () => notifications.Texts.Last(),
-                () => Is.EqualTo(@"2 flags came from your local changes. Check them before you send. 3 changes were grouped into broader flags so they fit in your review. "
-                                 + @"1 change was left out: your review has no room for more flags."));
+                () => Is.EqualTo(@"2 flags created from your changes, 3 changes were grouped into flags, max flag limit reached"));
 
             AddAssert("the review starts, on the copy", () => copies.Requests.Count, () => Is.EqualTo(2));
             AddStep("the copy is ready", () => copies.Ready(server.List));

@@ -24,7 +24,6 @@ namespace typebeat.Game.Overlays.Settings.Sections.Online
                 new SettingsItemV2(new FormCheckBox
                 {
                     Caption = OnlineSettingsStrings.NotifyOnMapReview,
-                    HintText = OnlineSettingsStrings.NotifyOnMapReviewTooltip,
                     Current = config.GetBindable<bool>(OsuSetting.NotifyOnMapReview),
                 })
                 {

@@ -267,7 +267,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("limit the room to four players", () =>
             {
                 var settings = this.ChildrenOfType<MultiplayerMatchSettingsOverlay>().Single();
-                settings.ChildrenOfType<FormCheckBox>().Single(c => c.Caption.ToString() == "Limited slots").Current.Value = true;
+                settings.ChildrenOfType<FormCheckBox>().Single(c => c.Caption.ToString() == "Player limit").Current.Value = true;
                 settings.ChildrenOfType<FormSliderBar<byte>>().Single().Current.Value = 4;
             });
             ClickButtonWhenEnabled<MultiplayerMatchSettingsOverlay.CreateOrUpdateButton>();
@@ -277,7 +277,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("open the room settings again", () => this.ChildrenOfType<MultiplayerMatchSettingsOverlay>().Single().Show());
             AddStep("lift the limit", () => this.ChildrenOfType<MultiplayerMatchSettingsOverlay>().Single()
-                                                .ChildrenOfType<FormCheckBox>().Single(c => c.Caption.ToString() == "Limited slots").Current.Value = false);
+                                                .ChildrenOfType<FormCheckBox>().Single(c => c.Caption.ToString() == "Player limit").Current.Value = false);
             ClickButtonWhenEnabled<MultiplayerMatchSettingsOverlay.CreateOrUpdateButton>();
 
             AddUntilStep("the room is unlimited", () => client.ServerRoom?.Settings.MaxParticipants == null);

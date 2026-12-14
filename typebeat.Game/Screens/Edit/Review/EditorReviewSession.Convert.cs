@@ -95,7 +95,7 @@ namespace typebeat.Game.Screens.Edit.Review
 
             if (room <= 0)
             {
-                postError(EditorReviewStrings.ReviewFull(MAX_LIVE_FLAGS_PER_REVIEW));
+                postError(EditorReviewStrings.ReviewFull);
                 return false;
             }
 
@@ -438,7 +438,7 @@ namespace typebeat.Game.Screens.Edit.Review
             if (added.Added == 0)
             {
                 if (dropped > 0)
-                    postError(EditorReviewStrings.ReviewFull(MAX_LIVE_FLAGS_PER_REVIEW));
+                    postError(EditorReviewStrings.ReviewFull);
                 else if (alreadySaidCount > 0)
                     post(EditorReviewStrings.NothingNewToConvert);
                 else
@@ -467,13 +467,13 @@ namespace typebeat.Game.Screens.Edit.Review
             LocalisableString message = EditorReviewStrings.ConvertedFlags(added);
 
             if (merged > 0)
-                message = LocalisableString.Interpolate($@"{message} {EditorReviewStrings.ConvertedMerged(merged)}");
+                message = LocalisableString.Interpolate($@"{message}, {EditorReviewStrings.ConvertedMerged(merged)}");
 
             if (dropped > 0)
-                message = LocalisableString.Interpolate($@"{message} {EditorReviewStrings.ConvertedDropped(dropped)}");
+                message = LocalisableString.Interpolate($@"{message}, {EditorReviewStrings.ConvertedDropped}");
 
             if (alreadySaid > 0)
-                message = LocalisableString.Interpolate($@"{message} {EditorReviewStrings.ConvertedAlreadySaid(alreadySaid)}");
+                message = LocalisableString.Interpolate($@"{message}, {EditorReviewStrings.ConvertedAlreadySaid(alreadySaid)}");
 
             return message;
         }

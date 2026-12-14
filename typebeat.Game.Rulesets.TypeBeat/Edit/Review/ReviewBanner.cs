@@ -184,11 +184,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             if (selected == null)
                 return string.Empty;
 
-            var counts = session.Summarise(selected);
-            string who = selected.User?.Username is string name && name.Length > 0 ? $"{name}'s review" : "A review";
-            string access = !selected.Current ? ", earlier version, read-only" : session.CanResolve ? string.Empty : ", read-only";
-
-            return $"{who}, v{selected.VersionNo}, {counts.Resolved} of {counts.Flags} resolved{access}";
+            return selected.User?.Username is string name && name.Length > 0 ? $"{name}'s review" : "A review";
         }
 
         /// <summary>

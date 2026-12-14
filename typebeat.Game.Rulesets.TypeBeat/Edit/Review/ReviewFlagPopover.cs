@@ -238,7 +238,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 {
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
-                    Text = draft != null ? "Unsent flag on " + ReviewFlagText.Place(draft) : "Flag " + ReviewFlagText.Place(place),
+                    Text = draft != null ? "Flag on " + ReviewFlagText.Place(draft) : "Flag " + ReviewFlagText.Place(place),
                 },
                 kindFlow,
                 new FillFlowContainer
@@ -278,7 +278,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                             {
                                 Anchor = Anchor.CentreLeft,
                                 Origin = Anchor.CentreLeft,
-                                Text = "the whole set (every difficulty)",
+                                Text = "every difficulty",
                                 Font = OsuFont.GetFont(size: 14),
                             },
                         },
@@ -442,7 +442,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             {
                 if (session.DraftRoom <= 0)
                 {
-                    showMessage(EditorReviewStrings.ReviewFull(EditorReviewSession.MAX_LIVE_FLAGS_PER_REVIEW).ToString());
+                    showMessage(EditorReviewStrings.ReviewFull.ToString());
                     return;
                 }
 
@@ -571,8 +571,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         {
             switch (input)
             {
-                case ReviewDetailInput.Time: return "should be at, like 00:37:485, or a comment (optional)";
-                case ReviewDetailInput.Split: return "how it should split, like wa|nna, or how many pieces (optional)";
+                case ReviewDetailInput.Time: return "should be at, like 00:37:485 (optional)";
+                case ReviewDetailInput.Split: return "how it should split, like wa|nna, or how many syllables (optional)";
                 case ReviewDetailInput.Text: return "what is wrong (optional)";
                 default: return string.Empty;
             }

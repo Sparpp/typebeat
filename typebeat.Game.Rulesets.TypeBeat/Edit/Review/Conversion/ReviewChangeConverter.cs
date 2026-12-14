@@ -356,7 +356,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
                     Grouped += match.OwnCount;
 
                     lineFlag(firstUp, 1, ReviewFlagDetail.SuggestKind(line.StartTime + mapShift, line.StartTime + shift), line.StartTime + shift,
-                        $"Move everything on this line {ReviewChangeText.Shift(match.OwnShift)}");
+                        $"Move this line {ReviewChangeText.Shift(match.OwnShift)}");
                 }
 
                 // What each uploaded line is compared with: moved by the whole map's move and the line's own, and, for the
