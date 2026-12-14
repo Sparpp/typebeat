@@ -107,7 +107,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         {
             mods = gameplayMods;
             double statisticsRate = editorPlayback?.StatisticsRate ?? 1;
-            var difficulty = PerformancePointsDisplay.DifficultyFor(playableBeatmap, gameplayMods, requireRankedMap: false, playbackRate: statisticsRate);
+            // An unranked mod earns no pp, so the live counter shows the dash for it, as the results screen does.
+            var difficulty = gameplayMods?.Any(m => !m.Ranked) == true
+                ? null
+                : PerformancePointsDisplay.DifficultyFor(playableBeatmap, gameplayMods, requireRankedMap: false, playbackRate: statisticsRate);
             difficultCharacters = difficulty?.DifficultCharacters ?? 0;
             playedDurationSeconds = playableBeatmap == null
                 ? 0
