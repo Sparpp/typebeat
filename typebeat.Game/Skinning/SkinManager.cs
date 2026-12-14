@@ -185,9 +185,12 @@ namespace typebeat.Game.Skinning
                 // Required local for iOS. Will cause runtime crash if inlined.
                 Guid currentSkinId = CurrentSkinInfo.Value.ID;
 
-                // choose from only user skins, removing the current selection to ensure a new one is chosen.
+                Guid defaultSkinId = SkinInfo.ARGON_SKIN;
+
+                // choose from the skins the settings list offers (Default and the player's own; the hidden osu! built-ins
+                // stay out, as in GetAllUsableSkins), removing the current selection to ensure a new one is chosen.
                 var randomChoices = r.All<SkinInfo>()
-                                     .Where(s => !s.DeletePending && s.ID != currentSkinId)
+                                     .Where(s => !s.DeletePending && s.ID != currentSkinId && (!s.Protected || s.ID == defaultSkinId))
                                      .ToArray();
 
                 if (randomChoices.Length == 0)
@@ -455,7 +458,8 @@ namespace typebeat.Game.Skinning
                     skinInfo = retroSkin.SkinInfo;
             }
 
-            CurrentSkinInfo.Value = skinInfo ?? trianglesSkin.SkinInfo;
+            // A saved skin that no longer exists falls back to Default, the only built-in the settings list offers.
+            CurrentSkinInfo.Value = skinInfo ?? argonSkin.SkinInfo;
         }
     }
 }
