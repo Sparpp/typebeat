@@ -547,9 +547,6 @@ namespace typebeat.Game
                     textWriter.WriteLine();
                     textWriter.WriteLine(@"To be very clear, the ""files/"" directory inside this directory stores all the raw pieces of your beatmaps, skins, and replays.");
                     textWriter.WriteLine(@"Importantly, it is NOT the only directory you need a backup of to avoid losing data. If you copy only the ""files/"" directory, YOU WILL LOSE DATA.");
-                    textWriter.WriteLine();
-                    textWriter.WriteLine(@"For more information on how these files are organised,");
-                    textWriter.WriteLine(@"see https://github.com/ppy/osu/wiki/User-file-storage");
                 }
             }
         }

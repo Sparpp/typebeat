@@ -218,7 +218,7 @@ namespace typebeat.Game.Online.API.Requests.Responses
                     // TODO: this should really not exist.
                     switch (OnlineID)
                     {
-                        case 0: return "osu";
+                        case 0: return "typebeat";
 
                         case 1: return "taiko";
 

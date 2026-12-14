@@ -13,7 +13,7 @@ namespace typebeat.Game.Graphics.Containers.Markdown
         public LocalisableString TooltipText { get; }
 
         public OsuMarkdownImage(LinkInline linkInline)
-            : base($"https://osu.ppy.sh/media-url?url={linkInline.Url}")
+            : base(linkInline.Url)
         {
             TooltipText = linkInline.Title;
         }
