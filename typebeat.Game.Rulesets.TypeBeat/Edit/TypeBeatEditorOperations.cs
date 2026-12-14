@@ -264,6 +264,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
+        /// <paramref name="unit"/> as an edit that re-times it to [<paramref name="start"/>, <paramref name="end"/>] leaves it: a
+        /// rigid move when <paramref name="translate"/> (<see cref="MoveUnit"/>, a group move), else a resize (an edge drag), each
+        /// under <see cref="retime"/>'s own rules. Review conversion uses it to tell what such an edit carries along from what
+        /// was changed by hand.
+        /// </summary>
+        internal static TimedUnit Retimed(TimedUnit unit, double start, double end, bool translate) => retime(unit, start, end, translate: translate);
+
+        /// <summary>
         /// One word's unit rebuilt over a new span. Two regimes, split by <paramref name="translate"/>:
         ///
         /// <para>A RESIZE (the default) re-times the word AROUND its dividers: the mapper is pulling
@@ -412,11 +420,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         #region Interactive edits (each wraps its own transaction => one undo step)
 
-        private static double minimumLineWindow(TypeBeatHitObject hitObject)
-        {
-            var line = hitObject.Line;
+        private static double minimumLineWindow(TypeBeatHitObject hitObject) => minimumLineWindow(hitObject.Line, hitObject.Granularity);
 
-            if (hitObject.Granularity != TimingGranularity.Line)
+        private static double minimumLineWindow(LyricLine line, TimingGranularity granularity)
+        {
+            if (granularity != TimingGranularity.Line)
                 return Math.Max(MIN_SPAN_MS, line.Units.Count * MIN_WORD_SPAN_MS);
 
             // Line maps are re-interpolated on reload. Reserve enough proportional time for
@@ -465,17 +473,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 units: unitsFor(hitObject, line.RawText, line.Units, newStart, newSingEnd, line.EndTime)));
             hitObject.StartTime = newStart;
 
+            // The clamp above keeps the predecessor at least its minimum window, so it always has one.
             if (previous != null)
-            {
-                var prevLine = previous.Line;
-                double prevSingEnd = Math.Clamp(prevLine.SingEndTime, prevLine.StartTime + minimumLineWindow(previous), newStart);
-                setLine(editorBeatmap, previous, rebuild(prevLine,
-                    end: newStart,
-                    singEnd: prevSingEnd,
-                    units: unitsFor(previous, prevLine.RawText, prevLine.Units, prevLine.StartTime, prevSingEnd, newStart)));
-            }
+                setLine(editorBeatmap, previous, ClampedBefore(previous.Line, previous.Granularity, newStart) ?? previous.Line);
 
             editorBeatmap.EndChange();
+        }
+
+        /// <summary>
+        /// <paramref name="line"/> as <see cref="SetLineStart"/> leaves it when the line after it now starts at
+        /// <paramref name="nextStart"/>: its window ends there, and its sung end and words are clamped into that window. Null
+        /// when the window would be shorter than the line may be, which <see cref="SetLineStart"/> never allows.
+        /// </summary>
+        internal static LyricLine? ClampedBefore(LyricLine line, TimingGranularity granularity, double nextStart)
+        {
+            double shortest = line.StartTime + minimumLineWindow(line, granularity);
+
+            if (nextStart < shortest)
+                return null;
+
+            double singEnd = Math.Clamp(line.SingEndTime, shortest, nextStart);
+
+            return rebuild(line,
+                end: nextStart,
+                singEnd: singEnd,
+                units: unitsForGranularity(granularity, line.RawText, line.Units, line.StartTime, singEnd, nextStart));
         }
 
         /// <summary>
@@ -4730,8 +4752,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         #region Invariant maintenance
 
         /// <summary>Hit objects in typing order (LineIndex is renumbered from this ordering).</summary>
-        public static List<TypeBeatHitObject> OrderedLines(EditorBeatmap editorBeatmap)
-            => editorBeatmap.HitObjects.OfType<TypeBeatHitObject>().OrderBy(o => o.Line.StartTime).ThenBy(o => o.LineIndex).ToList();
+        public static List<TypeBeatHitObject> OrderedLines(EditorBeatmap editorBeatmap) => OrderedLines(editorBeatmap.HitObjects);
+
+        /// <summary>
+        /// <paramref name="hitObjects"/>' lines in the editor's typing order, for a map that is not open in the editor (a
+        /// decoded chart). Review anchors count lines in this order, so anything that anchors a flag on a decoded chart must
+        /// order it here to land on the same lines the editor shows.
+        /// </summary>
+        public static List<TypeBeatHitObject> OrderedLines(IEnumerable<Rulesets.Objects.HitObject> hitObjects)
+            => hitObjects.OfType<TypeBeatHitObject>().OrderBy(o => o.Line.StartTime).ThenBy(o => o.LineIndex).ToList();
 
         private static List<TypeBeatHitObject> orderedLines(EditorBeatmap editorBeatmap) => OrderedLines(editorBeatmap);
 
@@ -4743,8 +4772,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// </summary>
         /// <remarks>A re-interpolated word keeps its ORIGINAL (backlog 330) when the word count is unchanged.</remarks>
         private static IReadOnlyList<TimedUnit> unitsFor(TypeBeatHitObject hitObject, string rawText, IReadOnlyList<TimedUnit> currentUnits, double start, double singEnd, double end)
+            => unitsForGranularity(hitObject.Granularity, rawText, currentUnits, start, singEnd, end);
+
+        private static IReadOnlyList<TimedUnit> unitsForGranularity(TimingGranularity granularity, string rawText, IReadOnlyList<TimedUnit> currentUnits, double start, double singEnd, double end)
         {
-            if (hitObject.Granularity != TimingGranularity.Line)
+            if (granularity != TimingGranularity.Line)
                 return clampUnits(currentUnits, start, end);
 
             var interpolated = LrcParser.InterpolateUnits(rawText, start, singEnd);

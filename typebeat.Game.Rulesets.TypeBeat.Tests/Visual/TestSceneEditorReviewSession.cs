@@ -2,9 +2,11 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Threading;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using osu.Framework.Bindables;
@@ -37,6 +39,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private TemporaryNativeStorage? storage;
         private EditorStandIn host = null!;
         private EditorReviewSession? session;
+        private FakeCopySource copies = null!;
 
         private EditorReviewSession reviews => session!;
 
@@ -117,13 +120,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestEachBlockerAndItsRemedy()
+        public void TestEachBlockerAndHowTheCopyCompares()
         {
             startSession();
 
+            AddAssert("the copy is the upload", () => reviews.LocalCopy, () => Is.EqualTo(ReviewLocalCopy.Same));
+
             AddStep("leave unsaved changes", () => host.HasUnsavedChanges = true);
-            assertBlocker(EditorReviewStrings.NeedsMapAsUploaded, ReviewPlacingRemedy.DiscardChanges);
-            AddAssert("placing refused", () => !reviews.StartPlacing() && !reviews.Locked.Value);
+            AddAssert("they are no blocker", () => reviews.PlacingBlocker, () => Is.Null);
+            AddAssert("the copy has unsaved changes", () => reviews.LocalCopy, () => Is.EqualTo(ReviewLocalCopy.UnsavedChanges));
+            AddAssert("placing right here refused", () => !reviews.StartPlacing() && !reviews.Locked.Value);
 
             AddStep("drop the changes and place", () => reviews.DiscardChangesAndPlace());
             AddAssert("the editor reloaded once", () => host.Reloads, () => Is.EqualTo(1));
@@ -141,35 +147,41 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("it does not come up placing", () => !reviews.Locked.Value && reviews.Mode.Value == ReviewSessionMode.None);
 
             AddStep("change the local copy", () => host.Beatmap.MD5Hash = ReviewTestSetup.OTHER_MD5);
-            assertBlocker(EditorReviewStrings.OutOfDate, ReviewPlacingRemedy.UpdateMap);
-            AddStep("update the map", () => reviews.UpdateMapAndExit());
+            AddAssert("a saved change is no blocker", () => reviews.PlacingBlocker, () => Is.Null);
+            AddAssert("the copy is changed", () => reviews.LocalCopy, () => Is.EqualTo(ReviewLocalCopy.Changed));
+            AddAssert("placing right here refused", () => !reviews.StartPlacing());
+            AddStep("update my copy", () => reviews.UpdateMapAndExit());
             AddAssert("left the editor through its save prompt", () => host.Exits, () => Is.EqualTo(1));
+            AddStep("discard the changes", () => reviews.DiscardLocalChanges());
+            AddAssert("left the editor without asking", () => host.ExitsWithoutSaving, () => Is.EqualTo(1));
             AddStep("match the upload again", () => host.Beatmap.MD5Hash = ReviewTestSetup.MD5);
 
             AddStep("upload a second difficulty", () => server.List.Beatmaps.Add(ReviewTestSetup.LiveBeatmap(ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5)));
             refresh();
-            assertBlocker(EditorReviewStrings.OutOfDate, ReviewPlacingRemedy.UpdateMap);
+            AddAssert("missing it makes the copy outdated", () => reviews.LocalCopyResult, () => Is.EqualTo(new ReviewLocalCopyResult(ReviewLocalCopy.Outdated)));
             AddStep("have it locally", () => host.Beatmap.BeatmapSet!.Beatmaps.Add(new BeatmapInfo
             {
                 OnlineID = (int)ReviewTestSetup.OTHER_BEATMAP_ID,
                 MD5Hash = ReviewTestSetup.OTHER_MD5.ToUpperInvariant(),
             }));
+            AddAssert("the same again", () => reviews.LocalCopy, () => Is.EqualTo(ReviewLocalCopy.Same));
             AddAssert("nothing blocks placing", () => reviews.PlacingBlocker, () => Is.Null);
 
             AddStep("take this difficulty out of the map", () => server.List.Beatmaps.RemoveAll(b => b.Id == ReviewTestSetup.BEATMAP_ID));
             refresh();
-            assertBlocker(EditorReviewStrings.DifficultyNotLive, ReviewPlacingRemedy.None);
+            AddAssert("no blocker", () => reviews.PlacingBlocker, () => Is.Null);
+            AddAssert("but no placing on it", () => !reviews.StartPlacing());
             AddStep("put it back", () => server.List.Beatmaps.Add(ReviewTestSetup.LiveBeatmap()));
 
             AddStep("rank the map", () => server.List.Reviewable = false);
             refresh();
-            assertBlocker(EditorReviewStrings.NotReviewable, ReviewPlacingRemedy.None);
+            assertBlocker(EditorReviewStrings.NotReviewable);
             AddStep("back to pending", () => server.List.Reviewable = true);
             refresh();
             AddAssert("nothing blocks placing", () => reviews.PlacingBlocker, () => Is.Null);
 
             AddStep("go offline", () => dummyApi.SetState(APIState.Offline));
-            assertBlocker(EditorReviewStrings.SignInToReview, ReviewPlacingRemedy.None);
+            assertBlocker(EditorReviewStrings.SignInToReview);
             AddStep("submit offline", () => reviews.Submit());
             AddStep("withdraw offline", () => reviews.Withdraw(9001));
             AddAssert("no write was sent", () => server.Requests.All(r => r is GetMapReviewsRequest));
@@ -177,13 +189,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("nothing blocks placing", () => reviews.PlacingBlocker, () => Is.Null);
 
             AddStep("open a difficulty that was never uploaded", () => host.Beatmap.OnlineID = -1);
-            assertBlocker(EditorReviewStrings.DifficultyNotUploaded, ReviewPlacingRemedy.None);
+            AddAssert("no placing on it", () => !reviews.StartPlacing());
             AddStep("back to the uploaded one", () => host.Beatmap.OnlineID = (int)ReviewTestSetup.BEATMAP_ID);
 
             AddStep("hold the next listing", () => server.HoldListings = true);
             AddStep("refresh", () => reviews.Refresh());
             AddAssert("loading", () => reviews.FetchState.Value, () => Is.EqualTo(ReviewFetchState.Loading));
-            assertBlocker(EditorReviewStrings.StillLoading, ReviewPlacingRemedy.None);
+            assertBlocker(EditorReviewStrings.StillLoading);
             AddStep("answer it", () =>
             {
                 server.HoldListings = false;
@@ -195,7 +207,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("refresh", () => reviews.Refresh());
             AddUntilStep("failed", () => reviews.FetchState.Value, () => Is.EqualTo(ReviewFetchState.Failed));
             AddAssert("reviews unavailable", () => reviews.FailureMessage, () => Is.EqualTo(EditorReviewStrings.ReviewsUnavailable.ToString()));
-            assertBlocker(EditorReviewStrings.ReviewsUnavailable, ReviewPlacingRemedy.None);
+            assertBlocker(EditorReviewStrings.ReviewsUnavailable);
 
             AddStep("a set that was never uploaded", () =>
             {
@@ -204,7 +216,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             startSession();
             AddAssert("unavailable", () => reviews.FetchState.Value, () => Is.EqualTo(ReviewFetchState.Unavailable));
-            assertBlocker(EditorReviewStrings.SetNotUploaded, ReviewPlacingRemedy.None);
+            assertBlocker(EditorReviewStrings.SetNotUploaded);
         }
 
         [Test]
@@ -699,12 +711,826 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the file is set aside, not deleted", () => !storage!.Exists(ownFile) && storage.Exists(ownFile + @".unreadable"));
         }
 
+        [Test]
+        public void TestStartReviewsOnTheOwnCopyWhenItIsTheUpload()
+        {
+            startSession();
+
+            AddAssert("starts right here", () => reviews.StartReview(), () => Is.EqualTo(ReviewStartOutcome.Placing));
+            AddAssert("placing, nothing switched or fetched", () => reviews.Locked.Value && host.Switches.Count == 0 && copies.Requests.Count == 0);
+            AddAssert("not on the review copy", () => !reviews.OnReviewCopy);
+            AddStep("stop placing", () => reviews.StopPlacing());
+            AddAssert("unlocked", () => !reviews.Locked.Value && reviews.Mode.Value == ReviewSessionMode.None);
+        }
+
+        [Test]
+        public void TestUnsavedEditsAreHeldWhileReviewingTheOwnCopy()
+        {
+
+            startSession();
+
+            AddStep("leave unsaved changes", () =>
+            {
+                host.HasUnsavedChanges = true;
+                host.Edits = @"my edits";
+            });
+            AddAssert("starting reloads this difficulty", () => reviews.StartReview(), () => Is.EqualTo(ReviewStartOutcome.Switching));
+            AddAssert("as saved, without asking", () => host.Switches.Single(), () => Is.SameAs(host.Beatmap));
+            AddAssert("no review copy needed", () => copies.Requests, () => Is.Empty);
+            AddAssert("the edits are held on disk", () => storage!.Exists(heldFile()));
+            AddAssert("not placing before the next editor", () => reviews.Mode.Value, () => Is.EqualTo(ReviewSessionMode.None));
+
+            AddStep("the reloaded editor attaches", () => reviews.Attach(host));
+            AddAssert("it comes up placing", () => reviews.Locked.Value && reviews.Mode.Value == ReviewSessionMode.Placing);
+            AddAssert("with the edits still held", () => host.Applied, () => Is.Empty);
+
+            AddStep("stop placing", () => reviews.StopPlacing());
+            AddAssert("unlocked", () => !reviews.Locked.Value);
+            AddAssert("the edits are put back", () => host.Applied.Single(), () => Is.EqualTo(@"my edits"));
+            AddAssert("and no longer held", () => !storage!.Exists(heldFile()));
+            AddAssert("said nothing about it", () => notifications.Posted, () => Is.Empty);
+        }
+
+        [Test]
+        public void TestSavedEditsAreReviewedOnTheCopy()
+        {
+            EditorStandIn onCopy = null!;
+            long key = 0;
+
+            startSession();
+
+            AddStep("save a change and leave another unsaved", () =>
+            {
+                host.Beatmap.MD5Hash = ReviewTestSetup.OTHER_MD5;
+                host.HasUnsavedChanges = true;
+                host.Edits = @"unsaved on top";
+            });
+            AddAssert("the copy is changed", () => reviews.LocalCopyResult, () => Is.EqualTo(new ReviewLocalCopyResult(ReviewLocalCopy.Changed, Base: ReviewChangesBase.Current)));
+            AddAssert("starting fetches the upload", () => reviews.StartReview(), () => Is.EqualTo(ReviewStartOutcome.Fetching));
+            AddAssert("of the listing", () => copies.Requests.Single().VersionNo, () => Is.EqualTo(ReviewTestSetup.ROUND));
+            AddAssert("the editor stays until it is ready", () => host.Switches, () => Is.Empty);
+
+            ReviewCopy copy = null!;
+            AddStep("the copy is ready", () => copy = copies.Ready(server.List));
+            AddAssert("the editor switches to its difficulty", () => copy.Holds(host.Switches.Single()) && host.Switches.Single().OnlineID == ReviewTestSetup.BEATMAP_ID);
+            AddAssert("the unsaved edits are held", () => storage!.Exists(heldFile()));
+            AddAssert("the own copy is untouched", () => host.Beatmap.MD5Hash, () => Is.EqualTo(ReviewTestSetup.OTHER_MD5));
+
+            AddStep("the copy's editor attaches", () =>
+            {
+                reviews.Detach(host);
+                reviews.Attach(onCopy = new EditorStandIn(host.Switches.Single()));
+            });
+            AddAssert("placing on the copy", () => reviews.Locked.Value && reviews.Mode.Value == ReviewSessionMode.Placing && reviews.OnReviewCopy);
+            AddAssert("of this round", () => reviews.ReviewCopyVersion, () => Is.EqualTo(ReviewTestSetup.ROUND));
+
+            AddStep("place a flag", () => key = reviews.AddDraft(ReviewTestSetup.CreateDraft()));
+            AddAssert("stamped with the upload's difficulty and checksum", () =>
+            {
+                var draft = reviews.VisibleFlags.Single(f => f.Key == key);
+                return draft.BeatmapId == ReviewTestSetup.BEATMAP_ID && draft.BeatmapMd5 == ReviewTestSetup.MD5;
+            });
+            AddAssert("kept in the usual draft file", () => storage!.Exists(ReviewDraftStore.PathFor(DummyAPIAccess.DUMMY_USER_ID, ReviewTestSetup.SET_ID)));
+
+            AddStep("stop placing", () => reviews.StopPlacing());
+            AddAssert("still placing until the own copy is back", () => reviews.Locked.Value && reviews.Mode.Value == ReviewSessionMode.Placing && reviews.ReturningToOwnCopy);
+            AddAssert("no flag can be placed meanwhile", () => reviews.AddDraft(ReviewTestSetup.CreateDraft()), () => Is.Zero);
+            AddAssert("the copy's editor goes back to the own difficulty", () => onCopy.Switches.Single(), () => Is.SameAs(host.Beatmap));
+            AddStep("stopping again asks nothing more", () => reviews.StopPlacing());
+            AddAssert("one switch", () => onCopy.Switches.Count, () => Is.EqualTo(1));
+
+            AddStep("the own editor attaches", () =>
+            {
+                reviews.Detach(onCopy);
+                reviews.Attach(host);
+            });
+            AddAssert("unlocked", () => !reviews.Locked.Value && reviews.Mode.Value == ReviewSessionMode.None && !reviews.ReturningToOwnCopy);
+            AddAssert("the unsaved edits are put back", () => host.Applied.Single(), () => Is.EqualTo(@"unsaved on top"));
+            AddAssert("and no longer held", () => !storage!.Exists(heldFile()));
+            AddAssert("the flag is still unsent", () => reviews.UnsentCount, () => Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TestAnOutdatedCopyIsReviewedOnTheCopy()
+        {
+            startSession();
+
+            AddStep("the player has the previous upload, unedited", () =>
+            {
+                host.Beatmap.MD5Hash = ReviewTestSetup.OTHER_MD5;
+                host.Beatmap.Hash = @"aaaa";
+                server.List.OsuHistory = new List<APIMapReviewOsuVersion>
+                {
+                    new APIMapReviewOsuVersion { VersionNo = ReviewTestSetup.ROUND, Sha256 = @"bbbb" },
+                    new APIMapReviewOsuVersion { VersionNo = ReviewTestSetup.ROUND - 1, Sha256 = @"AAAA" },
+                };
+            });
+            refresh();
+            AddAssert("outdated, of the version before", () => reviews.LocalCopyResult, () => Is.EqualTo(new ReviewLocalCopyResult(ReviewLocalCopy.Outdated, ReviewTestSetup.ROUND - 1)));
+            AddAssert("starting fetches the upload", () => reviews.StartReview(), () => Is.EqualTo(ReviewStartOutcome.Fetching));
+            AddStep("the copy is ready", () => copies.Ready(server.List));
+            AddAssert("the editor switches to it", () => copies.Copy!.Holds(host.Switches.Single()));
+        }
+
+        [Test]
+        public void TestACopyNewerThanTheListingReadsItAgainOnce()
+        {
+            startSession();
+
+            AddStep("save a change", () => host.Beatmap.MD5Hash = ReviewTestSetup.OTHER_MD5);
+            AddStep("start", () => reviews.StartReview());
+
+            int listings = 0;
+            AddStep("a newer upload's copy arrives", () =>
+            {
+                listings = server.RequestsOf<GetMapReviewsRequest>().Count();
+                server.List.VersionNo = ReviewTestSetup.ROUND + 1;
+                server.List.Beatmaps[0].Checksum = @"11111111111111111111111111111111";
+                copies.Ready(server.List);
+            });
+            AddUntilStep("the listing is read again", () => server.RequestsOf<GetMapReviewsRequest>().Count() > listings && reviews.FetchState.Value == ReviewFetchState.Loaded);
+            AddAssert("and the copy asked for again, on it", () => copies.Requests.Last().VersionNo, () => Is.EqualTo(ReviewTestSetup.ROUND + 1));
+            AddStep("it is ready", () => copies.Ready(server.List));
+            AddAssert("the editor switches to it", () => copies.Copy!.Holds(host.Switches.Single()));
+        }
+
+        [Test]
+        public void TestCancellingTheFetchSwitchesNothing()
+        {
+            startSession();
+
+            AddStep("save a change", () => host.Beatmap.MD5Hash = ReviewTestSetup.OTHER_MD5);
+            AddStep("start", () => reviews.StartReview());
+            AddAssert("fetching", () => reviews.CopyState.Value.Phase, () => Is.EqualTo(ReviewCopyPhase.Fetching));
+            AddStep("cancel", () => reviews.CancelReviewCopy());
+            AddAssert("the source was stopped", () => copies.Cancels, () => Is.EqualTo(1));
+            AddStep("a copy arrives anyway", () => copies.Ready(server.List));
+            AddAssert("nothing switched", () => host.Switches, () => Is.Empty);
+        }
+
+        [Test]
+        public void TestAnAccountChangeOnTheCopyGoesBack()
+        {
+            EditorStandIn onCopy = null!;
+
+            startSession();
+            enterCopy(c => onCopy = c);
+
+            AddStep("sign in as someone else", () => dummyApi.LocalUser.Value = new APIUser { Id = other_user_id, Username = @"someone else" });
+            AddUntilStep("the copy's editor goes back to the own difficulty", () => onCopy.Switches.SingleOrDefault(), () => Is.SameAs(host.Beatmap));
+            AddAssert("still locked meanwhile", () => reviews.Locked.Value);
+            AddAssert("nothing of the first player's in memory", () => reviews.UnsentCount, () => Is.Zero);
+
+            AddStep("the own editor attaches", () =>
+            {
+                reviews.Detach(onCopy);
+                reviews.Attach(host);
+            });
+            AddAssert("unlocked", () => !reviews.Locked.Value && reviews.Mode.Value == ReviewSessionMode.None);
+            AddAssert("the held edits are back", () => host.Applied.Single(), () => Is.EqualTo(@"edited"));
+        }
+
+        [Test]
+        public void TestANewerUploadOnTheCopyGoesBack()
+        {
+            EditorStandIn onCopy = null!;
+
+            startSession();
+            enterCopy(c => onCopy = c);
+
+            AddStep("a newer version is uploaded", () =>
+            {
+                server.List.VersionNo = ReviewTestSetup.ROUND + 1;
+                server.List.Beatmaps[0].Checksum = @"11111111111111111111111111111111";
+            });
+            refresh();
+            AddAssert("the copy's editor goes back to the own difficulty", () => onCopy.Switches.Single(), () => Is.SameAs(host.Beatmap));
+            AddAssert("said why", () => notifications.Posted.Last() is SimpleErrorNotification error
+                                        && error.Text.ToString() == EditorReviewStrings.NewerUploadWhileReviewing.ToString());
+            AddAssert("still locked meanwhile", () => reviews.Locked.Value);
+
+            AddStep("the own editor attaches", () =>
+            {
+                reviews.Detach(onCopy);
+                reviews.Attach(host);
+            });
+            AddAssert("unlocked", () => !reviews.Locked.Value && reviews.Mode.Value == ReviewSessionMode.None);
+            AddAssert("the copy is outdated by the new upload", () => reviews.LocalCopy, () => Is.EqualTo(ReviewLocalCopy.Changed));
+        }
+
+        [Test]
+        public void TestPickingAnotherReviewOnTheCopyShowsItOnTheOwnCopy()
+        {
+            EditorStandIn onCopy = null!;
+
+            startSession();
+            enterCopy(c => onCopy = c);
+
+            AddStep("pick the other reviewer's review", () => reviews.Select(501));
+            AddAssert("going back, still placing", () => reviews.ReturningToOwnCopy && reviews.Locked.Value && reviews.Mode.Value == ReviewSessionMode.Placing);
+            AddAssert("to the own difficulty", () => onCopy.Switches.Single(), () => Is.SameAs(host.Beatmap));
+
+            AddStep("the own editor attaches", () =>
+            {
+                reviews.Detach(onCopy);
+                reviews.Attach(host);
+            });
+            AddAssert("viewing it there, unlocked", () => reviews.Mode.Value == ReviewSessionMode.Viewing && reviews.Selected?.Id == 501 && !reviews.Locked.Value);
+            AddAssert("with the held edits back", () => host.Applied.Single(), () => Is.EqualTo(@"edited"));
+        }
+
+        [Test]
+        public void TestSwitchingDifficultyOnTheCopyKeepsPlacing()
+        {
+            EditorStandIn onCopy = null!;
+            EditorStandIn other = null!;
+
+            AddStep("upload a second difficulty, held locally", () =>
+            {
+                server.List.Beatmaps.Add(ReviewTestSetup.LiveBeatmap(ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5));
+                new EditorStandIn(host.Beatmap.BeatmapSet!, ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5);
+            });
+            startSession();
+            enterCopy(c => onCopy = c, withUnsavedEdits: false);
+
+            AddStep("switch to the copy's other difficulty", () =>
+            {
+                reviews.Detach(onCopy);
+                reviews.Attach(other = new EditorStandIn(copies.Copy!.ForOnlineId(ReviewTestSetup.OTHER_BEATMAP_ID)!.BeatmapInfo));
+            });
+            AddAssert("still placing on the copy", () => reviews.Locked.Value && reviews.OnReviewCopy);
+            AddStep("stop", () => reviews.StopPlacing());
+            AddAssert("back to the own difficulty of that id", () => other.Switches.Single(),
+                () => Is.SameAs(host.Beatmap.BeatmapSet!.Beatmaps.Single(b => b.OnlineID == ReviewTestSetup.OTHER_BEATMAP_ID)));
+        }
+
+        [Test]
+        public void TestStoppingOnAnotherDifficultyGoesBackToTheHeldEdits()
+        {
+            EditorStandIn onCopy = null!;
+            EditorStandIn other = null!;
+
+            AddStep("upload a second difficulty, held locally", () =>
+            {
+                server.List.Beatmaps.Add(ReviewTestSetup.LiveBeatmap(ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5));
+                new EditorStandIn(host.Beatmap.BeatmapSet!, ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5);
+            });
+            startSession();
+            enterCopy(c => onCopy = c);
+
+            AddStep("switch to the copy's other difficulty", () =>
+            {
+                reviews.Detach(onCopy);
+                reviews.Attach(other = new EditorStandIn(copies.Copy!.ForOnlineId(ReviewTestSetup.OTHER_BEATMAP_ID)!.BeatmapInfo));
+            });
+            AddStep("stop", () => reviews.StopPlacing());
+            AddAssert("back to the difficulty the edits were held from", () => other.Switches.Single(), () => Is.SameAs(host.Beatmap));
+
+            AddStep("the own editor attaches", () =>
+            {
+                reviews.Detach(other);
+                reviews.Attach(host);
+            });
+            AddAssert("unlocked", () => !reviews.Locked.Value && reviews.Mode.Value == ReviewSessionMode.None);
+            AddAssert("the held edits are back", () => host.Applied.Single(), () => Is.EqualTo(@"edited"));
+            AddAssert("and no longer held", () => !storage!.Exists(heldFile()));
+        }
+
+        [Test]
+        public void TestStoppingOnTheOwnCopyGoesBackToTheDifficultyTheEditsWereHeldFrom()
+        {
+            EditorStandIn local = null!;
+            EditorStandIn back = null!;
+
+            startSession();
+
+            AddStep("open a difficulty that was never uploaded, with unsaved changes", () =>
+            {
+                local = new EditorStandIn(host.Beatmap.BeatmapSet!, -1, ReviewTestSetup.OTHER_MD5)
+                {
+                    HasUnsavedChanges = true,
+                    Edits = @"on the local difficulty",
+                };
+
+                reviews.Detach(host);
+                reviews.Attach(local);
+            });
+            AddAssert("starting reloads the uploaded difficulty", () => reviews.StartReview(), () => Is.EqualTo(ReviewStartOutcome.Switching));
+            AddAssert("which carries the flags", () => local.Switches.Single(), () => Is.SameAs(host.Beatmap));
+
+            AddStep("its editor attaches", () =>
+            {
+                reviews.Detach(local);
+                reviews.Attach(host);
+            });
+            AddAssert("placing on the own copy", () => reviews.Locked.Value && !reviews.OnReviewCopy);
+
+            AddStep("stop", () => reviews.StopPlacing());
+            AddAssert("nothing put back on the wrong difficulty", () => host.Applied, () => Is.Empty);
+            AddAssert("back to the difficulty the edits were held from", () => host.Switches.Single(), () => Is.SameAs(local.Beatmap));
+
+            AddStep("its editor attaches", () =>
+            {
+                reviews.Detach(host);
+                reviews.Attach(back = new EditorStandIn(local.Beatmap));
+            });
+            AddAssert("unlocked", () => !reviews.Locked.Value && reviews.Mode.Value == ReviewSessionMode.None);
+            AddAssert("the held edits are back", () => back.Applied.Single(), () => Is.EqualTo(@"on the local difficulty"));
+            AddAssert("and no longer held", () => !storage!.Exists(ReviewHeldEditsStore.PathFor(local.Beatmap.ID)));
+        }
+
+        [Test]
+        public void TestLeavingWhileTheSwitchWaitsLetsTheHeldEditsGo()
+        {
+            startSession();
+
+            AddStep("save a change and leave one unsaved", () =>
+            {
+                host.Beatmap.MD5Hash = ReviewTestSetup.OTHER_MD5;
+                host.HasUnsavedChanges = true;
+            });
+            AddStep("start a review", () => reviews.StartReview());
+            AddStep("the copy is ready", () => copies.Ready(server.List));
+            AddAssert("the editor is asked to switch, its edits held", () => host.Switches.Count == 1 && storage!.Exists(heldFile()));
+
+            // The switch waits for an open save prompt, and the player's answer is to leave (saving or not): that answer is
+            // about these very changes.
+            AddStep("the editor leaves instead", () => reviews.LeavingEditor(host.Beatmap));
+            AddAssert("nothing held to come back next time", () => !storage!.Exists(heldFile()) && reviews.HeldEditsFor(host.Beatmap.ID) == null);
+            AddAssert("not told they are kept", () => notifications.Texts, () => Does.Not.Contain(EditorReviewStrings.HeldEditsKept.ToString()));
+        }
+
+        [Test]
+        public void TestASwitchToTheCopyOvertakenByAnotherLetsTheHeldEditsGo()
+        {
+            EditorStandIn hard = null!;
+
+            AddStep("a second difficulty", () => hard = new EditorStandIn(host.Beatmap.BeatmapSet!, ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5));
+            startSession();
+
+            AddStep("save a change and leave one unsaved", () =>
+            {
+                host.Beatmap.MD5Hash = ReviewTestSetup.OTHER_MD5;
+                host.HasUnsavedChanges = true;
+            });
+            AddStep("start a review", () => reviews.StartReview());
+            AddStep("the copy is ready", () => copies.Ready(server.List));
+            AddAssert("the editor is asked to switch, its edits held", () => host.Switches.Count == 1 && storage!.Exists(heldFile()));
+
+            // The switch waits for the save prompt of a difficulty the player picked meanwhile; they answer it, and that switch
+            // goes ahead instead.
+            AddStep("the other difficulty's editor attaches", () =>
+            {
+                reviews.Detach(host);
+                reviews.Attach(hard);
+            });
+            AddAssert("not placing", () => !reviews.Locked.Value && reviews.Mode.Value != ReviewSessionMode.Placing);
+            AddAssert("nothing held", () => !storage!.Exists(heldFile()) && reviews.HeldEditsFor(host.Beatmap.ID) == null);
+
+            AddStep("back to the first difficulty", () =>
+            {
+                reviews.Detach(hard);
+                reviews.Attach(host = new EditorStandIn(host.Beatmap));
+            });
+            AddAssert("nothing put back", () => host.Applied, () => Is.Empty);
+        }
+
+        [Test]
+        public void TestPickingAReviewWhileTheCopyIsFetchedStartsNothing()
+        {
+            startSession();
+
+            AddStep("save a change", () => host.Beatmap.MD5Hash = ReviewTestSetup.OTHER_MD5);
+            AddAssert("starting fetches the upload", () => reviews.StartReview(), () => Is.EqualTo(ReviewStartOutcome.Fetching));
+            AddStep("pick the other reviewer's review", () => reviews.Select(501));
+            AddAssert("the fetch was stopped", () => copies.Cancels, () => Is.EqualTo(1));
+            AddStep("a copy arrives anyway", () => copies.Ready(server.List));
+            AddAssert("nothing switched", () => host.Switches, () => Is.Empty);
+            AddAssert("still viewing the review, unlocked", () => reviews.Mode.Value == ReviewSessionMode.Viewing && reviews.Selected?.Id == 501 && !reviews.Locked.Value);
+        }
+
+        [Test]
+        public void TestAFailedRefreshForgetsTheReviewItWouldHaveStarted()
+        {
+            int requests = 0;
+
+            startSession();
+
+            AddStep("save a change", () => host.Beatmap.MD5Hash = ReviewTestSetup.OTHER_MD5);
+            AddStep("start", () => reviews.StartReview());
+            AddStep("the listing can't be read", () => server.Refuse = r => r is GetMapReviewsRequest ? ReviewTestSetup.Refusal(HttpStatusCode.ServiceUnavailable, @"down") : null);
+            AddStep("a newer upload's copy arrives", () =>
+            {
+                server.List.VersionNo = ReviewTestSetup.ROUND + 1;
+                server.List.Beatmaps[0].Checksum = @"11111111111111111111111111111111";
+                copies.Ready(server.List);
+            });
+            AddUntilStep("reading the listing again failed", () => reviews.FetchState.Value, () => Is.EqualTo(ReviewFetchState.Failed));
+
+            AddStep("the server is back", () =>
+            {
+                server.Refuse = null;
+                requests = copies.Requests.Count;
+            });
+            refresh();
+            AddAssert("no review was started unasked", () => copies.Requests.Count, () => Is.EqualTo(requests));
+            AddAssert("nothing switched", () => host.Switches, () => Is.Empty);
+        }
+
+        [Test]
+        public void TestLeavingFromTheCopyShowsTheOwnCopy()
+        {
+            EditorStandIn onCopy = null!;
+
+            startSession();
+            enterCopy(c => onCopy = c);
+
+            BeatmapInfo? shown = null;
+            AddStep("leave the editor", () => shown = reviews.LeavingEditor(onCopy.Beatmap));
+            AddAssert("the own difficulty is shown next", () => shown, () => Is.SameAs(host.Beatmap));
+            AddAssert("told the edits are kept", () => notifications.Texts.Last(), () => Is.EqualTo(EditorReviewStrings.HeldEditsKept.ToString()));
+            AddAssert("leaving from the own copy keeps it", () => reviews.LeavingEditor(host.Beatmap), () => Is.Null);
+        }
+
+        [Test]
+        public void TestHeldEditsComeBackOnTheNextVisit()
+        {
+            startSession();
+            enterCopy(_ => { });
+
+            AddStep("leave the editor from the copy", () => session!.Dispose());
+
+            AddStep("come back to the own difficulty", () => host = new EditorStandIn(host.Beatmap));
+            startSession();
+            AddAssert("the held edits are put back", () => host.Applied.Single(), () => Is.EqualTo(@"edited"));
+            AddAssert("and said so", () => notifications.Texts.Last(), () => Is.EqualTo(EditorReviewStrings.HeldEditsRestored.ToString()));
+            AddAssert("no longer held", () => !storage!.Exists(ReviewHeldEditsStore.PathFor(host.Beatmap.ID)));
+        }
+
+        [Test]
+        public void TestHeldEditsOnAFileSavedSinceComeBackWithAWarning()
+        {
+            startSession();
+            enterCopy(_ => { });
+
+            AddStep("leave the editor from the copy", () => session!.Dispose());
+            AddStep("the difficulty is saved differently meanwhile", () =>
+            {
+                host = new EditorStandIn(host.Beatmap);
+                host.Beatmap.MD5Hash = @"22222222222222222222222222222222";
+            });
+            startSession();
+            AddAssert("put back all the same", () => host.Applied.Single(), () => Is.EqualTo(@"edited"));
+            AddAssert("said to check them", () => notifications.Texts.Last(), () => Is.EqualTo(EditorReviewStrings.HeldEditsRestoredChanged.ToString()));
+            AddAssert("no longer held", () => !storage!.Exists(ReviewHeldEditsStore.PathFor(host.Beatmap.ID)));
+        }
+
+        [Test]
+        public void TestUpdatingTheCopyDropsTheHeldEdits()
+        {
+            BeatmapInfo other = null!;
+
+            AddStep("a second difficulty with edits held from an earlier visit", () =>
+            {
+                other = new EditorStandIn(host.Beatmap.BeatmapSet!, ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5).Beatmap;
+                other.DifficultyName = @"Hard";
+                new ReviewHeldEditsStore(storage!).Save(new ReviewHeldEdits(other.ID, ReviewTestSetup.OTHER_MD5, @"held on hard"));
+            });
+            startSession();
+            AddAssert("named as held", () => reviews.DifficultiesWithHeldEdits(), () => Is.EqualTo(new[] { @"Hard" }));
+
+            AddStep("update my copy", () => reviews.UpdateMapAndExit());
+            AddAssert("the editor was left", () => host.Exits, () => Is.EqualTo(1));
+            AddAssert("the held edits went with the copy they were made on", () => !storage!.Exists(ReviewHeldEditsStore.PathFor(other.ID)));
+            AddAssert("none named any more", () => reviews.DifficultiesWithHeldEdits(), () => Is.Empty);
+        }
+
+        [Test]
+        public void TestTheCopySourceIsSweptAndForgotten()
+        {
+            FakeCopySource first = null!;
+
+            startSession();
+            AddAssert("swept as the session starts", () => copies.Sweeps, () => Is.EqualTo(1));
+            AddStep("leave with nothing unsent", () =>
+            {
+                first = copies;
+                session!.Dispose();
+            });
+            AddAssert("the copy is forgotten and let go", () => first.Forgotten.SequenceEqual(new[] { ReviewTestSetup.SET_ID }) && first.Disposed);
+
+            startSession();
+            placeDrafts(1);
+            AddStep("leave with a flag unsent", () =>
+            {
+                first = copies;
+                session!.Dispose();
+            });
+            AddAssert("the copy is kept for the next visit", () => first.Forgotten.Count == 0 && first.Disposed);
+        }
+
+        [Test]
+        public void TestConvertedDraftsNameALiveDifficultyWithItsChecksum()
+        {
+            ReviewConvertedDrafts? added = null;
+
+            AddStep("upload a second difficulty, held locally", () =>
+            {
+                server.List.Beatmaps.Add(ReviewTestSetup.LiveBeatmap(ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5));
+                new EditorStandIn(host.Beatmap.BeatmapSet!, ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5);
+            });
+            startSession();
+
+            AddStep("add converted flags, without placing", () => added = reviews.AddConvertedDrafts(new[]
+            {
+                converted(ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5.ToUpperInvariant()),
+                converted(ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.MD5),
+                converted(null, null, MapReviewWire.SCOPE_SET),
+                converted(ReviewTestSetup.BEATMAP_ID, ReviewTestSetup.MD5, MapReviewWire.SCOPE_SET),
+            }));
+            AddAssert("the other difficulty's flag and the set's are kept, the wrong checksum and the set flag naming a difficulty refused",
+                () => added, () => Is.EqualTo(new ReviewConvertedDrafts(2, 0, 2, 0)));
+            AddAssert("not placing", () => reviews.Mode.Value, () => Is.EqualTo(ReviewSessionMode.None));
+
+            AddAssert("kept as converted drafts, with the difficulty they name", () =>
+            {
+                var flags = storedDrafts();
+
+                return flags.Count == 2
+                       && flags.All(f => f["converted"]!.Value<bool>() && f["local_id"]!.Value<long>() < 0 && f["id"]!.Value<long>() == 0)
+                       && flags[0]["local_id"]!.Value<long>() != flags[1]["local_id"]!.Value<long>()
+                       && flags[0]["beatmap_id"]!.Value<long>() == ReviewTestSetup.OTHER_BEATMAP_ID
+                       && flags[0]["beatmap_md5"]!.Value<string>() == ReviewTestSetup.OTHER_MD5
+                       && flags[1]["beatmap_id"]!.Type == JTokenType.Null && flags[1]["beatmap_md5"]!.Type == JTokenType.Null;
+            });
+
+            AddStep("start placing", () => reviews.StartPlacing());
+            AddAssert("the set's shows on this difficulty, the other difficulty's does not", () => reviews.VisibleFlags.Select(f => f.Scope),
+                () => Is.EqualTo(new[] { MapReviewWire.SCOPE_SET }));
+            AddAssert("nothing was sent", () => server.Requests.All(r => r is GetMapReviewsRequest));
+        }
+
+        [Test]
+        public void TestConvertingAgainReplacesOnlyTheConvertedDraftsLeftAsTheyWere()
+        {
+            long first = 0, second = 0, placed = 0, inFlight = 0;
+
+            startSession();
+
+            AddStep("convert two flags", () =>
+            {
+                reviews.AddConvertedDrafts(new[] { converted(), converted() });
+
+                var keys = storedDrafts().Select(f => f["local_id"]!.Value<long>()).ToArray();
+                first = keys[0];
+                second = keys[1];
+            });
+            AddStep("place one by hand and edit the first converted one", () =>
+            {
+                reviews.StartPlacing();
+                placed = reviews.AddDraft(ReviewTestSetup.CreateDraft());
+
+                var edited = converted();
+                edited.Kind = MapReviewWire.KIND_LATE;
+                edited.Converted = true;
+                reviews.UpdateDraft(first, edited);
+            });
+            AddAssert("the edited one is the player's own now", () => storedDrafts().Single(f => f["local_id"]!.Value<long>() == first)["converted"]!.Value<bool>(),
+                () => Is.False);
+
+            ReviewConvertedDrafts? again = null;
+            AddStep("convert again", () => again = reviews.AddConvertedDrafts(new[] { converted() }));
+            AddAssert("only the untouched converted flag was replaced", () => again, () => Is.EqualTo(new ReviewConvertedDrafts(1, 1, 0, 0)));
+            AddAssert("the edited and the placed ones are kept", () => storedDrafts().Select(f => f["local_id"]!.Value<long>()),
+                () => Does.Contain(first).And.Contain(placed).And.Not.Contain(second));
+            AddAssert("three unsent", () => reviews.UnsentCount, () => Is.EqualTo(3));
+
+            AddStep("convert what the placed one already says, and one more", () =>
+                again = reviews.AddConvertedDrafts(new[] { converted(targetMs: ReviewTestSetup.CreateDraft().TargetMs), converted() }));
+            AddAssert("the first is left out, the untouched converted flag replaced", () => again, () => Is.EqualTo(new ReviewConvertedDrafts(1, 1, 0, 0, 1)));
+            AddAssert("still three unsent", () => reviews.UnsentCount, () => Is.EqualTo(3));
+
+            AddStep("hold writes and submit", () =>
+            {
+                inFlight = storedDrafts().Single(f => f["converted"]!.Value<bool>())["local_id"]!.Value<long>();
+                server.HoldWrites = true;
+                reviews.Submit();
+            });
+            AddStep("convert while it is in flight", () => again = reviews.AddConvertedDrafts(new[] { converted() }));
+            AddAssert("the converted flag being sent is not replaced", () => again, () => Is.EqualTo(new ReviewConvertedDrafts(1, 0, 0, 0)));
+            AddStep("answer", () => server.ReleaseHeld());
+            AddUntilStep("write finished", () => !reviews.IsBusy.Value);
+            AddAssert("only the newest converted flag is unsent", () =>
+            {
+                var left = storedDrafts().Single();
+                return left["converted"]!.Value<bool>() && left["local_id"]!.Value<long>() != inFlight;
+            });
+            AddAssert("the sent ones went without the mark", () =>
+                ((JArray)JObject.Parse(server.RequestsOf<SubmitMapReviewRequest>().Single().Body)["flags"]!).All(f => f["converted"] == null));
+        }
+
+        [Test]
+        public void TestConvertedDraftsKeepToTheRoomAndSendNothing()
+        {
+            const int sent = EditorReviewSession.MAX_LIVE_FLAGS_PER_REVIEW - 2;
+
+            AddStep("serve their review with room for two more flags", () => server.List.Reviews.Insert(0, ReviewTestSetup.CreateReview(600, DummyAPIAccess.DUMMY_USER_ID,
+                Enumerable.Range(0, sent).Select(i => ReviewTestSetup.CreateFlag(30000 + i)).ToArray())));
+            startSession();
+
+            ReviewConvertedDrafts? added = null;
+            AddStep("convert three flags", () => added = reviews.AddConvertedDrafts(new[] { converted(), converted(), converted() }));
+            AddAssert("two kept, one without room", () => added, () => Is.EqualTo(new ReviewConvertedDrafts(2, 0, 0, 1)));
+            AddAssert("no room left", () => reviews.DraftRoom, () => Is.Zero);
+
+            AddStep("convert three again", () => added = reviews.AddConvertedDrafts(new[] { converted(), converted(), converted() }));
+            AddAssert("the room is measured after the earlier ones go", () => added, () => Is.EqualTo(new ReviewConvertedDrafts(2, 2, 0, 1)));
+            AddAssert("two unsent", () => reviews.UnsentCount, () => Is.EqualTo(2));
+            AddAssert("nothing was sent", () => server.Requests.All(r => r is GetMapReviewsRequest));
+        }
+
+        [Test]
+        public void TestConvertIsRefusedForTheOwnerAndAMapThatCannotBeReviewed()
+        {
+            AddStep("serve the listing as the owner gets it", () => server.List = ReviewTestSetup.OwnerList());
+            startSession();
+            AddStep("leave changes and give the editor a converter", () =>
+            {
+                host.HasUnsavedChanges = true;
+                host.Converter = new FakeConverter();
+            });
+
+            AddAssert("converting refused", () => !reviews.ConvertLocalChanges() && !reviews.IsConverting);
+            AddAssert("said why", () => notifications.Posted.Last() is SimpleErrorNotification error && error.Text.ToString() == EditorReviewStrings.OwnMap.ToString());
+            AddAssert("no converted flag taken", () => reviews.AddConvertedDrafts(new[] { converted() }), () => Is.Null);
+
+            AddStep("serve the map to a reviewer, ranked", () =>
+            {
+                server.List = ReviewTestSetup.ReviewerList();
+                server.List.Reviewable = false;
+            });
+            refresh();
+            AddAssert("converting refused", () => !reviews.ConvertLocalChanges() && !reviews.IsConverting);
+            AddAssert("said why", () => notifications.Posted.Last() is SimpleErrorNotification error && error.Text.ToString() == EditorReviewStrings.NotReviewable.ToString());
+            AddAssert("no converted flag taken", () => reviews.AddConvertedDrafts(new[] { converted() }), () => Is.Null);
+            AddAssert("nothing unsent, nothing fetched", () => reviews.UnsentCount == 0 && copies.Requests.Count == 0);
+        }
+
+        [Test]
+        public void TestConvertingSaysWhatCameOfItAndStartsTheReview()
+        {
+            var converter = new FakeConverter();
+
+            startSession();
+
+            AddStep("save a change, leave another unsaved", () =>
+            {
+                host.Beatmap.MD5Hash = ReviewTestSetup.OTHER_MD5;
+                host.HasUnsavedChanges = true;
+                host.Edits = @"my edits";
+                host.Converter = converter;
+                converter.Result = new ReviewChangeResult(new[] { converted(), converted(null, null, MapReviewWire.SCOPE_SET) }, 4, 3, 1);
+            });
+            AddAssert("converting starts", () => reviews.ConvertLocalChanges() && reviews.IsConverting);
+            AddAssert("on the upload, which is fetched first", () => copies.Requests.Single().VersionNo, () => Is.EqualTo(ReviewTestSetup.ROUND));
+            AddAssert("asking again starts nothing more", () => reviews.ConvertLocalChanges() && copies.Requests.Count == 1);
+
+            AddStep("the copy is ready", () => copies.Ready(server.List));
+            AddUntilStep("converted", () => !reviews.IsConverting);
+            AddAssert("the converter had the upload and the unsaved edits, with all the room", () =>
+            {
+                var input = converter.Input!;
+                var difficulty = input.Difficulties.Single();
+
+                return input.Room == EditorReviewSession.MAX_LIVE_FLAGS_PER_REVIEW && difficulty.OnlineId == ReviewTestSetup.BEATMAP_ID && difficulty.Md5 == ReviewTestSetup.MD5
+                       && difficulty.UploadedText == string.Empty && difficulty.LocalText == @"my edits";
+            });
+            AddAssert("both kept, unsent", () => reviews.UnsentCount, () => Is.EqualTo(2));
+            AddAssert("said how many, and what was grouped and left out", () => notifications.Texts.Last(),
+                () => Is.EqualTo(@"2 flags came from your local changes. Check them before you send. 3 changes were grouped into broader flags so they fit in your review. "
+                                 + @"1 change was left out: your review has no room for more flags."));
+
+            AddAssert("the review starts, on the copy", () => copies.Requests.Count, () => Is.EqualTo(2));
+            AddStep("the copy is ready", () => copies.Ready(server.List));
+            AddStep("the copy's editor attaches", () =>
+            {
+                var onCopy = new EditorStandIn(host.Switches.Single());
+                reviews.Detach(host);
+                reviews.Attach(onCopy);
+            });
+            AddAssert("placing", () => reviews.Locked.Value && reviews.OnReviewCopy);
+            AddAssert("with the converted flags shown", () => reviews.VisibleFlags.Count(f => f.IsDraft), () => Is.EqualTo(2));
+            AddAssert("nothing was sent", () => server.Requests.All(r => r is GetMapReviewsRequest));
+        }
+
+        [Test]
+        public void TestConvertingNothingSaysSoAndStartsNothing()
+        {
+            startSession();
+
+            AddStep("save a change, leave another unsaved", () =>
+            {
+                host.Beatmap.MD5Hash = ReviewTestSetup.OTHER_MD5;
+                host.HasUnsavedChanges = true;
+                host.Converter = new FakeConverter();
+            });
+            AddStep("convert", () => reviews.ConvertLocalChanges());
+            AddStep("the copy is ready", () => copies.Ready(server.List));
+            AddUntilStep("converted", () => !reviews.IsConverting);
+            AddAssert("said there was nothing", () => notifications.Texts.Last(), () => Is.EqualTo(EditorReviewStrings.NothingToConvert.ToString()));
+            AddAssert("no review started", () => copies.Requests.Count == 1 && reviews.Mode.Value == ReviewSessionMode.None);
+        }
+
+        [Test]
+        public void TestAConversionOvertakenByANewUploadIsDropped()
+        {
+            var converter = new FakeConverter();
+
+            startSession();
+
+            AddStep("save a change, leave another unsaved", () =>
+            {
+                host.Beatmap.MD5Hash = ReviewTestSetup.OTHER_MD5;
+                host.HasUnsavedChanges = true;
+                host.Converter = converter;
+                converter.Result = new ReviewChangeResult(new[] { converted() }, 0, 0, 0);
+            });
+            AddStep("convert", () => reviews.ConvertLocalChanges());
+            AddStep("a newer version is uploaded", () =>
+            {
+                server.List.VersionNo = ReviewTestSetup.ROUND + 1;
+                server.List.Beatmaps[0].Checksum = @"11111111111111111111111111111111";
+            });
+            refresh();
+            AddStep("its copy arrives", () => copies.Ready(server.List));
+            AddAssert("no longer converting", () => !reviews.IsConverting);
+            AddAssert("nothing converted", () => converter.Input == null && reviews.UnsentCount == 0);
+            AddAssert("said why", () => notifications.Posted.Last() is SimpleErrorNotification error
+                                        && error.Text.ToString() == EditorReviewStrings.MapChangedWhileConverting.ToString());
+        }
+
+        /// <summary>
+        /// A converted flag as <see cref="IReviewChangeConverter"/> gives one: a must-fix draft stamped with its difficulty. A word
+        /// flag asks for a target time of its own (or <paramref name="targetMs"/>), so it never says the same as another flag, which
+        /// a conversion would leave out.
+        /// </summary>
+        private static APIMapReviewFlag converted(long? beatmapId = ReviewTestSetup.BEATMAP_ID, string? md5 = ReviewTestSetup.MD5, string scope = MapReviewWire.SCOPE_WORD,
+                                                  double? targetMs = null)
+        {
+            var flag = ReviewTestSetup.CreateDraft(scope);
+            flag.BeatmapId = beatmapId;
+            flag.BeatmapMd5 = md5;
+
+            if (scope == MapReviewWire.SCOPE_WORD)
+                flag.TargetMs = targetMs ?? 1100 + Interlocked.Increment(ref convertedTargets);
+
+            return flag;
+        }
+
+        private static int convertedTargets;
+
+        /// <summary>
+        /// The player's unsent flags as the draft file has them.
+        /// </summary>
+        private List<JObject> storedDrafts()
+        {
+            using (var stream = storage!.GetStream(ReviewDraftStore.PathFor(DummyAPIAccess.DUMMY_USER_ID, ReviewTestSetup.SET_ID)))
+            using (var reader = new StreamReader(stream))
+                return ((JArray)JObject.Parse(reader.ReadToEnd())["flags"]!).Cast<JObject>().ToList();
+        }
+
+        /// <summary>
+        /// Saves a change (and leaves one unsaved, <see cref="EditorStandIn.Edits"/>, unless told not to), starts a review, lets
+        /// the copy arrive and attaches an editor on it.
+        /// </summary>
+        private void enterCopy(Action<EditorStandIn> attached, bool withUnsavedEdits = true)
+        {
+            AddStep(withUnsavedEdits ? "save a change and leave one unsaved" : "save a change", () =>
+            {
+                host.Beatmap.MD5Hash = ReviewTestSetup.OTHER_MD5;
+                host.HasUnsavedChanges = withUnsavedEdits;
+            });
+            AddStep("start a review", () => reviews.StartReview());
+            AddStep("the copy is ready", () => copies.Ready(server.List));
+            AddStep("the copy's editor attaches", () =>
+            {
+                var onCopy = new EditorStandIn(host.Switches.Last());
+                reviews.Detach(host);
+                reviews.Attach(onCopy);
+                attached(onCopy);
+            });
+            AddAssert("placing on the copy", () => reviews.Locked.Value && reviews.OnReviewCopy);
+        }
+
+        private string heldFile() => ReviewHeldEditsStore.PathFor(host.Beatmap.ID);
+
         private void startSession()
         {
             AddStep("start a session", () =>
             {
                 session?.Dispose();
-                session = new EditorReviewSession(dummyApi, storage!, notifications, null, new Bindable<bool>(), null);
+                copies = new FakeCopySource();
+                session = new EditorReviewSession(dummyApi, storage!, notifications, null, new Bindable<bool>(), null, copies);
                 session.Attach(host);
             });
             AddUntilStep("listing read", () => reviews.FetchState.Value != ReviewFetchState.Loading);
@@ -733,10 +1559,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
         }
 
-        private void assertBlocker(osu.Framework.Localisation.LocalisableString reason, ReviewPlacingRemedy remedy)
+        private void assertBlocker(osu.Framework.Localisation.LocalisableString reason)
         {
             AddAssert($"blocked: {reason}", () => reviews.PlacingBlocker, () => Is.EqualTo(reason.ToString()));
-            AddAssert($"remedy {remedy}", () => reviews.PlacingRemedy, () => Is.EqualTo(remedy));
         }
 
         private static APIMapReviewFlag flagIn(APIMapReview review, long id) => review.Flags.Single(f => f.Id == id);
@@ -749,19 +1574,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// Stands in for the editor: one stamped difficulty, an unsaved-changes switch, and counts of the reloads
-        /// and exits the session asked for.
+        /// Stands in for the editor: one stamped difficulty, an unsaved-changes switch with the state it encodes, and what the
+        /// session asked of it (reloads, exits, switches, and the held edits it put back).
         /// </summary>
         private class EditorStandIn : IEditorReviewHost
         {
-            public readonly BeatmapInfo Beatmap = new BeatmapInfo();
+            public readonly BeatmapInfo Beatmap;
 
             public int Reloads { get; private set; }
 
             public int Exits { get; private set; }
 
+            public int ExitsWithoutSaving { get; private set; }
+
+            /// <summary>
+            /// What <see cref="EncodeCurrentState"/> gives while there are unsaved changes.
+            /// </summary>
+            public string Edits = @"edited";
+
+            public readonly List<BeatmapInfo> Switches = new List<BeatmapInfo>();
+
+            public readonly List<string> Applied = new List<string>();
+
             public EditorStandIn()
             {
+                Beatmap = new BeatmapInfo();
                 ReviewTestSetup.Stamp(Beatmap);
             }
 
@@ -770,8 +1607,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             /// </summary>
             public EditorStandIn(BeatmapSetInfo set, long beatmapId, string md5)
             {
-                Beatmap.BeatmapSet = set;
+                Beatmap = new BeatmapInfo { BeatmapSet = set };
                 ReviewTestSetup.Stamp(Beatmap, set.OnlineID, beatmapId, md5);
+            }
+
+            /// <summary>
+            /// An editor opened on <paramref name="beatmap"/> as it is (a review copy's difficulty, or the same difficulty again).
+            /// </summary>
+            public EditorStandIn(BeatmapInfo beatmap)
+            {
+                Beatmap = beatmap;
             }
 
             public BeatmapInfo ReviewBeatmap => Beatmap;
@@ -791,6 +1636,138 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             {
                 Exits++;
                 onExited();
+            }
+
+            public void ExitWithoutSaving(Action onExited)
+            {
+                ExitsWithoutSaving++;
+                HasUnsavedChanges = false;
+                onExited();
+            }
+
+            public string? EncodeCurrentState() => HasUnsavedChanges ? Edits : null;
+
+            public void ApplyUnsavedState(string encoded)
+            {
+                Applied.Add(encoded);
+                HasUnsavedChanges = true;
+            }
+
+            public void SwitchWithoutSaving(BeatmapInfo target)
+            {
+                Switches.Add(target);
+                HasUnsavedChanges = false;
+            }
+
+            /// <summary>
+            /// What <see cref="CreateReviewChangeConverter"/> gives.
+            /// </summary>
+            public IReviewChangeConverter? Converter;
+
+            public IReviewChangeConverter? CreateReviewChangeConverter() => Converter;
+        }
+
+        /// <summary>
+        /// Stands in for the ruleset's converter: gives <see cref="Result"/>, and keeps what it was asked.
+        /// </summary>
+        private class FakeConverter : IReviewChangeConverter
+        {
+            public ReviewChangeResult Result = ReviewChangeResult.None;
+
+            /// <summary>
+            /// What the last conversion compared. Written off the update thread, read once the session has the answer.
+            /// </summary>
+            public volatile ReviewChangeInput? Input;
+
+            public ReviewChangeResult Convert(ReviewChangeInput input, CancellationToken cancellationToken = default)
+            {
+                Input = input;
+                return Result;
+            }
+        }
+
+        /// <summary>
+        /// Stands in for the review copy source: records what it is asked, and hands over a copy when the test says it is ready.
+        /// </summary>
+        private class FakeCopySource : IReviewCopySource
+        {
+            public readonly Bindable<ReviewCopyState> StateBindable = new Bindable<ReviewCopyState>(ReviewCopyState.IDLE);
+
+            public IBindable<ReviewCopyState> State => StateBindable;
+
+            public ReviewCopy? Copy { get; private set; }
+
+            public readonly List<APIMapReviewList> Requests = new List<APIMapReviewList>();
+
+            public readonly List<long> Forgotten = new List<long>();
+
+            public int Sweeps;
+            public int Cancels;
+            public bool Disposed;
+
+            private Action<ReviewCopy>? pending;
+
+            public void Ensure(APIMapReviewList listing, Action<ReviewCopy>? onReady = null)
+            {
+                Requests.Add(listing);
+                pending = onReady;
+                StateBindable.Value = ReviewCopyState.Fetching();
+            }
+
+            /// <summary>
+            /// The copy of <paramref name="listing"/>'s upload is made, and the newest request hears of it.
+            /// </summary>
+            public ReviewCopy Ready(APIMapReviewList listing)
+            {
+                var copy = CopyOf(listing);
+
+                Copy = copy;
+                StateBindable.Value = ReviewCopyState.IDLE;
+
+                var ready = pending;
+                pending = null;
+                ready?.Invoke(copy);
+
+                return copy;
+            }
+
+            public void Cancel()
+            {
+                Cancels++;
+                pending = null;
+                StateBindable.Value = ReviewCopyState.IDLE;
+            }
+
+            public void Forget(long setId) => Forgotten.Add(setId);
+
+            public void SweepStale() => Sweeps++;
+
+            public void Dispose() => Disposed = true;
+
+            /// <summary>
+            /// A review copy of <paramref name="listing"/>'s upload, as the builder would make it: its difficulties carry the
+            /// upload's ids and checksums, in a set of their own.
+            /// </summary>
+            public static ReviewCopy CopyOf(APIMapReviewList listing)
+            {
+                var set = new BeatmapSetInfo { OnlineID = (int)listing.SetId, Protected = true };
+                var difficulties = new List<ReviewCopyDifficulty>();
+
+                foreach (var live in listing.Beatmaps)
+                {
+                    var beatmap = new BeatmapInfo
+                    {
+                        BeatmapSet = set,
+                        OnlineID = (int)live.Id,
+                        MD5Hash = live.Checksum,
+                        DifficultyName = live.Version,
+                    };
+
+                    set.Beatmaps.Add(beatmap);
+                    difficulties.Add(new ReviewCopyDifficulty(beatmap, live.Id, $@"{live.Version}.osu", live.Checksum, string.Empty, Array.Empty<byte>()));
+                }
+
+                return new ReviewCopy(listing.SetId, listing.VersionNo, set, difficulties, Array.Empty<ReviewCopyFileRecord>());
             }
         }
     }

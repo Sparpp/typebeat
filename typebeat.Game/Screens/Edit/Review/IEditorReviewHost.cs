@@ -34,5 +34,36 @@ namespace typebeat.Game.Screens.Edit.Review
         /// Leaves the editor through the usual save prompt, then runs <paramref name="onExited"/>.
         /// </summary>
         void PromptToSaveThenExit(Action onExited);
+
+        /// <summary>
+        /// Leaves the editor without asking about unsaved changes, which are dropped, then runs <paramref name="onExited"/>.
+        /// For when the player has already confirmed that their changes go.
+        /// </summary>
+        void ExitWithoutSaving(Action onExited);
+
+        /// <summary>
+        /// The map as it stands in the editor, unsaved edits included, encoded the way the undo history keeps it; null when
+        /// the ruleset has no such encoding.
+        /// </summary>
+        string? EncodeCurrentState();
+
+        /// <summary>
+        /// Puts an encoded state (<see cref="EncodeCurrentState"/>) onto the map as one undoable change, leaving the editor
+        /// with unsaved changes.
+        /// </summary>
+        void ApplyUnsavedState(string encoded);
+
+        /// <summary>
+        /// Opens <paramref name="target"/> in a new editor, on Compose, without asking about unsaved changes: they are dropped
+        /// (the caller holds them first). There is no prompt, so the switch cannot be cancelled. While a dialog is up it waits
+        /// for the answer, and does not happen when that was to leave the editor.
+        /// </summary>
+        void SwitchWithoutSaving(BeatmapInfo target);
+
+        /// <summary>
+        /// The converter of local changes into review flags of the ruleset the map is edited in
+        /// (<see cref="Rulesets.Ruleset.CreateReviewChangeConverter"/>), or null when it has none.
+        /// </summary>
+        IReviewChangeConverter? CreateReviewChangeConverter();
     }
 }

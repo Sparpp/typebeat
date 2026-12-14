@@ -387,89 +387,20 @@ namespace typebeat.Game.Beatmaps
             {
                 using (var memoryStream = new MemoryStream(Files.Store.Get(file.File.GetStoragePath()))) // we need a memory stream so we can seek
                 {
-                    IBeatmap decoded;
+                    var decoded = DecodeBeatmapFile(memoryStream, file.Filename,
+                        id => realm.All<RulesetInfo>().FirstOrDefault(r => r.OnlineID == id),
+                        reason => LogForModel(beatmapSet, reason));
 
-                    using (var lineReader = new LineBufferedReader(memoryStream, true))
-                    {
-                        if (lineReader.PeekLine() == null)
-                        {
-                            LogForModel(beatmapSet, $"No content found in beatmap file {file.Filename}.");
-                            continue;
-                        }
+                    if (decoded == null)
+                        continue;
 
-                        decoded = Decoder.GetDecoder<Beatmap>(lineReader).Decode(lineReader);
-                    }
-
-                    string hash = memoryStream.ComputeSHA2Hash();
-
-                    if (beatmaps.Any(b => b.Hash == hash))
+                    if (beatmaps.Any(b => b.Hash == decoded.BeatmapInfo.Hash))
                     {
                         LogForModel(beatmapSet, $"Skipping import of {file.Filename} due to duplicate file content.");
                         continue;
                     }
 
-                    var decodedInfo = decoded.BeatmapInfo;
-                    var decodedDifficulty = decodedInfo.Difficulty;
-
-                    var ruleset = realm.All<RulesetInfo>().FirstOrDefault(r => r.OnlineID == decodedInfo.Ruleset.OnlineID);
-
-                    if (ruleset?.Available != true)
-                    {
-                        LogForModel(beatmapSet, $"Skipping import of {file.Filename} due to missing local ruleset {decodedInfo.Ruleset.OnlineID}.");
-                        continue;
-                    }
-
-                    var difficulty = new BeatmapDifficulty
-                    {
-                        DrainRate = decodedDifficulty.DrainRate,
-                        CircleSize = decodedDifficulty.CircleSize,
-                        OverallDifficulty = decodedDifficulty.OverallDifficulty,
-                        ApproachRate = decodedDifficulty.ApproachRate,
-                        SliderMultiplier = decodedDifficulty.SliderMultiplier,
-                        SliderTickRate = decodedDifficulty.SliderTickRate
-                    };
-
-                    var metadata = new BeatmapMetadata
-                    {
-                        Title = decoded.Metadata.Title,
-                        TitleUnicode = decoded.Metadata.TitleUnicode,
-                        Artist = decoded.Metadata.Artist,
-                        ArtistUnicode = decoded.Metadata.ArtistUnicode,
-                        Author =
-                        {
-                            OnlineID = decoded.Metadata.Author.OnlineID,
-                            Username = decoded.Metadata.Author.Username
-                        },
-                        Source = decoded.Metadata.Source,
-                        Tags = decoded.Metadata.Tags,
-                        PreviewTime = decoded.Metadata.PreviewTime,
-                        AudioFile = decoded.Metadata.AudioFile,
-                        BackgroundFile = decoded.Metadata.BackgroundFile,
-                        // type!beat's own [Metadata]/[General] additions. This copy is field by field, so a
-                        // field missing here is not merely late: every imported row reads its default for
-                        // good, and song select's language grouping, the set overlay and anything else that
-                        // reads realm metadata sees "not chosen" for a map whose file says otherwise.
-                        // UserTags is the one decoder-free field (filled from online lookups).
-                        // The whole language list (backlog 472), through its stored text so nothing is re-derived:
-                        // copying Language would keep only the primary of a multi-language map.
-                        LanguageIDs = decoded.Metadata.LanguageIDs,
-                        AudioGain = decoded.Metadata.AudioGain,
-                        LyricFont = decoded.Metadata.LyricFont,
-                        LyricFontFile = decoded.Metadata.LyricFontFile,
-                    };
-
-                    var beatmap = new BeatmapInfo(ruleset, difficulty, metadata)
-                    {
-                        Hash = hash,
-                        DifficultyName = decodedInfo.DifficultyName,
-                        OnlineID = decodedInfo.OnlineID,
-                        BeatDivisor = decodedInfo.BeatDivisor,
-                        MD5Hash = memoryStream.ComputeMD5Hash(),
-                        EndTimeObjectCount = decoded.HitObjects.Count(h => h is IHasDuration),
-                        TotalObjectCount = decoded.HitObjects.Count
-                    };
-
-                    beatmaps.Add(beatmap);
+                    beatmaps.Add(decoded.BeatmapInfo);
                 }
             }
 
@@ -477,6 +408,107 @@ namespace typebeat.Game.Beatmaps
                 throw new ArgumentException("No valid beatmap files found in the beatmap archive.");
 
             return beatmaps;
+        }
+
+        /// <summary>
+        /// One <c>.osu</c> file decoded into a new, unmanaged <see cref="BeatmapInfo"/>, beside the map it was decoded from.
+        /// </summary>
+        public sealed record DecodedBeatmapFile(BeatmapInfo BeatmapInfo, IBeatmap Beatmap);
+
+        /// <summary>
+        /// Decodes one <c>.osu</c> file into a new, unmanaged <see cref="BeatmapInfo"/> holding what the file states: the
+        /// ruleset, the difficulty settings, the metadata, the difficulty name, the online id, the beat divisor, the object
+        /// counts, and the file's SHA-256 (<see cref="BeatmapInfo.Hash"/>) and MD5. The importer builds every difficulty
+        /// through this, and so does anything that makes a difficulty from a file without importing it (the editor's
+        /// review copy), so the two cannot read a file differently.
+        /// </summary>
+        /// <param name="file">The whole file. It is read from the start and left open.</param>
+        /// <param name="filename">The file's name, for the reason a file is skipped.</param>
+        /// <param name="rulesetByOnlineId">The local ruleset with the file's ruleset id. A file whose ruleset is missing or
+        /// unavailable is skipped.</param>
+        /// <param name="skipped">Told why a file was skipped.</param>
+        /// <returns>Null when the file is empty or its ruleset is not available locally.</returns>
+        public static DecodedBeatmapFile? DecodeBeatmapFile(MemoryStream file, string filename, Func<int, RulesetInfo?> rulesetByOnlineId, Action<string>? skipped = null)
+        {
+            IBeatmap decoded;
+
+            file.Seek(0, SeekOrigin.Begin);
+
+            using (var lineReader = new LineBufferedReader(file, true))
+            {
+                if (lineReader.PeekLine() == null)
+                {
+                    skipped?.Invoke($"No content found in beatmap file {filename}.");
+                    return null;
+                }
+
+                decoded = Decoder.GetDecoder<Beatmap>(lineReader).Decode(lineReader);
+            }
+
+            string hash = file.ComputeSHA2Hash();
+
+            var decodedInfo = decoded.BeatmapInfo;
+            var decodedDifficulty = decodedInfo.Difficulty;
+
+            var ruleset = rulesetByOnlineId(decodedInfo.Ruleset.OnlineID);
+
+            if (ruleset?.Available != true)
+            {
+                skipped?.Invoke($"Skipping import of {filename} due to missing local ruleset {decodedInfo.Ruleset.OnlineID}.");
+                return null;
+            }
+
+            var difficulty = new BeatmapDifficulty
+            {
+                DrainRate = decodedDifficulty.DrainRate,
+                CircleSize = decodedDifficulty.CircleSize,
+                OverallDifficulty = decodedDifficulty.OverallDifficulty,
+                ApproachRate = decodedDifficulty.ApproachRate,
+                SliderMultiplier = decodedDifficulty.SliderMultiplier,
+                SliderTickRate = decodedDifficulty.SliderTickRate
+            };
+
+            var metadata = new BeatmapMetadata
+            {
+                Title = decoded.Metadata.Title,
+                TitleUnicode = decoded.Metadata.TitleUnicode,
+                Artist = decoded.Metadata.Artist,
+                ArtistUnicode = decoded.Metadata.ArtistUnicode,
+                Author =
+                {
+                    OnlineID = decoded.Metadata.Author.OnlineID,
+                    Username = decoded.Metadata.Author.Username
+                },
+                Source = decoded.Metadata.Source,
+                Tags = decoded.Metadata.Tags,
+                PreviewTime = decoded.Metadata.PreviewTime,
+                AudioFile = decoded.Metadata.AudioFile,
+                BackgroundFile = decoded.Metadata.BackgroundFile,
+                // type!beat's own [Metadata]/[General] additions. This copy is field by field, so a
+                // field missing here is not merely late: every imported row reads its default for
+                // good, and song select's language grouping, the set overlay and anything else that
+                // reads realm metadata sees "not chosen" for a map whose file says otherwise.
+                // UserTags is the one decoder-free field (filled from online lookups).
+                // The whole language list (backlog 472), through its stored text so nothing is re-derived:
+                // copying Language would keep only the primary of a multi-language map.
+                LanguageIDs = decoded.Metadata.LanguageIDs,
+                AudioGain = decoded.Metadata.AudioGain,
+                LyricFont = decoded.Metadata.LyricFont,
+                LyricFontFile = decoded.Metadata.LyricFontFile,
+            };
+
+            var beatmap = new BeatmapInfo(ruleset, difficulty, metadata)
+            {
+                Hash = hash,
+                DifficultyName = decodedInfo.DifficultyName,
+                OnlineID = decodedInfo.OnlineID,
+                BeatDivisor = decodedInfo.BeatDivisor,
+                MD5Hash = file.ComputeMD5Hash(),
+                EndTimeObjectCount = decoded.HitObjects.Count(h => h is IHasDuration),
+                TotalObjectCount = decoded.HitObjects.Count
+            };
+
+            return new DecodedBeatmapFile(beatmap, decoded);
         }
     }
 }

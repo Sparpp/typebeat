@@ -16,6 +16,7 @@ using osu.Framework.Screens;
 using osu.Framework.Threading;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
+using typebeat.Game.Database;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Online.API;
 using typebeat.Game.Overlays;
@@ -68,6 +69,12 @@ namespace typebeat.Game.Screens.Edit
         [Resolved(canBeNull: true)]
         private IPerformFromScreenRunner performer { get; set; }
 
+        [Resolved]
+        private RealmAccess realm { get; set; }
+
+        [Resolved]
+        private RulesetStore rulesets { get; set; }
+
         [CanBeNull]
         private ScheduledDelegate scheduledDifficultySwitch;
 
@@ -80,7 +87,8 @@ namespace typebeat.Game.Screens.Edit
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager config)
         {
-            ReviewSession = CreateReviewSession(api, storage, notifications, beatmapDownloader, config.GetBindable<bool>(OsuSetting.PreferNoVideo), performer);
+            ReviewSession = CreateReviewSession(api, storage, notifications, beatmapDownloader, config.GetBindable<bool>(OsuSetting.PreferNoVideo), performer,
+                CreateReviewCopySource());
 
             AddRangeInternal(new Drawable[]
             {
@@ -104,8 +112,13 @@ namespace typebeat.Game.Screens.Edit
         protected virtual Editor CreateEditor() => new Editor(this);
 
         protected virtual EditorReviewSession CreateReviewSession(IAPIProvider api, Storage storage, INotificationOverlay notifications, BeatmapModelDownloader downloader,
-                                                                  IBindable<bool> preferNoVideo, IPerformFromScreenRunner performer)
-            => new EditorReviewSession(api, storage, notifications, downloader, preferNoVideo, performer);
+                                                                  IBindable<bool> preferNoVideo, IPerformFromScreenRunner performer, IReviewCopySource copySource)
+            => new EditorReviewSession(api, storage, notifications, downloader, preferNoVideo, performer, copySource, realm);
+
+        /// <summary>
+        /// Makes the uploaded map a reviewer reviews when their own copy differs from it (the review copy). The session owns it.
+        /// </summary>
+        protected virtual IReviewCopySource CreateReviewCopySource() => new ReviewCopySource(api, realm, storage, rulesets);
 
         protected override void LogoArriving(OsuLogo logo, bool resuming)
         {

@@ -11,6 +11,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Localisation;
 using osu.Framework.Platform;
+using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osuTK;
 using typebeat.Game.Beatmaps;
@@ -97,7 +98,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 server = new ReviewTestSetup();
                 server.Install(dummyApi);
 
-                ReviewTestSetup.ClearUnsentFlags(storage);
+                ReviewTestSetup.ClearReviewFiles(storage);
             });
 
             base.SetUpSteps();
@@ -143,6 +144,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             openTray();
             AddAssert("other people's review listed for this version", () => rowSections(), () => Is.EqualTo(new[] { (501L, ReviewTraySection.ThisVersion) }));
             AddAssert("no owner or moderator actions on it", () => row(501).Buttons, () => Is.Empty);
+            AddAssert("the copy is the upload: only start, nothing to convert", () => trayButtons().Select(b => b.Text.ToString()),
+                () => Is.EqualTo(new[] { EditorReviewStrings.StartReview.ToString() }));
 
             clickTrayButton("start a review", EditorReviewStrings.StartReview);
             AddAssert("placing", () => ReviewSession.Mode.Value, () => Is.EqualTo(ReviewSessionMode.Placing));
@@ -150,6 +153,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             openTray();
             AddUntilStep("nothing to submit yet", () => hasTrayButton(EditorReviewStrings.SubmitReview, enabled: false));
+            AddAssert("nothing to convert while placing", () => !hasTrayButton(EditorReviewStrings.ConvertLocalChanges));
             AddStep("place a flag", () => ReviewSession.AddDraft(ReviewTestSetup.CreateDraft()));
             AddUntilStep("submit offered", () => hasTrayButton(EditorReviewStrings.SubmitReview, enabled: true));
             AddAssert("says one is unsent", () => messages(), () => Does.Contain(EditorReviewStrings.UnsentCount(1).ToString()));
@@ -281,26 +285,204 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestBlockersOfferTheirRemedy()
+        public void TestUnsavedChangesOfferStartAndDiscard()
         {
-            AddStep("leave an unsaved change", () => TypeBeatEditorOperations.StampUnitStart(EditorBeatmap, EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>().Single(), 0, 1600));
+            AddStep("leave an unsaved change", () => TypeBeatEditorOperations.StampUnitStart(EditorBeatmap, line(), 0, 1600));
 
             openTray();
-            AddAssert("says why", () => messages(), () => Does.Contain(EditorReviewStrings.NeedsMapAsUploaded.ToString()));
-            AddAssert("no start", () => !hasTrayButton(EditorReviewStrings.StartReview));
+            AddAssert("says the copy differs, and stays", () => messages(),
+                () => Does.Contain(EditorReviewStrings.LocalCopyDiffers.ToString()).And.Contain(EditorReviewStrings.LocalCopyStays.ToString()));
+            AddAssert("start, convert, then discard", () => trayButtons().Select(b => b.Text.ToString()), () => Is.EqualTo(startConvertDiscard));
 
-            clickTrayButton("discard changes and review", EditorReviewStrings.DiscardChangesAndReview);
+            clickTrayButton("discard changes", EditorReviewStrings.DiscardChanges);
             AddUntilStep("asked first", () => DialogOverlay.CurrentDialog is DiscardUnsavedChangesDialog);
             AddStep("forget the changes", () => ((PopupDialog)DialogOverlay.CurrentDialog!).PerformAction<PopupDialogDangerousButton>());
             AddUntilStep("placing on a fresh editor", () => Editor.ReadyForUse && ReviewSession.Mode.Value == ReviewSessionMode.Placing);
+            AddAssert("without the change", () => line().Line.Units[0].StartTime, () => Is.EqualTo(1000));
 
             AddStep("stop placing", () => ReviewSession.StopPlacing());
-            AddStep("upload a newer version", () => server.List.Beatmaps[0].Checksum = ReviewTestSetup.OTHER_MD5);
+            AddAssert("nothing comes back", () => line().Line.Units[0].StartTime == 1000 && !Editor.HasUnsavedChanges);
+        }
+
+        [Test]
+        public void TestStartingWithUnsavedChangesHoldsThemUntilStopping()
+        {
+            TestEditor first = null!;
+
+            // A text change: it survives the encoding the undo history (and so the held edits) keeps, as a word's time on
+            // this line-timed map would not.
+            AddStep("leave an unsaved change", () => TypeBeatEditorOperations.SetLineText(EditorBeatmap, line(), "hello there"));
 
             openTray();
-            AddUntilStep("says the copy is out of date", () => messages(), () => Does.Contain(EditorReviewStrings.OutOfDate.ToString()));
-            AddAssert("and that updating replaces it", () => messages(), () => Does.Contain(EditorReviewStrings.UpdateMapReplacesChanges.ToString()));
-            AddAssert("update offered", () => hasTrayButton(EditorReviewStrings.UpdateMap) && !hasTrayButton(EditorReviewStrings.StartReview));
+            AddStep("note the editor", () => first = Editor);
+            clickTrayButton("start a review", EditorReviewStrings.StartReview);
+            AddUntilStep("placing on a fresh editor", () => Editor != first && Editor.ReadyForUse && ReviewSession.Mode.Value == ReviewSessionMode.Placing);
+            AddAssert("without asking", () => DialogOverlay.CurrentDialog, () => Is.Null);
+            AddAssert("the map as uploaded", () => line().Line.RawText == "hello world" && !Editor.HasUnsavedChanges);
+
+            AddStep("stop placing", () => ReviewSession.StopPlacing());
+            AddAssert("the change is back, unsaved", () => line().Line.RawText == "hello there" && Editor.HasUnsavedChanges);
+            AddStep("undo once", () => Editor.Undo());
+            AddAssert("back to the map as saved", () => line().Line.RawText == "hello world" && !Editor.HasUnsavedChanges);
+        }
+
+        [Test]
+        public void TestConvertWaitsForASubmissionInFlight()
+        {
+            AddStep("leave an unsaved change", () => TypeBeatEditorOperations.SetLineText(EditorBeatmap, line(), "hello there"));
+
+            openTray();
+            clickTrayButton("start a review", EditorReviewStrings.StartReview);
+            AddUntilStep("placing", () => Editor.ReadyForUse && ReviewSession.Mode.Value == ReviewSessionMode.Placing);
+            AddUntilStep("tray closed", () => tray(), () => Is.Null);
+
+            AddStep("place a flag", () => ReviewSession.AddDraft(ReviewTestSetup.CreateDraft()));
+            AddStep("send it, its answer held", () =>
+            {
+                server.HoldWrites = true;
+                ReviewSession.Submit();
+            });
+            AddAssert("sending", () => ReviewSession.IsBusy.Value);
+            AddStep("stop placing", () => ReviewSession.StopPlacing());
+            AddUntilStep("the change is back", () => line().Line.RawText == "hello there" && Editor.HasUnsavedChanges);
+
+            // Its answer is what moves the flag into the sent review, so converting now could write it again.
+            openTray();
+            AddAssert("convert offered, but not while sending", () => hasTrayButton(EditorReviewStrings.ConvertLocalChanges, enabled: false));
+
+            AddStep("answer", () => server.ReleaseHeld());
+            AddUntilStep("sent", () => !ReviewSession.IsBusy.Value && ReviewSession.UnsentCount == 0);
+            AddUntilStep("convert offered again", () => hasTrayButton(EditorReviewStrings.ConvertLocalChanges, enabled: true));
+        }
+
+        [Test]
+        public void TestSavedChangesFetchTheUploadAndAskBeforeDiscarding()
+        {
+            const string refusal = @"The download is not available.";
+
+            AddStep("save a change", () => EditorBeatmap.BeatmapInfo.MD5Hash = ReviewTestSetup.OTHER_MD5);
+
+            openTray();
+            AddAssert("says the copy differs, and stays", () => messages(),
+                () => Does.Contain(EditorReviewStrings.LocalCopyDiffers.ToString()).And.Contain(EditorReviewStrings.LocalCopyStays.ToString()));
+            AddAssert("start, convert, then discard", () => trayButtons().Select(b => b.Text.ToString()), () => Is.EqualTo(startConvertDiscard));
+            AddAssert("an edit of the current upload converts without asking", () => messages(),
+                () => Does.Not.Contain(EditorReviewStrings.ChangesFromOlderVersion(ReviewTestSetup.ROUND).ToString()));
+
+            // The dummy server never answers the package download, so it stays in flight.
+            clickTrayButton("start a review", EditorReviewStrings.StartReview);
+            AddUntilStep("says the upload is being fetched", () => messages(), () => Does.Contain(EditorReviewStrings.FetchingUploadedMap.ToString()));
+            AddAssert("the tray stays open, with cancel", () => tray() != null && hasTrayButton(EditorReviewStrings.CancelFetch));
+            AddAssert("nothing else meanwhile", () => !hasTrayButton(EditorReviewStrings.StartReview) && !hasTrayButton(EditorReviewStrings.DiscardChanges, enabled: true)
+                                                      && !hasTrayButton(EditorReviewStrings.ConvertLocalChanges, enabled: true));
+            clickTrayButton("cancel", EditorReviewStrings.CancelFetch);
+            AddUntilStep("start offered again", () => hasTrayButton(EditorReviewStrings.StartReview));
+            AddAssert("still on the own copy, not placing", () => ReviewSession.Mode.Value == ReviewSessionMode.None && !ReviewSession.OnReviewCopy);
+
+            AddStep("the download fails", () => server.Install(dummyApi, request =>
+            {
+                if (request is not DownloadBeatmapSetRequest download)
+                    return false;
+
+                download.TriggerFailure(ReviewTestSetup.Refusal(HttpStatusCode.ServiceUnavailable, refusal));
+                return true;
+            }));
+            clickTrayButton("start a review", EditorReviewStrings.StartReview);
+            AddUntilStep("says why", () => messages(), () => Does.Contain(refusal));
+            AddAssert("offers to try again", () => hasTrayButton(EditorReviewStrings.TryAgain));
+
+            // Confirming leaves the editor and downloads the update through the game's downloader (the session's tests cover
+            // that); here it is only asked and declined.
+            clickTrayButton("discard changes", EditorReviewStrings.DiscardChanges);
+            AddUntilStep("asked first", () => DialogOverlay.CurrentDialog is DiscardLocalChangesDialog);
+            AddStep("decline", () => ((PopupDialog)DialogOverlay.CurrentDialog!).PerformAction<PopupDialogCancelButton>());
+            AddAssert("still in the editor, as it was", () => Editor.IsCurrentScreen() && ReviewSession.LocalCopy == ReviewLocalCopy.Changed);
+        }
+
+        [Test]
+        public void TestAnOlderVersionOffersStartAndUpdate()
+        {
+            AddStep("upload a newer version", () =>
+            {
+                server.List.VersionNo = ReviewTestSetup.ROUND + 1;
+                server.List.Beatmaps[0].Checksum = ReviewTestSetup.OTHER_MD5;
+            });
+
+            openTray();
+            AddUntilStep("says the copy is the version before", () => messages(), () => Does.Contain(EditorReviewStrings.OlderVersion(ReviewTestSetup.ROUND).ToString()));
+            AddAssert("start, then update my copy, and nothing to discard or convert", () => trayButtons().Select(b => b.Text.ToString()),
+                () => Is.EqualTo(new[] { EditorReviewStrings.StartReview.ToString(), EditorReviewStrings.UpdateMyCopy.ToString() }));
+        }
+
+        [Test]
+        public void TestUpdatingAsksFirstWhenEditsAreHeld()
+        {
+            AddStep("upload a newer version", () =>
+            {
+                server.List.VersionNo = ReviewTestSetup.ROUND + 1;
+                server.List.Beatmaps[0].Checksum = ReviewTestSetup.OTHER_MD5;
+            });
+            AddStep("edits held from an earlier review", () =>
+            {
+                EditorBeatmap.BeatmapInfo.DifficultyName = @"Normal";
+                new ReviewHeldEditsStore(storage).Save(new ReviewHeldEdits(EditorBeatmap.BeatmapInfo.ID, ReviewTestSetup.MD5, @"held"));
+            });
+
+            openTray();
+            clickTrayButton("update my copy", EditorReviewStrings.UpdateMyCopy);
+            AddUntilStep("asked first, naming the difficulty", () => DialogOverlay.CurrentDialog is UpdateMyCopyDialog dialog
+                                                                     && dialog.BodyText.ToString() == EditorReviewStrings.UpdateLosesHeldEdits(@"Normal").ToString());
+            AddStep("decline", () => ((PopupDialog)DialogOverlay.CurrentDialog!).PerformAction<PopupDialogCancelButton>());
+            AddAssert("still in the editor, the edits still held", () => Editor.IsCurrentScreen() && storage.Exists(ReviewHeldEditsStore.PathFor(EditorBeatmap.BeatmapInfo.ID)));
+        }
+
+        [Test]
+        public void TestUnsavedEditsOnAnOlderVersionConvertAfterAsking()
+        {
+            AddStep("upload a newer version", () =>
+            {
+                server.List.VersionNo = ReviewTestSetup.ROUND + 1;
+                server.List.Beatmaps[0].Checksum = ReviewTestSetup.OTHER_MD5;
+            });
+            AddStep("leave an unsaved change", () => TypeBeatEditorOperations.StampUnitStart(EditorBeatmap, line(), 0, 1600));
+
+            openTray();
+            AddUntilStep("says the copy is the version before", () => messages(), () => Does.Contain(EditorReviewStrings.OlderVersion(ReviewTestSetup.ROUND).ToString()));
+            AddAssert("warns the changes started there", () => messages(), () => Does.Contain(EditorReviewStrings.ChangesFromOlderVersion(ReviewTestSetup.ROUND).ToString()));
+            AddAssert("start, convert, then update my copy", () => trayButtons().Select(b => b.Text.ToString()), () => Is.EqualTo(new[]
+            {
+                EditorReviewStrings.StartReview.ToString(), EditorReviewStrings.ConvertLocalChanges.ToString(), EditorReviewStrings.UpdateMyCopy.ToString()
+            }));
+
+            confirmConvertingOlderChanges(confirm: false);
+            AddAssert("nothing converted", () => !ReviewSession.IsConverting && ReviewSession.CopyState.Value.Phase == ReviewCopyPhase.Idle);
+
+            confirmConvertingOlderChanges(confirm: true);
+            AddUntilStep("converting, the upload fetched first", () => ReviewSession.IsConverting && messages().Contains(EditorReviewStrings.FetchingUploadedMap.ToString()));
+            AddAssert("nothing else meanwhile", () => !hasTrayButton(EditorReviewStrings.ConvertLocalChanges, enabled: true) && !hasTrayButton(EditorReviewStrings.UpdateMyCopy, enabled: true));
+
+            clickTrayButton("cancel", EditorReviewStrings.CancelFetch);
+            AddUntilStep("convert offered again", () => hasTrayButton(EditorReviewStrings.ConvertLocalChanges, enabled: true));
+            AddAssert("no longer converting, nothing unsent", () => !ReviewSession.IsConverting && ReviewSession.UnsentCount == 0);
+        }
+
+        [Test]
+        public void TestSavedChangesToAnOlderVersionAskBeforeConverting()
+        {
+            AddStep("upload a newer version, and save a change to the older one", () =>
+            {
+                server.List.VersionNo = ReviewTestSetup.ROUND + 1;
+                server.List.Beatmaps[0].Checksum = ReviewTestSetup.OTHER_MD5;
+                EditorBeatmap.BeatmapInfo.MD5Hash = @"22222222222222222222222222222222";
+            });
+
+            openTray();
+            AddUntilStep("says the changes started from the version before", () => messages(),
+                () => Does.Contain(EditorReviewStrings.ChangesFromOlderVersion(ReviewTestSetup.ROUND).ToString()));
+            AddAssert("start, convert, then discard", () => trayButtons().Select(b => b.Text.ToString()), () => Is.EqualTo(startConvertDiscard));
+
+            confirmConvertingOlderChanges(confirm: false);
+            AddAssert("nothing converted", () => !ReviewSession.IsConverting && ReviewSession.CopyState.Value.Phase == ReviewCopyPhase.Idle);
         }
 
         [Test]
@@ -318,8 +500,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("says so", () => messages(), () => Does.Contain(EditorReviewStrings.NotReviewable.ToString()));
             AddAssert("the unsent flag is kept", () => messages(), () => Does.Contain(EditorReviewStrings.UnsentKept.ToString()));
             AddAssert("and counted", () => messages(), () => Does.Contain(EditorReviewStrings.UnsentCount(1).ToString()));
-            AddAssert("nothing starts or sends", () => !hasTrayButton(EditorReviewStrings.StartReview) && !hasTrayButton(EditorReviewStrings.ContinueReview)
-                                                       && !hasTrayButton(EditorReviewStrings.SubmitReview));
+            AddAssert("nothing starts, converts or sends", () => !hasTrayButton(EditorReviewStrings.StartReview) && !hasTrayButton(EditorReviewStrings.ContinueReview)
+                                                                 && !hasTrayButton(EditorReviewStrings.SubmitReview) && !hasTrayButton(EditorReviewStrings.ConvertLocalChanges));
             AddAssert("reviews still listed", () => rowSections().Select(r => r.id), () => Is.EqualTo(new[] { 501L }));
             AddAssert("draft still held", () => ReviewSession.UnsentCount, () => Is.EqualTo(1));
         }
@@ -445,7 +627,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("nothing listed", () => rowSections(), () => Is.Empty);
         }
 
+        private static readonly string[] startConvertDiscard =
+        {
+            EditorReviewStrings.StartReview.ToString(), EditorReviewStrings.ConvertLocalChanges.ToString(), EditorReviewStrings.DiscardChanges.ToString()
+        };
+
+        /// <summary>
+        /// Clicks "Convert local changes to review", which asks first since the changes started from an older version, and answers.
+        /// </summary>
+        private void confirmConvertingOlderChanges(bool confirm)
+        {
+            clickTrayButton("convert", EditorReviewStrings.ConvertLocalChanges);
+            AddUntilStep("asked first", () => DialogOverlay.CurrentDialog is ConvertOlderChangesDialog);
+            AddAssert("nothing converting yet", () => !ReviewSession.IsConverting);
+
+            if (confirm)
+                AddStep("convert anyway", () => ((PopupDialog)DialogOverlay.CurrentDialog!).PerformAction<PopupDialogDangerousButton>());
+            else
+                AddStep("decline", () => ((PopupDialog)DialogOverlay.CurrentDialog!).PerformAction<PopupDialogCancelButton>());
+
+            AddUntilStep("dialog gone", () => DialogOverlay.CurrentDialog, () => Is.Null);
+        }
+
         private EditorReviewButton button() => Editor.ChildrenOfType<EditorReviewButton>().Single();
+
+        private TypeBeatHitObject line() => EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>().Single();
 
         private ReviewTrayPopover? tray() => Editor.ChildrenOfType<ReviewTrayPopover>().SingleOrDefault(t => t.State.Value == Visibility.Visible);
 

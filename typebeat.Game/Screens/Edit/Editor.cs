@@ -5,7 +5,9 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using JetBrains.Annotations;
@@ -238,6 +240,16 @@ namespace typebeat.Game.Screens.Edit
         [CanBeNull] // Should be non-null once it can support custom rulesets.
         private EditorChangeHandler changeHandler;
 
+        /// <summary>
+        /// The ruleset the map is edited in, which encodes it for the review session's held edits.
+        /// </summary>
+        private Ruleset editorRuleset;
+
+        /// <summary>
+        /// Whether there were unsaved changes when the review session was last told, so it hears of each change once.
+        /// </summary>
+        private bool unsavedChangesReported;
+
         private DependencyContainer dependencies;
 
         private bool isNewBeatmap;
@@ -369,7 +381,7 @@ namespace typebeat.Game.Screens.Edit
 
             if (reviewSession == null)
             {
-                reviewSession = new EditorReviewSession(api, storage, notifications, beatmapDownloader, config.GetBindable<bool>(OsuSetting.PreferNoVideo), performer);
+                reviewSession = new EditorReviewSession(api, storage, notifications, beatmapDownloader, config.GetBindable<bool>(OsuSetting.PreferNoVideo), performer, realm: realm);
                 ownsReviewSession = true;
             }
 
@@ -378,7 +390,7 @@ namespace typebeat.Game.Screens.Edit
 
             editorBeatmap.UpdateInProgress.BindValueChanged(_ => updateSampleDisabledState());
 
-            var rulesetInstance = editorBeatmap.BeatmapInfo.Ruleset.CreateInstance();
+            var rulesetInstance = editorRuleset = editorBeatmap.BeatmapInfo.Ruleset.CreateInstance();
             canSave = rulesetInstance is ILegacyRuleset || rulesetInstance.CanEncodeToNativeFormat;
             reviewLayer = rulesetInstance.CreateEditorReviewLayer();
 
@@ -793,6 +805,9 @@ namespace typebeat.Game.Screens.Edit
             onScreenDisplay?.Display(new BeatmapEditorToast(ToastStrings.BeatmapSaved, editorBeatmap.BeatmapInfo.GetDisplayTitle()));
             Saved?.Invoke();
 
+            // A save is what turns unsaved edits into a copy that differs from the upload.
+            reviewSession?.HostChanged();
+
             // This triggers an update to the window title post-save (ie if the difficulty name changed).
             Activity.Value = getCurrentUserActivity();
             return true;
@@ -803,7 +818,16 @@ namespace typebeat.Game.Screens.Edit
             base.Update();
             clock.ProcessFrame();
 
-            discardChangesMenuItem.Action.Disabled = !HasUnsavedChanges || isReviewLocked;
+            bool unsaved = HasUnsavedChanges;
+
+            discardChangesMenuItem.Action.Disabled = !unsaved || isReviewLocked;
+
+            // Whether there are unsaved edits decides where a review happens; the session is told only when it changes.
+            if (unsaved != unsavedChangesReported)
+            {
+                unsavedChangesReported = unsaved;
+                reviewSession?.HostChanged();
+            }
         }
 
         public bool OnPressed(KeyBindingPressEvent<PlatformAction> e)
@@ -1092,7 +1116,13 @@ namespace typebeat.Game.Screens.Edit
             // `resetTrack()` MUST happen before `refetchBeatmap()`, because along other things, `refetchBeatmap()` causes a global working beatmap change,
             // which would cause `EditorClock` to reload the track and automatically reapply adjustments to it if not preceded by `resetTrack()`.
             resetTrack();
-            refetchBeatmap();
+
+            // Leaving the editor from the review copy (which is never imported) leaves the reviewer's own copy current instead,
+            // so song select never sees the copy.
+            if (!switchingDifficulty && reviewSession?.LeavingEditor(editorBeatmap.BeatmapInfo) is BeatmapInfo ownBeatmap)
+                Beatmap.Value = beatmapManager.GetWorkingBeatmap(ownBeatmap, true);
+            else
+                refetchBeatmap();
 
             // Every exit that goes ahead passes through here; a later editor of the visit takes the session over.
             detachReviewSession();
@@ -1886,6 +1916,9 @@ namespace typebeat.Game.Screens.Edit
         private void cancelExit()
         {
             updateSampleDisabledState();
+
+            // The switch (if one was asking) is not happening: this editor stays, and a later exit is a real one again.
+            switchingDifficulty = false;
             loader?.CancelPendingDifficultySwitch();
         }
 
@@ -1977,6 +2010,73 @@ namespace typebeat.Game.Screens.Edit
         BeatmapInfo IEditorReviewHost.ReviewBeatmap => editorBeatmap.BeatmapInfo;
 
         BeatmapSetInfo IEditorReviewHost.ReviewBeatmapSet => Beatmap.Value.BeatmapSetInfo;
+
+        void IEditorReviewHost.ExitWithoutSaving(Action onExited)
+        {
+            if (ExitConfirmed)
+                return;
+
+            updateLastSavedHash(); // without this the exit would ask whether to save the changes being dropped.
+            exitThen(confirmExit, onExited);
+        }
+
+        string IEditorReviewHost.EncodeCurrentState()
+        {
+            if (changeHandler is not RulesetBeatmapChangeHandler)
+                return null;
+
+            using (var stream = new MemoryStream())
+            {
+                RulesetBeatmapChangeHandler.WriteState(editorRuleset, editorBeatmap, stream);
+                stream.Seek(0, SeekOrigin.Begin);
+
+                using (var reader = new StreamReader(stream, Encoding.UTF8))
+                    return reader.ReadToEnd();
+            }
+        }
+
+        void IEditorReviewHost.ApplyUnsavedState(string encoded)
+        {
+            if (changeHandler is not RulesetBeatmapChangeHandler)
+                return;
+
+            RulesetBeatmapChangeHandler.ApplyState(editorBeatmap, new UTF8Encoding(false).GetBytes(encoded), withEditorSettings: true);
+        }
+
+        // Scheduled: the session may ask while this editor is still coming up (attaching), which is too early to leave it.
+        void IEditorReviewHost.SwitchWithoutSaving(BeatmapInfo target) => Schedule(() => switchWithoutSaving(target));
+
+        /// <summary>
+        /// How often a switch that waits for a dialog to be answered looks again.
+        /// </summary>
+        private const double switch_wait_interval = 100;
+
+        private void switchWithoutSaving(BeatmapInfo target)
+        {
+            if (ExitConfirmed)
+                return;
+
+            // A dialog is up (the save prompt of an exit, say, when the review copy arrives meanwhile). Its answer could still
+            // leave this editor or keep it, and leaving it now would be blocked half way by the prompt, with the unsaved changes
+            // already marked saved. So the switch waits for the answer: once it is given, the switch goes ahead, unless the
+            // answer was to leave, in which case there is nothing left to switch.
+            if (dialogOverlay?.CurrentDialog != null)
+            {
+                Scheduler.AddDelayed(() => switchWithoutSaving(target), switch_wait_interval);
+                return;
+            }
+
+            updateLastSavedHash(); // the caller has held the unsaved changes; without this the switch would ask about them.
+
+            // Comes back on Compose, where placing shows its banner.
+            var state = GetState(target.Ruleset);
+            state.Mode = EditorScreenMode.Compose;
+
+            switchingDifficulty = true;
+            loader?.ScheduleSwitchToExistingDifficulty(target, state);
+        }
+
+        IReviewChangeConverter IEditorReviewHost.CreateReviewChangeConverter() => editorRuleset?.CreateReviewChangeConverter();
 
         IBindable<EditorScreenMode> IEditorReviewSurface.Mode => Mode;
 

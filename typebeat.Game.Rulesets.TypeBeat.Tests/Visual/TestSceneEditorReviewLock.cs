@@ -102,7 +102,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
                 server = new ReviewTestSetup();
                 server.Install(dummyApi);
-                ReviewTestSetup.ClearUnsentFlags(storage);
+                ReviewTestSetup.ClearReviewFiles(storage);
             });
 
             base.SetUpSteps();
@@ -209,7 +209,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("setup shown", () => Editor.ChildrenOfType<SetupScreen>().Any(s => s.IsLoaded));
 
             AddStep("leave an unsaved change", () => TypeBeatEditorOperations.StampUnitStart(EditorBeatmap, lineAt(0), 0, 1600));
-            AddAssert("blocked by it", () => ReviewSession.PlacingRemedy, () => Is.EqualTo(ReviewPlacingRemedy.DiscardChanges));
+            AddAssert("which leaves the copy with unsaved changes", () => ReviewSession.LocalCopy, () => Is.EqualTo(ReviewLocalCopy.UnsavedChanges));
 
             AddStep("drop the changes and place", () =>
             {

@@ -12,7 +12,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     /// <summary>
     /// Shares the committed line order across editor display updates. Scrubbing changes the clock,
     /// not the map, so it should not sort and allocate the same song in every panel each frame.
-    /// Mutation operations must continue using <see cref="TypeBeatEditorOperations.OrderedLines"/>
+    /// Mutation operations must continue using <see cref="TypeBeatEditorOperations.OrderedLines(EditorBeatmap)"/>
     /// for a fresh view of any in-progress transaction.
     ///
     /// <para>The order is sorted again only after the beatmap reports a change. A line is immutable,

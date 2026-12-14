@@ -1,0 +1,27 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System.Threading;
+
+namespace typebeat.Game.Screens.Edit.Review
+{
+    /// <summary>
+    /// Turns a reviewer's local edits of a map into review flags for the map's owner: it compares each live difficulty's
+    /// uploaded chart with the reviewer's own copy of it and writes one flag per change, telling the owner what to change
+    /// to match (see <see cref="Rulesets.Ruleset.CreateReviewChangeConverter"/>).
+    /// </summary>
+    /// <remarks>
+    /// Pure: it reads only its input, touches no session, editor or drawable, and may run on any thread. The flags it gives
+    /// are unsent drafts of the must-fix severity, anchored on the UPLOADED chart (the one the owner has), and each passes
+    /// the flag check the server runs.
+    /// </remarks>
+    public interface IReviewChangeConverter
+    {
+        /// <summary>
+        /// Compares every difficulty of <paramref name="input"/> and gives the flags, at most <see cref="ReviewChangeInput.Room"/>
+        /// of them.
+        /// </summary>
+        /// <exception cref="System.OperationCanceledException">When <paramref name="cancellationToken"/> is cancelled.</exception>
+        ReviewChangeResult Convert(ReviewChangeInput input, CancellationToken cancellationToken = default);
+    }
+}

@@ -49,9 +49,15 @@ namespace typebeat.Game.Localisation
         public static LocalisableString NotReviewable => new TranslatableString(getKey(@"not_reviewable"), @"This map can't be reviewed right now.");
 
         /// <summary>
-        /// "Your copy of this map differs from the uploaded one. Update it to review (this replaces your copy)."
+        /// "Your copy no longer matches the uploaded map."
         /// </summary>
-        public static LocalisableString OutOfDate => new TranslatableString(getKey(@"out_of_date"), @"Your copy of this map differs from the uploaded one. Update it to review (this replaces your copy).");
+        public static LocalisableString OutOfDate => new TranslatableString(getKey(@"out_of_date"), @"Your copy no longer matches the uploaded map.");
+
+        /// <summary>
+        /// "A newer version of this map was uploaded, so you're back on your own copy."
+        /// </summary>
+        public static LocalisableString NewerUploadWhileReviewing => new TranslatableString(getKey(@"newer_upload_while_reviewing"),
+            @"A newer version of this map was uploaded, so you're back on your own copy.");
 
         /// <summary>
         /// "This difficulty is no longer part of the map."
@@ -190,20 +196,185 @@ namespace typebeat.Game.Localisation
         public static LocalisableString DeleteMyReview => new TranslatableString(getKey(@"delete_my_review"), @"Delete my review");
 
         /// <summary>
-        /// "Update map"
+        /// "Your local map differs from the uploaded map."
         /// </summary>
-        public static LocalisableString UpdateMap => new TranslatableString(getKey(@"update_map"), @"Update map");
+        public static LocalisableString LocalCopyDiffers => new TranslatableString(getKey(@"local_copy_differs"), @"Your local map differs from the uploaded map.");
 
         /// <summary>
-        /// "Updating replaces your copy of the map, along with any changes you made to it."
+        /// "Your copy stays as it is while you review."
         /// </summary>
-        public static LocalisableString UpdateMapReplacesChanges => new TranslatableString(getKey(@"update_map_replaces_changes"),
-            @"Updating replaces your copy of the map, along with any changes you made to it.");
+        public static LocalisableString LocalCopyStays => new TranslatableString(getKey(@"local_copy_stays"), @"Your copy stays as it is while you review.");
 
         /// <summary>
-        /// "Discard changes and review"
+        /// "Your changes started from an older version (v{0})."
         /// </summary>
-        public static LocalisableString DiscardChangesAndReview => new TranslatableString(getKey(@"discard_changes_and_review"), @"Discard changes and review");
+        public static LocalisableString ChangesFromOlderVersion(int version) => new TranslatableString(getKey(@"changes_from_older_version"),
+            @"Your changes started from an older version (v{0}).", version);
+
+        /// <summary>
+        /// "Your changes started from an older version."
+        /// </summary>
+        public static LocalisableString ChangesFromOlderVersionUnnumbered => new TranslatableString(getKey(@"changes_from_older_version_unnumbered"),
+            @"Your changes started from an older version.");
+
+        /// <summary>
+        /// "It isn't known which version your changes started from."
+        /// </summary>
+        public static LocalisableString ChangesBaseUnknown => new TranslatableString(getKey(@"changes_base_unknown"), @"It isn't known which version your changes started from.");
+
+        /// <summary>
+        /// "Discard changes"
+        /// </summary>
+        public static LocalisableString DiscardChanges => new TranslatableString(getKey(@"discard_changes"), @"Discard changes");
+
+        /// <summary>
+        /// "Replace your copy with the uploaded map? Your changes are lost."
+        /// </summary>
+        public static LocalisableString DiscardSavedChangesConfirm => new TranslatableString(getKey(@"discard_saved_changes_confirm"),
+            @"Replace your copy with the uploaded map? Your changes are lost.");
+
+        /// <summary>
+        /// "Convert local changes to review"
+        /// </summary>
+        public static LocalisableString ConvertLocalChanges => new TranslatableString(getKey(@"convert_local_changes"), @"Convert local changes to review");
+
+        /// <summary>
+        /// "Converting your local changes..."
+        /// </summary>
+        public static LocalisableString ConvertingLocalChanges => new TranslatableString(getKey(@"converting_local_changes"), @"Converting your local changes...");
+
+        /// <summary>
+        /// "Your changes started from an older version of this map, so converting them also flags what the mapper has changed since, as if it should be undone. Convert anyway?"
+        /// </summary>
+        public static LocalisableString ConvertOlderChangesConfirm => new TranslatableString(getKey(@"convert_older_changes_confirm"),
+            @"Your changes started from an older version of this map, so converting them also flags what the mapper has changed since, as if it should be undone. Convert anyway?");
+
+        /// <summary>
+        /// "{0} flags came from your local changes. Check them before you send."
+        /// </summary>
+        public static LocalisableString ConvertedFlags(int count) => count == 1
+            ? new TranslatableString(getKey(@"converted_flags_one"), @"1 flag came from your local changes. Check it before you send.")
+            : new TranslatableString(getKey(@"converted_flags"), @"{0} flags came from your local changes. Check them before you send.", count);
+
+        /// <summary>
+        /// "{0} changes were grouped into broader flags so they fit in your review."
+        /// </summary>
+        public static LocalisableString ConvertedMerged(int count) => count == 1
+            ? new TranslatableString(getKey(@"converted_merged_one"), @"1 change was grouped into a broader flag so it fits in your review.")
+            : new TranslatableString(getKey(@"converted_merged"), @"{0} changes were grouped into broader flags so they fit in your review.", count);
+
+        /// <summary>
+        /// "{0} changes were left out: your review has no room for more flags."
+        /// </summary>
+        public static LocalisableString ConvertedDropped(int count) => count == 1
+            ? new TranslatableString(getKey(@"converted_dropped_one"), @"1 change was left out: your review has no room for more flags.")
+            : new TranslatableString(getKey(@"converted_dropped"), @"{0} changes were left out: your review has no room for more flags.", count);
+
+        /// <summary>
+        /// "{0} changes were left out: your review already has flags for them."
+        /// </summary>
+        public static LocalisableString ConvertedAlreadySaid(int count) => count == 1
+            ? new TranslatableString(getKey(@"converted_already_said_one"), @"1 change was left out: your review already has a flag for it.")
+            : new TranslatableString(getKey(@"converted_already_said"), @"{0} changes were left out: your review already has flags for them.", count);
+
+        /// <summary>
+        /// "Your review already has flags for all of your local changes, so there was nothing to add."
+        /// </summary>
+        public static LocalisableString NothingNewToConvert => new TranslatableString(getKey(@"nothing_new_to_convert"),
+            @"Your review already has flags for all of your local changes, so there was nothing to add.");
+
+        /// <summary>
+        /// "Your local map matches the uploaded map, so there was nothing to convert."
+        /// </summary>
+        public static LocalisableString NothingToConvert => new TranslatableString(getKey(@"nothing_to_convert"),
+            @"Your local map matches the uploaded map, so there was nothing to convert.");
+
+        /// <summary>
+        /// "Your local changes couldn't be converted."
+        /// </summary>
+        public static LocalisableString ConvertFailed => new TranslatableString(getKey(@"convert_failed"), @"Your local changes couldn't be converted.");
+
+        /// <summary>
+        /// "Changes to this kind of map can't be converted to a review."
+        /// </summary>
+        public static LocalisableString ConvertUnavailable => new TranslatableString(getKey(@"convert_unavailable"), @"Changes to this kind of map can't be converted to a review.");
+
+        /// <summary>
+        /// "The map was updated while your changes were being converted. Try again."
+        /// </summary>
+        public static LocalisableString MapChangedWhileConverting => new TranslatableString(getKey(@"map_changed_while_converting"),
+            @"The map was updated while your changes were being converted. Try again.");
+
+        /// <summary>
+        /// "Your copy is an older version of this map (v{0})."
+        /// </summary>
+        public static LocalisableString OlderVersion(int version) => new TranslatableString(getKey(@"older_version"), @"Your copy is an older version of this map (v{0}).", version);
+
+        /// <summary>
+        /// "Your copy is an older version of this map."
+        /// </summary>
+        public static LocalisableString OlderVersionUnnumbered => new TranslatableString(getKey(@"older_version_unnumbered"), @"Your copy is an older version of this map.");
+
+        /// <summary>
+        /// "Update my copy"
+        /// </summary>
+        public static LocalisableString UpdateMyCopy => new TranslatableString(getKey(@"update_my_copy"), @"Update my copy");
+
+        /// <summary>
+        /// "You're reviewing the uploaded map (v{0}). Your own copy is unchanged."
+        /// </summary>
+        public static LocalisableString ReviewingUploadedMap(int version) => new TranslatableString(getKey(@"reviewing_uploaded_map"),
+            @"You're reviewing the uploaded map (v{0}). Your own copy is unchanged.", version);
+
+        /// <summary>
+        /// "Fetching the uploaded map..."
+        /// </summary>
+        public static LocalisableString FetchingUploadedMap => new TranslatableString(getKey(@"fetching_uploaded_map"), @"Fetching the uploaded map...");
+
+        /// <summary>
+        /// "Fetching the uploaded map ({0}%)..."
+        /// </summary>
+        public static LocalisableString FetchingUploadedMapProgress(int percent) => new TranslatableString(getKey(@"fetching_uploaded_map_progress"),
+            @"Fetching the uploaded map ({0}%)...", percent);
+
+        /// <summary>
+        /// "Cancel"
+        /// </summary>
+        public static LocalisableString CancelFetch => new TranslatableString(getKey(@"cancel_fetch"), @"Cancel");
+
+        /// <summary>
+        /// "Try again"
+        /// </summary>
+        public static LocalisableString TryAgain => new TranslatableString(getKey(@"try_again"), @"Try again");
+
+        /// <summary>
+        /// "This difficulty isn't in the uploaded map, so you're reviewing {0}."
+        /// </summary>
+        public static LocalisableString ReviewingOtherDifficulty(string difficulty) => new TranslatableString(getKey(@"reviewing_other_difficulty"),
+            @"This difficulty isn't in the uploaded map, so you're reviewing {0}.", difficulty);
+
+        /// <summary>
+        /// "Your unsaved changes are kept. They come back when you open this difficulty again."
+        /// </summary>
+        public static LocalisableString HeldEditsKept => new TranslatableString(getKey(@"held_edits_kept"),
+            @"Your unsaved changes are kept. They come back when you open this difficulty again.");
+
+        /// <summary>
+        /// "Your unsaved changes from before your review are back."
+        /// </summary>
+        public static LocalisableString HeldEditsRestored => new TranslatableString(getKey(@"held_edits_restored"), @"Your unsaved changes from before your review are back.");
+
+        /// <summary>
+        /// "Your unsaved changes from before your review are back. This difficulty was changed since, so check them before saving."
+        /// </summary>
+        public static LocalisableString HeldEditsRestoredChanged => new TranslatableString(getKey(@"held_edits_restored_changed"),
+            @"Your unsaved changes from before your review are back. This difficulty was changed since, so check them before saving.");
+
+        /// <summary>
+        /// "Updating replaces your copy, and your unsaved changes from before your review on {0} will be lost."
+        /// </summary>
+        public static LocalisableString UpdateLosesHeldEdits(string difficulties) => new TranslatableString(getKey(@"update_loses_held_edits"),
+            @"Updating replaces your copy, and your unsaved changes from before your review on {0} will be lost.", difficulties);
 
         /// <summary>
         /// "This version"

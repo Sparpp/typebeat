@@ -21,8 +21,8 @@ using typebeat.Game.Tests.Visual;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// Opening an older map rewrites it (the original-script reconciliation), which leaves it unsaved and so blocks
-    /// reviewing it. Dropping that change to review brings the map back exactly as uploaded and keeps it so: the
+    /// Opening an older map rewrites it (the original-script reconciliation), which leaves it unsaved, so it can only be
+    /// reviewed as uploaded. Dropping that change to review brings the map back exactly as uploaded and keeps it so: the
     /// reloaded compose screen is read-only from the start and does not rewrite it again.
     /// </summary>
     public partial class TestSceneEditorReviewNormalising : EditorTestScene
@@ -83,7 +83,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 dummyApi.SetState(APIState.Online);
                 dummyApi.LocalUser.Value = new APIUser { Id = DummyAPIAccess.DUMMY_USER_ID, Username = @"Local user" };
                 new ReviewTestSetup().Install(dummyApi);
-                ReviewTestSetup.ClearUnsentFlags(storage);
+                ReviewTestSetup.ClearReviewFiles(storage);
             });
 
             base.SetUpSteps();
@@ -98,7 +98,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             int revision = 0;
 
             AddUntilStep("compose rewrote the map", () => Editor.HasUnsavedChanges && lineAt(0).Line.Units[0].Original != null);
-            AddAssert("which blocks reviewing it", () => ReviewSession.PlacingRemedy, () => Is.EqualTo(ReviewPlacingRemedy.DiscardChanges));
+            AddAssert("which leaves the copy with unsaved changes", () => ReviewSession.LocalCopy, () => Is.EqualTo(ReviewLocalCopy.UnsavedChanges));
 
             AddStep("discard changes and review", () =>
             {

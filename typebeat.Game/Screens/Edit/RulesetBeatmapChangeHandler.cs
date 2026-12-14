@@ -34,15 +34,31 @@ namespace typebeat.Game.Screens.Edit
             editorBeatmap.SaveStateTriggered += SaveState;
         }
 
-        protected override void WriteCurrentStateToStream(MemoryStream stream)
+        protected override void WriteCurrentStateToStream(MemoryStream stream) => WriteState(ruleset, editorBeatmap, stream);
+
+        protected override void ApplyStateChange(byte[] previousState, byte[] newState) => ApplyState(editorBeatmap, newState);
+
+        /// <summary>
+        /// Writes the editor's map as one undo state: the ruleset's native encoding of it.
+        /// </summary>
+        public static void WriteState(Ruleset ruleset, EditorBeatmap editorBeatmap, Stream stream)
         {
             using (var sw = new StreamWriter(stream, Encoding.UTF8, 1024, true))
                 ruleset.EncodeToNativeFormat(editorBeatmap, editorBeatmap.Storyboard, sw);
         }
 
-        protected override void ApplyStateChange(byte[] previousState, byte[] newState)
+        /// <summary>
+        /// Puts an undo state (<see cref="WriteState"/>) onto the editor's map. Inside one change of the map, so outside an
+        /// undo or redo it is itself one undoable change (how a review gives back the edits it held).
+        /// </summary>
+        /// <param name="editorBeatmap">The editor's map.</param>
+        /// <param name="state">The state, as <see cref="WriteState"/> wrote it.</param>
+        /// <param name="withEditorSettings">Whether the editor's own setting that the file stores, the grid's beat divisor, comes
+        /// back too. An undo leaves it alone, since changing the grid is not a change of the map (backlog 507), and undoing a
+        /// lyric edit should not move it; edits a review held take it back, so the map comes back exactly as it was held.</param>
+        public static void ApplyState(EditorBeatmap editorBeatmap, byte[] state, bool withEditorSettings = false)
         {
-            var decoded = readBeatmap(newState);
+            var decoded = readBeatmap(editorBeatmap, state);
 
             editorBeatmap.BeginChange();
 
@@ -54,17 +70,21 @@ namespace typebeat.Game.Screens.Edit
             editorBeatmap.Clear();
             editorBeatmap.AddRange(decoded.HitObjects.ToArray());
 
-            // The native encoder captures beatmap-level fields (metadata, preview time, audio
-            // lead-in) into every state, so undo/redo must restore them too, otherwise a metadata
-            // or preview-time edit is silently unreverted (and HasUnsavedChanges goes stale).
+            // The native encoder captures every beatmap-level field the mapper edits as text (metadata, difficulty name,
+            // lyric font, preview time, audio lead-in) into every state, so a state must put all of them back. Otherwise an
+            // edit to one is silently unreverted by undo (and HasUnsavedChanges goes stale), and edits a review held come back
+            // only in part: an edit to the tags alone came back as nothing at all, reading as no unsaved change.
             //
-            // The two RESOURCE filenames (audio, background) are deliberately excluded. They are not
-            // editable text: the only thing that writes them is the setup screen's resource flow,
-            // which copies the new file into the beatmap set, DELETES the file the old name pointed
-            // at, and saves immediately. Restoring an older state's filename would therefore point
-            // the map at a file that no longer exists on disk, silently breaking its audio (or
-            // background) as collateral damage of undoing some unrelated lyric edit. There is
-            // nothing to undo back to, so the current filenames are left alone.
+            // Left as the editor has them are the fields saved the moment they change, of which an older state can only hold
+            // an outdated value:
+            // - the RESOURCE files (audio, background, video and its offset). The setup screen's resource flow copies a
+            //   new file into the set, DELETES the file the old name pointed at, and saves at once. Restoring an older
+            //   state's name would point the map at a file that no longer exists, breaking its audio (or background) as
+            //   collateral damage of undoing some unrelated lyric edit;
+            // - the audio gain, which is saved to every difficulty as the slider is released, and heard at once;
+            // - the online ids, which only an upload gives.
+            // The lyric font FILE is not among them: bundling or dropping one saves and reloads the editor, which starts a
+            // new undo history, so no state of this editor names a font file that has since gone.
             var target = decoded.BeatmapInfo.Metadata;
             var current = editorBeatmap.Metadata;
 
@@ -72,18 +92,27 @@ namespace typebeat.Game.Screens.Edit
             current.ArtistUnicode = target.ArtistUnicode;
             current.Title = target.Title;
             current.TitleUnicode = target.TitleUnicode;
-            current.Languages = target.Languages;
             current.Author.Username = target.Author.Username;
+            current.Source = target.Source;
+            current.Tags = target.Tags;
+            current.Languages = target.Languages;
+            current.LyricFont = target.LyricFont;
+            current.LyricFontFile = target.LyricFontFile;
+
+            editorBeatmap.BeatmapInfo.DifficultyName = decoded.BeatmapInfo.DifficultyName;
 
             editorBeatmap.PreviewTime.Value = target.PreviewTime;
             editorBeatmap.AudioLeadIn = decoded.AudioLeadIn;
             editorBeatmap.IntroBeatdrop.Value = decoded.IntroBeatdropTime;
             editorBeatmap.FreestyleColour.Value = decoded.FreestyleColour;
 
+            if (withEditorSettings)
+                editorBeatmap.SetBeatDivisor(decoded.BeatmapInfo.BeatDivisor);
+
             editorBeatmap.EndChange();
         }
 
-        private IBeatmap readBeatmap(byte[] state)
+        private static IBeatmap readBeatmap(EditorBeatmap editorBeatmap, byte[] state)
         {
             using (var stream = new MemoryStream(state))
             using (var reader = new LineBufferedReader(stream, true))

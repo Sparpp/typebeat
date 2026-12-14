@@ -114,7 +114,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                 server = new ReviewTestSetup { List = reviewedList() };
                 server.Install(api);
-                ReviewTestSetup.ClearUnsentFlags(storage);
+                ReviewTestSetup.ClearReviewFiles(storage);
             });
 
             base.SetUpSteps();

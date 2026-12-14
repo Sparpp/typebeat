@@ -346,6 +346,12 @@ namespace typebeat.Game.Rulesets
         public virtual Screens.Edit.Review.EditorReviewLayer? CreateEditorReviewLayer() => null;
 
         /// <summary>
+        /// Supplies the converter that turns a reviewer's local edits of a map into review flags for its owner (see
+        /// <see cref="Screens.Edit.Review.IReviewChangeConverter"/>), or null when the ruleset cannot compare its charts.
+        /// </summary>
+        public virtual Screens.Edit.Review.IReviewChangeConverter? CreateReviewChangeConverter() => null;
+
+        /// <summary>
         /// Whether this ruleset persists beatmaps in a native on-disk text format of its own
         /// rather than the legacy <c>.osu</c> encoder. When true, <see cref="EncodeToNativeFormat"/>
         /// is used to serialise beatmaps for saving and editor undo/redo, and the editor treats

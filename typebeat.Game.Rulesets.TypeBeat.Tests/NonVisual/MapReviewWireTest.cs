@@ -18,8 +18,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
     /// <summary>
     /// The map review wire types: a server listing reads back through the game's own classes with nothing lost
-    /// (including a flag kind this build does not know and fields it has never heard of), and a submission sends
-    /// exactly the contracted flag fields and none of the client's or the server's own bookkeeping.
+    /// (including a flag kind this build does not know and fields it has never heard of), a listing from a server without
+    /// the .osu history reads as having none, the review copy reads back with its charts' exact bytes, and a submission
+    /// sends exactly the contracted flag fields and none of the client's or the server's own bookkeeping.
     /// </summary>
     [TestFixture]
     public class MapReviewWireTest
@@ -35,6 +36,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
   ""some_future_field"": { ""nested"": [1, 2] },
   ""beatmaps"": [
     { ""id"": 501, ""version"": ""Hard"", ""checksum"": ""0123456789abcdef0123456789abcdef"", ""extra"": 1 }
+  ],
+  ""osu_history"": [
+    { ""version_no"": 4, ""sha256"": ""aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"", ""filename"": ""future.osu"" },
+    { ""version_no"": 3, ""sha256"": ""aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"" },
+    { ""version_no"": 2, ""sha256"": ""bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"" }
   ],
   ""reviews"": [
     {
@@ -91,6 +97,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             assertEveryWireFieldSet(list);
             Assert.That(list.Beatmaps, Has.Count.EqualTo(1));
             assertEveryWireFieldSet(list.Beatmaps[0]);
+            Assert.That(list.OsuHistory, Has.Count.EqualTo(3));
+            list.OsuHistory!.ForEach(v => assertEveryWireFieldSet(v));
+            Assert.That(list.OsuHistory.Select(v => v.VersionNo), Is.EqualTo(new[] { 4, 3, 2 }), "newest first, as sent");
+            Assert.That(list.OsuHistory[2].Sha256, Is.EqualTo(new string('b', 64)));
             Assert.That(list.Reviews, Has.Count.EqualTo(1));
 
             var review = list.Reviews[0];
@@ -102,7 +112,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             var flag = review.Flags[0];
             // the server never sends the draft-only members; every other one must have arrived.
-            assertEveryWireFieldSet(flag, "local_id", "beatmap_md5", "picked_part", "picked_boundary_index", "picked_anchor_ms");
+            assertEveryWireFieldSet(flag, "local_id", "beatmap_md5", "picked_part", "picked_boundary_index", "picked_anchor_ms", "converted");
 
             Assert.That(flag.Kind, Is.EqualTo("smudge"), "an unknown kind survives as its string");
             Assert.That(flag.IsDraft, Is.False);
@@ -122,6 +132,95 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void ListFromAServerWithoutTheHistoryReadsWithNoHistory()
+        {
+            // an older server: no osu_history at all, and a field this build has never heard of.
+            var older = JsonConvert.DeserializeObject<APIMapReviewList>(
+                @"{ ""set_id"": 41, ""owner_id"": 7, ""reviewable"": true, ""version_no"": 3, ""beatmaps"": [], ""reviews"": [], ""later"": { ""x"": 1 } }")!;
+
+            // a current server on a set with no stored files: present, and empty.
+            var empty = JsonConvert.DeserializeObject<APIMapReviewList>(@"{ ""set_id"": 41, ""version_no"": 0, ""osu_history"": [] }")!;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(older.OsuHistory, Is.Null, "absent means an older server");
+                Assert.That(older.SetId, Is.EqualTo(41));
+                Assert.That(older.VersionNo, Is.EqualTo(3));
+                Assert.That(older.Reviewable, Is.True);
+                Assert.That(empty.OsuHistory, Is.Not.Null.And.Empty);
+            });
+        }
+
+        [Test]
+        public void CopyReadsBackWithEveryFieldPopulated()
+        {
+            byte[] chart = { 0x74, 0x79, 0x70, 0x65, 0x21, 0x62, 0x65, 0x61, 0x74, 0x00, 0xff, 0x0d, 0x0a };
+
+            string json = @"{
+  ""version_no"": 3,
+  ""files"": [
+    { ""filename"": ""audio.mp3"", ""sha256"": """ + new string('c', 64) + @""", ""size"": 4200000, ""kind"": ""audio"" },
+    { ""filename"": ""sb/hard.osu"", ""sha256"": """ + new string('d', 64) + @""", ""size"": 13 }
+  ],
+  ""charts"": [
+    { ""sha256"": """ + new string('d', 64) + @""", ""content"": """ + Convert.ToBase64String(chart) + @""", ""md5"": ""x"" }
+  ],
+  ""expires"": 60
+}";
+
+            var copy = JsonConvert.DeserializeObject<APIMapReviewCopy>(json)!;
+
+            assertEveryWireFieldSet(copy);
+            Assert.That(copy.Files, Has.Count.EqualTo(2));
+            copy.Files.ForEach(f => assertEveryWireFieldSet(f));
+            Assert.That(copy.Charts, Has.Count.EqualTo(1));
+            assertEveryWireFieldSet(copy.Charts[0]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(copy.VersionNo, Is.EqualTo(3));
+                Assert.That(copy.Files[0].Filename, Is.EqualTo("audio.mp3"));
+                Assert.That(copy.Files[0].Size, Is.EqualTo(4200000));
+                Assert.That(copy.Files[1].Filename, Is.EqualTo("sb/hard.osu"));
+                Assert.That(copy.Charts[0].Sha256, Is.EqualTo(copy.Files[1].Sha256));
+                Assert.That(copy.Charts[0].Content, Is.EqualTo(chart), "base64 on the wire, the exact bytes in hand");
+            });
+        }
+
+        [Test]
+        public void TheFileRequestDownloadsToATemporaryFileOnItsRoute()
+        {
+            var api = new DummyAPIAccess();
+            api.Endpoints.APIUrl = api_root;
+
+            string sha = new string('e', 64);
+            var request = new DownloadMapReviewFileRequest(41, sha);
+            request.AttachAPI(api);
+
+            var web = createWebRequest(request);
+            string? temporary = typeof(APIDownloadRequest).GetField(@"filename", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(request) as string;
+
+            try
+            {
+                Assert.Multiple(() =>
+                {
+                    Assert.That(web, Is.InstanceOf<FileWebRequest>());
+                    Assert.That(web.Url, Is.EqualTo($"{api_root}/api/v2/beatmapsets/41/reviews/copy/files/{sha}"));
+                    Assert.That(web.Method, Is.EqualTo(HttpMethod.Get));
+                    Assert.That(temporary, Is.Not.Null);
+                    Assert.That(System.IO.File.Exists(temporary), Is.True, "the body is written to a temporary file");
+                    Assert.That(request.AllowsAnonymous, Is.False, "the copy routes are signed in only");
+                    Assert.That(new GetMapReviewCopyRequest(41).AllowsAnonymous, Is.False);
+                });
+            }
+            finally
+            {
+                if (temporary != null)
+                    System.IO.File.Delete(temporary);
+            }
+        }
+
+        [Test]
         public void DeletedReadsBack()
         {
             Assert.That(JsonConvert.DeserializeObject<APIMapReviewDeleted>(@"{ ""deleted"": true }")!.Deleted, Is.True);
@@ -133,6 +232,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // a flag holding every member, bookkeeping included, so anything leaking into the body would show.
             var flag = JsonConvert.DeserializeObject<APIMapReviewList>(list_json)!.Reviews[0].Flags[0];
             flag.LocalId = -3;
+            flag.Converted = true;
             flag.BeatmapMd5 = "0123456789abcdef0123456789abcdef";
 
             var setFlag = new APIMapReviewFlag
@@ -180,7 +280,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             foreach (var item in sent)
             {
-                foreach (string bookkeeping in new[] { "local_id", "picked_part", "picked_boundary_index", "picked_anchor_ms", "id", "status", "batch" })
+                foreach (string bookkeeping in new[] { "local_id", "picked_part", "picked_boundary_index", "picked_anchor_ms", "converted", "id", "status", "batch" })
                     Assert.That(names(item), Does.Not.Contain(bookkeeping));
             }
 
@@ -208,6 +308,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 (new ResolveMapReviewFlagRequest(41, 7001, MapReviewWire.STATUS_FIXED, null), HttpMethod.Post, "beatmapsets/41/reviews/flags/7001/resolve"),
                 (new HideMapReviewRequest(41, 900, true), HttpMethod.Post, "beatmapsets/41/reviews/900/hide"),
                 (new DeleteMapReviewRequest(41, 900), HttpMethod.Delete, "beatmapsets/41/reviews/900"),
+                (new GetMapReviewCopyRequest(41), HttpMethod.Get, "beatmapsets/41/reviews/copy"),
             };
 
             Assert.Multiple(() =>

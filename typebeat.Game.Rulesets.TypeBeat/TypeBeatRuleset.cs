@@ -214,6 +214,11 @@ namespace typebeat.Game.Rulesets.TypeBeat
         public override typebeat.Game.Screens.Edit.Review.EditorReviewLayer CreateEditorReviewLayer() => new Edit.Review.ReviewSettingsLayer();
 
         /// <summary>
+        /// Compares an uploaded lyric chart with a reviewer's edited copy and writes the differences as review flags.
+        /// </summary>
+        public override typebeat.Game.Screens.Edit.Review.IReviewChangeConverter CreateReviewChangeConverter() => new Edit.Review.Conversion.TypeBeatReviewChangeConverter();
+
+        /// <summary>
         /// The editor setup screen for type!beat: song metadata, audio/background resources, and a
         /// type!beat section (global offset + in-editor auto-timing). The circle-game sections
         /// (difficulty, combo colours, design) are dropped; they are meaningless for lyrics.

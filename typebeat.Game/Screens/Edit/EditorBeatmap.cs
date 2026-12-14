@@ -638,6 +638,16 @@ namespace typebeat.Game.Screens.Edit
 
         public int BeatDivisor => beatDivisor?.Value ?? 1;
 
+        /// <summary>
+        /// Sets the grid's beat divisor: the editor's, which the divisor the map stores (<see cref="BeatmapInfo.BeatDivisor"/>)
+        /// follows, and that one too when there is no editor around this map.
+        /// </summary>
+        public void SetBeatDivisor(int divisor)
+        {
+            beatDivisor?.SetArbitraryDivisor(divisor);
+            BeatmapInfo.BeatDivisor = divisor;
+        }
+
         protected override void Dispose(bool isDisposing)
         {
             BeatmapSkin?.Dispose();

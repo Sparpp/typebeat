@@ -104,7 +104,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
                 server = new ReviewTestSetup();
                 server.Install(dummyApi);
-                ReviewTestSetup.ClearUnsentFlags(storage);
+                ReviewTestSetup.ClearReviewFiles(storage);
             });
 
             base.SetUpSteps();

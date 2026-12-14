@@ -111,6 +111,12 @@ namespace typebeat.Game.Beatmaps
                 experimentalAudio = audioManager.UseExperimentalWasapi.GetBoundCopy();
                 experimentalAudio.BindValueChanged(_ => updatePlatformOffset(), true);
 
+                // The beatmap's own settings first: a beatmap that was never imported (the editor's review copy) has no
+                // row, and the subscription below then never reports a value, which would drop the player's per-map
+                // offset. For an imported beatmap the subscription reports the stored value straight away, so realm
+                // still decides, and still follows later changes.
+                userBeatmapOffsetClock.Offset = beatmap.Value.BeatmapInfo.UserSettings?.Offset ?? 0;
+
                 // TODO: this doesn't update when using ChangeSource() to change beatmap.
                 beatmapOffsetSubscription = realm.SubscribeToPropertyChanged(
                     r => r.Find<BeatmapInfo>(beatmap.Value.BeatmapInfo.ID)?.UserSettings,

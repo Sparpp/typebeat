@@ -9,6 +9,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Localisation;
 using osu.Framework.Platform;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Database;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
@@ -31,8 +32,11 @@ namespace typebeat.Game.Screens.Edit.Review
     /// API, and each handler first checks it still belongs to the newest request of its kind and to the player
     /// it was sent for.</para>
     /// <para>The session alone tells the player how its writes went; callers never post their own feedback.</para>
+    /// <para>A reviewer whose own copy differs from the upload reviews on the hidden review copy instead (see the other half
+    /// of this class, <c>EditorReviewSession.Copy.cs</c>): the editor switches to it to place flags and back to the
+    /// reviewer's own copy for everything else, and the reviewer's own copy, unsaved edits included, is never touched.</para>
     /// </remarks>
-    public class EditorReviewSession : IDisposable
+    public partial class EditorReviewSession : IDisposable
     {
         /// <summary>
         /// The most flags one submission may carry; the server refuses more.
@@ -54,6 +58,7 @@ namespace typebeat.Game.Screens.Edit.Review
         private static readonly string blocker_out_of_date = EditorReviewStrings.OutOfDate.ToString();
         private static readonly string blocker_difficulty_not_live = EditorReviewStrings.DifficultyNotLive.ToString();
         private static readonly string blocker_unsaved = EditorReviewStrings.NeedsMapAsUploaded.ToString();
+        private static readonly string blocker_newer_upload = EditorReviewStrings.NewerUploadWhileReviewing.ToString();
         private static readonly string reviews_unavailable = EditorReviewStrings.ReviewsUnavailable.ToString();
         private static readonly string write_failed = EditorReviewStrings.WriteFailed.ToString();
         private static readonly string no_longer_exists = EditorReviewStrings.NoLongerExists.ToString();
@@ -135,21 +140,11 @@ namespace typebeat.Game.Screens.Edit.Review
         public string CurrentBeatmapMd5 => host?.ReviewBeatmap.MD5Hash ?? string.Empty;
 
         /// <summary>
-        /// Null when placing flags may begin, otherwise the reason, for the player.
+        /// Null when a review may begin, otherwise the reason, for the player: signed out, a set never uploaded, the listing
+        /// not read, the player's own map, or a map that cannot be reviewed now. How the player's copy compares with the
+        /// upload is not a blocker: <see cref="LocalCopy"/> decides where the review happens (<see cref="StartReview"/>).
         /// </summary>
-        public string? PlacingBlocker => evaluateBlocker(out _);
-
-        /// <summary>
-        /// What the player can do about <see cref="PlacingBlocker"/>.
-        /// </summary>
-        public ReviewPlacingRemedy PlacingRemedy
-        {
-            get
-            {
-                evaluateBlocker(out var remedy);
-                return remedy;
-            }
-        }
+        public string? PlacingBlocker => hardBlocker();
 
         /// <summary>
         /// How many flags the player has placed but not sent, across every difficulty.
@@ -182,10 +177,12 @@ namespace typebeat.Game.Screens.Edit.Review
         public IBindable<bool> IsBusy => isBusy;
 
         private readonly IAPIProvider api;
+        private readonly Storage storage;
         private readonly INotificationOverlay? notifications;
         private readonly BeatmapModelDownloader? downloader;
         private readonly IBindable<bool> preferNoVideo;
         private readonly IPerformFromScreenRunner? performer;
+        private readonly RealmAccess? realm;
         private readonly ReviewDraftStore draftStore;
 
         private readonly IBindable<APIUser> localUser;
@@ -231,16 +228,39 @@ namespace typebeat.Game.Screens.Edit.Review
 
         private bool disposed;
 
+        /// <param name="api">The game's API.</param>
+        /// <param name="storage">Where the unsent flags, held edits and base records are kept, and the game's file store, which
+        /// "Convert local changes to review" reads the reviewer's saved charts from.</param>
+        /// <param name="notifications">Where the session tells the player how things went.</param>
+        /// <param name="downloader">Downloads an update of the set, for "Update my copy".</param>
+        /// <param name="preferNoVideo">Whether that update leaves the video out.</param>
+        /// <param name="performer">Takes the game to song select once the editor is left for an update.</param>
+        /// <param name="copySource">Makes the review copy. The session owns it and disposes it. Without one, a reviewer whose
+        /// copy differs from the upload cannot review.</param>
+        /// <param name="realm">The game's realm, which says which difficulties still exist, so held edits left for one that does
+        /// not are swept away. Without it, none are.</param>
         public EditorReviewSession(IAPIProvider api, Storage storage, INotificationOverlay? notifications, BeatmapModelDownloader? downloader, IBindable<bool> preferNoVideo,
-                                   IPerformFromScreenRunner? performer)
+                                   IPerformFromScreenRunner? performer, IReviewCopySource? copySource = null, RealmAccess? realm = null)
         {
             this.api = api;
+            this.storage = storage;
             this.notifications = notifications;
             this.downloader = downloader;
             this.preferNoVideo = preferNoVideo;
             this.performer = performer;
+            this.copySource = copySource;
+            this.realm = realm;
 
             draftStore = new ReviewDraftStore(storage);
+            heldStore = new ReviewHeldEditsStore(storage);
+            baseStore = new ReviewBaseRecordStore(storage);
+
+            if (copySource != null)
+            {
+                copySource.SweepStale();
+                copyState = copySource.State.GetBoundCopy();
+                copyState.BindValueChanged(onCopyStateChanged);
+            }
 
             userId = api.LocalUser.Value.OnlineID;
 
@@ -263,7 +283,8 @@ namespace typebeat.Game.Screens.Edit.Review
 
         /// <summary>
         /// Called by each editor as it loads, before it shows its first screen. When the player asked to place
-        /// flags after a reload, this is where placing starts, so the editor comes up locked.
+        /// flags after a reload, this is where placing starts, so the editor comes up locked. An editor on the review copy
+        /// always comes up locked, and the reviewer's own editor that a review comes back to gets their held edits back.
         /// </summary>
         internal void Attach(IEditorReviewHost newHost)
         {
@@ -272,34 +293,88 @@ namespace typebeat.Game.Screens.Edit.Review
 
             host = newHost;
 
+            // On the update thread, which realm's async runner needs.
+            sweepHeldEdits();
+
+            bool onCopy = isOnCopy(newHost);
+
+            if (switchingToCopy && !onCopy)
+                switchToCopyOvertaken();
+
+            switchingToCopy = false;
+
+            // Every way back from the review copy leads to the reviewer's own copy, so it is kept while the editor is away.
+            if (!onCopy)
+                ownSet = newHost.ReviewBeatmapSet;
+
             long newSetId = newHost.ReviewBeatmapSet.OnlineID;
             bool setChanged = newSetId != setId;
             setId = newSetId;
 
-            if (checkAccount())
-                return;
+            bool accountChanged = checkAccount();
 
-            if (setChanged || fetchState.Value == ReviewFetchState.Idle || fetchState.Value == ReviewFetchState.Unavailable)
+            if (!accountChanged && (setChanged || fetchState.Value == ReviewFetchState.Idle || fetchState.Value == ReviewFetchState.Unavailable))
                 Refresh();
 
-            if (placeOnNextAttach)
-            {
-                placeOnNextAttach = false;
-
-                // A refresh in flight is judged on the listing it will replace; its answer checks again.
-                if (evaluateBlocker(out _, acceptRefreshing: true) is string reason)
-                    postError(reason);
-                else
-                    enterPlacing();
-            }
-            else if (mode.Value == ReviewSessionMode.Placing && evaluateBlocker(out _, acceptRefreshing: true) is string reason)
-            {
-                // A difficulty switch can land on one that was never uploaded, or one with stray changes.
-                leavePlacing();
-                postError(reason);
-            }
+            if (onCopy)
+                attachOnCopy();
+            else
+                attachOnOwnCopy(newHost, accountChanged);
 
             changed();
+        }
+
+        private void attachOnOwnCopy(IEditorReviewHost ownHost, bool accountChanged)
+        {
+            if (returningToOwnCopy)
+                finishReturn();
+            else if (!accountChanged)
+            {
+                if (placeOnNextAttach)
+                {
+                    placeOnNextAttach = false;
+
+                    // A refresh in flight is judged on the listing it will replace; its answer checks again.
+                    if (placeHereBlocker(acceptRefreshing: true) is string reason)
+                        postError(reason);
+                    else
+                        enterPlacing();
+                }
+                else if (mode.Value == ReviewSessionMode.Placing && placeHereBlocker(acceptRefreshing: true) is string reason)
+                {
+                    // A difficulty switch can land on one that was never uploaded, or one with stray changes.
+                    leavePlacing();
+                    postError(reason);
+                }
+
+                if (startWhenAttached)
+                {
+                    startWhenAttached = false;
+                    startReview(allowRetry: false);
+                }
+            }
+
+            if (mode.Value != ReviewSessionMode.Placing && !placeOnNextAttach)
+                restoreHeldEdits(ownHost);
+        }
+
+        private void attachOnCopy()
+        {
+            placeOnNextAttach = false;
+
+            // A way back was asked for while the switch here was under way.
+            if (returningToOwnCopy)
+            {
+                requestReturnSwitch();
+                return;
+            }
+
+            // The review copy is only for placing flags: an editor on it never runs unlocked.
+            if (mode.Value != ReviewSessionMode.Placing)
+                enterPlacing();
+
+            if (placeHereBlocker(acceptRefreshing: true) is string reason)
+                beginReturn(reason);
         }
 
         /// <summary>
@@ -317,7 +392,14 @@ namespace typebeat.Game.Screens.Edit.Review
         /// <summary>
         /// The reload that would have started placing did not happen (the switch was cancelled).
         /// </summary>
-        internal void CancelPendingPlace() => placeOnNextAttach = false;
+        internal void CancelPendingPlace()
+        {
+            placeOnNextAttach = false;
+            switchingToCopy = false;
+
+            // The player kept editing rather than leave: an update that was to follow is not happening either.
+            leavingToUpdate = false;
+        }
 
         #endregion
 
@@ -370,6 +452,10 @@ namespace typebeat.Game.Screens.Edit.Review
                 if (e is OperationCanceledException)
                     return;
 
+                // A review waiting on this listing does not start on a later one unasked; the tray offers it again.
+                if (startAfterRefresh)
+                    abandonPendingStart();
+
                 FailureMessage = isNotFound(e) ? reviews_unavailable : messageFor(e);
                 fetchState.Value = ReviewFetchState.Failed;
                 changed();
@@ -390,6 +476,7 @@ namespace typebeat.Game.Screens.Edit.Review
             fetchState.Value = ReviewFetchState.Loaded;
 
             reconcileDrafts(list.VersionNo);
+            recordBases(list);
 
             switch (mode.Value)
             {
@@ -409,15 +496,19 @@ namespace typebeat.Game.Screens.Edit.Review
                 case ReviewSessionMode.Placing:
                     Selected = ownCurrentReview();
 
-                    // A newer upload (or the player gaining the set) ends placing on the spot. With no editor attached
-                    // (between the editors of a difficulty switch) there is nothing to judge yet; the next to attach does.
-                    if (host != null && evaluateBlocker(out _) is string reason)
-                    {
-                        leavePlacing();
-                        postError(reason);
-                    }
+                    // A newer upload (or the player gaining the set) ends placing on the spot, on the review copy by going
+                    // back to the reviewer's own copy. With no editor attached (between the editors of a difficulty switch)
+                    // there is nothing to judge yet; the next to attach does.
+                    if (host != null && !returningToOwnCopy && placeHereBlocker() is string reason)
+                        endPlacing(reason);
 
                     break;
+            }
+
+            if (startAfterRefresh)
+            {
+                startAfterRefresh = false;
+                startReview(allowRetry: false);
             }
 
             changed();
@@ -428,7 +519,8 @@ namespace typebeat.Game.Screens.Edit.Review
         #region Viewing and placing
 
         /// <summary>
-        /// Shows one review's flags. Leaves placing if the player was placing.
+        /// Shows one review's flags. Leaves placing if the player was placing; on the review copy, by going back to the
+        /// reviewer's own copy first, where the review is then shown.
         /// </summary>
         public void Select(long reviewId)
         {
@@ -437,34 +529,67 @@ namespace typebeat.Game.Screens.Edit.Review
             if (review == null)
                 return;
 
+            if (onCopyOrReturning)
+            {
+                selectOnReturn = reviewId;
+                beginReturn(null);
+                changed();
+                return;
+            }
+
+            // Picking a review is the player's latest word: a review of their own still waiting for the copy does not take the
+            // editor to the copy once it arrives.
+            abandonPendingStart();
+
+            bool wasPlacing = mode.Value == ReviewSessionMode.Placing;
+
             Selected = review;
             setMode(ReviewSessionMode.Viewing);
+
+            if (wasPlacing && host != null)
+                giveBackHeldEdits(host);
+
             changed();
         }
 
         /// <summary>
-        /// Shows no review.
+        /// Shows no review. On the review copy, goes back to the reviewer's own copy.
         /// </summary>
         public void Deselect()
         {
             if (mode.Value == ReviewSessionMode.None && Selected == null)
                 return;
 
+            if (onCopyOrReturning)
+            {
+                beginReturn(null);
+                changed();
+                return;
+            }
+
+            bool wasPlacing = mode.Value == ReviewSessionMode.Placing;
+
             Selected = null;
             setMode(ReviewSessionMode.None);
+
+            if (wasPlacing && host != null)
+                giveBackHeldEdits(host);
+
             changed();
         }
 
         /// <summary>
-        /// Starts placing flags, which locks the editor.
+        /// Starts placing flags right here, which locks the editor: only on a copy exactly as uploaded (the reviewer's own
+        /// with nothing unsaved, or the review copy). <see cref="StartReview"/> is what the player asks for, and goes wherever
+        /// the review can happen.
         /// </summary>
-        /// <returns>False, with nothing changed, when <see cref="PlacingBlocker"/> holds.</returns>
+        /// <returns>False, with nothing changed, when placing cannot start here.</returns>
         public bool StartPlacing()
         {
             if (mode.Value == ReviewSessionMode.Placing)
                 return true;
 
-            if (evaluateBlocker(out _) != null)
+            if (returningToOwnCopy || placeHereBlocker() != null)
                 return false;
 
             enterPlacing();
@@ -473,29 +598,28 @@ namespace typebeat.Game.Screens.Edit.Review
         }
 
         /// <summary>
-        /// Stops placing flags and unlocks the editor. Unsent flags stay on disk.
+        /// Stops placing flags and unlocks the editor. Unsent flags stay on disk. On the review copy, the editor goes back to
+        /// the reviewer's own copy, staying locked until it is there. Held edits come back either way.
         /// </summary>
         public void StopPlacing()
         {
             if (mode.Value != ReviewSessionMode.Placing)
                 return;
 
-            leavePlacing();
+            endPlacing(null);
             changed();
         }
 
         /// <summary>
-        /// The remedy for unsaved changes: drops them (asking first) and reloads the difficulty, and the reloaded
-        /// editor starts placing as it comes up.
+        /// Drops the unsaved changes (asking first) and reloads the difficulty, and the reloaded editor starts placing as it
+        /// comes up: "Discard changes" for a copy whose only difference is unsaved edits.
         /// </summary>
         public void DiscardChangesAndPlace()
         {
-            if (host == null)
+            if (host == null || onCopyOrReturning)
                 return;
 
-            string? reason = evaluateBlocker(out var remedy);
-
-            if (reason != null && remedy != ReviewPlacingRemedy.DiscardChanges)
+            if (hardBlocker() is string reason)
             {
                 postError(reason);
                 return;
@@ -505,12 +629,33 @@ namespace typebeat.Game.Screens.Edit.Review
         }
 
         /// <summary>
-        /// The remedy for an out of date copy: leaves the editor (through the usual save prompt) and downloads
-        /// the latest upload of the set.
+        /// "Discard changes": for unsaved edits only, <see cref="DiscardChangesAndPlace"/>; for saved edits, which the tray has
+        /// confirmed, replaces the reviewer's copy with the upload by leaving the editor (without asking about unsaved changes)
+        /// and downloading the update.
         /// </summary>
-        public void UpdateMapAndExit()
+        public void DiscardLocalChanges()
         {
-            if (host == null)
+            switch (LocalCopy)
+            {
+                case ReviewLocalCopy.UnsavedChanges:
+                    DiscardChangesAndPlace();
+                    break;
+
+                case ReviewLocalCopy.Changed:
+                    updateMapAndExit(askToSave: false);
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// "Update my copy": leaves the editor (through the usual save prompt) and downloads the latest upload of the set. Any
+        /// edits held for the reviewer's copy (<see cref="DifficultiesWithHeldEdits"/>) go with it, so the tray asks first.
+        /// </summary>
+        public void UpdateMapAndExit() => updateMapAndExit(askToSave: true);
+
+        private void updateMapAndExit(bool askToSave)
+        {
+            if (host == null || onCopyOrReturning)
                 return;
 
             // Captured now: the editor, its loader and this session are gone by the time the download starts.
@@ -520,14 +665,25 @@ namespace typebeat.Game.Screens.Edit.Review
             var notificationOverlay = notifications;
             var runner = performer;
             bool withoutVideo = preferNoVideo.Value;
+            var ownDifficulties = set.Beatmaps.Select(b => b.ID).ToArray();
 
-            host.PromptToSaveThenExit(() =>
+            leavingToUpdate = true;
+
+            if (askToSave)
+                host.PromptToSaveThenExit(afterExit);
+            else
+                host.ExitWithoutSaving(afterExit);
+
+            void afterExit()
             {
+                // The update gives every difficulty a new local id, which no held edits could come back on.
+                dropHeldEdits(ownDifficulties);
+
                 if (runner == null)
                     startUpdate();
                 else
                     runner.PerformFromScreen(_ => startUpdate(), new[] { typeof(SongSelect) });
-            });
+            }
 
             void startUpdate()
             {
@@ -563,23 +719,18 @@ namespace typebeat.Game.Screens.Edit.Review
             locked.Value = newMode == ReviewSessionMode.Placing;
         }
 
-        /// <param name="remedy">What the player can do about the returned reason.</param>
+        /// <summary>
+        /// Why no review can begin at all, whatever copy the editor is on: the reason, or null.
+        /// </summary>
         /// <param name="acceptRefreshing">Whether the last listing still counts while a newer one is being read.
         /// Only safe where the answer is checked again when it lands (placing re-checks in <see cref="onListLoaded"/>).</param>
-        private string? evaluateBlocker(out ReviewPlacingRemedy remedy, bool acceptRefreshing = false)
+        private string? hardBlocker(bool acceptRefreshing = false)
         {
-            remedy = ReviewPlacingRemedy.None;
-
             if (api.State.Value != APIState.Online || !isSignedIn)
                 return blocker_sign_in;
 
             if (host == null || setId <= 0)
                 return blocker_set_not_uploaded;
-
-            var current = host.ReviewBeatmap;
-
-            if (current.OnlineID <= 0)
-                return blocker_difficulty_not_uploaded;
 
             bool listUsable = fetchState.Value == ReviewFetchState.Loaded || (acceptRefreshing && fetchState.Value == ReviewFetchState.Loading);
 
@@ -591,6 +742,37 @@ namespace typebeat.Game.Screens.Edit.Review
 
             if (!List.Reviewable)
                 return blocker_not_reviewable;
+
+            return null;
+        }
+
+        /// <summary>
+        /// Why flags cannot be placed on the difficulty open in the editor: a hard blocker (<see cref="hardBlocker"/>), or a
+        /// copy that is not exactly the upload. On the review copy that can only mean a newer upload.
+        /// </summary>
+        /// <param name="acceptRefreshing">As for <see cref="hardBlocker"/>.</param>
+        private string? placeHereBlocker(bool acceptRefreshing = false)
+        {
+            if (hardBlocker(acceptRefreshing) is string reason)
+                return reason;
+
+            string? differs = differsFromUpload();
+
+            if (differs != null && host != null && isOnCopy(host))
+                return blocker_newer_upload;
+
+            return differs;
+        }
+
+        private string? differsFromUpload()
+        {
+            if (host == null || List == null)
+                return blocker_set_not_uploaded;
+
+            var current = host.ReviewBeatmap;
+
+            if (current.OnlineID <= 0)
+                return blocker_difficulty_not_uploaded;
 
             bool currentIsLive = false;
             var localBeatmaps = host.ReviewBeatmapSet.Beatmaps;
@@ -605,7 +787,7 @@ namespace typebeat.Game.Screens.Edit.Review
 
                     // The open difficulty's own info is the one a save refreshes.
                     if (!sameChecksum(current.MD5Hash, live.Checksum))
-                        return outOfDate(out remedy);
+                        return blocker_out_of_date;
 
                     continue;
                 }
@@ -622,7 +804,7 @@ namespace typebeat.Game.Screens.Edit.Review
                 }
 
                 if (local == null || !sameChecksum(local.MD5Hash, live.Checksum))
-                    return outOfDate(out remedy);
+                    return blocker_out_of_date;
             }
 
             // Uploaded once, but no longer part of the map: the server would refuse every flag on it.
@@ -630,18 +812,9 @@ namespace typebeat.Game.Screens.Edit.Review
                 return blocker_difficulty_not_live;
 
             if (host.HasUnsavedChanges)
-            {
-                remedy = ReviewPlacingRemedy.DiscardChanges;
                 return blocker_unsaved;
-            }
 
             return null;
-
-            static string outOfDate(out ReviewPlacingRemedy r)
-            {
-                r = ReviewPlacingRemedy.UpdateMap;
-                return blocker_out_of_date;
-            }
         }
 
         private static bool sameChecksum(string local, string server) => string.Equals(local, server, StringComparison.OrdinalIgnoreCase);
@@ -653,11 +826,11 @@ namespace typebeat.Game.Screens.Edit.Review
         /// <summary>
         /// Keeps a new unsent flag, placed on the difficulty open in the editor.
         /// </summary>
-        /// <returns>The flag's key (its local id), or 0 when the player is not placing or <see cref="DraftRoom"/> is used up,
-        /// in which case nothing is kept.</returns>
+        /// <returns>The flag's key (its local id), or 0 when the player is not placing (or the editor is on its way back from
+        /// the review copy) or <see cref="DraftRoom"/> is used up, in which case nothing is kept.</returns>
         public long AddDraft(APIMapReviewFlag flag)
         {
-            if (mode.Value != ReviewSessionMode.Placing || DraftRoom <= 0)
+            if (mode.Value != ReviewSessionMode.Placing || returningToOwnCopy || DraftRoom <= 0)
                 return 0;
 
             flag.Id = 0;
@@ -672,7 +845,8 @@ namespace typebeat.Game.Screens.Edit.Review
         }
 
         /// <summary>
-        /// Replaces an unsent flag, keeping its key and the difficulty it was placed on.
+        /// Replaces an unsent flag, keeping its key and the difficulty it was placed on. A converted flag edited this way is the
+        /// player's own from then on: converting again keeps it.
         /// </summary>
         public void UpdateDraft(long key, APIMapReviewFlag flag)
         {
@@ -686,6 +860,7 @@ namespace typebeat.Game.Screens.Edit.Review
 
             flag.Id = 0;
             flag.LocalId = key;
+            flag.Converted = false;
             stampDifficulty(flag, drafts[index]);
 
             drafts[index] = flag;
@@ -1120,7 +1295,8 @@ namespace typebeat.Game.Screens.Edit.Review
         /// <summary>
         /// When the signed-in player is not the one the session was built for, starts over for the new one:
         /// stops placing or viewing, drops the listing and the unsent flags held in memory (theirs stay on disk),
-        /// abandons any request in flight and reads the listing again.
+        /// abandons any request in flight and reads the listing again. On the review copy, placing stops by going back to the
+        /// reviewer's own copy, so the editor stays locked until it is there.
         /// </summary>
         /// <returns>Whether the player had changed.</returns>
         private bool checkAccount()
@@ -1135,10 +1311,28 @@ namespace typebeat.Game.Screens.Edit.Review
             fetchRequest?.Cancel();
             fetchRequest = null;
             letGoOfWrite();
+            forgetCopyRequest();
+            abandonConversion();
+
+            bool backFromCopy = onCopyOrReturning;
+            bool wasPlacing = mode.Value == ReviewSessionMode.Placing;
 
             placeOnNextAttach = false;
+            selectOnReturn = null;
             Selected = null;
-            setMode(ReviewSessionMode.None);
+
+            if (backFromCopy)
+            {
+                setMode(ReviewSessionMode.Placing);
+                beginReturn(null);
+            }
+            else
+            {
+                setMode(ReviewSessionMode.None);
+
+                if (wasPlacing && host != null)
+                    giveBackHeldEdits(host);
+            }
 
             List = null;
             FailureMessage = null;
@@ -1235,9 +1429,12 @@ namespace typebeat.Game.Screens.Edit.Review
             fetchRequest?.Cancel();
             fetchRequest = null;
             letGoOfWrite();
+            abandonConversion();
 
             localUser.UnbindAll();
             apiState.UnbindAll();
+
+            disposeCopySource();
 
             GC.SuppressFinalize(this);
         }

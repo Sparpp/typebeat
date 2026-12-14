@@ -14,8 +14,8 @@ namespace typebeat.Game.Online.API.Requests.Responses
     /// The enumerations (<see cref="Kind"/>, <see cref="Severity"/>, <see cref="Scope"/>, <see cref="Part"/>,
     /// <see cref="Status"/>) stay strings on the wire and here, so a value this build does not know never fails
     /// a response; the values it does know are in <see cref="MapReviewWire"/>.
-    /// A submission never sends <see cref="LocalId"/>, <see cref="Id"/>, <see cref="Status"/> or <see cref="Batch"/>:
-    /// the submit request builds its body explicitly.
+    /// A submission never sends <see cref="LocalId"/>, <see cref="Id"/>, <see cref="Status"/>, <see cref="Batch"/> or
+    /// <see cref="Converted"/>: the submit request builds its body explicitly.
     /// </remarks>
     public class APIMapReviewFlag
     {
@@ -190,6 +190,13 @@ namespace typebeat.Game.Online.API.Requests.Responses
         /// </summary>
         [JsonProperty("picked_anchor_ms")]
         public double? PickedAnchorMs { get; set; }
+
+        /// <summary>
+        /// Drafts only: written by "Convert local changes to review" and not edited since. Converting again replaces such
+        /// drafts; editing one takes it over, and it is kept. Kept in the draft file, never sent.
+        /// </summary>
+        [JsonProperty("converted")]
+        public bool Converted { get; set; }
 
         [JsonIgnore]
         public bool IsDraft => Id == 0;

@@ -267,7 +267,9 @@ namespace typebeat.Game.Screens.Edit.Review
         /// <summary>
         /// The block for writing the player's own review (<paramref name="own"/>, their review of this version once
         /// they have sent one): what they can do with it now, and what is stopping them. What the review holds is on its
-        /// row in the list below, so the block only adds what no row shows (the flags not yet sent).
+        /// row in the list below, so the block only adds what no row shows (the flags not yet sent). When their copy differs
+        /// from the upload it says so, and the review happens on the uploaded map while their copy is left as it is; their
+        /// changes can also be converted into flags.
         /// </summary>
         private void addOwnReview(APIMapReviewList list, APIMapReview? own)
         {
@@ -277,9 +279,12 @@ namespace typebeat.Game.Screens.Edit.Review
 
             if (session.Mode.Value == ReviewSessionMode.Placing)
             {
+                if (session.OnReviewCopy || session.ReturningToOwnCopy)
+                    addText(EditorReviewStrings.ReviewingUploadedMap(session.ReviewCopyVersion));
+
                 addUnsentCount();
                 addButton(EditorReviewStrings.SubmitReview, session.Submit, enabled: !busy && session.UnsentCount > 0);
-                addButton(EditorReviewStrings.StopReviewing, session.StopPlacing);
+                addButton(EditorReviewStrings.StopReviewing, session.StopPlacing, enabled: !session.ReturningToOwnCopy);
                 addDeleteOwn(own, busy);
             }
             else if (!list.Reviewable)
@@ -300,32 +305,162 @@ namespace typebeat.Game.Screens.Edit.Review
             else if (session.PlacingBlocker is string blocker)
             {
                 addText(blocker);
+                addUnsentCount();
+            }
+            else
+            {
+                var local = session.LocalCopyResult;
+                bool started = own != null || session.UnsentCount > 0;
 
-                switch (session.PlacingRemedy)
+                switch (local.State)
                 {
-                    case ReviewPlacingRemedy.UpdateMap:
-                        addButton(EditorReviewStrings.UpdateMap, session.UpdateMapAndExit);
-                        addText(EditorReviewStrings.UpdateMapReplacesChanges);
+                    case ReviewLocalCopy.UnsavedChanges:
+                    case ReviewLocalCopy.Changed:
+                        addText(EditorReviewStrings.LocalCopyDiffers);
+                        addSubline(EditorReviewStrings.LocalCopyStays);
+                        addChangesBase(local);
+                        addUnsentCount();
+                        addStart(started, viaCopy: local.State == ReviewLocalCopy.Changed);
+                        addConvert(olderBase: local.Base == ReviewChangesBase.Older);
+                        addButton(EditorReviewStrings.DiscardChanges, () => discardLocalChanges(local.State), enabled: !copyInProgress && !session.IsConverting, dangerous: true);
                         break;
 
-                    case ReviewPlacingRemedy.DiscardChanges:
-                        addButton(EditorReviewStrings.DiscardChangesAndReview, session.DiscardChangesAndPlace);
+                    case ReviewLocalCopy.Outdated:
+                        // Unsaved edits on an older version can still be converted, warned that they started there.
+                        bool unsaved = session.HasUnsavedEdits;
+
+                        addText(local.OlderVersion is int version ? EditorReviewStrings.OlderVersion(version) : EditorReviewStrings.OlderVersionUnnumbered);
+
+                        if (unsaved)
+                            addSubline(local.OlderVersion is int from ? EditorReviewStrings.ChangesFromOlderVersion(from) : EditorReviewStrings.ChangesFromOlderVersionUnnumbered);
+
+                        addUnsentCount();
+                        addStart(started, viaCopy: true);
+
+                        if (unsaved)
+                            addConvert(olderBase: true);
+
+                        addButton(EditorReviewStrings.UpdateMyCopy, updateMyCopy, enabled: !copyInProgress && !session.IsConverting);
+                        break;
+
+                    default:
+                        if (started)
+                            addUnsentCount();
+
+                        addStart(started, viaCopy: false);
                         break;
                 }
 
-                addUnsentCount();
-            }
-            else if (own == null && session.UnsentCount == 0)
-                addButton(EditorReviewStrings.StartReview, startPlacing);
-            else
-            {
-                addUnsentCount();
-                addButton(EditorReviewStrings.ContinueReview, startPlacing);
                 addDeleteOwn(own, busy);
             }
 
             if (discardedDrafts > 0)
                 addText(EditorReviewStrings.DiscardedDrafts(discardedDrafts));
+        }
+
+        /// <summary>
+        /// Whether the review copy is being made, so starting another way would race it.
+        /// </summary>
+        private bool copyInProgress => session.CopyState.Value.Phase is ReviewCopyPhase.Fetching or ReviewCopyPhase.Building;
+
+        /// <summary>
+        /// Start (or continue) the review. When it happens on the review copy (<paramref name="viaCopy"/>): while the uploaded
+        /// map is being fetched for it, how far that has got and a way to stop; when that failed, why and a way to try again.
+        /// </summary>
+        private void addStart(bool started, bool viaCopy)
+        {
+            var copy = session.CopyState.Value;
+
+            switch (viaCopy ? copy.Phase : ReviewCopyPhase.Idle)
+            {
+                case ReviewCopyPhase.Fetching:
+                case ReviewCopyPhase.Building:
+                    addText(session.CopyProgressPercent is int percent ? EditorReviewStrings.FetchingUploadedMapProgress(percent) : EditorReviewStrings.FetchingUploadedMap);
+                    addButton(EditorReviewStrings.CancelFetch, session.CancelReviewCopy);
+                    return;
+
+                case ReviewCopyPhase.Failed:
+                    addText(copy.Message ?? ReviewCopyStrings.FetchFailed.ToString());
+                    addButton(EditorReviewStrings.TryAgain, startReview, enabled: !session.IsConverting);
+                    return;
+            }
+
+            addButton(started ? EditorReviewStrings.ContinueReview : EditorReviewStrings.StartReview, startReview, enabled: !session.IsConverting);
+        }
+
+        /// <summary>
+        /// "Convert local changes to review", between starting a review and discarding the changes: the player's changes become
+        /// unsent flags on the upload. When they started from an older version it asks first, since the mapper's changes since
+        /// would be flagged too, the other way round. Not while a write is in flight: a submission's answer is what moves the
+        /// flags it sends into the sent review, so a conversion waits for it.
+        /// </summary>
+        private void addConvert(bool olderBase)
+        {
+            bool converting = session.IsConverting;
+            bool busy = session.IsBusy.Value;
+
+            // While the uploaded map is fetched for it, the line about fetching says so.
+            if (converting && !copyInProgress)
+                addText(EditorReviewStrings.ConvertingLocalChanges);
+
+            addButton(EditorReviewStrings.ConvertLocalChanges, () => convertLocalChanges(olderBase), enabled: !converting && !copyInProgress && !busy);
+        }
+
+        private void convertLocalChanges(bool olderBase)
+        {
+            if (!olderBase)
+            {
+                session.ConvertLocalChanges();
+                return;
+            }
+
+            dialogOverlay?.Push(new ConvertOlderChangesDialog(() => session.ConvertLocalChanges()));
+        }
+
+        /// <summary>
+        /// Where saved edits started from, when that is worth knowing: an older upload, or one the game cannot tell.
+        /// </summary>
+        private void addChangesBase(ReviewLocalCopyResult local)
+        {
+            switch (local.Base)
+            {
+                case ReviewChangesBase.Older:
+                    addSubline(local.BaseVersion is int version ? EditorReviewStrings.ChangesFromOlderVersion(version) : EditorReviewStrings.ChangesFromOlderVersionUnnumbered);
+                    break;
+
+                case ReviewChangesBase.Unknown:
+                    addSubline(EditorReviewStrings.ChangesBaseUnknown);
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// "Update my copy" replaces the reviewer's copy, and with it the edits held for it while they reviewed, so when there are
+        /// any it asks first, naming the difficulties they are on.
+        /// </summary>
+        private void updateMyCopy()
+        {
+            var held = session.DifficultiesWithHeldEdits();
+
+            if (held.Count == 0)
+            {
+                session.UpdateMapAndExit();
+                return;
+            }
+
+            dialogOverlay?.Push(new UpdateMyCopyDialog(held, session.UpdateMapAndExit));
+        }
+
+        private void discardLocalChanges(ReviewLocalCopy state)
+        {
+            // Unsaved edits are asked about by the editor's own dialog; saved ones are asked about here, since the copy is replaced.
+            if (state != ReviewLocalCopy.Changed)
+            {
+                session.DiscardLocalChanges();
+                return;
+            }
+
+            dialogOverlay?.Push(new DiscardLocalChangesDialog(session.DiscardLocalChanges));
         }
 
         /// <summary>
@@ -350,13 +485,25 @@ namespace typebeat.Game.Screens.Edit.Review
             addButton(EditorReviewStrings.DeleteMyReview, () => confirmDelete(reviewId, EditorReviewStrings.DeleteOwnReviewConfirm), enabled: !busy, dangerous: true);
         }
 
-        private void startPlacing()
+        private void startReview()
         {
-            if (!session.StartPlacing())
-                return;
+            switch (session.StartReview())
+            {
+                case ReviewStartOutcome.Placing:
+                    switchToCompose();
+                    this.HidePopover();
+                    break;
 
-            switchToCompose();
-            this.HidePopover();
+                // The editor is going; a new one comes up placing.
+                case ReviewStartOutcome.Switching:
+                    this.HidePopover();
+                    break;
+
+                // Stays open, showing how fetching the uploaded map goes; the editor switches once it is ready.
+                case ReviewStartOutcome.Fetching:
+                case ReviewStartOutcome.Refused:
+                    break;
+            }
         }
 
         #endregion
@@ -416,6 +563,13 @@ namespace typebeat.Game.Screens.Edit.Review
         {
             session.Select(review.Id);
 
+            // Picked on the review copy: the editor goes back to the player's own copy and shows it there.
+            if (session.ReturningToOwnCopy)
+            {
+                this.HidePopover();
+                return;
+            }
+
             if (session.Mode.Value != ReviewSessionMode.Viewing)
                 return;
 
@@ -457,6 +611,26 @@ namespace typebeat.Game.Screens.Edit.Review
             {
                 RelativeSizeAxes = Axes.X,
                 AutoSizeAxes = Axes.Y,
+                Text = text,
+            });
+        }
+
+        /// <summary>
+        /// A quieter line under the one before it.
+        /// </summary>
+        private void addSubline(LocalisableString text)
+        {
+            messages.Add(text);
+
+            content.Add(new OsuTextFlowContainer(s =>
+            {
+                s.Font = OsuFont.GetFont(size: 12);
+                s.Colour = colourProvider.Content2;
+            })
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Margin = new MarginPadding { Top = -4 },
                 Text = text,
             });
         }

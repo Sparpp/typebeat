@@ -184,11 +184,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests
         }
 
         /// <summary>
-        /// Deletes every player's unsent flags from <paramref name="storage"/>. They are kept on disk per player and set,
-        /// so a test that placed some would hand them to the next; call this in a scene's set-up steps, before the editor
-        /// loads.
+        /// Deletes every player's unsent flags from <paramref name="storage"/>, and the review copies with their held edits
+        /// and base records. They are kept on disk per player, set or difficulty, so a test that left some would hand them to
+        /// the next; call this in a scene's set-up steps, before the editor loads.
         /// </summary>
-        public static void ClearUnsentFlags(Storage storage) => storage.DeleteDirectory(ReviewDraftStore.DIRECTORY);
+        public static void ClearReviewFiles(Storage storage)
+        {
+            storage.DeleteDirectory(ReviewDraftStore.DIRECTORY);
+            storage.DeleteDirectory(ReviewCopyCache.DIRECTORY);
+        }
 
         public static APIException Refusal(HttpStatusCode status, string message) => new APIException(message, null, status);
 
