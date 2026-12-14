@@ -329,8 +329,15 @@ namespace typebeat.Game.Rulesets
             if (score.IsLegacyScore)
                 modsToCheck = modsToCheck.Where(m => m is not ModClassic);
 
-            return modsToCheck.All(m => m.IsRankedFor(score.BeatmapInfo));
+            return ModsEarnPerformancePoints(modsToCheck.ToArray(), score.BeatmapInfo);
         }
+
+        /// <summary>
+        /// Whether a play with <paramref name="mods"/> on <paramref name="beatmap"/> can earn pp, as far as
+        /// the mods decide it. Mod select and the song select mods button show "Unranked" when it can't.
+        /// </summary>
+        public virtual bool ModsEarnPerformancePoints(IReadOnlyList<Mod> mods, BeatmapInfo? beatmap)
+            => mods.All(m => m.IsRankedFor(beatmap));
 
         /// <summary>
         /// Supplies a whole custom editor compose screen for the ruleset's editing surface

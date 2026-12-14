@@ -70,10 +70,10 @@ namespace typebeat.Game.Rulesets.TypeBeat
         /// </summary>
         public override PerformanceCalculator CreatePerformanceCalculator() => new TypeBeatPerformanceCalculator(this);
 
-        /// <summary>Ranked pp eligibility retains the base score, map and mod gates and requires
-        /// a standard eligible clock rate. Local estimates use the separate display gate.</summary>
-        public override bool ScoreEarnsPerformancePoints(ScoreInfo score)
-            => base.ScoreEarnsPerformancePoints(score) && PerformancePoints.EligibleRate(score.Mods) != null;
+        /// <summary>Ranked mods earn pp only at a standard clock rate: a custom Double Time or Half Time
+        /// speed still ranks on the score leaderboards but earns no pp, so mod select shows it as unranked.</summary>
+        public override bool ModsEarnPerformancePoints(IReadOnlyList<Mod> mods, BeatmapInfo? beatmap)
+            => base.ModsEarnPerformancePoints(mods, beatmap) && PerformancePoints.EligibleRate(mods) != null;
 
         public override bool ScoreSupportsPerformancePoints(ScoreInfo score)
             => PolyglotRatingSupport.SupportsDeclaredLanguage(score.BeatmapInfo?.Metadata.Language ?? BeatmapLanguage.Unspecified, score.Mods);

@@ -228,7 +228,10 @@ namespace typebeat.Game.Screens.Select
             }
             else
             {
-                if (Mods.Value.Any(m => !m.IsRankedFor(beatmap.Value.BeatmapInfo)))
+                bool earnsPerformancePoints = Ruleset.Value?.CreateInstance().ModsEarnPerformancePoints(Mods.Value, beatmap.Value.BeatmapInfo)
+                                              ?? Mods.Value.All(m => m.IsRankedFor(beatmap.Value.BeatmapInfo));
+
+                if (!earnsPerformancePoints)
                 {
                     unrankedBadge.MoveToX(0, duration, easing);
                     unrankedBadge.FadeIn(duration, easing);
