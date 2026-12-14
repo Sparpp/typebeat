@@ -391,6 +391,45 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestSubdivisionAndOtherFlagsStandOnTheWordsCentre()
+        {
+            long subdivision = 0;
+            long other = 0;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddUntilStep("compose is read-only", () => state().ReadOnly.Value);
+            AddStep("flag \"hello\"'s cut and the whole word", () =>
+            {
+                var lines = TypeBeatEditorOperations.OrderedLines(EditorBeatmap).Select(h => h.Line).ToList();
+
+                var cut = ReviewAnchors.CaptureWord(lines, 0, 0, ReviewFlagPart.Boundary, 0);
+                cut.Kind = MapReviewWire.KIND_SUBDIVISIONS;
+                cut.Severity = MapReviewWire.SEVERITY_MUST_FIX;
+                cut.TargetMs = 1300;
+                subdivision = ReviewSession.AddDraft(cut);
+
+                var note = ReviewAnchors.CaptureWord(lines, 0, 0, ReviewFlagPart.Whole);
+                note.Kind = MapReviewWire.KIND_OTHER;
+                note.Severity = MapReviewWire.SEVERITY_SUGGESTION;
+                note.Text = "look here";
+                other = ReviewSession.AddDraft(note);
+            });
+            AddUntilStep("both stand on the word's centre, not its start or its cut", () => new[] { subdivision, other }.All(key =>
+                key != 0 && strip().ReviewPinFor(key) is Drawable pin && Math.Abs(xOf(pin) - strip().PositionOf(1450)) < 1));
+
+            grabPin(() => subdivision);
+            dragPinTo(() => subdivision, 1900);
+            AddWaitStep("let it follow", 2);
+            AddAssert("the subdivision flag does not move along the word", () => xOf(strip().ReviewPinFor(subdivision)!), () => Is.EqualTo(strip().PositionOf(1450)).Within(1));
+            AddStep("let go", () => InputManager.ReleaseButton(MouseButton.Left));
+            AddAssert("it still points at the cut", () =>
+            {
+                var flag = ReviewSession.VisibleFlags.Single(f => f.Key == subdivision);
+                return flag.Part == MapReviewWire.PART_BOUNDARY && flag.BoundaryIndex == 0;
+            });
+        }
+
+        [Test]
         public void TestDraggingASentFlagWithdrawsItAndKeepsTheMovedCopyUnsent()
         {
             const long sent = 9301;

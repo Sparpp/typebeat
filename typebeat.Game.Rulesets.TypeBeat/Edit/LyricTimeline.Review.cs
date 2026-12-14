@@ -308,14 +308,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     }
                     else
                     {
-                        var place = ReviewFlags.PartOf(flag) switch
-                        {
-                            ReviewFlagPart.Start => PinPlace.WordStart,
-                            ReviewFlagPart.End => PinPlace.WordEnd,
-                            // A boundary flag whose word has no subdivisions left points at the whole word.
-                            ReviewFlagPart.Boundary when anchor.BoundaryIndex >= 0 => PinPlace.Boundary,
-                            _ => PinPlace.WordWhole,
-                        };
+                        // Subdivision and other flags are about the word, not a moment in it, so they stand on the
+                        // word's centre wherever they point. Only too early and too late stand on a time.
+                        var place = ReviewFlags.KindOf(flag) is ReviewFlagKind.Subdivisions or ReviewFlagKind.Other
+                            ? PinPlace.WordCentre
+                            : ReviewFlags.PartOf(flag) switch
+                            {
+                                ReviewFlagPart.Start => PinPlace.WordStart,
+                                ReviewFlagPart.End => PinPlace.WordEnd,
+                                // A boundary flag whose word has no subdivisions left points at the whole word.
+                                ReviewFlagPart.Boundary when anchor.BoundaryIndex >= 0 => PinPlace.Boundary,
+                                _ => PinPlace.WordWhole,
+                            };
 
                         nextPin().Set(flag, place, anchor.LineIndex, anchor.UnitIndex, anchor.BoundaryIndex);
                     }
@@ -492,9 +496,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 var kind = ReviewFlags.KindOf(flag);
                 bool edges = kind == ReviewFlagKind.Early || kind == ReviewFlagKind.Late;
 
-                // Notes are about the whole word; wrong subdivisions go on a subdivision or the whole word; too early
-                // and too late on any of it.
-                if (!edges && kind != ReviewFlagKind.Subdivisions)
+                // Only too early and too late move along the word. Subdivision and other flags stand on its centre.
+                if (!edges)
                     return false;
 
                 var ordered = EditorLineSnapshot.For(strip.editorBeatmap).Lines;
@@ -902,6 +905,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             private enum PinPlace
             {
                 WordWhole,
+                WordCentre,
                 WordStart,
                 WordEnd,
                 Boundary,
@@ -1041,6 +1045,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                     switch (Place)
                     {
+                        case PinPlace.WordCentre:
+                            return (unit.StartTime + unit.EndTime) / 2;
+
                         case PinPlace.WordEnd:
                             return unit.EndTime;
 
