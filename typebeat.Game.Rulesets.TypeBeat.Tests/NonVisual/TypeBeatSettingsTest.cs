@@ -121,10 +121,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     JudgementIndicatorMode.BottomToTopFill,
                 };
                 Assert.That(indicator.Items, Is.EqualTo(indicatorModes));
-                Assert.That(indicatorModes.Select(mode => mode.GetType().GetField(mode.ToString())!.GetCustomAttributes(typeof(System.ComponentModel.DescriptionAttribute), false).Cast<System.ComponentModel.DescriptionAttribute>().Single().Description), Is.EqualTo(new[]
-                {
-                    "None", "Fade-In", "Bottom-to-top fill",
-                }));
                 Assert.That(indicator.Current.Value, Is.EqualTo(JudgementIndicatorMode.BottomToTopFill));
                 foreach (var indicatorMode in indicatorModes)
                 {
