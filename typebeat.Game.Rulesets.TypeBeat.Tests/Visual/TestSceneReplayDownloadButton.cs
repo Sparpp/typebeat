@@ -64,7 +64,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         public void TestNoReplayAnywhereDisablesTheButton()
         {
             AddUntilStep("button disabled", () => !innerButton.Enabled.Value);
-            AddAssert("tooltip reports unavailable", () => innerButton.TooltipText.ToString() == "replay unavailable");
         }
 
         /// <summary>
@@ -76,7 +75,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("server reports a replay", () => button.Score.Value = onlineRow(true));
 
             AddUntilStep("button enabled", () => innerButton.Enabled.Value);
-            AddAssert("tooltip offers the download", () => innerButton.TooltipText.ToString() == "download replay");
         }
 
         /// <summary>

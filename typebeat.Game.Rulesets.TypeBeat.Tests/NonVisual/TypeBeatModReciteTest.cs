@@ -34,7 +34,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var mod = new TypeBeatModRecite();
 
-            Assert.AreEqual("Recite", mod.Name);
             Assert.AreEqual("RE", mod.Acronym);
             // DifficultyIncrease, following Flashlight (the mod whose behaviour it copies) rather
             // than Fletcher (its structural template): it adds a handicap on top of the same input

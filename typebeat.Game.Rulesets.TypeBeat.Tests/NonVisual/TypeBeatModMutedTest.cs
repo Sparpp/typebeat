@@ -28,11 +28,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var mod = new TypeBeatModMuted();
 
-            Assert.AreEqual("Muted", mod.Name);
             Assert.AreEqual("MU", mod.Acronym);
             Assert.AreEqual(ModType.Fun, mod.Type);
             Assert.IsTrue(mod.Ranked, "Muted is a flex, not a cheat; its scores must reach the leaderboards.");
-            Assert.AreEqual("Can you still feel the rhythm without music?", mod.Description.ToString());
             Assert.IsTrue(mod.HasImplementation);
             Assert.IsNotNull(mod.Icon);
         }

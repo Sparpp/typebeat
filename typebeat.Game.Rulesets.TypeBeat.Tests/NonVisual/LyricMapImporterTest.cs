@@ -13,6 +13,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using typebeat.Game.Audio;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.Formats;
 using typebeat.Game.IO;
@@ -943,7 +944,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.Multiple(() =>
             {
                 Assert.That(result.Success, Is.False);
-                Assert.That(result.Error, Does.Contain("AAC (ADTS)"));
+                Assert.That(result.Error, Does.Contain(AudioProbeMessages.Problem(AudioFormatProbe.Probe(new MemoryStream(adtsHeader)))));
             });
         }
 

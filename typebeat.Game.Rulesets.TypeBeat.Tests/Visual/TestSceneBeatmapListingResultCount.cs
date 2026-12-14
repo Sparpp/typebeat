@@ -85,13 +85,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         public void TestCountFollowsTheSearch()
         {
             searchFor("stars>5", total: 1234, cards: 3);
-            AddUntilStep("shows 1,234 results", () => shownCount(), () => Is.EqualTo("1,234 results"));
+            AddUntilStep("shows 1,234 results", () => shownCount(), () => Is.EqualTo(BeatmapListingFilterControl.FormatResultCount(1234)));
 
             searchFor("stars>9", total: 1, cards: 1);
-            AddUntilStep("one is singular", () => shownCount(), () => Is.EqualTo("1 result"));
+            AddUntilStep("one is singular", () => shownCount(), () => Is.EqualTo(BeatmapListingFilterControl.FormatResultCount(1)));
 
             searchFor("stars>99", total: 0, cards: 0);
-            AddUntilStep("none is 0 results", () => shownCount(), () => Is.EqualTo("0 results"));
+            AddUntilStep("none is 0 results", () => shownCount(), () => Is.EqualTo(BeatmapListingFilterControl.FormatResultCount(0)));
 
             AddStep("switch the category filter", () =>
             {
@@ -99,14 +99,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 nextPageCount = 2;
                 overlay.ChildrenOfType<BeatmapListingSearchControl>().Single().Category.Value = SearchCategory.Ranked;
             });
-            AddUntilStep("a filter change updates it", () => shownCount(), () => Is.EqualTo("42 results"));
+            AddUntilStep("a filter change updates it", () => shownCount(), () => Is.EqualTo(BeatmapListingFilterControl.FormatResultCount(42)));
         }
 
         [Test]
         public void TestAServerWithoutATotalHidesTheCount()
         {
             searchFor("stars>5", total: 1234, cards: 3);
-            AddUntilStep("count shown", () => shownCount(), () => Is.EqualTo("1,234 results"));
+            AddUntilStep("count shown", () => shownCount(), () => Is.EqualTo(BeatmapListingFilterControl.FormatResultCount(1234)));
 
             searchFor("stars>6", total: null, cards: 3);
             AddUntilStep("count hidden", () => countAlpha(), () => Is.Zero);
@@ -116,7 +116,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         public void TestAFailedSearchHidesTheCount()
         {
             searchFor("stars>5", total: 1234, cards: 3);
-            AddUntilStep("count shown", () => shownCount(), () => Is.EqualTo("1,234 results"));
+            AddUntilStep("count shown", () => shownCount(), () => Is.EqualTo(BeatmapListingFilterControl.FormatResultCount(1234)));
 
             // The dimmed old count would otherwise sit there as if it were the failed search's.
             AddStep("fail the next search", () => nextFails = true);
@@ -125,7 +125,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("answer again", () => nextFails = false);
             searchFor("stars>7", total: 12, cards: 3);
-            AddUntilStep("count back", () => shownCount(), () => Is.EqualTo("12 results"));
+            AddUntilStep("count back", () => shownCount(), () => Is.EqualTo(BeatmapListingFilterControl.FormatResultCount(12)));
         }
 
         [Test]
@@ -140,7 +140,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 overlayHost.Width = 1024;
             });
             searchFor("a long query", total: 1_234_567, cards: 3);
-            AddUntilStep("shows the count", () => shownCount(), () => Is.EqualTo("1,234,567 results"));
+            AddUntilStep("shows the count", () => shownCount(), () => Is.EqualTo(BeatmapListingFilterControl.FormatResultCount(1_234_567)));
 
             AddAssert("sort tabs end left of the count", () =>
             {

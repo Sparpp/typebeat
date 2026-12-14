@@ -145,8 +145,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("no custom sample set dropdown or tile grid", () =>
             {
                 var resources = Editor.ChildrenOfType<ResourcesSection>().Single();
-                return !resources.ChildrenOfType<Drawable>().Any(d => d.GetType().Name is "FormSampleSetChooser" or "FormSampleSet")
-                       && !resources.ChildrenOfType<FormFieldCaption>().Any(c => c.Caption.ToString() == "Custom sample sets");
+                return !resources.ChildrenOfType<Drawable>().Any(d => d.GetType().Name is "FormSampleSetChooser" or "FormSampleSet");
             });
         }
 

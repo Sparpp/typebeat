@@ -8,6 +8,7 @@ using System.IO;
 using NUnit.Framework;
 using osu.Framework.Extensions;
 using osu.Framework.Testing;
+using typebeat.Game.Audio;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Extensions;
 using typebeat.Game.Models;
@@ -64,7 +65,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             string? message = ResourcesSection.UnsupportedAudioTrackMessage(new FileInfo(path));
 
             Assert.That(message, Is.Not.Null);
-            Assert.That(message, Does.Contain("an MP4/M4A container"));
+            Assert.That(message, Does.Contain(m4aProblem));
         }
 
         /// <summary>
@@ -100,14 +101,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             {
                 foreach (string? message in formatMessages)
                 {
-                    Assert.That(message, Does.Contain("is an MP4/M4A container"));
-                    Assert.That(message, Does.Not.Contain("platform"));
+                    Assert.That(message, Does.Contain(m4aProblem));
                 }
 
                 foreach (string? message in notAudioMessages)
                 {
-                    Assert.That(message, Does.Contain("does not look like audio (unrecognised data)"));
-                    Assert.That(message, Does.Not.Contain("platform"));
+                    Assert.That(message, Does.Contain(problemOf(File.ReadAllBytes(text))));
                 }
             });
         }
@@ -131,7 +130,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(message, Is.Not.Null);
             Assert.That(message, Does.Contain("audio.mp3"));
-            Assert.That(message, Does.Contain("an MP4/M4A container"));
+            Assert.That(message, Does.Contain(m4aProblem));
         }
 
         [Test]
@@ -151,6 +150,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             set.Beatmaps[0].Metadata.AudioFile = "other.mp3";
 
             Assert.That(SubmissionAudioCheck.Check(set, storage.GetStorageForDirectory("files")), Does.Contain("other.mp3"));
+        }
+
+        private static string m4aProblem => problemOf(m4a_bytes);
+
+        private static string problemOf(byte[] contents)
+        {
+            using (var stream = new MemoryStream(contents))
+                return AudioProbeMessages.Problem(AudioFormatProbe.Probe(stream));
         }
 
         private static BeatmapSetInfo setWithAudio(TemporaryNativeStorage storage, string filename, byte[] audio)

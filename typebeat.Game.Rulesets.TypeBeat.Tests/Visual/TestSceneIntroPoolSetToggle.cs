@@ -160,13 +160,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             // No difficulty declares a beatdrop, so before any override the set was never a candidate: "No intro set",
             // not "Not on intro" (which is for sets with an authored beatdrop the user turned off).
-            AddUntilStep("set starts under no intro set", () => groupOfSet(), () => Is.EqualTo("No intro set"));
+            AddUntilStep("set starts under no intro set", () => groupOfSet(), () => Is.EqualTo(BeatmapCarouselFilterGroupingStrings.NoIntroSet.ToString()));
 
             AddStep("tick it", () => introToggle(setPanel.ContextMenuItems)!.Action.Value?.Invoke());
-            AddUntilStep("set moved to enabled on intro", () => groupOfSet(), () => Is.EqualTo("Enabled on intro"));
+            AddUntilStep("set moved to enabled on intro", () => groupOfSet(), () => Is.EqualTo(BeatmapCarouselFilterGroupingStrings.EnabledOnIntro.ToString()));
 
             AddStep("untick it", () => introToggle(setPanel.ContextMenuItems)!.Action.Value?.Invoke());
-            AddUntilStep("set moved back", () => groupOfSet(), () => Is.EqualTo("No intro set"));
+            AddUntilStep("set moved back", () => groupOfSet(), () => Is.EqualTo(BeatmapCarouselFilterGroupingStrings.NoIntroSet.ToString()));
 
             AddStep("restore grouping", () => config.SetValue(OsuSetting.SongSelectGroupMode, GroupMode.None));
         }

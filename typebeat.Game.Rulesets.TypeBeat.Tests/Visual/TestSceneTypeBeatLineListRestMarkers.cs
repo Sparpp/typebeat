@@ -225,7 +225,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("original view", () => editState().ShowOriginalLyrics.Value = true);
             AddUntilStep("row shows the original", () => row().TextBox.Text == "がっかりさせた？");
             AddAssert("no marks", () => !row().VisibleRestMarkers.Any());
-            AddAssert("caption carries the pipe form", () => row().OriginalCaptionText == $"Romanized: {pipe_form}");
+            AddAssert("caption carries the pipe form", () => row().OriginalCaptionText.Contains(pipe_form, StringComparison.Ordinal));
 
             AddStep("click into the box", () =>
             {

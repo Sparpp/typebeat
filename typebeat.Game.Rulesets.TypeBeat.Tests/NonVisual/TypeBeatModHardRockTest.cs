@@ -182,7 +182,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var mod = new TypeBeatModHardRock();
 
-            Assert.AreEqual("Hard Rock", mod.Name);
             Assert.AreEqual("HR", mod.Acronym);
             Assert.AreEqual(ModType.DifficultyIncrease, mod.Type);
             Assert.IsTrue(mod.Ranked, "Hard Rock is a priced handicap; its scores must reach the leaderboards.");

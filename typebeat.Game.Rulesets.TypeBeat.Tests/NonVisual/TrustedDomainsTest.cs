@@ -67,7 +67,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var endpoints = new TypebeatEndpointConfiguration();
 
-            Assert.That(endpoints.BeatmapSubmissionServiceUrl, Is.EqualTo("https://bss.typebeat.sh/bss"));
+            Assert.That(endpoints.BeatmapSubmissionServiceUrl, Does.StartWith(TypebeatEndpointConfiguration.PRODUCTION_BSS_ROOT));
         }
 
         /// <summary>

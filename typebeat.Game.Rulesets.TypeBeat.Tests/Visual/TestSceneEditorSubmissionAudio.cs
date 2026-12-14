@@ -13,6 +13,7 @@ using osu.Framework.Input.Events;
 using osu.Framework.Input.States;
 using osu.Framework.Platform;
 using osu.Framework.Testing;
+using typebeat.Game.Audio;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Extensions;
 using typebeat.Game.Input.Bindings;
@@ -131,7 +132,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddWaitStep("let any screen load and any request go out", 5);
 
             AddAssert("refused naming the content", () => notifications.Posted.OfType<SimpleNotification>().Select(n => n.Text.ToString()),
-                () => Has.Some.Contains(audio_file).And.Some.Contains("an MP4/M4A container"));
+                () => Has.Some.Contains(audio_file).And.Some.Contains(AudioProbeMessages.Problem(AudioFormatProbe.Probe(new MemoryStream(m4a_bytes)))));
             AddAssert("submission screen not pushed", () => !(Stack.CurrentScreen is BeatmapSubmissionScreen));
             AddAssert("no set was created or updated", () => requests.OfType<PutBeatmapSetRequest>(), () => Is.Empty);
         }
@@ -143,7 +144,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddWaitStep("let any screen load and any request go out", 5);
 
             AddAssert("refused naming the file", () => notifications.Posted.OfType<SimpleNotification>().Select(n => n.Text.ToString()),
-                () => Has.Some.Contains($"{audio_file} is missing from the beatmap set"));
+                () => Has.Some.Contains(audio_file));
             AddAssert("submission screen not pushed", () => !(Stack.CurrentScreen is BeatmapSubmissionScreen));
         }
 

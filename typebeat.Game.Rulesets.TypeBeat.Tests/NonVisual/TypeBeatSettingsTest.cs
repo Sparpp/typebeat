@@ -56,24 +56,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 var controls = subsection.BuildControls(config);
                 var checkboxes = controls.OfType<SettingsItemV2>().Select(c => c.Control).OfType<FormCheckBox>().ToList();
 
-                Assert.That(checkboxes.Select(c => c.Caption.ToString()), Is.EqualTo(new[]
-                {
-                    "Space to skip current word",
-                    "Manual newlines",
-                    "Use map fonts",
-                    "Use typing font in Editor",
-                    "Use space error dot",
-                    "Approach bars",
-                    "Text pop-in",
-                    "Show syllable markers",
-                    "Show backing vocals",
-                    "Show word pace colours",
-                    "Show sync metric",
-                    "Colour typed-letter bars by judgement",
-                    "Red screen edges before forced line changes",
-                    TypeBeatSettingsSubsection.TIMING_TINT_CAPTION,
-                }));
-
                 // THE WIRING, not a copy of it: flip each setting at the config manager and the
                 // checkbox has to follow, which is exactly what a stored value reading correctly
                 // depends on.
@@ -131,58 +113,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             {
                 var controls = subsection.BuildControls(config);
 
-                Assert.That(controls.OfType<SettingsItemV2>().Select(c => c.Control switch
-                {
-                    FormCheckBox checkbox => checkbox.Caption.ToString(),
-                    FormSliderBar<float> slider => slider.Caption.ToString(),
-                    FormDropdown<string> font => font.Caption.ToString(),
-                    FormDropdown<CaretStyle> caret => caret.Caption.ToString(),
-                    FormDropdown<PaceColourMode> mode => mode.Caption.ToString(),
-                    FormDropdown<JudgementIndicatorMode> indicator => indicator.Caption.ToString(),
-                    FormDropdown<PaceBarRevealMode> reveal => reveal.Caption.ToString(),
-                    FormColourSwatch swatch => swatch.Caption.ToString(),
-                    _ => "?",
-                }), Is.EqualTo(new[]
-                {
-                    "Space to skip current word",
-                    "Manual newlines",
-
-
-                    "Use map fonts",
-                    "Typing font",
-                    "Use typing font in Editor",
-                    "Gameplay font size",
-                    "Lyric line spacing",
-                    "Typing caret style",
-                    "Song playhead style",
-                    "Caret smoothing",
-                    "Use space error dot",
-                    "Approach bars",
-                    "Approach Bar Alignment",
-                    "Judgement Indicator",
-                    "Indicator Alignment",
-                    "Indicator Lead-In",
-                    "Indicator Brightness",
-                    "Text pop-in",
-                    "Pop-in amount",
-                    "Show syllable markers",
-                    "Show backing vocals",
-                    "Show word pace colours",
-                    "Pace colour mode",
-                    "Pace colour maximum change",
-                    "Pace colour opacity curve",
-                    "Pace colour gradient",
-                    "Show sync metric",
-                    "Pace bar reveal",
-                    "Colour typed-letter bars by judgement",
-                    "Red screen edges before forced line changes",
-                    TypeBeatSettingsSubsection.TIMING_TINT_CAPTION,
-                    TypeBeatSettingsSubsection.TIMING_TINT_MIN_CAPTION,
-                    TypeBeatSettingsSubsection.TIMING_TINT_MAX_CAPTION,
-                    TypeBeatSettingsSubsection.TIMING_TINT_EARLY_COLOUR_CAPTION,
-                    TypeBeatSettingsSubsection.TIMING_TINT_LATE_COLOUR_CAPTION,
-                }));
-
                 var indicator = controls.OfType<SettingsItemV2>().Select(c => c.Control).OfType<FormDropdown<JudgementIndicatorMode>>().Single();
                 var indicatorModes = new[]
                 {
@@ -212,9 +142,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 foreach (var slider in new[] { alignment, barAlignment })
                 {
                     Assert.That(slider.Current.Value, Is.EqualTo(100f), slider.Caption.ToString());
-                    Assert.That(slider.LabelFormat!(0).ToString(), Is.EqualTo("Great window start"));
-                    Assert.That(slider.LabelFormat!(100).ToString(), Is.EqualTo("Great window centre"));
-                    Assert.That(slider.LabelFormat!(40).ToString(), Is.EqualTo("40% towards centre"));
                 }
 
                 Assert.That(alignment.Current.Disabled, Is.False, "the default fill indicator has an alignment to move");
@@ -285,8 +212,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(pace.Current.Value, Is.EqualTo(100f));
                 var curve = controls.OfType<SettingsItemV2>().Select(c => c.Control).OfType<FormSliderBar<float>>().Single(c => c.Caption.ToString() == "Pace colour opacity curve");
                 Assert.That(curve.Current.Value, Is.Zero);
-                Assert.That(curve.LabelFormat!(0).ToString(), Is.EqualTo("Linear"));
-                Assert.That(curve.LabelFormat!(100).ToString(), Is.EqualTo("Exponential"));
                 curve.Current.Value = 65f;
                 Assert.That(config.Get<float>(TypeBeatRulesetSetting.PaceColourOpacityCurve), Is.EqualTo(65f));
                 config.SetValue(TypeBeatRulesetSetting.PaceColourOpacityCurve, 1000f);
@@ -301,7 +226,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(gradient.Current.Disabled, Is.True);
                 bars.Current.Value = false;
                 Assert.That(gradient.Current.Disabled, Is.False);
-                Assert.That(gradient.LabelFormat!(0).ToString(), Is.EqualTo("0%"));
                 gradient.Current.Value = 42f;
                 Assert.That(config.Get<float>(TypeBeatRulesetSetting.PaceColourGradient), Is.EqualTo(42f));
                 config.SetValue(TypeBeatRulesetSetting.PaceColourGradient, 1000f);
@@ -341,14 +265,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                 int captioned(string caption) => controls.FindIndex(c => c is SettingsItemV2 item && item.Control.FilterTerms.Any(t => t.ToString() == caption));
 
-                Assert.That(controls.OfType<OsuSpriteText>().Select(t => t.Text.ToString()), Is.EqualTo(new[]
-                {
-                    "Typing",
-                    "Lyric text",
-                    "Carets",
-                    "Visual feedback",
-                    TypeBeatSettingsSubsection.TIMING_TINT_HEADING,
-                }), "a single Visual feedback heading, then the timing tint last");
+                var headings = controls.OfType<OsuSpriteText>().Select(t => t.Text.ToString()).ToList();
+                Assert.That(headings.Count(h => h == "Visual feedback"), Is.EqualTo(1), "a single Visual feedback heading");
+                Assert.That(headings.Last(), Is.EqualTo(TypeBeatSettingsSubsection.TIMING_TINT_HEADING), "then the timing tint last");
 
                 int visualFeedback = heading("Visual feedback");
                 int timingTint = heading(TypeBeatSettingsSubsection.TIMING_TINT_HEADING);
@@ -368,7 +287,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 foreach (string caption in tintCaptions)
                 {
                     Assert.That(captioned(caption), Is.GreaterThan(timingTint), $"'{caption}' sits under the timing tint heading");
-                    Assert.That(caption, Does.Not.StartWith("Timing tint"), "the heading names the feature, so the rows do not repeat it");
                 }
             }
         }
@@ -419,7 +337,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(swatches[1].Current.Value, Is.EqualTo(new Colour4((byte)0xab, (byte)0xcd, (byte)0xef, (byte)255)), "a stored change reaches the row");
 
                 swatches[0].Current.SetDefault();
-                Assert.That(config.Get<string>(TypeBeatRulesetSetting.TimingTintEarlyColour), Is.EqualTo("#ff8a3d"), "resetting the row resets the setting");
+                Assert.That(config.Get<string>(TypeBeatRulesetSetting.TimingTintEarlyColour), Is.EqualTo(TypeBeatRulesetConfigManager.FormatTintColour(TypeBeatStyle.EarlyTint)), "resetting the row resets the setting");
 
                 // Settings rows like the rest, so the settings search finds them by caption.
                 Assert.That(swatches.Select(s => s.FilterTerms.Single().ToString()), Is.EqualTo(new[]

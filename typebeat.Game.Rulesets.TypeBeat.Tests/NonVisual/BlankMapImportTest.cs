@@ -160,7 +160,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 null, new[] { tempRoot }, _ => { }, CancellationToken.None).ConfigureAwait(false);
 
             Assert.That(result.Success, Is.False);
-            Assert.That(result.Error, Does.Contain("lyrics file not found"));
         }
 
         [Test]

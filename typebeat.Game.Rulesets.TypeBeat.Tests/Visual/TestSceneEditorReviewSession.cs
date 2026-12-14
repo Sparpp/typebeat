@@ -1407,7 +1407,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddAssert("both kept, unsent", () => reviews.UnsentCount, () => Is.EqualTo(2));
             AddAssert("said how many, and what was grouped and left out", () => notifications.Texts.Last(),
-                () => Is.EqualTo(@"2 flags created from your changes, 3 changes were grouped into flags, max flag limit reached"));
+                () => Does.StartWith(EditorReviewStrings.ConvertedFlags(2).ToString())
+                          .And.Contain(EditorReviewStrings.ConvertedMerged(3).ToString())
+                          .And.Contain(EditorReviewStrings.ConvertedDropped.ToString()));
 
             AddAssert("the review starts, on the copy", () => copies.Requests.Count, () => Is.EqualTo(2));
             AddStep("the copy is ready", () => copies.Ready(server.List));

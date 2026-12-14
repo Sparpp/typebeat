@@ -20,7 +20,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var mod = new TypeBeatModLiterate();
 
-            Assert.AreEqual("Literate", mod.Name);
             Assert.AreEqual("LT", mod.Acronym);
             Assert.AreEqual(ModType.DifficultyIncrease, mod.Type);
             Assert.IsTrue(mod.Ranked);

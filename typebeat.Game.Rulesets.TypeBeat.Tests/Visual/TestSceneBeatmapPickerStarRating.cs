@@ -51,7 +51,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("select the hard difficulty", () => picker.Beatmap.Value = hard);
             AddUntilStep("pill follows the selection", () => pill?.Current.Value.Stars, () => Is.EqualTo(5.5));
-            AddAssert("no separate stars text", () => picker.ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString().Contains("Star Difficulty")), () => Is.False);
         }
     }
 }

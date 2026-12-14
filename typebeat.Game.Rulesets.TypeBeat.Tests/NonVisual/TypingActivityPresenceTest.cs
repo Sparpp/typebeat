@@ -37,8 +37,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(activity.GetStatus(), Is.EqualTo("Typing lyrics"));
-                Assert.That(activity.GetDetails(), Is.EqualTo("Lyric Artist - Lyric Song (mapper) [Verse]"));
+                Assert.That(activity.GetStatus(), Is.EqualTo(new TypeBeatRuleset().PlayingVerb));
                 Assert.That(activity.GetBeatmapID(), Is.EqualTo(4242));
                 Assert.That(activity.RulesetID, Is.EqualTo(0));
             });
@@ -49,8 +48,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var activity = new UserActivity.InMultiplayerGame(map(), new TypeBeatRuleset().RulesetInfo);
 
-            Assert.That(activity.GetStatus(), Is.EqualTo("Typing lyrics with others"));
-            Assert.That(activity.GetDetails(), Is.EqualTo("Lyric Artist - Lyric Song (mapper) [Verse]"));
+            Assert.That(activity.GetStatus(), Does.StartWith(new TypeBeatRuleset().PlayingVerb));
         }
 
         [Test]
@@ -69,8 +67,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             {
                 Assert.That(received.Status, Is.EqualTo(UserStatus.Online));
                 Assert.That(received.Activity, Is.TypeOf<UserActivity.InMultiplayerGame>());
-                Assert.That(received.Activity!.GetStatus(), Is.EqualTo("Typing lyrics with others"));
-                Assert.That(received.Activity.GetDetails(), Is.EqualTo("Lyric Artist - Lyric Song (mapper) [Verse]"));
+                Assert.That(received.Activity!.GetStatus(), Is.EqualTo(sent.Activity!.GetStatus()));
+                Assert.That(received.Activity.GetDetails(), Is.EqualTo(sent.Activity!.GetDetails()));
                 Assert.That(received.Activity.GetBeatmapID(), Is.EqualTo(4242));
             });
         }

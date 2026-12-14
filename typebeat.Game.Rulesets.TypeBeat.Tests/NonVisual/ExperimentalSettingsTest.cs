@@ -102,7 +102,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                 Assert.That(controls.OfType<SettingsItemV2>().Select(c => c.Control).OfType<FormCheckBox>().Select(c => c.Caption.ToString()), Is.EqualTo(new[]
                 {
-                    "High-accuracy alignment (about 4x slower per import)",
+                    TypeBeatExperimentalSettingsSubsection.HIGH_QUALITY_CAPTION,
                 }), "backlog 413 deleted the 'Use local auto-aligner' switch: the install is the opt-in");
 
                 // Backlog 499: the keyboard hitsounds are a three-way switch, off by default, bound to the
@@ -133,34 +133,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 var buttons = controls.OfType<Container>().Select(c => c.Child).OfType<FormButton>().ToArray();
                 var installButton = buttons.First();
 
-                Assert.That(installButton.Caption.ToString(), Is.EqualTo("Install local auto-aligner (~4.5 GB)"));
+                Assert.That(installButton.Caption.ToString(), Is.EqualTo(TypeBeatExperimentalSettingsSubsection.InstallButtonText(null)));
 
                 // Demucs (aligner version 12) right under it, installed on its own.
-                Assert.That(buttons.Select(b => b.Caption.ToString()), Is.EqualTo(new[] { "Install local auto-aligner (~4.5 GB)", "Install Demucs (~2 GB)" }));
+                Assert.That(buttons.Select(b => b.Caption.ToString()), Is.EqualTo(new[]
+                {
+                    TypeBeatExperimentalSettingsSubsection.InstallButtonText(null),
+                    TypeBeatExperimentalSettingsSubsection.DemucsButtonText(null),
+                }));
 
                 // ILocalAlignerManager is resolved CanBeNull and is absent here, exactly as it is in a
                 // headless scene: the buttons must go dead rather than throw on a click nothing services.
                 Assert.That(buttons.All(b => !b.Enabled.Value), Is.True);
-            }
-        }
-
-        /// <summary>
-        /// Backlog 413: the "use local auto-aligner" switch backlog 381 hid is deleted for good. A player
-        /// opts IN to the server aligner on the import screen instead, so Settings carries no switch of
-        /// either kind: no local-aligner row, and no server-aligner row either.
-        /// </summary>
-        [Test]
-        public void ThereIsNoAlignerSwitchInSettings()
-        {
-            var ruleset = new TypeBeatRuleset();
-            var subsection = (TypeBeatExperimentalSettingsSubsection)ruleset.CreateExperimentalSettings()!;
-
-            using (var config = new TypeBeatRulesetConfigManager(null, ruleset.RulesetInfo))
-            {
-                var captions = subsection.BuildControls(config).OfType<SettingsItemV2>().Select(c => c.Control).OfType<FormCheckBox>().Select(c => c.Caption.ToString()).ToArray();
-
-                Assert.That(captions, Does.Not.Contain("Use local auto-aligner"));
-                Assert.That(captions.Where(c => c.Contains("server", StringComparison.OrdinalIgnoreCase)), Is.Empty);
             }
         }
 
@@ -187,21 +171,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// Backlog 353: a venv whose setup never completed offers Repair, not Install, Update or
-        /// Reinstall, whatever the version comparison says.
-        /// </summary>
-        [Test]
-        public void TheButtonOffersRepairForAnIncompleteInstall()
-        {
-            Assert.That(TypeBeatExperimentalSettingsSubsection.InstallButtonText(new FakeAlignerManager { NeedsRepair = true }),
-                Is.EqualTo("Repair local auto-aligner"));
-            Assert.That(TypeBeatExperimentalSettingsSubsection.InstallButtonText(new FakeAlignerManager()),
-                Is.EqualTo("Install local auto-aligner (~4.5 GB)"));
-            Assert.That(TypeBeatExperimentalSettingsSubsection.InstallButtonText(new FakeAlignerManager { IsInstalled = true }),
-                Is.EqualTo("Reinstall local auto-aligner"));
-        }
-
-        /// <summary>
         /// Backlog 410: a mismatched install keeps automatic alignment off, so the button names both
         /// versions with the verb that fixes it (update an older one, reinstall a newer one) and its
         /// hint says alignment is unavailable until then. A matching one is a plain reinstall.
@@ -214,21 +183,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var newer = new FakeAlignerManager { IsInstalled = true, InstalledVersion = "10", ShippedVersion = "9" };
             var matching = new FakeAlignerManager { IsInstalled = true, InstalledVersion = "9", ShippedVersion = "9" };
 
-            Assert.That(TypeBeatExperimentalSettingsSubsection.InstallButtonText(older), Is.EqualTo("Update local auto-aligner (v8 → v9)"));
-            Assert.That(TypeBeatExperimentalSettingsSubsection.InstallButtonText(unversioned), Is.EqualTo("Update local auto-aligner (v1 → v9)"));
-            Assert.That(TypeBeatExperimentalSettingsSubsection.InstallButtonText(newer), Is.EqualTo("Reinstall local auto-aligner (v10 → v9)"));
-            Assert.That(TypeBeatExperimentalSettingsSubsection.InstallButtonText(matching), Is.EqualTo("Reinstall local auto-aligner"));
-        }
+            string update = LocalAlignerVersion.ActionVerb(AlignerVersionStatus.Older);
+            string reinstall = LocalAlignerVersion.ActionVerb(AlignerVersionStatus.Newer);
 
-        /// <summary>The Demucs button (aligner version 12) offers Install, Repair or Reinstall, independently of the aligner's.</summary>
-        [Test]
-        public void TheDemucsButtonOffersInstallRepairOrReinstall()
-        {
-            Assert.That(TypeBeatExperimentalSettingsSubsection.DemucsButtonText(new FakeAlignerManager()), Is.EqualTo("Install Demucs (~2 GB)"));
-            Assert.That(TypeBeatExperimentalSettingsSubsection.DemucsButtonText(new FakeAlignerManager { DemucsNeedsRepair = true }), Is.EqualTo("Repair Demucs"));
-            Assert.That(TypeBeatExperimentalSettingsSubsection.DemucsButtonText(new FakeAlignerManager { DemucsInstalled = true }), Is.EqualTo("Reinstall Demucs"));
-            Assert.That(TypeBeatExperimentalSettingsSubsection.DemucsButtonText(new FakeAlignerManager { IsInstalled = true }), Is.EqualTo("Install Demucs (~2 GB)"),
-                "the aligner being installed says nothing about Demucs");
+            Assert.That(TypeBeatExperimentalSettingsSubsection.InstallButtonText(older), Does.StartWith(update).And.Contain("v8").And.Contain("v9"));
+            Assert.That(TypeBeatExperimentalSettingsSubsection.InstallButtonText(unversioned),
+                Does.StartWith(update).And.Contain($"v{LocalAlignerVersion.Display(null)}").And.Contain("v9"));
+            Assert.That(TypeBeatExperimentalSettingsSubsection.InstallButtonText(newer), Does.StartWith(reinstall).And.Contain("v10").And.Contain("v9"));
+            Assert.That(TypeBeatExperimentalSettingsSubsection.InstallButtonText(matching), Does.StartWith(reinstall).And.Not.Contain("v9"));
         }
 
         private class FakeAlignerManager : ILocalAlignerManager

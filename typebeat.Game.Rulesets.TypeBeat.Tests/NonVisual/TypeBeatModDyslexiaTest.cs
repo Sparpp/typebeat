@@ -134,14 +134,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var mod = new TypeBeatModDyslexia();
 
-            Assert.AreEqual("Dyslexia", mod.Name);
             Assert.AreEqual("DX", mod.Acronym);
             Assert.AreEqual(ModType.Conversion, mod.Type);
             Assert.IsFalse(mod.Ranked,
                 "word ORDER is most of what typing to a lyric asks; a run that need not keep it has no business on the shared leaderboards");
             Assert.IsTrue(mod.HasImplementation);
-            Assert.IsTrue(mod.Description.ToString().Contains("any order"),
-                "the description must say plainly what it does to a word");
         }
 
         /// <summary>

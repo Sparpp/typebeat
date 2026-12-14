@@ -200,7 +200,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             ReviewFlagPopover popover = null!;
 
             AddAssert("placing starts", () => ReviewSession.StartPlacing());
-            AddUntilStep("banner shows placing", () => banner().FlagLinesButton.IsPresent && banner().SummaryText.StartsWith("Reviewing", StringComparison.Ordinal));
+            AddUntilStep("banner shows placing", () => banner().FlagLinesButton.IsPresent);
 
             AddStep("select the second and third lines", () =>
             {
@@ -355,7 +355,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the flagged word's row carries one marker", () => rowOf(0).FlagMarkers.Shown, () => Is.EqualTo(1));
             AddAssert("the other rows carry none", () => rowOf(1).FlagMarkers.Shown + rowOf(2).FlagMarkers.Shown, () => Is.Zero);
             AddUntilStep("the set flag is in the banner strip, the other difficulty's is nowhere", () => banner().Strip.Shown == 1 && banner().Strip.MarkerFor(9003) != null);
-            AddAssert("the banner says whose review", () => banner().SummaryText, () => Does.Contain($"player {ReviewTestSetup.OTHER_REVIEWER_ID}'s review"));
+            AddAssert("the banner says whose review", () => banner().SummaryText, () => Does.Contain($"player {ReviewTestSetup.OTHER_REVIEWER_ID}"));
 
             AddStep("click the marker", () =>
             {

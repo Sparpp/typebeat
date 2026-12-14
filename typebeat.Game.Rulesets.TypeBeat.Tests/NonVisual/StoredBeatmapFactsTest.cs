@@ -14,6 +14,7 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Collections;
 using typebeat.Game.Database;
 using typebeat.Game.Graphics.Carousel;
+using typebeat.Game.Localisation;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Scoring;
@@ -191,12 +192,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             var groups = run(GroupMode.Wpm, set);
 
+            string under60 = BeatmapCarouselFilterGroupingStrings.UnderWpm(60).ToString();
+            string from140 = BeatmapCarouselFilterGroupingStrings.RangeWpm(140, 160).ToString();
+            string unknown = BeatmapCarouselFilterGroupingStrings.UnknownWpm.ToString();
+
             Assert.Multiple(() =>
             {
-                Assert.That(groupOf(groups, easy), Is.EqualTo("Under 60 WPM"));
-                Assert.That(groupOf(groups, hard), Is.EqualTo("140 to 160 WPM"));
-                Assert.That(groupOf(groups, unprocessed), Is.EqualTo("Unknown"));
-                Assert.That(groups.Keys, Is.EqualTo(new[] { "Under 60 WPM", "140 to 160 WPM", "Unknown" }), "slowest first, unknown last");
+                Assert.That(groupOf(groups, easy), Is.EqualTo(under60));
+                Assert.That(groupOf(groups, hard), Is.EqualTo(from140));
+                Assert.That(groupOf(groups, unprocessed), Is.EqualTo(unknown));
+                Assert.That(groups.Keys, Is.EqualTo(new[] { under60, from140, unknown }), "slowest first, unknown last");
             });
         }
 
@@ -204,13 +209,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         // The first group is the intro's own candidacy rule; the sets it excludes split by whether there
         // was ever an intro to turn off (an authored beatdrop) or not.
-        [TestCase(null, true, "Enabled on intro")]
-        [TestCase(null, false, "No intro set")]
-        [TestCase(true, false, "Enabled on intro")]
-        [TestCase(true, true, "Enabled on intro")]
-        [TestCase(false, true, "Not on intro")]
-        [TestCase(false, false, "No intro set")]
-        public void EnabledOnIntroIsTheIntrosOwnRule(bool? inclusion, bool anyBeatdrop, string expected)
+        [TestCase(null, true, IntroGroup.Enabled)]
+        [TestCase(null, false, IntroGroup.NoIntroSet)]
+        [TestCase(true, false, IntroGroup.Enabled)]
+        [TestCase(true, true, IntroGroup.Enabled)]
+        [TestCase(false, true, IntroGroup.NotOnIntro)]
+        [TestCase(false, false, IntroGroup.NoIntroSet)]
+        public void EnabledOnIntroIsTheIntrosOwnRule(bool? inclusion, bool anyBeatdrop, IntroGroup expected)
         {
             var set = new BeatmapSetInfo { IntroPoolInclusion = inclusion };
             difficulty(set, 100, false);
@@ -221,8 +226,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(group, Is.EqualTo(expected));
-                Assert.That(group == "Enabled on intro", Is.EqualTo(candidate), "the first group is the intro's own rule");
+                Assert.That(group, Is.EqualTo(titleOf(expected)));
+                Assert.That(group == titleOf(IntroGroup.Enabled), Is.EqualTo(candidate), "the first group is the intro's own rule");
                 Assert.That(IntroBeatdropPool.StoredCandidacy(inclusion, set.Beatmaps), Is.EqualTo(candidate), "and the intro's decode-free pre-check agrees");
             });
         }
@@ -235,7 +240,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(title(BeatmapCarouselFilterGrouping.DefineGroupByIntro(set).Single()), Is.EqualTo("No intro set"));
+                Assert.That(title(BeatmapCarouselFilterGrouping.DefineGroupByIntro(set).Single()), Is.EqualTo(titleOf(IntroGroup.NoIntroSet)));
                 Assert.That(IntroBeatdropPool.StoredCandidacy(null, set.Beatmaps), Is.Null, "the intro decodes it instead");
             });
         }
@@ -257,11 +262,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(groupOf(groups, inPoolEasy), Is.EqualTo("Enabled on intro"), "a set's difficulties land together");
-                Assert.That(groupOf(groups, inPoolHard), Is.EqualTo("Enabled on intro"));
-                Assert.That(groupOf(groups, outOfPoolOnly), Is.EqualTo("Not on intro"));
-                Assert.That(groupOf(groups, neverStampedOnly), Is.EqualTo("No intro set"));
-                Assert.That(groups.Keys, Is.EqualTo(new[] { "Enabled on intro", "Not on intro", "No intro set" }));
+                Assert.That(groupOf(groups, inPoolEasy), Is.EqualTo(titleOf(IntroGroup.Enabled)), "a set's difficulties land together");
+                Assert.That(groupOf(groups, inPoolHard), Is.EqualTo(titleOf(IntroGroup.Enabled)));
+                Assert.That(groupOf(groups, outOfPoolOnly), Is.EqualTo(titleOf(IntroGroup.NotOnIntro)));
+                Assert.That(groupOf(groups, neverStampedOnly), Is.EqualTo(titleOf(IntroGroup.NoIntroSet)));
+                Assert.That(groups.Keys, Is.EqualTo(new[] { titleOf(IntroGroup.Enabled), titleOf(IntroGroup.NotOnIntro), titleOf(IntroGroup.NoIntroSet) }));
             });
         }
 
@@ -308,8 +313,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(groupOf(groups, englishEasy), Is.EqualTo("English"));
                 Assert.That(groupOf(groups, englishHard), Is.EqualTo("English"));
                 Assert.That(groupOf(groups, japaneseOnly), Is.EqualTo("Japanese"));
-                Assert.That(groupOf(groups, unsetOnly), Is.EqualTo("No language set"));
-                Assert.That(groups.Keys, Is.EqualTo(new[] { "English", "Japanese", "No language set" }), "editor order, unset last");
+                Assert.That(groupOf(groups, unsetOnly), Is.EqualTo(BeatmapCarouselFilterGroupingStrings.NoLanguageSet.ToString()));
+                Assert.That(groups.Keys, Is.EqualTo(new[] { "English", "Japanese", BeatmapCarouselFilterGroupingStrings.NoLanguageSet.ToString() }), "editor order, unset last");
             });
         }
 
@@ -427,5 +432,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             => groups.Single(g => g.Value.Contains(beatmap)).Key;
 
         private static string title(GroupDefinition group) => group.Title.ToString();
+
+        public enum IntroGroup
+        {
+            Enabled,
+            NotOnIntro,
+            NoIntroSet,
+        }
+
+        private static string titleOf(IntroGroup group) => (group switch
+        {
+            IntroGroup.Enabled => BeatmapCarouselFilterGroupingStrings.EnabledOnIntro,
+            IntroGroup.NotOnIntro => BeatmapCarouselFilterGroupingStrings.NotOnIntro,
+            _ => BeatmapCarouselFilterGroupingStrings.NoIntroSet,
+        }).ToString();
     }
 }

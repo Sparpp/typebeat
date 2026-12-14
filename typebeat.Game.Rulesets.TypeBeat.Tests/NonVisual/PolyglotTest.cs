@@ -767,7 +767,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(mod.IsAvailableFor(working(false)), Is.False);
                 Assert.That(mod.IsAvailableFor(null), Is.True, "no beatmap known: nothing to refuse it on");
                 Assert.That(new TypeBeatModLiterate().IsAvailableFor(working(false)), Is.True, "every other mod keeps the default");
-                Assert.That(mod.UnavailableReason.ToString(), Is.EqualTo("This map has no original-script lyrics"));
             });
         }
 

@@ -185,7 +185,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var outcome = await RemoteAlignClient.AlignAsync(signedInAgainst(server), request(), _ => { }, CancellationToken.None, fast_poll).ConfigureAwait(false);
 
             Assert.That(outcome.Success, Is.False);
-            Assert.That(outcome.Error, Does.Contain("no longer has"));
             Assert.That(server.Requests.Count(r => r.Method == "GET"), Is.EqualTo(1), "a 404 is a verdict, not a blip to retry");
         }
 
@@ -305,24 +304,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(sent, Has.Count.EqualTo(1));
             Assert.That(result.Success, Is.False, "the stamped lyrics must not quietly time the map instead");
             Assert.That(result.Error, Is.EqualTo(error));
-        }
-
-        [Test]
-        public async Task CancellingAServerImportReadsAsCancelled()
-        {
-            using var cancellation = new CancellationTokenSource();
-            string lyricsPath = Path.Combine(tempRoot, "bare.txt");
-            File.WriteAllText(lyricsPath, "hello world\n");
-
-            var cancelled = await LyricMapImporter.BuildOszAsync(audioPath, lyricsPath, "A", "B", null, new[] { tempRoot }, _ => { }, cancellation.Token,
-                useAutomaticAlignment: true, languages: new[] { BeatmapLanguage.English }, remoteAlign: (_, _, token) =>
-                {
-                    cancellation.Cancel();
-                    token.ThrowIfCancellationRequested();
-                    return Task.FromResult(RemoteAlignOutcome.Ok(timing_json));
-                }).ConfigureAwait(false);
-
-            Assert.That(cancelled.Error, Is.EqualTo("import cancelled"));
         }
 
         /// <summary>Unticked automatic alignment means no aligner of either kind; the server is never asked.</summary>

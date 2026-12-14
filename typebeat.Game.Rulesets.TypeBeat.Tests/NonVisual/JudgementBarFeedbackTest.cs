@@ -6,7 +6,6 @@ using NUnit.Framework;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.UI;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
@@ -63,7 +62,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase(JudgementType.Premature)]
         [TestCase(JudgementType.Lagging)]
         public void CorrectOffTimeInputsUseTheirActualMehResult(JudgementType tier)
-            => Assert.That(LyricLineDisplay.JudgementBarColourFor(tier), Is.EqualTo(Color4.Orange));
+            => Assert.That(LyricLineDisplay.JudgementBarColourFor(tier), Is.EqualTo(LyricLineDisplay.JudgementBarColourFor(JudgementType.Meh)));
 
         [TestCase(false)]
         [TestCase(true)]

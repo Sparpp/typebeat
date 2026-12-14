@@ -74,7 +74,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddAssert("one link handled", () => linkHandler.Handled.Count, () => Is.EqualTo(1));
             AddAssert("handled as an external link", () => linkHandler.Handled.Single().Action, () => Is.EqualTo(LinkAction.External));
-            AddAssert("the link is the invite", () => linkHandler.Handled.Single().Argument.ToString(), () => Is.EqualTo("https://discord.gg/yAR2PDPgBB"));
+            AddAssert("the link is the invite", () => linkHandler.Handled.Single().Argument.ToString(), () => Is.EqualTo(MenuTipDisplay.DISCORD_URL));
         }
 
         /// <summary>

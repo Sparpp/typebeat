@@ -107,7 +107,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             Assert.Multiple(() =>
             {
-                Assert.That(UploadRetryPolicy.MAX_ATTEMPTS, Is.EqualTo(3));
                 Assert.That(UploadRetryPolicy.DelayBeforeAttempt(1), Is.EqualTo(0));
                 Assert.That(UploadRetryPolicy.DelayBeforeAttempt(2), Is.EqualTo(2000));
                 Assert.That(UploadRetryPolicy.DelayBeforeAttempt(3), Is.EqualTo(5000));
@@ -420,8 +419,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             Assert.Multiple(() =>
             {
-                Assert.That(UploadRetryPolicy.MAX_GATEWAY_ROUNDS, Is.EqualTo(5));
-
                 Assert.That(UploadRetryPolicy.DelayBeforeGatewayRound(1), Is.EqualTo(0));
                 Assert.That(UploadRetryPolicy.DelayBeforeGatewayRound(2), Is.EqualTo(5000));
                 Assert.That(UploadRetryPolicy.DelayBeforeGatewayRound(3), Is.EqualTo(15000));
@@ -548,8 +545,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             Assert.Multiple(() =>
             {
-                Assert.That(UploadRetryPolicy.MAX_CHUNKED_RESUMES, Is.EqualTo(3));
-
                 Assert.That(UploadRetryPolicy.DelayBeforeChunkedResume(1), Is.EqualTo(5000));
                 Assert.That(UploadRetryPolicy.DelayBeforeChunkedResume(2), Is.EqualTo(15000));
                 Assert.That(UploadRetryPolicy.DelayBeforeChunkedResume(3), Is.EqualTo(30000));

@@ -160,8 +160,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var rows = TypeBeatRuleset.CreateCompletionStatistics(score, beatmap);
 
-            Assert.That(rows[^1].Name, Is.EqualTo("pp"), "the pp row is the last row of the completion table");
-
             return ((SimpleStatisticItem<double?>)rows[^1]).Value;
         }
 
@@ -240,7 +238,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // surfaces that print them share this one function so they cannot drift apart.
             Assert.Multiple(() =>
             {
-                Assert.That(PerformancePointsDisplay.Format(null), Is.EqualTo("-"));
+                Assert.That(PerformancePointsDisplay.Format(null), Is.EqualTo(PerformancePointsDisplay.INELIGIBLE_TEXT));
                 Assert.That(PerformancePointsDisplay.Format(0), Is.EqualTo("0"));
                 Assert.That(PerformancePointsDisplay.Format(213.6), Is.EqualTo("214"));
                 Assert.That(TypeBeatHudOverlay.INELIGIBLE_TEXT, Is.EqualTo(PerformancePointsDisplay.INELIGIBLE_TEXT),

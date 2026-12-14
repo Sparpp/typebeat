@@ -101,8 +101,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("all under Gameplay", () => moved_captions.All(captionsIn(gameplay).Contains));
             AddAssert("none under Experimental", () => !moved_captions.Any(captionsIn(experimental).Contains));
             AddAssert("each appears once in the whole overlay", () => moved_captions.All(c => captionsIn(settings).Count(x => x == c) == 1));
-            AddAssert("the aligner stays in Experimental", () => captionsIn(experimental).Contains("High-accuracy alignment (about 4x slower per import)")
-                                                                 && !captionsIn(gameplay).Contains("High-accuracy alignment (about 4x slower per import)"));
+            AddAssert("the aligner stays in Experimental", () => captionsIn(experimental).Contains(TypeBeatExperimentalSettingsSubsection.HIGH_QUALITY_CAPTION)
+                                                                 && !captionsIn(gameplay).Contains(TypeBeatExperimentalSettingsSubsection.HIGH_QUALITY_CAPTION));
         }
 
         [Test]

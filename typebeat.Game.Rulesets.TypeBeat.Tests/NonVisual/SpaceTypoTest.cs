@@ -748,15 +748,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             Assert.Multiple(() =>
             {
-                Assert.That(LyricLineDisplay.WRONG_GAP_ALPHA, Is.EqualTo(0.55f));
-
                 Assert.That(LyricLineDisplay.WRONG_GAP_ALPHA, Is.LessThan(1f),
                     "dimmer than a wrong LYRIC cell, which keeps full brightness because it still shows the character the line is made of");
 
                 Assert.That(LyricLineDisplay.WRONG_GAP_ALPHA, Is.GreaterThan(LyricLineDisplay.MISSED_ALPHA),
                     "and brighter than a missed one, because the gap is not lost: one backspace takes the typo back");
-
-                Assert.That(LyricLineDisplay.MISSED_ALPHA, Is.EqualTo(0.4f), "the dimming it is measured against, unmoved");
             });
         }
 

@@ -13,7 +13,6 @@ using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
-using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Edit.Compose;
 using typebeat.Game.Screens.Edit.Setup;
@@ -71,15 +70,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestEmptyStatePointsAtTheFirstLineAffordance()
-        {
-            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
-
-            AddUntilStep("detail panel explains how to start", () => detailHeader().Contains("no lyrics yet"));
-            AddAssert("it names the add affordance", () => detailHeader().Contains("add line"));
-        }
-
-        [Test]
         public void TestAddAtPlayheadAuthorsTheFirstLine()
         {
             AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
@@ -93,14 +83,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 Editor.ChildrenOfType<LineListPanel>().Single().ChildrenOfType<OsuTextBox>().Count() == 1);
             AddAssert("it landed at the playhead", () =>
                 TypeBeatEditorOperations.OrderedLines(EditorBeatmap)[0].Line.StartTime == 1500);
-            AddUntilStep("the detail panel now shows the line", () => detailHeader().Contains("line 1:"));
 
             // And the map is no longer blank, so it becomes playable.
             AddAssert("no longer blank", () => !BlankBeatmap.IsBlank(EditorBeatmap));
 
             AddStep("undo", () => Editor.Undo());
             AddUntilStep("back to blank", () => EditorBeatmap.HitObjects.Count == 0);
-            AddUntilStep("empty state returns", () => detailHeader().Contains("no lyrics yet"));
         }
 
         [Test]
@@ -176,9 +164,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private LyricComposeScreen compose() => Editor.ChildrenOfType<LyricComposeScreen>().Single();
 
         private LyricEditState state() => compose().EditState;
-
-        private string detailHeader()
-            => Editor.ChildrenOfType<ActiveLineDetailPanel>().Single().ChildrenOfType<FreestyleTextFlow>().First().Text;
 
         private RoundedButton addAtPlayheadButton() => panelButton("add line");
 

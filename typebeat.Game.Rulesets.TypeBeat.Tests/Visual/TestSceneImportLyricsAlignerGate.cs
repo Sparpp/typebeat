@@ -79,12 +79,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("checkbox disabled", () => screen.AutomaticAlignment.Current.Disabled);
             AddAssert("checkbox unticked", () => !screen.AutomaticAlignment.Current.Value);
             AddAssert("tooltip names the settings path, then the server", () => tooltipOf(screen) == ImportLyricsScreen.AutomaticAlignmentTooltip(ImportLyricsScreen.ALIGNER_NOT_INSTALLED_TOOLTIP, true)
-                                                                            && tooltipOf(screen).Contains("Settings > Experimental > Lyric timing", StringComparison.Ordinal)
+                                                                            && tooltipOf(screen).Contains(LocalAlignerVersion.SETTINGS_PATH, StringComparison.Ordinal)
                                                                             && tooltipOf(screen).EndsWith(ImportLyricsScreen.SERVER_ALIGNER_ALTERNATIVE, StringComparison.Ordinal));
 
             // The hover has to reach a DISABLED checkbox for the tooltip to be any use.
             AddStep("hover the checkbox", () => InputManager.MoveMouseTo(screen.AutomaticAlignment));
-            AddUntilStep("tooltip shown with the install hint", () => shownTooltipText().Contains("Lyrictiming", StringComparison.Ordinal));
+            AddUntilStep("tooltip shown with the install hint", () => shownTooltipText().Contains(LocalAlignerVersion.SETTINGS_HEADING.Replace(" ", string.Empty), StringComparison.Ordinal));
 
             // Clicking a disabled checkbox must not tick it.
             AddStep("click the checkbox", () => InputManager.Click(osuTK.Input.MouseButton.Left));
@@ -183,7 +183,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         public void TheServerChoiceIsLabelledAsTheOwnerWorded()
         {
             loadImportScreen(installed: true);
-            AddAssert("label constant", () => ImportLyricsScreen.SERVER_ALIGNER_LABEL, () => Is.EqualTo("use server aligner (only use if you can't run the local one!)"));
             // The text flow lays each word out as its own sprite, so the shown label is compared with spaces dropped.
             AddAssert("label shown", () => string.Concat(screen.ServerAligner.ChildrenOfType<SpriteText>().Select(t => t.Text.ToString())).Replace(" ", string.Empty),
                 () => Is.EqualTo(ImportLyricsScreen.SERVER_ALIGNER_LABEL.Replace(" ", string.Empty)));
@@ -205,7 +204,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddAssert("server choice disabled", () => screen.ServerAligner.Current.Disabled);
             AddAssert("server choice unticked", () => !screen.ServerAligner.Current.Value);
-            AddAssert("tooltip says sign in", () => serverTooltipOf(screen), () => Is.EqualTo("Sign in to use the server aligner"));
+            AddAssert("tooltip says sign in", () => serverTooltipOf(screen), () => Is.EqualTo(ImportLyricsScreen.SERVER_ALIGNER_SIGN_IN_TOOLTIP));
             AddAssert("automatic alignment stays greyed out", () => screen.AutomaticAlignment.Current.Disabled && !screen.AutomaticAlignment.Current.Value);
             AddAssert("its tooltip tells a guest to sign in for the server", () => tooltipOf(screen),
                 () => Is.EqualTo(ImportLyricsScreen.AutomaticAlignmentTooltip(ImportLyricsScreen.ALIGNER_NOT_INSTALLED_TOOLTIP, false)));

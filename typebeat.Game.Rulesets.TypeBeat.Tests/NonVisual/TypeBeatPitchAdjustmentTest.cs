@@ -31,10 +31,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             try
             {
                 var automatic = controls.OfType<SettingsCheckbox>().Single();
-                Assert.That(automatic.LabelText.ToString(), Is.EqualTo("Adjust pitch automatically"));
                 Assert.That(automatic.Current.Value, Is.False);
                 var slider = controls.OfType<PitchSettingsSlider>().Single();
-                Assert.That(slider.LabelText.ToString(), Is.EqualTo("Pitch adjustment"));
                 Assert.That(slider.KeyboardStep, Is.EqualTo(0.1f));
                 Assert.That(pitchFor(mod).MinValue, Is.EqualTo(-12));
                 Assert.That(pitchFor(mod).MaxValue, Is.EqualTo(12));
@@ -44,7 +42,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(pitchFor(mod).Value, Is.EqualTo(-3.5));
                 Assert.That(mod.SpeedChange.Value, Is.EqualTo(rate));
                 Assert.That(mod.SettingDescription.Single(d => d.setting.ToString() == "Pitch adjustment").value.ToString(),
-                    Is.EqualTo("-3.5 semitones"));
+                    Is.EqualTo(PitchSettingsSlider.FormatPitch(-3.5).ToString()));
 
                 slider.ApplyDefault();
                 Assert.That(pitchFor(mod).Value, Is.Zero);

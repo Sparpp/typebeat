@@ -107,7 +107,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var mod = new TypeBeatModSpaceless();
 
-            Assert.AreEqual("Spaceless", mod.Name);
             Assert.AreEqual("SL", mod.Acronym);
             Assert.AreEqual(ModType.DifficultyReduction, mod.Type);
             Assert.IsFalse(mod.Ranked, "a run that never presses space is not the same play, so it stays off the shared boards");

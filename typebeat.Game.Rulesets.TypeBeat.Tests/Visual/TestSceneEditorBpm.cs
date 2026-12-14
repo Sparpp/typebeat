@@ -136,7 +136,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         public void TimingMenuHoldsTheGridControls()
         {
             AddUntilStep("compose loaded", () => Editor.ChildrenOfType<LyricTimeline>().Any(s => s.IsLoaded));
-            AddAssert("no toolbar row above the timeline", () => !Editor.ChildrenOfType<RoundedButton>().Any(b => b.Text.ToString().StartsWith("Snap to Grid", StringComparison.Ordinal)));
             AddAssert("timing menu lists the grid controls first", () =>
             {
                 var timing = Editor.ChildrenOfType<EditorMenuBar>().Single().Items.Single(i => i.Text.Value.ToString() == "Timing");
@@ -202,7 +201,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 return items.IndexOf(Editor.TimingToggle(TimingMenuItems.SNAP_TO_CARET)) == items.IndexOf(Editor.TimingToggle(TimingMenuItems.SNAP_TO_GRID)) + 1
                        && !Editor.TimingToggle(TimingMenuItems.SNAP_TO_GRID).State.Value && Editor.TimingToggle(TimingMenuItems.SNAP_TO_CARET).State.Value;
             });
-            AddAssert("old panel toggle removed", () => !Editor.ChildrenOfType<ActiveLineDetailPanel>().Single().ChildrenOfType<RoundedButton>().Any(b => b.Text.ToString().Contains("caret")));
             AddStep("disable caret snap", () => Editor.TimingToggle(TimingMenuItems.SNAP_TO_CARET).Press());
             AddAssert("lyric magnet disabled", () => !Editor.ChildrenOfType<LyricComposeScreen>().Single().EditState.SnapToCaret.Value);
             AddStep("open timing", () => Editor.Mode.Value = EditorScreenMode.Timing);

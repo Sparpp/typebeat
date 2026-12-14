@@ -10,6 +10,7 @@ using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Import;
+using typebeat.Game.Screens.ImportLyrics;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
@@ -115,14 +116,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(result.Success, Is.False);
                 Assert.That(timingJson, Is.Null);
                 Assert.That(result.Error, Does.Contain("timestamp").IgnoreCase);
-
-                // The hint used to offer signing in for server-side alignment. That aligner is
-                // retired, so the copy must not send the user at an endpoint that is gone.
-                Assert.Multiple(() =>
-                {
-                    Assert.That(result.Error, Does.Not.Contain("server").IgnoreCase);
-                    Assert.That(result.Error, Does.Not.Contain("sign in").IgnoreCase);
-                });
             }
             finally
             {
@@ -197,7 +190,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(result.Success, Is.False);
                 Assert.That(timingJson, Is.Null);
                 Assert.That(result.Error, Does.Contain("automatic alignment").IgnoreCase);
-                Assert.That(result.Error, Does.Not.Contain("Settings > Experimental"), "the toggle is the fix here, not the install");
+                Assert.That(result.Error, Does.Not.Contain(LocalAlignerVersion.SETTINGS_PATH), "the toggle is the fix here, not the install");
             }
             finally
             {

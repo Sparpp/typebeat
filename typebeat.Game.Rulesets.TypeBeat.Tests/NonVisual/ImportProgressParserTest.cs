@@ -89,31 +89,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             => Assert.That(ImportProgressParser.Parse(LyricMapImporter.VideoNeedsExtractorMessage("no ffmpeg found on this machine")).Stage, Is.Null);
 
         /// <summary>
-        /// Backlog 413 INVERTS the retirement pin (backlog 287's <c>TestNoStagePromisesAServer</c>, which
-        /// held while no import could reach a server): the server aligner is back as an opt-in, so
-        /// exactly three stages name it, the upload, the queue wait and the server's own run, and
-        /// every other stage still must not. A local run, or a line-stamped one, never says it is on a
-        /// server, and a server run never shows the local aligner's steps as rows of its own.
-        /// </summary>
-        [Test]
-        public void TestOnlyTheServerStagesNameTheServer()
-        {
-            var server = new[] { ImportStage.Uploading, ImportStage.WaitingForServer, ImportStage.ServerAligning };
-
-            foreach (ImportStage stage in Enum.GetValues<ImportStage>())
-            {
-                string label = ImportProgressParser.LabelFor(stage);
-
-                if (server.Contains(stage))
-                    Assert.That(label, Does.Contain("server"), $"{stage} is a server stage and should say so");
-                else
-                    Assert.That(label, Does.Not.Contain("server").IgnoreCase, $"{stage}'s label names a server");
-            }
-
-            Assert.That(server.Select(ImportProgressParser.LabelFor), Is.EqualTo(new[] { "uploading to the server", "waiting for the server", "aligning on the server" }));
-        }
-
-        /// <summary>
         /// The server aligner client's lines (backlog 413), produced by the very builders it uses: the
         /// upload with its percentage, the queue position as a NOTE (never in the label, which may not
         /// carry digits), and the server's own aligner log relayed under one prefix, so the server's

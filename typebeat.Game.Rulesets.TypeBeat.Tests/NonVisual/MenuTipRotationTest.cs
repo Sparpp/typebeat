@@ -5,6 +5,7 @@
 
 using System.Linq;
 using NUnit.Framework;
+using typebeat.Game.Localisation;
 using typebeat.Game.Screens.Menu;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
@@ -38,11 +39,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void TheDiscordTipIsTheInvite()
         {
-            Assert.That(MenuTipDisplay.DISCORD_URL, Is.EqualTo("https://discord.gg/yAR2PDPgBB"));
-
             var discord = MenuTipDisplay.Tips.Single(tip => tip.Url == MenuTipDisplay.DISCORD_URL);
 
-            Assert.That(discord.Text.ToString(), Is.EqualTo("Join the type!beat Discord"));
+            Assert.That(discord.Text.ToString(), Is.EqualTo(MenuTipStrings.JoinDiscord.ToString()));
         }
 
         /// <summary>

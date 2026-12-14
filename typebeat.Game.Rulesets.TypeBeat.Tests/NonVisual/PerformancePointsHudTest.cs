@@ -302,16 +302,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void AMapThatGrantsPpIsPriced(BeatmapOnlineStatus status)
             => Assert.That(TypeBeatHudOverlay.StarRatingFor(playable(status), null), Is.GreaterThan(0));
 
-        [Test]
-        public void AnIneligiblePlayShowsNoNumber()
-        {
-            // The decision this constant encodes: a live "214" on a play with an unranked mod, which
-            // the server will store at 0 pp, is a lie the player would only discover on the results
-            // screen. (An unranked MAP is different: there the live number is an honest preview of
-            // what the run would earn once ranked, and the results screen still dashes it.)
-            Assert.That(TypeBeatHudOverlay.INELIGIBLE_TEXT, Is.EqualTo("-"));
-        }
-
         #endregion
 
         #region Convergence on the submitted score

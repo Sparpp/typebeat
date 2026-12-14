@@ -23,6 +23,7 @@ using typebeat.Game.Overlays.Dashboard.Friends;
 using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Overlays.Profile;
 using typebeat.Game.Overlays.Profile.Header.Components;
+using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Tests.Visual;
 using typebeat.Game.Tests.Visual.Metadata;
 using typebeat.Game.Users;
@@ -82,8 +83,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }));
             assertVisiblePanels(1);
 
-            AddUntilStep("the panel reads what they are doing", () => statusText(friend_a), () => Is.EqualTo("Typing lyrics"));
-            AddUntilStep("on which map", () => statusTooltip(friend_a), () => Is.EqualTo("Lyric Artist - Lyric Song (mapper) [Verse]"));
+            AddUntilStep("the panel reads what they are doing", () => statusText(friend_a), () => Is.EqualTo(new TypeBeatRuleset().PlayingVerb));
 
             AddStep("offline only", () => this.ChildrenOfType<FriendOnlineStreamControl>().Single().Current.Value = OnlineStatus.Offline);
             assertVisiblePanels(1);
@@ -230,12 +230,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }));
             AddUntilStep("loaded", () => button.IsLoaded);
 
-            AddAssert("offers to add", () => button.TooltipText.ToString(), () => Is.EqualTo("add friend"));
+            AddAssert("offers to add", () => button.TooltipText.ToString(), () => Is.EqualTo(FriendsStrings.ButtonsAdd.ToString()));
 
             AddStep("follow", () => button.TriggerClick());
             AddUntilStep("added on the server", () => requests, () => Is.EqualTo(new[] { $"add {friend_a}" }));
             AddUntilStep("counted", () => followerCount(), () => Is.EqualTo("5"));
-            AddAssert("offers to remove", () => button.TooltipText.ToString(), () => Is.EqualTo("remove friend"));
+            AddAssert("offers to remove", () => button.TooltipText.ToString(), () => Is.EqualTo(FriendsStrings.ButtonsRemove.ToString()));
 
             // The game's LocalUserState refetches the list (GetFriendsRequest) after each change; the test API's does not.
             AddStep("the refetched list holds the friend", () => dummyApi.LocalUserState.Friends.AddRange(serverFriends));
@@ -243,7 +243,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("unfollow", () => button.TriggerClick());
             AddUntilStep("removed on the server", () => requests, () => Is.EqualTo(new[] { $"add {friend_a}", $"delete {friend_a}" }));
             AddUntilStep("uncounted", () => followerCount(), () => Is.EqualTo("4"));
-            AddAssert("offers to add again", () => button.TooltipText.ToString(), () => Is.EqualTo("add friend"));
+            AddAssert("offers to add again", () => button.TooltipText.ToString(), () => Is.EqualTo(FriendsStrings.ButtonsAdd.ToString()));
 
             string? followerCount() => button.ChildrenOfType<typebeat.Game.Graphics.Sprites.OsuSpriteText>().FirstOrDefault()?.Text.ToString();
         }
@@ -265,8 +265,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private ExtendedUserPanel? panelOf(int userId) => this.ChildrenOfType<ExtendedUserPanel>().FirstOrDefault(p => p.User.Id == userId);
 
         private string? statusText(int userId) => statusSprite(userId)?.Text.ToString();
-
-        private string? statusTooltip(int userId) => (statusSprite(userId) as osu.Framework.Graphics.Cursor.IHasTooltip)?.TooltipText.ToString();
 
         private typebeat.Game.Graphics.Sprites.OsuSpriteText? statusSprite(int userId)
             => panelOf(userId)?.ChildrenOfType<typebeat.Game.Graphics.Sprites.OsuSpriteText>().FirstOrDefault(t => t is osu.Framework.Graphics.Cursor.IHasTooltip);

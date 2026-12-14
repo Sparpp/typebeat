@@ -16,23 +16,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     public class UpdateFeedTest
     {
         /// <summary>
-        /// The primary feed is the Cloudflare-proxied website root, the same order as the game API
-        /// (see <see cref="Game.Online.ApiHostSelector"/>), so the origin stays out of every client's
-        /// half-hourly check.
-        /// </summary>
-        [Test]
-        public void PrimaryFeedIsTheProxiedWebsiteRoot()
-            => Assert.That(UpdateFeed.PRIMARY_URL, Is.EqualTo("https://typebeat.sh/releases"));
-
-        /// <summary>
-        /// The fallback is the direct-origin host, for a network whose Cloudflare path fails
-        /// (see <see cref="Game.Online.TypebeatEndpointConfiguration.PRODUCTION_BSS_ROOT"/>).
-        /// </summary>
-        [Test]
-        public void FallbackFeedIsTheDirectOriginHost()
-            => Assert.That(UpdateFeed.FALLBACK_URL, Is.EqualTo("https://bss.typebeat.sh/releases"));
-
-        /// <summary>
         /// The feed and the API agree on which host goes first.
         /// </summary>
         [Test]

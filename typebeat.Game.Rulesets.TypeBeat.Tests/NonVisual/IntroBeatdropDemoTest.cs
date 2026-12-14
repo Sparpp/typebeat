@@ -56,7 +56,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.Multiple(() =>
             {
                 Assert.That(IntroBeatdropDemo.CanDemo(null), Is.False);
-                Assert.That(IntroBeatdropDemo.CaptionFor(null).ToString(), Is.EqualTo("no beatdrop set!"));
+                Assert.That(IntroBeatdropDemo.CaptionFor(null).ToString(), Is.EqualTo(IntroBeatdropDemo.NO_BEATDROP_CAPTION));
                 Assert.That(IntroBeatdropDemo.CaptionFor(null).ToString(), Is.Not.EqualTo(IntroBeatdropDemo.CAPTION));
             });
         }

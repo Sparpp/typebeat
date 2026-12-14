@@ -36,7 +36,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.Multiple(() =>
             {
                 Assert.That(mod.Acronym, Is.EqualTo("MB"));
-                Assert.That(mod.Name, Is.EqualTo("Mobile"), "the server's ModInfo.Name(\"MB\") says the same");
                 Assert.That(mod.Icon, Is.EqualTo(FontAwesome.Solid.MobileAlt));
                 Assert.That(mod.Ranked, Is.True, "the mark never unranks a play by itself");
             });

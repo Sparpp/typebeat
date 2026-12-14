@@ -79,7 +79,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // RETIRED in backlog 257: Puppeteer replaced it as the one follower and took the NAME
             // "Conductor" with it. Everything else about this mod is frozen, not removed, because
             // scores and replays already exist carrying "CT".
-            Assert.AreEqual("Conductor (retired)", mod.Name);
             Assert.AreEqual("CT", mod.Acronym);
             Assert.AreEqual(ModType.System, mod.Type);
             Assert.IsFalse(mod.UserPlayable, "nobody may put a retired mod on a new play");
@@ -132,8 +131,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var puppeteer = ruleset.GetModsFor(ModType.Fun).OfType<TypeBeatModPuppeteer>().SingleOrDefault();
 
             Assert.IsNotNull(puppeteer, "the tape-reel follower must be the one in the Fun column");
-            Assert.AreEqual("Conductor", puppeteer!.Name);
-            Assert.AreEqual("PT", puppeteer.Acronym, "the display name moved; the wire identity did not");
+            Assert.AreEqual("PT", puppeteer!.Acronym, "the display name moved; the wire identity did not");
         }
 
         [Test]

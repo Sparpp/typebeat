@@ -31,6 +31,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private string[] labels() => display.ChildrenOfType<SubmissionStageProgress>().Select(s => s.StageDescription.ToString()).ToArray();
 
+        private static string[] labelsOf(params ImportStage[] stages) => stages.Select(ImportProgressParser.LabelFor).ToArray();
+
         [SetUpSteps]
         public void SetUpSteps()
         {
@@ -66,15 +68,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             // The transcript revisits preparation ("audio: ...") after separation has started; the
             // panel stays where it is rather than growing a second "preparing" row or walking back.
-            AddAssert("rows are the short stage summaries", () => labels(), () => Is.EqualTo(new[]
-            {
-                "preparing",
-                "separating vocals",
-                "loading model",
-                "aligning lyrics",
-                "packaging map",
-                "importing beatmap",
-            }));
+            AddAssert("rows are the short stage summaries", () => labels(), () => Is.EqualTo(labelsOf(
+                ImportStage.Preparing,
+                ImportStage.SeparatingVocals,
+                ImportStage.LoadingModel,
+                ImportStage.AligningLyrics,
+                ImportStage.Packaging,
+                ImportStage.Importing)));
 
             AddStep("complete", () => display.Complete());
             AddAssert("no rows added by completion", () => labels().Length, () => Is.EqualTo(6));
@@ -94,13 +94,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 "packaging map",
                 "importing beatmap"));
 
-            AddAssert("the run is preparation then timing", () => labels(), () => Is.EqualTo(new[]
-            {
-                "preparing",
-                "aligning lyrics",
-                "packaging map",
-                "importing beatmap",
-            }));
+            AddAssert("the run is preparation then timing", () => labels(), () => Is.EqualTo(labelsOf(
+                ImportStage.Preparing,
+                ImportStage.AligningLyrics,
+                ImportStage.Packaging,
+                ImportStage.Importing)));
         }
 
         /// <summary>
@@ -117,10 +115,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 ImportProgressParser.SERVER_UPLOADING + " 50%",
                 ImportProgressParser.ServerQueueLine(3)));
 
-            AddAssert("waiting row notes the position", () => display.NoteFor(ImportStage.WaitingForServer), () => Is.EqualTo("position 3 in the queue"));
+            AddAssert("waiting row notes the position", () => display.NoteFor(ImportStage.WaitingForServer), () => Is.EqualTo(ImportProgressParser.QueueNote(3)));
 
             AddStep("move up the queue", () => report(ImportProgressParser.ServerQueueLine(1)));
-            AddAssert("the note follows the queue", () => display.NoteFor(ImportStage.WaitingForServer), () => Is.EqualTo("next in the queue"));
+            AddAssert("the note follows the queue", () => display.NoteFor(ImportStage.WaitingForServer), () => Is.EqualTo(ImportProgressParser.QueueNote(1)));
 
             AddStep("report the server's run", () => report(
                 ImportProgressParser.ServerProgressLine(null),
@@ -130,17 +128,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 "packaging map",
                 "importing beatmap"));
 
-            AddAssert("server steps lead the run", () => labels(), () => Is.EqualTo(new[]
-            {
-                "preparing",
-                "uploading to the server",
-                "waiting for the server",
-                "aligning on the server",
-                "packaging map",
-                "importing beatmap",
-            }));
+            AddAssert("server steps lead the run", () => labels(), () => Is.EqualTo(labelsOf(
+                ImportStage.Preparing,
+                ImportStage.Uploading,
+                ImportStage.WaitingForServer,
+                ImportStage.ServerAligning,
+                ImportStage.Packaging,
+                ImportStage.Importing)));
 
-            AddAssert("the server row notes the server's step", () => display.NoteFor(ImportStage.ServerAligning), () => Is.EqualTo("aligning lyrics"));
+            AddAssert("the server row notes the server's step", () => display.NoteFor(ImportStage.ServerAligning), () => Is.EqualTo(ImportProgressParser.LabelFor(ImportStage.AligningLyrics)));
         }
 
         [Test]
@@ -155,15 +151,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 "line-timed alignment ready (no word-level timing)",
                 "packaging map"));
 
-            AddAssert("handover is its own row and the fallback gets fresh rows", () => labels(), () => Is.EqualTo(new[]
-            {
-                "preparing",
-                "separating vocals",
-                "aligning lyrics",
-                "trying another aligner",
-                "aligning lyrics",
-                "packaging map",
-            }));
+            AddAssert("handover is its own row and the fallback gets fresh rows", () => labels(), () => Is.EqualTo(labelsOf(
+                ImportStage.Preparing,
+                ImportStage.SeparatingVocals,
+                ImportStage.AligningLyrics,
+                ImportStage.FallingBack,
+                ImportStage.AligningLyrics,
+                ImportStage.Packaging)));
         }
 
         [Test]
@@ -176,7 +170,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 "",
                 "   "));
 
-            AddAssert("a single generic row", () => labels(), () => Is.EqualTo(new[] { "preparing" }));
+            AddAssert("a single generic row", () => labels(), () => Is.EqualTo(labelsOf(ImportStage.Preparing)));
         }
 
         [Test]

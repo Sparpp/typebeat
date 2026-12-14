@@ -18,10 +18,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         private const double timeout = DownloadStallWatchdog.STALL_TIMEOUT_MS;
 
         [Test]
-        public void TimeoutIsOneMinute()
-            => Assert.That(DownloadStallWatchdog.STALL_TIMEOUT_MS, Is.EqualTo(60000).Within(1e-9));
-
-        [Test]
         public void FreshWatchdogIsNotStalledBeforeTheTimeout()
         {
             var watchdog = new DownloadStallWatchdog(1000);

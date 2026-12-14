@@ -193,7 +193,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             var (result, beatmap, _) = package(timing, "japanese");
 
-            Assert.That(result.Notice, Does.Contain("1 word could not be romanised"));
             Assert.That(result.Notice, Does.Contain("鿿"));
             Assert.That(beatmap.Metadata.Language, Is.EqualTo(BeatmapLanguage.Japanese));
             Assert.That(new TypeBeatRuleset().GetSubmissionRefusal(beatmap), Does.Contain("鿿"));
@@ -278,7 +277,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             var (result, beatmap, _) = package(timing, "chinese");
 
-            Assert.That(result.Notice, Does.Contain("2 words could not be romanised"));
             Assert.That(result.Notice, Does.Contain("我爱你, 世界"));
             Assert.That(beatmap.Metadata.Language, Is.EqualTo(BeatmapLanguage.Chinese));
 

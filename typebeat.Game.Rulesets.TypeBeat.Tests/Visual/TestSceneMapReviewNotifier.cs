@@ -12,6 +12,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Platform;
 using osu.Framework.Testing;
 using typebeat.Game.Configuration;
+using typebeat.Game.Localisation;
 using typebeat.Game.Online;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
@@ -40,6 +41,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private TemporaryNativeStorage? storage;
         private OsuConfigManager? config;
         private TestNotifier? notifier;
+
+        private const string juliet = @"Cavetown - Juliet";
 
         private IEnumerable<string> texts => notifications.Texts;
 
@@ -79,8 +82,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("asked from before any review", () => feed.Requests.Single().Since, () => Is.EqualTo(MapReviewNotifier.BACKFILL_SINCE));
             AddAssert("told, marked as from before", () => texts, () => Is.EqualTo(new[]
             {
-                @"dummy reviewed Cavetown - Juliet (43 flags, from before notifications)",
-                @"other added 3 flags to their review of Cavetown - Juliet (from before notifications)",
+                MapReviewNotificationStrings.ReviewedBeforeNotifications(@"dummy", juliet, 43).ToString(),
+                MapReviewNotificationStrings.AddedFlagsBeforeNotifications(@"other", juliet, 3).ToString(),
             }));
 
             checkNow();
@@ -107,9 +110,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddAssert("one each, worded plainly", () => texts, () => Is.EqualTo(new[]
             {
-                @"dummy reviewed Cavetown - Juliet (43 flags)",
-                @"dummy added 3 flags to their review of Cavetown - Juliet",
-                @"third reviewed Untitled (1 flag)",
+                MapReviewNotificationStrings.Reviewed(@"dummy", juliet, 43).ToString(),
+                MapReviewNotificationStrings.AddedFlags(@"dummy", juliet, 3).ToString(),
+                MapReviewNotificationStrings.Reviewed(@"third", @"Untitled", 1).ToString(),
             }));
         }
 
@@ -126,7 +129,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
 
             checkNow();
-            AddAssert("one summary", () => texts, () => Is.EqualTo(new[] { @"4 new reviews on your maps" }));
+            AddAssert("one summary", () => texts, () => Is.EqualTo(new[] { MapReviewNotificationStrings.NewReviews(4).ToString() }));
 
             AddStep("two new reviews and two with added flags", () =>
             {
@@ -138,7 +141,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
 
             checkNow();
-            AddAssert("one more summary", () => texts.Last(), () => Is.EqualTo(@"4 reviews on your maps have new flags"));
+            AddAssert("one more summary", () => texts.Last(), () => Is.EqualTo(MapReviewNotificationStrings.ReviewsWithNewFlags(4).ToString()));
             AddAssert("two in all", () => notifications.Posted, () => Has.Count.EqualTo(2));
         }
 
@@ -155,7 +158,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddAssert("one summary, marked as from before", () => texts, () => Is.EqualTo(new[]
             {
-                @"5 reviews on your maps",
+                MapReviewNotificationStrings.ReviewsBeforeNotifications(5).ToString(),
             }));
         }
 
@@ -174,7 +177,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("asked until caught up", () => feed.Requests, () => Has.Count.EqualTo(4));
             AddAssert("every one counted in the summary", () => texts, () => Is.EqualTo(new[]
             {
-                @"7 reviews on your maps",
+                MapReviewNotificationStrings.ReviewsBeforeNotifications(7).ToString(),
             }));
 
             checkNow();
@@ -195,7 +198,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             startNotifier();
 
             AddAssert("stopped at the page limit", () => feed.Requests, () => Has.Count.EqualTo(MapReviewNotifier.MAX_PAGES_PER_CHECK));
-            AddAssert("told of those", () => texts, () => Is.EqualTo(new[] { @"10 reviews on your maps" }));
+            AddAssert("told of those", () => texts, () => Is.EqualTo(new[] { MapReviewNotificationStrings.ReviewsBeforeNotifications(10).ToString() }));
 
             checkNow();
 
@@ -203,8 +206,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 () => Is.EqualTo(feed.CursorAt(feed.Now.AddMinutes(-(1000 - 9)))));
             AddAssert("the rest, still marked as from before", () => texts.Skip(1), () => Is.EqualTo(new[]
             {
-                @"reviewer 10 reviewed Cavetown - Juliet (2 flags, from before notifications)",
-                @"reviewer 11 reviewed Cavetown - Juliet (2 flags, from before notifications)",
+                MapReviewNotificationStrings.ReviewedBeforeNotifications(@"reviewer 10", juliet, 2).ToString(),
+                MapReviewNotificationStrings.ReviewedBeforeNotifications(@"reviewer 11", juliet, 2).ToString(),
             }));
         }
 
@@ -245,7 +248,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             checkNow();
 
             AddAssert("read both answers", () => feed.Requests, () => Has.Count.EqualTo(3));
-            AddAssert("one notification counting both", () => texts, () => Is.EqualTo(new[] { @"dummy reviewed Cavetown - Juliet (43 flags)" }));
+            AddAssert("one notification counting both", () => texts, () => Is.EqualTo(new[] { MapReviewNotificationStrings.Reviewed(@"dummy", juliet, 43).ToString() }));
         }
 
         [Test]
@@ -277,7 +280,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
 
             checkNow();
-            AddAssert("told as new", () => texts.Last(), () => Is.EqualTo(@"after reviewed Cavetown - Juliet (2 flags)"));
+            AddAssert("told as new", () => texts.Last(), () => Is.EqualTo(MapReviewNotificationStrings.Reviewed(@"after", juliet, 2).ToString()));
         }
 
         [Test]
@@ -342,7 +345,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             startNotifier();
             AddAssert("from the stored cursor", () => feed.Requests.Last().Since, () => Is.Not.EqualTo(MapReviewNotifier.BACKFILL_SINCE).And.Not.Null);
-            AddAssert("told as new", () => texts, () => Is.EqualTo(new[] { @"dummy reviewed Cavetown - Juliet (43 flags)" }));
+            AddAssert("told as new", () => texts, () => Is.EqualTo(new[] { MapReviewNotificationStrings.Reviewed(@"dummy", juliet, 43).ToString() }));
         }
 
         [Test]
@@ -359,7 +362,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             checkNow();
 
             AddAssert("the one-time pass is tried again", () => feed.Requests.Last().Since, () => Is.EqualTo(MapReviewNotifier.BACKFILL_SINCE));
-            AddAssert("and told", () => texts, () => Is.EqualTo(new[] { @"dummy reviewed Cavetown - Juliet (43 flags, from before notifications)" }));
+            AddAssert("and told", () => texts, () => Is.EqualTo(new[] { MapReviewNotificationStrings.ReviewedBeforeNotifications(@"dummy", juliet, 43).ToString() }));
         }
 
         [Test]

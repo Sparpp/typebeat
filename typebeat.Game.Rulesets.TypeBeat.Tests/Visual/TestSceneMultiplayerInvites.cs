@@ -21,6 +21,7 @@ using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
 using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Localisation;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.Metadata;
 using typebeat.Game.Online.Multiplayer;
@@ -50,6 +51,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private const int host_user_id = 56_601;
         private const int invitee_user_id = 56_602;
         private const int offline_user_id = 56_603;
+
+        private static string invite_item => ContextMenuStrings.InvitePlayer.ToString();
 
         private const string timing_json =
             "{\"version\":2,\"song_end_ms\":4000,\"lines\":[" +
@@ -173,18 +176,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }));
 
             AddUntilStep("panels loaded", () => invitee.IsLoaded && offline.IsLoaded && member.IsLoaded);
-            AddAssert("outside a room nobody can be invited", () => menuItems(invitee).Contains("Invite to room"), () => Is.False);
+            AddAssert("outside a room nobody can be invited", () => menuItems(invitee).Contains(invite_item), () => Is.False);
 
             AddStep("join the room", () => components.MultiplayerScreen.Join(serverRoom, null));
             AddUntilStep("joined", () => client.RoomJoined);
             AddStep("the host is in the room too", () => client.AddUser(new APIUser { Id = host_user_id, Username = "Room host" }));
 
-            AddAssert("an online user outside the room can be invited", () => menuItems(invitee).Contains("Invite to room"));
-            AddAssert("an offline user cannot", () => menuItems(offline).Contains("Invite to room"), () => Is.False);
-            AddAssert("nor a user already in the room", () => menuItems(member).Contains("Invite to room"), () => Is.False);
-            AddAssert("no private message item", () => menuItems(invitee).Contains("Send message"), () => Is.False);
+            AddAssert("an online user outside the room can be invited", () => menuItems(invitee).Contains(invite_item));
+            AddAssert("an offline user cannot", () => menuItems(offline).Contains(invite_item), () => Is.False);
+            AddAssert("nor a user already in the room", () => menuItems(member).Contains(invite_item), () => Is.False);
 
-            AddStep("invite", () => invitee.ContextMenuItems.OfType<OsuMenuItem>().Single(i => i.Text.Value.ToString() == "Invite to room").Action.Value!.Invoke());
+            AddStep("invite", () => invitee.ContextMenuItems.OfType<OsuMenuItem>().Single(i => i.Text.Value.ToString() == invite_item).Action.Value!.Invoke());
             AddAssert("the server is asked to invite that user", () => client.InvitedUsers, () => Is.EqualTo(new[] { invitee_user_id }));
 
         }
