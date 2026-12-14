@@ -65,12 +65,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
         public Task<LyricImportResult> BuildOszAsync(
             string audioPath, string? lyricsPath, string artist, string title,
-            Action<string> progress, CancellationToken token, bool useAutomaticAlignment, BeatmapLanguage language,
+            Action<string> progress, CancellationToken token, bool useAutomaticAlignment, IReadOnlyList<BeatmapLanguage> languages,
             AlignerVocalMode vocalMode = AlignerVocalMode.Aligned, bool useServerAligner = false, bool isolateVocals = false)
-            => language == BeatmapLanguage.Unspecified
+            => BeatmapLanguageExtensions.Normalise(languages).Count == 0
                 ? Task.FromResult(LyricImportResult.Fail("select a language before importing"))
                 : LyricMapImporter.BuildOszAsync(audioPath, lyricsPath, artist, title, effectiveConfiguredPath(), startDirectories(), progress, token,
-                    useAutomaticAlignment, language: language.ToCanonicalName(), highQualityAlignment: HighQualityAlignment(config()), vocalMode: vocalMode,
+                    useAutomaticAlignment, languages: languages, highQualityAlignment: HighQualityAlignment(config()), vocalMode: vocalMode,
                     requiredAlignerVersion: ShippedVersion, remoteAlign: useServerAligner ? ServerAligner(api) : null, isolateVocals: isolateVocals,
                     demucsDir: isolateVocals ? demucsDirForRun() : null);
 

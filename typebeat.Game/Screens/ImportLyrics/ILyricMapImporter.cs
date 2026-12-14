@@ -4,6 +4,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Bindables;
@@ -36,8 +37,11 @@ namespace typebeat.Game.Screens.ImportLyrics
         /// <para><paramref name="lyricsPath"/> is optional: null (or a file holding only whitespace)
         /// skips alignment entirely and packages a BLANK map, audio + metadata with zero lyric
         /// lines, to be written and timed in the editor.</para>
-        /// <para><paramref name="language"/> is selected in the import screen. It is saved as map
-        /// metadata and used when romanising lyrics.</para>
+        /// <para><paramref name="languages"/> are the song's languages as picked in the import screen
+        /// (backlog 562), at least one. The whole list is saved as map metadata, as the editor's song
+        /// setup writes it; everything that needs ONE language (romanisation, kanji readings, the
+        /// aligner's lyrics language, the server aligner request) reads its primary,
+        /// <see cref="BeatmapLanguageExtensions.PrimaryOf"/>.</para>
         /// <para><paramref name="vocalMode"/> is how the local aligner times the words (see
         /// <see cref="AlignerVocalMode"/>); it reaches the aligner's command line and nothing else,
         /// so the packaged map carries no trace of it. The caller persists it on the imported set.</para>
@@ -48,7 +52,7 @@ namespace typebeat.Game.Screens.ImportLyrics
         /// </summary>
         Task<LyricImportResult> BuildOszAsync(
             string audioPath, string? lyricsPath, string artist, string title,
-            Action<string> progress, CancellationToken token, bool useAutomaticAlignment, BeatmapLanguage language,
+            Action<string> progress, CancellationToken token, bool useAutomaticAlignment, IReadOnlyList<BeatmapLanguage> languages,
             AlignerVocalMode vocalMode = AlignerVocalMode.Aligned, bool useServerAligner = false, bool isolateVocals = false);
 
         /// <summary>

@@ -40,13 +40,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// </summary>
         /// <remarks>
         /// The language is written into the map metadata whenever supplied, including for a blank
-        /// map. Callers without a language leave it unspecified. The optional progress callback receives the
+        /// map. Callers without a language leave it unspecified. When <paramref name="languages"/> names any
+        /// (the import screen's picks, backlog 562), the metadata is that list instead, as the editor writes
+        /// it: the <c>Language:</c> line carries its primary (<see cref="BeatmapLanguageExtensions.PrimaryOf"/>)
+        /// and the <c>Languages:</c> line the whole list, written only when it names more than one, so a
+        /// one-language list packages byte for byte as <paramref name="language"/> alone did. The optional progress callback receives the
         /// import summary line (the words that could not be romanised), which also comes back as
         /// <see cref="LyricImportResult.Notice"/>.
         /// </remarks>
         public static LyricImportResult PackageOsz(string oszPath, string artist, string title, string audioSourcePath, string timingJson, string lyricsContent,
                                                    string? videoSourcePath = null, string? language = null, Action<string>? progress = null,
-                                                   string? vocalsStemSourcePath = null)
+                                                   string? vocalsStemSourcePath = null, IReadOnlyList<BeatmapLanguage>? languages = null)
         {
             try
             {
@@ -66,6 +70,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 }
 
                 string? offeredLanguage = string.IsNullOrWhiteSpace(language) ? null : LyricOriginals.OfferedLanguage(language).ToCanonicalName();
+                string? languageList = null;
+
+                IReadOnlyList<BeatmapLanguage> declared = BeatmapLanguageExtensions.Normalise(languages ?? Array.Empty<BeatmapLanguage>());
+
+                if (declared.Count > 0)
+                {
+                    offeredLanguage = BeatmapLanguageExtensions.PrimaryOf(declared).ToCanonicalName();
+                    languageList = declared.ToCanonicalList();
+                }
 
                 string audioFilename = Path.GetFileName(audioSourcePath);
 
@@ -81,7 +94,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 // HERE and become the lines' backing vocals, because the decode reads a bracket as a literal mark.
                 // The provenance timing.json written below keeps the aligner's text untouched.
                 string osuText = LyricOsuFormat.GenerateOsu(artist, title, audioFilename, CREATOR, TimingJsonPostProcess.ExtractBackingVocalLines(timingJson),
-                    previewTime, audioLeadIn, videoFilename: videoFilename, language: string.IsNullOrEmpty(offeredLanguage) ? null : offeredLanguage);
+                    previewTime, audioLeadIn, videoFilename: videoFilename, language: string.IsNullOrEmpty(offeredLanguage) ? null : offeredLanguage,
+                    languages: languageList);
 
                 if (File.Exists(oszPath))
                     File.Delete(oszPath);

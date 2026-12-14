@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
@@ -31,7 +32,7 @@ namespace typebeat.Game.Screens.ImportLyrics
 {
     /// <summary>
     /// The in-app "import a song" flow: drop an audio file and a lyrics file, confirm artist/title,
-    /// choose the map's language,
+    /// choose the song's languages (one or more, picked as in the editor's song setup),
     /// and the ruleset's <see cref="ILyricMapImporter"/> aligns + packages an .osz which is then
     /// imported. Files arrive via <see cref="AddFiles"/> (routed by <see cref="LyricImportManager"/>
     /// from global file drops). Esc cancels an in-flight import, killing the aligner process tree.
@@ -143,7 +144,7 @@ namespace typebeat.Game.Screens.ImportLyrics
         private FileSlot lyricsSlot = null!;
         private LabelledTextBox artistBox = null!;
         private LabelledTextBox titleBox = null!;
-        private FormEnumDropdown<BeatmapLanguage> languageDropdown = null!;
+        private FormMultiEnumDropdown<BeatmapLanguage> languageDropdown = null!;
         private TooltipCheckbox automaticAlignmentCheckbox = null!;
         private TooltipCheckbox serverAlignerCheckbox = null!;
         private OsuCheckbox estimatedVocalsCheckbox = null!;
@@ -229,11 +230,17 @@ namespace typebeat.Game.Screens.ImportLyrics
                                 lyricsSlot = new FileSlot("lyrics (optional)", "drop .txt / .lrc / .elrc / .ttml"),
                                 artistBox = new LabelledTextBox { Label = "artist" },
                                 titleBox = new LabelledTextBox { Label = "title" },
-                                languageDropdown = new FormEnumDropdown<BeatmapLanguage>
+                                // The editor's song setup picker (backlog 472), rules and all (backlog 562): a SET of
+                                // languages, toggled one click at a time with the menu left open, Unspecified as the
+                                // empty selection rather than an item, and Instrumental excluding every language and
+                                // vice versa (BeatmapLanguageExtensions.Toggle). The import needs at least one.
+                                languageDropdown = new FormMultiEnumDropdown<BeatmapLanguage>
                                 {
                                     Caption = "language",
                                     Items = BeatmapLanguageExtensions.DisplayOrder,
-                                    Current = { Value = BeatmapLanguage.Unspecified },
+                                    EmptyText = BeatmapLanguage.Unspecified.GetLocalisableDescription(),
+                                    SelectionText = languages => languages.ToDisplayText(),
+                                    ToggleRule = BeatmapLanguageExtensions.Toggle,
                                 },
                                 automaticAlignmentCheckbox = new TooltipCheckbox
                                 {
@@ -284,7 +291,7 @@ namespace typebeat.Game.Screens.ImportLyrics
         protected override void LoadComplete()
         {
             base.LoadComplete();
-            languageDropdown.Current.BindValueChanged(_ => updateImportButton());
+            languageDropdown.SelectedValues.BindValueChanged(_ => updateImportButton());
 
             isolateVocalsPreference = importer?.IsolateVocalsPreference ?? new Bindable<bool>(true);
 
@@ -348,8 +355,11 @@ namespace typebeat.Game.Screens.ImportLyrics
         /// <summary>The isolate vocals choice, exposed for tests.</summary>
         internal OsuCheckbox IsolateVocals => isolateVocalsCheckbox;
 
-        /// <summary>The language choice, exposed for tests.</summary>
-        internal Bindable<BeatmapLanguage> Language => languageDropdown.Current;
+        /// <summary>The picked languages, in pick order, exposed for tests.</summary>
+        internal Bindable<IReadOnlyList<BeatmapLanguage>> Languages => languageDropdown.SelectedValues;
+
+        /// <summary>The language picker, exposed for tests (its <c>Toggle</c> applies the same rule a click does).</summary>
+        internal FormMultiDropdown<BeatmapLanguage> LanguageDropdown => languageDropdown;
 
         /// <summary>The import button, exposed for tests.</summary>
         internal RoundedButton ImportButton => importButton;
@@ -541,7 +551,7 @@ namespace typebeat.Game.Screens.ImportLyrics
             importButton.Enabled.Value = !importing
                                          && importer != null
                                          && !string.IsNullOrEmpty(audioPath)
-                                         && languageDropdown.Current.Value != BeatmapLanguage.Unspecified;
+                                         && languageDropdown.SelectedValues.Value.Count > 0;
 
             importButton.Text = blank ? "import (blank map, no lyrics)" : "import";
 
@@ -550,7 +560,7 @@ namespace typebeat.Game.Screens.ImportLyrics
 
             if (importer == null)
                 statusText.Text = "lyric import is unavailable in this build";
-            else if (!string.IsNullOrEmpty(audioPath) && languageDropdown.Current.Value == BeatmapLanguage.Unspecified)
+            else if (!string.IsNullOrEmpty(audioPath) && languageDropdown.SelectedValues.Value.Count == 0)
                 statusText.Text = "select the song's language to import";
             else
                 statusText.Text = string.Empty;
@@ -559,7 +569,7 @@ namespace typebeat.Game.Screens.ImportLyrics
         private void startImport()
         {
             if (importing || importer == null || string.IsNullOrEmpty(audioPath)
-                          || languageDropdown.Current.Value == BeatmapLanguage.Unspecified)
+                          || languageDropdown.SelectedValues.Value.Count == 0)
                 return;
 
             // The aligner (or the login) may have gone since the screen last looked. Re-reading it here
@@ -578,7 +588,10 @@ namespace typebeat.Game.Screens.ImportLyrics
             // As shown: off while the local aligner cannot run, on under local automatic alignment
             // (whose own stem the importer keeps without separating again), else the player's choice.
             bool isolateVocals = isolateVocalsCheckbox.Current.Value;
-            BeatmapLanguage language = languageDropdown.Current.Value;
+            // The whole pick, in pick order: the map's metadata carries all of it, and the importer reads the
+            // primary wherever it needs one language. The list is replaced on every toggle, never mutated, so
+            // handing it to the background task is safe.
+            IReadOnlyList<BeatmapLanguage> languages = languageDropdown.SelectedValues.Value;
 
             var cancellation = importCancellation = new CancellationTokenSource();
 
@@ -596,7 +609,7 @@ namespace typebeat.Game.Screens.ImportLyrics
                 try
                 {
                     result = await importer.BuildOszAsync(audioPath, lyricsPath, artist, title,
-                        line => Schedule(() => report(line)), cancellation.Token, useAutomaticAlignment, language, vocalMode, useServerAligner,
+                        line => Schedule(() => report(line)), cancellation.Token, useAutomaticAlignment, languages, vocalMode, useServerAligner,
                         isolateVocals).ConfigureAwait(false);
                 }
                 catch (Exception e)

@@ -21,6 +21,7 @@ using typebeat.Game.Rulesets.TypeBeat.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.Import;
 using typebeat.Game.Screens.ImportLyrics;
 using AlignerVocalMode = typebeat.Game.Beatmaps.AlignerVocalMode;
+using BeatmapLanguage = typebeat.Game.Beatmaps.BeatmapLanguage;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
@@ -231,7 +232,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         // ---------------------------------------------------------------------------------------------
 
         private async Task<(LyricImportResult Result, List<RemoteAlignRequest> Sent)> importWith(RemoteAligner? remote, string lyrics, bool automatic = true,
-                                                                                            AlignerVocalMode vocalMode = AlignerVocalMode.Aligned)
+                                                                                            AlignerVocalMode vocalMode = AlignerVocalMode.Aligned,
+                                                                                            BeatmapLanguage[]? languages = null)
         {
             string lyricsPath = Path.Combine(tempRoot, "lyrics.lrc");
             File.WriteAllText(lyricsPath, lyrics);
@@ -246,7 +248,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 };
 
             var result = await LyricMapImporter.BuildOszAsync(audioPath, lyricsPath, "Some Artist", "A Song", null, new[] { tempRoot }, _ => { }, CancellationToken.None,
-                useAutomaticAlignment: automatic, language: "english", vocalMode: vocalMode, remoteAlign: recording).ConfigureAwait(false);
+                useAutomaticAlignment: automatic, languages: languages ?? new[] { BeatmapLanguage.English }, vocalMode: vocalMode, remoteAlign: recording).ConfigureAwait(false);
 
             return (result, sent);
         }
@@ -272,6 +274,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(packaged, Does.Contain("\"start_ms\": 2000").Or.Contain("\"start_ms\":2000"), "the server's word timing, not the line stamps'");
         }
 
+        /// <summary>
+        /// A song in two languages (backlog 562) asks the server to align under the PRIMARY, the one language the
+        /// request can carry, whatever order the languages were picked in; the packaged map keeps both.
+        /// </summary>
+        [Test]
+        public async Task ATwoLanguageImportAsksTheServerForThePrimary()
+        {
+            var (result, sent) = await importWith((_, _, _) => Task.FromResult(RemoteAlignOutcome.Ok(timing_json)), "[00:01.00]hello world\n[00:05.00]\n",
+                languages: new[] { BeatmapLanguage.English, BeatmapLanguage.Japanese }).ConfigureAwait(false);
+
+            Assert.That(result.Success, Is.True, result.Error);
+            Assert.That(sent.Single().Language, Is.EqualTo("japanese"));
+
+            using var archive = ZipFile.OpenRead(result.OszPath!);
+            string osu = new StreamReader(archive.Entries.Single(e => e.FullName.EndsWith(".osu", StringComparison.OrdinalIgnoreCase)).Open()).ReadToEnd();
+
+            Assert.That(osu, Does.Contain("Language:japanese"));
+            Assert.That(osu, Does.Contain("Languages:english,japanese"));
+        }
+
         /// <summary>A failed server job fails the import with the server's reason: no silent drop to the line stamps.</summary>
         [Test]
         public async Task AFailedServerJobIsReportedNotFallenBackFrom()
@@ -293,7 +315,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             File.WriteAllText(lyricsPath, "hello world\n");
 
             var cancelled = await LyricMapImporter.BuildOszAsync(audioPath, lyricsPath, "A", "B", null, new[] { tempRoot }, _ => { }, cancellation.Token,
-                useAutomaticAlignment: true, language: "english", remoteAlign: (_, _, token) =>
+                useAutomaticAlignment: true, languages: new[] { BeatmapLanguage.English }, remoteAlign: (_, _, token) =>
                 {
                     cancellation.Cancel();
                     token.ThrowIfCancellationRequested();

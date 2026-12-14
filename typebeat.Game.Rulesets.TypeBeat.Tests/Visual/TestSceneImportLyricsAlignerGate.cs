@@ -4,6 +4,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -276,7 +277,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("add audio and choose a language", () =>
             {
                 screen.AddFiles(new[] { "Some Artist - A Song.mp3" });
-                screen.Language.Value = BeatmapLanguage.English;
+                screen.Languages.Value = new[] { BeatmapLanguage.English };
             });
             AddStep("tick automatic alignment", () => screen.AutomaticAlignment.Current.Value = true);
             AddStep($"server choice: {ticked}", () => screen.ServerAligner.Current.Value = ticked);
@@ -284,6 +285,56 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("importer called", () => importer.Calls.Count, () => Is.EqualTo(1));
             AddAssert("automatic alignment asked for", () => importer.Calls.Single().Automatic);
             AddAssert("server asked for exactly when ticked", () => importer.Calls.Single().Server, () => Is.EqualTo(ticked));
+        }
+
+        // -----------------------------------------------------------------------------------------
+        // Backlog 562: the song's languages, picked as in the editor's song setup
+        // -----------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// The picker holds a SET under the editor's toggle rule, and an empty set still blocks the import:
+        /// the first pick enables it, a second is added beside it, Instrumental clears every language and a
+        /// language clears Instrumental, and taking the last one away disables the import again.
+        /// </summary>
+        [Test]
+        public void TheLanguagePickerTogglesASetAndNeedsAtLeastOne()
+        {
+            loadImportScreen(installed: true);
+
+            AddStep("add audio", () => screen.AddFiles(new[] { "Some Artist - A Song.mp3" }));
+            AddAssert("nothing picked, import disabled", () => screen.Languages.Value.Count == 0 && !screen.ImportButton.Enabled.Value);
+
+            AddStep("pick English", () => screen.LanguageDropdown.Toggle(BeatmapLanguage.English));
+            AddAssert("import enabled", () => screen.ImportButton.Enabled.Value);
+
+            AddStep("pick Japanese", () => screen.LanguageDropdown.Toggle(BeatmapLanguage.Japanese));
+            AddAssert("both picked, in pick order", () => screen.Languages.Value, () => Is.EqualTo(new[] { BeatmapLanguage.English, BeatmapLanguage.Japanese }));
+
+            AddStep("pick Instrumental", () => screen.LanguageDropdown.Toggle(BeatmapLanguage.Instrumental));
+            AddAssert("Instrumental alone", () => screen.Languages.Value, () => Is.EqualTo(new[] { BeatmapLanguage.Instrumental }));
+
+            AddStep("pick Korean", () => screen.LanguageDropdown.Toggle(BeatmapLanguage.Korean));
+            AddAssert("Korean replaces Instrumental", () => screen.Languages.Value, () => Is.EqualTo(new[] { BeatmapLanguage.Korean }));
+
+            AddStep("unpick Korean", () => screen.LanguageDropdown.Toggle(BeatmapLanguage.Korean));
+            AddAssert("nothing picked, import disabled again", () => screen.Languages.Value.Count == 0 && !screen.ImportButton.Enabled.Value);
+        }
+
+        /// <summary>The import hands the importer every picked language, in pick order.</summary>
+        [Test]
+        public void TheImportPassesEveryPickedLanguage()
+        {
+            loadImportScreen(installed: true);
+
+            AddStep("add audio", () => screen.AddFiles(new[] { "Some Artist - A Song.mp3" }));
+            AddStep("pick English, then Japanese", () =>
+            {
+                screen.LanguageDropdown.Toggle(BeatmapLanguage.English);
+                screen.LanguageDropdown.Toggle(BeatmapLanguage.Japanese);
+            });
+            AddStep("import", () => screen.ImportButton.TriggerClick());
+            AddUntilStep("importer called", () => importer.Calls.Count, () => Is.EqualTo(1));
+            AddAssert("both languages asked for", () => importer.Calls.Single().Languages, () => Is.EqualTo(new[] { BeatmapLanguage.English, BeatmapLanguage.Japanese }));
         }
 
         // -----------------------------------------------------------------------------------------
@@ -384,7 +435,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("add audio and choose a language", () =>
             {
                 screen.AddFiles(new[] { "Some Artist - A Song.mp3" });
-                screen.Language.Value = BeatmapLanguage.English;
+                screen.Languages.Value = new[] { BeatmapLanguage.English };
             });
             AddStep($"isolate vocals: {ticked}", () => screen.IsolateVocals.Current.Value = ticked);
             AddStep("import", () => screen.ImportButton.TriggerClick());
@@ -402,7 +453,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("add audio and choose a language", () =>
             {
                 screen.AddFiles(new[] { "Some Artist - A Song.mp3" });
-                screen.Language.Value = BeatmapLanguage.English;
+                screen.Languages.Value = new[] { BeatmapLanguage.English };
             });
             AddStep("import", () => screen.ImportButton.TriggerClick());
             AddUntilStep("importer called", () => importer.Calls.Count, () => Is.EqualTo(1));
@@ -463,10 +514,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             /// <summary>The remembered isolate vocals choice (backlog 414), on by default like the real setting.</summary>
             public readonly Bindable<bool> IsolatePreference = new Bindable<bool>(true);
 
-            public readonly System.Collections.Concurrent.ConcurrentQueue<(bool Automatic, bool Server, bool Isolate)> CallQueue =
-                new System.Collections.Concurrent.ConcurrentQueue<(bool Automatic, bool Server, bool Isolate)>();
+            public readonly System.Collections.Concurrent.ConcurrentQueue<(bool Automatic, bool Server, bool Isolate, IReadOnlyList<BeatmapLanguage> Languages)> CallQueue =
+                new System.Collections.Concurrent.ConcurrentQueue<(bool Automatic, bool Server, bool Isolate, IReadOnlyList<BeatmapLanguage> Languages)>();
 
-            public System.Collections.Generic.List<(bool Automatic, bool Server, bool Isolate)> Calls => CallQueue.ToList();
+            public List<(bool Automatic, bool Server, bool Isolate, IReadOnlyList<BeatmapLanguage> Languages)> Calls => CallQueue.ToList();
 
             public Bindable<bool>? ServerAlignerPreference => Preference.GetBoundCopy();
 
@@ -475,10 +526,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             public (string Artist, string Title) GuessArtistTitle(string audioPath) => ("Some Artist", "A Song");
 
             public Task<LyricImportResult> BuildOszAsync(string audioPath, string? lyricsPath, string artist, string title, Action<string> progress, CancellationToken token,
-                                                         bool useAutomaticAlignment, BeatmapLanguage language, AlignerVocalMode vocalMode = AlignerVocalMode.Aligned,
-                                                         bool useServerAligner = false, bool isolateVocals = false)
+                                                         bool useAutomaticAlignment, IReadOnlyList<BeatmapLanguage> languages,
+                                                         AlignerVocalMode vocalMode = AlignerVocalMode.Aligned, bool useServerAligner = false, bool isolateVocals = false)
             {
-                CallQueue.Enqueue((useAutomaticAlignment, useServerAligner, isolateVocals));
+                CallQueue.Enqueue((useAutomaticAlignment, useServerAligner, isolateVocals, languages));
                 return Task.FromResult(LyricImportResult.Fail("stub"));
             }
 

@@ -6,6 +6,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using osu.Framework.Platform;
@@ -14,6 +15,7 @@ using Realms.Schema;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Import;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Select;
 
@@ -23,8 +25,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     /// Backlog 472: a map may declare several song languages. Pins every layer the list passes through on the game side:
     /// the list rules (normalisation, the editor toggle, the primary language), the .osu lines (a <c>Language:</c> line
     /// that old readers keep reading and a <c>Languages:</c> list beside it, written only for more than one language),
-    /// realm schema 68's migration of the old single value, the importer's field-by-field copy, the file stamp, and song
-    /// select's filter and grouping. The website half is pinned in typebeat-web, and the two are held together by its
+    /// realm schema 68's migration of the old single value, the importer's field-by-field copy, the file stamp, the lyric
+    /// import screen's importer (backlog 562), and song select's filter and grouping. The website half is pinned in typebeat-web, and the two are held together by its
     /// WireCompat <c>LanguageWireTest</c>.
     /// </summary>
     [TestFixture]
@@ -353,6 +355,66 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
+        // ---- the lyric import (backlog 562) ----
+
+        // Detected from its script as RUSSIAN (no letter only Ukrainian uses), and romanised differently under the
+        // two: Russian reads г as g and и as i ("Gori"), Ukrainian as h and y ("Hory").
+        private const string cyrillic_lrc = "[00:01.00]Гори гори ясно\n[00:05.00]\n";
+
+        /// <summary>
+        /// The import screen's seam, end to end: a two-language pick lands in the map's metadata whole, and the lyrics are
+        /// romanised under the PRIMARY. English is picked first, so taking the first entry would romanise under the
+        /// default (Russian) table, and so would detecting the language from the script: only the primary reads "Hory".
+        /// </summary>
+        [Test]
+        public async Task ATwoLanguageImportWritesBothAndRomanisesByThePrimary()
+        {
+            var (osu, beatmap) = await importThroughTheScreensSeam(new[] { BeatmapLanguage.English, BeatmapLanguage.Ukrainian }).ConfigureAwait(false);
+            var line = ((TypeBeatHitObject)beatmap.HitObjects.Single()).Line;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(osu, Does.Contain("Language:ukrainian"), "the old-reader line carries the primary");
+                Assert.That(osu, Does.Contain("Languages:english,ukrainian"), "the list keeps the pick order");
+                Assert.That(beatmap.Metadata.Languages, Is.EqualTo(new[] { BeatmapLanguage.English, BeatmapLanguage.Ukrainian }));
+                Assert.That(line.RawText, Is.EqualTo("Hory hory yasno"), "romanised under the primary, not the first pick or the script");
+                Assert.That(line.Original, Is.EqualTo("Гори гори ясно"));
+            });
+        }
+
+        /// <summary>
+        /// A one-language pick imports as the single language did before the list: its primary is itself, so the lyrics
+        /// romanise the same, and no <c>Languages:</c> line is written, which leaves that line as the ONLY difference a
+        /// second language makes to the packaged map.
+        /// </summary>
+        [Test]
+        public async Task AOneLanguageImportDiffersFromATwoLanguageOneOnlyByTheListLine()
+        {
+            var (single, singleMap) = await importThroughTheScreensSeam(new[] { BeatmapLanguage.Ukrainian }).ConfigureAwait(false);
+            var (both, _) = await importThroughTheScreensSeam(new[] { BeatmapLanguage.English, BeatmapLanguage.Ukrainian }).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(single, Does.Contain("Language:ukrainian"));
+                Assert.That(single, Does.Not.Contain("Languages:"));
+                Assert.That(singleMap.Metadata.Languages, Is.EqualTo(new[] { BeatmapLanguage.Ukrainian }));
+                Assert.That(both.Replace("Languages:english,ukrainian\r\n", string.Empty).Replace("Languages:english,ukrainian\n", string.Empty), Is.EqualTo(single));
+            });
+        }
+
+        [Test]
+        public async Task AnImportWithNoLanguageIsRefused()
+        {
+            string audioPath = Path.Combine(directory, "Some Artist - A Song.mp3");
+            AudioFixtures.WriteMinimalMp3(audioPath);
+
+            var result = await new LyricMapImportService().BuildOszAsync(audioPath, null, "Some Artist", "A Song", _ => { }, CancellationToken.None,
+                useAutomaticAlignment: false, Array.Empty<BeatmapLanguage>()).ConfigureAwait(false);
+
+            Assert.That(result.Success, Is.False);
+            Assert.That(result.Error, Is.EqualTo("select a language before importing"));
+        }
+
         // ---- song select ----
 
         [Test]
@@ -389,6 +451,43 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         // ---- helpers ----
+
+        /// <summary>
+        /// Imports <see cref="cyrillic_lrc"/> through <see cref="LyricMapImportService"/>, the importer the import screen
+        /// resolves, on the line stamps (no aligner), and returns the packaged .osu and its decode.
+        /// </summary>
+        private async Task<(string Osu, Beatmap Beatmap)> importThroughTheScreensSeam(BeatmapLanguage[] languages)
+        {
+            string audioPath = Path.Combine(directory, "Some Artist - A Song.mp3");
+            string lyricsPath = Path.Combine(directory, "lyrics.lrc");
+            AudioFixtures.WriteMinimalMp3(audioPath);
+            await File.WriteAllTextAsync(lyricsPath, cyrillic_lrc).ConfigureAwait(false);
+
+            var result = await new LyricMapImportService().BuildOszAsync(audioPath, lyricsPath, "Some Artist", "A Song", _ => { }, CancellationToken.None,
+                useAutomaticAlignment: false, languages).ConfigureAwait(false);
+
+            Assert.That(result.Success, Is.True, result.Error);
+
+            try
+            {
+                using var archive = ZipFile.OpenRead(result.OszPath!);
+                using var reader = new StreamReader(archive.Entries.Single(e => e.FullName.EndsWith(".osu", StringComparison.OrdinalIgnoreCase)).Open());
+                string osu = await reader.ReadToEndAsync().ConfigureAwait(false);
+
+                return (osu, decode(osu));
+            }
+            finally
+            {
+                try
+                {
+                    Directory.Delete(Path.GetDirectoryName(result.OszPath!)!, true);
+                }
+                catch
+                {
+                    // a leftover temp directory is not worth failing a test over.
+                }
+            }
+        }
 
         private static bool matches(BeatmapInfo beatmap, string query)
         {

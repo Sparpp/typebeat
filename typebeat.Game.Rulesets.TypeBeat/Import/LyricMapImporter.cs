@@ -169,9 +169,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// file that holds only whitespace) the aligner is skipped entirely and the packaged map is
         /// BLANK, audio + metadata with zero lyric lines, for authoring in the editor from scratch.</para>
         ///
-        /// <para>The import screen passes the selected <paramref name="language"/> through to lyric
-        /// romanisation and map metadata, including blank maps. A null value keeps script detection
-        /// for callers that do not use the import screen.</para>
+        /// <para>The import screen passes the song's <paramref name="languages"/> as picked (backlog 562).
+        /// The whole list becomes the map's metadata, blank maps included, written as the editor writes
+        /// it (<c>Language:</c> the primary, <c>Languages:</c> the list when it names more than one), and
+        /// everything that needs ONE language (romanisation, kanji readings, the aligner's lyrics
+        /// language, the server aligner request) reads its primary,
+        /// <see cref="BeatmapLanguageExtensions.PrimaryOf"/>, so a one-language list behaves exactly as
+        /// the single language it replaced. Null (or empty) keeps script detection for callers that do
+        /// not use the import screen.</para>
         ///
         /// <para>VIDEO SPLIT. A video container in the audio slot is split up front (see
         /// <see cref="IAudioTrackExtractor"/>): the extracted audio becomes the map's
@@ -200,10 +205,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             string audioPath, string? lyricsPath, string artist, string title,
             string? configuredLyricLabPath, IEnumerable<string> startDirectories,
             Action<string> progress, CancellationToken token,
-            bool useAutomaticAlignment = true, IAudioTrackExtractor? audioExtractor = null, string? language = null,
+            bool useAutomaticAlignment = true, IAudioTrackExtractor? audioExtractor = null, IReadOnlyList<BeatmapLanguage>? languages = null,
             bool highQualityAlignment = false, AlignerVocalMode vocalMode = AlignerVocalMode.Aligned, string? requiredAlignerVersion = null,
             RemoteAligner? remoteAlign = null, bool isolateVocals = false, ProcessRunner? vocalsSeparationRunner = null, string? demucsDir = null)
         {
+            IReadOnlyList<BeatmapLanguage> declared = BeatmapLanguageExtensions.Normalise(languages ?? Array.Empty<BeatmapLanguage>());
+
+            // The ONE language every single-language step below reads: the list's primary, as the editor and the
+            // server derive it, as its canonical name (the string the romaniser and the aligner take). Null when
+            // nothing was picked, which is what keeps script detection for callers without a selection.
+            string? language = declared.Count > 0 ? BeatmapLanguageExtensions.PrimaryOf(declared).ToCanonicalName() : null;
+
             if (!File.Exists(audioPath))
                 return LyricImportResult.Fail($"audio file not found: {audioPath}");
 
@@ -266,11 +278,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                 progress("packaging map");
                 return withNotice(OszPackager.PackageOsz(oszPath, artist, title, effectiveAudioPath, BLANK_TIMING_JSON, string.Empty, videoSourcePath, language,
-                    vocalsStemSourcePath: blankStem), blankNotice);
+                    vocalsStemSourcePath: blankStem, languages: declared), blankNotice);
             }
 
-            // The import screen's language is authoritative. Older callers without a selection
-            // continue to detect a language from the lyric script.
+            // The import screen's languages are authoritative (their primary, above). Older callers
+            // without a selection continue to detect a language from the lyric script.
             language ??= LyricOriginals.DetectLanguage(new[] { lyricsContent });
 
             (LyricImportResult result, string? timing, string? vocalsStemSource) = await produceTimingJsonAsync(
@@ -288,7 +300,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             progress("packaging map");
 
-            var packaged = OszPackager.PackageOsz(oszPath, artist, title, effectiveAudioPath, timing, lyricsContent, videoSourcePath, language, progress, vocalsStemSourceFile);
+            var packaged = OszPackager.PackageOsz(oszPath, artist, title, effectiveAudioPath, timing, lyricsContent, videoSourcePath, language, progress, vocalsStemSourceFile,
+                languages: declared);
 
             // The timing step's own notice (an enhanced LRC's clamped stamps) rides with the
             // packaging summary rather than being replaced by it, and the vocals note after both.
