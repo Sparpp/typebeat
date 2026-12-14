@@ -75,12 +75,16 @@ namespace typebeat.Game.Beatmaps
         /// <summary>
         /// Get the beatmap info page URL, or <c>null</c> if unavailable.
         /// </summary>
+        /// <remarks>
+        /// The website picks a set page's difficulty with <c>?diff=</c>, not osu-web's <c>#{ruleset}/{id}</c> fragment, which
+        /// never reaches the server (GitHub issue 57). <paramref name="ruleset"/> stays for the callers' sake: there is one ruleset.
+        /// </remarks>
         public static string? GetOnlineURL(this IBeatmapInfo beatmapInfo, IAPIProvider api, IRulesetInfo? ruleset = null)
         {
             if (beatmapInfo.OnlineID <= 0 || beatmapInfo.BeatmapSet == null)
                 return null;
 
-            return $@"{api.Endpoints.WebsiteUrl}/beatmapsets/{beatmapInfo.BeatmapSet.OnlineID}#{ruleset?.ShortName ?? beatmapInfo.Ruleset.ShortName}/{beatmapInfo.OnlineID}";
+            return $@"{api.Endpoints.WebsiteUrl}/beatmapsets/{beatmapInfo.BeatmapSet.OnlineID}?diff={beatmapInfo.OnlineID}";
         }
     }
 }
