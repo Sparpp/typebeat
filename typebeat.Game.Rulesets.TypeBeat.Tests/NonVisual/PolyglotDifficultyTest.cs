@@ -342,29 +342,5 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(projected.RawText.Length, Is.EqualTo(9));
         }
 
-        [Test]
-        public void EveryUnrankedModHasALocalPpEstimate()
-        {
-            var ruleset = new TypeBeatRuleset();
-            var map = new TypeBeatBeatmap { BeatmapInfo = new BeatmapInfo { Status = BeatmapOnlineStatus.Ranked } };
-            map.HitObjects.Add(new TypeBeatHitObject { Line = line("hellohellohello", "héllohéllohéllo"), StartTime = 1000 });
-            foreach (var mod in Enum.GetValues<ModType>().SelectMany(ruleset.GetModsFor).Where(m => !m.Ranked))
-            {
-                var mods = new[] { mod };
-                Assert.That(PerformancePointsDisplay.DifficultyFor(map, mods)?.Stars, Is.GreaterThan(0), mod.Acronym);
-                var score = new typebeat.Game.Scoring.ScoreInfo
-                {
-                    BeatmapInfo = map.BeatmapInfo, Mods = mods, Passed = true,
-                    Rank = typebeat.Game.Scoring.ScoreRank.X, Accuracy = 1, MaxCombo = 15,
-                    Statistics = new System.Collections.Generic.Dictionary<typebeat.Game.Rulesets.Scoring.HitResult, int>
-                    {
-                        [typebeat.Game.Rulesets.Scoring.HitResult.Great] = 15,
-                    },
-                };
-                Assert.That(PerformancePointsDisplay.ForScore(score, map), Is.GreaterThan(0), mod.Acronym);
-                Assert.That(ruleset.ScoreEarnsPerformancePoints(score), Is.False, mod.Acronym);
-                Assert.That(ruleset.ScoreCanDisplayPerformancePoints(score), Is.True, mod.Acronym);
-            }
-        }
     }
 }

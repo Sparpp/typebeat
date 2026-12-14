@@ -391,7 +391,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         // 0 sitting in its scores.pp column never reaches the client to be mistaken for a price.
 
         [Test]
-        public void AnUnrankedModPlayShowsItsLocalPrice()
+        public void AnUnrankedModPlayShowsTheDash()
         {
             var beatmap = playable();
             var (score, _) = play(beatmap, mods(new TypeBeatModMashing()));
@@ -399,7 +399,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.Multiple(() =>
             {
                 Assert.That(new TypeBeatModMashing().Ranked, Is.False, "the premise of the gate");
-                Assert.That(ppRow(score, beatmap), Is.GreaterThan(0));
+                Assert.That(ppRow(score, beatmap), Is.Null);
                 Assert.That(score.Ruleset.CreateInstance().ScoreEarnsPerformancePoints(score), Is.False);
             });
         }
@@ -524,8 +524,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(values.Count(v => v != null), Is.EqualTo(5), "five priced states");
-                Assert.That(values.Count(v => v == null), Is.EqualTo(3), "three ineligible states");
+                Assert.That(values.Count(v => v != null), Is.EqualTo(4), "four priced states");
+                Assert.That(values.Count(v => v == null), Is.EqualTo(4), "four ineligible states");
                 Assert.That(values.Where(v => v != null).Distinct().Count(), Is.GreaterThan(1), "and the prices are not all the same number");
             });
         }
@@ -551,7 +551,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.Multiple(() =>
             {
                 Assert.That(PerformancePointsDisplay.Eligible(eligible), Is.True);
-                Assert.That(PerformancePointsDisplay.Eligible(ineligible), Is.True);
+                Assert.That(PerformancePointsDisplay.Eligible(ineligible), Is.False);
 
                 Assert.That(eligible.Ruleset.CreateInstance().ScoreCanDisplayPerformancePoints(eligible),
                     Is.EqualTo(PerformancePointsDisplay.Eligible(eligible)));

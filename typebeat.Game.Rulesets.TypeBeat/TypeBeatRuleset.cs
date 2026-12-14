@@ -78,11 +78,12 @@ namespace typebeat.Game.Rulesets.TypeBeat
         public override bool ScoreSupportsPerformancePoints(ScoreInfo score)
             => PolyglotRatingSupport.SupportsDeclaredLanguage(score.BeatmapInfo?.Metadata.Language ?? BeatmapLanguage.Unspecified, score.Mods);
 
-        /// <summary>Unranked mods may display a local estimate without earning ranked pp.</summary>
+        /// <summary>
+        /// A number shows only for a play that earns pp. An unranked mod (Mashing and the like) gets the dash and the
+        /// "not granted because of unranked mods" hover text, as in osu!, not a local estimate drawn like real pp.
+        /// </summary>
         public override bool ScoreCanDisplayPerformancePoints(ScoreInfo score)
-            => score.BeatmapInfo?.Status.GrantsPerformancePoints() == true && score.Passed
-               && score.Rank != ScoreRank.F && PerformancePointsDisplay.RateFor(score.Mods) != null
-               && ScoreSupportsPerformancePoints(score);
+            => ScoreEarnsPerformancePoints(score) && ScoreSupportsPerformancePoints(score);
 
         public override IEnumerable<Mod> GetModsFor(ModType type) => type switch
         {
