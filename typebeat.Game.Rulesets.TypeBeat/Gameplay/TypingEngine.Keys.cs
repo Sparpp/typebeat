@@ -69,6 +69,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             if (Spaceless && c == ' ')
                 return false;
 
+            stopWaitingOnTheHold(time);
+
             var press = new KeyPress(c, time);
 
             openTheFirstLineOnAPress(time);

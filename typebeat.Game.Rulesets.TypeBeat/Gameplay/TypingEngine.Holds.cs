@@ -31,8 +31,50 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 return false;
 
             judgeHoldTail(hold, time, HoldTailRule.Grade(hold.StartTime, hold.EndTime, hold.PressTime, time), atSeal: false);
+
+            if (moveOnAfterHold(hold.LineIndex, time))
+                raise(LineActivated, activeLineIndex);
+
             return true;
         }
+
+        /// <summary>
+        /// Whether the caret is waiting on a finished line because a hold on it is still down: the press
+        /// that finished the line opened the hold (the held letter is the line's last), and the roll that
+        /// press would have made (<see cref="rollForwardIfFinishedEarly"/>) waits for the hold to end, so
+        /// the player holds the letter on its own line rather than watching the caret leave it. Only
+        /// where that roll exists: an unpinned caret without <see cref="ManualNewlines"/>, which parks a
+        /// finished caret anyway.
+        ///
+        /// <para>The roll is made when the hold ends, at its release or at its end, and before any other
+        /// input (<see cref="stopWaitingOnTheHold"/>), so every press, backspace and Enter finds the caret
+        /// exactly where the immediate roll would have left it. Only the stretch with no input in it moves,
+        /// which is why this is not an era: a recorded run re-derives press for press.</para>
+        /// </summary>
+        public bool CaretWaitsOnHold
+            => FletcherEnabled && !ManualNewlines && !isFinished
+               && activeLineIndex != -1 && activeLineIndex + 1 < lines.Count
+               && caretIndex >= lines[activeLineIndex].Cells.Count
+               && holdOpenOn(activeLineIndex);
+
+        /// <summary>
+        /// Input arrived while the caret waits on a hold (<see cref="CaretWaitsOnHold"/>) with the hold
+        /// still down, which the live key handler never sends (another key releases the hold first) but a
+        /// press whose text resolved late, or a stored run, can: the deferred roll is made first, and the
+        /// hold stays down, exactly as the immediate roll left both.
+        /// </summary>
+        private void stopWaitingOnTheHold(double time)
+        {
+            if (CaretWaitsOnHold && rollForward(time))
+                raise(LineActivated, activeLineIndex);
+        }
+
+        /// <summary>
+        /// The hold on line <paramref name="lineIndex"/> has just ended: a caret it kept waiting on that
+        /// finished line moves on now (see <see cref="CaretWaitsOnHold"/>). Returns whether it moved; the
+        /// caller announces it.
+        /// </summary>
+        private bool moveOnAfterHold(int lineIndex, double time) => lineIndex == activeLineIndex && rollForward(time);
 
         /// <summary>
         /// After a correct press: opens the cell's hold if it has one still to judge, first releasing any
@@ -84,11 +126,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// <summary>Whether line <paramref name="index"/> has a hold down, which keeps it from sealing early.</summary>
         private bool holdOpenOn(int index) => ActiveHold?.LineIndex == index;
 
-        /// <summary>A hold still down at its end is Great there.</summary>
-        private void completeHoldsDueBy(double time)
+        /// <summary>A hold still down at its end is Great there. Returns the line of the hold completed, or -1.</summary>
+        private int completeHoldsDueBy(double time)
         {
-            if (ActiveHold is ActiveHoldInfo hold && time >= hold.EndTime)
-                judgeHoldTail(hold, hold.EndTime, JudgementType.Great, atSeal: false);
+            if (ActiveHold is not ActiveHoldInfo hold || time < hold.EndTime)
+                return -1;
+
+            judgeHoldTail(hold, hold.EndTime, JudgementType.Great, atSeal: false);
+            return hold.LineIndex;
         }
 
         /// <summary>

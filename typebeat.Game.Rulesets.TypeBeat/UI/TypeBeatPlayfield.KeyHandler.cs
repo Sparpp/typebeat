@@ -768,8 +768,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                     // A FINISHED line takes a letter only as the typed-through newline (the era bit
                     // engine.NewlineOnTypedLetter carries), and never a space: the space that closes a
-                    // line is the manual newline, which the spacebar's key decides (OnKeyDown).
-                    if (engine.IsLineComplete && playfield.CurrentRetypeSelection is null)
+                    // line is the manual newline, which the spacebar's key decides (OnKeyDown). A caret
+                    // waiting on a hold is not finished with: the engine moves it on first and judges
+                    // the press where the caret would have been (TypingEngine.CaretWaitsOnHold).
+                    if (engine.IsLineComplete && !engine.CaretWaitsOnHold && playfield.CurrentRetypeSelection is null)
                     {
                         var finishedHoldBefore = engine.ActiveHold;
 

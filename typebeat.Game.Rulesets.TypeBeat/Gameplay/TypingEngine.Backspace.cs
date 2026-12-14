@@ -139,6 +139,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         {
             using var keyInput = beginKeyInput(new TypedKey(TypedKeyKind.Backspace));
 
+            // The engine is advanced to the press before it is fed (the key handler and the replay
+            // feed both do), so the last update is the press's own time.
+            if (lastUpdateTime is double now)
+                stopWaitingOnTheHold(now);
+
             if (tryEraseAPendingReading(out bool consumed))
                 return consumed;
 

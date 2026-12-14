@@ -188,7 +188,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
             bool snapped = false;
 
+            // A hold still down on the finished line keeps the caret on it (see CaretWaitsOnHold):
+            // the snap resumes once the hold is let go or completes.
             while (IsLineComplete
+                   && !holdOpenOn(activeLineIndex)
                    && activeLineIndex + 1 < lines.Count
                    && time >= entryOpensAt(activeLineIndex + 1))
             {
@@ -295,6 +298,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         public bool ProcessEnter(double time)
         {
             using var keyInput = beginKeyInput(new TypedKey(TypedKeyKind.Enter));
+
+            stopWaitingOnTheHold(time);
 
             int originalLine = activeLineIndex;
             if (tryCommitJapanesePending())
@@ -429,11 +434,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// <paramref name="time"/> is the keypress's own time, the same value the press was judged
         /// on, so the bound is a pure function of (char, time) like everything else here and a replay
         /// reproduces it exactly.</para>
+        ///
+        /// <para>HELD: a press that finishes the line by opening a hold on it (the held letter is its
+        /// last) does not roll yet. The caret waits on the line while the hold is down
+        /// (<see cref="CaretWaitsOnHold"/>) and the roll is made when the hold ends, at the release
+        /// or at the hold's end.</para>
         /// </summary>
         private void rollForwardIfFinishedEarly(double time)
         {
-            if (!FletcherEnabled || isFinished || activeLineIndex == -1)
+            if (activeLineIndex != -1 && holdOpenOn(activeLineIndex))
                 return;
+
+            if (rollForward(time))
+                raise(LineActivated, activeLineIndex);
+        }
+
+        /// <summary>
+        /// The roll <see cref="rollForwardIfFinishedEarly"/> makes, without its hold gate and without the
+        /// announcement: moves a finished caret on to the next line and returns whether it moved.
+        /// </summary>
+        private bool rollForward(double time)
+        {
+            if (!FletcherEnabled || isFinished || activeLineIndex == -1)
+                return false;
 
             // MANUAL NEWLINES: the press that finished the line does NOT hand the caret on. The
             // caret parks past the last cell and waits for the player's own newline
@@ -441,23 +464,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             // refused rush leaves and therefore the same state every arm downstream already
             // understands.
             if (ManualNewlines)
-                return;
+                return false;
 
             if (caretIndex < lines[activeLineIndex].Cells.Count)
-                return;
+                return false;
 
             if (activeLineIndex + 1 >= lines.Count)
-                return;
+                return false;
 
             if (!entryPermitted(activeLineIndex + 1, time))
-                return;
+                return false;
 
             // Lines seal in order and the player never leaves a line except by finishing it or by a
             // drag cutoff (which advances nextSealIndex with them), so the next line is always unsealed.
             activeLineIndex++;
             caretIndex = 0;
             autoSkipForward();
-            raise(LineActivated, activeLineIndex);
+            return true;
         }
 
         /// <summary>

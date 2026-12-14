@@ -672,7 +672,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
             // Holds settle ahead of this update's seals.
             creditTicksDueBy(time);
-            completeHoldsDueBy(time);
+            int completedHoldLine = completeHoldsDueBy(time);
 
             // A final n is already a complete reading. If no confirmation key arrives before the
             // line ends, resolve it at its typed timestamp before sealing can turn it into a miss.
@@ -680,11 +680,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 tryCommitJapanesePending();
 
             // Whether the caret ends this update on a line it was not on when the update started.
-            // Three things can move it (a drag cutoff inside the seal loop below, the ordinary
-            // time-driven activation, and the flexible-lines snap), and all three announce through
-            // the single raise at the end, so a catch-up cascade through several stale lines still
-            // relayouts the stage exactly once.
+            // Four things can move it (a hold completing under a caret that waited on it, a drag
+            // cutoff inside the seal loop below, the ordinary time-driven activation, and the
+            // flexible-lines snap), and all four announce through the single raise at the end, so a
+            // catch-up cascade through several stale lines still relayouts the stage exactly once.
             bool pendingActivation = false;
+
+            // A caret its hold kept on the finished line (see CaretWaitsOnHold) moves on now the hold
+            // has completed, ahead of the seals, which then find it where the press would have left it.
+            if (completedHoldLine != -1 && moveOnAfterHold(completedHoldLine, time))
+                pendingActivation = true;
 
             // (2) Seal, in order, every line whose deadline has passed. Normal lines seal AT
             //     EndTime; lines with a seal grace (vocals overrunning into the next line, or a
