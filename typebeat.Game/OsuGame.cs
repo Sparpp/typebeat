@@ -1146,7 +1146,8 @@ namespace typebeat.Game
             Add(new OnlineStatusNotifier(() => ScreenStack.CurrentScreen));
             Add(new FriendPresenceNotifier());
 
-            // Tells a map's owner when one of their maps is reviewed (backlog 556, the NotifyOnMapReview setting).
+            // Tells a map's owner when one of their maps is reviewed (backlog 556, the NotifyOnMapReview setting), and a
+            // reviewer when the owner answers their review (backlog 572, NotifyOnMapReviewAnswer).
             Add(new MapReviewNotifier());
 
             // Routes dropped raw audio/lyrics files (and command-line paths) to the lyric import screen.

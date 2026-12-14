@@ -25,7 +25,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     /// <summary>
     /// The map review notifications (backlog 556) against a faked activity feed: the one-time pass over reviews from
     /// before notifications existed, the notifications after it and their wording, the summary past three, the cursor
-    /// kept per player and across restarts, paging, the setting, and a failed check staying silent.
+    /// kept per player and across restarts, paging, the settings, and a failed check staying silent. Also the reviewer's
+    /// half (backlog 572): the owner's answers and their counts, their own summary, and each setting on its own.
     /// </summary>
     public partial class TestSceneMapReviewNotifier : OsuTestScene
     {
@@ -224,8 +225,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             startNotifier();
             AddAssert("the pass is unfinished", () => feed.Requests, () => Has.Count.EqualTo(MapReviewNotifier.MAX_PAGES_PER_CHECK));
 
-            AddStep("turn notifications off", () => config!.SetValue(OsuSetting.NotifyOnMapReview, false));
-            AddStep("turn notifications on", () => config!.SetValue(OsuSetting.NotifyOnMapReview, true));
+            turnBothOff();
+            AddStep("turn review notifications on", () => config!.SetValue(OsuSetting.NotifyOnMapReview, true));
             AddUntilStep("asked again", () => feed.Requests.Count == MapReviewNotifier.MAX_PAGES_PER_CHECK + 1 && !notifier!.IsChecking);
 
             AddAssert("from now", () => feed.Requests.Last().Since, () => Is.Null);
@@ -252,41 +253,53 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestTheSettingStopsTheAskingAndStartsFromThenWhenBackOn()
+        public void TestBothSettingsOffStopTheAskingAndItStartsFromThenWhenOneIsBackOn()
         {
             AddStep("a review from before notifications", () => feed.Add(review(@"dummy", 43, minutesAgo: 600)));
             startNotifier();
             AddAssert("told once", () => notifications.Posted, () => Has.Count.EqualTo(1));
 
-            AddStep("turn notifications off", () => config!.SetValue(OsuSetting.NotifyOnMapReview, false));
-            AddStep("a review while off", () =>
+            AddStep("turn review notifications off", () => config!.SetValue(OsuSetting.NotifyOnMapReview, false));
+            checkNow();
+            AddAssert("still asking, for the answers", () => feed.Requests.Last().Since, () => Is.Not.Null);
+
+            AddStep("turn answer notifications off too", () => config!.SetValue(OsuSetting.NotifyOnMapReviewAnswer, false));
+            AddStep("a review and an answer while off", () =>
             {
                 feed.Advance(minutes: 5);
                 feed.Add(review(@"quiet", 2, minutesAgo: 1));
+                feed.Add(answered(@"quiet owner", fixedCount: 1, minutesAgo: 1));
             });
 
             checkNow(expectRequest: false);
-            AddAssert("nothing asked while off", () => feed.Requests, () => Has.Count.EqualTo(1));
+            AddAssert("nothing asked while both are off", () => feed.Requests, () => Has.Count.EqualTo(2));
 
-            AddStep("turn notifications on", () => config!.SetValue(OsuSetting.NotifyOnMapReview, true));
-            AddUntilStep("asked again", () => feed.Requests.Count == 2 && !notifier!.IsChecking);
+            AddStep("turn answer notifications on", () => config!.SetValue(OsuSetting.NotifyOnMapReviewAnswer, true));
+            AddUntilStep("asked again", () => feed.Requests.Count == 3 && !notifier!.IsChecking);
             AddAssert("from now, not from before", () => feed.Requests.Last().Since, () => Is.Null);
-            AddAssert("neither the review while off nor the earlier ones again", () => notifications.Posted, () => Has.Count.EqualTo(1));
+            AddAssert("neither the review nor the answer while off, nor the earlier ones again", () => notifications.Posted, () => Has.Count.EqualTo(1));
 
-            AddStep("a review after", () =>
+            AddStep("turn review notifications on", () => config!.SetValue(OsuSetting.NotifyOnMapReview, true));
+            AddStep("a review and an answer after", () =>
             {
                 feed.Advance(minutes: 5);
-                feed.Add(review(@"after", 2, minutesAgo: 1));
+                feed.Add(review(@"after", 2, minutesAgo: 2));
+                feed.Add(answered(@"owner after", fixedCount: 1, minutesAgo: 1));
             });
 
             checkNow();
-            AddAssert("told as new", () => texts.Last(), () => Is.EqualTo(MapReviewNotificationStrings.Reviewed(@"after", juliet, 2).ToString()));
+            AddAssert("from the cursor it was given", () => feed.Requests.Last().Since, () => Is.Not.Null);
+            AddAssert("both told as new", () => texts.Skip(1), () => Is.EqualTo(new[]
+            {
+                MapReviewNotificationStrings.Reviewed(@"after", juliet, 2).ToString(),
+                answerText(@"owner after", juliet, fixedCount: 1),
+            }));
         }
 
         [Test]
         public void TestOffFromTheStartAsksNothing()
         {
-            AddStep("turn notifications off", () => config!.SetValue(OsuSetting.NotifyOnMapReview, false));
+            turnBothOff();
             AddStep("a review", () => feed.Add(review(@"dummy", 43, minutesAgo: 1)));
 
             startNotifier(expectRequest: false);
@@ -419,6 +432,201 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("that set is shown", () => notifier!.Presented.Last(), () => Is.EqualTo(set_id));
         }
 
+        // ---- the reviewer's half (backlog 572) ----
+
+        [Test]
+        public void TestAnswersAreToldOneNotificationEachWithTheirCounts()
+        {
+            startNotifier();
+
+            AddStep("answers to three reviews", () =>
+            {
+                feed.Advance(minutes: 5);
+                feed.Add(answered(@"reverie", fixedCount: 3, wontFixCount: 1, minutesAgo: 3));
+                feed.Add(answered(@"reverie", reopenedCount: 1, minutesAgo: 2, setId: other_set_id, artist: string.Empty, title: @"Untitled"));
+                feed.Add(answered(@"other mapper", fixedCount: 2, wontFixCount: 1, reopenedCount: 1, minutesAgo: 1));
+            });
+
+            checkNow();
+
+            AddAssert("every ask asked for answers", () => feed.Requests.Select(r => r.Answers), () => Is.All.True);
+            AddAssert("one each, by the owner, with their counts", () => texts, () => Is.EqualTo(new[]
+            {
+                answerText(@"reverie", juliet, fixedCount: 3, wontFixCount: 1),
+                answerText(@"reverie", @"Untitled", reopenedCount: 1),
+                answerText(@"other mapper", juliet, fixedCount: 2, wontFixCount: 1, reopenedCount: 1),
+            }));
+
+            AddStep("click the second", () => notifications.Posted[1].Activated!.Invoke());
+            AddAssert("its set is shown", () => notifier!.Presented, () => Is.EqualTo(new[] { other_set_id }));
+        }
+
+        [Test]
+        public void TestAnswerCountsLeaveOutWhatIsZero()
+        {
+            AddAssert("one count alone", () => MapReviewNotificationStrings.AnswerCounts(0, 1, 0).ToString(),
+                () => Is.EqualTo(MapReviewNotificationStrings.WontFixCount(1).ToString()));
+            AddAssert("two counts", () => MapReviewNotificationStrings.AnswerCounts(3, 0, 1).ToString(),
+                () => Does.StartWith(MapReviewNotificationStrings.FixedCount(3).ToString())
+                          .And.EndWith(MapReviewNotificationStrings.ReopenedCount(1).ToString())
+                          .And.Not.Contains(MapReviewNotificationStrings.WontFixCount(0).ToString()));
+        }
+
+        [Test]
+        public void TestAnswersFromBeforeNotificationsAreMarked()
+        {
+            AddStep("an answer from before notifications", () => feed.Add(answered(@"reverie", fixedCount: 2, minutesAgo: 600)));
+
+            startNotifier();
+
+            AddAssert("told, marked as from before", () => texts, () => Is.EqualTo(new[]
+            {
+                answerText(@"reverie", juliet, fixedCount: 2, beforeNotifications: true),
+            }));
+        }
+
+        [Test]
+        public void TestMoreThanThreeEarlierAnswersAreSummedUpApartFromReviews()
+        {
+            AddStep("a review of the player's map and four answers to their reviews, from before notifications", () =>
+            {
+                feed.Add(review(@"dummy", 43, minutesAgo: 700));
+                for (int i = 0; i < 4; i++)
+                    feed.Add(answered($@"owner {i}", fixedCount: 1, minutesAgo: 600 - i));
+            });
+
+            startNotifier();
+
+            AddAssert("the review on its own, the answers summed up, both marked", () => texts, () => Is.EqualTo(new[]
+            {
+                MapReviewNotificationStrings.ReviewedBeforeNotifications(@"dummy", juliet, 43).ToString(),
+                MapReviewNotificationStrings.AnsweredReviewsBeforeNotifications(4).ToString(),
+            }));
+        }
+
+        [Test]
+        public void TestMoreThanThreeAnswersAreSummedUpApartFromReviews()
+        {
+            startNotifier();
+
+            AddStep("two reviews of the player's maps and four answers to their reviews", () =>
+            {
+                feed.Advance(minutes: 5);
+                feed.Add(review(@"a", 2, minutesAgo: 4.5));
+                for (int i = 0; i < 4; i++)
+                    feed.Add(answered($@"owner {i}", fixedCount: 1, minutesAgo: 4 - i));
+                feed.Add(review(@"b", 2, minutesAgo: 0.5));
+            });
+
+            checkNow();
+
+            AddAssert("the reviews one each, the answers summed up", () => texts, () => Is.EqualTo(new[]
+            {
+                MapReviewNotificationStrings.Reviewed(@"a", juliet, 2).ToString(),
+                MapReviewNotificationStrings.Reviewed(@"b", juliet, 2).ToString(),
+                MapReviewNotificationStrings.AnsweredReviews(4).ToString(),
+            }));
+
+            AddStep("click the summary", () => notifications.Posted.Last().Activated!.Invoke());
+            AddAssert("their one set is shown", () => notifier!.Presented, () => Is.EqualTo(new[] { set_id }));
+
+            AddStep("four answers on two sets", () =>
+            {
+                feed.Advance(minutes: 5);
+                for (int i = 0; i < 4; i++)
+                    feed.Add(answered($@"owner {i}", wontFixCount: 1, minutesAgo: 4 - i, setId: i % 2 == 0 ? set_id : other_set_id));
+            });
+
+            checkNow();
+            AddAssert("summed up", () => texts.Last(), () => Is.EqualTo(MapReviewNotificationStrings.AnsweredReviews(4).ToString()));
+
+            AddStep("click the summary", () => notifications.Posted.Last().Activated!.Invoke());
+            AddAssert("no one set to show", () => notifier!.Presented, () => Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void TestAnswersStraddlingTwoAnswersAreOneNotification()
+        {
+            startNotifier();
+
+            AddStep("two answers to one review, one to an answer", () =>
+            {
+                feed.PageSize = 1;
+                feed.Advance(minutes: 5);
+                feed.Add(answered(@"reverie", fixedCount: 2, minutesAgo: 4, reviewId: 900));
+                feed.Add(answered(@"reverie", wontFixCount: 1, minutesAgo: 2, reviewId: 900));
+            });
+
+            checkNow();
+
+            AddAssert("read both answers", () => feed.Requests, () => Has.Count.EqualTo(3));
+            AddAssert("one notification counting both", () => texts, () => Is.EqualTo(new[]
+            {
+                answerText(@"reverie", juliet, fixedCount: 2, wontFixCount: 1),
+            }));
+        }
+
+        [Test]
+        public void TestEachSettingTellsOnlyItsOwnKind()
+        {
+            startNotifier();
+
+            AddStep("turn review notifications off", () => config!.SetValue(OsuSetting.NotifyOnMapReview, false));
+            AddStep("a review and an answer", () =>
+            {
+                feed.Advance(minutes: 5);
+                feed.Add(review(@"unheard", 2, minutesAgo: 2));
+                feed.Add(answered(@"reverie", fixedCount: 1, minutesAgo: 1));
+            });
+
+            checkNow();
+            AddAssert("only the answer told", () => texts, () => Is.EqualTo(new[] { answerText(@"reverie", juliet, fixedCount: 1) }));
+
+            AddStep("review notifications on, answer notifications off", () =>
+            {
+                config!.SetValue(OsuSetting.NotifyOnMapReview, true);
+                config!.SetValue(OsuSetting.NotifyOnMapReviewAnswer, false);
+            });
+            AddStep("a review and an answer", () =>
+            {
+                feed.Advance(minutes: 5);
+                feed.Add(review(@"heard", 2, minutesAgo: 2));
+                feed.Add(answered(@"unheard owner", wontFixCount: 1, minutesAgo: 1));
+            });
+
+            checkNow();
+            AddAssert("only the review told", () => texts.Skip(1), () => Is.EqualTo(new[] { MapReviewNotificationStrings.Reviewed(@"heard", juliet, 2).ToString() }));
+            AddAssert("never started again from now", () => feed.Requests.Skip(1).Select(r => r.Since), () => Is.All.Not.Null);
+
+            AddStep("answer notifications back on", () => config!.SetValue(OsuSetting.NotifyOnMapReviewAnswer, true));
+            AddStep("another answer", () =>
+            {
+                feed.Advance(minutes: 5);
+                feed.Add(answered(@"reverie", reopenedCount: 1, minutesAgo: 1));
+            });
+
+            checkNow();
+            AddAssert("only that answer, not the one from while off", () => texts.Skip(2), () => Is.EqualTo(new[]
+            {
+                answerText(@"reverie", juliet, reopenedCount: 1),
+            }));
+        }
+
+        private void turnBothOff() => AddStep("turn both notifications off", () =>
+        {
+            config!.SetValue(OsuSetting.NotifyOnMapReview, false);
+            config!.SetValue(OsuSetting.NotifyOnMapReviewAnswer, false);
+        });
+
+        private static string answerText(string owner, string map, int fixedCount = 0, int wontFixCount = 0, int reopenedCount = 0, bool beforeNotifications = false)
+        {
+            var counts = MapReviewNotificationStrings.AnswerCounts(fixedCount, wontFixCount, reopenedCount);
+
+            return (beforeNotifications
+                ? MapReviewNotificationStrings.AnsweredBeforeNotifications(owner, map, counts)
+                : MapReviewNotificationStrings.Answered(owner, map, counts)).ToString();
+        }
+
         private void startNotifier(bool expectRequest = true)
         {
             int requests = 0;
@@ -475,6 +683,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private APIMapReviewActivityItem addedFlags(string reviewer, int flags, double minutesAgo, long? reviewId = null)
             => item(APIMapReviewActivityItem.KIND_FLAGS, reviewer, flags, minutesAgo, set_id, @"Cavetown", @"Juliet", reviewId);
 
+        private APIMapReviewActivityItem answered(string owner, int fixedCount = 0, int wontFixCount = 0, int reopenedCount = 0, double minutesAgo = 1,
+                                                  long setId = set_id, string artist = @"Cavetown", string title = @"Juliet", long? reviewId = null)
+            => new APIMapReviewActivityItem
+            {
+                Kind = APIMapReviewActivityItem.KIND_ANSWERS,
+                SetId = setId,
+                Artist = artist,
+                Title = title,
+                ReviewId = reviewId ?? nextReviewId++,
+                OwnerId = 77,
+                OwnerUsername = owner,
+                Fixed = fixedCount,
+                WontFix = wontFixCount,
+                Reopened = reopenedCount,
+                At = feed.Now.AddMinutes(-minutesAgo),
+            };
+
         private APIMapReviewActivityItem item(string kind, string reviewer, int flags, double minutesAgo, long setId, string artist, string title, long? reviewId)
             => new APIMapReviewActivityItem
             {
@@ -505,7 +730,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         /// <summary>
         /// Stands in for <c>GET /api/v2/me/map-review-activity</c> on a clock of its own: the items after the cursor up to
-        /// now, oldest first, a page at a time, with the cursor and <c>more</c> as the server sends them.
+        /// now, oldest first, a page at a time, with the cursor and <c>more</c> as the server sends them, and answer items
+        /// only to a request that asks for them.
         /// </summary>
         private class FakeActivityFeed
         {
@@ -553,7 +779,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 }
 
                 var after = DateTimeOffset.Parse(ask.Since, CultureInfo.InvariantCulture);
-                var due = activity.Where(i => i.At > after && i.At <= Now).OrderBy(i => i.At).ToList();
+                var due = activity.Where(i => i.At > after && i.At <= Now && (ask.Answers || !i.IsAnswers)).OrderBy(i => i.At).ToList();
                 var page = due.Take(PageSize).ToList();
                 bool more = due.Count > PageSize;
 
@@ -577,6 +803,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 ReviewerId = i.ReviewerId,
                 ReviewerUsername = i.ReviewerUsername,
                 Flags = i.Flags,
+                OwnerId = i.OwnerId,
+                OwnerUsername = i.OwnerUsername,
+                Fixed = i.Fixed,
+                WontFix = i.WontFix,
+                Reopened = i.Reopened,
                 At = i.At,
             };
         }

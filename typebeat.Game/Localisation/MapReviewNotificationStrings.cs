@@ -6,7 +6,8 @@ using osu.Framework.Localisation;
 namespace typebeat.Game.Localisation
 {
     /// <summary>
-    /// The notifications a map's owner gets when it is reviewed (<see cref="Online.MapReviewNotifier"/>).
+    /// The notifications a map's owner gets when it is reviewed, and a reviewer gets when the owner answers their review
+    /// (<see cref="Online.MapReviewNotifier"/>).
     /// </summary>
     public static class MapReviewNotificationStrings
     {
@@ -57,6 +58,68 @@ namespace typebeat.Game.Localisation
         /// </summary>
         public static LocalisableString ReviewsBeforeNotifications(int count) => new TranslatableString(getKey(@"reviews_before_notifications"),
             @"{0} reviews on your maps", count);
+
+        /// <summary>
+        /// "{0} answered your review of {1} ({2})"
+        /// </summary>
+        public static LocalisableString Answered(string owner, string map, LocalisableString counts)
+            => new TranslatableString(getKey(@"answered"), @"{0} answered your review of {1} ({2})", owner, map, counts);
+
+        /// <summary>
+        /// "{0} answered your review of {1} ({2}, from before notifications)"
+        /// </summary>
+        public static LocalisableString AnsweredBeforeNotifications(string owner, string map, LocalisableString counts)
+            => new TranslatableString(getKey(@"answered_before_notifications"), @"{0} answered your review of {1} ({2}, from before notifications)", owner, map, counts);
+
+        /// <summary>
+        /// "{0} fixed"
+        /// </summary>
+        public static LocalisableString FixedCount(int count) => new TranslatableString(getKey(@"fixed_count"), @"{0} fixed", count);
+
+        /// <summary>
+        /// "{0} won't fix"
+        /// </summary>
+        public static LocalisableString WontFixCount(int count) => new TranslatableString(getKey(@"wont_fix_count"), @"{0} won't fix", count);
+
+        /// <summary>
+        /// "{0} reopened"
+        /// </summary>
+        public static LocalisableString ReopenedCount(int count) => new TranslatableString(getKey(@"reopened_count"), @"{0} reopened", count);
+
+        /// <summary>
+        /// "Mappers answered {0} of your reviews"
+        /// </summary>
+        public static LocalisableString AnsweredReviews(int count) => new TranslatableString(getKey(@"answered_reviews"), @"Mappers answered {0} of your reviews", count);
+
+        /// <summary>
+        /// "Mappers answered {0} of your reviews (from before notifications)"
+        /// </summary>
+        public static LocalisableString AnsweredReviewsBeforeNotifications(int count) => new TranslatableString(getKey(@"answered_reviews_before_notifications"),
+            @"Mappers answered {0} of your reviews (from before notifications)", count);
+
+        /// <summary>
+        /// The counts <see cref="Answered"/> and <see cref="AnsweredBeforeNotifications"/> carry in their brackets, the
+        /// non-zero ones in this order, separated by commas: "3 fixed, 1 won't fix", "1 reopened". Empty when all three are
+        /// zero.
+        /// </summary>
+        public static LocalisableString AnswerCounts(int fixedCount, int wontFixCount, int reopenedCount)
+        {
+            LocalisableString? counts = null;
+
+            if (fixedCount > 0)
+                counts = join(counts, FixedCount(fixedCount));
+
+            if (wontFixCount > 0)
+                counts = join(counts, WontFixCount(wontFixCount));
+
+            if (reopenedCount > 0)
+                counts = join(counts, ReopenedCount(reopenedCount));
+
+            return counts ?? default;
+
+            static LocalisableString join(LocalisableString? earlier, LocalisableString next)
+                => earlier is LocalisableString first ? LocalisableString.Interpolate($@"{first}, {next}") : next;
+        }
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

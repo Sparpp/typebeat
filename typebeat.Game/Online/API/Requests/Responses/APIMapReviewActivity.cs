@@ -7,7 +7,8 @@ using Newtonsoft.Json;
 namespace typebeat.Game.Online.API.Requests.Responses
 {
     /// <summary>
-    /// New reviews and new flags on the signed-in player's own sets since a cursor, oldest first, one item per review.
+    /// New reviews and new flags on the signed-in player's own sets since a cursor, and when asked for, the owners'
+    /// answers to the player's own reviews, oldest first, one item per review.
     /// </summary>
     public class APIMapReviewActivity
     {

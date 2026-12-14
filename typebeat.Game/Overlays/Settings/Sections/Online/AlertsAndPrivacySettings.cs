@@ -29,6 +29,15 @@ namespace typebeat.Game.Overlays.Settings.Sections.Online
                 {
                     Keywords = new[] { "review", "flag", "beatmap nominator" },
                 },
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = OnlineSettingsStrings.NotifyOnMapReviewAnswer,
+                    HintText = OnlineSettingsStrings.NotifyOnMapReviewAnswerTooltip,
+                    Current = config.GetBindable<bool>(OsuSetting.NotifyOnMapReviewAnswer),
+                })
+                {
+                    Keywords = new[] { "review", "flag", "answer", "fixed", "won't fix", "reopened" },
+                },
             };
         }
     }

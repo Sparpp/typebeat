@@ -25,17 +25,24 @@ namespace typebeat.Game.Online
 {
     /// <summary>
     /// Tells a map's owner when one of their maps is reviewed, or a reviewer adds flags to a review they already
-    /// sent (backlog 556), unless <see cref="OsuSetting.NotifyOnMapReview"/> is off. It asks the server for the
-    /// activity on the player's own sets (<see cref="GetMapReviewActivityRequest"/>) soon after they sign in and
-    /// then every five minutes while they stay signed in.
+    /// sent (backlog 556), unless <see cref="OsuSetting.NotifyOnMapReview"/> is off, and tells a reviewer when the
+    /// map's owner answers the flags of their review (backlog 572), unless <see cref="OsuSetting.NotifyOnMapReviewAnswer"/>
+    /// is off. It asks the server for both kinds of activity at once (<see cref="GetMapReviewActivityRequest"/>, with
+    /// <see cref="GetMapReviewActivityRequest.Answers"/>) soon after they sign in and then every five minutes while they
+    /// stay signed in.
     /// </summary>
     /// <remarks>
     /// <para>
     /// Each answer carries a cursor for the next ask, kept per player in <see cref="MapReviewActivityStore"/>, so a
     /// restart does not tell the player again and whatever happened while they were away is told on the next
     /// sign-in. A player's very first check asks from <see cref="BACKFILL_SINCE"/> instead, a one-time pass that
-    /// tells them, marked as such, about the reviews from before these notifications existed. Turning the setting
-    /// off stops the asking and drops the cursors; turning it back on starts from then, without that pass again.
+    /// tells them, marked as such, about the reviews and answers from before these notifications existed.
+    /// </para>
+    /// <para>
+    /// The asking goes on while either setting is on, and each kind is told only while its own setting is on: what
+    /// one setting would have told while it was off is dropped, so turning it back on starts from then. Turning both
+    /// off stops the asking and drops the cursors; turning either back on starts from then, without that pass again.
+    /// A server from before answers ignores the request for them and sends none.
     /// </para>
     /// <para>
     /// Everything here is quiet: a failed ask posts nothing, changes nothing and is tried again at the next check,
@@ -45,8 +52,8 @@ namespace typebeat.Game.Online
     public partial class MapReviewNotifier : Component
     {
         /// <summary>
-        /// How long after signing in (or turning the setting on) the first check waits, so it does not compete with
-        /// everything else signing in starts.
+        /// How long after signing in (or turning a setting on while both were off) the first check waits, so it does not
+        /// compete with everything else signing in starts.
         /// </summary>
         public const double FIRST_CHECK_DELAY = 10_000;
 
@@ -59,14 +66,16 @@ namespace typebeat.Game.Online
         public const int MAX_PAGES_PER_CHECK = 10;
 
         /// <summary>
-        /// Past this many items at once, one notification sums them up instead of a stack of them.
+        /// Past this many items of one kind at once (reviews of the player's maps, or answers to the player's reviews),
+        /// one notification sums them up instead of a stack of them.
         /// </summary>
         public const int MAX_SEPARATE_NOTIFICATIONS = 3;
 
         /// <summary>
         /// Where a player's very first check starts: before any review can exist, since map reviews went live in
-        /// December 2026. Their first check therefore brings every review of their maps from before these
-        /// notifications existed, once (the cursor it stores means it never happens again for them on this install).
+        /// December 2026. Their first check therefore brings every review of their maps, and every answer to their own
+        /// reviews, from before these notifications existed, once (the cursor it stores means it never happens again for
+        /// them on this install).
         /// </summary>
         public const string BACKFILL_SINCE = @"2026-12-01T00:00:00Z";
 
@@ -92,7 +101,22 @@ namespace typebeat.Game.Online
         [Resolved]
         private OsuGame? game { get; set; }
 
-        private readonly Bindable<bool> enabled = new Bindable<bool>();
+        /// <summary>
+        /// <see cref="OsuSetting.NotifyOnMapReview"/>: the owner's notifications.
+        /// </summary>
+        private readonly Bindable<bool> reviewsEnabled = new Bindable<bool>();
+
+        /// <summary>
+        /// <see cref="OsuSetting.NotifyOnMapReviewAnswer"/>: the reviewer's notifications.
+        /// </summary>
+        private readonly Bindable<bool> answersEnabled = new Bindable<bool>();
+
+        /// <summary>
+        /// Whether either setting was on when last looked at, so only turning both off, or one back on from both off,
+        /// starts or stops the asking.
+        /// </summary>
+        private bool asking;
+
         private IBindable<APIState> apiState = null!;
         private IBindable<APIUser> localUser = null!;
 
@@ -105,7 +129,7 @@ namespace typebeat.Game.Online
 
         /// <summary>
         /// The check whose answer is awaited. An answer to any other is dropped, which is how a sign-out, a change of
-        /// player or the setting being turned off discards a check already sent.
+        /// player or both settings being turned off discards a check already sent.
         /// </summary>
         private Check? running;
 
@@ -114,7 +138,8 @@ namespace typebeat.Game.Online
         {
             store = new MapReviewActivityStore(storage);
 
-            config.BindWith(OsuSetting.NotifyOnMapReview, enabled);
+            config.BindWith(OsuSetting.NotifyOnMapReview, reviewsEnabled);
+            config.BindWith(OsuSetting.NotifyOnMapReviewAnswer, answersEnabled);
             apiState = api.State.GetBoundCopy();
             localUser = api.LocalUser.GetBoundCopy();
         }
@@ -123,13 +148,9 @@ namespace typebeat.Game.Online
         {
             base.LoadComplete();
 
-            enabled.BindValueChanged(e =>
-            {
-                if (!e.NewValue)
-                    store.ForgetCursors();
-
-                reschedule();
-            });
+            asking = anyEnabled;
+            reviewsEnabled.BindValueChanged(_ => onSettingChanged());
+            answersEnabled.BindValueChanged(_ => onSettingChanged());
 
             // The API changes these off the update thread.
             apiState.BindValueChanged(_ => Schedule(reschedule));
@@ -174,7 +195,22 @@ namespace typebeat.Game.Online
         /// </summary>
         internal bool IsChecking => running != null;
 
-        private bool canCheck => enabled.Value && api.State.Value == APIState.Online && api.LocalUser.Value.OnlineID > APIUser.SYSTEM_USER_ID;
+        private bool anyEnabled => reviewsEnabled.Value || answersEnabled.Value;
+
+        private bool canCheck => anyEnabled && api.State.Value == APIState.Online && api.LocalUser.Value.OnlineID > APIUser.SYSTEM_USER_ID;
+
+        private void onSettingChanged()
+        {
+            if (anyEnabled == asking)
+                return;
+
+            asking = anyEnabled;
+
+            if (!asking)
+                store.ForgetCursors();
+
+            reschedule();
+        }
 
         private void reschedule()
         {
@@ -194,7 +230,7 @@ namespace typebeat.Game.Online
 
         private void send(Check check, string? since)
         {
-            var request = new GetMapReviewActivityRequest(since);
+            var request = new GetMapReviewActivityRequest(since, answers: true);
             check.Request = request;
 
             request.Success += answer => onAnswer(check, request, since, answer);
@@ -246,7 +282,27 @@ namespace typebeat.Game.Online
             post(check.Items, check.IsPass);
         }
 
+        /// <summary>
+        /// Tells each kind whose setting is on, each on its own: up to <see cref="MAX_SEPARATE_NOTIFICATIONS"/> items one
+        /// notification each, past it one summing them up.
+        /// </summary>
         private void post(IReadOnlyList<APIMapReviewActivityItem> items, bool beforeNotifications)
+        {
+            if (reviewsEnabled.Value)
+                post(items.Where(i => !i.IsAnswers).ToList(), i => itemText(i, beforeNotifications), all => summaryText(all, beforeNotifications));
+
+            // An answer item counting nothing has nothing to tell.
+            if (answersEnabled.Value)
+            {
+                post(items.Where(i => i.IsAnswers && i.Fixed + i.WontFix + i.Reopened > 0).ToList(), i => answerText(i, beforeNotifications),
+                    all => beforeNotifications
+                        ? MapReviewNotificationStrings.AnsweredReviewsBeforeNotifications(all.Count)
+                        : MapReviewNotificationStrings.AnsweredReviews(all.Count));
+            }
+        }
+
+        private void post(IReadOnlyList<APIMapReviewActivityItem> items, Func<APIMapReviewActivityItem, LocalisableString> text,
+                          Func<IReadOnlyList<APIMapReviewActivityItem>, LocalisableString> summary)
         {
             if (items.Count == 0)
                 return;
@@ -254,17 +310,20 @@ namespace typebeat.Game.Online
             if (items.Count > MAX_SEPARATE_NOTIFICATIONS)
             {
                 long[] sets = items.Select(i => i.SetId).Distinct().ToArray();
-                notifications.Post(new MapReviewNotification(summaryText(items, beforeNotifications), sets.Length == 1 ? sets[0] : null, PresentSet));
+                notifications.Post(new MapReviewNotification(summary(items), sets.Length == 1 ? sets[0] : null, PresentSet));
                 return;
             }
 
             foreach (var item in items)
-                notifications.Post(new MapReviewNotification(itemText(item, beforeNotifications), item.SetId, PresentSet));
+                notifications.Post(new MapReviewNotification(text(item), item.SetId, PresentSet));
         }
+
+        private static string mapName(APIMapReviewActivityItem item)
+            => string.IsNullOrWhiteSpace(item.Artist) ? item.Title : $@"{item.Artist} - {item.Title}";
 
         private static LocalisableString itemText(APIMapReviewActivityItem item, bool beforeNotifications)
         {
-            string map = string.IsNullOrWhiteSpace(item.Artist) ? item.Title : $@"{item.Artist} - {item.Title}";
+            string map = mapName(item);
 
             if (item.IsAddedFlags)
             {
@@ -286,6 +345,15 @@ namespace typebeat.Game.Online
             return items.Any(i => i.IsAddedFlags)
                 ? MapReviewNotificationStrings.ReviewsWithNewFlags(items.Count)
                 : MapReviewNotificationStrings.NewReviews(items.Count);
+        }
+
+        private static LocalisableString answerText(APIMapReviewActivityItem item, bool beforeNotifications)
+        {
+            var counts = MapReviewNotificationStrings.AnswerCounts(item.Fixed, item.WontFix, item.Reopened);
+
+            return beforeNotifications
+                ? MapReviewNotificationStrings.AnsweredBeforeNotifications(item.OwnerUsername, mapName(item), counts)
+                : MapReviewNotificationStrings.Answered(item.OwnerUsername, mapName(item), counts);
         }
 
         /// <summary>
@@ -312,7 +380,7 @@ namespace typebeat.Game.Online
 
         /// <summary>
         /// One check: possibly several answers, read one after another while the server says there is more, whose
-        /// items are merged per review and told together at the end.
+        /// items are merged per review (and kind) and told together at the end.
         /// </summary>
         private class Check
         {
@@ -347,8 +415,9 @@ namespace typebeat.Game.Online
 
                 foreach (var item in answer.Items)
                 {
-                    // A review whose submissions straddle two answers is one item, as the server sends within one.
-                    var earlier = Items.FirstOrDefault(i => i.ReviewId == item.ReviewId);
+                    // A review whose submissions or answers straddle two answers is one item, as the server sends within
+                    // one. Answers to a review and flags added to one are never merged with each other.
+                    var earlier = Items.FirstOrDefault(i => i.ReviewId == item.ReviewId && i.IsAnswers == item.IsAnswers);
 
                     if (earlier == null)
                     {
@@ -357,6 +426,9 @@ namespace typebeat.Game.Online
                     }
 
                     earlier.Flags += item.Flags;
+                    earlier.Fixed += item.Fixed;
+                    earlier.WontFix += item.WontFix;
+                    earlier.Reopened += item.Reopened;
                     earlier.At = item.At;
                 }
             }

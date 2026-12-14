@@ -7,8 +7,9 @@ using typebeat.Game.Online.API.Requests.Responses;
 namespace typebeat.Game.Online.API.Requests
 {
     /// <summary>
-    /// The review activity on the signed-in player's own sets since a cursor:
-    /// <c>GET /api/v2/me/map-review-activity?since=</c>. <see cref="MapReviewNotifier"/> makes it.
+    /// The review activity on the signed-in player's own sets since a cursor, and optionally the owners' answers to
+    /// the player's own reviews: <c>GET /api/v2/me/map-review-activity?since=&amp;answers=1</c>.
+    /// <see cref="MapReviewNotifier"/> makes it.
     /// </summary>
     public class GetMapReviewActivityRequest : APIRequest<APIMapReviewActivity>
     {
@@ -17,9 +18,17 @@ namespace typebeat.Game.Online.API.Requests
         /// </summary>
         public string? Since { get; }
 
-        public GetMapReviewActivityRequest(string? since)
+        /// <summary>
+        /// Whether to ask for <see cref="APIMapReviewActivityItem.KIND_ANSWERS"/> items too (backlog 572). The server only
+        /// sends them when asked, since a build from before them reads every item as a review; a server from before them
+        /// ignores the parameter and sends none.
+        /// </summary>
+        public bool Answers { get; }
+
+        public GetMapReviewActivityRequest(string? since, bool answers = false)
         {
             Since = since;
+            Answers = answers;
         }
 
         protected override WebRequest CreateWebRequest()
@@ -28,6 +37,9 @@ namespace typebeat.Game.Online.API.Requests
 
             if (Since != null)
                 req.AddParameter(@"since", Since, RequestParameterType.Query);
+
+            if (Answers)
+                req.AddParameter(@"answers", @"1", RequestParameterType.Query);
 
             return req;
         }

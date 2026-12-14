@@ -79,6 +79,18 @@ namespace typebeat.Game.Localisation
         /// </summary>
         public static LocalisableString NotifyOnMapReview => new TranslatableString(getKey(@"notify_on_map_review"), @"Notify me when my maps are reviewed");
 
+        /// <summary>
+        /// "Notify me when mappers answer my reviews"
+        /// </summary>
+        public static LocalisableString NotifyOnMapReviewAnswer => new TranslatableString(getKey(@"notify_on_map_review_answer"),
+            @"Notify me when mappers answer my reviews");
+
+        /// <summary>
+        /// "When the owner of a map you reviewed marks your flags fixed or won't fix, or reopens them"
+        /// </summary>
+        public static LocalisableString NotifyOnMapReviewAnswerTooltip => new TranslatableString(getKey(@"notify_on_map_review_answer_tooltip"),
+            @"When the owner of a map you reviewed marks your flags fixed or won't fix, or reopens them");
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }
