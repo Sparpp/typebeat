@@ -50,6 +50,11 @@ type!beat is a very configurable game, and diving straight into the settings can
         public static LocalisableString UIScaleDescription => new TranslatableString(getKey(@"ui_scale_description"), @"The size of the type!beat user interface can be adjusted to your liking");
 
         /// <summary>
+        /// "Recommended maps"
+        /// </summary>
+        public static LocalisableString RecommendedMaps => new TranslatableString(getKey(@"recommended_maps"), @"Recommended maps");
+
+        /// <summary>
         /// "Auto-aligner"
         /// </summary>
         public static LocalisableString LocalAligner => new TranslatableString(getKey(@"local_aligner"), @"Auto-aligner");

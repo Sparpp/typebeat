@@ -40,6 +40,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             yield return new TestCaseData(new GetBeatmapRequest(md5Hash: "abc")).SetName("map lookup");
             yield return new TestCaseData(new GetBeatmapSetRequest(1)).SetName("set show");
             yield return new TestCaseData(new SearchBeatmapSetsRequest("q", ruleset)).SetName("set search");
+            yield return new TestCaseData(new GetRecommendedBeatmapSetsRequest()).SetName("recommended sets");
             yield return new TestCaseData(new GetScoresRequest(new BeatmapInfo { OnlineID = 1 }, ruleset)).SetName("global leaderboard");
             yield return new TestCaseData(new GetUserRequest(2)).SetName("profile by id");
             yield return new TestCaseData(new LookupUsersRequest(new[] { 2, 3 })).SetName("user lookup");

@@ -9,7 +9,7 @@
 # minutes of quota, vs 1x on ubuntu-latest). This is the single most expensive workflow in the
 # repo. Do not put it on push/schedule, and prefer fixing a failure by reading the log over
 # re-running the whole job. Both architectures build in this ONE job on purpose: the runner's
-# fixed costs (checkout, the .NET install, the bundled maps, the icon, vpk) are paid once, and the
+# fixed costs (checkout, the .NET install, the icon, vpk) are paid once, and the
 # second architecture only adds its own publish, pack and upload.
 #
 # ---------------------------------------------------------------------------------------------
@@ -171,19 +171,9 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      # Identical to build-linux.yml's step, and for the identical reason: the cause is structural,
-      # not platform-specific. typebeat.Desktop/Bundled/ is gitignored (non-redistributable audio),
-      # so a fresh actions/checkout has no such directory, the csproj glob matches nothing, and the
-      # publish carries no maps while NOTHING FAILS. Populate it from the committed manifest before
-      # the publish, or abort. The script is portable to this runner on purpose (bash 3.2, BSD
-      # userland: no sha256sum, no GNU stat). Once is enough: both publishes copy from it.
-      - name: Fetch the bundled beatmaps
-        run: bash .github/scripts/bundled-maps.sh fetch
-
       - name: Publish (self-contained, per architecture)
         run: |
           set -euo pipefail
-          want=$(bash .github/scripts/bundled-maps.sh count)
           for arch in ${ARCHES}; do
             out="${GITHUB_WORKSPACE}/publish-macos-${arch}"
             echo "==== osx-${arch} ===="
@@ -196,15 +186,9 @@ jobs:
             # CFBundleExecutable) is keyed off this exact name.
             test -f "${out}/type!beat" \
               || { echo "::error::expected apphost 'type!beat' not found in the osx-${arch} publish output"; ls "${out}"; exit 1; }
-            # End-to-end check on the fetch step AND on the csproj glob: the fetch can succeed and
-            # the maps still not reach the publish output if that ItemGroup ever regresses.
-            got=$(find "${out}/Bundled" -maxdepth 1 -name '*.typb' 2>/dev/null | wc -l | tr -d ' ')
-            test "${got}" = "${want}" \
-              || { echo "::error::the osx-${arch} publish carries ${got} bundled .typb, the manifest declares ${want}"; ls -la "${out}/Bundled" || true; exit 1; }
-            echo "osx-${arch} publish carries ${got} bundled beatmaps"
             # Same assertion build-linux.yml makes, for the same reason: the lyriclab aligner scripts
             # ship beside the exe and LyricMapImportService.InstallAsync copies them out of here, so
-            # their absence is another silent dead button rather than a build failure.
+            # their absence is a silent dead button rather than a build failure.
             for f in lyriclab/align_lyrics.py lyriclab/setup.sh; do
               test -f "${out}/$f" \
                 || { echo "::error::the osx-${arch} publish output is missing $f"; ls -la "${out}/lyriclab" || true; exit 1; }
@@ -305,7 +289,6 @@ jobs:
       - name: Verify each installer's app
         run: |
           set -euo pipefail
-          WANT=$(bash .github/scripts/bundled-maps.sh count)
           for arch in ${ARCHES}; do
             case "${arch}" in
               arm64) machine=arm64 ;;
@@ -342,20 +325,6 @@ jobs:
               exit 1
             fi
             echo "bundle name, executable and CFBundleExecutable all keep the '!' verbatim"
-
-            # The bundled maps have to survive one more hop than they do on Linux, where the publish
-            # dir IS the payload. The game looks for Bundled/ under RuntimeInfo.StartupDirectory,
-            # which for a .app is Contents/MacOS, so that is where vpk must have put it. Asserted,
-            # not assumed: this is the platform where the payload silently vanishing has already
-            # happened once, and the pkg is expanded here anyway so the check is free.
-            GOT=$(find "$APP/Contents/MacOS/Bundled" -maxdepth 1 -name '*.typb' 2>/dev/null | wc -l | tr -d ' ')
-            if [ "$GOT" != "$WANT" ]; then
-              echo "::error::the osx-${arch} app carries ${GOT} bundled .typb under Contents/MacOS/Bundled, the manifest declares ${WANT}"
-              echo "if vpk placed the directory elsewhere in the bundle, it is listed below; fix this path rather than dropping the check"
-              find "$APP" -type d -name Bundled
-              exit 1
-            fi
-            echo "the app carries ${GOT} bundled beatmaps under Contents/MacOS/Bundled"
 
             # The architecture check. Nothing on this runner can launch the Intel app, so prove the
             # next best thing: every Mach-O file in the bundle (the apphost, the .NET runtime, every

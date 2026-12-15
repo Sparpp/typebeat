@@ -40,6 +40,11 @@ namespace typebeat.Game.Localisation
         public static LocalisableString BundledButton => new TranslatableString(getKey(@"bundled_button"), @"Get recommended beatmaps");
 
         /// <summary>
+        /// "Download all"
+        /// </summary>
+        public static LocalisableString DownloadAll => new TranslatableString(getKey(@"download_all"), @"Download all");
+
+        /// <summary>
         /// "Beatmaps will be downloaded in the background. You can continue with setup while this happens!"
         /// </summary>
         public static LocalisableString DownloadingInBackground => new TranslatableString(getKey(@"downloading_in_background"), @"Beatmaps will be downloaded in the background. You can continue with setup while this happens!");

@@ -36,7 +36,13 @@ namespace typebeat.Game.Overlays
         /// </summary>
         public WizardScreen? CurrentScreen => (WizardScreen?)stack?.CurrentScreen;
 
-        private readonly List<Type> steps = new List<Type>();
+        private readonly List<WizardStep> steps = new List<WizardStep>();
+
+        /// <summary>
+        /// The index of every step on the screen stack, so going back lands on the step that was actually shown
+        /// before, whatever was skipped in between.
+        /// </summary>
+        private readonly Stack<int> shownSteps = new Stack<int>();
 
         private Container screenContent = null!;
 
@@ -126,13 +132,14 @@ namespace typebeat.Game.Overlays
 
         public override bool OnBackButton()
         {
-            if (CurrentStepIndex == 0)
+            if (shownSteps.Count <= 1)
                 return false;
 
             Debug.Assert(stack != null);
 
             stack.CurrentScreen.Exit();
-            CurrentStepIndex--;
+            shownSteps.Pop();
+            CurrentStepIndex = shownSteps.Peek();
 
             updateButtons();
             return true;
@@ -181,10 +188,37 @@ namespace typebeat.Game.Overlays
             }
         }
 
-        protected void AddStep<T>()
+        /// <summary>
+        /// Adds a step to the end of the wizard.
+        /// </summary>
+        /// <param name="isAvailable">
+        /// Whether the step is to be shown, asked each time the wizard moves past the step before it. An unavailable
+        /// step is skipped without a trace: it is never shown, and the next button names the step after it instead.
+        /// Call <see cref="InvalidateSteps"/> when the answer may have changed.
+        /// </param>
+        protected void AddStep<T>(Func<bool>? isAvailable = null)
             where T : WizardScreen
         {
-            steps.Add(typeof(T));
+            steps.Add(new WizardStep(typeof(T), isAvailable));
+        }
+
+        /// <summary>
+        /// Refreshes what the next button names, after a step's availability may have changed.
+        /// </summary>
+        protected void InvalidateSteps() => updateButtons();
+
+        /// <summary>
+        /// The first available step after <paramref name="index"/>, or null when none is left.
+        /// </summary>
+        private int? nextAvailableStep(int index)
+        {
+            for (int i = index + 1; i < steps.Count; i++)
+            {
+                if (steps[i].IsAvailable?.Invoke() != false)
+                    return i;
+            }
+
+            return null;
         }
 
         private void showFirstStep()
@@ -196,6 +230,7 @@ namespace typebeat.Game.Overlays
                 RelativeSizeAxes = Axes.Both,
             };
 
+            shownSteps.Clear();
             CurrentStepIndex = -1;
             ShowNextStep();
         }
@@ -205,11 +240,13 @@ namespace typebeat.Game.Overlays
             Debug.Assert(CurrentStepIndex != null);
             Debug.Assert(stack != null);
 
-            CurrentStepIndex++;
+            CurrentStepIndex = nextAvailableStep(CurrentStepIndex.Value);
 
-            if (CurrentStepIndex < steps.Count)
+            if (CurrentStepIndex != null)
             {
-                var nextScreen = (Screen)Activator.CreateInstance(steps[CurrentStepIndex.Value])!;
+                shownSteps.Push(CurrentStepIndex.Value);
+
+                var nextScreen = (Screen)Activator.CreateInstance(steps[CurrentStepIndex.Value].Type)!;
 
                 loadingShowDelegate = Scheduler.AddDelayed(() => loading.Show(), 200);
                 nextScreen.OnLoadComplete += _ =>
@@ -222,7 +259,7 @@ namespace typebeat.Game.Overlays
             }
             else
             {
-                CurrentStepIndex = null;
+                shownSteps.Clear();
                 Completed = true;
                 Hide();
             }
@@ -230,7 +267,13 @@ namespace typebeat.Game.Overlays
             updateButtons();
         }
 
-        private void updateButtons() => DisplayedFooterContent?.UpdateButtons(CurrentStepIndex, CurrentScreen, steps);
+        private void updateButtons()
+        {
+            int? nextStep = CurrentStepIndex == null ? null : nextAvailableStep(CurrentStepIndex.Value);
+            DisplayedFooterContent?.UpdateButtons(CurrentStepIndex, CurrentScreen, nextStep == null ? null : steps[nextStep.Value].Type);
+        }
+
+        private record WizardStep(Type Type, Func<bool>? IsAvailable);
 
         public partial class WizardFooterContent : VisibilityContainer
         {
@@ -255,22 +298,23 @@ namespace typebeat.Game.Overlays
                 };
             }
 
-            public void UpdateButtons(int? currentStep, WizardScreen? currentScreen, IReadOnlyList<Type> steps)
+            /// <param name="currentStep">The step shown, or null when none is.</param>
+            /// <param name="currentScreen">The screen of that step.</param>
+            /// <param name="nextStep">The step the next button leads to, or null when it finishes the wizard.</param>
+            public void UpdateButtons(int? currentStep, WizardScreen? currentScreen, Type? nextStep)
             {
                 NextButton.Enabled.Value = currentStep != null;
 
                 if (currentStep == null)
                     return;
 
-                bool isLastStep = currentStep == steps.Count - 1;
-
                 if (currentScreen?.NextStepText != null)
                     NextButton.Text = currentScreen.NextStepText.Value;
                 else
                 {
-                    NextButton.Text = isLastStep
+                    NextButton.Text = nextStep == null
                         ? CommonStrings.Finish
-                        : LocalisableString.Interpolate($@"{CommonStrings.Next} ({steps[currentStep.Value + 1].GetLocalisableDescription()})");
+                        : LocalisableString.Interpolate($@"{CommonStrings.Next} ({nextStep.GetLocalisableDescription()})");
                 }
             }
 
