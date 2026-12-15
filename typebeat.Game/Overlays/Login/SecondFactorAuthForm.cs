@@ -182,13 +182,19 @@ namespace typebeat.Game.Overlays.Login
             {
                 string trimmedCode = code.NewValue.Trim();
 
-                if (trimmedCode.Length == 8)
+                if (trimmedCode.Length == email_code_length)
                 {
                     api.AuthenticateSecondFactor(trimmedCode);
                     codeTextBox.Current.Disabled = true;
                 }
             });
         }
+
+        /// <summary>
+        /// The length of the code the server emails, entered as soon as it is typed in full: six digits, the
+        /// website's own email codes (osu-web's are eight characters).
+        /// </summary>
+        private const int email_code_length = 6;
 
         private void showTotpVerification()
         {
