@@ -40,11 +40,14 @@ namespace typebeat.Game.Overlays
         private GetRecommendedBeatmapSetsRequest? recommendedRequest;
 
         /// <summary>
-        /// The community recommended sets <see cref="ScreenRecommendedMaps"/> offers. Empty until the server's list
-        /// arrives, and for the whole run when it cannot be loaded or comes back empty, which keeps that step out of
-        /// the wizard: the player never sees it, or any error about it.
+        /// The community recommended sets <see cref="ScreenRecommendedMaps"/> offers: null while the server's list is
+        /// on its way (the step is then shown loading), and empty for the rest of the run when the list cannot be
+        /// loaded or comes back empty. An empty list takes the step out of the wizard (a player on it moves on by
+        /// itself), with no error about it.
         /// </summary>
-        public IReadOnlyList<APIBeatmapSet> RecommendedBeatmapSets { get; private set; } = Array.Empty<APIBeatmapSet>();
+        public IBindable<IReadOnlyList<APIBeatmapSet>?> RecommendedBeatmapSets => recommendedBeatmapSets;
+
+        private readonly Bindable<IReadOnlyList<APIBeatmapSet>?> recommendedBeatmapSets = new Bindable<IReadOnlyList<APIBeatmapSet>?>();
 
         public FirstRunSetupOverlay()
             : base(OverlayColourScheme.Purple)
@@ -56,7 +59,7 @@ namespace typebeat.Game.Overlays
         {
             AddStep<ScreenWelcome>();
             AddStep<ScreenUIScale>();
-            AddStep<ScreenRecommendedMaps>(() => RecommendedBeatmapSets.Count > 0);
+            AddStep<ScreenRecommendedMaps>(() => recommendedBeatmapSets.Value?.Count != 0);
             AddStep<ScreenLocalAligner>();
 
             Header.Title = FirstRunSetupOverlayStrings.FirstRunSetupTitle;
@@ -96,22 +99,37 @@ namespace typebeat.Game.Overlays
 
         private void fetchRecommendedBeatmapSets()
         {
-            recommendedRequest?.Cancel();
-            RecommendedBeatmapSets = Array.Empty<APIBeatmapSet>();
+            cancelRecommendedRequest();
+            recommendedBeatmapSets.Value = null;
 
             var request = recommendedRequest = new GetRecommendedBeatmapSetsRequest();
 
-            // No failure handler on purpose: a list that cannot be loaded stays empty, so the step is skipped.
-            request.Success += response =>
-            {
-                if (request != recommendedRequest)
-                    return;
+            request.Success += response => answer(request, response.BeatmapSets?.Where(s => s != null).ToArray());
 
-                RecommendedBeatmapSets = response.BeatmapSets?.Where(s => s != null).ToArray() ?? Array.Empty<APIBeatmapSet>();
-                InvalidateSteps();
-            };
+            // A list that cannot be loaded is an empty one: the step is skipped, with no error about it.
+            request.Failure += _ => answer(request, null);
 
             api.Queue(request);
+        }
+
+        private void answer(GetRecommendedBeatmapSetsRequest request, IReadOnlyList<APIBeatmapSet>? sets)
+        {
+            if (request != recommendedRequest)
+                return;
+
+            recommendedBeatmapSets.Value = sets ?? Array.Empty<APIBeatmapSet>();
+            InvalidateSteps();
+        }
+
+        /// <summary>
+        /// Cancels the request in flight after letting go of it, so its failure (a cancellation is one) is not taken
+        /// for the answer.
+        /// </summary>
+        private void cancelRecommendedRequest()
+        {
+            var request = recommendedRequest;
+            recommendedRequest = null;
+            request?.Cancel();
         }
 
         protected override void PopOut()
@@ -143,7 +161,7 @@ namespace typebeat.Game.Overlays
 
         protected override void Dispose(bool isDisposing)
         {
-            recommendedRequest?.Cancel();
+            cancelRecommendedRequest();
             base.Dispose(isDisposing);
         }
     }

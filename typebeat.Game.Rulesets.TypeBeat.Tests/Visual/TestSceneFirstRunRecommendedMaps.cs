@@ -15,6 +15,7 @@ using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.Drawables.Cards;
 using typebeat.Game.Database;
+using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online;
@@ -32,8 +33,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
     /// The install carries no maps, so the first-run setup offers the server's community recommended sets after the UI
-    /// scale step. A list that fails to load or comes back empty leaves the step out without a trace, forwards and back,
-    /// and "Download all" queues only the sets that are still missing, through the downloader the cards track.
+    /// scale step. A list still loading shows the step with a spinner; one that fails to load or comes back empty leaves
+    /// the step out without a trace, forwards and back, and moves a player who is on it to the next step. "Download all"
+    /// queues only the sets that are still missing, through the downloader the cards track, and is disabled while
+    /// nothing is.
     /// </summary>
     [TestFixture]
     public partial class TestSceneFirstRunRecommendedMaps : OsuManualInputManagerTestScene
@@ -41,11 +44,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         // Far above any id another scene writes into the shared test realm.
         private const int first_set_id = 917_300_001;
 
-        private enum ListAnswer
+        public enum ListAnswer
         {
             Fails,
             Empty,
             Sets,
+
+            /// <summary>Not answered until <see cref="answerTheList"/>.</summary>
+            Pending,
         }
 
         [Resolved]
@@ -61,10 +67,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private BeatmapModelDownloader downloader = null!;
 
         private ListAnswer answer;
-        private APIRequest? listRequest;
+        private GetRecommendedBeatmapSetsRequest? listRequest;
         private bool recommendedStepShown;
         private APIBeatmapSet[] recommended = Array.Empty<APIBeatmapSet>();
         private readonly List<int> downloadsRequested = new List<int>();
+        private readonly List<DownloadBeatmapSetRequest> downloadRequests = new List<DownloadBeatmapSetRequest>();
 
         [SetUpSteps]
         public void SetUpSteps()
@@ -76,6 +83,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 listRequest = null;
                 recommendedStepShown = false;
                 downloadsRequested.Clear();
+                downloadRequests.Clear();
                 recommended = Enumerable.Range(0, 6).Select(createSet).ToArray();
                 removeLocalSets();
 
@@ -86,16 +94,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                         case GetRecommendedBeatmapSetsRequest list:
                             listRequest = list;
 
-                            if (answer == ListAnswer.Fails)
-                                list.TriggerFailure(new WebException(@"The remote name could not be resolved"));
-                            else
-                                list.TriggerSuccess(new GetRecommendedBeatmapSetsResponse { BeatmapSets = answer == ListAnswer.Empty ? Array.Empty<APIBeatmapSet>() : recommended });
+                            if (answer != ListAnswer.Pending)
+                                respond(list, answer);
 
                             return true;
 
                         case DownloadBeatmapSetRequest download:
                             // Left unanswered: the download stays in flight, which is all a card or "Download all" can see.
                             downloadsRequested.Add(download.Model.OnlineID);
+                            downloadRequests.Add(download);
                             return true;
 
                         default:
@@ -144,7 +151,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             showWizard(ListAnswer.Sets);
             waitForTheList();
-            AddUntilStep("the list arrived", () => overlay.RecommendedBeatmapSets.Count, () => Is.EqualTo(recommended.Length));
+            AddUntilStep("the list arrived", () => overlay.RecommendedBeatmapSets.Value?.Count, () => Is.EqualTo(recommended.Length));
 
             next<ScreenUIScale>();
             AddAssert("the next button names the step", () => namesRecommendedStep(), () => Is.True);
@@ -162,23 +169,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         public void TestDownloadAllQueuesOnlyMissingSets()
         {
             // 0 is in the library, 1 is already downloading, 5 has no package to download; 2, 3 and 4 are missing.
-            AddStep("put a set in the library", () => realm.Write(r =>
-            {
-                var ruleset = r.Find<RulesetInfo>("typebeat")!;
-                var set = new BeatmapSetInfo { OnlineID = first_set_id };
-
-                set.Beatmaps.Add(new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata { Title = "already here", Artist = "test" })
-                {
-                    BeatmapSet = set,
-                });
-
-                r.Add(set);
-            }));
+            AddStep("put a set in the library", putSetInLibrary);
             AddStep("one set has no package", () => recommended[5].HasPackage = false);
 
             showWizard(ListAnswer.Sets);
             AddStep("start downloading a set", () => downloader.Download(recommended[1], false));
-            AddUntilStep("the list arrived", () => overlay.RecommendedBeatmapSets.Count, () => Is.EqualTo(recommended.Length));
+            AddUntilStep("the list arrived", () => overlay.RecommendedBeatmapSets.Value?.Count, () => Is.EqualTo(recommended.Length));
 
             next<ScreenUIScale>();
             next<ScreenRecommendedMaps>();
@@ -193,6 +189,116 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("press download all again", () => downloadAllButton().TriggerClick());
             AddAssert("nothing more was queued", () => downloadsRequested.Count, () => Is.EqualTo(4));
+        }
+
+        [Test]
+        public void TestDownloadAllIsDisabledWhileNothingIsLeftToQueue()
+        {
+            // 0 is in the library and 5 has no package to download; 1 to 4 are missing.
+            AddStep("put a set in the library", putSetInLibrary);
+            AddStep("one set has no package", () => recommended[5].HasPackage = false);
+
+            showWizard(ListAnswer.Sets);
+            next<ScreenUIScale>();
+            next<ScreenRecommendedMaps>();
+            AddUntilStep("cards loaded", () => cards().Count(), () => Is.EqualTo(recommended.Length));
+            AddAssert("download all can be pressed", () => downloadAllButton().Enabled.Value, () => Is.True);
+
+            // As each card's own button would: the only sets left are in the library or have no package.
+            AddStep("download the missing sets from their cards", () =>
+            {
+                foreach (int i in new[] { 1, 2, 3, 4 })
+                    downloader.Download(recommended[i], false);
+            });
+            AddUntilStep("download all is disabled", () => downloadAllButton().Enabled.Value, () => Is.False);
+
+            AddStep("cancel one download", () => downloadRequests.Single(r => r.Model.OnlineID == first_set_id + 2).Cancel());
+            AddUntilStep("download all can be pressed again", () => downloadAllButton().Enabled.Value, () => Is.True);
+
+            AddStep("press download all", () => downloadAllButton().TriggerClick());
+            AddAssert("the cancelled set was queued again", () => downloadsRequested.Skip(4), () => Is.EqualTo(new[] { first_set_id + 2 }));
+            AddUntilStep("download all is disabled", () => downloadAllButton().Enabled.Value, () => Is.False);
+
+            AddStep("delete the library set", () => realm.Write(r => r.All<BeatmapSetInfo>().Single(s => s.OnlineID == first_set_id).DeletePending = true));
+            AddUntilStep("download all can be pressed again", () => downloadAllButton().Enabled.Value, () => Is.True);
+
+            AddStep("press download all", () => downloadAllButton().TriggerClick());
+            AddAssert("the deleted set was queued", () => downloadsRequested.Skip(5), () => Is.EqualTo(new[] { first_set_id }));
+            AddUntilStep("download all is disabled", () => downloadAllButton().Enabled.Value, () => Is.False);
+        }
+
+        [Test]
+        public void TestASlowListShowsTheStepLoading()
+        {
+            showWizard(ListAnswer.Pending);
+            AddUntilStep("the list was asked for", () => listRequest, () => Is.Not.Null);
+
+            next<ScreenUIScale>();
+            AddAssert("the next button names the step", () => namesRecommendedStep(), () => Is.True);
+
+            next<ScreenRecommendedMaps>();
+            AddUntilStep("the step is loading", () => stepSpinner().State.Value, () => Is.EqualTo(Visibility.Visible));
+            AddAssert("no cards", () => cards().Count(), () => Is.Zero);
+
+            answerTheList(ListAnswer.Sets);
+            AddUntilStep("a card per set", () => cards().Select(c => c.BeatmapSet.OnlineID),
+                () => Is.EquivalentTo(recommended.Select(s => s.OnlineID)));
+            AddAssert("the step is no longer loading", () => stepSpinner().State.Value, () => Is.EqualTo(Visibility.Hidden));
+            AddUntilStep("download all can be pressed", () => downloadAllButton().Enabled.Value, () => Is.True);
+
+            AddStep("press download all", () => downloadAllButton().TriggerClick());
+            AddAssert("every set was queued", () => downloadsRequested, () => Is.EquivalentTo(recommended.Select(s => s.OnlineID)));
+
+            next<ScreenLocalAligner>();
+            back<ScreenRecommendedMaps>();
+        }
+
+        [TestCase(ListAnswer.Fails)]
+        [TestCase(ListAnswer.Empty)]
+        public void TestAListThatFailsOnTheStepMovesOn(ListAnswer failure)
+        {
+            showWizard(ListAnswer.Pending);
+            next<ScreenUIScale>();
+            next<ScreenRecommendedMaps>();
+            AddUntilStep("the step is loading", () => stepSpinner().State.Value, () => Is.EqualTo(Visibility.Visible));
+
+            answerTheList(failure);
+            AddUntilStep("moved on to the next step", () => overlay.CurrentScreen is ScreenLocalAligner { IsLoaded: true });
+
+            back<ScreenUIScale>();
+            AddAssert("the next button does not name the step", () => namesRecommendedStep(), () => Is.False);
+            next<ScreenLocalAligner>();
+        }
+
+        [Test]
+        public void TestAListThatFailsBeforeTheStepIsSkipped()
+        {
+            showWizard(ListAnswer.Pending);
+            next<ScreenUIScale>();
+            AddAssert("the next button names the step", () => namesRecommendedStep(), () => Is.True);
+
+            answerTheList(ListAnswer.Fails);
+            AddUntilStep("the next button does not name the step", () => namesRecommendedStep(), () => Is.False);
+            AddAssert("still at the UI scale step", () => overlay.CurrentScreen, () => Is.InstanceOf<ScreenUIScale>());
+
+            next<ScreenLocalAligner>();
+            AddAssert("the step was never shown", () => recommendedStepShown, () => Is.False);
+        }
+
+        [Test]
+        public void TestGoingBackPassesAStepThatFailedAfterItWasLeft()
+        {
+            showWizard(ListAnswer.Pending);
+            next<ScreenUIScale>();
+            next<ScreenRecommendedMaps>();
+            next<ScreenLocalAligner>();
+
+            answerTheList(ListAnswer.Fails);
+            AddUntilStep("the list was answered", () => overlay.RecommendedBeatmapSets.Value, () => Is.Not.Null);
+            AddAssert("still at the next step", () => overlay.CurrentScreen, () => Is.InstanceOf<ScreenLocalAligner>());
+
+            back<ScreenUIScale>();
+            back<ScreenWelcome>();
         }
 
         protected override void Update()
@@ -237,6 +343,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("at the welcome step", () => overlay.CurrentScreen is ScreenWelcome { IsLoaded: true });
         }
 
+        private void answerTheList(ListAnswer listAnswer) => AddStep($"answer the list ({listAnswer})", () => respond(listRequest!, listAnswer));
+
+        private void respond(GetRecommendedBeatmapSetsRequest list, ListAnswer listAnswer)
+        {
+            if (listAnswer == ListAnswer.Fails)
+                list.TriggerFailure(new WebException(@"The remote name could not be resolved"));
+            else
+                list.TriggerSuccess(new GetRecommendedBeatmapSetsResponse { BeatmapSets = listAnswer == ListAnswer.Empty ? Array.Empty<APIBeatmapSet>() : recommended });
+        }
+
+        private void putSetInLibrary() => realm.Write(r =>
+        {
+            var ruleset = r.Find<RulesetInfo>("typebeat")!;
+            var set = new BeatmapSetInfo { OnlineID = first_set_id };
+
+            set.Beatmaps.Add(new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata { Title = "already here", Artist = "test" })
+            {
+                BeatmapSet = set,
+            });
+
+            r.Add(set);
+        });
+
         private void waitForTheList() =>
             AddUntilStep("the list was answered", () => listRequest?.CompletionState, () => Is.Not.Null.And.Not.EqualTo(APIRequestCompletionState.Waiting));
 
@@ -263,6 +392,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                                                              .ChildrenOfType<BeatmapDownloadTracker>().Select(t => t.State.Value).ToArray();
 
         private RoundedButton downloadAllButton() => overlay.CurrentScreen!.ChildrenOfType<RoundedButton>().Single();
+
+        /// <summary>The step's own spinner, not one inside a card.</summary>
+        private LoadingSpinner stepSpinner() => overlay.CurrentScreen!.ChildrenOfType<LoadingSpinner>().Single(s => s.Parent == overlay.CurrentScreen);
 
         private APIBeatmapSet createSet(int index)
         {

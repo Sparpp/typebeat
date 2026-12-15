@@ -139,6 +139,15 @@ namespace typebeat.Game.Overlays
 
             stack.CurrentScreen.Exit();
             shownSteps.Pop();
+
+            // A step that stopped being available after it was shown is passed over on the way back too, as it
+            // would be on the way forward now.
+            while (shownSteps.Count > 1 && !isAvailable(shownSteps.Peek()))
+            {
+                stack.CurrentScreen.Exit();
+                shownSteps.Pop();
+            }
+
             CurrentStepIndex = shownSteps.Peek();
 
             updateButtons();
@@ -194,7 +203,8 @@ namespace typebeat.Game.Overlays
         /// <param name="isAvailable">
         /// Whether the step is to be shown, asked each time the wizard moves past the step before it. An unavailable
         /// step is skipped without a trace: it is never shown, and the next button names the step after it instead.
-        /// Call <see cref="InvalidateSteps"/> when the answer may have changed.
+        /// A step that stops being available while it is shown moves on to the next by itself, and going back passes
+        /// over it. Call <see cref="InvalidateSteps"/> when the answer may have changed.
         /// </param>
         protected void AddStep<T>(Func<bool>? isAvailable = null)
             where T : WizardScreen
@@ -203,9 +213,21 @@ namespace typebeat.Game.Overlays
         }
 
         /// <summary>
-        /// Refreshes what the next button names, after a step's availability may have changed.
+        /// Acts on a change to a step's availability: the step shown moves on if it is no longer available, as if it
+        /// had been skipped, and otherwise the next button is refreshed to name the step it now leads to.
         /// </summary>
-        protected void InvalidateSteps() => updateButtons();
+        protected void InvalidateSteps()
+        {
+            if (CurrentStepIndex is int current && !isAvailable(current))
+            {
+                ShowNextStep();
+                return;
+            }
+
+            updateButtons();
+        }
+
+        private bool isAvailable(int index) => steps[index].IsAvailable?.Invoke() != false;
 
         /// <summary>
         /// The first available step after <paramref name="index"/>, or null when none is left.
@@ -214,7 +236,7 @@ namespace typebeat.Game.Overlays
         {
             for (int i = index + 1; i < steps.Count; i++)
             {
-                if (steps[i].IsAvailable?.Invoke() != false)
+                if (isAvailable(i))
                     return i;
             }
 
