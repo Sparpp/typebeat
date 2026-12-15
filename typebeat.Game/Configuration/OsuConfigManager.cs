@@ -213,6 +213,7 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.AlwaysShowHoldForMenuButton, false);
             SetDefault(OsuSetting.AlwaysRequireHoldingForPause, false);
             SetDefault(OsuSetting.EditorShowStoryboard, true);
+            SetDefault(OsuSetting.EditorAutosave, false);
 
             SetDefault(OsuSetting.EditorSubmissionLoadInBrowserAfterSubmission, true);
 
@@ -454,6 +455,7 @@ namespace typebeat.Game.Configuration
         AlwaysRequireHoldingForPause,
         ShowMobileDisclaimer,
         EditorShowStoryboard,
+        EditorAutosave,
         EditorSubmissionLoadInBrowserAfterSubmission,
 
         AutomaticallyAdjustBeatmapOffset,

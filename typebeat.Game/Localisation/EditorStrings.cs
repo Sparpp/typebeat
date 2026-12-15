@@ -25,6 +25,11 @@ namespace typebeat.Game.Localisation
         public static LocalisableString ShowStoryboard => new TranslatableString(getKey(@"show_storyboard"), @"Show storyboard");
 
         /// <summary>
+        /// "Autosave"
+        /// </summary>
+        public static LocalisableString Autosave => new TranslatableString(getKey(@"autosave"), @"Autosave");
+
+        /// <summary>
         /// "Timing"
         /// </summary>
         public static LocalisableString Timing => new TranslatableString(getKey(@"timing"), @"Timing");

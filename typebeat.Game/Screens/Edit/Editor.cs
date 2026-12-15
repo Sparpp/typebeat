@@ -444,6 +444,13 @@ namespace typebeat.Game.Screens.Edit
             editorBackgroundDim = config.GetBindable<float>(OsuSetting.EditorDim);
             editorShowStoryboard = config.GetBindable<bool>(OsuSetting.EditorShowStoryboard);
             editorTimelineShowTimingChanges = config.GetBindable<bool>(OsuSetting.EditorTimelineShowTimingChanges);
+            editorAutosave = config.GetBindable<bool>(OsuSetting.EditorAutosave);
+
+            // Turning autosave on saves what is already unsaved, then every change after it.
+            editorAutosave.BindValueChanged(_ => scheduleAutosave());
+
+            if (changeHandler != null)
+                changeHandler.OnStateChange += scheduleAutosave;
 
             AddInternal(new OsuContextMenuContainer
             {
@@ -775,7 +782,9 @@ namespace typebeat.Game.Screens.Edit
         /// Saves the currently edited beatmap.
         /// </summary>
         /// <returns>Whether the save was successful.</returns>
-        internal bool Save()
+        internal bool Save() => save(announce: true);
+
+        private bool save(bool announce)
         {
             // Nothing a reviewer does while placing flags may reach the map file.
             if (isReviewLocked)
@@ -802,7 +811,8 @@ namespace typebeat.Game.Screens.Edit
             // no longer new after first user-triggered save.
             isNewBeatmap = false;
             updateLastSavedHash();
-            onScreenDisplay?.Display(new BeatmapEditorToast(ToastStrings.BeatmapSaved, editorBeatmap.BeatmapInfo.GetDisplayTitle()));
+            if (announce)
+                onScreenDisplay?.Display(new BeatmapEditorToast(ToastStrings.BeatmapSaved, editorBeatmap.BeatmapInfo.GetDisplayTitle()));
             Saved?.Invoke();
 
             // A save is what turns unsaved edits into a copy that differs from the upload.
@@ -1494,6 +1504,44 @@ namespace typebeat.Game.Screens.Edit
         [CanBeNull]
         private ScheduledDelegate playbackDisabledDebounce;
 
+        /// <summary>
+        /// How long autosave waits after a change for the next one, so a burst of edits is saved once.
+        /// </summary>
+        public const double AUTOSAVE_DELAY = 1000;
+
+        private Bindable<bool> editorAutosave;
+
+        private ScheduledDelegate pendingAutosave;
+
+        /// <summary>
+        /// With autosave on (File menu, off by default), a change is saved once the map has been still for
+        /// <see cref="AUTOSAVE_DELAY"/>, quietly: no toast, which would otherwise follow every edit.
+        /// </summary>
+        private void scheduleAutosave()
+        {
+            pendingAutosave?.Cancel();
+
+            if (editorAutosave?.Value != true)
+                return;
+
+            pendingAutosave = Scheduler.AddDelayed(autosave, AUTOSAVE_DELAY);
+        }
+
+        private void autosave()
+        {
+            if (editorAutosave?.Value != true || !canSave || isReviewLocked || !HasUnsavedChanges)
+                return;
+
+            // Another save, export or submission is under way: try again once it has had a moment.
+            if (MutationTracker.InProgress.Value)
+            {
+                scheduleAutosave();
+                return;
+            }
+
+            attemptMutationOperation(() => save(announce: false));
+        }
+
         private EditorScreenSwitcherControl screenSwitcher;
 
         private ScreenArea screenArea;
@@ -1642,6 +1690,11 @@ namespace typebeat.Game.Screens.Edit
             var save = new EditorMenuItem(WebCommonStrings.ButtonsSave, MenuItemType.Standard, () => attemptMutationOperation(Save)) { Hotkey = new Hotkey(PlatformAction.Save) };
             saveRelatedMenuItems.Add(save);
             yield return save;
+
+            yield return new ToggleMenuItem(EditorStrings.Autosave)
+            {
+                State = { BindTarget = editorAutosave },
+            };
 
             yield return discardChangesMenuItem = new EditorMenuItem(GlobalActionKeyBindingStrings.EditorDiscardUnsavedChanges, MenuItemType.Destructive, DiscardUnsavedChanges)
             {
