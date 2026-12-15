@@ -133,7 +133,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         {
             Clicked?.Invoke(this);
 
-            // Handled, so the line list row under it neither selects the line nor seeks to it.
+            // Handled, so what lies under it does not act on the click as well: the line list row brings the view to
+            // the flag itself (LineListPanel.LineRow.bringViewTo), not to the line's start.
             return true;
         }
     }

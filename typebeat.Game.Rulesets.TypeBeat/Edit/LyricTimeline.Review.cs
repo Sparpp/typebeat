@@ -307,22 +307,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                             nextPin().Set(flag, PinPlace.LineStart, line, -1, -1);
                     }
                     else
-                    {
-                        // Subdivision and other flags are about the word, not a moment in it, so they stand on the
-                        // word's centre wherever they point. Only too early and too late stand on a time.
-                        var place = ReviewFlags.KindOf(flag) is ReviewFlagKind.Subdivisions or ReviewFlagKind.Other
-                            ? PinPlace.WordCentre
-                            : ReviewFlags.PartOf(flag) switch
-                            {
-                                ReviewFlagPart.Start => PinPlace.WordStart,
-                                ReviewFlagPart.End => PinPlace.WordEnd,
-                                // A boundary flag whose word has no subdivisions left points at the whole word.
-                                ReviewFlagPart.Boundary when anchor.BoundaryIndex >= 0 => PinPlace.Boundary,
-                                _ => PinPlace.WordWhole,
-                            };
-
-                        nextPin().Set(flag, place, anchor.LineIndex, anchor.UnitIndex, anchor.BoundaryIndex);
-                    }
+                        nextPin().Set(flag, placeOf(flag, anchor), anchor.LineIndex, anchor.UnitIndex, anchor.BoundaryIndex);
 
                     if (flag.TargetMs is double target && double.IsFinite(target))
                         nextGhost(ReviewFlagColours.For(ReviewFlags.KindOf(flag)), target);
@@ -902,6 +887,69 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             private readonly record struct Pick(PickKind What, TypeBeatHitObject? HitObject, int UnitIndex, int BoundaryIndex, ReviewFlagPart Part);
 
+            /// <summary>
+            /// Where <paramref name="entry"/>'s pin stands when shown on line <paramref name="lineIndex"/> (a flag on a
+            /// run of lines has a pin on each), or null when that place is gone. The line list brings the view here
+            /// when its mark is clicked, so a flag is found at the same time on both.
+            /// </summary>
+            internal static double? FlagTimeOn(ReviewFlagEntry entry, int lineIndex, IReadOnlyList<TypeBeatHitObject> ordered)
+            {
+                if (!entry.Anchor.IsPlaced)
+                    return null;
+
+                return ReviewFlags.ScopeOf(entry.Flag) == ReviewFlagScope.Lines
+                    ? timeOf(PinPlace.LineStart, lineIndex, -1, -1, ordered)
+                    : timeOf(placeOf(entry.Flag, entry.Anchor), entry.Anchor.LineIndex, entry.Anchor.UnitIndex, entry.Anchor.BoundaryIndex, ordered);
+            }
+
+            /// <summary>Where a flag on a word stands.</summary>
+            private static PinPlace placeOf(APIMapReviewFlag flag, ResolvedAnchor anchor)
+                // Subdivision and other flags are about the word, not a moment in it, so they stand on the
+                // word's centre wherever they point. Only too early and too late stand on a time.
+                => ReviewFlags.KindOf(flag) is ReviewFlagKind.Subdivisions or ReviewFlagKind.Other
+                    ? PinPlace.WordCentre
+                    : ReviewFlags.PartOf(flag) switch
+                    {
+                        ReviewFlagPart.Start => PinPlace.WordStart,
+                        ReviewFlagPart.End => PinPlace.WordEnd,
+                        // A boundary flag whose word has no subdivisions left points at the whole word.
+                        ReviewFlagPart.Boundary when anchor.BoundaryIndex >= 0 => PinPlace.Boundary,
+                        _ => PinPlace.WordWhole,
+                    };
+
+            /// <summary>The time of a place in <paramref name="ordered"/>, or null when that is gone.</summary>
+            private static double? timeOf(PinPlace place, int lineIndex, int unitIndex, int boundaryIndex, IReadOnlyList<TypeBeatHitObject> ordered)
+            {
+                if (lineIndex < 0 || lineIndex >= ordered.Count)
+                    return null;
+
+                var line = ordered[lineIndex].Line;
+
+                if (place == PinPlace.LineStart)
+                    return line.StartTime;
+
+                if (unitIndex < 0 || unitIndex >= line.Units.Count)
+                    return null;
+
+                var unit = line.Units[unitIndex];
+
+                switch (place)
+                {
+                    case PinPlace.WordCentre:
+                        return (unit.StartTime + unit.EndTime) / 2;
+
+                    case PinPlace.WordEnd:
+                        return unit.EndTime;
+
+                    case PinPlace.Boundary:
+                        return boundaryIndex < unit.SyllableBoundaries.Count ? unit.SyllableBoundaries[boundaryIndex] : null;
+
+                    // A start, or a whole word, which stands on its start.
+                    default:
+                        return unit.StartTime;
+                }
+            }
+
             private enum PinPlace
             {
                 WordWhole,
@@ -1028,37 +1076,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 }
 
                 /// <summary>Where the pin belongs in <paramref name="ordered"/> now, or null when that is gone.</summary>
-                public double? TimeIn(IReadOnlyList<TypeBeatHitObject> ordered)
-                {
-                    if (LineIndex < 0 || LineIndex >= ordered.Count)
-                        return null;
-
-                    var line = ordered[LineIndex].Line;
-
-                    if (Place == PinPlace.LineStart)
-                        return line.StartTime;
-
-                    if (UnitIndex < 0 || UnitIndex >= line.Units.Count)
-                        return null;
-
-                    var unit = line.Units[UnitIndex];
-
-                    switch (Place)
-                    {
-                        case PinPlace.WordCentre:
-                            return (unit.StartTime + unit.EndTime) / 2;
-
-                        case PinPlace.WordEnd:
-                            return unit.EndTime;
-
-                        case PinPlace.Boundary:
-                            return BoundaryIndex < unit.SyllableBoundaries.Count ? unit.SyllableBoundaries[BoundaryIndex] : null;
-
-                        // A start, or a whole word, which stands on its start.
-                        default:
-                            return unit.StartTime;
-                    }
-                }
+                public double? TimeIn(IReadOnlyList<TypeBeatHitObject> ordered) => timeOf(Place, LineIndex, UnitIndex, BoundaryIndex, ordered);
 
                 /// <summary>
                 /// The icon, and a little left of its pole. A flag high on a stack takes only its own icon, at its top: the
