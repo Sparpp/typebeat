@@ -749,8 +749,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             return judgement.CellIndex >= 0 && judgement.CellIndex < cells.Count ? cells[judgement.CellIndex].TypedChar : null;
         }
 
+        // Holds whose release broke combo through a missed tick (ticks are judged before their tail), so the tail
+        // shows the miss colour whatever it is graded: a red track means the hold broke combo.
+        private readonly HashSet<(int LineIndex, int CellIndex)> holdsBrokenByTick = new HashSet<(int, int)>();
+
         private void onHoldTickJudged(HoldTickJudgement judgement)
         {
+            if (!judgement.Hit && !judgement.Neutral)
+                holdsBrokenByTick.Add((judgement.LineIndex, judgement.CellIndex));
+
             if (DisplayAt(judgement.LineIndex) is not LyricLineDisplay d)
                 return;
 
@@ -767,6 +774,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// </summary>
         private void onHoldTailJudged(HoldTailJudgement judgement)
         {
+            bool brokeCombo = holdsBrokenByTick.Remove((judgement.LineIndex, judgement.CellIndex)) || judgement.Type == JudgementType.Miss;
+
             if (DisplayAt(judgement.LineIndex) is not LyricLineDisplay d)
                 return;
 
@@ -786,7 +795,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             if (cell is { HoldStart: double start, HoldEnd: double end })
                 d.SetHoldFill(judgement.CellIndex, Math.Max(d.HoldBarAt(judgement.CellIndex)?.Fill ?? 0, holdFillAt(judgement.ReleaseTime, start, end)));
 
-            d.ShowHoldResult(judgement.CellIndex, judgement.Type);
+            // A release that broke combo (a Miss, or a tick missed on the way) shows red even when it grades Ok or Meh.
+            d.ShowHoldResult(judgement.CellIndex, brokeCombo ? JudgementType.Miss : judgement.Type);
         }
 
         /// <summary>The held share of a hold's span at <paramref name="time"/> (the bar clamps it).</summary>
@@ -816,6 +826,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         {
             laidOutFocus = int.MinValue;
             pendingSnap = true;
+            holdsBrokenByTick.Clear();
 
             // A rebuild announces no hold tails, so every bar goes back to empty.
             foreach (var display in displays)
