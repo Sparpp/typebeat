@@ -45,6 +45,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// sync metric, pace bar reveal, judgement-coloured bars, the push warning edges and the
         /// timing tint, pinned by <c>TypeBeatSettingsTest</c>.</para>
         /// </summary>
+        /// <summary>The keyboard hitsounds switch lives in Settings > Audio, per character by default, bound to its setting.</summary>
+        [Test]
+        public void TheAudioSubsectionHoldsTheKeyboardHitsounds()
+        {
+            var ruleset = new TypeBeatRuleset();
+            var subsection = (TypeBeatAudioSettingsSubsection)ruleset.CreateAudioSettings()!;
+
+            using (var config = new TypeBeatRulesetConfigManager(null, ruleset.RulesetInfo))
+            {
+                var hitsounds = subsection.BuildControls(config).OfType<SettingsItemV2>().Select(c => c.Control)
+                                          .OfType<FormTriStateSwitch<KeyboardHitsoundMode>>().Single();
+
+                Assert.That(hitsounds.Current.Value, Is.EqualTo(KeyboardHitsoundMode.PerCharacter));
+                hitsounds.Current.Value = KeyboardHitsoundMode.Off;
+                Assert.That(config.Get<KeyboardHitsoundMode>(TypeBeatRulesetSetting.KeyboardHitsoundMode), Is.EqualTo(KeyboardHitsoundMode.Off));
+            }
+        }
+
         [Test]
         public void TheOnTrialSettingsAreAllPresent()
         {
@@ -60,13 +78,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     TypeBeatExperimentalSettingsSubsection.HIGH_QUALITY_CAPTION,
                 }), "backlog 413 deleted the 'Use local auto-aligner' switch: the install is the opt-in");
 
-                // Backlog 499: the keyboard hitsounds are a three-way switch, off by default, bound to the
-                // setting KeyboardHitsounds reads.
-                var hitsounds = controls.OfType<SettingsItemV2>().Select(c => c.Control).OfType<FormTriStateSwitch<KeyboardHitsoundMode>>().Single();
-
-                Assert.That(hitsounds.Current.Value, Is.EqualTo(KeyboardHitsoundMode.Off));
-                hitsounds.Current.Value = KeyboardHitsoundMode.PerCharacter;
-                Assert.That(config.Get<KeyboardHitsoundMode>(TypeBeatRulesetSetting.KeyboardHitsoundMode), Is.EqualTo(KeyboardHitsoundMode.PerCharacter));
+                // The keyboard hitsounds settled into Settings > Audio.
+                Assert.That(controls.OfType<SettingsItemV2>().Select(c => c.Control).OfType<FormTriStateSwitch<KeyboardHitsoundMode>>(), Is.Empty);
 
                 Assert.That(controls.OfType<SettingsCheckbox>(), Is.Empty, "all experimental toggles use the shared form UI");
 

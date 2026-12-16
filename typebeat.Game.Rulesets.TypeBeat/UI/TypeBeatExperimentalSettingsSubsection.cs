@@ -58,12 +58,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// </summary>
         public const string HIGH_QUALITY_CAPTION = "High-accuracy alignment (about 4x slower per import)";
 
-        /// <summary>The heading of the group the keyboard hitsounds sit in, after the aligner's.</summary>
-        public const string SOUND_HEADING = "Sound";
-
-        /// <summary>The keyboard hitsounds switch (<see cref="KeyboardHitsounds"/>): off, per syllable or per character, on trial here.</summary>
-        public const string KEYBOARD_HITSOUNDS_CAPTION = "Keyboard hitsounds";
-
         public TypeBeatExperimentalSettingsSubsection(Ruleset ruleset)
             : base(ruleset)
         {
@@ -117,12 +111,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                         Action = startDemucsInstall,
                     },
                 },
-                CreateSubsectionHeader(SOUND_HEADING),
-                new SettingsItemV2(new FormTriStateSwitch<KeyboardHitsoundMode>
-                {
-                    Caption = KEYBOARD_HITSOUNDS_CAPTION,
-                    Current = config.GetBindable<KeyboardHitsoundMode>(TypeBeatRulesetSetting.KeyboardHitsoundMode),
-                }),
             };
 
             // ILocalAlignerManager is registered CanBeNull (headless scenes have no installer), so

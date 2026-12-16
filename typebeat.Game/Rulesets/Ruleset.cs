@@ -424,6 +424,12 @@ namespace typebeat.Game.Rulesets
         public virtual RulesetSettingsSubsection? CreateExperimentalSettings() => null;
 
         /// <summary>
+        /// The ruleset's controls for Settings > Audio, shown under the volume settings, for a ruleset's own
+        /// sound settings (in the same way as <see cref="CreateExperimentalSettings"/>).
+        /// </summary>
+        public virtual RulesetSettingsSubsection? CreateAudioSettings() => null;
+
+        /// <summary>
         /// Creates the <see cref="IRulesetConfigManager"/> for this <see cref="Ruleset"/>.
         /// </summary>
         /// <param name="settings">The <see cref="SettingsStore"/> to store the settings.</param>

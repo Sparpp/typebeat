@@ -15,15 +15,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
     /// <summary>
     /// Backlog 499: the "Keyboard hitsounds" checkbox became a three-way choice. A ticked box meant the
-    /// per-syllable click, so it migrates to <see cref="KeyboardHitsoundMode.PerSyllable"/>; an unticked
-    /// or never-saved one to <see cref="KeyboardHitsoundMode.Off"/>. The new row is the marker, so a later
+    /// per-syllable click, so it migrates to <see cref="KeyboardHitsoundMode.PerSyllable"/> and an unticked
+    /// one to <see cref="KeyboardHitsoundMode.Off"/>. A fresh install with neither row gets the default,
+    /// <see cref="KeyboardHitsoundMode.PerCharacter"/>. The new row is the marker, so a later
     /// choice survives an older build flipping the retired checkbox, and an existing row is never rewritten.
     /// </summary>
     [TestFixture]
     [NonParallelizable]
     public class KeyboardHitsoundModeSettingsMigrationTest
     {
-        [TestCase(null, KeyboardHitsoundMode.Off)]
+        [TestCase(null, KeyboardHitsoundMode.PerCharacter)]
         [TestCase("True", KeyboardHitsoundMode.PerSyllable)]
         [TestCase("False", KeyboardHitsoundMode.Off)]
         public void MigratesCheckboxOnceAndPreservesLaterChoices(string? legacy, KeyboardHitsoundMode expected)
@@ -81,10 +82,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void NoStoreDefaultsToOff()
+        public void NoStoreDefaultsToPerCharacter()
         {
             using var config = new TypeBeatRulesetConfigManager(null, new TypeBeatRuleset().RulesetInfo);
-            Assert.That(config.Get<KeyboardHitsoundMode>(TypeBeatRulesetSetting.KeyboardHitsoundMode), Is.EqualTo(KeyboardHitsoundMode.Off));
+            Assert.That(config.Get<KeyboardHitsoundMode>(TypeBeatRulesetSetting.KeyboardHitsoundMode), Is.EqualTo(KeyboardHitsoundMode.PerCharacter));
         }
 
         private static RealmRulesetSetting row(TypeBeatRuleset ruleset, int variant, TypeBeatRulesetSetting key, string value) => new RealmRulesetSetting

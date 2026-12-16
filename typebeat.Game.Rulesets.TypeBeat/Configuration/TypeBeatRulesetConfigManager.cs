@@ -753,6 +753,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Configuration
                     return;
 
                 var legacy = rows.FirstOrDefault(s => s.Key == legacyKey);
+
+                // Nothing to carry over (a fresh install): write nothing, so the default (per character) applies.
+                // An install that ran an earlier build has one of the two rows and keeps what it had.
+                if (mode == null && legacy == null)
+                    return;
+
                 var migrated = bool.TryParse(legacy?.Value, out bool enabled) && enabled ? KeyboardHitsoundMode.PerSyllable : KeyboardHitsoundMode.Off;
                 if (mode == null)
                     realm.Add(new RealmRulesetSetting { RulesetName = rulesetName, Variant = variant, Key = modeKey, Value = migrated.ToString() });
@@ -815,7 +821,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Configuration
             SetDefault(TypeBeatRulesetSetting.IndicatorAlignment, DEFAULT_ALIGNMENT_PERCENT, 0f, 100f, 1f);
             SetDefault(TypeBeatRulesetSetting.ApproachBarAlignment, DEFAULT_ALIGNMENT_PERCENT, 0f, 100f, 1f);
             SetDefault(TypeBeatRulesetSetting.KeyboardHitsounds, false);
-            SetDefault(TypeBeatRulesetSetting.KeyboardHitsoundMode, KeyboardHitsoundMode.Off);
+            SetDefault(TypeBeatRulesetSetting.KeyboardHitsoundMode, KeyboardHitsoundMode.PerCharacter);
         }
     }
 }
