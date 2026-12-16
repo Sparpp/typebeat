@@ -7,7 +7,7 @@ namespace typebeat.Game.Localisation.Taiko
 {
     public static class TaikoEditorStrings
     {
-        private const string prefix = @"typebeat.Game.Resources.Localisation.Osu.OsuEditor";
+        private const string prefix = @"typebeat.Game.Resources.Localisation.Taiko.TaikoEditor";
 
         /// <summary>
         /// "Hit"
