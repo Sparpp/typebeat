@@ -39,6 +39,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
+        /// <summary>
+        /// Back to back holds ("abc" with the 'a' and the 'b' held): the 'a' ride crosses the 'b' as well, reaching its
+        /// right edge, where the 'b' ride starts, so the playhead never jumps over the 'b' as its hold begins.
+        /// </summary>
+        [Test]
+        public void BackToBackHoldsNeverJump()
+        {
+            float[] backToBackTracks = { 30, 40, 0 };
+            float[] backToBackLefts = { 0, 40, 92, 102 };
+            float at(double f) => LyricLineDisplay.SungLocalX(f, backToBackLefts, advances, backToBackTracks);
+
+            const double step = 0.001;
+
+            for (double f = 0; f < 3; f += step)
+                Assert.That(at(f + step) - at(f), Is.InRange(0f, 0.1f), $"at {f}");
+
+            Assert.That(at(1), Is.EqualTo(backToBackLefts[1] + advances[1]), "the 'b' ride starts at its right edge");
+        }
+
         [Test]
         public void ALineWithoutHoldsIsUnchanged()
         {

@@ -875,10 +875,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 var d = displays[active];
 
-                // Player caret follows the typing caret index.
+                // Player caret follows the typing caret index. While a hold on this line is down the engine's caret
+                // is already past the held letter, but on screen it rides the hold's track with the fill, as the sung
+                // caret does, so it reaches the next letter as the hold ends instead of jumping there and waiting.
                 int caretIndex = engine.CaretIndex;
                 d.SetJapaneseInputProgress(caretIndex, engine.JapanesePendingKanaCount);
-                Vector2 playerPoint = d.ToSpaceOfOtherDrawable(d.PositionOfCell(caretIndex), this);
+                Vector2 caretLocal = engine.ActiveHold is { } ridden && ridden.LineIndex == active && caretIndex > ridden.CellIndex
+                    ? d.HoldRidePoint(ridden.CellIndex, holdFillAt(Time.Current, ridden.StartTime, ridden.EndTime))
+                    : d.PositionOfCell(caretIndex);
+                Vector2 playerPoint = d.ToSpaceOfOtherDrawable(caretLocal, this);
                 playerCaret.Height = d.LineHeight;
                 playerCaret.SetCellWidth(d.CellWidthAt(caretIndex));
 

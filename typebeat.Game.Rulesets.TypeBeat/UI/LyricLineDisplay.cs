@@ -1431,6 +1431,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         public Vector2 SungPositionPoint(double fractionalCellIndex) => new Vector2(localXFor(fractionalCellIndex) * contentScale, 0f);
 
         /// <summary>
+        /// Display-local caret anchor while cell <paramref name="cellIndex"/>'s hold is down: on its track at
+        /// <paramref name="fill"/> of the way, from the held letter's right edge (0) to the next letter's left edge (1),
+        /// the same ride the sung caret makes (<see cref="HeldSungOffset"/>). Computed on the held cell directly rather than
+        /// through <see cref="SungPositionPoint"/>, which at a full fill would cross a next letter that is held too.
+        /// </summary>
+        public Vector2 HoldRidePoint(int cellIndex, double fill) => new Vector2(HoldRideX(cellX, advances, holdGaps, cellIndex, fill) * contentScale, 0f);
+
+        /// <summary>
+        /// <see cref="HoldRidePoint"/>'s x before the display's scale, given each cell's left edge (<paramref name="cellLefts"/>,
+        /// one more entry than cells), its advance and the hold track after it. Pure; the web player mirrors it (holdRideX).
+        /// </summary>
+        public static float HoldRideX(IReadOnlyList<float> cellLefts, IReadOnlyList<float> cellAdvances, IReadOnlyList<float> holdTracks, int cellIndex, double fill)
+        {
+            int n = Math.Min(cellAdvances.Count, cellLefts.Count - 1);
+
+            if (n <= 0)
+                return cellLefts.Count > 0 ? cellLefts[Math.Clamp(cellIndex + 1, 0, cellLefts.Count - 1)] : 0f;
+
+            int i = Math.Clamp(cellIndex, 0, n - 1);
+            return cellLefts[i] + HeldSungOffset(Math.Clamp(fill, 0, 1), cellAdvances[i], i < holdTracks.Count ? holdTracks[i] : 0f);
+        }
+
+        /// <summary>
         /// Paint (or, for an empty range, clear) the RETYPE SELECTION over the half-open cell range
         /// [<paramref name="startCell"/>, <paramref name="endCellExclusive"/>): the cells a Ctrl+A
         /// has offered to erase and retype (backlog 182, see
@@ -1482,8 +1505,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             bool held(int i) => i < holdTracks.Count && holdTracks[i] > 0 && i < cellAdvances.Count;
 
+            // Back to back holds: the next letter is held too, and a held letter is crossed on the way in, but this hold
+            // leaves no time between them to cross it in. So this ride crosses it as well, arriving at the next letter's
+            // right edge, where its own ride starts, instead of the playhead jumping over the letter as that hold begins.
             if (hi == lo + 1 && held(lo))
-                return cellLefts[lo] + HeldSungOffset(frac, cellAdvances[lo], holdTracks[lo]);
+                return cellLefts[lo] + HeldSungOffset(frac, cellAdvances[lo], holdTracks[lo] + (held(hi) ? cellAdvances[hi] : 0f));
 
             float from = cellLefts[lo] + (held(lo) ? cellAdvances[lo] : 0f);
             float to = cellLefts[hi] + (held(hi) ? cellAdvances[hi] : 0f);
