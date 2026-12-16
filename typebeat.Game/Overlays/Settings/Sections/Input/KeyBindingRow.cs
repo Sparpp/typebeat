@@ -22,6 +22,7 @@ using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
+using typebeat.Game.Input;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Localisation;
 using typebeat.Game.Rulesets;
@@ -31,7 +32,7 @@ using CommonStrings = typebeat.Game.Resources.Localisation.Web.CommonStrings;
 
 namespace typebeat.Game.Overlays.Settings.Sections.Input
 {
-    public partial class KeyBindingRow : Container, IFilterable
+    public partial class KeyBindingRow : Container, IFilterable, IBlockGlobalAltScrollVolume
     {
         /// <summary>
         /// Invoked when the binding of this row is updated with a change being written.

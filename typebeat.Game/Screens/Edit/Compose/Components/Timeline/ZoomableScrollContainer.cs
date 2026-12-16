@@ -12,11 +12,12 @@ using osu.Framework.Layout;
 using osu.Framework.Timing;
 using osu.Framework.Utils;
 using typebeat.Game.Graphics.Containers;
+using typebeat.Game.Input;
 using osuTK;
 
 namespace typebeat.Game.Screens.Edit.Compose.Components.Timeline
 {
-    public partial class ZoomableScrollContainer : OsuScrollContainer
+    public partial class ZoomableScrollContainer : OsuScrollContainer, IBlockGlobalAltScrollVolume
     {
         /// <summary>
         /// The time to zoom into/out of a point.

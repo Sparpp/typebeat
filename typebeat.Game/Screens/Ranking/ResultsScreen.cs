@@ -26,7 +26,6 @@ using typebeat.Game.Input.Bindings;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.Placeholders;
 using typebeat.Game.Overlays;
-using typebeat.Game.Overlays.Volume;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Play;
 using typebeat.Game.Screens.Ranking.Expanded.Accuracy;
@@ -122,7 +121,6 @@ namespace typebeat.Game.Screens.Ranking
                                     RelativeSizeAxes = Axes.Both,
                                     Children = new Drawable[]
                                     {
-                                        new GlobalScrollAdjustsVolume(),
                                         StatisticsPanel = new StatisticsPanel
                                         {
                                             RelativeSizeAxes = Axes.Both,
@@ -519,16 +517,6 @@ namespace typebeat.Game.Screens.Ranking
 
         public void OnReleased(KeyBindingReleaseEvent<GlobalAction> e)
         {
-        }
-
-        protected override bool OnScroll(ScrollEvent e)
-        {
-            // Match stable behaviour of only alt-scroll adjusting volume.
-            // This is the same behaviour as the song selection screen.
-            if (!e.CurrentState.Keyboard.AltPressed)
-                return true;
-
-            return base.OnScroll(e);
         }
 
         protected partial class VerticalScrollContainer : OsuScrollContainer

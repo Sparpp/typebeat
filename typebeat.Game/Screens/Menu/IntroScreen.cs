@@ -199,7 +199,7 @@ namespace typebeat.Game.Screens.Menu
                     Logger.Log("No intro pool candidates; intro will run silent.");
             }
 
-            AddInternal(new GlobalScrollAdjustsVolume());
+            AddInternal(new ScrollAdjustsVolume());
         }
 
         /// <summary>

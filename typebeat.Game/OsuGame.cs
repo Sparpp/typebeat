@@ -63,6 +63,7 @@ using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Overlays.OSD;
 using typebeat.Game.Overlays.SkinEditor;
 using typebeat.Game.Overlays.Toolbar;
+using typebeat.Game.Overlays.Volume;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Scoring;
 using typebeat.Game.Scoring.Legacy;
@@ -1044,8 +1045,12 @@ namespace typebeat.Game
                 },
                 topMostOverlayContent = new Container { RelativeSizeAxes = Axes.Both },
                 idleTracker,
-                new ConfineMouseTracker()
+                new ConfineMouseTracker(),
             });
+
+            // Load volume overlay before anything else, so users can adjust volume as soon as feasible after startup.
+            loadComponentSingleFile(volume = new VolumeOverlay(), leftFloatingOverlayContent.Add, true);
+            Add(new ScrollAdjustsVolume(requireAltPressed: true));
 
             Dependencies.Cache(ScreenFooter);
 
@@ -1090,8 +1095,6 @@ namespace typebeat.Game
                         menuScreen.MakeCurrent();
                 },
             }, topMostOverlayContent.Add);
-
-            loadComponentSingleFile(volume = new VolumeOverlay(), leftFloatingOverlayContent.Add, true);
 
             onScreenDisplay = new OnScreenDisplay();
 
