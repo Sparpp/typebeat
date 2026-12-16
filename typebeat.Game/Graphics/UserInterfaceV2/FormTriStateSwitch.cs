@@ -11,16 +11,15 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
-using osuTK;
-using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
     /// <summary>
-    /// <see cref="FormCheckBox"/>'s row for a three-way choice: caption and hint on the left, a
-    /// <see cref="TriStateSwitch{T}"/> on the right, and the current member's description (its
-    /// <see cref="System.ComponentModel.DescriptionAttribute"/>) just left of the switch.
+    /// <see cref="FormCheckBox"/>'s row for a three-way choice: caption and hint on the left, followed by the
+    /// current member's description (its <see cref="System.ComponentModel.DescriptionAttribute"/>) in brackets,
+    /// and a <see cref="TriStateSwitch{T}"/> on the right. The state rides with the caption so the switch stays
+    /// put when it changes.
     /// <typeparamref name="T"/> must have exactly three members.
     ///
     /// <para>A click on the switch selects the third it lands on; a click anywhere else on the row
@@ -49,7 +48,6 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
 
         private FormControlBackground background = null!;
         private FormFieldCaption caption = null!;
-        private OsuSpriteText valueLabel = null!;
 
         private TriStateSwitch<T> switchButton = null!;
 
@@ -97,29 +95,12 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                                     Caption = Caption,
                                     TooltipText = HintText,
                                 },
-                                new FillFlowContainer
+                                switchButton = new TriStateSwitch<T>
                                 {
                                     Anchor = Anchor.CentreRight,
                                     Origin = Anchor.CentreRight,
-                                    AutoSizeAxes = Axes.Both,
-                                    Direction = FillDirection.Horizontal,
-                                    Spacing = new Vector2(8, 0),
                                     Margin = new MarginPadding { Left = 5 },
-                                    Children = new Drawable[]
-                                    {
-                                        valueLabel = new OsuSpriteText
-                                        {
-                                            Anchor = Anchor.CentreRight,
-                                            Origin = Anchor.CentreRight,
-                                            Font = OsuFont.Style.Caption1,
-                                        },
-                                        switchButton = new TriStateSwitch<T>
-                                        {
-                                            Anchor = Anchor.CentreRight,
-                                            Origin = Anchor.CentreRight,
-                                            Current = Current,
-                                        },
-                                    },
+                                    Current = Current,
                                 },
                             },
                         },
@@ -162,9 +143,8 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
 
         private void updateState()
         {
-            valueLabel.Text = Current.Value.GetLocalisableDescription();
+            caption.Caption = LocalisableString.Interpolate($"{Caption} ({Current.Value.GetLocalisableDescription()})");
             caption.Colour = Current.Disabled ? colourProvider.Background1 : colourProvider.Content2;
-            valueLabel.Colour = Current.Disabled ? colourProvider.Background1 : colourProvider.Content1;
 
             if (IsDisabled)
                 background.VisualStyle = VisualStyle.Disabled;
