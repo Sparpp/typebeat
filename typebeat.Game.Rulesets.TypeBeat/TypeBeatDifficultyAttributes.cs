@@ -25,14 +25,17 @@ namespace typebeat.Game.Rulesets.TypeBeat
         public double PlayedDurationSeconds { get; }
 
         public override bool CanCalculatePerformance { get; }
+        public int FreestyleCharacterCount { get; }
 
         public TypeBeatDifficultyAttributes(Mod[] mods, double starRating, double difficultCharacters,
-                                            double playedDurationSeconds = double.PositiveInfinity, bool canCalculatePerformance = true)
-            : base(mods, starRating)
+                                            double playedDurationSeconds = double.PositiveInfinity, bool canCalculatePerformance = true,
+                                            int freestyleCharacterCount = 0)
+            : base(mods, starRating, freestyleCharacterCount)
         {
             DifficultCharacters = difficultCharacters;
             PlayedDurationSeconds = playedDurationSeconds;
             CanCalculatePerformance = canCalculatePerformance;
+            FreestyleCharacterCount = freestyleCharacterCount;
         }
     }
 }

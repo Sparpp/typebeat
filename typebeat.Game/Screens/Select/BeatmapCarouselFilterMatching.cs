@@ -73,6 +73,7 @@ namespace typebeat.Game.Screens.Select
             if (!match) return false;
 
             match &= !criteria.StarDifficulty.HasFilter || criteria.StarDifficulty.IsInRange(beatmap.StarRating.FloorToDecimalDigits(2));
+            match &= !criteria.Freestyle.HasFilter || criteria.Freestyle.IsInRange(beatmap.TotalObjectCount == 0 ? 0 : (beatmap.TotalFreestyleCount * 100) / beatmap.TotalObjectCount);
             match &= !criteria.ApproachRate.HasFilter || criteria.ApproachRate.IsInRange(beatmap.Difficulty.ApproachRate);
             match &= !criteria.DrainRate.HasFilter || criteria.DrainRate.IsInRange(beatmap.Difficulty.DrainRate);
             match &= !criteria.CircleSize.HasFilter || criteria.CircleSize.IsInRange(beatmap.Difficulty.CircleSize);

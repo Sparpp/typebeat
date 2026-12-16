@@ -135,6 +135,10 @@ namespace typebeat.Game.Screens.Select
                     criteria.UserTags.Add(tagFilter);
                     return true;
 
+                case "freestyle":
+                case "fs":
+                    return TryUpdateCriteriaRange(ref criteria.Freestyle, op, value);
+
                 default:
                     return criteria.RulesetCriteria?.TryParseCustomKeywordCriteria(key, op, value) ?? false;
             }

@@ -192,6 +192,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
             /// <summary>Whether the map cleared the scored-fraction gate, so typability moved its rating.</summary>
             public required bool TypabilityApplied { get; init; }
+
+            public required int FreestyleCharacters { get; init; }
         }
 
         /// <summary>
@@ -529,7 +531,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             double TypabilityMeanZ,
             double TypabilityScoredFraction,
             bool TypabilityApplied,
-            double TargetWpm);
+            double TargetWpm,
+            int FreestyleCharacters);
 
         /// <summary>One percent of final SR per negative whole-map typability z-score.</summary>
         internal static double WholeMapTypabilityMultiplier(double meanZ)
@@ -587,7 +590,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             List<Word>? words = SortedWords(lines, rate, literate, scores, settings.span_ms, out double t0, out double t1);
 
             if (words == null)
-                return new ChunkedRating(ChunkedEndurance.EmptyReport(settings), 0, 0, 0, 0, false, 0);
+                return new ChunkedRating(ChunkedEndurance.EmptyReport(settings), 0, 0, 0, 0, false, 0, 0);
 
             double durationSeconds = (t1 - t0) / 1000.0;
 
@@ -622,6 +625,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
             var timeline = new ChunkedEndurance.Timeline(words, t0, nb, settings.bin_ms, pre,
                 ChunkedEndurance.BuildShiftPrefix(words, t0, nb, literate, settings));
+
+            int freestyleCount = lines.Count(w => w.RawText.Contains('&'));
 
             // Read off the very timeline the rating lays out, so the readout and the rating cannot
             // disagree about where a word's cells sit (see TargetWpm).
@@ -667,7 +672,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 WholeMapTypabilityMultiplier = wholeMapMultiplier,
             };
 
-            return new ChunkedRating(report, pre[nb], durationSeconds, meanZ, scoredFraction, applies, targetWpm);
+            return new ChunkedRating(report, pre[nb], durationSeconds, meanZ, scoredFraction, applies, targetWpm, freestyleCount);
         }
 
         /// <summary>
@@ -697,6 +702,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 TypabilityScoredFraction = rating.TypabilityScoredFraction,
                 TypabilityMeanZ = rating.TypabilityMeanZ,
                 TypabilityApplied = rating.TypabilityApplied,
+                FreestyleCharacters = rating.FreestyleCharacters
             };
         }
 
