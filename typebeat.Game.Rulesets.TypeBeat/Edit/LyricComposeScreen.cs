@@ -638,7 +638,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// The timing-only paste ("Paste timings", Ctrl+Shift+V by default), which is the paste this clipboard
         /// was built for: a line payload lays its timing over the target lines' OWN words
         /// (<see cref="TypeBeatEditorOperations.PasteLineTimings"/>, the repeated-chorus workflow) and
-        /// ignores any text it carries; a unit run re-times the selected word (<see cref="retimeUnitRun"/>).
+        /// ignores any text it carries; a unit run re-times from the first selected word (<see cref="retimeUnitRun"/>).
         /// Line targets are the multi-selection, else the active line.
         /// </summary>
         public override void PasteTimings()
@@ -672,13 +672,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
-        /// The word TIMING paste (Paste timings): the copied run re-times the selected word of the
+        /// The word TIMING paste (Paste timings): the copied run re-times the FIRST selected word of the
         /// active line and those after it (backlog 343, <see cref="TypeBeatEditorOperations.RetimeWords"/>).
+        /// With several words selected the run starts at the first of them, not at the primary one: a
+        /// select-all makes the LAST word primary, so anchoring there laid only the run's first word
+        /// onto the line's last word, and when the two had the same length the paste looked like it did nothing.
         /// </summary>
         private void retimeUnitRun(LyricTimingClipboard.UnitTimingsPayload run)
         {
-            if (state.ActiveLine.Value is TypeBeatHitObject line)
-                showWordPasteResult(TypeBeatEditorOperations.RetimeWords(EditorBeatmap, line, state.SelectedUnitIndex.Value, run));
+            if (state.ActiveLine.Value is not TypeBeatHitObject line)
+                return;
+
+            int first = state.SelectedUnitIndices.Count > 0 ? state.SelectedUnitIndices.Min() : state.SelectedUnitIndex.Value;
+            showWordPasteResult(TypeBeatEditorOperations.RetimeWords(EditorBeatmap, line, first, run));
         }
 
         /// <summary>

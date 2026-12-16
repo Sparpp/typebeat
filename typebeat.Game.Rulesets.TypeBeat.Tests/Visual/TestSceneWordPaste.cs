@@ -248,6 +248,38 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("line 1 unchanged", () => describe(lineAt(1).Line) == before);
         }
 
+        /// <summary>
+        /// The reported clip: every word of one line copied, every word of another selected, Paste timings.
+        /// A select-all makes the LAST word primary, and the paste used to start there, laying only the
+        /// run's first word onto it. It starts at the first selected word, so the whole run lands.
+        /// </summary>
+        [Test]
+        public void TestPasteTimingsOverASelectAllStartsAtTheFirstWord()
+        {
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+            AddStep("select line 0", () => state().SelectedLine.Value = lineAt(0));
+            AddUntilStep("line 0 active", () => state().ActiveLine.Value == lineAt(0));
+            AddStep("select all its words and copy", () =>
+            {
+                state().SelectAllUnits(3);
+                screen().Copy();
+            });
+
+            AddStep("select line 1", () => state().SelectedLine.Value = lineAt(1));
+            AddUntilStep("line 1 active", () => state().ActiveLine.Value == lineAt(1));
+            AddStep("select all its words", () => state().SelectAllUnits(3));
+            AddAssert("pie is the primary word", () => state().SelectedUnitIndex.Value == 2);
+
+            AddStep("paste timings", () => screen().PasteTimings());
+
+            // eat 0..400, apple 400..1400 (cut 300 in), now 1500..1900, laid from red's start (3000): it fits unscaled.
+            AddAssert("red took eat's span", () => lineAt(1).Line.Units[0].StartTime == 3000 && lineAt(1).Line.Units[0].EndTime == 3400);
+            AddAssert("apple took apple's span and cut", () => lineAt(1).Line.Units[1].StartTime == 3400 && lineAt(1).Line.Units[1].EndTime == 4400
+                                                               && lineAt(1).Line.Units[1].SyllableBoundaries.SequenceEqual(new[] { 3700d }));
+            AddAssert("pie took now's span", () => lineAt(1).Line.Units[2].StartTime == 4500 && lineAt(1).Line.Units[2].EndTime == 4900);
+            AddAssert("line 1 kept its own words", () => lineAt(1).Line.RawText == "red apple pie");
+        }
+
         /// <summary>Ctrl+V as keys, which the editor reads as its rebindable paste action.</summary>
         private void pressCtrlV()
         {
