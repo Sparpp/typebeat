@@ -3,7 +3,6 @@
 
 using System.Diagnostics;
 using osu.Framework.Allocation;
-using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -82,13 +81,9 @@ namespace typebeat.Game.Screens.Play
             this.targetUser = targetUser;
         }
 
-        private Bindable<bool> preferNoVideo = null!;
-
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager config)
         {
-            preferNoVideo = config.GetBindable<bool>(OsuSetting.PreferNoVideo);
-
             InternalChild = new Container
             {
                 Masking = true,
@@ -307,11 +302,11 @@ namespace typebeat.Game.Screens.Play
             // as song select's update button does.
             if (dialogOverlay != null && set.Status == BeatmapOnlineStatus.LocallyModified)
             {
-                dialogOverlay.Push(new UpdateLocalConfirmationDialog(() => beatmapDownloader.DownloadAsUpdate(set, preferNoVideo.Value)));
+                dialogOverlay.Push(new UpdateLocalConfirmationDialog(() => beatmapDownloader.DownloadAsUpdate(set)));
                 return;
             }
 
-            beatmapDownloader.DownloadAsUpdate(set, preferNoVideo.Value);
+            beatmapDownloader.DownloadAsUpdate(set);
         }
 
         private void checkForAutomaticDownload()
@@ -322,7 +317,7 @@ namespace typebeat.Game.Screens.Play
             // Never automatically over a local modification.
             if (outdatedCopy?.BeatmapSet is BeatmapSetInfo outdatedSet && outdatedSet.Status != BeatmapOnlineStatus.LocallyModified)
             {
-                beatmapDownloader.DownloadAsUpdate(outdatedSet, preferNoVideo.Value);
+                beatmapDownloader.DownloadAsUpdate(outdatedSet);
                 return;
             }
 
@@ -332,7 +327,7 @@ namespace typebeat.Game.Screens.Play
             if (beatmaps.IsAvailableLocally(beatmap))
                 return;
 
-            beatmapDownloader.Download(beatmap.BeatmapSet, preferNoVideo.Value);
+            beatmapDownloader.Download(beatmap.BeatmapSet, isAutomaticDownload: true);
         }
 
         public override bool OnExiting(ScreenExitEvent e)

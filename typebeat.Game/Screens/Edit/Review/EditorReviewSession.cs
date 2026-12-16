@@ -180,7 +180,6 @@ namespace typebeat.Game.Screens.Edit.Review
         private readonly Storage storage;
         private readonly INotificationOverlay? notifications;
         private readonly BeatmapModelDownloader? downloader;
-        private readonly IBindable<bool> preferNoVideo;
         private readonly IPerformFromScreenRunner? performer;
         private readonly RealmAccess? realm;
         private readonly ReviewDraftStore draftStore;
@@ -233,20 +232,18 @@ namespace typebeat.Game.Screens.Edit.Review
         /// "Convert local changes to review" reads the reviewer's saved charts from.</param>
         /// <param name="notifications">Where the session tells the player how things went.</param>
         /// <param name="downloader">Downloads an update of the set, for "Update my copy".</param>
-        /// <param name="preferNoVideo">Whether that update leaves the video out.</param>
         /// <param name="performer">Takes the game to song select once the editor is left for an update.</param>
         /// <param name="copySource">Makes the review copy. The session owns it and disposes it. Without one, a reviewer whose
         /// copy differs from the upload cannot review.</param>
         /// <param name="realm">The game's realm, which says which difficulties still exist, so held edits left for one that does
         /// not are swept away. Without it, none are.</param>
-        public EditorReviewSession(IAPIProvider api, Storage storage, INotificationOverlay? notifications, BeatmapModelDownloader? downloader, IBindable<bool> preferNoVideo,
+        public EditorReviewSession(IAPIProvider api, Storage storage, INotificationOverlay? notifications, BeatmapModelDownloader? downloader,
                                    IPerformFromScreenRunner? performer, IReviewCopySource? copySource = null, RealmAccess? realm = null)
         {
             this.api = api;
             this.storage = storage;
             this.notifications = notifications;
             this.downloader = downloader;
-            this.preferNoVideo = preferNoVideo;
             this.performer = performer;
             this.copySource = copySource;
             this.realm = realm;
@@ -664,7 +661,6 @@ namespace typebeat.Game.Screens.Edit.Review
             var setDownloader = downloader;
             var notificationOverlay = notifications;
             var runner = performer;
-            bool withoutVideo = preferNoVideo.Value;
             var ownDifficulties = set.Beatmaps.Select(b => b.ID).ToArray();
 
             leavingToUpdate = true;
@@ -696,7 +692,7 @@ namespace typebeat.Game.Screens.Edit.Review
                     return;
                 }
 
-                setDownloader.DownloadAsUpdate(set, withoutVideo);
+                setDownloader.DownloadAsUpdate(set);
                 notificationOverlay?.Post(new SimpleNotification { Text = EditorReviewStrings.UpdatingMap(title) });
             }
         }

@@ -49,7 +49,7 @@ namespace typebeat.Game.Overlays.BeatmapSet.Buttons
         }
 
         [BackgroundDependencyLoader]
-        private void load(BeatmapModelDownloader beatmaps)
+        private void load(BeatmapModelDownloader downloader)
         {
             FillFlowContainer textSprites;
 
@@ -106,7 +106,7 @@ namespace typebeat.Game.Overlays.BeatmapSet.Buttons
                     return;
                 }
 
-                beatmaps.Download(beatmapSet, noVideo);
+                downloader.Download(beatmapSet, noVideoOverride: noVideo);
             };
 
             // no guest gate: a guest downloads too, the download being a public read

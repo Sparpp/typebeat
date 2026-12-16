@@ -6,7 +6,6 @@
 using System;
 using JetBrains.Annotations;
 using osu.Framework.Allocation;
-using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -15,7 +14,6 @@ using osu.Framework.Platform;
 using osu.Framework.Screens;
 using osu.Framework.Threading;
 using typebeat.Game.Beatmaps;
-using typebeat.Game.Configuration;
 using typebeat.Game.Database;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Online.API;
@@ -85,10 +83,9 @@ namespace typebeat.Game.Screens.Edit
         public EditorReviewSession ReviewSession { get; private set; }
 
         [BackgroundDependencyLoader]
-        private void load(OsuConfigManager config)
+        private void load()
         {
-            ReviewSession = CreateReviewSession(api, storage, notifications, beatmapDownloader, config.GetBindable<bool>(OsuSetting.PreferNoVideo), performer,
-                CreateReviewCopySource());
+            ReviewSession = CreateReviewSession(api, storage, notifications, beatmapDownloader, performer, CreateReviewCopySource());
 
             AddRangeInternal(new Drawable[]
             {
@@ -112,8 +109,8 @@ namespace typebeat.Game.Screens.Edit
         protected virtual Editor CreateEditor() => new Editor(this);
 
         protected virtual EditorReviewSession CreateReviewSession(IAPIProvider api, Storage storage, INotificationOverlay notifications, BeatmapModelDownloader downloader,
-                                                                  IBindable<bool> preferNoVideo, IPerformFromScreenRunner performer, IReviewCopySource copySource)
-            => new EditorReviewSession(api, storage, notifications, downloader, preferNoVideo, performer, copySource, realm);
+                                                                  IPerformFromScreenRunner performer, IReviewCopySource copySource)
+            => new EditorReviewSession(api, storage, notifications, downloader, performer, copySource, realm);
 
         /// <summary>
         /// Makes the uploaded map a reviewer reviews when their own copy differs from it (the review copy). The session owns it.

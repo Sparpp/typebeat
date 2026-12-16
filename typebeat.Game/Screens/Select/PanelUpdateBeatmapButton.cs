@@ -3,7 +3,6 @@
 
 using System.Diagnostics;
 using osu.Framework.Allocation;
-using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -11,7 +10,6 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using typebeat.Game.Beatmaps;
-using typebeat.Game.Configuration;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
@@ -54,14 +52,10 @@ namespace typebeat.Game.Screens.Select
             Height = 22f;
         }
 
-        private Bindable<bool> preferNoVideo = null!;
-
         [BackgroundDependencyLoader]
-        private void load(OsuConfigManager config)
+        private void load()
         {
             const float icon_size = 12;
-
-            preferNoVideo = config.GetBindable<bool>(OsuSetting.PreferNoVideo);
 
             Content.Anchor = Anchor.Centre;
             Content.Origin = Anchor.Centre;
@@ -148,6 +142,10 @@ namespace typebeat.Game.Screens.Select
 
             // no sign-in gate: the download is a public read (DownloadBeatmapSetRequest.AllowsAnonymous), and the
             // downloader performs it directly rather than through the API queue in any case.
+
+            // TODO: See if we can make this code path use the standard Download method.
+            // Right now it isn't because of the final `attachExistingDownload` call needing to fire post-download operation, seemingly.
+
             if (dialogOverlay != null && beatmapSet.Status == BeatmapOnlineStatus.LocallyModified && !updateConfirmed)
             {
                 dialogOverlay.Push(new UpdateLocalConfirmationDialog(() =>
@@ -161,7 +159,7 @@ namespace typebeat.Game.Screens.Select
 
             updateConfirmed = false;
 
-            beatmapDownloader.DownloadAsUpdate(beatmapSet, preferNoVideo.Value);
+            beatmapDownloader.DownloadAsUpdate(beatmapSet);
             attachExistingDownload();
         }
 

@@ -1531,7 +1531,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             {
                 session?.Dispose();
                 copies = new FakeCopySource();
-                session = new EditorReviewSession(dummyApi, storage!, notifications, null, new Bindable<bool>(), null, copies);
+                session = new EditorReviewSession(dummyApi, storage!, notifications, null, null, copies);
                 session.Attach(host);
             });
             AddUntilStep("listing read", () => reviews.FetchState.Value != ReviewFetchState.Loading);

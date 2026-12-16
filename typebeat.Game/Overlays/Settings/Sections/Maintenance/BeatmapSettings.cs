@@ -6,14 +6,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
-using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using typebeat.Game.Beatmaps;
-using typebeat.Game.Configuration;
 using typebeat.Game.Database;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
@@ -50,13 +48,9 @@ namespace typebeat.Game.Overlays.Settings.Sections.Maintenance
         [Resolved]
         private Storage storage { get; set; } = null!;
 
-        private readonly Bindable<bool> preferNoVideo = new Bindable<bool>();
-
         [BackgroundDependencyLoader]
-        private void load(BeatmapManager beatmaps, IDialogOverlay? dialogOverlay, OsuConfigManager config)
+        private void load(BeatmapManager beatmaps, IDialogOverlay? dialogOverlay)
         {
-            config.BindWith(OsuSetting.PreferNoVideo, preferNoVideo);
-
             Add(updateAllButton = new SettingsButtonV2
             {
                 Text = MaintenanceSettingsStrings.UpdateAllBeatmaps,
@@ -216,7 +210,7 @@ namespace typebeat.Game.Overlays.Settings.Sections.Maintenance
                     if (IsDisposed)
                         return;
 
-                    beatmapDownloader.DownloadAsUpdate(set, preferNoVideo.Value);
+                    beatmapDownloader.DownloadAsUpdate(set);
 
                     // A download cannot finish synchronously, so one that is not running now never started.
                     if (beatmapDownloader.GetExistingDownload(set) != null)

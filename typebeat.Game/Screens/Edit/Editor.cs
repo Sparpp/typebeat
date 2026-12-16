@@ -381,7 +381,7 @@ namespace typebeat.Game.Screens.Edit
 
             if (reviewSession == null)
             {
-                reviewSession = new EditorReviewSession(api, storage, notifications, beatmapDownloader, config.GetBindable<bool>(OsuSetting.PreferNoVideo), performer, realm: realm);
+                reviewSession = new EditorReviewSession(api, storage, notifications, beatmapDownloader, performer, realm: realm);
                 ownsReviewSession = true;
             }
 
