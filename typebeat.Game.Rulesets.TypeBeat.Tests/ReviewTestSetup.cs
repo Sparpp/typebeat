@@ -275,7 +275,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests
         }
 
         private static bool isReviewRequest(APIRequest request) => request is GetMapReviewsRequest or SubmitMapReviewRequest or WithdrawMapReviewFlagRequest
-                                                                       or ResolveMapReviewFlagRequest or HideMapReviewRequest or DeleteMapReviewRequest;
+                                                                       or EditMapReviewFlagRequest or ResolveMapReviewFlagRequest or HideMapReviewRequest
+                                                                       or DeleteMapReviewRequest;
 
         private long callerId => api?.LocalUser.Value.OnlineID ?? DummyAPIAccess.DUMMY_USER_ID;
 
@@ -314,6 +315,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests
 
                     withdrawnFrom.Flags.RemoveAll(f => f.Id == withdraw.FlagId);
                     withdraw.TriggerSuccess(copy(withdrawnFrom));
+                    break;
+
+                case EditMapReviewFlagRequest edit:
+                    if (reviewOfFlag(edit.FlagId) is not APIMapReview editedIn)
+                    {
+                        edit.TriggerFailure(Refusal(HttpStatusCode.NotFound, @"not found"));
+                        break;
+                    }
+
+                    // Only what the reviewer says changes; a detail left out of the body is cleared.
+                    var change = JObject.Parse(edit.Body);
+                    var edited = editedIn.Flags.Single(f => f.Id == edit.FlagId);
+                    edited.Kind = change["kind"]!.Value<string>()!;
+                    edited.Severity = change["severity"]!.Value<string>()!;
+                    edited.TargetMs = change["target_ms"]?.Value<double>();
+                    edited.TargetCount = change["target_count"]?.Value<int>();
+                    edited.TargetSplit = change["target_split"]?.Value<string>();
+                    edited.Text = change["text"]?.Value<string>();
+                    edit.TriggerSuccess(copy(editedIn));
                     break;
 
                 case ResolveMapReviewFlagRequest resolve:

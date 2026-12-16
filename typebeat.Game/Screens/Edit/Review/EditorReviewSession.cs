@@ -985,6 +985,23 @@ namespace typebeat.Game.Screens.Edit.Review
         }
 
         /// <summary>
+        /// Changes one of the player's own submitted flags in place, while the owner has not answered it: its kind,
+        /// severity and detail become those of <paramref name="edited"/>. Its place, snapshot and difficulty never change
+        /// (the server keeps the ones it stored), so this is not a move (see <see cref="MoveSent"/>).
+        /// </summary>
+        /// <param name="flagId">The flag's server id.</param>
+        /// <param name="edited">The flag as the player set it up; only its kind, severity and detail are sent.</param>
+        /// <returns>Whether the change was sent.</returns>
+        public bool EditSent(long flagId, APIMapReviewFlag edited)
+        {
+            if (!canWrite())
+                return false;
+
+            runWrite(new EditMapReviewFlagRequest(setId, flagId, edited), replaceReview, EditorReviewStrings.FlagEdited);
+            return true;
+        }
+
+        /// <summary>
         /// Moves one of the player's own submitted flags to <paramref name="moved"/>, a copy of it on its new place. The
         /// server can't move a flag, so the flag is withdrawn and the copy becomes an unsent flag, to be submitted again.
         /// </summary>

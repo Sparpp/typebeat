@@ -462,8 +462,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 InputManager.MoveMouseTo(rowOf(0).MarkerFor(9100)!);
                 InputManager.Click(MouseButton.Left);
             });
-            AddUntilStep("it offers Withdraw only", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
-                                                         && popover.WithdrawButton.IsPresent && !popover.FixedButton.IsPresent);
+            AddUntilStep("it opens for editing, offering Withdraw", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null
+                                                                          && popover.State.Value == Visibility.Visible && popover.EditsSentFlag
+                                                                          && popover.WithdrawButton.IsPresent);
 
             AddStep("withdraw", () => popover.WithdrawButton.TriggerClick());
             AddUntilStep("sent", () => server.RequestsOf<WithdrawMapReviewFlagRequest>().Count(), () => Is.EqualTo(1));
@@ -546,6 +547,225 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             // Decision 11: answering a flag is the owner's alone, and a reviewer never reopens one.
             AddAssert("and nothing to answer or reopen", () => !popover.ReopenButton.IsPresent && !popover.FixedButton.IsPresent && !popover.WontFixButton.IsPresent);
+            AddAssert("but it can be copied", () => popover.CopyButton.IsPresent);
+        }
+
+        [Test]
+        public void TestTheirOwnOpenSentFlagOpensTheEditorAndSaveSendsTheChange()
+        {
+            ReviewFlagPopover popover = null!;
+
+            AddStep("have an earlier submission of their own", () =>
+            {
+                server.List.Reviews.Add(ReviewTestSetup.CreateReview(600, DummyAPIAccess.DUMMY_USER_ID, ReviewTestSetup.CreateFlag(9100)));
+                ReviewSession.Refresh();
+            });
+            AddUntilStep("read", () => ReviewSession.List?.Reviews.Any(r => r.Id == 600) == true && ReviewSession.FetchState.Value == ReviewFetchState.Loaded);
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+
+            AddUntilStep("their flag is on its row", () => rowOf(0).MarkerFor(9100) != null);
+            AddStep("open it", () =>
+            {
+                InputManager.MoveMouseTo(rowOf(0).MarkerFor(9100)!);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("it opens for editing", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                       && popover.IsEditor && popover.EditsSentFlag);
+            AddAssert("filled in as it was sent", () => popover.Kind.Value == ReviewFlagKind.Early && popover.Severity.Value == ReviewFlagSeverity.MustFix
+                                                        && popover.DetailBox.Text == ReviewFlagText.FormatTime(1100));
+            AddAssert("with Save, Withdraw and Copy", () => buttonTexts(popover), () => Is.EqualTo(new[] { "Save", "Withdraw", "Copy" }));
+
+            AddStep("make it a suggestion of how it splits, and save", () =>
+            {
+                popover.KindButton(ReviewFlagKind.Subdivisions).TriggerClick();
+                popover.SuggestionButton.TriggerClick();
+                popover.DetailBox.Text = "hel|lo";
+                popover.CommitButton.TriggerClick();
+            });
+            AddUntilStep("the change is sent", () => server.RequestsOf<EditMapReviewFlagRequest>().SingleOrDefault()?.FlagId, () => Is.EqualTo(9100));
+            AddAssert("saying only what changed", () => JObject.Parse(server.RequestsOf<EditMapReviewFlagRequest>().Single().Body).ToString(Newtonsoft.Json.Formatting.None),
+                () => Is.EqualTo(@"{""kind"":""subdivisions"",""severity"":""suggestion"",""target_split"":""hel|lo""}"));
+            AddUntilStep("the popover closes", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+            AddUntilStep("the flag reads as changed, in its place", () => flag(9100) is APIMapReviewFlag f && f.Kind == MapReviewWire.KIND_SUBDIVISIONS
+                                                                       && f.Severity == MapReviewWire.SEVERITY_SUGGESTION && f.TargetSplit == "hel|lo"
+                                                                       && f.TargetMs == null && f.Part == MapReviewWire.PART_WHOLE && f.UnitIndex == 0);
+        }
+
+        [Test]
+        public void TestASentFlagOnAWordsEdgeOffersOnlyTheKindsItsPlaceTakes()
+        {
+            ReviewFlagPopover popover = null!;
+
+            AddStep("have an earlier submission of their own, on the end of \"hello\"", () =>
+            {
+                var sent = ReviewTestSetup.CreateFlag(9100);
+                sent.Part = MapReviewWire.PART_END;
+                sent.AnchorMs = 1900;
+                server.List.Reviews.Add(ReviewTestSetup.CreateReview(600, DummyAPIAccess.DUMMY_USER_ID, sent));
+                ReviewSession.Refresh();
+            });
+            AddUntilStep("read", () => ReviewSession.List?.Reviews.Any(r => r.Id == 600) == true && ReviewSession.FetchState.Value == ReviewFetchState.Loaded);
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+
+            AddStep("open it", () => compose().LineList.PopoverAnchor.Open(ReviewFlagTarget.ForFlag(9100), rowOf(0)));
+            AddUntilStep("it opens for editing", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                       && popover.EditsSentFlag);
+            AddAssert("too early and too late only", () => popover.KindButton(ReviewFlagKind.Early).IsPresent && popover.KindButton(ReviewFlagKind.Late).IsPresent
+                                                           && !popover.KindButton(ReviewFlagKind.Subdivisions).IsPresent
+                                                           && !popover.KindButton(ReviewFlagKind.Other).IsPresent);
+            AddStep("make it too late", () => popover.KindButton(ReviewFlagKind.Late).TriggerClick());
+            AddAssert("still on the word's end", () => popover.BuildFlag(out _) is APIMapReviewFlag f && f.Part == MapReviewWire.PART_END && f.AnchorMs == 1900);
+        }
+
+        [Test]
+        public void TestACopiedFlagPastesOntoANewSpotWhereItFits()
+        {
+            ReviewFlagPopover popover = null!;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            copySplitFlagFromSecondLine();
+
+            AddStep("flag the third line's \"line\"", () => compose().LineList.PopoverAnchor.Open(
+                ReviewFlagTarget.ForNew(ReviewAnchors.CaptureWord(lyricLines(), 2, 1, ReviewFlagPart.Whole)), rowOf(2)));
+            AddUntilStep("popover open", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                               && popover.Target.IsNew);
+            AddAssert("with Add, Cancel and Paste", () => buttonTexts(popover), () => Is.EqualTo(new[] { "Add", "Cancel", "Paste" }));
+            AddAssert("Paste is offered", () => popover.PasteButton.IsPresent);
+
+            AddStep("paste", () => popover.PasteButton.TriggerClick());
+            AddUntilStep("it is added at once", () => ReviewSession.UnsentCount, () => Is.EqualTo(2));
+            AddAssert("carrying kind, severity and split", () => ReviewSession.VisibleFlags.Single(f => f.IsDraft && f.LineIndex == 2) is APIMapReviewFlag f
+                                                                 && f.Kind == MapReviewWire.KIND_SUBDIVISIONS && f.Severity == MapReviewWire.SEVERITY_SUGGESTION
+                                                                 && f.TargetSplit == "li|ne" && f.UnitIndex == 1);
+            AddUntilStep("and the popover closes", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+
+            removeUnsentFlags();
+        }
+
+        [Test]
+        public void TestASplitThatDoesNotFitIsLeftOutAndThePopoverStaysOpen()
+        {
+            ReviewFlagPopover popover = null!;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            copySplitFlagFromSecondLine();
+
+            AddStep("flag \"third\"", () => compose().LineList.PopoverAnchor.Open(
+                ReviewFlagTarget.ForNew(ReviewAnchors.CaptureWord(lyricLines(), 2, 0, ReviewFlagPart.Whole)), rowOf(2)));
+            AddUntilStep("popover open", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                               && popover.Target.IsNew);
+
+            AddStep("paste", () => popover.PasteButton.TriggerClick());
+            AddAssert("what fits is filled in", () => popover.Kind.Value == ReviewFlagKind.Subdivisions && popover.Severity.Value == ReviewFlagSeverity.Suggestion);
+            AddAssert("the split is left out", () => popover.DetailBox.Text, () => Is.EqualTo("third"));
+            AddAssert("nothing is added", () => ReviewSession.UnsentCount, () => Is.EqualTo(1));
+            AddAssert("the popover stays open to be finished", () => popover.State.Value, () => Is.EqualTo(Visibility.Visible));
+
+            removeUnsentFlags();
+        }
+
+        [Test]
+        public void TestThePasteKeyPastesAFlagOnlyWhileAFlagIsTheLatestCopy()
+        {
+            ReviewFlagPopover popover = null!;
+            string copied = string.Empty;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            copySplitFlagFromSecondLine(withKey: true);
+            AddStep("note the copy", () => copied = Editor.Clipboard.Content.Value);
+
+            AddStep("flag the third line's \"line\"", () => compose().LineList.PopoverAnchor.Open(
+                ReviewFlagTarget.ForNew(ReviewAnchors.CaptureWord(lyricLines(), 2, 1, ReviewFlagPart.Whole)), rowOf(2)));
+            AddUntilStep("popover open", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                               && popover.Target.IsNew);
+
+            AddStep("copy lines after the flag", () => Editor.Clipboard.Content.Value = LyricTimingClipboard.Serialize(TypeBeatEditorOperations.CopyLineTimings(new[] { lineAt(0) })));
+            AddAssert("Paste is not offered", () => !popover.PasteButton.IsPresent);
+            AddStep("press the paste key", () => pressControl(Key.V));
+            AddAssert("no flag is pasted", () => ReviewSession.UnsentCount == 1 && popover.Kind.Value == ReviewFlagKind.Unknown);
+
+            AddStep("copy the flag again", () => Editor.Clipboard.Content.Value = copied);
+            AddAssert("Paste is offered", () => popover.PasteButton.IsPresent);
+            AddStep("press the paste key", () => pressControl(Key.V));
+            AddUntilStep("the flag is pasted", () => ReviewSession.UnsentCount, () => Is.EqualTo(2));
+
+            removeUnsentFlags();
+        }
+
+        [Test]
+        public void TestAFocusedDetailBoxKeepsThePasteKey()
+        {
+            ReviewFlagPopover popover = null!;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            copySplitFlagFromSecondLine();
+
+            AddStep("flag the third line's \"line\"", () => compose().LineList.PopoverAnchor.Open(
+                ReviewFlagTarget.ForNew(ReviewAnchors.CaptureWord(lyricLines(), 2, 1, ReviewFlagPart.Whole)), rowOf(2)));
+            AddUntilStep("popover open", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                               && popover.Target.IsNew);
+            AddStep("pick other, which takes a note", () => popover.KindButton(ReviewFlagKind.Other).TriggerClick());
+            AddStep("focus the note box", () =>
+            {
+                InputManager.MoveMouseTo(popover.DetailBox);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("it has focus", () => popover.DetailBox.HasFocus);
+
+            AddStep("press the paste key", () => pressControl(Key.V));
+            AddAssert("the flag is not pasted", () => ReviewSession.UnsentCount == 1 && popover.Kind.Value == ReviewFlagKind.Other);
+            AddAssert("the popover is still open", () => popover.State.Value, () => Is.EqualTo(Visibility.Visible));
+
+            removeUnsentFlags();
+        }
+
+        /// <summary>
+        /// Keeps an unsent "li|ne" split suggestion on the second line's "line", opens it and copies it, with Copy or with
+        /// the copy key, then closes it.
+        /// </summary>
+        private void copySplitFlagFromSecondLine(bool withKey = false)
+        {
+            long key = 0;
+            ReviewFlagPopover popover = null!;
+
+            AddStep("keep an unsent split suggestion on the second line's \"line\"", () =>
+            {
+                var draft = ReviewAnchors.CaptureWord(lyricLines(), 1, 1, ReviewFlagPart.Whole);
+                draft.Kind = MapReviewWire.KIND_SUBDIVISIONS;
+                draft.Severity = MapReviewWire.SEVERITY_SUGGESTION;
+                draft.TargetSplit = "li|ne";
+                key = ReviewSession.AddDraft(draft);
+            });
+            AddStep("open it", () => compose().LineList.PopoverAnchor.Open(ReviewFlagTarget.ForFlag(key), rowOf(1)));
+            AddUntilStep("open for editing", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                   && popover.IsEditor && !popover.Target.IsNew);
+            AddAssert("with Save, Remove and Copy", () => buttonTexts(popover), () => Is.EqualTo(new[] { "Save", "Remove", "Copy" }));
+
+            if (withKey)
+                AddStep("press the copy key", () => pressControl(Key.C));
+            else
+                AddStep("copy it", () => popover.CopyButton.TriggerClick());
+
+            AddAssert("the clipboard holds the flag", () => ReviewFlagClipboard.TryParse(Editor.Clipboard.Content.Value) is ReviewFlagClipboard.FlagPayload copied
+                                                            && copied.Kind == MapReviewWire.KIND_SUBDIVISIONS && copied.TargetSplit == "li|ne");
+            AddStep("close it", () => compose().LineList.PopoverAnchor.Close());
+            AddUntilStep("closed", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+        }
+
+        /// <summary>Unsent flags are kept on disk, so the next test would start with them.</summary>
+        private void removeUnsentFlags() => AddStep("remove the unsent flags", () =>
+        {
+            foreach (var draft in ReviewSession.VisibleFlags.Where(f => f.IsDraft).ToList())
+                ReviewSession.RemoveDraft(draft.Key);
+        });
+
+        private static string[] buttonTexts(ReviewFlagPopover popover) => popover.ChildrenOfType<RoundedButton>().Select(b => b.Text.ToString()).ToArray();
+
+        private void pressControl(Key key)
+        {
+            InputManager.PressKey(Key.ControlLeft);
+            InputManager.Key(key);
+            InputManager.ReleaseKey(Key.ControlLeft);
         }
 
         [Test]

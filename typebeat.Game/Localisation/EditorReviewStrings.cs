@@ -99,6 +99,12 @@ namespace typebeat.Game.Localisation
         /// </summary>
         public static LocalisableString FlagWithdrawn => new TranslatableString(getKey(@"flag_withdrawn"), @"Flag withdrawn");
 
+        // PLACEHOLDER wording, to be chosen by the owner: the feedback once a change to a sent flag is saved.
+        /// <summary>
+        /// "Flag saved"
+        /// </summary>
+        public static LocalisableString FlagEdited => new TranslatableString(getKey(@"flag_edited"), @"Flag saved");
+
         /// <summary>
         /// "Flag moved. Submit your review to send it again"
         /// </summary>

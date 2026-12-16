@@ -11,11 +11,16 @@ using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.UserInterface;
+using osu.Framework.Input;
+using osu.Framework.Input.Bindings;
+using osu.Framework.Input.Events;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
+using typebeat.Game.Input.Bindings;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Rulesets.TypeBeat.UI;
@@ -28,18 +33,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
     /// <summary>
     /// One flag, in the shape the player can act on it:
     /// <list type="bullet">
-    /// <item>something just picked, or an unsent flag: what is flagged, the six kinds, must fix or suggestion, the one
-    /// detail the kind takes there, and Add or Save (with Remove for an unsent flag) and Cancel. A field of the setup or
+    /// <item>something just picked: what is flagged, the kinds, must fix or suggestion, the one detail the kind takes
+    /// there, and Add, Cancel and Paste (shown while the editor's clipboard holds a copied flag). A field of the setup or
     /// timing screen is only ever flagged with a note, so its kind is fixed and the kinds are not offered;</item>
-    /// <item>the player's own sent flag: its description, and Withdraw while the owner has not answered it;</item>
+    /// <item>an unsent flag: the same, with Save, Remove and Copy;</item>
+    /// <item>the player's own sent flag, while it may still be changed (theirs, in a review of the current version, not yet
+    /// answered: <see cref="LyricReviewState.CanWithdraw"/>): the same again, with Save, Withdraw and Copy. Its place
+    /// never changes, so only the kinds its place takes are offered and the whole set switch is not;</item>
     /// <item>the owner, while they may answer the review: its description, Fixed, Won't fix with a reason, and Reopen
-    /// once answered;</item>
-    /// <item>anyone else: the description alone.</item>
+    /// once answered, and Copy;</item>
+    /// <item>anyone else, and the player's own flag once it can no longer be changed: the description and Copy.</item>
     /// </list>
     /// It holds a <see cref="ReviewFlagTarget"/>, never the mark it was opened from, and closes itself when its flag
     /// stops being shown (withdrawn, removed, sent, or the review closed), or for a new flag when placing stops.
+    ///
+    /// <para>
+    /// Copy puts the flag's kind, severity and detail on the editor's clipboard (<see cref="ReviewFlagClipboard"/>), as
+    /// the editor's copy key does while the popover is open; the editor's paste key pastes it into a new flag as Paste
+    /// does (<see cref="PasteFlag"/>). A focused text box keeps both keys for its text.
+    /// </para>
     /// </summary>
-    public partial class ReviewFlagPopover : OsuPopover
+    public partial class ReviewFlagPopover : OsuPopover, IKeyBindingHandler<PlatformAction>
     {
         private const float width = 320;
 
@@ -60,8 +74,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         /// <summary>Why the last action was refused, for the player; empty when it was not.</summary>
         public string MessageText { get; private set; } = string.Empty;
 
-        /// <summary>Whether this popover edits a flag (a new or unsent one) rather than showing a sent one.</summary>
+        /// <summary>
+        /// Whether this popover edits a flag (a new or unsent one, or the player's own sent one while it may still be
+        /// changed) rather than showing a sent one.
+        /// </summary>
         public bool IsEditor { get; private set; }
+
+        /// <summary>
+        /// Whether this popover edits one of the player's own sent flags in place: Save sends the change and Withdraw
+        /// takes Remove's slot.
+        /// </summary>
+        public bool EditsSentFlag { get; private set; }
+
+        /// <summary>Whether the editor's clipboard holds a copied flag, which Paste puts on a new flag.</summary>
+        public bool CanPaste => Target.IsNew && copiedFlag != null;
 
         public OsuTextBox DetailBox { get; private set; } = null!;
         public OsuTextBox ReasonBox { get; private set; } = null!;
@@ -73,6 +99,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         public RoundedButton FixedButton { get; private set; } = null!;
         public RoundedButton WontFixButton { get; private set; } = null!;
         public RoundedButton ReopenButton { get; private set; } = null!;
+        public RoundedButton CopyButton { get; private set; } = null!;
+        public RoundedButton PasteButton { get; private set; } = null!;
 
         /// <summary>The button that picks <paramref name="kind"/> (new and unsent flags).</summary>
         public ChoiceButton KindButton(ReviewFlagKind kind) => kindButtons[kind];
@@ -82,6 +110,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
         [Resolved]
         private EditorBeatmap editorBeatmap { get; set; } = null!;
+
+        /// <summary>The editor's clipboard, which copied flags share with the lyric editor's payloads.</summary>
+        [Resolved(canBeNull: true)]
+        private EditorClipboard? clipboard { get; set; }
+
+        private readonly Bindable<string> clipboardContent = new Bindable<string>();
+
+        /// <summary>The flag the editor's clipboard holds, or null when it holds anything else.</summary>
+        private ReviewFlagClipboard.FlagPayload? copiedFlag;
 
         private readonly Dictionary<ReviewFlagKind, ChoiceButton> kindButtons = new Dictionary<ReviewFlagKind, ChoiceButton>();
 
@@ -124,9 +161,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             var shown = Target.IsNew ? null : review.Find(Target.Key);
 
             anchor = Target.Anchor;
+            EditsSentFlag = shown != null && !shown.IsDraft && review.CanWithdraw(shown);
 
-            if (shown?.IsDraft == true)
-                anchor = anchorOf(shown);
+            if (shown?.IsDraft == true || EditsSentFlag)
+                anchor = anchorOf(shown!);
 
             IsEditor = anchor != null;
 
@@ -159,8 +197,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             (IsEditor ? DetailBox : ReasonBox).Current.BindValueChanged(_ => hideMessage());
         }
 
-        #region Editing a new or unsent flag
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
 
+            if (clipboard == null)
+                return;
+
+            clipboardContent.BindTo(clipboard.Content);
+            clipboardContent.BindValueChanged(content =>
+            {
+                copiedFlag = ReviewFlagClipboard.TryParse(content.NewValue);
+
+                if (Target.IsNew)
+                    PasteButton.Alpha = copiedFlag != null ? 1 : 0;
+            }, true);
+        }
+
+        #region Editing a new, unsent or own sent flag
+
+        /// <param name="draft">The flag being changed (an unsent one, or the player's own sent one), or null for a new flag.</param>
         private Drawable[] createEditor(APIMapReviewFlag? draft)
         {
             var place = anchor!;
@@ -230,6 +286,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 button.Action = () => Kind.Value = kind;
                 kindButtons[kind] = button;
                 kindFlow.Add(button);
+
+                // A sent flag stays where it is, so a kind its place does not take is not offered.
+                if (EditsSentFlag && ReviewFlagDetail.Refusal(placed(kind)) != null)
+                    button.Alpha = 0;
             }
 
             var children = new Drawable[]
@@ -265,7 +325,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 {
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
-                    Alpha = scope == ReviewFlagScope.Difficulty || scope == ReviewFlagScope.Set ? 1 : 0,
+                    // A sent flag names its difficulty or none for good, so it can't be moved onto the whole set or off it.
+                    Alpha = (scope == ReviewFlagScope.Difficulty || scope == ReviewFlagScope.Set) && !EditsSentFlag ? 1 : 0,
                     Child = new FillFlowContainer
                     {
                         AutoSizeAxes = Axes.Both,
@@ -298,19 +359,41 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                     AutoSizeAxes = Axes.Y,
                     Direction = FillDirection.Horizontal,
                     Spacing = new Vector2(4),
-                    Children = new Drawable[]
-                    {
-                        CommitButton = actionButton(draft != null ? "Save" : "Add", commitEdit),
-                        RemoveButton = actionButton("Remove", removeDraft),
-                        CancelButton = actionButton("Cancel", this.HidePopover),
-                    },
+                    Children = editorButtons(draft != null),
                 },
             };
 
-            // Only an unsent flag has anything to remove.
-            RemoveButton.Alpha = draft != null ? 1 : 0;
-
             return children;
+        }
+
+        /// <summary>
+        /// Add, Cancel and Paste for a new flag; Save, Remove and Copy for an unsent one; Save, Withdraw and Copy for the
+        /// player's own sent one.
+        /// </summary>
+        private Drawable[] editorButtons(bool existing)
+        {
+            if (!existing)
+            {
+                // Shown once the clipboard is read (LoadComplete), and only while it holds a copied flag.
+                PasteButton = actionButton("Paste", PasteFlag);
+                PasteButton.Alpha = 0;
+
+                return new Drawable[]
+                {
+                    CommitButton = actionButton("Add", commitEdit),
+                    CancelButton = actionButton("Cancel", this.HidePopover),
+                    PasteButton,
+                };
+            }
+
+            return new Drawable[]
+            {
+                CommitButton = actionButton("Save", commitEdit),
+                EditsSentFlag
+                    ? WithdrawButton = actionButton("Withdraw", () => review.Session?.Withdraw(Target.Key))
+                    : RemoveButton = actionButton("Remove", removeDraft),
+                CopyButton = actionButton("Copy", CopyFlag),
+            };
         }
 
         private void updateEditor()
@@ -348,42 +431,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         /// </summary>
         public APIMapReviewFlag? BuildFlag(out string? refusal)
         {
-            var place = anchor!;
-            var kind = Kind.Value;
-            var scope = scopeFor(place);
-            var part = partFor(place, kind);
-
-            var flag = new APIMapReviewFlag
-            {
-                Kind = kind == ReviewFlagKind.Unknown ? string.Empty : ReviewFlags.ToWire(kind),
-                Severity = ReviewFlags.ToWire(Severity.Value),
-                Scope = ReviewFlags.ToWire(scope),
-                LineIndex = place.LineIndex,
-                LineCount = place.LineCount,
-                UnitIndex = place.UnitIndex,
-                Part = scope == ReviewFlagScope.Word ? ReviewFlags.ToWire(part) : null,
-                BoundaryIndex = part == ReviewFlagPart.Boundary ? place.BoundaryIndex : null,
-                LineText = place.LineText,
-                WordText = place.WordText,
-                AnchorMs = place.AnchorMs,
-                WordStartMs = place.WordStartMs,
-                WordEndMs = place.WordEndMs,
-                SettingScreen = place.SettingScreen,
-                SettingKey = place.SettingKey,
-                SettingLabel = place.SettingLabel,
-            };
-
-            // A word flag moved off its edge onto the whole word is anchored where the word starts.
-            if (scope == ReviewFlagScope.Word && part != ReviewFlags.PartOf(place) && part == ReviewFlagPart.Whole)
-                flag.AnchorMs = place.WordStartMs;
-
-            // What was picked is kept, so an unsent flag whose kind changes back goes back onto it.
-            if (scope == ReviewFlagScope.Word)
-            {
-                flag.PickedPart = place.Part;
-                flag.PickedBoundaryIndex = place.BoundaryIndex;
-                flag.PickedAnchorMs = place.AnchorMs;
-            }
+            var flag = placed(Kind.Value);
 
             string typed = (DetailInput == ReviewDetailInput.None ? string.Empty : DetailBox.Text).Trim();
 
@@ -425,6 +473,51 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             return refusal == null ? flag : null;
         }
 
+        /// <summary>
+        /// A flag of <paramref name="kind"/> on what is flagged, with the severity picked and no detail: the place,
+        /// snapshot and part it would go on.
+        /// </summary>
+        private APIMapReviewFlag placed(ReviewFlagKind kind)
+        {
+            var place = anchor!;
+            var scope = scopeFor(place);
+            var part = partFor(place, kind);
+
+            var flag = new APIMapReviewFlag
+            {
+                Kind = kind == ReviewFlagKind.Unknown ? string.Empty : ReviewFlags.ToWire(kind),
+                Severity = ReviewFlags.ToWire(Severity.Value),
+                Scope = ReviewFlags.ToWire(scope),
+                LineIndex = place.LineIndex,
+                LineCount = place.LineCount,
+                UnitIndex = place.UnitIndex,
+                Part = scope == ReviewFlagScope.Word ? ReviewFlags.ToWire(part) : null,
+                BoundaryIndex = part == ReviewFlagPart.Boundary ? place.BoundaryIndex : null,
+                LineText = place.LineText,
+                WordText = place.WordText,
+                AnchorMs = place.AnchorMs,
+                WordStartMs = place.WordStartMs,
+                WordEndMs = place.WordEndMs,
+                SettingScreen = place.SettingScreen,
+                SettingKey = place.SettingKey,
+                SettingLabel = place.SettingLabel,
+            };
+
+            // A word flag moved off its edge onto the whole word is anchored where the word starts.
+            if (scope == ReviewFlagScope.Word && part != ReviewFlags.PartOf(place) && part == ReviewFlagPart.Whole)
+                flag.AnchorMs = place.WordStartMs;
+
+            // What was picked is kept, so an unsent flag whose kind changes back goes back onto it.
+            if (scope == ReviewFlagScope.Word)
+            {
+                flag.PickedPart = place.Part;
+                flag.PickedBoundaryIndex = place.BoundaryIndex;
+                flag.PickedAnchorMs = place.AnchorMs;
+            }
+
+            return flag;
+        }
+
         private void commitEdit()
         {
             var session = review.Session;
@@ -435,6 +528,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             if (BuildFlag(out string? refusal) is not APIMapReviewFlag flag)
             {
                 showMessage(refusal!);
+                return;
+            }
+
+            if (EditsSentFlag)
+            {
+                // Nothing changed is nothing to send.
+                if (review.Find(Target.Key) is APIMapReviewFlag sent && saysTheSame(sent, flag))
+                    this.HidePopover();
+                else if (session.EditSent(Target.Key, flag))
+                    this.HidePopover();
+
                 return;
             }
 
@@ -464,6 +568,113 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             this.HidePopover();
         }
 
+        /// <summary>
+        /// Puts the flag on the editor's clipboard: as it is set up here when this popover edits one (refused with the
+        /// reason when it could not be kept as it is), or as it was sent.
+        /// </summary>
+        public void CopyFlag()
+        {
+            if (clipboard == null)
+                return;
+
+            APIMapReviewFlag? flag;
+
+            if (IsEditor)
+            {
+                flag = BuildFlag(out string? refusal);
+
+                if (flag == null)
+                {
+                    showMessage(refusal!);
+                    return;
+                }
+            }
+            else
+                flag = review.Find(Target.Key);
+
+            if (flag != null)
+                clipboard.Content.Value = ReviewFlagClipboard.Serialize(flag);
+        }
+
+        /// <summary>
+        /// Puts the copied flag on what is being flagged (a new flag only), carrying everything that fits here: its kind
+        /// (a kind not offered here falls back to the kind this spot starts on), must fix or suggestion, and its detail
+        /// where this spot takes that detail (a split only onto a word it is a split of). When everything carried fits,
+        /// the flag is added as Add would; otherwise what fits is filled in and the popover stays open to be finished.
+        /// </summary>
+        public void PasteFlag()
+        {
+            if (!CanPaste)
+                return;
+
+            var copied = copiedFlag!.ToFlag();
+            var place = anchor!;
+            var copiedKind = ReviewFlags.KindOf(copied);
+            var copiedSeverity = ReviewFlags.SeverityOf(copied);
+
+            // A setting is only ever flagged with a note; any other spot offers every kind.
+            var kind = ReviewFlags.ScopeOf(place) == ReviewFlagScope.Setting ? ReviewFlagKind.Other : copiedKind;
+
+            if (kind == ReviewFlagKind.Unknown)
+                kind = Target.SuggestedKind;
+
+            Kind.Value = kind;
+
+            if (copiedSeverity == ReviewFlagSeverity.MustFix || copiedSeverity == ReviewFlagSeverity.Suggestion)
+                Severity.Value = copiedSeverity;
+
+            bool hasDetail = copied.TargetMs != null || copied.TargetCount != null || copied.TargetSplit != null || copied.Text != null;
+
+            // The kind's own detail input is showing now; what does not fit it is left as the spot started.
+            if (detailTextFor(copied, place) is string detail)
+            {
+                DetailBox.Text = detail;
+                detailTexts[DetailInput] = detail;
+            }
+
+            bool carried = kind == copiedKind && Severity.Value == copiedSeverity;
+
+            if (carried && BuildFlag(out _) is APIMapReviewFlag built && (!hasDetail || saysTheSame(copied, built)))
+                commitEdit();
+        }
+
+        /// <summary>
+        /// What the detail box takes of <paramref name="copied"/>'s detail for the input showing, or null when its detail
+        /// does not go in that input here.
+        /// </summary>
+        private string? detailTextFor(APIMapReviewFlag copied, APIMapReviewFlag place)
+        {
+            switch (DetailInput)
+            {
+                case ReviewDetailInput.Time:
+                    // A timing flag's comment is typed in its time box, and a time written in it comes back out.
+                    if (copied.Text != null && copied.TargetCount == null && copied.TargetSplit == null && ReviewFlags.KindOf(copied) != ReviewFlagKind.Other)
+                        return copied.Text;
+
+                    return copied.TargetMs is double time ? ReviewFlagText.FormatTime(time) : null;
+
+                case ReviewDetailInput.Split:
+                    if (copied.TargetSplit != null)
+                        return place.WordText != null && ReviewFlagDetail.IsSplitOf(copied.TargetSplit, place.WordText) ? copied.TargetSplit : null;
+
+                    return copied.TargetCount?.ToString(CultureInfo.InvariantCulture);
+
+                case ReviewDetailInput.Text:
+                    return ReviewFlags.KindOf(copied) == ReviewFlagKind.Other ? copied.Text : null;
+
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>
+        /// Whether two flags say the same thing about what they flag: kind, severity and detail. A time is compared to the
+        /// millisecond, the precision the detail box shows it with.
+        /// </summary>
+        private static bool saysTheSame(APIMapReviewFlag a, APIMapReviewFlag b)
+            => a.Kind == b.Kind && a.Severity == b.Severity && a.TargetCount == b.TargetCount && a.TargetSplit == b.TargetSplit && a.Text == b.Text
+               && (a.TargetMs is double x ? b.TargetMs is double y && Math.Abs(x - y) < 1 : b.TargetMs == null);
+
         private ReviewFlagScope scopeFor(APIMapReviewFlag place)
         {
             var scope = ReviewFlags.ScopeOf(place);
@@ -476,14 +687,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
         /// <summary>
         /// The part of the word a flag of <paramref name="kind"/> goes on: subdivisions, lyrics and other take the whole
-        /// word whichever edge was picked, and a split takes a subdivision or else the whole word.
+        /// word whichever edge was picked, and a split takes a subdivision or else the whole word. A sent flag stays on
+        /// the part it was sent on.
         /// </summary>
-        private static ReviewFlagPart partFor(APIMapReviewFlag place, ReviewFlagKind kind)
+        private ReviewFlagPart partFor(APIMapReviewFlag place, ReviewFlagKind kind)
         {
             var part = ReviewFlags.PartOf(place);
 
             if (ReviewFlags.ScopeOf(place) != ReviewFlagScope.Word)
                 return ReviewFlagPart.Unknown;
+
+            if (EditsSentFlag)
+                return part;
 
             switch (kind)
             {
@@ -537,7 +752,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             return split.ToString();
         }
 
-        /// <summary>An unsent flag's place as it was picked, with nothing of what was said about it.</summary>
+        /// <summary>
+        /// An unsent flag's place as it was picked, or a sent flag's place, with nothing of what was said about it.
+        /// </summary>
         private static APIMapReviewFlag anchorOf(APIMapReviewFlag flag) => new APIMapReviewFlag
         {
             Scope = flag.Scope,
@@ -612,6 +829,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 ReasonBox,
                 WontFixButton = wideButton("Won't fix", resolveWontFix),
                 ReopenButton = wideButton("Reopen", () => resolve(MapReviewWire.STATUS_OPEN, null)),
+                CopyButton = wideButton("Copy", CopyFlag),
                 message,
             };
         }
@@ -680,6 +898,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                     return;
                 }
 
+                // Answered, or no longer of the current version: it can't be changed any more.
+                if (EditsSentFlag && !review.CanWithdraw(flag))
+                {
+                    close();
+                    return;
+                }
+
                 if (!IsEditor)
                     refreshViewer(flag);
             }
@@ -693,7 +918,43 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 WontFixButton.Enabled.Value = idle;
                 ReopenButton.Enabled.Value = idle;
             }
+            else if (EditsSentFlag)
+            {
+                bool idle = !session.IsBusy.Value;
+
+                CommitButton.Enabled.Value = idle;
+                WithdrawButton.Enabled.Value = idle;
+            }
         }
+
+        public override bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
+        {
+            // The editor's paste key, while a flag is on the clipboard: pasted onto a new flag rather than into the map.
+            if (e.Action == GlobalAction.EditorPaste && !e.Repeat && State.Value == Visibility.Visible && CanPaste && !textBoxFocused)
+            {
+                PasteFlag();
+                return true;
+            }
+
+            return base.OnPressed(e);
+        }
+
+        public bool OnPressed(KeyBindingPressEvent<PlatformAction> e)
+        {
+            // The editor's copy key copies the flag open here, ahead of the lyric copy.
+            if (e.Action != PlatformAction.Copy || e.Repeat || State.Value != Visibility.Visible || textBoxFocused)
+                return false;
+
+            CopyFlag();
+            return true;
+        }
+
+        public void OnReleased(KeyBindingReleaseEvent<PlatformAction> e)
+        {
+        }
+
+        /// <summary>A text box keeps the copy and paste keys for its text.</summary>
+        private bool textBoxFocused => GetContainingInputManager()?.FocusedDrawable is TextBox;
 
         private void close()
         {
