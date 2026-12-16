@@ -97,7 +97,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     /// of an authored pause ticks with the second stream, exactly as a subdivision boundary does: the
     /// characters after a rest are timed FROM there (see <see cref="Gameplay.PausedWord"/>), so it is
     /// the moment the next character is due and the mapper has to hear it to time the breath. Hold
-    /// ticks tick with this stream too.
+    /// ticks tick with this stream too, and so does a hold's START when its letter opens the word or
+    /// directly follows another held letter (never after an ordinary letter); a hold's end never ticks.
     ///
     /// Dedupe rule: a time that is both a word start and (degenerately) a syllable boundary
     /// belongs to the word stream ONLY; the accented word tick plays alone, never doubled by a
@@ -125,8 +126,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     foreach (var pause in unit.Pauses)
                         boundaries.Add(pause.EndTime);
 
-                    foreach (var hold in HeldWord.UsableHolds(unit))
+                    var holds = HeldWord.UsableHolds(unit);
+
+                    for (int h = 0; h < holds.Count; h++)
+                    {
+                        var hold = holds[h];
                         boundaries.AddRange(HoldTicks.UsableTicks(hold));
+
+                        // A held letter is pressed at its hold's start. That press ticks where it opens the
+                        // word (on the word tick, by the dedupe below) or directly follows another held
+                        // letter, so a run of holds sounds every hand-over. After an ordinary letter it stays
+                        // silent: that letter's own timing already carries the ear there.
+                        if (hold.Char == 0 || (h > 0 && holds[h - 1].Char == hold.Char - 1))
+                            boundaries.Add(hold.StartTime);
+                    }
                 }
             }
 

@@ -224,6 +224,36 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(syllableTracker.Advance(2000, syllables), Is.EqualTo(new[] { 1200d, 1600d }));
         }
 
+        /// <summary>
+        /// A hold's start ticks when its letter opens the word (as the word tick) or directly follows another
+        /// held letter, and stays silent after an ordinary letter. Here "oooh" holds o, o, o back to back
+        /// (each starting where the last ends) and "soon" holds its second o after the first, ordinary, one.
+        /// </summary>
+        [Test]
+        public void AHoldStartTicksOnlyAtTheWordStartOrAfterAnotherHold()
+        {
+            var run = new TimedUnit
+            {
+                Text = "oooh",
+                StartTime = 1000,
+                EndTime = 2000,
+                Objects = new WordObjects { Holds = new[] { new WordHold(0, 1000, 1200), new WordHold(1, 1200, 1400), new WordHold(2, 1400, 1600) } },
+            };
+
+            var afterOrdinary = new TimedUnit
+            {
+                Text = "soon",
+                StartTime = 2000,
+                EndTime = 3000,
+                Objects = new WordObjects { Holds = new[] { new WordHold(2, 2500, 2800) } },
+            };
+
+            var (wordStarts, syllables) = EditorTickTimes.Collect(new[] { line(run, afterOrdinary) });
+
+            Assert.That(wordStarts, Is.EqualTo(new[] { 1000d, 2000d }));
+            Assert.That(syllables, Is.EquivalentTo(new[] { 1200d, 1400d }), "the run's later starts only: the first is the word tick, soon's follows an ordinary o");
+        }
+
         [Test]
         public void NoLines_YieldsEmptyStreams()
         {
