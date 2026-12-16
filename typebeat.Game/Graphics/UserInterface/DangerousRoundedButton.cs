@@ -6,7 +6,7 @@ using typebeat.Game.Graphics.UserInterfaceV2;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public sealed partial class DangerousRoundedButton : RoundedButton
+    public partial class DangerousRoundedButton : RoundedButton
     {
         [BackgroundDependencyLoader]
         private void load(OsuColour colours)
