@@ -1072,6 +1072,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 protected override bool OnMouseDown(MouseDownEvent e)
                 {
+                    // A right press opens the row's menu (LineListPanel.ContextMenu.cs); it never moves the caret.
+                    if (e.Button == osuTK.Input.MouseButton.Right)
+                        return false;
+
                     // The framework's own rule (the character whose midpoint the pointer is past),
                     // read against the REST text the click was made on.
                     if (!HasFocus)

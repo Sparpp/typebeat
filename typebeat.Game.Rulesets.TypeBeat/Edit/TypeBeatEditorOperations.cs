@@ -2438,21 +2438,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
-        /// Splits a line before the given unit index: words [0, index) stay, words [index, n)
-        /// become a new line starting at that word's start time. No-op for edge indices.
+        /// Whether <see cref="SplitLine"/> would split the line before <paramref name="firstUnitOfSecondLine"/>:
+        /// an inner word of a line whose tokens and words are in step, with both halves at least
+        /// <see cref="MIN_SPAN_MS"/> long.
         /// </summary>
-        public static void SplitLine(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, int firstUnitOfSecondLine)
+        public static bool CanSplitLine(TypeBeatHitObject hitObject, int firstUnitOfSecondLine)
         {
             var line = hitObject.Line;
-            string[] tokens = line.RawText.Split(' ');
 
-            if (firstUnitOfSecondLine <= 0 || firstUnitOfSecondLine >= line.Units.Count || tokens.Length != line.Units.Count)
-                return;
+            if (firstUnitOfSecondLine <= 0 || firstUnitOfSecondLine >= line.Units.Count || line.RawText.Split(' ').Length != line.Units.Count)
+                return false;
 
             double boundary = line.Units[firstUnitOfSecondLine].StartTime;
 
-            if (boundary - line.StartTime < MIN_SPAN_MS || line.EndTime - boundary < MIN_SPAN_MS)
+            return boundary - line.StartTime >= MIN_SPAN_MS && line.EndTime - boundary >= MIN_SPAN_MS;
+        }
+
+        /// <summary>
+        /// Splits a line before the given unit index: words [0, index) stay, words [index, n)
+        /// become a new line starting at that word's start time. No-op where <see cref="CanSplitLine"/> says no.
+        /// </summary>
+        public static void SplitLine(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, int firstUnitOfSecondLine)
+        {
+            if (!CanSplitLine(hitObject, firstUnitOfSecondLine))
                 return;
+
+            var line = hitObject.Line;
+            string[] tokens = line.RawText.Split(' ');
+            double boundary = line.Units[firstUnitOfSecondLine].StartTime;
 
             var firstUnits = line.Units.Take(firstUnitOfSecondLine).ToArray();
             var secondUnits = line.Units.Skip(firstUnitOfSecondLine).ToArray();
@@ -2491,16 +2504,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             editorBeatmap.EndChange();
         }
 
-        /// <summary>Merges a line with its successor (text joined, timing spans both). No-op on the last line.</summary>
-        public static void MergeWithNext(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject)
+        /// <summary>Whether <see cref="MergeWithNext"/> would merge: the line is in the map and is not its last.</summary>
+        public static bool CanMergeWithNext(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject) => nextLineOf(editorBeatmap, hitObject) != null;
+
+        /// <summary>The line after <paramref name="hitObject"/>'s, or null when it is the last or not in the map.</summary>
+        private static TypeBeatHitObject? nextLineOf(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject)
         {
             var ordered = orderedLines(editorBeatmap);
             int index = ordered.IndexOf(hitObject);
 
-            if (index < 0 || index >= ordered.Count - 1)
+            return index >= 0 && index < ordered.Count - 1 ? ordered[index + 1] : null;
+        }
+
+        /// <summary>Merges a line with its successor (text joined, timing spans both). No-op on the last line.</summary>
+        public static void MergeWithNext(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject)
+        {
+            if (nextLineOf(editorBeatmap, hitObject) is not TypeBeatHitObject next)
                 return;
 
-            var next = ordered[index + 1];
             var a = hitObject.Line;
             var b = next.Line;
 

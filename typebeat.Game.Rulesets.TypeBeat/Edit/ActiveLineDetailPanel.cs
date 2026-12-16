@@ -52,9 +52,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             if (state.ReadOnly.Value || state.ActiveLine.Value is not { } line)
                 return;
-            TypeBeatEditorOperations.QuantizeWords(editorBeatmap, line, state.SelectedUnitsInOrder(line.Line.Units.Count),
-                time => timingSettings.Snap(time, editorBeatmap.ControlPointInfo, beatDivisor.Value, force: true));
+            TypeBeatEditorOperations.QuantizeWords(editorBeatmap, line, state.SelectedUnitsInOrder(line.Line.Units.Count), quantizeSnap);
         }
+
+        /// <summary>Quantizes every word of <paramref name="lines"/> to the grid Quantize snaps to, as one undo step (the line list's "Quantize line").</summary>
+        internal void QuantizeLines(IReadOnlyList<TypeBeatHitObject> lines)
+        {
+            if (state.ReadOnly.Value)
+                return;
+
+            TypeBeatEditorOperations.QuantizeLines(editorBeatmap, lines, quantizeSnap);
+        }
+
+        private double quantizeSnap(double time) => timingSettings.Snap(time, editorBeatmap.ControlPointInfo, beatDivisor.Value, force: true);
 
         private double gridTime => timingSettings.Snap(editorClock.CurrentTime, editorBeatmap.ControlPointInfo, beatDivisor.Value);
 
@@ -147,9 +157,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                             {
                                 // Named for what they make; WHERE is in the tooltip (the playhead, the
                                 // selected word), since the "@" labels read as jargon (backlog 336).
-                                actionButton("add line", addAtPlayhead, line_button_width, "Adds a new line at the playhead"),
-                                actionButton("split line (S)", splitAtSelectedWord, line_button_width, "Splits the line in two at the selected word"),
-                                actionButton("merge next (M)", mergeNext, line_button_width),
+                                actionButton("add line", () => AddLineAt(gridTime), line_button_width, "Adds a new line at the playhead"),
+                                actionButton("split line (S)", SplitAtSelectedWord, line_button_width, "Splits the line in two at the selected word"),
+                                actionButton("merge next (M)", MergeNext, line_button_width),
                                 actionButton("Quantize (Q)", QuantizeSelectedWords, line_button_width, "Snap selected words to the current timing grid"),
                                 actionButton("delete line", deleteLine, line_button_width),
                             }))),
@@ -202,16 +212,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                             {
                                 addWordButton = actionButton("add word", addWord, inertWhenDisabled: true),
                                 removeWordButton = actionButton("remove word", removeWord, inertWhenDisabled: true),
-                                subdivideButton = actionButton("subdivide (D)", subdivideSelectedWords, inertWhenDisabled: true),
+                                subdivideButton = actionButton("subdivide (D)", SubdivideSelectedWords, inertWhenDisabled: true),
                                 // Directly right of its inverse: both act on the word selection, and
                                 // both grey out (and go inert) when nothing is selected (backlog 390),
                                 // since their action is a no-op on an empty selection.
-                                unsubdivideButton = actionButton("unsubdivide", unsubdivideSelectedWords, inertWhenDisabled: true),
+                                unsubdivideButton = actionButton("unsubdivide", UnsubdivideSelectedWords, inertWhenDisabled: true),
                                 // The authored rest (see InsertWordPause): a tap-edge, not a text
                                 // edit, so it lives beside the subdivision buttons that it is clamped
                                 // and dragged like. Also gated on a word being selected (backlog 390).
                                 insertPauseButton = actionButton("insert pause (P)", InsertPauseOnSelectedWords, inertWhenDisabled: true),
-                                freestyleButton = actionButton("freestyle", convertSelectedWordsToFreestyle, inertWhenDisabled: true),
+                                freestyleButton = actionButton("freestyle", ConvertSelectedWordsToFreestyle, inertWhenDisabled: true),
                             }))),
                         },
                     },
@@ -352,33 +362,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 originalHeader.Font = TypeBeatStyle.Lyric(18, resolvedLyricFont);
             }
 
+            var actions = AvailableWordActions();
+
+            addWordButton.Enabled.Value = actions.AddWord;
+            removeWordButton.Enabled.Value = actions.RemoveWord;
+            subdivideButton.Enabled.Value = actions.Subdivide;
+            unsubdivideButton.Enabled.Value = actions.Unsubdivide;
+            insertPauseButton.Enabled.Value = actions.InsertPause;
+            freestyleButton.Enabled.Value = actions.Freestyle;
+
             var line = state.ActiveLine.Value;
             bool live = line != null && editorBeatmap.HitObjects.Contains(line);
-
-            // Word mutation needs a live line, and never runs mid tap-pass: a pass is
-            // record-then-commit, so the sheet it is timing must not change under it.
-            bool editable = live && state.TapSession == null;
-
-            // A word is selected when the active line's word selection is non-empty: the shared
-            // predicate the four word-edit buttons greys out on (backlog 390), so none of them can
-            // edit the map (or make a click sound) with nothing selected. "add word" is exempt: it
-            // appends to the line's end with nothing selected, so it needs only a live editable line.
-            // "remove word" additionally needs a removal target (a whole-line selection is refused).
-            bool wordSelected = editable && line != null && selectedWords(line).Length > 0;
-
-            // On the BACKING track (backlog 445) "remove word" needs a backing word to remove (the
-            // selected one, else the last), and the typed-word actions have nothing to act on.
-            bool backing = state.BackingTrackSelected;
-
-            addWordButton.Enabled.Value = editable;
-            removeWordButton.Enabled.Value = backing
-                ? editable && line != null && line.Line.BackingVocals.Count > 0
-                : wordSelected && line != null && removalTargets(line).Length > 0;
-            bool backingWordSelected = backing && editable && line != null && state.SelectedBackingInOrder(line.Line.BackingVocals.Count).Length > 0;
-            subdivideButton.Enabled.Value = backing ? backingWordSelected : wordSelected;
-            unsubdivideButton.Enabled.Value = backing ? backingWordSelected : wordSelected;
-            insertPauseButton.Enabled.Value = wordSelected && !backing;
-            freestyleButton.Enabled.Value = wordSelected && !backing;
 
             if (line == null || !live)
             {
@@ -425,15 +419,74 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                           + (freestyle > 0 ? $"   {freestyle} freestyle" : string.Empty);
         }
 
-        private void addAtPlayhead()
+        /// <summary>Which word actions apply right now (see <see cref="AvailableWordActions"/>).</summary>
+        internal readonly record struct WordActions(bool AddWord, bool RemoveWord, bool Subdivide, bool Unsubdivide, bool InsertPause, bool Freestyle);
+
+        /// <summary>
+        /// Which of the word actions apply to the active line and its selection right now: what greys the word buttons
+        /// out, and the word strip's right-click menu with them.
+        /// </summary>
+        internal WordActions AvailableWordActions()
         {
-            var added = TypeBeatEditorOperations.AddLine(editorBeatmap, gridTime);
+            var line = state.ActiveLine.Value;
+            bool live = line != null && editorBeatmap.HitObjects.Contains(line);
+
+            // Word mutation needs a live line, and never runs mid tap-pass: a pass is
+            // record-then-commit, so the sheet it is timing must not change under it.
+            bool editable = live && state.TapSession == null;
+
+            // A word is selected when the active line's word selection is non-empty: the shared
+            // predicate the four word-edit buttons greys out on (backlog 390), so none of them can
+            // edit the map (or make a click sound) with nothing selected. "add word" is exempt: it
+            // appends to the line's end with nothing selected, so it needs only a live editable line.
+            // "remove word" additionally needs a removal target (a whole-line selection is refused).
+            bool wordSelected = editable && line != null && selectedWords(line).Length > 0;
+
+            // On the BACKING track (backlog 445) "remove word" needs a backing word to remove (the
+            // selected one, else the last), and the typed-word actions have nothing to act on.
+            bool backing = state.BackingTrackSelected;
+            bool backingWordSelected = backing && editable && line != null && state.SelectedBackingInOrder(line.Line.BackingVocals.Count).Length > 0;
+
+            return new WordActions(
+                AddWord: editable,
+                RemoveWord: backing
+                    ? editable && line != null && line.Line.BackingVocals.Count > 0
+                    : wordSelected && line != null && removalTargets(line).Length > 0,
+                Subdivide: backing ? backingWordSelected : wordSelected,
+                Unsubdivide: backing ? backingWordSelected : wordSelected,
+                InsertPause: wordSelected && !backing,
+                Freestyle: wordSelected && !backing);
+        }
+
+        /// <summary>
+        /// Whether "unsubdivide" would take anything out: a selected word with a subdivision, or on the backing track a
+        /// selected word in more than one piece. The button only asks for a selection; the menu greys out without this.
+        /// </summary>
+        internal bool HasSubdivisionToRemove()
+        {
+            if (state.ActiveLine.Value is not TypeBeatHitObject line)
+                return false;
+
+            if (state.BackingTrackSelected)
+            {
+                var words = line.Line.BackingVocals;
+                return state.SelectedBackingInOrder(words.Count).Any(i => BackingVocals.RunEnd(words, i) > BackingVocals.RunStart(words, i));
+            }
+
+            return selectedWords(line).Any(i => i < line.Line.Units.Count && line.Line.Units[i].SyllableBoundaries.Count > 0);
+        }
+
+        /// <summary>"add line": a new line at <paramref name="time"/>, selected (the button passes the snapped playhead).</summary>
+        internal void AddLineAt(double time)
+        {
+            var added = TypeBeatEditorOperations.AddLine(editorBeatmap, time);
 
             if (added != null)
                 state.SelectedLine.Value = added;
         }
 
-        private void splitAtSelectedWord()
+        /// <summary>"split line (S)": splits the active line before the selected word.</summary>
+        internal void SplitAtSelectedWord()
         {
             if (state.ActiveLine.Value is TypeBeatHitObject line && state.SelectedUnitIndex.Value > 0)
                 TypeBeatEditorOperations.SplitLine(editorBeatmap, line, state.SelectedUnitIndex.Value);
@@ -597,7 +650,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 state.Refuse();
         }
 
-        private void subdivideSelectedWords()
+        /// <summary>"subdivide (D)" on either track.</summary>
+        internal void SubdivideSelectedWords()
         {
             if (state.ActiveLine.Value is not TypeBeatHitObject line)
                 return;
@@ -634,7 +688,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 state.Refuse();
         }
 
-        private void unsubdivideSelectedWords()
+        /// <summary>"unsubdivide" on either track.</summary>
+        internal void UnsubdivideSelectedWords()
         {
             if (state.ActiveLine.Value is not TypeBeatHitObject line)
                 return;
@@ -702,13 +757,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             state.SelectedUnitIndices.UnionWith(mergedSelection);
         }
 
-        private void convertSelectedWordsToFreestyle()
+        /// <summary>"freestyle": the selected words become freestyle slots.</summary>
+        internal void ConvertSelectedWordsToFreestyle()
         {
             if (state.ActiveLine.Value is TypeBeatHitObject line)
                 TypeBeatEditorOperations.ConvertWordsToFreestyle(editorBeatmap, line, selectedWords(line));
         }
 
-        private void mergeNext()
+        /// <summary>"merge next (M)": the active line takes in the one after it.</summary>
+        internal void MergeNext()
         {
             if (state.ActiveLine.Value is TypeBeatHitObject line)
                 TypeBeatEditorOperations.MergeWithNext(editorBeatmap, line);

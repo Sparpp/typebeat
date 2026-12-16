@@ -609,6 +609,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnMouseDown(MouseDownEvent e)
             {
+                // A right press opens the layer's menu (LyricTimeline.ContextMenus.cs) instead.
+                if (!ownsPress(e))
+                    return false;
+
                 pressed = pickAt(e.ScreenSpaceMouseDownPosition);
 
                 // Claimed whatever it landed on: nothing beneath gets the click, double click or drag.

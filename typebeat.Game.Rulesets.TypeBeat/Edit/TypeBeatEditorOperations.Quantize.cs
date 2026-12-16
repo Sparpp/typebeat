@@ -48,5 +48,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             beatmap.EndChange();
             return true;
         }
+
+        /// <summary>
+        /// Quantizes EVERY word of each of <paramref name="lines"/> through <see cref="QuantizeWords"/>, as one undo
+        /// step. A line that operation refuses is left as it was. Returns whether any line changed.
+        /// </summary>
+        public static bool QuantizeLines(EditorBeatmap beatmap, IReadOnlyList<TypeBeatHitObject> lines, Func<double, double> snap)
+        {
+            bool changed = false;
+
+            beatmap.BeginChange();
+
+            foreach (var line in lines)
+                changed |= QuantizeWords(beatmap, line, Enumerable.Range(0, line.Line.Units.Count), snap);
+
+            beatmap.EndChange();
+            return changed;
+        }
     }
 }

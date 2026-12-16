@@ -992,9 +992,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             switch (e.Key)
             {
                 case Key.R when line != null:
-                    editorClock.Seek(System.Math.Max(0, line.Line.StartTime - 600));
-                    state.ReplayStopTime = line.Line.EndTime + 200;
-                    editorClock.Start();
+                    replayLine(line);
                     return true;
 
                 case Key.Enter when line != null:
@@ -1052,6 +1050,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             return base.OnKeyDown(e);
         }
 
+        /// <summary>The R key: plays <paramref name="line"/> from a short pre-roll and pauses just after it ends.</summary>
+        private void replayLine(TypeBeatHitObject line)
+        {
+            editorClock.Seek(System.Math.Max(0, line.Line.StartTime - 600));
+            state.ReplayStopTime = line.Line.EndTime + 200;
+            editorClock.Start();
+        }
+
         /// <summary>
         /// Deletes the current selection, the same mutations the panel's own buttons make: selected
         /// WORDS go through <see cref="TypeBeatEditorOperations.RemoveWords"/> ("remove word"),
@@ -1067,19 +1073,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <para>Returns whether anything was deleted, so an unhandled press stays available to the
         /// rest of the editor.</para>
         /// </summary>
-        private bool deleteSelection()
+        private bool deleteSelection() => selectedDeletion() is Func<bool> delete && delete();
+
+        /// <summary>
+        /// The deletion <see cref="deleteSelection"/> would make right now, or null when it would delete nothing. Kept
+        /// apart from running it so the right-click menu's Delete is greyed exactly when the key would do nothing.
+        /// </summary>
+        private Func<bool>? selectedDeletion()
         {
             // Record-then-commit: no hotkey may mutate the beatmap mid-pass (the overlay swallows
             // this action for the duration too; this is the belt-and-braces guard).
             if (tapOverlay.Active || state.ReadOnly.Value)
-                return false;
+                return null;
 
             var active = state.ActiveLine.Value;
 
             // Selected BACKING words (backlog 445) go the way "remove word" takes them on that track.
             if (state.MultiSelectedLines.Count < 2 && active != null && state.BackingTrackSelected
                 && state.SelectedBackingInOrder(active.Line.BackingVocals.Count).Length > 0)
-                return detailPanel.RemoveSelectedBackingVocals(active);
+                return () => detailPanel.RemoveSelectedBackingVocals(active);
 
             if (state.MultiSelectedLines.Count < 2 && active != null)
             {
@@ -1092,30 +1104,44 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     // "remove word" button refuses it (the format has no wordless line). It does not
                     // escalate to deleting the line: that is a bigger edit than the one asked for.
                     if (targets.Length >= words)
-                        return false;
+                        return null;
 
-                    TypeBeatEditorOperations.RemoveWords(EditorBeatmap, active, targets);
+                    return () =>
+                    {
+                        TypeBeatEditorOperations.RemoveWords(EditorBeatmap, active, targets);
 
-                    // Keep the focus where the deletion happened, as the button does.
-                    state.SelectUnit(Math.Min(targets[0], active.Line.Units.Count - 1));
-                    return true;
+                        // Keep the focus where the deletion happened, as the button does.
+                        state.SelectUnit(Math.Min(targets[0], active.Line.Units.Count - 1));
+                        return true;
+                    };
                 }
             }
 
             if (state.SelectedLine.Value == null && state.MultiSelectedLines.Count == 0)
-                return false;
+                return null;
 
             var lines = state.SelectedLinesInOrder(TypeBeatEditorOperations.OrderedLines(EditorBeatmap));
 
             if (lines.Count == 0)
-                return false;
+                return null;
 
+            return () =>
+            {
+                deleteLines(lines);
+                return true;
+            };
+        }
+
+        /// <summary>
+        /// Deletes <paramref name="lines"/> as one undo step and goes back to playhead-follow, since nothing selected is
+        /// left to point at (as "delete line" does).
+        /// </summary>
+        private void deleteLines(IReadOnlyList<TypeBeatHitObject> lines)
+        {
             TypeBeatEditorOperations.DeleteLines(EditorBeatmap, lines);
 
-            // Nothing selected is left to point at; back to playhead-follow, as "delete line" does.
             state.SelectedLine.Value = null;
             state.ClearMultiLineSelection();
-            return true;
         }
 
         /// <summary>

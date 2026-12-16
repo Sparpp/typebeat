@@ -1103,6 +1103,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnMouseDown(MouseDownEvent e)
             {
+                if (!ownsPress(e))
+                    return false;
+
                 grab = grabAt(ToLocalSpace(e.ScreenSpaceMousePosition).X);
                 return true;
             }
@@ -1316,7 +1319,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override void OnHoverLost(HoverLostEvent e) => line.Width = 3;
 
-            protected override bool OnMouseDown(MouseDownEvent e) => true;
+            protected override bool OnMouseDown(MouseDownEvent e) => ownsPress(e);
 
             // The handle owns the press (OnMouseDown above), so the band underneath never sees the
             // gesture: without an OnClick of its own there is no clicked drawable for the framework
@@ -1609,7 +1612,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 visual.Alpha = 0.85f;
             }
 
-            protected override bool OnMouseDown(MouseDownEvent e) => true;
+            protected override bool OnMouseDown(MouseDownEvent e) => ownsPress(e);
 
             protected override bool OnClick(ClickEvent e)
             {
@@ -1856,7 +1859,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // The handle owns the press (so the band, the block and the strip never see the gesture);
             // claiming the single click as inert is what makes the double click reachable, exactly as
             // BoundaryHandle does.
-            protected override bool OnMouseDown(MouseDownEvent e) => true;
+            protected override bool OnMouseDown(MouseDownEvent e) => ownsPress(e);
 
             protected override bool OnClick(ClickEvent e)
             {

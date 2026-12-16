@@ -624,6 +624,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnMouseDown(MouseDownEvent e)
             {
+                if (!ownsPress(e))
+                    return false;
+
                 grab = grabAt(ToLocalSpace(e.ScreenSpaceMousePosition).X);
                 return true;
             }
@@ -868,7 +871,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override void OnHoverLost(HoverLostEvent e) => strip.SetEdgeHovered(false);
 
-            protected override bool OnMouseDown(MouseDownEvent e) => true;
+            protected override bool OnMouseDown(MouseDownEvent e) => ownsPress(e);
 
             protected override bool OnClick(ClickEvent e)
             {
@@ -1000,7 +1003,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             // The anchor owns the press, so neither the band nor the strip sees the gesture; claiming
             // the click is what makes the double click reachable (see BoundaryHandle).
-            protected override bool OnMouseDown(MouseDownEvent e) => true;
+            protected override bool OnMouseDown(MouseDownEvent e) => ownsPress(e);
 
             protected override bool OnClick(ClickEvent e)
             {

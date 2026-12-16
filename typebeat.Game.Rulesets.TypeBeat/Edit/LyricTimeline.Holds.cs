@@ -217,7 +217,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
 
             // Owning the press makes the double click reachable.
-            protected override bool OnMouseDown(MouseDownEvent e) => true;
+            protected override bool OnMouseDown(MouseDownEvent e) => ownsPress(e);
 
             protected override bool OnClick(ClickEvent e)
             {

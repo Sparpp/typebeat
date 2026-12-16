@@ -13,6 +13,7 @@ using osu.Framework.Localisation;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using osuTK;
+using osuTK.Input;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit
 {
@@ -58,7 +59,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // The slider swallows clicks and hovers inside its own bounds, so the word blocks under an
             // open sidebar are not edited through it; the toggle button sits just past its right edge
             // and still receives input there.
-            Child = slider = new InputBlockingContainer
+            Child = slider = new SliderContainer
             {
                 RelativeSizeAxes = Axes.Both,
                 RelativePositionAxes = Axes.X,
@@ -86,6 +87,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 slider.MoveToX(e.NewValue ? 0 : -WIDTH, e.OldValue == e.NewValue ? 0 : SLIDE_DURATION, Easing.OutQuint);
                 ToggleButton.Expanded = e.NewValue;
             }, true);
+        }
+
+        /// <summary>
+        /// The sliding list. It blocks every press but the RIGHT one, which goes on to the editor's context menu so a row
+        /// can open its menu (LineListPanel.ContextMenu.cs). Nothing under the list offers a menu there, since the hover it
+        /// still blocks is what the menu goes by, and nothing on the word strip acts on a right press.
+        /// </summary>
+        private partial class SliderContainer : InputBlockingContainer
+        {
+            protected override bool OnMouseDown(MouseDownEvent e) => e.Button != MouseButton.Right;
         }
 
         public partial class SidebarToggleButton : OsuClickableContainer
