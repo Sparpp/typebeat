@@ -156,6 +156,13 @@ namespace typebeat.Game.Configuration.Presets
             return ShareCodeError.None;
         }
 
+        /// <summary>
+        /// The values <paramref name="text"/> holds, by key (see <see cref="PresetSchema.ValuesOf"/>), laid out by its own
+        /// schema from <paramref name="schemas"/>; null when it is not a code this build can read.
+        /// </summary>
+        public static Dictionary<string, object>? TryDecodeValues(string? text, IReadOnlyList<PresetSchema> schemas) =>
+            TryDecode(text, schemas, out var schema, out int[] digits) == ShareCodeError.None ? schema!.ValuesOf(digits) : null;
+
         /// <summary>What <see cref="TryDecode"/> reads of <paramref name="text"/>: no whitespace, no wrapping quotes or backticks.</summary>
         public static string Normalise(string? text)
         {

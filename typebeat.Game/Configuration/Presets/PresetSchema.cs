@@ -91,6 +91,13 @@ namespace typebeat.Game.Configuration.Presets
 
         public PresetSchemaEntry? Find(string key) => Entries.FirstOrDefault(e => e.Key == key);
 
+        /// <summary>
+        /// Every value <paramref name="digits"/> hold, by key: one digit per entry, in this schema's order (as
+        /// <see cref="GameplayShareCode.TryDecode"/> reads them), each as its domain's value (see <see cref="PresetDomain"/>).
+        /// </summary>
+        public Dictionary<string, object> ValuesOf(IReadOnlyList<int> digits) =>
+            Entries.Select((e, i) => (e.Key, value: e.Domain.ValueOf(digits[i]))).ToDictionary(p => p.Key, p => p.value);
+
         /// <summary>The schema as the C# to paste into <see cref="GameplayPresetSchemas"/>.</summary>
         public string ToSource()
         {

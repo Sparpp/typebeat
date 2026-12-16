@@ -273,6 +273,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             keyHandler = new TypeBeatKeyHandler(Engine, drawableRuleset, this);
 
+            stage = new LyricStage(Engine);
+
+            var lyricLayer = new List<Drawable>
+            {
+                // Ticks the engine FIRST in this subtree so the stage and HUD read
+                // fresh engine state for the same lyric-clock frame. Doubles as the
+                // replay feeder when a replay score is attached.
+                new EngineTicker(Engine, drawableRuleset, () => keyHandler.HeldPressTime),
+                stage,
+            };
+
+            // A gameplay preview (backlog 586) shows the lyric stack alone: the typing counters are HUD, which a
+            // preview leaves out, and a preview is silent, so there are no keyboard clicks either.
+            bool preview = drawableRuleset?.IsGameplayPreview == true;
+
+            if (!preview)
+                lyricLayer.Add(new TypeBeatHudOverlay(drawableRuleset?.Ruleset.RulesetInfo));
+
+            lyricLayer.Add(keyHandler);
+
+            if (!preview)
+                lyricLayer.Add(new KeyboardHitsounds(Engine));
+
             AddRangeInternal(new Drawable[]
             {
                 backdrop,
@@ -282,17 +305,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 {
                     RelativeSizeAxes = Axes.Both,
                     Clock = lyricClock,
-                    Children = new Drawable[]
-                    {
-                        // Ticks the engine FIRST in this subtree so the stage and HUD read
-                        // fresh engine state for the same lyric-clock frame. Doubles as the
-                        // replay feeder when a replay score is attached.
-                        new EngineTicker(Engine, drawableRuleset, () => keyHandler.HeldPressTime),
-                        stage = new LyricStage(Engine),
-                        new TypeBeatHudOverlay(drawableRuleset?.Ruleset.RulesetInfo),
-                        keyHandler,
-                        new KeyboardHitsounds(Engine),
-                    },
+                    Children = lyricLayer,
                 },
             });
         }

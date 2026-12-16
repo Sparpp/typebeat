@@ -59,6 +59,7 @@ namespace typebeat.Game.Overlays
         {
             AddStep<ScreenWelcome>();
             AddStep<ScreenUIScale>();
+            AddStep<ScreenGameplayPreset>();
             AddStep<ScreenRecommendedMaps>(() => recommendedBeatmapSets.Value?.Count != 0);
             AddStep<ScreenLocalAligner>();
 

@@ -533,6 +533,14 @@ namespace typebeat.Game.Rulesets.UI
         public bool IsEditorGameplayTest { get; set; }
 
         /// <summary>
+        /// Whether this ruleset is a gameplay PREVIEW (backlog 586): an autoplayed demo shown small, silent and with
+        /// no HUD, so a player can see what a gameplay preset looks like. Set by
+        /// <see cref="Screens.Play.Preview.GameplayPreviewPlayback"/> before the ruleset loads, and false everywhere
+        /// else. A ruleset may read it to leave out what a preview does not show, such as readouts or sounds of its own.
+        /// </summary>
+        public bool IsGameplayPreview { get; set; }
+
+        /// <summary>
         /// The cursor being displayed by the <see cref="Playfield"/>. May be null if no cursor is provided.
         /// </summary>
         [CanBeNull]

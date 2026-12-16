@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Bindables;
@@ -53,7 +54,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             start(GameplayPresetManager.HasRunBefore(game));
 
             Assert.That(presets.Current.Value, Is.SameAs(presets.Minimal));
-            Assert.That(presets.Entries, Is.EqualTo(new[] { presets.Minimal, presets.Custom }));
+            Assert.That(presets.Entries, Is.EqualTo(new[] { presets.Minimal, presets.Functional, presets.Custom }));
         }
 
         [Test]
@@ -176,7 +177,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(mine.Kind, Is.EqualTo(GameplayPresetKind.Saved));
             Assert.That(presets.Current.Value, Is.SameAs(mine));
-            Assert.That(presets.Entries, Is.EqualTo(new[] { presets.Minimal, mine, presets.Custom }));
+            Assert.That(presets.Entries, Is.EqualTo(new[] { presets.Minimal, presets.Functional, mine, presets.Custom }));
 
             ruleset.SetValue(TypeBeatRulesetSetting.LineSpacing, 60f);
             Assert.That(presets.Current.Value, Is.SameAs(presets.Custom));
@@ -236,21 +237,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void BuiltInEntriesCannotBeDeletedAndMinimalCannotBeRenamed()
+        public void BuiltInEntriesCannotBeDeletedOrRenamed()
         {
             start(false);
 
             Assert.Multiple(() =>
             {
                 Assert.That(presets.CanDelete(presets.Minimal), Is.False);
+                Assert.That(presets.CanDelete(presets.Functional), Is.False);
                 Assert.That(presets.CanDelete(presets.Custom), Is.False);
                 Assert.That(presets.CanRename(presets.Minimal), Is.False);
+                Assert.That(presets.CanRename(presets.Functional), Is.False);
                 Assert.That(presets.CanRename(presets.Custom), Is.True, "Rename on Custom names it");
 
                 Assert.That(presets.Delete(presets.Minimal), Is.False);
+                Assert.That(presets.Delete(presets.Functional), Is.False);
                 Assert.That(presets.Delete(presets.Custom), Is.False);
                 Assert.That(presets.Rename(presets.Minimal, "Other"), Is.Null);
-                Assert.That(presets.Entries, Is.EqualTo(new[] { presets.Minimal, presets.Custom }));
+                Assert.That(presets.Rename(presets.Functional, "Other"), Is.Null);
+                Assert.That(presets.Entries, Is.EqualTo(new[] { presets.Minimal, presets.Functional, presets.Custom }));
             });
         }
 
@@ -352,7 +357,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var result = presets.Import(code);
 
             Assert.That(result.Error, Is.EqualTo(ShareCodeError.NewerVersion));
-            Assert.That(presets.Entries, Is.EqualTo(new[] { presets.Minimal, presets.Custom }));
+            Assert.That(presets.Entries, Is.EqualTo(new[] { presets.Minimal, presets.Functional, presets.Custom }));
             Assert.That(coveredAreDefault(), Is.True);
         }
 
@@ -373,13 +378,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             restart();
 
             Assert.That(presets.Current.Value, Is.SameAs(presets.Minimal));
-            Assert.That(presets.Entries.Select(e => e.Name), Is.EqualTo(new[] { "Minimal", "Mine", "Custom" }));
-            Assert.That(presets.Export(presets.Entries[1]), Is.EqualTo(mineCode));
+            Assert.That(presets.Entries.Select(e => e.Name), Is.EqualTo(new[] { "Minimal", "Functional", "Mine", "Custom" }));
+            Assert.That(presets.Export(presets.Entries[2]), Is.EqualTo(mineCode));
 
             presets.Select(presets.Custom);
             Assert.That(snapshot(), Is.EqualTo(custom));
 
-            presets.Select(presets.Entries[1]);
+            presets.Select(presets.Entries[2]);
             restart();
             Assert.That(presets.Current.Value.Name, Is.EqualTo("Mine"));
         }
@@ -640,6 +645,174 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(presets.Current.Value, Is.SameAs(presets.Minimal));
             Assert.That(coveredAreDefault(), Is.True);
+        }
+
+        [Test]
+        public void FunctionalIsBuiltInRightAfterMinimal()
+        {
+            start(false);
+
+            Assert.That(presets.Entries, Is.EqualTo(new[] { presets.Minimal, presets.Functional, presets.Custom }));
+            Assert.That(presets.Functional.Kind, Is.EqualTo(GameplayPresetKind.Functional));
+
+            game.SetValue(OsuSetting.BlurLevel, 0.5);
+            var mine = presets.SaveCustomAs("Mine")!;
+
+            Assert.That(presets.Entries, Is.EqualTo(new[] { presets.Minimal, presets.Functional, mine, presets.Custom }));
+        }
+
+        [Test]
+        public void SelectingFunctionalAppliesItsCode()
+        {
+            start(false);
+
+            presets.Select(presets.Functional);
+
+            Assert.That(presets.Current.Value, Is.SameAs(presets.Functional));
+
+            // What the owner chose it to turn on against Minimal (backlog 586).
+            Assert.Multiple(() =>
+            {
+                Assert.That(ruleset.Get<bool>(TypeBeatRulesetSetting.SpaceSkipsWord), Is.True);
+                Assert.That(ruleset.Get<CaretStyle>(TypeBeatRulesetSetting.SungCaretStyle), Is.EqualTo(CaretStyle.Line));
+                Assert.That(ruleset.Get<bool>(TypeBeatRulesetSetting.ApproachBars), Is.True);
+                Assert.That(ruleset.Get<JudgementIndicatorMode>(TypeBeatRulesetSetting.JudgementIndicator), Is.EqualTo(JudgementIndicatorMode.FadeIn));
+                Assert.That(ruleset.Get<float>(TypeBeatRulesetSetting.SyllableBrightness), Is.EqualTo(65f));
+                Assert.That(ruleset.Get<float>(TypeBeatRulesetSetting.TextPopInAmount), Is.EqualTo(7f));
+                Assert.That(ruleset.Get<bool>(TypeBeatRulesetSetting.ShowPaceColours), Is.True);
+                Assert.That(ruleset.Get<bool>(TypeBeatRulesetSetting.JudgementColouredBars), Is.True);
+                Assert.That(game.Get<double>(OsuSetting.DimLevel), Is.EqualTo(0.65).Within(1e-9));
+                Assert.That(game.Get<bool>(OsuSetting.ShowStoryboard), Is.False);
+            });
+
+            Assert.That(liveCode(), Is.EqualTo(GameplayPresetManager.FUNCTIONAL_CODE), "the settings hold exactly the code");
+            Assert.That(presets.Export(presets.Functional), Is.EqualTo(GameplayPresetManager.FUNCTIONAL_CODE), "and it exports as its code");
+        }
+
+        [Test]
+        public void EditingWhileFunctionalIsSelectedSwitchesToCustomWhichRemembersTheEdit()
+        {
+            start(false);
+
+            presets.Select(presets.Functional);
+            var functional = coveredSnapshot();
+
+            ruleset.SetValue(TypeBeatRulesetSetting.LineSpacing, 150f);
+            Assert.That(presets.Current.Value, Is.SameAs(presets.Custom));
+
+            presets.Select(presets.Functional);
+            Assert.That(coveredSnapshot(), Is.EqualTo(functional), "selecting it again puts it back");
+
+            presets.Select(presets.Custom);
+            Assert.That(ruleset.Get<float>(TypeBeatRulesetSetting.LineSpacing), Is.EqualTo(150f), "Custom kept the edit");
+            Assert.That(ruleset.Get<bool>(TypeBeatRulesetSetting.ApproachBars), Is.True, "and the rest of Functional it was made from");
+        }
+
+        [Test]
+        public void FunctionalStaysSelectedAcrossARestartUntilItsSettingsMove()
+        {
+            start(false);
+
+            presets.Select(presets.Functional);
+            restart();
+
+            Assert.That(presets.Current.Value, Is.SameAs(presets.Functional));
+
+            presets.Dispose();
+            presets = null!;
+
+            // As an older build or a hand-edited file would leave it, while nothing watched.
+            ruleset.SetValue(TypeBeatRulesetSetting.ApproachBars, false);
+            var before = snapshot();
+
+            start(true);
+
+            Assert.That(presets.Current.Value, Is.SameAs(presets.Custom));
+            Assert.That(snapshot(), Is.EqualTo(before), "relabelled, not moved");
+        }
+
+        [Test]
+        public void ResetAllSettingsFromFunctionalSelectsMinimal()
+        {
+            start(false);
+
+            presets.Select(presets.Functional);
+
+            presets.ResetAllSettings(() =>
+            {
+                game.ResetToDefaults();
+                ruleset.ResetToDefaults();
+            });
+
+            Assert.That(presets.Current.Value, Is.SameAs(presets.Minimal));
+            Assert.That(coveredAreDefault(), Is.True);
+        }
+
+        [Test]
+        public void TheBuiltInNamesAreTaken()
+        {
+            start(false);
+
+            game.SetValue(OsuSetting.BlurLevel, 0.5);
+            var saved = presets.SaveCustomAs("Functional")!;
+
+            Assert.That(saved.Name, Is.EqualTo("Functional (2)"));
+            Assert.That(presets.Rename(saved, "minimal")!.Name, Is.EqualTo("minimal (2)"));
+        }
+
+        [Test]
+        public void APlayersOwnFunctionalIsKeptUnderTheNextFreeNameAndStaysSelected()
+        {
+            start(false);
+
+            ruleset.SetValue(TypeBeatRulesetSetting.CaretSmoothing, 5f);
+            string code = presets.Export(presets.Custom);
+
+            presets.Dispose();
+            presets = null!;
+
+            // What a build from before the built-in wrote for a player who had saved, and selected, a preset of that name.
+            using (var stream = storage.GetStream(GameplayPresetManager.FILENAME, FileAccess.Write, FileMode.Create))
+            using (var writer = new StreamWriter(stream))
+                writer.Write($"{{\"selected\":\"saved\",\"selected_name\":\"Functional\",\"custom\":null,\"presets\":[{{\"name\":\"Functional\",\"code\":\"{code}\"}}]}}");
+
+            start(true);
+
+            Assert.That(presets.Entries.Select(e => e.Name), Is.EqualTo(new[] { "Minimal", "Functional", "Functional (2)", "Custom" }));
+            Assert.That(presets.Current.Value, Is.SameAs(presets.Entries[2]), "still the one selected");
+            Assert.That(presets.Export(presets.Entries[2]), Is.EqualTo(code), "with its own settings");
+            Assert.That(presets.Export(presets.Functional), Is.EqualTo(GameplayPresetManager.FUNCTIONAL_CODE), "beside the built-in");
+
+            restart();
+
+            Assert.That(presets.Current.Value.Name, Is.EqualTo("Functional (2)"), "the new name was stored");
+        }
+
+        [Test]
+        public void FunctionalGivesASettingALaterSchemaAddedItsDefault()
+        {
+            // Functional's code is schema version 1; read against a later schema it is an old code like any pasted one.
+            var version1 = GameplayPresetSchemas.ALL[0];
+            var version2 = new PresetSchema(version1.Version + 1, version1.Entries.Append(new PresetSchemaEntry("t:Added", PresetDomain.Bool())));
+
+            var later = new FakeSource
+            {
+                ["Added"] = new Bindable<bool>(true) { Value = false },
+            };
+
+            presets = new GameplayPresetManager(storage, true,
+                schema => GameplayPresetBindings.Resolve(schema, game, new Dictionary<string, INamedSettingSource?> { ["typebeat"] = ruleset, ["t"] = later }),
+                new[] { version1, version2 });
+            presets.EnsureInitialised();
+
+            presets.Select(presets.Functional);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(later.Get<bool>("Added"), Is.True, "the setting the code predates takes its default");
+                Assert.That(ruleset.Get<bool>(TypeBeatRulesetSetting.ApproachBars), Is.True, "and the code's own settings apply");
+                Assert.That(presets.Export(presets.Functional)[0], Is.EqualTo(GameplayShareCode.ALPHABET[version2.Version]), "exported in the live schema");
+            });
         }
 
         private void start(bool hasRunBefore, INamedSettingSource? rulesetSource = null)

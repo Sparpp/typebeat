@@ -50,6 +50,17 @@ type!beat is a very configurable game, and diving straight into the settings can
         public static LocalisableString UIScaleDescription => new TranslatableString(getKey(@"ui_scale_description"), @"The size of the type!beat user interface can be adjusted to your liking");
 
         /// <summary>
+        /// "Gameplay preset"
+        /// </summary>
+        public static LocalisableString GameplayPreset => new TranslatableString(getKey(@"gameplay_preset"), @"Gameplay preset");
+
+        /// <summary>
+        /// "Choose how your gameplay looks. Everything can be changed later in Settings > Gameplay."
+        /// </summary>
+        public static LocalisableString GameplayPresetDescription => new TranslatableString(getKey(@"gameplay_preset_description"),
+            @"Choose how your gameplay looks. Everything can be changed later in Settings > Gameplay.");
+
+        /// <summary>
         /// "Recommended maps"
         /// </summary>
         public static LocalisableString RecommendedMaps => new TranslatableString(getKey(@"recommended_maps"), @"Recommended maps");

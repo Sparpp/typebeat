@@ -430,6 +430,16 @@ namespace typebeat.Game.Rulesets
         public virtual RulesetSettingsSubsection? CreateAudioSettings() => null;
 
         /// <summary>
+        /// A looping demo of this ruleset's gameplay for <see cref="Screens.Play.Preview.GameplayPreview"/> (backlog 586),
+        /// or null when the ruleset has none. It is created inside a preview, which keeps the real game from it: its
+        /// dependencies hold configs of the preview's own, carrying a gameplay preset's values (a drawable ruleset reads
+        /// its settings through the <see cref="IRulesetConfigCache"/> there), and they do not hold the game's beatmap,
+        /// ruleset or mods. <see cref="Screens.Play.Preview.GameplayPreviewPlayback"/>, which autoplays a demo beatmap
+        /// on a clock of its own, is the usual answer.
+        /// </summary>
+        public virtual Drawable? CreateGameplayPreview() => null;
+
+        /// <summary>
         /// Creates the <see cref="IRulesetConfigManager"/> for this <see cref="Ruleset"/>.
         /// </summary>
         /// <param name="settings">The <see cref="SettingsStore"/> to store the settings.</param>

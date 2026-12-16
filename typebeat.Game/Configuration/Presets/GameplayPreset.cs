@@ -8,6 +8,12 @@ namespace typebeat.Game.Configuration.Presets
         /// <summary>Built in and read-only: every covered setting at its default.</summary>
         Minimal,
 
+        /// <summary>
+        /// Built in and read-only: the fixed share code <see cref="GameplayPresetManager.FUNCTIONAL_CODE"/> (backlog 586),
+        /// read like any pasted code.
+        /// </summary>
+        Functional,
+
         /// <summary>A preset the player named, by saving Custom or by importing a share code.</summary>
         Saved,
 

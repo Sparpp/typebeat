@@ -33,7 +33,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
     /// The install carries no maps, so the first-run setup offers the server's community recommended sets after the UI
-    /// scale step. A list still loading shows the step with a spinner; one that fails to load or comes back empty leaves
+    /// scale and gameplay preset steps. A list still loading shows the step with a spinner; one that fails to load or comes back empty leaves
     /// the step out without a trace, forwards and back, and moves a player who is on it to the next step. "Download all"
     /// queues only the sets that are still missing, through the downloader the cards track, and is disabled while
     /// nothing is.
@@ -122,12 +122,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             waitForTheList();
 
             next<ScreenUIScale>();
+            next<ScreenGameplayPreset>();
             AddAssert("the next button does not name the step", () => namesRecommendedStep(), () => Is.False);
 
             next<ScreenLocalAligner>();
+            back<ScreenGameplayPreset>();
             back<ScreenUIScale>();
             back<ScreenWelcome>();
             next<ScreenUIScale>();
+            next<ScreenGameplayPreset>();
             next<ScreenLocalAligner>();
             AddAssert("the step was never shown", () => recommendedStepShown, () => Is.False);
         }
@@ -139,21 +142,36 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             waitForTheList();
 
             next<ScreenUIScale>();
+            next<ScreenGameplayPreset>();
             AddAssert("the next button does not name the step", () => namesRecommendedStep(), () => Is.False);
 
             next<ScreenLocalAligner>();
-            back<ScreenUIScale>();
+            back<ScreenGameplayPreset>();
             AddAssert("the step was never shown", () => recommendedStepShown, () => Is.False);
         }
 
         [Test]
-        public void TestALoadedListIsShownAfterUIScale()
+        public void TestTheGameplayPresetStepComesRightAfterUIScale()
+        {
+            showWizard(ListAnswer.Fails);
+
+            next<ScreenUIScale>();
+            AddAssert("the next button names it", () => overlay.NextButton!.Text.ToString(),
+                () => Does.Contain(FirstRunSetupOverlayStrings.GameplayPreset.ToString()));
+
+            next<ScreenGameplayPreset>();
+            back<ScreenUIScale>();
+        }
+
+        [Test]
+        public void TestALoadedListIsShownAfterTheGameplayPreset()
         {
             showWizard(ListAnswer.Sets);
             waitForTheList();
             AddUntilStep("the list arrived", () => overlay.RecommendedBeatmapSets.Value?.Count, () => Is.EqualTo(recommended.Length));
 
             next<ScreenUIScale>();
+            next<ScreenGameplayPreset>();
             AddAssert("the next button names the step", () => namesRecommendedStep(), () => Is.True);
 
             next<ScreenRecommendedMaps>();
@@ -162,7 +180,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             next<ScreenLocalAligner>();
             back<ScreenRecommendedMaps>();
-            back<ScreenUIScale>();
+            back<ScreenGameplayPreset>();
         }
 
         [Test]
@@ -177,6 +195,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the list arrived", () => overlay.RecommendedBeatmapSets.Value?.Count, () => Is.EqualTo(recommended.Length));
 
             next<ScreenUIScale>();
+            next<ScreenGameplayPreset>();
             next<ScreenRecommendedMaps>();
             AddUntilStep("cards loaded", () => cards().Count(), () => Is.EqualTo(recommended.Length));
             AddUntilStep("the library set is shown as local", () => statesOf(0), () => Is.All.EqualTo(DownloadState.LocallyAvailable));
@@ -200,6 +219,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             showWizard(ListAnswer.Sets);
             next<ScreenUIScale>();
+            next<ScreenGameplayPreset>();
             next<ScreenRecommendedMaps>();
             AddUntilStep("cards loaded", () => cards().Count(), () => Is.EqualTo(recommended.Length));
             AddAssert("download all can be pressed", () => downloadAllButton().Enabled.Value, () => Is.True);
@@ -234,6 +254,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the list was asked for", () => listRequest, () => Is.Not.Null);
 
             next<ScreenUIScale>();
+            next<ScreenGameplayPreset>();
             AddAssert("the next button names the step", () => namesRecommendedStep(), () => Is.True);
 
             next<ScreenRecommendedMaps>();
@@ -259,13 +280,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             showWizard(ListAnswer.Pending);
             next<ScreenUIScale>();
+            next<ScreenGameplayPreset>();
             next<ScreenRecommendedMaps>();
             AddUntilStep("the step is loading", () => stepSpinner().State.Value, () => Is.EqualTo(Visibility.Visible));
 
             answerTheList(failure);
             AddUntilStep("moved on to the next step", () => overlay.CurrentScreen is ScreenLocalAligner { IsLoaded: true });
 
-            back<ScreenUIScale>();
+            back<ScreenGameplayPreset>();
             AddAssert("the next button does not name the step", () => namesRecommendedStep(), () => Is.False);
             next<ScreenLocalAligner>();
         }
@@ -275,11 +297,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             showWizard(ListAnswer.Pending);
             next<ScreenUIScale>();
+            next<ScreenGameplayPreset>();
             AddAssert("the next button names the step", () => namesRecommendedStep(), () => Is.True);
 
             answerTheList(ListAnswer.Fails);
             AddUntilStep("the next button does not name the step", () => namesRecommendedStep(), () => Is.False);
-            AddAssert("still at the UI scale step", () => overlay.CurrentScreen, () => Is.InstanceOf<ScreenUIScale>());
+            AddAssert("still at the gameplay preset step", () => overlay.CurrentScreen, () => Is.InstanceOf<ScreenGameplayPreset>());
 
             next<ScreenLocalAligner>();
             AddAssert("the step was never shown", () => recommendedStepShown, () => Is.False);
@@ -290,6 +313,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             showWizard(ListAnswer.Pending);
             next<ScreenUIScale>();
+            next<ScreenGameplayPreset>();
             next<ScreenRecommendedMaps>();
             next<ScreenLocalAligner>();
 
@@ -297,6 +321,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the list was answered", () => overlay.RecommendedBeatmapSets.Value, () => Is.Not.Null);
             AddAssert("still at the next step", () => overlay.CurrentScreen, () => Is.InstanceOf<ScreenLocalAligner>());
 
+            back<ScreenGameplayPreset>();
             back<ScreenUIScale>();
             back<ScreenWelcome>();
         }

@@ -447,6 +447,8 @@ namespace typebeat.Game.Rulesets.TypeBeat
 
         public override RulesetSettingsSubsection CreateAudioSettings() => new TypeBeatAudioSettingsSubsection(this);
 
+        public override Drawable CreateGameplayPreview() => TypeBeatGameplayPreview.Create(this);
+
         public override string ShortName => "typebeat";
 
         /// <summary>

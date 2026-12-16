@@ -14,20 +14,27 @@ using osu.Framework.Platform;
 namespace typebeat.Game.Configuration.Presets
 {
     /// <summary>
-    /// Gameplay presets (backlog 484): Minimal, the player's named presets and Custom, which of them is
-    /// selected, and what selecting, saving, importing or exporting one does to the settings in
-    /// Settings &gt; Gameplay that presets cover (the latest schema's, <see cref="GameplayPresetSchemas"/>).
+    /// Gameplay presets (backlog 484): Minimal and Functional (built in), the player's named presets and
+    /// Custom, which of them is selected, and what selecting, saving, importing or exporting one does to the
+    /// settings in Settings &gt; Gameplay that presets cover (the latest schema's, <see cref="GameplayPresetSchemas"/>).
     ///
     /// <list type="bullet">
     /// <item>Selecting an entry writes its values to every covered setting, and nothing else (the
     /// excluded settings are not even attached).</item>
     /// <item>Changing a covered setting from ANYWHERE (the settings panel, a gameplay hotkey, the in-play
-    /// visual settings) while Minimal or a named preset is selected switches the selection to Custom.
+    /// visual settings) while a built-in or a named preset is selected switches the selection to Custom.
     /// Custom is the live settings while it is selected; when something else is selected it remembers
     /// what they were, so selecting Minimal and then Custom puts them back.</item>
     /// <item>Rename on Custom saves its values as a new named preset and selects it, so the next change
     /// starts a fresh Custom. Deleting the selected preset selects Custom without touching a setting.</item>
     /// </list>
+    ///
+    /// <para>FUNCTIONAL (backlog 586) is a second built-in, read-only like Minimal: its values are the fixed
+    /// share code <see cref="FUNCTIONAL_CODE"/>, read like any pasted code, so a setting a later schema adds
+    /// takes its Minimal default there exactly as it does for an old code. The built-in names are taken: a new
+    /// or renamed preset cannot have one, and a stored preset that already has one (a player's own "Functional",
+    /// saved before the built-in existed) is kept under the next free name, "Functional (2)", and stays selected
+    /// if it was.</para>
     ///
     /// <para>LEASES: while another part of the game holds a covered setting under a bindable lease (the
     /// skin editor holds HUD visibility at Always while it is open), presets read the setting as the
@@ -57,6 +64,16 @@ namespace typebeat.Game.Configuration.Presets
 
         public const string MINIMAL_NAME = "Minimal";
 
+        public const string FUNCTIONAL_NAME = "Functional";
+
+        /// <summary>
+        /// Functional's values: a schema version 1 code, fixed by the owner on 2026-12-16 (backlog 586). Against
+        /// Minimal it turns on space skips a word, the Line sung caret, approach bars, the Fade-In judgement
+        /// indicator at brightness 65, a pop-in amount of 7, word pace colours and judgement-coloured bars, with a
+        /// background dim of 0.65 and the storyboard off. Never edit it: change Functional by replacing the code.
+        /// </summary>
+        public const string FUNCTIONAL_CODE = "11Y8PfTXit5OX37uEDB5yySczVQQ1TbTb";
+
         public const string CUSTOM_NAME = "Custom";
 
         /// <summary>Imported presets are named this and a number: "Imported 1", "Imported 2", ...</summary>
@@ -66,12 +83,14 @@ namespace typebeat.Game.Configuration.Presets
 
         public GameplayPreset Minimal { get; } = new GameplayPreset(GameplayPresetKind.Minimal, MINIMAL_NAME, null);
 
+        public GameplayPreset Functional { get; } = new GameplayPreset(GameplayPresetKind.Functional, FUNCTIONAL_NAME, null);
+
         public GameplayPreset Custom { get; } = new GameplayPreset(GameplayPresetKind.Custom, CUSTOM_NAME, null);
 
         /// <summary>The selected entry. Changes only through this manager's methods.</summary>
         public IBindable<GameplayPreset> Current => current;
 
-        /// <summary>The dropdown's entries: Minimal, the named presets in the order they were made, then Custom.</summary>
+        /// <summary>The dropdown's entries: Minimal, Functional, the named presets in the order they were made, then Custom.</summary>
         public IReadOnlyList<GameplayPreset> Entries => entries;
 
         /// <summary>Raised after <see cref="Entries"/> changed.</summary>
@@ -123,7 +142,7 @@ namespace typebeat.Game.Configuration.Presets
             latest = this.schemas[^1];
 
             current = new Bindable<GameplayPreset>(Minimal);
-            entries = new List<GameplayPreset> { Minimal, Custom };
+            entries = new List<GameplayPreset> { Minimal, Functional, Custom };
         }
 
         /// <summary>
@@ -170,7 +189,8 @@ namespace typebeat.Game.Configuration.Presets
             write();
         }
 
-        public bool CanRename(GameplayPreset preset) => preset.Kind != GameplayPresetKind.Minimal;
+        /// <summary>Whether Rename applies: a named preset is renamed, Custom is saved under a name; the built-ins are read-only.</summary>
+        public bool CanRename(GameplayPreset preset) => preset.Kind is GameplayPresetKind.Saved or GameplayPresetKind.Custom;
 
         public bool CanDelete(GameplayPreset preset) => preset.Kind == GameplayPresetKind.Saved;
 
@@ -277,7 +297,7 @@ namespace typebeat.Game.Configuration.Presets
                 return new ImportResult(null, error);
 
             rememberCustom();
-            applyValues(valuesOf(schema!, digits));
+            applyValues(schema!.ValuesOf(digits));
 
             // The preset holds what applying the code left the settings at, not the code itself: snapped
             // into this build's domains and into what the configs allow (a crafted code cannot keep a pace
@@ -385,6 +405,8 @@ namespace typebeat.Game.Configuration.Presets
 
         private void restore(StoredState stored)
         {
+            GameplayPreset? selectedSaved = null;
+
             foreach (var preset in stored.Presets ?? new List<StoredPreset>())
             {
                 if (string.IsNullOrWhiteSpace(preset.Name) || string.IsNullOrEmpty(preset.Code))
@@ -398,8 +420,16 @@ namespace typebeat.Game.Configuration.Presets
                     continue;
                 }
 
-                if (uniqueName(preset.Name, null) is string name)
-                    saved.Add(new GameplayPreset(GameplayPresetKind.Saved, name, encodeValues(values)));
+                if (uniqueName(preset.Name, null) is not string name)
+                    continue;
+
+                var restored = new GameplayPreset(GameplayPresetKind.Saved, name, encodeValues(values));
+                saved.Add(restored);
+
+                // The stored selection names the preset as it was stored. A name a later build reserved (a player's own
+                // "Functional" from before the built-in) is restored under the next free one, and is still the one selected.
+                if (stored.Selected == StoredState.SAVED && selectedSaved == null && preset.Name == stored.SelectedName)
+                    selectedSaved = restored;
             }
 
             customCode = tryValuesOf(stored.Custom) is Dictionary<string, object> custom ? encodeValues(custom) : null;
@@ -412,8 +442,12 @@ namespace typebeat.Game.Configuration.Presets
                     selected = Minimal;
                     break;
 
+                case StoredState.FUNCTIONAL:
+                    selected = Functional;
+                    break;
+
                 case StoredState.SAVED:
-                    selected = saved.FirstOrDefault(p => p.Name == stored.SelectedName) ?? Custom;
+                    selected = selectedSaved ?? Custom;
                     break;
 
                 default:
@@ -442,6 +476,9 @@ namespace typebeat.Game.Configuration.Presets
                 case GameplayPresetKind.Minimal:
                     return encodeValues(new Dictionary<string, object>());
 
+                case GameplayPresetKind.Functional:
+                    return encodeValues(valuesOf(FUNCTIONAL_CODE));
+
                 case GameplayPresetKind.Custom:
                     return current.Value == Custom ? encodeLive() : customCode ?? encodeLive();
 
@@ -451,17 +488,9 @@ namespace typebeat.Game.Configuration.Presets
         }
 
         /// <summary>
-        /// Writes <paramref name="values"/> (domain values by key, from any schema) to the covered
-        /// settings: each snapped into its live domain, the default where a value is missing or cannot
-        /// be read. Two passes and then a lifted gate for whatever is still greyed out, exactly like
-        /// "Reset all settings" (see <see cref="ConfigDefaults.Reset{TLookup}"/>): one covered setting can
-        /// grey out another, and a greyed-out setting refuses a value. A gate that PINS a value holds its
-        /// pin against such a write itself (the pace colour gradient puts itself back to 0 while approach
-        /// bars are on), so this never leaves a combination the config does not allow.
-        ///
-        /// <para>A setting a lease holds is never lifted (that would fight the lease, and the framework
-        /// refuses it): its value is held back for the lease's end instead, so this never throws and never
-        /// leaves the settings half applied.</para>
+        /// Writes <paramref name="values"/> (domain values by key, from any schema) to the covered settings, as
+        /// <see cref="GameplayPresetBindings.Apply"/> does: snapped into the live domains, gates lifted for a greyed-out
+        /// setting. The value of a setting a lease holds is held back for the lease's end instead (see the class doc).
         /// </summary>
         private void applyValues(IReadOnlyDictionary<string, object> values)
         {
@@ -471,42 +500,10 @@ namespace typebeat.Game.Configuration.Presets
             {
                 heldBack.Clear();
 
-                var pending = settings.Select(s => (setting: s, target: s.Domain.ValueOf(digitFor(s, values)))).ToList();
-
-                for (int pass = 0; pass < 2 && pending.Count > 0; pass++)
+                foreach (var (setting, target) in GameplayPresetBindings.Apply(settings, values))
                 {
-                    var deferred = new List<(LiveGameplaySetting setting, object target)>();
-
-                    foreach (var (setting, target) in pending)
-                    {
-                        if (setting.Disabled)
-                            deferred.Add((setting, target));
-                        else if (!setting.Holds(target))
-                            setting.SetValue(target);
-                    }
-
-                    pending = deferred;
-                }
-
-                foreach (var (setting, target) in pending)
-                {
-                    if (setting.IsLeased)
-                    {
-                        if (setting.Domain.DigitOf(target) != setting.OwnDigit)
-                        {
-                            heldBack[setting] = target;
-                            Logger.Log($"Gameplay presets: {setting.Key} is held by another part of the game (a lease), so its preset value is written when that lets go.");
-                        }
-
-                        continue;
-                    }
-
-                    if (setting.Holds(target))
-                        continue;
-
-                    setting.Disabled = false;
-                    setting.SetValue(target);
-                    setting.Disabled = true;
+                    heldBack[setting] = target;
+                    Logger.Log($"Gameplay presets: {setting.Key} is held by another part of the game (a lease), so its preset value is written when that lets go.");
                 }
             }
             finally
@@ -514,9 +511,6 @@ namespace typebeat.Game.Configuration.Presets
                 applying--;
             }
         }
-
-        private static int digitFor(LiveGameplaySetting setting, IReadOnlyDictionary<string, object> values) =>
-            values.TryGetValue(setting.Key, out object? value) && setting.Domain.DigitOf(value) is int digit ? digit : setting.DefaultDigit;
 
         /// <summary>
         /// The digit presets read <paramref name="setting"/> as: a value held back for the end of a lease
@@ -540,21 +534,15 @@ namespace typebeat.Game.Configuration.Presets
             return GameplayShareCode.Encode(schema, schema.Entries.Select(e =>
             {
                 if (settingsByKey.TryGetValue(e.Key, out var setting))
-                    return digitFor(setting, values);
+                    return GameplayPresetBindings.DigitFor(setting, values);
 
                 return values.TryGetValue(e.Key, out object? value) && e.Domain.DigitOf(value) is int digit ? digit : 0;
             }).ToArray());
         }
 
+        private Dictionary<string, object>? tryValuesOf(string? code) => GameplayShareCode.TryDecodeValues(code, schemas);
 
-        /// <summary>Every value <paramref name="digits"/> holds, by key, as <paramref name="schema"/> lays them out.</summary>
-        private static Dictionary<string, object> valuesOf(PresetSchema schema, int[] digits) =>
-            schema.Entries.Select((e, i) => (e.Key, value: e.Domain.ValueOf(digits[i]))).ToDictionary(p => p.Key, p => p.value);
-
-        private Dictionary<string, object>? tryValuesOf(string? code) =>
-            GameplayShareCode.TryDecode(code, schemas, out var schema, out int[] digits) == ShareCodeError.None ? valuesOf(schema!, digits) : null;
-
-        // Every code this manager holds is one it made, so it always decodes.
+        // Every code this manager holds is one it made, or Functional's, so it always decodes.
         private Dictionary<string, object> valuesOf(string code) => tryValuesOf(code) ?? new Dictionary<string, object>();
 
         private string? uniqueName(string? raw, GameplayPreset? renaming)
@@ -577,6 +565,7 @@ namespace typebeat.Game.Configuration.Presets
 
         private bool isTaken(string name, GameplayPreset? renaming) =>
             same(name, MINIMAL_NAME)
+            || same(name, FUNCTIONAL_NAME)
             || same(name, CUSTOM_NAME)
             || saved.Any(p => p != renaming && same(p.Name, name))
             || unreadable.Any(p => same(p.Name!, name));
@@ -595,7 +584,7 @@ namespace typebeat.Game.Configuration.Presets
 
         private void rebuildEntries()
         {
-            entries = new List<GameplayPreset> { Minimal };
+            entries = new List<GameplayPreset> { Minimal, Functional };
             entries.AddRange(saved);
             entries.Add(Custom);
 
@@ -646,6 +635,7 @@ namespace typebeat.Game.Configuration.Presets
                 Selected = current.Value.Kind switch
                 {
                     GameplayPresetKind.Minimal => StoredState.MINIMAL,
+                    GameplayPresetKind.Functional => StoredState.FUNCTIONAL,
                     GameplayPresetKind.Saved => StoredState.SAVED,
                     _ => StoredState.CUSTOM,
                 },
@@ -698,6 +688,10 @@ namespace typebeat.Game.Configuration.Presets
         private class StoredState
         {
             public const string MINIMAL = "minimal";
+
+            // An older build reads it as Custom, which keeps the settings exactly where Functional left them.
+            public const string FUNCTIONAL = "functional";
+
             public const string SAVED = "saved";
             public const string CUSTOM = "custom";
 

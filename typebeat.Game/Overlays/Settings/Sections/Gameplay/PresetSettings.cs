@@ -186,7 +186,7 @@ namespace typebeat.Game.Overlays.Settings.Sections.Gameplay
 
         /// <summary>
         /// Renames a named preset. On Custom it names Custom's settings instead: they are saved as a new
-        /// preset, which is selected. Minimal cannot be renamed.
+        /// preset, which is selected. The built-ins (Minimal, Functional) cannot be renamed.
         /// </summary>
         public partial class RenamePresetButton : PresetButton, IHasPopover
         {
@@ -235,7 +235,7 @@ namespace typebeat.Game.Overlays.Settings.Sections.Gameplay
             }
         }
 
-        /// <summary>Deletes the selected named preset, after confirming. Minimal and Custom cannot be deleted.</summary>
+        /// <summary>Deletes the selected named preset, after confirming. The built-ins and Custom cannot be deleted.</summary>
         public partial class DeletePresetButton : PresetButton
         {
             [Resolved]

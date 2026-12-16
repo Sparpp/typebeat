@@ -158,7 +158,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddUntilStep("the box stays open", () => popover<PresetSettings.ImportPresetPopover>()?.State.Value == Visibility.Visible);
             AddAssert("and says so", () => popover<PresetSettings.ImportPresetPopover>()!.Message.Alpha > 0);
-            AddAssert("nothing was added", () => dropdown.Items.SequenceEqual(new[] { presets!.Minimal, presets.Custom }));
+            AddAssert("nothing was added", () => dropdown.Items.SequenceEqual(new[] { presets!.Minimal, presets.Functional, presets.Custom }));
             AddAssert("Minimal still selected", () => dropdown.Current.Value == presets!.Minimal);
             AddAssert("no setting moved", () => presets!.Settings.All(s => s.CurrentDigit == s.DefaultDigit));
         }
@@ -174,7 +174,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
 
             AddUntilStep("the box says to update", () => popover<PresetSettings.ImportPresetPopover>()?.MessageText == GameplayPresetManager.MessageFor(ShareCodeError.NewerVersion));
-            AddAssert("nothing was added", () => dropdown.Items.Count() == 2);
+            AddAssert("nothing was added", () => dropdown.Items.SequenceEqual(new[] { presets!.Minimal, presets.Functional, presets.Custom }));
         }
 
         private void importText(Func<string> text)
