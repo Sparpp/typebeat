@@ -7,7 +7,8 @@ using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
 using osu.Framework.Bindables;
-using osu.Framework.Graphics;
+using osu.Framework.Graphics.Audio;
+using osu.Framework.Graphics.Containers;
 using typebeat.Game.Audio;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
@@ -35,8 +36,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
     /// more than a moment, while paused and during a skip, exactly when every other gameplay sample
     /// is held. NOT <see cref="typebeat.Game.Rulesets.UI.IFrameStableClock.CatchUpPending"/>: ordinary replay playback steps the
     /// clock onto each recorded key's own time, so that flag is set for nearly every replayed key.</para>
+    ///
+    /// <para>The clicks are the gameplay samples of this ruleset, so they are on the HITSOUND volume and
+    /// not the effect volume. A ruleset's playfield sits in a gameplay audio mixer that carries the
+    /// hitsound volume (<see cref="typebeat.Game.Rulesets.UI.DrawableRuleset{TObject}"/>), and a sample comes under it only
+    /// when it is played from inside that mixer, so each click is a <see cref="DrawableSample"/> child of
+    /// this component, from a store the effect volume is not applied to (it would count twice).</para>
     /// </summary>
-    public partial class KeyboardHitsounds : Component
+    public partial class KeyboardHitsounds : CompositeDrawable
     {
         /// <summary>The shortest gap between two starts of the same sample.</summary>
         public const double REPEAT_GAP_MS = 25;
@@ -47,7 +54,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
         private readonly KeyboardHitsoundCues cues;
         private readonly Bindable<KeyboardHitsoundMode> mode = new Bindable<KeyboardHitsoundMode>();
-        private readonly Dictionary<string, Sample?> samples = new Dictionary<string, Sample?>();
+        private readonly Dictionary<string, DrawableSample?> samples = new Dictionary<string, DrawableSample?>();
         private readonly Dictionary<string, double> lastStarted = new Dictionary<string, double>();
 
         /// <summary>The sample last started (test support).</summary>
@@ -55,6 +62,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
         /// <summary>How many samples this has started (test support).</summary>
         internal int PlayCount { get; private set; }
+
+        /// <summary>The store the clicks are read from, which the effect volume is not applied to (test support).</summary>
+        internal ISampleStore? SampleStore { get; private set; }
 
         [Resolved]
         private ISamplePlaybackDisabler? samplePlaybackDisabler { get; set; }
@@ -106,12 +116,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             if (audio == null)
                 return;
 
+            SampleStore = audio.GetSampleStore(applyGlobalAdjustments: false);
+            SampleStore.PlaybackConcurrency = OsuGameBase.SAMPLE_CONCURRENCY;
+
             foreach (string name in new[]
                      {
                          "Keyboard/key-press-1", "Keyboard/key-press-2", "Keyboard/key-press-3", "Keyboard/key-press-4",
                          "Keyboard/key-caps", "Keyboard/key-confirm", "Keyboard/key-delete", "Keyboard/key-movement",
                      })
-                samples[name] = audio.Samples.Get(name);
+            {
+                var sample = SampleStore.Get(name);
+
+                if (sample == null)
+                {
+                    samples[name] = null;
+                    continue;
+                }
+
+                var drawable = new DrawableSample(sample);
+                AddInternal(drawable);
+                samples[name] = drawable;
+            }
         }
 
         protected override void LoadComplete()
@@ -143,6 +168,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         {
             cues.Dispose();
             base.Dispose(isDisposing);
+            SampleStore?.Dispose();
         }
     }
 }

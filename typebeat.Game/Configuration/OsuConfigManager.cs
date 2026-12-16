@@ -53,6 +53,27 @@ namespace typebeat.Game.Configuration
         /// <summary>The stored spelling of a <see cref="OsuSetting.BackgroundFillColour"/>: opaque <c>#rrggbb</c>.</summary>
         public static string FormatBackgroundFillColour(Colour4 colour) => colour.Opacity(1).ToHex().ToLowerInvariant();
 
+        /// <summary>
+        /// Starts the hitsound volume from the volume gameplay samples played at before it existed, the
+        /// effect volume, so that the update which splits the two changes nobody's loudness. Once: after
+        /// that the two are the player's to set apart.
+        /// </summary>
+        /// <remarks>
+        /// Upstream does this for installs older than the osu! release that added the setting. type!beat
+        /// has no version to name until the change has shipped, and an install on a build between the two
+        /// would be skipped, so a stored flag says whether it has happened. On a new install it copies a
+        /// default onto the same default.
+        /// </remarks>
+        /// <param name="effectVolume">The effect volume, as the framework's configuration holds it.</param>
+        public void SeedHitsoundVolume(double effectVolume)
+        {
+            if (Get<bool>(OsuSetting.HitsoundVolumeSeeded))
+                return;
+
+            SetValue(OsuSetting.HitsoundVolume, effectVolume);
+            SetValue(OsuSetting.HitsoundVolumeSeeded, true);
+        }
+
         protected override void InitialiseDefaults()
         {
             // UI/selection defaults
@@ -117,6 +138,7 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.VolumeInactive, 0.25, 0, 1, 0.01);
 
             SetDefault(OsuSetting.HitsoundVolume, 0.6, 0, 1, 0.01);
+            SetDefault(OsuSetting.HitsoundVolumeSeeded, false);
 
             SetDefault(OsuSetting.MenuMusic, true);
             SetDefault(OsuSetting.MenuTips, true);
@@ -514,6 +536,12 @@ namespace typebeat.Game.Configuration
         BeatmapUpdateQueuePosition,
 
         HitsoundVolume,
+
+        /// <summary>
+        /// Whether <see cref="HitsoundVolume"/> has been started from the effect volume
+        /// (<see cref="OsuConfigManager.SeedHitsoundVolume"/>). Bookkeeping, not a setting: no control shows it.
+        /// </summary>
+        HitsoundVolumeSeeded,
 
         // NOTE (backlog 483): the legacy osu! settings below were retired after an audit found they did
         // nothing in type!beat or misled the player. Their readers now use what the setting defaulted

@@ -1237,6 +1237,9 @@ namespace typebeat.Game
         /// </remarks>
         private void applyConfigMigrations()
         {
+            // Not gated on the stored version as the migrations below are, see the method.
+            LocalConfig.SeedHitsoundVolume(frameworkConfig.Get<double>(FrameworkSetting.VolumeEffect));
+
             // arrives as 2020.123.0-lazer
             string rawVersion = LocalConfig.Get<string>(OsuSetting.Version);
 
