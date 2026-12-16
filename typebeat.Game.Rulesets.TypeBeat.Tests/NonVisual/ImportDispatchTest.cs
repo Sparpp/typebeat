@@ -3,8 +3,10 @@
 
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using osu.Framework.Extensions;
 using typebeat.Game.Database;
 using typebeat.Game.Screens.ImportLyrics;
 using typebeat.Game.Utils;
@@ -199,6 +201,49 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             await game.Import("lyrics.elrc").ConfigureAwait(false);
             Assert.That(chooser.Received, Is.EqualTo(new[] { "lyrics.elrc" }));
             Assert.That(importer.Received, Is.Empty);
+        }
+
+        /// <summary>
+        /// A chooser registers and unregisters from the update thread, while an import that started on another
+        /// thread is still looking through the handlers. The list they share was read and changed with no
+        /// guard, so the import could fail on a list that changed under it.
+        /// </summary>
+        [Test]
+        public void HandlersComeAndGoWhileImportsRun()
+        {
+            var permanent = register(".mp3");
+
+            using var stop = new CancellationTokenSource();
+
+            var churn = Task.Run(() =>
+            {
+                while (!stop.IsCancellationRequested)
+                {
+                    var chooser = new RecordingHandler(".mp4");
+                    game.RegisterImportHandler(chooser);
+                    game.UnregisterImportHandler(chooser);
+                }
+            });
+
+            try
+            {
+                Assert.DoesNotThrowAsync(async () =>
+                {
+                    for (int i = 0; i < 20000; i++)
+                    {
+                        await game.Import("song.mp3").ConfigureAwait(false);
+                        await game.Import(new[] { new ImportTask("song.mp3") }).ConfigureAwait(false);
+                        _ = game.HandledExtensions.Count();
+                    }
+                });
+            }
+            finally
+            {
+                stop.Cancel();
+                churn.WaitSafely();
+            }
+
+            Assert.That(permanent.Received, Has.Count.EqualTo(40000), "every import reached the handler that claims the extension");
         }
 
         private RecordingHandler register(params string[] handledExtensions)
