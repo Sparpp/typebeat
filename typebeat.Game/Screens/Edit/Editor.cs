@@ -59,6 +59,7 @@ using typebeat.Game.Screens.Edit.Setup;
 using typebeat.Game.Screens.Edit.Submission;
 using typebeat.Game.Screens.Edit.Timing;
 using typebeat.Game.Users;
+using osuTK.Input;
 using WebCommonStrings = typebeat.Game.Resources.Localisation.Web.CommonStrings;
 
 namespace typebeat.Game.Screens.Edit
@@ -913,16 +914,44 @@ namespace typebeat.Game.Screens.Edit
             return true;
         }
 
+        protected override bool OnKeyDown(KeyDownEvent e)
+        {
+            if (e.ControlPressed || e.AltPressed || e.SuperPressed) return false;
+
+            switch (e.Key)
+            {
+                case Key.Left:
+                    seek(e, -1);
+                    return true;
+
+                case Key.Right:
+                    seek(e, 1);
+                    return true;
+            }
+
+            return false;
+        }
+
         public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
         {
             // Repeatable actions
             switch (e.Action)
             {
                 case GlobalAction.EditorSeekBackwards:
+                    // See implementation in OnKeyDown()
+                    // This is required to handle shift-modifier high speed seeking (see https://github.com/ppy/osu/issues/38697).
+                    if (e.CurrentState.Keyboard.Keys.SequenceEqual(new[] { Key.Left }))
+                        return false;
+
                     seek(e, -1);
                     return true;
 
                 case GlobalAction.EditorSeekForwards:
+                    // See implementation in OnKeyDown()
+                    // This is required to handle shift-modifier high speed seeking (see https://github.com/ppy/osu/issues/38697).
+                    if (e.CurrentState.Keyboard.Keys.SequenceEqual(new[] { Key.Right }))
+                        return false;
+
                     seek(e, 1);
                     return true;
 
