@@ -70,6 +70,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     TypeBeatRulesetSetting.TextPopIn,
                     TypeBeatRulesetSetting.ShowSyllableMarkers,
                     TypeBeatRulesetSetting.ShowBackingVocals,
+                    TypeBeatRulesetSetting.AnimatedFreestyle,
                     TypeBeatRulesetSetting.ShowPaceColours,
                     TypeBeatRulesetSetting.ShowSyncMetric,
                     TypeBeatRulesetSetting.JudgementColouredBars,
