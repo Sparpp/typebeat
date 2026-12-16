@@ -908,7 +908,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     Anchor = Anchor.TopLeft,
                     Origin = Anchor.TopLeft,
                     BypassAutoSizeAxes = Axes.Both,
-                    BlurSigma = HoldBar.HOLD_BLUR_SIGMA * SizeRatio,
                 };
 
                 (holdBars ??= new Dictionary<int, HoldBar>())[i] = bar;
@@ -1278,7 +1277,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 {
                     bar.Position = new Vector2(cellX[i] + advances[i], trackCentre - thickness / 2);
                     bar.Size = new Vector2(holdGaps[i], thickness);
-                    bar.BlurSigma = HoldBar.HOLD_BLUR_SIGMA * SizeRatio;
                     bar.TickSize = new Vector2(HOLD_TICK_WIDTH, HOLD_TICK_HEIGHT) * SizeRatio;
                 }
             }

@@ -14,18 +14,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 {
     /// <summary>
     /// The track beside a held letter: it fills white from the left while held, freezes on release,
-    /// flashes the tail's judgement and then blurs away.
+    /// and then stays on screen in the tail's judgement colour.
     /// </summary>
     public partial class HoldBar : CompositeDrawable
     {
         // The ticks the fill has passed while held; they wear the fill's colour from then on.
         private readonly HashSet<int> litTicks = new HashSet<int>();
-
-        /// <summary>How long a finished track takes to blur and fade out.</summary>
-        public const double HOLD_BLUR_DURATION_MS = 200;
-
-        /// <summary>The blur's sigma at the default font size.</summary>
-        public const float HOLD_BLUR_SIGMA = 4;
 
         /// <summary>The held part of the track.</summary>
         public static readonly Color4 HoldFill = Color4.White;
@@ -33,7 +27,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// <summary>The track's colour once a never-opened hold has settled.</summary>
         public static readonly Color4 MISSED_TRACK = TypeBeatStyle.ErrorChar.Opacity(0.45f);
 
-        // Ticks sit beside the masked track (they are taller than it), inside the blur container.
+        // Ticks sit beside the masked track (they are taller than it), inside the padded container.
         private readonly Container<Box> ticks;
 
         private Vector2 tickSize = new Vector2(LyricLineDisplay.HOLD_TICK_WIDTH, LyricLineDisplay.HOLD_TICK_HEIGHT);
@@ -41,12 +35,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         private readonly Box track;
         private readonly Box fill;
 
-        // Carries the blur-away, apart from this bar's own alpha, which Flashlight and Recite drive.
-        private readonly BufferedContainer inner;
+        // Padded past the thin bar so a tick is not clipped. A judged track stays on screen in its result colour.
+        private readonly Container inner;
 
         public HoldBar()
         {
-            InternalChild = inner = new BufferedContainer()
+            InternalChild = inner = new Container
             {
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
@@ -75,33 +69,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             };
         }
 
-        /// <summary>The sigma a finished track blurs to; scaled by the display's size ratio.</summary>
-        public float BlurSigma { get; set; } = HOLD_BLUR_SIGMA;
-
         protected override void Update()
         {
             base.Update();
 
-            // Pad the buffer past the thin bar so neither the blur nor a tick is clipped.
-            float padY = System.Math.Max(0, (tickSize.Y - DrawHeight) / 2) + BlurSigma * 3;
-            float padX = tickSize.X / 2 + BlurSigma * 3;
+            // Pad past the thin bar so a tick is not clipped.
+            float padY = System.Math.Max(0, (tickSize.Y - DrawHeight) / 2);
+            float padX = tickSize.X / 2;
             inner.Padding = new MarginPadding { Top = padY, Bottom = padY, Left = padX, Right = padX };
             inner.Size = DrawSize + new Vector2(padX * 2, padY * 2);
-        }
-
-        private void blurAway()
-        {
-            inner.BlurTo(new Vector2(BlurSigma), HOLD_BLUR_DURATION_MS, Easing.OutQuad);
-
-            // A faded container stops updating its children, so settle their colours once it is gone.
-            inner.FadeOut(HOLD_BLUR_DURATION_MS, Easing.OutQuad).OnComplete(_ =>
-            {
-                track.FinishTransforms();
-                fill.FinishTransforms();
-
-                foreach (var tick in ticks)
-                    tick.FinishTransforms();
-            });
         }
 
         /// <summary>The held fraction, 0..1.</summary>
@@ -178,8 +154,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             foreach (int index in litTicks)
                 ticks.Children[index].FadeColour(colour, 300, Easing.OutQuint);
-
-            blurAway();
         }
 
         /// <summary>The hold never opened: the bar stays empty on a dimmed miss-coloured track.</summary>
@@ -192,7 +166,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             track.ClearTransforms();
             track.Colour = TypeBeatStyle.ErrorChar;
             track.FadeColour(MISSED_TRACK, 300, Easing.OutQuint);
-            blurAway();
         }
 
         /// <summary>Back to the empty, unjudged look (after a rewind).</summary>
@@ -204,7 +177,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             fill.Colour = HoldFill;
             fill.Width = 0;
             inner.ClearTransforms();
-            inner.BlurSigma = Vector2.Zero;
             inner.Alpha = 1;
 
             litTicks.Clear();
