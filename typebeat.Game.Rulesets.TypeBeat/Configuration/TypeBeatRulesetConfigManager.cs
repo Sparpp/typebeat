@@ -218,6 +218,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Configuration
         TextPopInAmount,
 
         /// <summary>
+        /// Whether an open FREESTYLE cell shimmers through random glyphs (on, the default) or shows a
+        /// still patch of frozen static instead (<see cref="UI.FrozenStatic"/>). Display only.
+        /// </summary>
+        AnimatedFreestyle,
+
+        /// <summary>
         /// Whether the local auto-aligner runs at its high-accuracy tier (<c>--quality full</c>)
         /// rather than the script's own default (fast). OFF by default: the full tier listens to the
         /// song eight times instead of twice, which times about one more word in a hundred correctly
@@ -794,6 +800,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Configuration
             SetDefault(TypeBeatRulesetSetting.SyllableColourFill, false);
             SetDefault(TypeBeatRulesetSetting.SyllableFadeInDuration, DEFAULT_SYLLABLE_FADE_IN_DURATION_MS, 0f, MAX_SYLLABLE_FADE_IN_DURATION_MS, 1f);
             SetDefault(TypeBeatRulesetSetting.TextPopIn, true);
+            SetDefault(TypeBeatRulesetSetting.AnimatedFreestyle, true);
             SetDefault(TypeBeatRulesetSetting.TextPopInAmount, DEFAULT_TEXT_POP_IN_AMOUNT, 0f, MAX_TEXT_POP_IN_AMOUNT, 1f);
             SetDefault(TypeBeatRulesetSetting.JudgementIndicator, JudgementIndicatorMode.BottomToTopFill);
             SetDefault(TypeBeatRulesetSetting.PaceColourGradient, 0.0f, 0.0f, 100.0f, 1.0f);

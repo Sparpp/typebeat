@@ -13,6 +13,7 @@ using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.IO.Stores;
@@ -183,6 +184,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         private CellState[] freestyleRenderedState = Array.Empty<CellState>();
         private OsuSpriteText[] widthProbes = Array.Empty<OsuSpriteText>();
         private int shimmerTick = int.MinValue;
+
+        // The still alternative to the shimmer (TypeBeatRulesetSetting.AnimatedFreestyle off): one
+        // frozen static patch per freestyle cell, indexed like freestyleCells, and each patch's offset
+        // from its cell's centre. The cell's glyph stays in place (it holds the measured slot) but turns
+        // transparent; its Alpha is untouched, because the approach and judgement bars read it.
+        private bool freestyleAnimated = true;
+        private Sprite[] freestylePatches = Array.Empty<Sprite>();
+        private Vector2[] freestylePatchOffsets = Array.Empty<Vector2>();
+
+        [Resolved]
+        private IRenderer renderer { get; set; } = null!;
 
         /// <summary>Per-cell alpha driven purely by judgement state (Missed dims to 0.4, else 1);
         /// the flashlight window and the Recite mod each multiply on top of this, so none of the
@@ -505,6 +517,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             return (glyph.YOffset + glyph.Height / 2f) * fontSize;
         }
 
+        /// <summary>The baseline within a cell's box, the foot of the glyph of 'x'; null when unavailable.</summary>
+        internal static float? Baseline(FontStore? store, FontUsage font, float fontSize)
+        {
+            var glyph = store?.Get(font.FontName, 'x') ?? store?.Get(null, 'x');
+
+            if (glyph == null || glyph.Height <= 0f)
+                return null;
+
+            return (glyph.YOffset + glyph.Height) * fontSize;
+        }
+
         [BackgroundDependencyLoader]
         private void load()
         {
@@ -609,6 +632,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 };
                 cells[i] = cell;
                 content.Add(cell);
+            }
+
+            freestylePatches = new Sprite[freestyleCells.Length];
+            freestylePatchOffsets = new Vector2[freestyleCells.Length];
+
+            for (int k = 0; k < freestyleCells.Length; k++)
+            {
+                content.Add(freestylePatches[k] = new Sprite
+                {
+                    Texture = FrozenStatic.PatchFor(renderer, freestyleCells[k]),
+                    Colour = FreestyleColour,
+                    Anchor = Anchor.TopLeft,
+                    Origin = Anchor.Centre,
+                    BypassAutoSizeAxes = Axes.Both,
+                    Alpha = 0,
+                    Depth = -1,
+                });
             }
 
             foreach (var group in Line.JapaneseInput?.Groups ?? Array.Empty<JapaneseInputPlan.Group>())
@@ -1098,15 +1138,49 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 // Pull-based repaint: backspace mutates cell state without an engine event, so the
                 // freestyle cells watch their own state rather than trusting RefreshCell to be called.
                 if (freestyleRenderedState[k] != source.State)
-                {
                     RefreshCell(i);
-                    continue;
-                }
-
-                if (advanced && source.State == CellState.Untyped)
+                else if (advanced && freestyleAnimated && source.State == CellState.Untyped)
                     cells[i].Text = FreestyleGlyphs.Glyph(shimmerPool, tick, i).ToString();
+
+                // The patch follows its cell's fades, pop-in growth and shakes, which all act on the cell.
+                var patch = freestylePatches[k];
+
+                if (showsFrozenStatic(source))
+                {
+                    patch.Alpha = cells[i].Alpha;
+                    patch.Scale = cells[i].Scale;
+                    patch.Position = cells[i].Position + freestylePatchOffsets[k] * cells[i].Scale;
+                }
+                else
+                    patch.Alpha = 0;
             }
         }
+
+        /// <summary>
+        /// Switches the open freestyle cells between the shimmer (<paramref name="animated"/>) and frozen
+        /// static (<see cref="FrozenStatic"/>). Display only, live, and safe before load.
+        /// </summary>
+        public void SetFreestyleAnimated(bool animated)
+        {
+            if (freestyleAnimated == animated)
+                return;
+
+            freestyleAnimated = animated;
+
+            if (!IsLoaded)
+                return;
+
+            foreach (int i in freestyleCells)
+                RefreshCell(i);
+        }
+
+        /// <summary>
+        /// Whether a freestyle cell shows frozen static rather than a glyph: with the shimmer off, exactly
+        /// where <see cref="refreshFreestyleCell"/> would show a shimmer glyph (open, or missed before
+        /// anything was typed into it).
+        /// </summary>
+        private bool showsFrozenStatic(TypingCell source)
+            => !freestyleAnimated && (source.State == CellState.Untyped || source.TypedChar is null);
 
         private void measureAndLayout()
         {
@@ -1178,6 +1252,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 cells[i].Position = new Vector2(cellX[i] + advances[i] * 0.5f, glyphHeight * 0.5f);
 
             // Each hold track spans its gap through the x-height centre (falling back to the box middle).
+            // Each frozen static patch is a little narrower than its slot, keeps its pixels square, and
+            // stands on the baseline, so it reads as a letter-sized gap rather than a box over the line.
+            if (freestylePatches.Length > 0)
+            {
+                float baseline = Baseline(fontStore, TypeBeatStyle.Lyric(requestedFontSize, fontFamily), requestedFontSize) ?? glyphHeight * 0.75f;
+
+                for (int k = 0; k < freestylePatches.Length; k++)
+                {
+                    int i = freestyleCells[k];
+                    float width = advances[i] * 0.86f;
+                    float height = width * FrozenStatic.PATCH_HEIGHT / FrozenStatic.PATCH_WIDTH;
+
+                    freestylePatches[k].Size = new Vector2(width, height);
+                    freestylePatchOffsets[k] = new Vector2(0, baseline - height / 2 - cells[i].Y);
+                }
+            }
+
             if (holdBars != null)
             {
                 float thickness = HOLD_TRACK_HEIGHT * SizeRatio;
@@ -2148,8 +2239,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         {
             // Routed through CellFillColour so the exclusion is the rendered path, not a parallel
             // truth: freestyle identity wins over the sung highlight as well as over the sync ramp.
-            cell.Colour = CellFillColour(source.State, isFreestyle: true,
+            var fill = CellFillColour(source.State, isFreestyle: true,
                 inSungSyllable: litCells[cellIndex], syncQuality: null, sungBrightness, FreestyleColour);
+
+            // Under frozen static the glyph keeps its slot but not its ink (nor its shadow, which takes
+            // the glyph's colour), and the patch Update places over it shows instead.
+            cell.Colour = showsFrozenStatic(source) ? fill.Opacity(0) : fill;
 
             cellStateAlpha[cellIndex] = source.State switch
             {

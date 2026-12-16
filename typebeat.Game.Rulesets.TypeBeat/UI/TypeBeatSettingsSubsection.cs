@@ -236,6 +236,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 }),
                 new SettingsItemV2(new FormCheckBox
                 {
+                    Caption = "Animated freestyle characters",
+                    Current = config.GetBindable<bool>(TypeBeatRulesetSetting.AnimatedFreestyle),
+                }),
+                new SettingsItemV2(new FormCheckBox
+                {
                     Caption = "Show word pace colours",
                     Current = config.GetBindable<bool>(TypeBeatRulesetSetting.ShowPaceColours),
                 }),

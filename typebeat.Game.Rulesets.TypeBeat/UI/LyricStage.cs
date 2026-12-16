@@ -100,6 +100,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         private readonly BindableFloat indicatorAlignment = new BindableFloat(TypeBeatRulesetConfigManager.DEFAULT_ALIGNMENT_PERCENT);
         private readonly BindableFloat approachBarAlignment = new BindableFloat(TypeBeatRulesetConfigManager.DEFAULT_ALIGNMENT_PERCENT);
         private readonly BindableBool textPopIn = new BindableBool(true);
+        private readonly BindableBool animatedFreestyle = new BindableBool(true);
         private readonly BindableFloat textPopInAmount = new BindableFloat(TypeBeatRulesetConfigManager.DEFAULT_TEXT_POP_IN_AMOUNT);
 
         // The sync tint (TypeBeatRulesetSetting.ShowSyncMetric, off by default since backlog 251),
@@ -452,6 +453,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             bindToDisplays(TypeBeatRulesetSetting.IndicatorAlignment, indicatorAlignment, (d, v) => d.SetIndicatorAlignment(v));
             bindToDisplays(TypeBeatRulesetSetting.ApproachBarAlignment, approachBarAlignment, (d, v) => d.SetApproachBarAlignment(v));
             bindToDisplays(TypeBeatRulesetSetting.TextPopIn, textPopIn, (d, v) => d.SetTextPopInEnabled(v));
+            bindToDisplays(TypeBeatRulesetSetting.AnimatedFreestyle, animatedFreestyle, (d, v) => d.SetFreestyleAnimated(v));
             bindToDisplays(TypeBeatRulesetSetting.SyllableBrightness, syllableBrightness, (d, v) => d.SetSungBrightness(v));
 
             // The sync tint (backlog 251) is a DISPLAY setting on those same terms, and the terms

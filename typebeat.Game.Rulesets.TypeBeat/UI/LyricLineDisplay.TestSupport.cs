@@ -26,6 +26,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// <summary>The width-matched glyph pool this line's freestyle cells shimmer through.</summary>
         internal IReadOnlyList<char> ShimmerPool => shimmerPool;
 
+        /// <summary>
+        /// Whether a freestyle cell is showing frozen static: its patch visible and its glyph's ink gone.
+        /// False for a cell that is not freestyle.
+        /// </summary>
+        internal bool FrozenStaticShown(int index)
+        {
+            int k = Array.IndexOf(freestyleCells, index);
+            return k >= 0 && freestylePatches[k].Alpha > 0 && cells[index].Colour.MaxAlpha == 0;
+        }
+
         /// <summary>Current alpha of the sung underline sweep's rail and its filled part. Test
         /// support for the one thing that separates the two hiding mods:
         /// <see cref="HideForFlashlight"/> fades these out along with the characters, and Recite

@@ -136,5 +136,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("press 7 into the reopened slot", () => InputManager.Key(Key.Number7));
             AddAssert("the new char landed", () => display.CellText(slot) == "7" && engine.Lines[0].Cells[slot].TypedChar == '7');
         }
+
+        [Test]
+        public void TestFrozenStaticWhenAnimationOff()
+        {
+            AddAssert("shimmer by default", () => !display.FrozenStaticShown(slot));
+
+            AddStep("turn the animation off", () => display.SetFreestyleAnimated(false));
+            AddUntilStep("open slot shows frozen static", () => display.FrozenStaticShown(slot));
+            AddAssert("ordinary cells are untouched", () => !display.FrozenStaticShown(0) && display.CellColour(0).MaxAlpha > 0);
+
+            AddStep("type a, b, x", () =>
+            {
+                InputManager.Key(Key.A);
+                InputManager.Key(Key.B);
+                InputManager.Key(Key.X);
+            });
+            AddUntilStep("the typed char replaces the static", () => !display.FrozenStaticShown(slot) && display.CellText(slot) == "x");
+            AddAssert("in the freestyle colour", () => display.CellColour(slot).Equals((ColourInfo)TypeBeatStyle.FreestyleChar));
+
+            AddStep("allow wrong input (backspace gate)", () => engine.AllowWrongInput = true);
+            AddStep("backspace", () => InputManager.Key(Key.BackSpace));
+            AddUntilStep("the reopened slot shows static again", () => display.FrozenStaticShown(slot));
+
+            AddStep("turn the animation back on", () => display.SetFreestyleAnimated(true));
+            AddUntilStep("the shimmer is back", () => !display.FrozenStaticShown(slot) && display.CellColour(slot).MaxAlpha > 0);
+        }
     }
 }
