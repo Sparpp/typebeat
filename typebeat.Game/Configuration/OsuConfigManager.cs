@@ -116,6 +116,8 @@ namespace typebeat.Game.Configuration
             // Audio
             SetDefault(OsuSetting.VolumeInactive, 0.25, 0, 1, 0.01);
 
+            SetDefault(OsuSetting.HitsoundVolume, 0.6, 0, 1, 0.01);
+
             SetDefault(OsuSetting.MenuMusic, true);
             SetDefault(OsuSetting.MenuTips, true);
 
@@ -510,6 +512,8 @@ namespace typebeat.Game.Configuration
         /// 483 retired (see the note below).
         /// </summary>
         BeatmapUpdateQueuePosition,
+
+        HitsoundVolume,
 
         // NOTE (backlog 483): the legacy osu! settings below were retired after an audit found they did
         // nothing in type!beat or misled the player. Their readers now use what the setting defaulted
