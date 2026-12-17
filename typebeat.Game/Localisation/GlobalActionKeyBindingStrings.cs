@@ -220,6 +220,16 @@ namespace typebeat.Game.Localisation
         public static LocalisableString EditorPasteTimings => new TranslatableString(getKey(@"editor_paste_timings"), @"Paste timings");
 
         /// <summary>
+        /// "Scroll left"
+        /// </summary>
+        public static LocalisableString EditorScrollLeft => new TranslatableString(getKey(@"editor_scroll_left"), @"Scroll left");
+
+        /// <summary>
+        /// "Scroll right"
+        /// </summary>
+        public static LocalisableString EditorScrollRight => new TranslatableString(getKey(@"editor_scroll_right"), @"Scroll right");
+
+        /// <summary>
         /// "Cycle grid spacing"
         /// </summary>
         public static LocalisableString EditorCycleGridSpacing => new TranslatableString(getKey(@"editor_cycle_grid_spacing"), @"Cycle grid spacing");

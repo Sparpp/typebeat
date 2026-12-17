@@ -13,12 +13,14 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics.Cursor;
 using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Graphics.Sprites;
+using typebeat.Game.Input.Bindings;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
@@ -35,7 +37,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     /// song time, hosted as a full-width strip directly beneath the waveform timeline so the two
     /// read as one surface. The strip owns its view window (initial zoom snapshotted from the
     /// waveform timeline): the wheel zooms it anchored at the time under the cursor, dragging
-    /// empty space pans it, and it re-centres on the playhead whenever playback starts.
+    /// empty space pans it, as do <see cref="GlobalAction.EditorScrollLeft"/> and
+    /// <see cref="GlobalAction.EditorScrollRight"/> (Shift with the wheel by default) and a
+    /// horizontal wheel, and it re-centres on the playhead whenever playback starts.
     /// Adjacent lines share ONE boundary: the handle at a line's start
     /// is also the previous line's end (<see cref="TypeBeatEditorOperations.SetLineStart"/>
     /// moves both sides together).
@@ -61,7 +65,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     /// centred on it; the top is the BACKING VOCAL lane (backlog 445, see LyricTimeline.BackingVocals.cs),
     /// and the line boundaries run through both.</para>
     /// </summary>
-    public partial class LyricTimeline : CompositeDrawable, IProvideCursor
+    public partial class LyricTimeline : CompositeDrawable, IProvideCursor, IScrollBindingHandler<GlobalAction>
     {
         [Resolved]
         private EditorBeatmap editorBeatmap { get; set; } = null!;
@@ -115,6 +119,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private double? pendingViewSnap;
 
         private const double zoom_step = 1.2;        // window scale per wheel notch
+        private const double pan_step = 0.1;         // fraction of the window panned per wheel notch
         private const double min_window_ms = 400;    // deepest zoom-in
         private const double max_window_ms = 120000; // furthest zoom-out
 
@@ -570,6 +575,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (DrawWidth <= 0)
                 return false;
 
+            // A horizontal wheel (a tilt wheel, a touchpad swipe, or a mouse wheel turned with Shift,
+            // which the framework hands over as a horizontal scroll) pans the view rather than zooming
+            // it. Same sign as the framework's horizontal scroll containers: positive is earlier.
+            if (Math.Abs(e.ScrollDelta.X) > Math.Abs(e.ScrollDelta.Y))
+            {
+                panByNotches(-e.ScrollDelta.X);
+                return true;
+            }
+
             // With the backing track selected and more than one of them, the wheel scrolls through
             // its tracks instead (backlog 460).
             if (scrollBackingTracks(e))
@@ -588,6 +602,80 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 viewStart = cursorTime - cursorX / DrawWidth * windowLength;
 
             return true;
+        }
+
+        /// <summary>
+        /// The pan bindings (Shift with the wheel by default, rebindable). They reach the strip ahead of
+        /// its own <see cref="OnScroll(ScrollEvent)"/>, so a handled one neither zooms the strip nor
+        /// falls through to the editor's seek. Only taken while the pointer is over the strip: elsewhere
+        /// the same gesture keeps its own meaning (the editor's faster seek, the playback speed).
+        /// A MOUSE wheel turned with Shift never matches the default here, because the framework turns
+        /// it into a horizontal scroll first; that arrives at <see cref="OnScroll(ScrollEvent)"/> and
+        /// pans the same way. The binding catches a touchpad's Shift scroll and any rebinding.
+        /// </summary>
+        public bool OnScroll(KeyBindingScrollEvent<GlobalAction> e) => panFor(e.Action, e.ScrollAmount, e);
+
+        /// <summary>The same actions bound to a key rather than the wheel: one notch per press.</summary>
+        public bool OnPressed(KeyBindingPressEvent<GlobalAction> e) => panFor(e.Action, 1, e);
+
+        public void OnReleased(KeyBindingReleaseEvent<GlobalAction> e)
+        {
+        }
+
+        private bool panFor(GlobalAction action, float notches, UIEvent e)
+        {
+            int direction;
+
+            switch (action)
+            {
+                case GlobalAction.EditorScrollLeft:
+                    direction = -1;
+                    break;
+
+                case GlobalAction.EditorScrollRight:
+                    direction = 1;
+                    break;
+
+                default:
+                    return false;
+            }
+
+            if (DrawWidth <= 0 || !pointerOverStrip())
+                return false;
+
+            panByNotches(direction * notches);
+            return true;
+        }
+
+        /// <summary>
+        /// Whether the pointer is on the strip and nothing drawn over it (a popover, a dialog) has taken
+        /// the hover: the strip itself, or one of its own blocks or handles, is in the hover chain.
+        /// </summary>
+        private bool pointerOverStrip()
+        {
+            var hovered = GetContainingInputManager()?.HoveredDrawables;
+
+            if (hovered == null)
+                return false;
+
+            foreach (var drawable in hovered)
+            {
+                for (Drawable? d = drawable; d != null; d = d.Parent)
+                {
+                    if (d == this)
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Pans the view by whole or fractional wheel notches (positive is later), without
+        /// seeking, and stops following the playhead as a drag-pan does.</summary>
+        private void panByNotches(double notches)
+        {
+            following = false;
+            viewStart += notches * pan_step * windowLength;
         }
 
         private double dragStartViewStart;

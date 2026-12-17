@@ -156,6 +156,8 @@ namespace typebeat.Game.Input.Bindings
             new KeyBinding(new[] { InputKey.Control, InputKey.J }, GlobalAction.EditorFlipVertically),
             new KeyBinding(new[] { InputKey.Control, InputKey.Alt, InputKey.MouseWheelDown }, GlobalAction.EditorDecreaseDistanceSpacing),
             new KeyBinding(new[] { InputKey.Control, InputKey.Alt, InputKey.MouseWheelUp }, GlobalAction.EditorIncreaseDistanceSpacing),
+            new KeyBinding(new[] { InputKey.Shift, InputKey.MouseWheelUp }, GlobalAction.EditorScrollLeft),
+            new KeyBinding(new[] { InputKey.Shift, InputKey.MouseWheelDown }, GlobalAction.EditorScrollRight),
             new KeyBinding(InputKey.None, GlobalAction.EditorToggleMoveControl),
             new KeyBinding(new[] { InputKey.Control, InputKey.R }, GlobalAction.EditorToggleRotateControl),
             new KeyBinding(new[] { InputKey.Control, InputKey.E }, GlobalAction.EditorToggleScaleControl),
@@ -648,6 +650,20 @@ namespace typebeat.Game.Input.Bindings
         /// </summary>
         [LocalisableDescription(typeof(GlobalActionKeyBindingStrings), nameof(GlobalActionKeyBindingStrings.EditorPasteTimings))]
         EditorPasteTimings,
+
+        /// <summary>
+        /// Pans the lyric editor's strip towards earlier time while the pointer is over it (Shift with the
+        /// wheel up by default), instead of zooming it.
+        /// </summary>
+        [LocalisableDescription(typeof(GlobalActionKeyBindingStrings), nameof(GlobalActionKeyBindingStrings.EditorScrollLeft))]
+        EditorScrollLeft,
+
+        /// <summary>
+        /// Pans the lyric editor's strip towards later time while the pointer is over it (Shift with the
+        /// wheel down by default), instead of zooming it.
+        /// </summary>
+        [LocalisableDescription(typeof(GlobalActionKeyBindingStrings), nameof(GlobalActionKeyBindingStrings.EditorScrollRight))]
+        EditorScrollRight,
     }
 
     public enum GlobalActionCategory

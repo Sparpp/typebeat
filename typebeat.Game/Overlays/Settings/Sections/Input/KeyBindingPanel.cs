@@ -77,6 +77,8 @@ namespace typebeat.Game.Overlays.Settings.Sections.Input
                         GlobalAction.EditorSeekForwards,
                         GlobalAction.EditorSeekToStart,
                         GlobalAction.EditorSeekToEnd,
+                        GlobalAction.EditorScrollLeft,
+                        GlobalAction.EditorScrollRight,
                     }),
                     new GlobalKeyBindingsSubsection(InputSettingsStrings.EditorTestPlaySection, GlobalActionCategory.EditorTestPlay),
                 }
