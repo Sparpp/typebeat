@@ -35,9 +35,6 @@ namespace typebeat.Game.Users.Drawables
 
         private readonly Bindable<bool> hideFlags = new BindableBool();
 
-        [Resolved]
-        private RankingsOverlay? rankingsOverlay { get; set; }
-
         public UpdateableFlag(CountryCode countryCode = CountryCode.Unknown)
         {
             CountryCode = countryCode;
@@ -69,7 +66,6 @@ namespace typebeat.Game.Users.Drawables
         protected override bool OnClick(ClickEvent e)
         {
             Action?.Invoke();
-            rankingsOverlay?.ShowCountry(CountryCode);
             return true;
         }
 

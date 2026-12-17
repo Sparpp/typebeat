@@ -14,7 +14,6 @@ using typebeat.Game.Extensions;
 using typebeat.Game.IO;
 using typebeat.Game.Screens.Play;
 using typebeat.Game.Screens.Play.HUD;
-using typebeat.Game.Screens.Play.HUD.HitErrorMeters;
 using typebeat.Game.Skinning.Components;
 using osuTK;
 using osuTK.Graphics;
@@ -114,8 +113,6 @@ namespace typebeat.Game.Skinning
                                     var leaderboard = container.OfType<DrawableGameplayLeaderboard>().FirstOrDefault();
                                     var comboCounter = container.OfType<ArgonComboCounter>().FirstOrDefault();
                                     var spectatorList = container.OfType<SpectatorList>().FirstOrDefault();
-                                    var hitError = container.OfType<HitErrorMeter>().FirstOrDefault();
-                                    var hitError2 = container.OfType<HitErrorMeter>().LastOrDefault();
 
                                     leaderboard?.Position = new Vector2(36, 115);
 
@@ -128,20 +125,6 @@ namespace typebeat.Game.Skinning
                                     }
 
                                     spectatorList?.Position = pos;
-
-                                    if (hitError != null)
-                                    {
-                                        hitError.Anchor = Anchor.CentreLeft;
-                                        hitError.Origin = Anchor.CentreLeft;
-                                    }
-
-                                    if (hitError2 != null)
-                                    {
-                                        hitError2.Anchor = Anchor.CentreRight;
-                                        hitError2.Scale = new Vector2(-1, 1);
-                                        // origin flipped to match scale above.
-                                        hitError2.Origin = Anchor.CentreLeft;
-                                    }
 
                                     foreach (var d in container.OfType<ISerialisableDrawable>())
                                         d.UsesFixedAnchor = true;

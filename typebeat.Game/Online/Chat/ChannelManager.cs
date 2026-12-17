@@ -28,7 +28,6 @@ using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.Multiplayer;
 using typebeat.Game.Overlays;
-using typebeat.Game.Overlays.Chat.Listing;
 using typebeat.Game.Overlays.Notifications;
 
 namespace typebeat.Game.Online.Chat
@@ -174,9 +173,7 @@ namespace typebeat.Game.Online.Chat
 
         private void currentChannelChanged(ValueChangedEvent<Channel> channel)
         {
-            bool isSelectorChannel = channel.NewValue is ChannelListing.ChannelListingChannel;
-
-            if (!isSelectorChannel)
+            if (channel.NewValue != null)
                 JoinChannel(channel.NewValue);
 
             Logger.Log($"Current channel changed to {channel.NewValue}");

@@ -77,7 +77,6 @@ using typebeat.Game.Screens.Play;
 using typebeat.Game.Screens.Play.Leaderboards;
 using typebeat.Game.Screens.Ranking;
 using typebeat.Game.Screens.Select;
-using typebeat.Game.Seasonal;
 using typebeat.Game.Skinning;
 using typebeat.Game.Updater;
 using typebeat.Game.Users;
@@ -409,10 +408,7 @@ namespace typebeat.Game
         {
             sentryLogger.AttachUser(API.LocalUser);
 
-            if (SeasonalUIConfig.ENABLED)
-                Dependencies.CacheAs(osuLogo = new OsuLogoChristmas { Alpha = 0 });
-            else
-                Dependencies.CacheAs(osuLogo = new OsuLogo { Alpha = 0 });
+            Dependencies.CacheAs(osuLogo = new OsuLogo { Alpha = 0 });
 
             // bind config int to database RulesetInfo
             configRuleset = LocalConfig.GetBindable<string>(OsuSetting.Ruleset);

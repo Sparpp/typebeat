@@ -113,10 +113,8 @@ namespace typebeat.Game.Overlays.Settings
             }
 
             [BackgroundDependencyLoader]
-            private void load(ChangelogOverlay? changelog)
+            private void load()
             {
-                Action = () => changelog?.ShowBuild(version);
-
                 Add(new OsuSpriteText
                 {
                     Font = OsuFont.GetFont(size: 16),

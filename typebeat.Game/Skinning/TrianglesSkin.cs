@@ -14,7 +14,6 @@ using typebeat.Game.Extensions;
 using typebeat.Game.Graphics;
 using typebeat.Game.IO;
 using typebeat.Game.Screens.Play.HUD;
-using typebeat.Game.Screens.Play.HUD.HitErrorMeters;
 using typebeat.Game.Skinning.Triangles;
 using osuTK;
 using osuTK.Graphics;
@@ -90,8 +89,6 @@ namespace typebeat.Game.Skinning
                                 {
                                     var leaderboard = container.OfType<DrawableGameplayLeaderboard>().FirstOrDefault();
                                     var spectatorList = container.OfType<SpectatorList>().FirstOrDefault();
-                                    var hitError = container.OfType<HitErrorMeter>().FirstOrDefault();
-                                    var hitError2 = container.OfType<HitErrorMeter>().LastOrDefault();
 
                                     leaderboard?.Position = new Vector2(40, 60);
 
@@ -102,20 +99,6 @@ namespace typebeat.Game.Skinning
                                         spectatorList.Anchor = Anchor.BottomLeft;
                                         spectatorList.Origin = Anchor.BottomLeft;
                                         spectatorList.Position = new Vector2(screen_edge_padding, -(song_progress_offset_height + screen_edge_padding));
-                                    }
-
-                                    if (hitError != null)
-                                    {
-                                        hitError.Anchor = Anchor.CentreLeft;
-                                        hitError.Origin = Anchor.CentreLeft;
-                                    }
-
-                                    if (hitError2 != null)
-                                    {
-                                        hitError2.Anchor = Anchor.CentreRight;
-                                        hitError2.Scale = new Vector2(-1, 1);
-                                        // origin flipped to match scale above.
-                                        hitError2.Origin = Anchor.CentreLeft;
                                     }
 
                                     foreach (var d in container.OfType<ISerialisableDrawable>())

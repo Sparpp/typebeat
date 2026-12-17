@@ -22,7 +22,6 @@ using typebeat.Game.IO;
 using typebeat.Game.Rulesets.Objects.Types;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Screens.Play.HUD;
-using typebeat.Game.Screens.Play.HUD.HitErrorMeters;
 using osuTK;
 using osuTK.Graphics;
 
@@ -392,7 +391,6 @@ namespace typebeat.Game.Skinning
                                     var combo = container.OfType<LegacyDefaultComboCounter>().FirstOrDefault();
                                     var spectatorList = container.OfType<SpectatorList>().FirstOrDefault();
                                     var leaderboard = container.OfType<DrawableGameplayLeaderboard>().FirstOrDefault();
-                                    var hitError = container.OfType<HitErrorMeter>().FirstOrDefault();
 
                                     Vector2 pos = new Vector2();
 
@@ -419,12 +417,6 @@ namespace typebeat.Game.Skinning
                                         leaderboard.X = 10;
                                     }
 
-                                    if (hitError != null)
-                                    {
-                                        hitError.Anchor = Anchor.BottomCentre;
-                                        hitError.Origin = Anchor.BottomCentre;
-                                    }
-
                                     foreach (var d in container.OfType<ISerialisableDrawable>())
                                         d.UsesFixedAnchor = true;
                                 })
@@ -432,7 +424,6 @@ namespace typebeat.Game.Skinning
                                     new LegacyDefaultComboCounter(),
                                     new SpectatorList(),
                                     new DrawableGameplayLeaderboard(),
-                                    new LegacyBarHitErrorMeter(),
                                 };
                             }
 

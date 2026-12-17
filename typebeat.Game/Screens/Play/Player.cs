@@ -33,7 +33,6 @@ using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.UI;
-using typebeat.Game.Rulesets.UI.Scrolling;
 using typebeat.Game.Scoring;
 using typebeat.Game.Scoring.Legacy;
 using typebeat.Game.Screens.Ranking;
@@ -275,9 +274,6 @@ namespace typebeat.Game.Screens.Play
 
             DrawableRuleset = ruleset.CreateDrawableRulesetWith(playableBeatmap, gameplayMods);
             dependencies.CacheAs(DrawableRuleset);
-
-            if (DrawableRuleset is IDrawableScrollingRuleset scrollingRuleset)
-                dependencies.CacheAs(scrollingRuleset.ScrollingInfo);
 
             ScoreProcessor = ruleset.CreateScoreProcessor();
             ScoreProcessor.Mods.Value = gameplayMods;

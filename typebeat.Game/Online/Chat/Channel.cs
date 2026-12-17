@@ -12,7 +12,6 @@ using osu.Framework.Bindables;
 using osu.Framework.Lists;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Overlays.Chat;
-using typebeat.Game.Overlays.Chat.Listing;
 
 namespace typebeat.Game.Online.Chat
 {
