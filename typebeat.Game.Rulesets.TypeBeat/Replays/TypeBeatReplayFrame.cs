@@ -11,7 +11,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
     /// <summary>
     /// One discrete typing input event. Typing has no positional state, so unlike the circle games a
     /// type!beat replay is not a sampled stream: it is exactly the sequence of engine mutations, one
-    /// frame per accepted call into <see cref="Gameplay.TypingEngine"/>.
+    /// frame per accepted call into <see cref="Gameplay.TypingEngine"/>, plus the KEY frames
+    /// (<see cref="KEY_DOWN"/>, <see cref="KEY_UP"/>, see below) that record the keyboard itself so a
+    /// replay holds the run's whole input, which never reach the engine.
     ///
     /// <para><b>Frame format (the recalculation contract).</b> A frame is (Time, Character):</para>
     /// <list type="bullet">
@@ -92,8 +94,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
     /// argument does not depend on the word's size at all: the stable-header strip matches the
     /// POSITION PAIR (256, -500) exactly, and a CONFIG frame's MouseX is 0x00 with a MouseY that is
     /// never negative, so neither coordinate can match whatever the flags word grows to. The
-    /// sentinels sit at 0x00, 0x01, 0x08 and 0x0A, below every printable mark, so nothing
-    /// collides. Bit 12 pushed the word to 4096 and the ceiling to 8191, and bit 13 pushes them to
+    /// sentinels sit at 0x00, 0x01, 0x03 to 0x06, 0x08 and 0x0A (0x02 is reserved), below every
+    /// printable mark, so nothing collides. Bit 12 pushed the word to 4096 and the ceiling to 8191, and bit 13 pushes them to
     /// 8192 and 16383, and bit 14 to 16384 and 32767; none of them changes anything about that
     /// argument, which never depended on the
     /// word's size: the strip matches the POSITION PAIR (256, -500) exactly, and a CONFIG frame's
@@ -199,7 +201,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
     /// <c>ReplayEngineFeed.Apply</c> deliberately does not apply it to anything.</para>
     ///
     /// <para><b>A sentinel this client does not know</b> is IGNORED rather than typed
-    /// (<c>ReplayEngineFeed.Apply</c>): any character below 0x20 that is not one of the six this build knows (<see cref="CONFIG"/>, <see cref="BACKSPACE"/>, <see cref="ENTER"/>, <see cref="CONFIG_EXTENDED"/>, <see cref="RELEASE"/> and <see cref="STREAM_TICK"/>, the last of which is ignored too)
+    /// (<c>ReplayEngineFeed.Apply</c>): any character below 0x20 that is not one of the eight this build knows (<see cref="CONFIG"/>, <see cref="BACKSPACE"/>, <see cref="ENTER"/>, <see cref="CONFIG_EXTENDED"/>, <see cref="RELEASE"/>, <see cref="STREAM_TICK"/>, <see cref="KEY_DOWN"/> and <see cref="KEY_UP"/>, the last three of which are ignored too)
     /// resolves no cell and mutates nothing, so a frame kind added later degrades to a missing input
     /// on an older client instead of a wrong-key judgement that desynchronises every keystroke after
     /// it. <see cref="ENTER"/> itself needs no era bit for the opposite reason: a replay recorded
@@ -209,9 +211,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
     /// <para><b>A hold's release (<see cref="RELEASE"/>, 0x03)</b> needs no era bit: it exists only in
     /// replays of maps with holds. Legacy mapping: MouseX = 3, MouseY = 0.</para>
     ///
-    /// <para>Only EFFECTIVE inputs are recorded (calls where the engine mutated state), which is what
-    /// makes playback deterministic: replaying performs, per frame, <c>Update(Time)</c> then the
-    /// keystroke, the same call sequence live play makes.</para>
+    /// <para><b>Key frames (<see cref="KEY_DOWN"/>, 0x05, and <see cref="KEY_UP"/>, 0x06)</b> record
+    /// the keyboard rather than the engine, so a replay holds the run's whole input: one frame when a
+    /// physical key goes down and one when it comes back up, for every key the gameplay key handler
+    /// receives, modifiers included. A key is named by a number local to the run
+    /// (<see cref="KeyNumber"/>): 1, 2, 3 and on in the order each key was first pressed in the run,
+    /// the same number for the same key for the whole run, and 0 for a key the framework reports as
+    /// unknown, so a replay never names a physical key. The OS's own key repeat writes no down
+    /// frame, and a key still held when the run ends has no up frame. Legacy mapping: MouseX = 5 or 6,
+    /// MouseY = the key number. The time is on the run's own axis like every other frame's (the lyric
+    /// time the engine stood at, or the wall stamp under Puppeteer). A key's down frame is written
+    /// before any character its press typed. The stream stays in time order, which the .osr decoder
+    /// needs (it drops a frame stamped earlier than the one before it): a key frame stamped later
+    /// than a press still waiting for its text commit, or at the same time but after it, is held
+    /// back until that press is written (see <see cref="ReplayKeyFrames"/>).</para>
+    ///
+    /// <para>They never reach the engine (<c>ReplayEngineFeed.Apply</c> returns on them before
+    /// ticking anything, as an older client does for a sentinel it does not know), so a replay
+    /// re-derives exactly as it would without them, and they need no era bit.</para>
+    ///
+    /// <para>Of the engine's inputs, only EFFECTIVE ones are recorded (calls where the engine mutated
+    /// state), which is what makes playback deterministic: replaying performs, per frame,
+    /// <c>Update(Time)</c> then the keystroke, the same call sequence live play makes.</para>
     /// <para><b>Second word, bit 8 (value 256): <see cref="JapaneseInputEra3"/>.</b> Japanese
     /// Polyglot Space to Skip abandons the rest of the authored word rather than one character,
     /// and the romaji input plan reads a single-word line original per timed unit and records the
@@ -294,6 +315,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// played (<c>ReplayEngineFeed.Apply</c>). Legacy mapping: MouseX = 4, MouseY = 0.
         /// </summary>
         public const char STREAM_TICK = '\u0004';
+
+        /// <summary>
+        /// Sentinel character for a KEY going down (ASCII ENQ), with the key's run-local number in
+        /// <see cref="KeyNumber"/>. Never fed to the engine. Legacy mapping: MouseX = 5, MouseY = the
+        /// key number.
+        /// </summary>
+        public const char KEY_DOWN = '\u0005';
+
+        /// <summary>
+        /// Sentinel character for a KEY coming back up (ASCII ACK), with the same
+        /// <see cref="KeyNumber"/> its down frame carried. Never fed to the engine. Legacy mapping:
+        /// MouseX = 6, MouseY = the key number.
+        /// </summary>
+        public const char KEY_UP = '\u0006';
+
+        /// <summary>
+        /// The run-local number of the key a <see cref="KEY_DOWN"/> or <see cref="KEY_UP"/> frame is
+        /// about: 1, 2, 3 and on in the order each physical key was first pressed in the run, kept by
+        /// that key for the whole run, and 0 for a key the framework reports as unknown. Zero on every
+        /// other kind of frame.
+        /// </summary>
+        public int KeyNumber;
 
         /// <summary>
         /// The character fed to the engine (layout-remapped, Shift-cased), or a sentinel
@@ -674,6 +717,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
 
         public bool IsStreamTick => Character == STREAM_TICK;
 
+        public bool IsKeyDown => Character == KEY_DOWN;
+
+        public bool IsKeyUp => Character == KEY_UP;
+
+        /// <summary>Whether this is a <see cref="KEY_DOWN"/> or <see cref="KEY_UP"/> frame, which the engine never sees.</summary>
+        public bool IsKeyEvent => IsKeyDown || IsKeyUp;
+
         /// <summary>
         /// Whether <paramref name="frame"/> is the first frame a run opens with, its
         /// <see cref="CONFIG"/> header, read straight off the legacy encoding (<see cref="FromLegacy"/>
@@ -771,11 +821,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
 
         };
 
+        /// <summary>
+        /// A key frame: <see cref="KEY_DOWN"/> when <paramref name="down"/>, <see cref="KEY_UP"/>
+        /// otherwise, for the key numbered <paramref name="keyNumber"/> in this run.
+        /// </summary>
+        public static TypeBeatReplayFrame CreateKeyFrame(double time, bool down, int keyNumber) => new TypeBeatReplayFrame(time, down ? KEY_DOWN : KEY_UP)
+        {
+            KeyNumber = keyNumber,
+        };
+
         public void FromLegacy(LegacyReplayFrame currentFrame, IBeatmap beatmap, ReplayFrame? lastFrame = null)
         {
             Character = (char)(int)(currentFrame.MouseX ?? 0);
 
             int flags = (int)(currentFrame.MouseY ?? 0);
+
+            // A key frame's MouseY is its key number, not a flags word.
+            if (IsKeyEvent)
+            {
+                KeyNumber = flags;
+                return;
+            }
 
             // The two header kinds carry DIFFERENT words in the same slot, so each decodes its own
             // and leaves the other's fields false. Before backlog 347 every frame decoded the first
@@ -786,7 +852,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         }
 
         public LegacyReplayFrame ToLegacy(IBeatmap beatmap) =>
-            new LegacyReplayFrame(Time, Character, IsConfig ? ReplayEraBits.Encode(this, EraWord.Config) : IsConfigExtended ? ReplayEraBits.Encode(this, EraWord.ConfigExtended) : 0, ReplayButtonState.None);
+            new LegacyReplayFrame(Time, Character, IsConfig ? ReplayEraBits.Encode(this, EraWord.Config) : IsConfigExtended ? ReplayEraBits.Encode(this, EraWord.ConfigExtended) : IsKeyEvent ? KeyNumber : 0, ReplayButtonState.None);
 
         /// <summary>
         /// Never equivalent: every frame is a discrete keystroke. Two identical characters at the

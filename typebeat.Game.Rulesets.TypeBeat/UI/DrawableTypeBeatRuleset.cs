@@ -203,7 +203,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// <see cref="TypeBeatReplayRecorder.RecordInput"/>).
         /// </summary>
         internal void RecordTypingInput(char character, double time, double? wallStamp = null) =>
-            ((KeyBindingInputManager as IHasRecordingHandler)?.Recorder as TypeBeatReplayRecorder)?.RecordInput(character, time, wallStamp);
+            activeRecorder?.RecordInput(character, time, wallStamp);
+
+        /// <summary>
+        /// Recording seam for the key handler's KEY frames (see
+        /// <see cref="TypeBeatReplayRecorder.RecordKey"/>). No-op while not recording, like
+        /// <see cref="RecordTypingInput"/>.
+        /// </summary>
+        internal void RecordKeyFrame(ReplayKeyFrames.Pending frame) =>
+            activeRecorder?.RecordKey(frame.Down, frame.KeyNumber, frame.Time, frame.WallStamp);
+
+        /// <summary>Whether the active recorder stamps this run on the Puppeteer wall axis (false while not recording).</summary>
+        internal bool RecordsOnWallAxis => activeRecorder?.StampsOnWallAxis == true;
+
+        private TypeBeatReplayRecorder? activeRecorder => (KeyBindingInputManager as IHasRecordingHandler)?.Recorder as TypeBeatReplayRecorder;
 
         private TypingEngine createEngine()
         {

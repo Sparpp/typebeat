@@ -177,7 +177,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private TypeBeatRulesetConfigManager config => (TypeBeatRulesetConfigManager)RulesetConfigs.GetConfigFor(new TypeBeatRuleset())!;
 
         /// <summary>The recorded keystrokes, without the CONFIG header frames the recorder stamps ahead of the first one.</summary>
-        private List<TypeBeatReplayFrame> keystrokes => Player.GameplayState.Score.Replay.Frames.OfType<TypeBeatReplayFrame>().Where(f => !f.IsConfig && !f.IsConfigExtended).ToList();
+        private List<TypeBeatReplayFrame> keystrokes => Player.GameplayState.Score.Replay.Frames.OfType<TypeBeatReplayFrame>().Where(f => !f.IsConfig && !f.IsConfigExtended && !f.IsKeyEvent).ToList();
 
         private EmulatedTextInput os => ((KeycapManualInputManager)InputManager).TextInput;
 

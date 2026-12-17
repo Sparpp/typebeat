@@ -37,7 +37,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private LyricLine? nextTestLine;
         private EmulatedTextInput os => ((KeycapManualInputManager)InputManager).TextInput;
         private TypeBeatRulesetConfigManager config => (TypeBeatRulesetConfigManager)RulesetConfigs.GetConfigFor(new TypeBeatRuleset())!;
-        private List<TypeBeatReplayFrame> frames => Player.GameplayState.Score.Replay.Frames.OfType<TypeBeatReplayFrame>().ToList();
+        /// <summary>The recorded engine frames; the key frames (KEY_DOWN, KEY_UP) record the keyboard and are TestSceneTypeBeatReplayRecording's.</summary>
+        private List<TypeBeatReplayFrame> frames => Player.GameplayState.Score.Replay.Frames.OfType<TypeBeatReplayFrame>().Where(f => !f.IsKeyEvent).ToList();
         private OsuSpriteText ruby(string text) => display.ChildrenOfType<OsuSpriteText>().Single(t => t.Text.ToString() == text);
 
         public override void SetUpSteps()

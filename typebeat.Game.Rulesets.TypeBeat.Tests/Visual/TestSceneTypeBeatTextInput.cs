@@ -59,7 +59,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private TypingEngine engine => playfield.Engine;
 
-        private List<TypeBeatReplayFrame> frames => Player.GameplayState.Score.Replay.Frames.OfType<TypeBeatReplayFrame>().ToList();
+        /// <summary>The recorded engine frames; the key frames (KEY_DOWN, KEY_UP) record the keyboard and are TestSceneTypeBeatReplayRecording's.</summary>
+        private List<TypeBeatReplayFrame> frames => Player.GameplayState.Score.Replay.Frames.OfType<TypeBeatReplayFrame>().Where(f => !f.IsKeyEvent).ToList();
+
+        /// <summary>Every recorded frame, the key frames included.</summary>
+        private List<TypeBeatReplayFrame> allFrames => Player.GameplayState.Score.Replay.Frames.OfType<TypeBeatReplayFrame>().ToList();
 
         /// <summary>The recorded keystrokes, without the CONFIG header frames the recorder stamps ahead of the first one.</summary>
         private List<TypeBeatReplayFrame> keystrokes => frames.Where(f => !f.IsConfig && !f.IsConfigExtended).ToList();
@@ -330,6 +334,50 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("gameplay time moved on before the commit came", () => Math.Round(arrived), () => Is.GreaterThan(Math.Round(pressed)));
             AddAssert("stamped with the key's time, not the commit's", () => keystrokes[0].Time, () => Is.EqualTo(Math.Round(pressed)));
             AddAssert("correct", () => cell(0).State == CellState.Correct);
+            AddAssert("the run re-derives exactly", reDerivedMatchesLive);
+        }
+
+        /// <summary>
+        /// A key that comes up while its press still waits for its commit: the up frame is stamped
+        /// LATER than the character, which is written later but at the time it is judged at (its key's
+        /// own, or a later key's that advanced the engine meanwhile), so it is held until the character
+        /// is written. Written as it came, the up frame would go ahead of an
+        /// earlier stamp, and the .osr decoder drops a frame that goes back in time.
+        /// </summary>
+        [Test]
+        public void TestAKeyUpWhileItsPressWaitsKeepsTheFramesInTimeOrder()
+        {
+            double pressed = 0;
+            double released = 0;
+
+            load();
+
+            holdThePairingGrace();
+            AddStep("hold A, committing nothing yet", () =>
+            {
+                pressed = handler.Time.Current;
+                os.CommitOnNextPress(null);
+                InputManager.PressKey(Key.A);
+            });
+            waitFramesAfter(() => pressed);
+            AddStep("release A", () =>
+            {
+                released = handler.Time.Current;
+                InputManager.ReleaseKey(Key.A);
+            });
+            AddStep("the OS commits 'a' now", () => os.Text("a"));
+            AddUntilStep("typed once", () => engine.CaretIndex == 1 && keystrokes.Count == 1);
+            releaseThePairingGrace();
+
+            AddAssert("the key came up after it went down", () => Math.Round(released), () => Is.GreaterThan(Math.Round(pressed)));
+
+            // Non-vacuity: the up frame really is stamped later than the character it was held
+            // behind (the character carries its key's time, or a later key repeat's if the framework
+            // repeated the held key, which also advances the engine, and either is before the release).
+            AddAssert("the up frame is stamped later than the character", () => allFrames.Single(f => f.IsKeyUp).Time, () => Is.GreaterThan(keystrokes[0].Time));
+            AddAssert("down, character, up", () => string.Join(" ", allFrames.Skip(2).Select(f => f.IsKeyDown ? $"+{f.KeyNumber}" : f.IsKeyUp ? $"-{f.KeyNumber}" : f.Character.ToString())),
+                () => Is.EqualTo("+1 a -1"));
+            AddAssert("every frame in time order", () => allFrames.Zip(allFrames.Skip(1)).All(pair => pair.First.Time <= pair.Second.Time));
             AddAssert("the run re-derives exactly", reDerivedMatchesLive);
         }
 

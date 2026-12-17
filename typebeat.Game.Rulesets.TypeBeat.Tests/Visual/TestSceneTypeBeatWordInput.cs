@@ -94,7 +94,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private TypingEngine engine => playfield.Engine;
 
-        private List<TypeBeatReplayFrame> frames => Player.GameplayState.Score.Replay.Frames.OfType<TypeBeatReplayFrame>().ToList();
+        /// <summary>The recorded engine frames; the key frames (KEY_DOWN, KEY_UP) record the keyboard and are TestSceneTypeBeatReplayRecording's.</summary>
+        private List<TypeBeatReplayFrame> frames => Player.GameplayState.Score.Replay.Frames.OfType<TypeBeatReplayFrame>().Where(f => !f.IsKeyEvent).ToList();
 
         private LyricLineDisplay activeDisplay => playfield.ChildrenOfType<LyricLineDisplay>().Single(d => d.Line == engine.Lines[0]);
 

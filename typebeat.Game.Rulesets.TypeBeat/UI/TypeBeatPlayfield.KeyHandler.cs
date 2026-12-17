@@ -123,6 +123,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// replay reproduces the score bit-exactly. While a replay is attached the ruleset input
         /// manager stops forwarding real input (<c>UseParentInput = false</c>), so this handler is
         /// naturally inert during playback.</para>
+        ///
+        /// <para>Every key this handler receives going down (a fresh press, never a repeat) and coming
+        /// up is recorded too, as a KEY frame with a run-local key number, so a replay holds the run's
+        /// whole input (see <see cref="TypeBeatReplayFrame.KEY_DOWN"/>). Those frames are no engine
+        /// call and playback ignores them.</para>
         /// </summary>
         private partial class TypeBeatKeyHandler : Drawable
         {
@@ -300,6 +305,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 if (engine.UsesJapaneseRomaji)
                     playfield.setImeComposition(engine.JapanesePending);
+
+                // Key frames held behind a press that has since been written (or given up on).
+                writeKeyFrames();
             }
 
             protected override void Dispose(bool isDisposing)
@@ -387,6 +395,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 /// <summary>The Puppeteer wall stamp when the key went down (see <see cref="TypeBeatModPuppeteer.WallStampMs"/>), null without a tape.</summary>
                 public double? WallStamp;
+
+                /// <summary>The newest key event when the press was made (its own key going down), which its frames are written after.</summary>
+                public long Order;
             }
 
             private sealed class CommittedText
@@ -524,24 +535,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 foreach (var (press, text) in resolved)
                 {
-                    if (!engine.KeyTimeJudgement)
-                    {
-                        resolvePress(press.Plan, text, Math.Round(Time.Current), press.Key);
-                        continue;
-                    }
-
-                    // A Puppeteer run is recorded on the wall axis, so the frames this press makes
-                    // carry the stamp of the instant it is judged at too, not the one the pairing
-                    // resolved in, or the transform would re-derive it at a later track time.
-                    resolvingWallStamp = judgedWallStampOf(press);
+                    // The frames this press makes belong right after its own key's down frame.
+                    resolvingOrder = press.Order;
 
                     try
                     {
-                        resolvePress(press.Plan, text, judgedTimeOf(press), press.Key);
+                        if (!engine.KeyTimeJudgement)
+                        {
+                            resolvePress(press.Plan, text, Math.Round(Time.Current), press.Key);
+                            continue;
+                        }
+
+                        // A Puppeteer run is recorded on the wall axis, so the frames this press makes
+                        // carry the stamp of the instant it is judged at too, not the one the pairing
+                        // resolved in, or the transform would re-derive it at a later track time.
+                        resolvingWallStamp = judgedWallStampOf(press);
+
+                        try
+                        {
+                            resolvePress(press.Plan, text, judgedTimeOf(press), press.Key);
+                        }
+                        finally
+                        {
+                            resolvingWallStamp = null;
+                        }
                     }
                     finally
                     {
-                        resolvingWallStamp = null;
+                        resolvingOrder = null;
                     }
                 }
             }
@@ -565,8 +586,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// <summary>The wall stamp of <see cref="judgedTimeOf"/>'s instant, clamped the same way so stamps stay in order.</summary>
             private double? judgedWallStampOf(PendingPress press) => press.WallStamp is double stamp ? Math.Max(stamp, lastKeyWallStamp) : null;
 
-            /// <summary>Records one effective input at <paramref name="time"/> (see <see cref="resolvingWallStamp"/> for its wall stamp).</summary>
-            private void record(char character, double time) => drawableRuleset?.RecordTypingInput(character, time, resolvingWallStamp);
+            /// <summary>
+            /// Records one effective input at <paramref name="time"/> (see <see cref="resolvingWallStamp"/> for its wall stamp),
+            /// after every held key frame that comes before it (see <see cref="ReplayKeyFrames"/>), so the stream stays in order.
+            /// </summary>
+            private void record(char character, double time)
+            {
+                writeKeyFramesBefore(time);
+                drawableRuleset?.RecordTypingInput(character, time, resolvingWallStamp);
+            }
 
             /// <summary>
             /// The highest time this handler has advanced the engine to on a key's behalf (see
@@ -703,7 +731,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (text != null)
                     return resolvePress(plan, text, time, key);
 
-                waitingPresses.Add(new PendingPress { Plan = plan, Key = key, Since = pairingNow, KeyTime = time, WallStamp = wallStampNow });
+                waitingPresses.Add(new PendingPress { Plan = plan, Key = key, Since = pairingNow, KeyTime = time, WallStamp = wallStampNow, Order = keyFrames.LastOrder });
                 return false;
             }
 
@@ -875,6 +903,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             protected override void OnKeyUp(KeyUpEvent e)
             {
+                // The key's up frame, ahead of the release it may cause below.
+                keyCameUp(e.Key, Math.Round(Time.Current));
+
                 if (heldKey != null && e.Key == heldKey)
                     releaseHold(Math.Round(Time.Current));
 
@@ -901,6 +932,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 // recorded, and what the .osr format can store exactly. Sub-ms quantisation is far
                 // below input timing noise (Time.Current is already frame-quantised).
                 double time = Math.Round(Time.Current);
+
+                // The key's down frame, ahead of anything its press goes on to record. The OS's own
+                // key repeat is not a press and writes none.
+                if (!e.Repeat)
+                    keyWentDown(e.Key, time);
 
                 // Another key going down ends a hold first, as its own recorded frame, and drops the held key's repeats.
                 if (engine.ActiveHold != null && !e.Repeat && e.Key != heldKey && !isModifier(e.Key))

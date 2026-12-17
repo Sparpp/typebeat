@@ -47,6 +47,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private List<TypeBeatReplayFrame> frames => Player.GameplayState.Score.Replay.Frames.OfType<TypeBeatReplayFrame>().ToList();
 
+        /// <summary>The recorded frames without the key frames (KEY_DOWN, KEY_UP): the header and the engine's inputs.</summary>
+        private List<TypeBeatReplayFrame> inputFrames => frames.Where(f => !f.IsKeyEvent).ToList();
+
         protected override IBeatmap CreateBeatmap(RulesetInfo ruleset)
         {
             var beatmap = new Beatmap { HitObjects = new List<Rulesets.Objects.HitObject>() };
@@ -101,9 +104,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // Strict play never writes an erasable char, so backspace is gated off at the key
             // handler: no engine call, and nothing reaches the recorder.
             int framesBeforeBackspace = 0;
-            AddStep("capture frame count", () => framesBeforeBackspace = frames.Count);
+            AddStep("capture frame count", () => framesBeforeBackspace = inputFrames.Count);
             AddStep("press Backspace (gated off)", () => InputManager.Key(Key.BackSpace));
-            AddAssert("backspace recorded nothing", () => frames.Count == framesBeforeBackspace);
+            AddAssert("backspace recorded no input", () => inputFrames.Count == framesBeforeBackspace);
             AddAssert("backspace changed no engine state", () =>
                 playfield.Engine.CaretIndex == 2
                 && playfield.Engine.Lines[0].Cells[1].State == CellState.Correct
@@ -120,7 +123,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             // The two header frames, then one frame per effective input, in press order.
             AddAssert("frame sequence recorded", () =>
-                string.Concat(frames.Select(f => f.Character)) == "\0\u0001zxa b");
+                string.Concat(inputFrames.Select(f => f.Character)) == "\0\u0001zxa b");
 
             assertCommonRecordingInvariants(syllableEra: true);
         }
@@ -159,7 +162,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the final line sealed early and the run finished", () => playfield.Engine.IsFinished);
 
             AddAssert("frame sequence records the erase", () =>
-                string.Concat(frames.Select(f => f.Character)) == "\0\u0001zq\ba b");
+                string.Concat(inputFrames.Select(f => f.Character)) == "\0\u0001zq\ba b");
 
             AddAssert("config frame carries allow-wrong-input on", () => frames[0].IsConfig && frames[0].AllowWrongInput);
 
@@ -203,7 +206,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // EARLY FINISH: the map's only line is fully typed, so it seals now and the run ends
             // (see TestKeystrokesAreRecordedAndReproduceTheLiveRun for why the caret read is false).
             AddAssert("the final line sealed early and the run finished", () => playfield.Engine.IsFinished);
-            AddAssert("frame sequence recorded", () => string.Concat(frames.Select(f => f.Character)) == "\0\u0001za b");
+            AddAssert("frame sequence recorded", () => string.Concat(inputFrames.Select(f => f.Character)) == "\0\u0001za b");
 
             // The load-bearing difference, on a cell whose point target is nowhere near the press:
             // 'a' is timed at 75000 and is typed within a second of the line starting, yet it sits
@@ -223,6 +226,85 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             assertCommonRecordingInvariants(syllableEra: false);
         }
+
+        /// <summary>
+        /// The KEY frames, end to end through the real input stack: every key the handler receives
+        /// going down and coming up (a lone modifier included), numbered 1, 2, 3 in the order each
+        /// key is first pressed in the run, the same number again for a key pressed again, each down
+        /// frame ahead of the character its press typed and stamped at the same time, and overlapping
+        /// keys in the order they went down and came up.
+        /// </summary>
+        [Test]
+        public void TestKeyFramesAreRecordedInEventOrderWithRunNumbers()
+        {
+            CreateTest();
+
+            AddUntilStep("line 0 active", () => playfield.Engine.ActiveLineIndex == 0);
+
+            AddStep("press and release Left Shift", () =>
+            {
+                InputManager.PressKey(Key.LShift);
+                InputManager.ReleaseKey(Key.LShift);
+            });
+            AddStep("press Z", () => InputManager.Key(Key.Z));
+            AddStep("hold A", () => InputManager.PressKey(Key.A));
+            AddStep("hold Space", () => InputManager.PressKey(Key.Space));
+            AddStep("release A and Space", () =>
+            {
+                InputManager.ReleaseKey(Key.A);
+                InputManager.ReleaseKey(Key.Space);
+            });
+            AddStep("press and release Left Shift again", () =>
+            {
+                InputManager.PressKey(Key.LShift);
+                InputManager.ReleaseKey(Key.LShift);
+            });
+            AddStep("press B", () => InputManager.Key(Key.B));
+
+            AddAssert("the final line sealed early and the run finished", () => playfield.Engine.IsFinished);
+
+            AddAssert("key frames and characters in event order", () => describe(frames.Skip(2)),
+                () => Is.EqualTo("+1 -1 +2 z -2 +3 a +4 _ -3 -4 +1 -1 +5 b -5"));
+
+            AddAssert("each down frame is stamped with its character's time", () =>
+                "zab".All(c => frames.Single(f => f.Character == c).Time == frames[frames.FindIndex(f => f.Character == c) - 1].Time));
+
+            assertCommonRecordingInvariants(syllableEra: true);
+        }
+
+        /// <summary>
+        /// A press whose text commit lands a frame after its key, with the key already back up by
+        /// then: the character is written at the key's own time, so the up frame (made earlier, in
+        /// the key's own frame) is held until the character is written and the stream stays in
+        /// order: down, character, up.
+        /// </summary>
+        [Test]
+        public void TestAKeyUpWaitsForItsLateCharacter()
+        {
+            CreateTest();
+
+            AddUntilStep("line 0 active", () => playfield.Engine.ActiveLineIndex == 0);
+
+            AddStep("tap Z, its commit a frame late", () =>
+            {
+                ((KeycapManualInputManager)InputManager).TextInput.CommitLateOnNextPress("z");
+                InputManager.Key(Key.Z);
+            });
+            AddUntilStep("typed", () => inputFrames.Count == 3);
+            AddStep("press A", () => InputManager.Key(Key.A));
+            AddStep("press Space", () => InputManager.Key(Key.Space));
+            AddStep("press B", () => InputManager.Key(Key.B));
+
+            AddAssert("the run finished", () => playfield.Engine.IsFinished);
+            AddAssert("down, character, up", () => describe(frames.Skip(2)),
+                () => Is.EqualTo("+1 z -1 +2 a -2 +3 _ -3 +4 b -4"));
+
+            assertCommonRecordingInvariants(syllableEra: true);
+        }
+
+        /// <summary>Key frames as +n (down) and -n (up), characters as themselves, a space as '_'.</summary>
+        private static string describe(IEnumerable<TypeBeatReplayFrame> recorded) =>
+            string.Join(" ", recorded.Select(f => f.IsKeyDown ? $"+{f.KeyNumber}" : f.IsKeyUp ? $"-{f.KeyNumber}" : f.Character == ' ' ? "_" : f.Character.ToString()));
 
         /// <summary>
         /// <paramref name="syllableEra"/> is the judgement rule the run was played under, which

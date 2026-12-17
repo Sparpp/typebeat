@@ -29,6 +29,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
     /// it ships. Since backlog 347 a second header, the EXTENDED CONFIG frame, follows it at the same
     /// time with the second flags word (the rush cap's accuracy era and the second input era).
     ///
+    /// <para>The key handler also records the KEYBOARD itself through <see cref="RecordKey"/>: a
+    /// frame for each key going down and coming up (see <see cref="TypeBeatReplayFrame.KEY_DOWN"/>),
+    /// so a replay holds the run's whole input. Such a frame is no engine call and playback ignores
+    /// it, but it is a recorded event all the same, so the first one of a run opens it with the
+    /// header frames just as a first typed character does.</para>
+    ///
     /// <para><b>THE FRAME AXIS (backlog 256).</b> Ordinarily a frame's time is the lyric time the
     /// engine was fed at, and that is the whole of it. Under the PUPPETEER mod the song's position
     /// is a function of the typing, so a lyric time is an output of the tape model rather than an
@@ -103,25 +109,53 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// </summary>
         public void RecordInput(char character, double time, double? wallStamp = null)
         {
-            if (!configEmitted)
-            {
-                configEmitted = true;
+            emitHeaderAt(time);
+            emit(new TypeBeatReplayFrame(stampOf(time, wallStamp), character));
+        }
 
-                // The axis decision, made once. The CONFIG frame's own time is the ANCHOR under
-                // bit 9: the track position the tape started at, which is also the origin every
-                // other frame's stamp is measured from. One number, two jobs, and it is the whole of
-                // what the transform needs to re-derive the run.
-                wallStamped = WallStamps(puppeteer);
+        /// <summary>
+        /// Record one key frame (see <see cref="TypeBeatReplayFrame.KEY_DOWN"/>): a key went down
+        /// when <paramref name="down"/>, came up otherwise. <paramref name="time"/> and
+        /// <paramref name="wallStamp"/> are the lyric time and the Puppeteer wall stamp of the moment it
+        /// did, read off exactly what a typed character's are, so it lands on the run's axis like
+        /// one. The first key frame of a run opens it with the header frames, as a first typed
+        /// character does.
+        /// </summary>
+        public void RecordKey(bool down, int keyNumber, double time, double? wallStamp = null)
+        {
+            emitHeaderAt(time);
+            emit(TypeBeatReplayFrame.CreateKeyFrame(stampOf(time, wallStamp), down, keyNumber));
+        }
 
-                double configTime = wallStamped ? AnchorTimeFor(puppeteer!.AnchorMs!.Value) : time;
+        /// <summary>
+        /// Whether this run's frames are, or once its header is written will be, stamped on the
+        /// Puppeteer wall axis, so a caller ordering frames compares them on the axis they are
+        /// written on.
+        /// </summary>
+        public bool StampsOnWallAxis => configEmitted ? wallStamped : WallStamps(puppeteer);
 
-                var (config, extended) = HeaderFramesFor(engine, configTime, wallStamped);
+        private double stampOf(double time, double? wallStamp) => wallStamped && wallStamp is double stamp ? stamp : StampFor(puppeteer, wallStamped, time);
 
-                emit(config);
-                emit(extended);
-            }
+        /// <summary>Writes the two header frames ahead of a run's first frame, which is at <paramref name="time"/>.</summary>
+        private void emitHeaderAt(double time)
+        {
+            if (configEmitted)
+                return;
 
-            emit(new TypeBeatReplayFrame(wallStamped && wallStamp is double stamp ? stamp : StampFor(puppeteer, wallStamped, time), character));
+            configEmitted = true;
+
+            // The axis decision, made once. The CONFIG frame's own time is the ANCHOR under
+            // bit 9: the track position the tape started at, which is also the origin every
+            // other frame's stamp is measured from. One number, two jobs, and it is the whole of
+            // what the transform needs to re-derive the run.
+            wallStamped = WallStamps(puppeteer);
+
+            double configTime = wallStamped ? AnchorTimeFor(puppeteer!.AnchorMs!.Value) : HeaderTimeFor(time);
+
+            var (config, extended) = HeaderFramesFor(engine, configTime, wallStamped);
+
+            emit(config);
+            emit(extended);
         }
 
         /// <summary>
@@ -184,6 +218,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// </summary>
         public static double AnchorTimeFor(double anchor)
             => anchor.Equals(legacy_seed_sentinel_time) ? anchor + 1 : anchor;
+
+        /// <summary>
+        /// The header time of a run on the LYRIC axis, whose first frame is at
+        /// <paramref name="firstFrameTime"/>, nudged off the same sentinel. A key can go down during
+        /// the lead-in, long before any line, so the run's first frame can now fall anywhere the
+        /// gameplay clock has been. The nudge is DOWN, so the first frame itself (which keeps its
+        /// own time, and whose delta is then 1) still follows the header in time order. Playback
+        /// ticks nothing on a header frame, so its time moves no judgement.
+        /// </summary>
+        public static double HeaderTimeFor(double firstFrameTime)
+            => firstFrameTime.Equals(legacy_seed_sentinel_time) ? firstFrameTime - 1 : firstFrameTime;
 
         /// <summary>The frame delta the legacy decoder reads as stable's seed frame and discards.</summary>
         private const double legacy_seed_sentinel_time = -12345;

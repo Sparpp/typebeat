@@ -160,8 +160,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
             }
 
             // A spectator stream's tick carries no input and asks for no tick of its own: it only
-            // tells a watcher's clock how far the play has got.
-            if (frame.IsStreamTick)
+            // tells a watcher's clock how far the play has got. A key frame records the keyboard,
+            // not an engine call, so it returns here too, before the tick below: a replay carrying
+            // key frames makes exactly the engine calls the same replay without them makes.
+            if (frame.IsStreamTick || frame.IsKeyEvent)
                 return;
 
             engine.Update(frame.Time, clockRate);

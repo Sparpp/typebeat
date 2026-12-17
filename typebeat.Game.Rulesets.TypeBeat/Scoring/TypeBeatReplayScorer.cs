@@ -601,8 +601,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
                 ? engine.Lines[^1].EndTime + engine.Lines[^1].SealGraceMs + tail_ms
                 : tail_ms;
 
-            if (frames.Count > 0)
-                end = Math.Max(end, frames[^1].Time + tail_ms);
+            // The last frame the engine is fed, so a key that came up after it (a key frame never
+            // reaches the engine) does not run the ticks on past where the same replay without key
+            // frames stops.
+            var lastFed = frames.LastOrDefault(f => !f.IsKeyEvent);
+
+            if (lastFed != null)
+                end = Math.Max(end, lastFed.Time + tail_ms);
 
             int next = 0;
 
