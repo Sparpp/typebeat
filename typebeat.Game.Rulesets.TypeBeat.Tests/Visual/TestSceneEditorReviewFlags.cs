@@ -1108,6 +1108,86 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the box still has focus", () => popover.DetailBox.HasFocus);
         }
 
+        [Test]
+        public void TestEnterInTheDetailBoxSaves()
+        {
+            const long sent = 9100;
+
+            ReviewFlagPopover popover = null!;
+            long key = 0;
+            double clock = 0;
+            string map = string.Empty;
+
+            AddStep("have an earlier submission of their own", () =>
+            {
+                server.List.Reviews.Add(ReviewTestSetup.CreateReview(600, DummyAPIAccess.DUMMY_USER_ID, ReviewTestSetup.CreateFlag(sent)));
+                ReviewSession.Refresh();
+            });
+            AddUntilStep("read", () => ReviewSession.List?.Reviews.Any(r => r.Id == 600) == true && ReviewSession.FetchState.Value == ReviewFetchState.Loaded);
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddStep("select the second line and note the playhead and the map", () =>
+            {
+                state().SelectLine(lineAt(1));
+                clock = EditorClock.CurrentTime;
+                map = snapshot();
+            });
+
+            // A new flag: Enter adds it.
+            AddStep("flag \"third\"", () => compose().LineList.PopoverAnchor.Open(
+                ReviewFlagTarget.ForNew(ReviewAnchors.CaptureWord(lyricLines(), 2, 0, ReviewFlagPart.Whole)), rowOf(2)));
+            AddUntilStep("popover open", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                               && popover.Target.IsNew);
+            AddStep("pick other, which takes a note", () => popover.KindButton(ReviewFlagKind.Other).TriggerClick());
+            focusAndType(() => popover, "first note");
+            AddStep("press enter", () => InputManager.Key(Key.Enter));
+            AddUntilStep("added with what was typed", () => ReviewSession.VisibleFlags.SingleOrDefault(f => f.IsDraft)?.Text, () => Is.EqualTo("first note"));
+            AddUntilStep("the popover closes", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+            AddStep("note its key", () => key = ReviewSession.VisibleFlags.Single(f => f.IsDraft).Key);
+
+            // An unsent flag: Enter saves it.
+            AddStep("open it", () => compose().LineList.PopoverAnchor.Open(ReviewFlagTarget.ForFlag(key), rowOf(2)));
+            AddUntilStep("open for editing", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                   && popover.IsEditor && !popover.Target.IsNew);
+            focusAndType(() => popover, "second note");
+            AddStep("press enter", () => InputManager.Key(Key.Enter));
+            AddUntilStep("saved with what was typed", () => ReviewSession.VisibleFlags.Single(f => f.Key == key).Text, () => Is.EqualTo("second note"));
+            AddUntilStep("the popover closes", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+
+            AddAssert("the press went to the popover alone", () => EditorClock.CurrentTime == clock && state().SelectedLine.Value == lineAt(1) && snapshot() == map);
+            AddAssert("two steps on the history, the edit and the add", () =>
+                ReviewSession.UndoDraftChange() && ReviewSession.VisibleFlags.Single(f => f.Key == key).Text == "first note"
+                                                && ReviewSession.UndoDraftChange() && ReviewSession.UnsentCount == 0
+                                                && !ReviewSession.CanUndoDrafts.Value);
+
+            // The player's own sent flag while a write is in flight: Save is off, and Enter does nothing.
+            AddStep("hold writes", () => server.HoldWrites = true);
+            AddStep("open their sent flag", () => compose().LineList.PopoverAnchor.Open(ReviewFlagTarget.ForFlag(sent), rowOf(0)));
+            AddUntilStep("open for editing", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                   && popover.EditsSentFlag);
+            AddStep("send a change to it and leave it in flight", () =>
+            {
+                var edited = flag(sent).Clone();
+                edited.Severity = MapReviewWire.SEVERITY_SUGGESTION;
+                ReviewSession.EditSent(sent, edited);
+            });
+            AddUntilStep("save is off", () => !popover.CommitButton.Enabled.Value);
+            focusAndType(() => popover, ReviewFlagText.FormatTime(1200));
+            AddStep("press enter", () => InputManager.Key(Key.Enter));
+            AddAssert("the popover stays open", () => popover.State.Value, () => Is.EqualTo(Visibility.Visible));
+            AddAssert("nothing more was sent", () => server.RequestsOf<EditMapReviewFlagRequest>().Count(), () => Is.EqualTo(1));
+        }
+
+        private void focusAndType(Func<ReviewFlagPopover> popover, string text)
+        {
+            AddStep("focus the detail box", () =>
+            {
+                InputManager.MoveMouseTo(popover().DetailBox);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("it has focus", () => popover().DetailBox.HasFocus);
+            AddStep($"type \"{text}\"", () => popover().DetailBox.Text = text);
+        }
+
         /// <summary>
         /// Waits for the unsent flags to read <paramref name="expected"/>, and checks the draft file says the same.
         /// </summary>

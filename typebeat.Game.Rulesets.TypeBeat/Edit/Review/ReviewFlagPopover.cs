@@ -50,7 +50,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
     /// <para>
     /// Copy puts the flag's kind, severity and detail on the editor's clipboard (<see cref="ReviewFlagClipboard"/>), as
     /// the editor's copy key does while the popover is open; the editor's paste key pastes it into a new flag as Paste
-    /// does (<see cref="PasteFlag"/>). A focused text box keeps both keys for its text.
+    /// does (<see cref="PasteFlag"/>). A focused text box keeps both keys for its text. Enter in the detail box saves as Save
+    /// (or Add) does.
     /// </para>
     /// </summary>
     public partial class ReviewFlagPopover : OsuPopover, IKeyBindingHandler<PlatformAction>
@@ -197,6 +198,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 Severity.BindValueChanged(_ => updateEditor());
                 WholeSet.BindValueChanged(_ => updateEditor());
                 updateEditor();
+
+                // The box commits on Enter alone (never on losing focus), and the key stops at the box.
+                DetailBox.OnCommit += (_, _) => saveOnEnter();
             }
 
             // A refusal is about what was entered when it was given, so it goes as soon as that changes.
@@ -566,6 +570,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 session.UpdateDraft(Target.Key, flag);
 
             this.HidePopover();
+        }
+
+        /// <summary>
+        /// Enter in the detail box: what clicking Save (Add, for a new flag) does, with what was typed. Nothing while that button
+        /// is off, as a click would do nothing then.
+        /// </summary>
+        private void saveOnEnter()
+        {
+            if (State.Value != Visibility.Visible || !CommitButton.Enabled.Value)
+                return;
+
+            CommitButton.TriggerClick();
         }
 
         private void removeDraft()
