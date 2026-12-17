@@ -639,6 +639,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         if (!placing)
                             break;
 
+                        // Ctrl and Shift on a word of the active line select words as they do outside review, so several can
+                        // have their flags copied or pasted onto; such a click flags nothing.
+                        if ((e.ControlPressed || e.ShiftPressed) && selectWith(e, pressed))
+                            break;
+
                         select(pressed);
                         open(pressed, null);
                         break;
@@ -836,6 +841,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     state.SelectLineAtWord(pick.HitObject, pick.UnitIndex);
                 else
                     state.SelectUnit(pick.UnitIndex);
+            }
+
+            /// <summary>
+            /// A Ctrl or Shift click on a word of the active line (its body or an edge), as the word block takes it outside
+            /// review: Ctrl adds or removes the word, Shift selects the run from the focused word. False for anything else.
+            /// </summary>
+            private bool selectWith(ClickEvent e, Pick pick)
+            {
+                if (pick.What is not (PickKind.Word or PickKind.WordEdge) || pick.HitObject == null || state.ActiveLine.Value != pick.HitObject)
+                    return false;
+
+                if (e.ControlPressed)
+                    state.ToggleUnit(pick.UnitIndex);
+                else if (state.SelectedUnitIndex.Value >= 0)
+                    state.SelectUnitRange(state.SelectedUnitIndex.Value, pick.UnitIndex);
+                else
+                    state.SelectUnit(pick.UnitIndex);
+
+                return true;
             }
 
             /// <summary>

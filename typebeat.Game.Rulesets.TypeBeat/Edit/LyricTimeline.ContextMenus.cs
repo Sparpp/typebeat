@@ -238,7 +238,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             /// <summary>
             /// While a review is placed, the layer takes every right-click on the strip as it takes every press: a word
             /// (or its edge or subdivision, which a click there would flag) offers flagging it as that click does, copying
-            /// and replaying its line; anything else has no menu, and no edit is ever offered.
+            /// the flags on the selected words, pasting copied flags onto them and replaying its line; anything else has no
+            /// menu, and no edit is ever offered.
             /// </summary>
             public MenuItem[]? ContextMenuItems
             {
@@ -273,11 +274,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                             select(pick);
                             open(pick, null);
                         }),
-                        Item(CommonStrings.Copy, here, () =>
+                        Item("Copy flags", here && strip.compose.CanCopyFlags, () =>
                         {
                             if (state.ActiveLine.Value == hitObject)
-                                strip.compose.Copy();
+                                strip.compose.CopyFlags();
                         }, new Hotkey(PlatformAction.Copy)),
+                        Item("Paste flags", here && strip.compose.CanPasteFlags, () =>
+                        {
+                            if (state.ActiveLine.Value == hitObject)
+                                strip.compose.PasteFlags();
+                        }, new Hotkey(GlobalAction.EditorPaste)),
                         Item("Replay line", here, () =>
                         {
                             if (state.ActiveLine.Value == hitObject)

@@ -826,6 +826,44 @@ namespace typebeat.Game.Screens.Edit.Review
         /// the review copy) or <see cref="DraftRoom"/> is used up, in which case nothing is kept.</returns>
         public long AddDraft(APIMapReviewFlag flag) => addDraft(flag, true);
 
+        /// <summary>
+        /// Keeps several new unsent flags at once, as <see cref="AddDraft"/> keeps one, and as one step of the editor's Undo.
+        /// Only as many as <see cref="DraftRoom"/> allows are kept, the first ones; that also keeps the unsent flags within
+        /// what one submission may carry.
+        /// </summary>
+        /// <returns>The keys of the flags kept, in order: empty when the player is not placing (or the editor is on its way
+        /// back from the review copy) or there is no room.</returns>
+        public IReadOnlyList<long> AddDrafts(IReadOnlyList<APIMapReviewFlag> flags)
+        {
+            int count = Math.Min(flags.Count, Math.Min(DraftRoom, MAX_FLAGS_PER_SUBMISSION - drafts.Count));
+
+            if (mode.Value != ReviewSessionMode.Placing || returningToOwnCopy || count <= 0)
+                return Array.Empty<long>();
+
+            var keys = new long[count];
+            var changes = new DraftChange[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                var flag = flags[i];
+
+                flag.Id = 0;
+                flag.LocalId = --lastLocalId;
+                stampDifficulty(flag, null);
+
+                drafts.Add(flag);
+
+                keys[i] = flag.LocalId;
+                changes[i] = new DraftChange(flag.LocalId, drafts.Count - 1, null, flag.Clone());
+            }
+
+            recordDraftStep(changes);
+            saveDrafts();
+            changed();
+
+            return keys;
+        }
+
         /// <param name="flag">The flag to keep.</param>
         /// <param name="undoable">Whether the editor's Undo can take it back (see <see cref="UndoDraftChange"/>).</param>
         private long addDraft(APIMapReviewFlag flag, bool undoable)

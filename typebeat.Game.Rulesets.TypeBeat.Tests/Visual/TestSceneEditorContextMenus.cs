@@ -258,7 +258,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             rightClick("right-click world", () => strip().WordBlockOf(lineAt(0), 1).ScreenSpaceDrawQuad.Centre);
 
             AddUntilStep("the menu opens", menuOpen);
-            AddAssert("it offers flagging, copying and replaying, nothing else", labels, () => Is.EqualTo(new[] { "Flag this word", "Copy", "Replay line" }));
+            AddAssert("it offers flagging, copying and pasting flags and replaying, nothing else", labels,
+                () => Is.EqualTo(new[] { "Flag this word", "Copy flags", "Paste flags", "Replay line" }));
             AddAssert("world is selected", () => state().ActiveLine.Value == lineAt(0) && state().SelectedUnitIndex.Value == 1);
 
             clickItem("Flag this word");

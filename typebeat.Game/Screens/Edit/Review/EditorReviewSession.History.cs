@@ -13,8 +13,9 @@ namespace typebeat.Game.Screens.Edit.Review
     /// The undo history of the unsent flags, which the editor's Undo and Redo step through while the player places flags
     /// (the map can't change then, so there is nothing of its own to undo). Each placement, change and removal made through
     /// <see cref="AddDraft"/>, <see cref="UpdateDraft"/> and <see cref="RemoveDraft"/> is one step; a drag commits once, as it
-    /// ends, so it is one step too. A sent flag is never on it: a server edit or withdrawal can't be taken back here, and the
-    /// unsent copy a moved sent flag leaves behind is not on it either.
+    /// ends, so it is one step too, and so is a paste of several flags (<see cref="AddDrafts"/>). A sent flag is never on it:
+    /// a server edit or withdrawal can't be taken back here, and the unsent copy a moved sent flag leaves behind is not on it
+    /// either.
     /// </summary>
     /// <remarks>
     /// <para>Each difficulty has its own history, as the map's own Undo does: a step is kept with the difficulty open when it was
@@ -23,10 +24,10 @@ namespace typebeat.Game.Screens.Edit.Review
     /// the session, so they outlast a difficulty switch and stopping and starting placing. All of them are cleared once the
     /// review is sent, when the unsent flags are discarded (a newer upload, another player) and when a conversion rewrites
     /// them.</para>
-    /// <para>A step works on one flag by its key, never on the whole list, and only while that flag is exactly as the step
-    /// left it, so flags changed outside this history (or in another difficulty's, for a flag shown on several) are left
-    /// alone. A step that no longer applies is dropped and the next one is taken instead, so a press never does nothing
-    /// while there is something left to undo.</para>
+    /// <para>A step works on its flags by their keys, never on the whole list, and on each only while that flag is exactly as
+    /// the step left it, so flags changed outside this history (or in another difficulty's, for a flag shown on several) are
+    /// left alone. A step that no longer applies to any of its flags is dropped and the next one is taken instead, so a press
+    /// never does nothing while there is something left to undo; one that applies to some of them keeps only those.</para>
     /// <para>Every step is written to the draft file like any other change.</para>
     /// </remarks>
     public partial class EditorReviewSession
@@ -69,12 +70,21 @@ namespace typebeat.Game.Screens.Edit.Review
             if (before != null && after != null && sameFlag(before, after))
                 return;
 
+            recordDraftStep(new[] { new DraftChange(key, index, before?.Clone(), after?.Clone()) });
+        }
+
+        /// <summary>Keeps <paramref name="changes"/>, made in this order, as one step.</summary>
+        private void recordDraftStep(DraftChange[] changes)
+        {
+            if (changes.Length == 0)
+                return;
+
             long difficulty = CurrentBeatmapOnlineId;
 
             if (!draftHistories.TryGetValue(difficulty, out var history))
                 draftHistories[difficulty] = history = new DraftHistory();
 
-            history.Undo.Add(new DraftChange(key, index, before?.Clone(), after?.Clone()));
+            history.Undo.Add(changes);
             history.Redo.Clear();
             updateDraftHistory();
         }
@@ -109,10 +119,12 @@ namespace typebeat.Game.Screens.Edit.Review
                 var step = from[^1];
                 from.RemoveAt(from.Count - 1);
 
-                if (!applyDraftChange(step, back))
+                var applied = applyDraftStep(step, back);
+
+                if (applied.Length == 0)
                     continue;
 
-                to.Add(step);
+                to.Add(applied);
                 updateDraftHistory();
                 saveDrafts();
                 changed();
@@ -121,6 +133,29 @@ namespace typebeat.Game.Screens.Edit.Review
 
             updateDraftHistory();
             return false;
+        }
+
+        /// <summary>
+        /// Puts the flags of <paramref name="step"/> back as they were before it (<paramref name="back"/>, the latest change
+        /// first) or after it, each that is still as the step left it.
+        /// </summary>
+        /// <returns>The changes that applied, in the step's order: empty when none did.</returns>
+        private DraftChange[] applyDraftStep(DraftChange[] step, bool back)
+        {
+            var applied = new List<DraftChange>(step.Length);
+
+            for (int i = 0; i < step.Length; i++)
+            {
+                var change = step[back ? step.Length - 1 - i : i];
+
+                if (applyDraftChange(change, back))
+                    applied.Add(change);
+            }
+
+            if (back)
+                applied.Reverse();
+
+            return applied.ToArray();
         }
 
         /// <summary>
@@ -162,14 +197,15 @@ namespace typebeat.Game.Screens.Edit.Review
 
         private static bool sameFlag(APIMapReviewFlag a, APIMapReviewFlag b) => JsonConvert.SerializeObject(a) == JsonConvert.SerializeObject(b);
 
+        /// <summary>A difficulty's steps, each the changes it made in order.</summary>
         private class DraftHistory
         {
-            public readonly List<DraftChange> Undo = new List<DraftChange>();
-            public readonly List<DraftChange> Redo = new List<DraftChange>();
+            public readonly List<DraftChange[]> Undo = new List<DraftChange[]>();
+            public readonly List<DraftChange[]> Redo = new List<DraftChange[]>();
         }
 
         /// <summary>
-        /// One step: the flag with <see cref="Key"/> at <see cref="Index"/> went from <see cref="Before"/> to
+        /// One change: the flag with <see cref="Key"/> at <see cref="Index"/> went from <see cref="Before"/> to
         /// <see cref="After"/> (null for not there). Both are copies the history alone holds.
         /// </summary>
         private readonly record struct DraftChange(long Key, int Index, APIMapReviewFlag? Before, APIMapReviewFlag? After);

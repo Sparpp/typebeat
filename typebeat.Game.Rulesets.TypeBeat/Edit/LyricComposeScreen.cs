@@ -232,6 +232,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 (clipboardLines, clipboardUnits) = LyricTimingClipboard.TryParse(content.NewValue);
                 clipboardBacking = LyricTimingClipboard.TryParseBacking(content.NewValue);
                 clipboardParsed = clipboardLines != null || clipboardUnits != null || clipboardBacking != null;
+                clipboardFlags = ReviewFlagClipboard.TryParseFlags(content.NewValue);
                 updatePasteAvailability();
             }, true);
 
@@ -268,6 +269,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         public bool OnPressed(KeyBindingPressEvent<PlatformAction> e)
         {
+            if (copyFlagsKey(e))
+                return true;
+
             // Select All applies to word blocks on the active line. Let a focused line textbox
             // keep the platform action so Ctrl/Command+A still selects its lyric text.
             if (e.Action == PlatformAction.SelectAll && !e.Repeat)
