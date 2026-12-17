@@ -873,11 +873,19 @@ namespace typebeat.Game.Screens.Edit
                     Copy();
                     return true;
 
+                // While locked these step the unsent review flags, which a press meant for a focused text box (the flag
+                // popover's detail box, the timestamp) must not do: the framework's text box does not take the keys itself.
                 case PlatformAction.Undo:
+                    if (isReviewLocked && GetContainingInputManager()?.FocusedDrawable is TextBox)
+                        return false;
+
                     Undo();
                     return true;
 
                 case PlatformAction.Redo:
+                    if (isReviewLocked && GetContainingInputManager()?.FocusedDrawable is TextBox)
+                        return false;
+
                     Redo();
                     return true;
 

@@ -17,39 +17,47 @@ namespace typebeat.Game.Screens.Edit.Review
     /// unsent copy a moved sent flag leaves behind is not on it either.
     /// </summary>
     /// <remarks>
-    /// <para>The history belongs to the session, so it outlasts a difficulty switch and stopping and starting placing. It is
-    /// cleared once the review is sent, when the unsent flags are discarded (a newer upload, another player) and when a
-    /// conversion rewrites them.</para>
-    /// <para>A step works on one flag by its key, never on the whole list, so flags changed outside the history are left
-    /// alone. A step that no longer applies (its flag was sent, or taken away when a move failed) is dropped and the next one
-    /// is taken instead, so a press never does nothing while there is something left to undo.</para>
+    /// <para>Each difficulty has its own history, as the map's own Undo does: a step is kept with the difficulty open when it was
+    /// made, which is the one its flag is on (or, for a flag naming no difficulty, one it is shown on), so Undo only ever steps
+    /// flags the player can see, and switching back to a difficulty finds its history as it was left. The histories belong to
+    /// the session, so they outlast a difficulty switch and stopping and starting placing. All of them are cleared once the
+    /// review is sent, when the unsent flags are discarded (a newer upload, another player) and when a conversion rewrites
+    /// them.</para>
+    /// <para>A step works on one flag by its key, never on the whole list, and only while that flag is exactly as the step
+    /// left it, so flags changed outside this history (or in another difficulty's, for a flag shown on several) are left
+    /// alone. A step that no longer applies is dropped and the next one is taken instead, so a press never does nothing
+    /// while there is something left to undo.</para>
     /// <para>Every step is written to the draft file like any other change.</para>
     /// </remarks>
     public partial class EditorReviewSession
     {
-        /// <summary>Whether there is a change to the unsent flags to undo.</summary>
+        /// <summary>Whether there is a change to the unsent flags to undo on the difficulty open in the editor.</summary>
         public IBindable<bool> CanUndoDrafts => canUndoDrafts;
 
-        /// <summary>Whether there is an undone change to the unsent flags to redo.</summary>
+        /// <summary>Whether there is an undone change to the unsent flags to redo on the difficulty open in the editor.</summary>
         public IBindable<bool> CanRedoDrafts => canRedoDrafts;
 
         private readonly Bindable<bool> canUndoDrafts = new Bindable<bool>();
         private readonly Bindable<bool> canRedoDrafts = new Bindable<bool>();
 
-        private readonly List<DraftChange> undoSteps = new List<DraftChange>();
-        private readonly List<DraftChange> redoSteps = new List<DraftChange>();
+        /// <summary>
+        /// Each difficulty's history, by its online id.
+        /// </summary>
+        private readonly Dictionary<long, DraftHistory> draftHistories = new Dictionary<long, DraftHistory>();
 
         /// <summary>
-        /// Takes back the latest change to the unsent flags, while placing.
+        /// Takes back the latest change to the unsent flags made on the difficulty open in the editor, while placing.
         /// </summary>
         /// <returns>Whether anything changed.</returns>
-        public bool UndoDraftChange() => stepDrafts(undoSteps, redoSteps, back: true);
+        public bool UndoDraftChange() => stepDrafts(back: true);
 
         /// <summary>
-        /// Makes the latest undone change to the unsent flags again, while placing.
+        /// Makes the latest undone change to the unsent flags on the difficulty open in the editor again, while placing.
         /// </summary>
         /// <returns>Whether anything changed.</returns>
-        public bool RedoDraftChange() => stepDrafts(redoSteps, undoSteps, back: false);
+        public bool RedoDraftChange() => stepDrafts(back: false);
+
+        private DraftHistory? currentDraftHistory => draftHistories.GetValueOrDefault(CurrentBeatmapOnlineId);
 
         /// <param name="key">The flag's local id.</param>
         /// <param name="index">Where the flag is (or was) in the unsent flags, so putting it back keeps their order.</param>
@@ -58,31 +66,43 @@ namespace typebeat.Game.Screens.Edit.Review
         private void recordDraftChange(long key, int index, APIMapReviewFlag? before, APIMapReviewFlag? after)
         {
             // Saved as it was is no change, and a step that undoes nothing would only make the next press seem to fail.
-            if (before != null && after != null && JsonConvert.SerializeObject(before) == JsonConvert.SerializeObject(after))
+            if (before != null && after != null && sameFlag(before, after))
                 return;
 
-            undoSteps.Add(new DraftChange(key, index, before?.Clone(), after?.Clone()));
-            redoSteps.Clear();
+            long difficulty = CurrentBeatmapOnlineId;
+
+            if (!draftHistories.TryGetValue(difficulty, out var history))
+                draftHistories[difficulty] = history = new DraftHistory();
+
+            history.Undo.Add(new DraftChange(key, index, before?.Clone(), after?.Clone()));
+            history.Redo.Clear();
             updateDraftHistory();
         }
 
         private void clearDraftHistory()
         {
-            undoSteps.Clear();
-            redoSteps.Clear();
+            draftHistories.Clear();
             updateDraftHistory();
         }
 
+        /// <summary>
+        /// Brings <see cref="CanUndoDrafts"/> and <see cref="CanRedoDrafts"/> in line with the difficulty open now.
+        /// </summary>
         private void updateDraftHistory()
         {
-            canUndoDrafts.Value = undoSteps.Count > 0;
-            canRedoDrafts.Value = redoSteps.Count > 0;
+            var history = currentDraftHistory;
+
+            canUndoDrafts.Value = history?.Undo.Count > 0;
+            canRedoDrafts.Value = history?.Redo.Count > 0;
         }
 
-        private bool stepDrafts(List<DraftChange> from, List<DraftChange> to, bool back)
+        private bool stepDrafts(bool back)
         {
-            if (disposed || mode.Value != ReviewSessionMode.Placing)
+            if (disposed || mode.Value != ReviewSessionMode.Placing || currentDraftHistory is not DraftHistory history)
                 return false;
+
+            var from = back ? history.Undo : history.Redo;
+            var to = back ? history.Redo : history.Undo;
 
             while (from.Count > 0)
             {
@@ -106,8 +126,8 @@ namespace typebeat.Game.Screens.Edit.Review
         /// <summary>
         /// Puts the flag of <paramref name="step"/> back as it was before it (<paramref name="back"/>) or after it.
         /// </summary>
-        /// <returns>False, with nothing changed, when the flag is not where the step left it: one that should be there is gone
-        /// (sent, or taken away when a move failed), or one that should not be is there.</returns>
+        /// <returns>False, with nothing changed, when the flag is not as the step left it: one that should be there is gone (sent,
+        /// or taken away when a move failed) or was changed since, or one that should not be is there.</returns>
         private bool applyDraftChange(DraftChange step, bool back)
         {
             var from = back ? step.After : step.Before;
@@ -123,7 +143,7 @@ namespace typebeat.Game.Screens.Edit.Review
                 return true;
             }
 
-            if (index < 0)
+            if (index < 0 || !sameFlag(drafts[index], from))
                 return false;
 
             if (to == null)
@@ -138,6 +158,14 @@ namespace typebeat.Game.Screens.Edit.Review
 
             drafts[index] = to.Clone();
             return true;
+        }
+
+        private static bool sameFlag(APIMapReviewFlag a, APIMapReviewFlag b) => JsonConvert.SerializeObject(a) == JsonConvert.SerializeObject(b);
+
+        private class DraftHistory
+        {
+            public readonly List<DraftChange> Undo = new List<DraftChange>();
+            public readonly List<DraftChange> Redo = new List<DraftChange>();
         }
 
         /// <summary>

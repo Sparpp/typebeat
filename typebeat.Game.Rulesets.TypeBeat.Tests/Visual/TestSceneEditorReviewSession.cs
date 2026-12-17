@@ -352,6 +352,42 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestEachDifficultyUndoesOnlyItsOwnFlags()
+        {
+            EditorStandIn other = null!;
+            long here = 0, there = 0;
+
+            AddStep("upload a second difficulty, held locally", () =>
+            {
+                server.List.Beatmaps.Add(ReviewTestSetup.LiveBeatmap(ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5));
+                other = new EditorStandIn(host.Beatmap.BeatmapSet!, ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5);
+            });
+            startSession();
+
+            AddStep("place a flag here", () =>
+            {
+                reviews.StartPlacing();
+                here = reviews.AddDraft(ReviewTestSetup.CreateDraft());
+            });
+            AddStep("switch to the other difficulty", () => reviews.Attach(other));
+            AddAssert("nothing to undo there yet", () => !reviews.CanUndoDrafts.Value && !reviews.CanRedoDrafts.Value);
+            AddStep("place a flag there", () => there = reviews.AddDraft(ReviewTestSetup.CreateDraft()));
+
+            AddAssert("undo takes back the flag there", () => reviews.UndoDraftChange() && reviews.UnsentCount == 1);
+            AddAssert("and nothing more", () => !reviews.UndoDraftChange() && !reviews.CanUndoDrafts.Value && reviews.CanRedoDrafts.Value);
+            AddAssert("the flag here is kept", () => reviews.UnsentCount, () => Is.EqualTo(1));
+
+            AddStep("switch back", () => reviews.Attach(host));
+            AddAssert("its own history is as it was left", () => reviews.CanUndoDrafts.Value && !reviews.CanRedoDrafts.Value);
+            AddAssert("undo takes back the flag here", () => reviews.UndoDraftChange() && reviews.UnsentCount == 0);
+            AddAssert("redo puts it back", () => reviews.RedoDraftChange() && reviews.VisibleFlags.Single(f => f.IsDraft).Key == here);
+
+            AddStep("switch to the other difficulty", () => reviews.Attach(other));
+            AddAssert("redo puts the flag there back", () => reviews.RedoDraftChange() && reviews.VisibleFlags.Single(f => f.IsDraft).Key == there);
+            AddAssert("both kept", () => reviews.UnsentCount, () => Is.EqualTo(2));
+        }
+
+        [Test]
         public void TestAnsweredFlagsAreHiddenUnlessAskedFor()
         {
             AddStep("serve a review with one flag fixed and one won't fix", () =>

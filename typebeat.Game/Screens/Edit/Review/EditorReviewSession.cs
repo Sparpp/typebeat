@@ -1408,6 +1408,9 @@ namespace typebeat.Game.Screens.Edit.Review
                     break;
             }
 
+            // The difficulty open may have changed, and each has its own history.
+            updateDraftHistory();
+
             Revision++;
         }
 

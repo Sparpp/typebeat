@@ -1058,6 +1058,56 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the unsent flags are untouched", () => onDisk(), () => Is.EqualTo(states[2]));
         }
 
+        [Test]
+        public void TestTheUndoKeysInAFocusedTextBoxLeaveTheFlagsAlone()
+        {
+            ReviewFlagPopover popover = null!;
+            long first = 0;
+            string before = string.Empty;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddStep("place two flags and undo the second", () =>
+            {
+                first = ReviewSession.AddDraft(ReviewTestSetup.CreateDraft());
+
+                var note = ReviewAnchors.CaptureWord(lyricLines(), 2, 0, ReviewFlagPart.Whole);
+                note.Kind = MapReviewWire.KIND_OTHER;
+                note.Severity = MapReviewWire.SEVERITY_SUGGESTION;
+                note.Text = "a note";
+                ReviewSession.AddDraft(note);
+
+                ReviewSession.UndoDraftChange();
+            });
+            AddAssert("one step to undo and one to redo", () => ReviewSession.UnsentCount == 1 && ReviewSession.CanUndoDrafts.Value && ReviewSession.CanRedoDrafts.Value);
+            AddStep("note the flags", () => before = unsentFlags());
+
+            AddStep("open the first", () => compose().LineList.PopoverAnchor.Open(ReviewFlagTarget.ForFlag(first), rowOf(0)));
+            AddUntilStep("open for editing", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                   && popover.IsEditor && !popover.Target.IsNew);
+            AddStep("pick other, which takes a note", () => popover.KindButton(ReviewFlagKind.Other).TriggerClick());
+            AddStep("focus the note box", () =>
+            {
+                InputManager.MoveMouseTo(popover.DetailBox);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("it has focus", () => popover.DetailBox.HasFocus);
+            AddStep("type into it", () => popover.DetailBox.Text = "typed");
+
+            AddStep("press ctrl+z", () => pressControl(Key.Z));
+            AddStep("press ctrl+y", () => pressControl(Key.Y));
+            AddStep("press ctrl+shift+z", () =>
+            {
+                InputManager.PressKey(Key.ShiftLeft);
+                pressControl(Key.Z);
+                InputManager.ReleaseKey(Key.ShiftLeft);
+            });
+
+            AddAssert("the flags did not step", () => unsentFlags(), () => Is.EqualTo(before));
+            AddAssert("both steps are still there", () => ReviewSession.CanUndoDrafts.Value && ReviewSession.CanRedoDrafts.Value);
+            AddAssert("the popover is still open", () => popover.State.Value, () => Is.EqualTo(Visibility.Visible));
+            AddAssert("the box still has focus", () => popover.DetailBox.HasFocus);
+        }
+
         /// <summary>
         /// Waits for the unsent flags to read <paramref name="expected"/>, and checks the draft file says the same.
         /// </summary>
