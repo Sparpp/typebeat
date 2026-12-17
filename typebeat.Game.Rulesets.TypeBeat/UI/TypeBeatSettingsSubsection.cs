@@ -379,8 +379,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         {
             var items = new List<string> { TypeBeatRulesetConfigManager.LYRIC_FONT_DEFAULT };
 
-            if (fontManager?.IsOpenDyslexicAvailable == true)
-                items.Add(LyricFontManager.OPEN_DYSLEXIC);
+            // instead of adding twice the font, put a warning in settings if doesnt exists, because else it errors
+            /*if (fontManager?.IsOpenDyslexicAvailable == true)
+                items.Add(LyricFontManager.OPEN_DYSLEXIC);*/
 
             if (fontManager != null)
                 items.AddRange(fontManager.GetSystemFontFamilies());
