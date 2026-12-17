@@ -10,16 +10,16 @@ using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osuTK;
+using osuTK.Graphics;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
-using osuTK;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Beatmaps.Drawables
 {
-    public partial class DifficultyIcon : CompositeDrawable, IHasCustomTooltip<DifficultyIconTooltipContent>
+    public class DifficultyIcon : CompositeDrawable, IHasCustomTooltip<DifficultyIconTooltipContent>
     {
         /// <summary>
         /// Size of this difficulty icon.

@@ -25,7 +25,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
     /// <para>A click on the switch selects the third it lands on; a click anywhere else on the row
     /// steps to the next option, wrapping, as a click on a checkbox row toggles it.</para>
     /// </summary>
-    public partial class FormTriStateSwitch<T> : CompositeDrawable, IHasCurrentValue<T>, IFormControl
+    public class FormTriStateSwitch<T> : CompositeDrawable, IHasCurrentValue<T>, IFormControl
         where T : struct, Enum
     {
         public Bindable<T> Current

@@ -11,13 +11,13 @@ using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osuTK;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Overlays;
-using osuTK;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
-    public partial class OsuPopover : Popover, IKeyBindingHandler<GlobalAction>
+    public class OsuPopover : Popover, IKeyBindingHandler<GlobalAction>
     {
         private const float fade_duration = 250;
         private const double scale_duration = 500;

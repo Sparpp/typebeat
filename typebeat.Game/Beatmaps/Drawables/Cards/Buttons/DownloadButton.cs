@@ -6,14 +6,14 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
-using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Configuration;
 using typebeat.Game.Online;
+using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Resources.Localisation.Web;
 
 namespace typebeat.Game.Beatmaps.Drawables.Cards.Buttons
 {
-    public partial class DownloadButton : BeatmapCardIconButton
+    public class DownloadButton : BeatmapCardIconButton
     {
         public Bindable<DownloadState> State { get; } = new Bindable<DownloadState>();
 

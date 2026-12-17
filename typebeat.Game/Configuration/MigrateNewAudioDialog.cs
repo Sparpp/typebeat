@@ -12,7 +12,7 @@ using typebeat.Game.Overlays.Settings.Sections.Audio;
 
 namespace typebeat.Game.Configuration
 {
-    public partial class MigrateNewAudioDialog : PopupDialog
+    public class MigrateNewAudioDialog : PopupDialog
     {
         [Cached]
         private OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Purple);

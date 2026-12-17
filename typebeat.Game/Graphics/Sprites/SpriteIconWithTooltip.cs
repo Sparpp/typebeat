@@ -10,7 +10,7 @@ namespace typebeat.Game.Graphics.Sprites
     /// <summary>
     /// A <see cref="SpriteIcon"/> with a publicly settable tooltip text.
     /// </summary>
-    public partial class SpriteIconWithTooltip : SpriteIcon, IHasTooltip
+    public class SpriteIconWithTooltip : SpriteIcon, IHasTooltip
     {
         public LocalisableString TooltipText { get; set; }
     }

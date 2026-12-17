@@ -14,7 +14,7 @@ namespace typebeat.Game.Graphics.UserInterface
     /// <summary>
     /// Represents a component that provides the behaviour of triggering button clicks repeatedly while holding with mouse.
     /// </summary>
-    public partial class RepeatingButtonBehaviour : Component
+    public class RepeatingButtonBehaviour : Component
     {
         private const double initial_delay = 300;
         private const double minimum_delay = 80;

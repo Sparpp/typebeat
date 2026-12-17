@@ -11,13 +11,13 @@ using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
-using typebeat.Game.Overlays;
 using osuTK;
 using osuTK.Graphics;
+using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public partial class ShearedNub : Container, IHasCurrentValue<bool>, IHasAccentColour
+    public class ShearedNub : Container, IHasCurrentValue<bool>, IHasAccentColour
     {
         public Action? OnDoubleClicked { get; init; }
 

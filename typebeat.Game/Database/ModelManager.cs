@@ -8,12 +8,12 @@ using System.IO;
 using System.Linq;
 using osu.Framework.Extensions;
 using osu.Framework.Platform;
+using Realms;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Extensions;
 using typebeat.Game.Models;
 using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Utils;
-using Realms;
 
 namespace typebeat.Game.Database
 {

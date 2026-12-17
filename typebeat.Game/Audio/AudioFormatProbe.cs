@@ -1,8 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-#nullable enable
-
 using System;
 using System.IO;
 
@@ -114,7 +112,7 @@ namespace typebeat.Game.Audio
                 if (reader.Ensure(10) < 10)
                     return unsupported(truncated_tag);
 
-                long size = ((long)(reader[6] & 0x7F) << 21) | ((long)(reader[7] & 0x7F) << 14) | ((long)(reader[8] & 0x7F) << 7) | (long)(reader[9] & 0x7F);
+                long size = ((long)(reader[6] & 0x7F) << 21) | ((long)(reader[7] & 0x7F) << 14) | ((long)(reader[8] & 0x7F) << 7) | reader[9] & 0x7F;
                 long length = 10 + size + ((reader[5] & 0x10) != 0 ? 10 : 0);
 
                 if (!reader.Skip(length))

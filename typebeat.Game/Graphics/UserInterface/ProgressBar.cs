@@ -11,7 +11,7 @@ using osuTK.Graphics;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public partial class ProgressBar : SliderBar<double>
+    public class ProgressBar : SliderBar<double>
     {
         public bool Seeking { get; private set; }
 

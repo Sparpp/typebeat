@@ -3,24 +3,24 @@
 
 #nullable disable
 
+using System;
+using System.Collections.Generic;
+using Microsoft.Toolkit.HighPerformance;
+using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Colour;
+using osu.Framework.Graphics.Primitives;
+using osu.Framework.Graphics.Rendering;
+using osu.Framework.Graphics.Shaders;
+using osu.Framework.Graphics.Textures;
 using osu.Framework.Utils;
 using osuTK;
 using osuTK.Graphics;
-using System;
-using osu.Framework.Graphics.Shaders;
-using osu.Framework.Graphics.Textures;
-using osu.Framework.Graphics.Colour;
-using osu.Framework.Graphics.Primitives;
-using osu.Framework.Allocation;
-using System.Collections.Generic;
-using Microsoft.Toolkit.HighPerformance;
-using osu.Framework.Graphics.Rendering;
-using osu.Framework.Bindables;
 
 namespace typebeat.Game.Graphics.Backgrounds
 {
-    public partial class Triangles : Drawable
+    public class Triangles : Drawable
     {
         private const float triangle_size = 100;
         private const float base_velocity = 50;

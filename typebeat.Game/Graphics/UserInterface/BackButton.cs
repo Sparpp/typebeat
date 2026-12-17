@@ -12,7 +12,7 @@ using typebeat.Game.Screens.Footer;
 namespace typebeat.Game.Graphics.UserInterface
 {
     // todo: remove this once all screens migrate to display the new game footer and back button.
-    public partial class BackButton : VisibilityContainer
+    public class BackButton : VisibilityContainer
     {
         public Action? Action { get; init; }
 

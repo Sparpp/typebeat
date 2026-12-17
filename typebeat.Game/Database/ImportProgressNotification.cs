@@ -5,7 +5,7 @@ using typebeat.Game.Overlays.Notifications;
 
 namespace typebeat.Game.Database
 {
-    public partial class ImportProgressNotification : ProgressNotification
+    public class ImportProgressNotification : ProgressNotification
     {
         public ImportProgressNotification()
         {

@@ -19,12 +19,12 @@ using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Framework.Platform;
+using osuTK;
+using osuTK.Graphics;
 using typebeat.Game.Database;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays;
-using osuTK;
-using osuTK.Graphics;
 using CommonStrings = typebeat.Game.Resources.Localisation.Web.CommonStrings;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
@@ -279,7 +279,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
             return popover;
         }
 
-        public partial class FileChooserPopover : OsuPopover
+        public class FileChooserPopover : OsuPopover
         {
             protected override string PopInSampleName => "UI/overlay-big-pop-in";
             protected override string PopOutSampleName => "UI/overlay-big-pop-out";

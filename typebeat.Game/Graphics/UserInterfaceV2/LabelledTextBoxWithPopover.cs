@@ -25,7 +25,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                 OnFocused = this.ShowPopover
             };
 
-        internal partial class PopoverTextBox : OsuTextBox
+        internal class PopoverTextBox : OsuTextBox
         {
             public Action? OnFocused;
 

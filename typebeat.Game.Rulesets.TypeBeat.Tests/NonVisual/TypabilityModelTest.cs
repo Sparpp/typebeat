@@ -16,7 +16,6 @@
 //     carries the z the model consumes, so it is the end-to-end pin - features AND coefficients,
 //     over the real text the game rates.
 
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;

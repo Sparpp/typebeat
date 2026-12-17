@@ -8,12 +8,12 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Localisation;
-using typebeat.Game.Graphics.Sprites;
 using osuTK;
+using typebeat.Game.Graphics.Sprites;
 
 namespace typebeat.Game.Graphics
 {
-    public partial class DateTooltip : VisibilityContainer, ITooltip<DateTimeOffset>
+    public class DateTooltip : VisibilityContainer, ITooltip<DateTimeOffset>
     {
         private readonly OsuSpriteText dateText, timeText;
         private readonly Box background;

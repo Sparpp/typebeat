@@ -9,10 +9,10 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input;
 using osu.Framework.Platform;
+using osuTK;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Input;
 using typebeat.Game.Overlays;
-using osuTK;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
@@ -89,7 +89,7 @@ namespace typebeat.Game.Graphics.UserInterface
                 readableKeyCombinationProvider.KeymapChanged -= updateState;
         }
 
-        private partial class HotkeyBox : CompositeDrawable
+        private class HotkeyBox : CompositeDrawable
         {
             private readonly string hotkey;
 

@@ -7,6 +7,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
+using osuTK;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Online.API;
@@ -14,7 +15,6 @@ using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Dialog;
 using typebeat.Game.Overlays.Settings;
 using typebeat.Game.Resources.Localisation.Web;
-using osuTK;
 using WebCommonStrings = typebeat.Game.Resources.Localisation.Web.CommonStrings;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
@@ -189,7 +189,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
         /// </summary>
         protected virtual bool IsCommentRequired(TReportReason reason) => true;
 
-        public partial class SubmitButton : PopupDialogButton
+        public class SubmitButton : PopupDialogButton
         {
             public SubmitButton()
                 : base(HoverSampleSet.DialogOk)

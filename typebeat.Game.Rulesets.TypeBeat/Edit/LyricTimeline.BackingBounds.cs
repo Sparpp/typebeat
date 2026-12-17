@@ -8,9 +8,8 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
-using osu.Framework.Localisation;
+using osuTK;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
@@ -19,7 +18,6 @@ using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Edit;
-using osuTK;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit
 {

@@ -30,7 +30,7 @@ using typebeat.Game.Overlays.Notifications;
 
 namespace typebeat.Game.Online.API
 {
-    public partial class APIAccess : CompositeComponent, IAPIProvider
+    public class APIAccess : CompositeComponent, IAPIProvider
     {
         private readonly OsuGameBase game;
         private readonly OsuConfigManager config;

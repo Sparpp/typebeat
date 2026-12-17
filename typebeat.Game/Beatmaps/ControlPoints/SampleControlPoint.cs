@@ -3,9 +3,9 @@
 
 using System;
 using osu.Framework.Bindables;
+using osuTK.Graphics;
 using typebeat.Game.Audio;
 using typebeat.Game.Graphics;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Beatmaps.ControlPoints
 {

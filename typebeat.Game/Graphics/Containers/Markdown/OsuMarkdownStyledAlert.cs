@@ -158,7 +158,7 @@ namespace typebeat.Game.Graphics.Containers.Markdown
             FoundAlertTitle = foundAlertTitle
         };
 
-        private partial class StyledAlertTextFlowContainer : OsuMarkdownTextFlowContainer
+        private class StyledAlertTextFlowContainer : OsuMarkdownTextFlowContainer
         {
             public Colour4 AlertColour { get; set; }
             public IconUsage? AlertIcon { get; set; }

@@ -5,7 +5,7 @@ using typebeat.Game.Graphics.UserInterface;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
-    public partial class LabelledNumberBox : LabelledTextBox
+    public class LabelledNumberBox : LabelledTextBox
     {
         protected override OsuTextBox CreateTextBox() => new OsuNumberBox();
     }

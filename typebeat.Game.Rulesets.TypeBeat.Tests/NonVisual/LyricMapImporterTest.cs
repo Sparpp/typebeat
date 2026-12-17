@@ -15,7 +15,6 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 using typebeat.Game.Audio;
 using typebeat.Game.Beatmaps;
-using typebeat.Game.Beatmaps.Formats;
 using typebeat.Game.IO;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;

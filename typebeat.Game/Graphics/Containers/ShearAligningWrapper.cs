@@ -15,7 +15,7 @@ namespace typebeat.Game.Graphics.Containers
     /// <remarks>
     /// See associated test scene for further demonstration.
     /// </remarks>
-    public partial class ShearAligningWrapper : CompositeDrawable
+    public class ShearAligningWrapper : CompositeDrawable
     {
         private readonly LayoutValue layout = new LayoutValue(Invalidation.MiscGeometry);
 

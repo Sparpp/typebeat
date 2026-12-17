@@ -59,7 +59,7 @@ namespace typebeat.Game.Beatmaps.Drawables.Cards
 
         protected override bool OnClick(ClickEvent e) => true;
 
-        private partial class ExpandedContentScrollbar : OsuScrollbar
+        private class ExpandedContentScrollbar : OsuScrollbar
         {
             public ExpandedContentScrollbar(Direction scrollDir)
                 : base(scrollDir)

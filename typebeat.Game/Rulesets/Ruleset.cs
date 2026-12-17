@@ -24,7 +24,6 @@ using typebeat.Game.Replays.Legacy;
 using typebeat.Game.Overlays.Settings;
 using typebeat.Game.Rulesets.Configuration;
 using typebeat.Game.Rulesets.Difficulty;
-using typebeat.Game.Rulesets.Edit;
 using typebeat.Game.Rulesets.Filter;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Replays.Types;

@@ -8,11 +8,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using typebeat.Game.Beatmaps;
 using osu.Framework.Logging;
+using typebeat.Game.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
-using typebeat.Game.Rulesets.TypeBeat.Import;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Import
 {

@@ -7,7 +7,7 @@ using osu.Framework.Graphics;
 
 namespace typebeat.Game.Audio.Effects
 {
-    public partial class AudioFilter : Component, ITransformableFilter
+    public class AudioFilter : Component, ITransformableFilter
     {
         /// <summary>
         /// The maximum cutoff frequency that can be used with a low-pass filter.

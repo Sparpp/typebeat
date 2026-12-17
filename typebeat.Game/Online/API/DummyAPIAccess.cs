@@ -16,7 +16,7 @@ using typebeat.Game.Tests;
 
 namespace typebeat.Game.Online.API
 {
-    public partial class DummyAPIAccess : Component, IAPIProvider
+    public class DummyAPIAccess : Component, IAPIProvider
     {
         public const int DUMMY_USER_ID = 1001;
 

@@ -9,7 +9,7 @@ using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Graphics.UserInterface.PageSelector
 {
-    internal partial class PageEllipsis : CompositeDrawable
+    internal class PageEllipsis : CompositeDrawable
     {
         [BackgroundDependencyLoader]
         private void load(OverlayColourProvider colourProvider)

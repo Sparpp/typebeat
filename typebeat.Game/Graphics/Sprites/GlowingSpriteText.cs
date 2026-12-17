@@ -10,7 +10,7 @@ using osuTK;
 
 namespace typebeat.Game.Graphics.Sprites
 {
-    public partial class GlowingSpriteText : GlowingDrawable, IHasText
+    public class GlowingSpriteText : GlowingDrawable, IHasText
     {
         private const float blur_sigma = 3f;
 

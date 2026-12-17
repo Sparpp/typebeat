@@ -5,8 +5,6 @@
 // straight after that '=' is the hold's tick count. The marks are editor-only: shown by
 // PipeDisplayText, read and stripped on commit, never stored.
 
-using System;
-using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using typebeat.Game.Beatmaps;

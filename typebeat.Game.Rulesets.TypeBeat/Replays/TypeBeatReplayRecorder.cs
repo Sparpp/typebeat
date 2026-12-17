@@ -3,12 +3,12 @@
 
 using System;
 using System.Collections.Generic;
+using osuTK;
 using typebeat.Game.Rulesets.Replays;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Rulesets.UI;
 using typebeat.Game.Scoring;
-using osuTK;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Replays
 {

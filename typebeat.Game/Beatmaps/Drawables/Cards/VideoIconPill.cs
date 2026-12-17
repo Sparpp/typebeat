@@ -7,7 +7,7 @@ using typebeat.Game.Resources.Localisation.Web;
 
 namespace typebeat.Game.Beatmaps.Drawables.Cards
 {
-    public partial class VideoIconPill : IconPill
+    public class VideoIconPill : IconPill
     {
         public VideoIconPill()
             : base(FontAwesome.Solid.Film)

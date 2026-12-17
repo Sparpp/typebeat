@@ -11,7 +11,7 @@ using osu.Framework.Graphics.Textures;
 namespace typebeat.Game.Beatmaps.Drawables
 {
     [LongRunningLoad]
-    public partial class OnlineBeatmapSetCover : Sprite
+    public class OnlineBeatmapSetCover : Sprite
     {
         private readonly IBeatmapSetOnlineInfo set;
         private readonly BeatmapSetCoverType type;

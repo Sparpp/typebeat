@@ -127,7 +127,7 @@ namespace typebeat.Game.Database
                 Text = CompletionText
             };
 
-            private partial class SilencedProgressCompletionNotification : ProgressCompletionNotification
+            private class SilencedProgressCompletionNotification : ProgressCompletionNotification
             {
                 public SilencedProgressCompletionNotification()
                 {

@@ -18,7 +18,6 @@ using typebeat.Game.Rulesets.TypeBeat.Replays;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Scoring;
 using typebeat.Game.Tests.Visual;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {

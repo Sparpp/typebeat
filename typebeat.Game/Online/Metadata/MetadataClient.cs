@@ -16,7 +16,7 @@ using typebeat.Game.Users;
 
 namespace typebeat.Game.Online.Metadata
 {
-    public abstract partial class MetadataClient : Component, IMetadataClient, IMetadataServer
+    public abstract class MetadataClient : Component, IMetadataClient, IMetadataServer
     {
         public abstract IBindable<bool> IsConnected { get; }
 

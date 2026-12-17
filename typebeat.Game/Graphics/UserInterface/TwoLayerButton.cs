@@ -11,11 +11,11 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osuTK;
+using osuTK.Graphics;
 using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
-using osuTK;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
@@ -206,7 +206,7 @@ namespace typebeat.Game.Graphics.UserInterface
             return base.OnClick(e);
         }
 
-        private partial class BouncingIcon : BeatSyncedContainer
+        private class BouncingIcon : BeatSyncedContainer
         {
             private const double beat_in_time = 60;
 

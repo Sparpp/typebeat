@@ -27,7 +27,6 @@ using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Rulesets.Difficulty;
 using typebeat.Game.Rulesets.Judgements;
 using typebeat.Game.Rulesets.Mods;
-using typebeat.Game.Rulesets.Objects;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Mods;

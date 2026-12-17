@@ -3,12 +3,12 @@
 
 using osu.Framework.Input;
 using osu.Framework.Input.Events;
-using typebeat.Game.Resources.Localisation.Web;
 using osuTK.Input;
+using typebeat.Game.Resources.Localisation.Web;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public partial class SearchTextBox : FocusedTextBox
+    public class SearchTextBox : FocusedTextBox
     {
         protected virtual bool AllowCommit => false;
 

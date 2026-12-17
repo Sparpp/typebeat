@@ -11,7 +11,7 @@ namespace typebeat.Game.Beatmaps
     /// <summary>
     /// A default implementation of an icon used to represent beatmap statistics.
     /// </summary>
-    public partial class BeatmapStatisticIcon : Sprite
+    public class BeatmapStatisticIcon : Sprite
     {
         private readonly BeatmapStatisticsIconType iconType;
 

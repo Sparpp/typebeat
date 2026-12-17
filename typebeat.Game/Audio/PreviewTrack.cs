@@ -10,7 +10,7 @@ using osu.Framework.Threading;
 namespace typebeat.Game.Audio
 {
     [LongRunningLoad]
-    public abstract partial class PreviewTrack : Component
+    public abstract class PreviewTrack : Component
     {
         /// <summary>
         /// Invoked when this <see cref="PreviewTrack"/> has stopped playing.

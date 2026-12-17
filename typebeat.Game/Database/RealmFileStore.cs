@@ -8,10 +8,10 @@ using osu.Framework.Extensions;
 using osu.Framework.IO.Stores;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
+using Realms;
 using typebeat.Game.Extensions;
 using typebeat.Game.IO;
 using typebeat.Game.Models;
-using Realms;
 
 namespace typebeat.Game.Database
 {

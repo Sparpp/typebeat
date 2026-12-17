@@ -4,10 +4,9 @@
 // TypingEngine, THE KEYPRESS: ProcessKey and the ordered steps a press goes through, plus the
 // character match every step shares.
 
+using System;
 using System.Collections.Generic;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
-
-using System;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 {

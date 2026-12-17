@@ -3,7 +3,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -14,16 +13,13 @@ using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
-using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Logging;
 using osu.Framework.Screens;
 using osu.Framework.Threading;
 using typebeat.Game.Configuration;
 using typebeat.Game.Graphics.UserInterface;
-using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Input;
-using typebeat.Game.Online.API;
 using typebeat.Game.Online.Rooms;
 using typebeat.Game.Overlays;
 using typebeat.Game.Rulesets;
@@ -31,7 +27,6 @@ using typebeat.Game.Screens.OnlinePlay.Lounge.Components;
 using typebeat.Game.Users;
 using osuTK;
 using osuTK.Graphics;
-using typebeat.Game.Localisation;
 
 namespace typebeat.Game.Screens.OnlinePlay.Lounge
 {

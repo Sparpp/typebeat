@@ -7,9 +7,9 @@
 
 using System;
 using osu.Framework.Graphics.Sprites;
-using typebeat.Game.Graphics;
 using osuTK;
 using osuTK.Graphics;
+using typebeat.Game.Graphics;
 
 namespace typebeat.Game.Rulesets.TypeBeat.UI
 {

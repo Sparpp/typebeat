@@ -13,7 +13,7 @@ namespace typebeat.Game.Graphics.Containers.Markdown
     {
         protected override Drawable CreateSeparator() => new Separator();
 
-        private partial class Separator : Box
+        private class Separator : Box
         {
             [BackgroundDependencyLoader]
             private void load(OverlayColourProvider colourProvider)

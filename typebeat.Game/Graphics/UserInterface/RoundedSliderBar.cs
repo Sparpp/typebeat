@@ -3,7 +3,6 @@
 
 using System;
 using System.Numerics;
-using osuTK.Graphics;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
@@ -12,6 +11,7 @@ using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
+using osuTK.Graphics;
 using typebeat.Game.Overlays;
 using Vector2 = osuTK.Vector2;
 
@@ -204,7 +204,7 @@ namespace typebeat.Game.Graphics.UserInterface
             Nub.MoveToX(value, 250, Easing.OutQuint);
         }
 
-        public partial class SliderNub : Nub
+        public class SliderNub : Nub
         {
             public Action? OnDoubleClicked { get; init; }
 

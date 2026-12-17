@@ -9,7 +9,7 @@ namespace typebeat.Game.Graphics.Containers
     /// <summary>
     /// A container that adds the ability to shake its contents.
     /// </summary>
-    public partial class ShakeContainer : Container
+    public class ShakeContainer : Container
     {
         /// <summary>
         /// The length of a single shake.

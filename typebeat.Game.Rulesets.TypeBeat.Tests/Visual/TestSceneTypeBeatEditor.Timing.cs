@@ -10,8 +10,6 @@ using osu.Framework.Graphics.Containers;
 using typebeat.Game.Beatmaps;
 using osuTK.Input;
 using typebeat.Game.Graphics.UserInterface;
-using typebeat.Game.Graphics.UserInterfaceV2;
-using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.UI;

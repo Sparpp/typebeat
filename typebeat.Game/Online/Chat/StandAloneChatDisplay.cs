@@ -11,12 +11,12 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
+using osuTK.Graphics;
+using osuTK.Input;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays.Chat;
 using typebeat.Game.Resources.Localisation.Web;
-using osuTK.Graphics;
-using osuTK.Input;
 
 namespace typebeat.Game.Online.Chat
 {
@@ -128,7 +128,7 @@ namespace typebeat.Game.Online.Chat
             AddInternal(drawableChannel);
         }
 
-        public partial class ChatTextBox : HistoryTextBox
+        public class ChatTextBox : HistoryTextBox
         {
             public Action? Focus;
             public Action? FocusLost;
@@ -170,7 +170,7 @@ namespace typebeat.Game.Online.Chat
             }
         }
 
-        public partial class StandAloneDrawableChannel : DrawableChannel
+        public class StandAloneDrawableChannel : DrawableChannel
         {
             public Func<Message, ChatLine?>? CreateChatLineAction;
 
@@ -184,7 +184,7 @@ namespace typebeat.Game.Online.Chat
             protected override DaySeparator CreateDaySeparator(DateTimeOffset time) => new StandAloneDaySeparator(time);
         }
 
-        protected partial class StandAloneDaySeparator : DaySeparator
+        protected class StandAloneDaySeparator : DaySeparator
         {
             protected override float TextSize => 13;
             protected override float LineHeight => 1;
@@ -204,7 +204,7 @@ namespace typebeat.Game.Online.Chat
             }
         }
 
-        protected partial class StandAloneMessage : ChatLine
+        protected class StandAloneMessage : ChatLine
         {
             protected override float Spacing => 5;
             protected override float UsernameWidth => 90;

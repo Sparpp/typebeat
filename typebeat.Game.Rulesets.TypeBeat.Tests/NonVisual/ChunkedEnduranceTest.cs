@@ -22,7 +22,6 @@
 //     envelope model's 50 ms. That is a dial of the axis, and the maps that carry sub-50 ms words
 //     (Hardware Store, Guns and Ships, My Regards, Twilight Learned to Fly) are what pin it.
 
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;

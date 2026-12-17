@@ -13,7 +13,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using osu.Framework.Extensions;
 using osu.Framework.Logging;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;

@@ -5,8 +5,6 @@
 
 using System;
 using System.Linq;
-using osuTK;
-using osuTK.Graphics;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
@@ -20,6 +18,8 @@ using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Framework.Utils;
+using osuTK;
+using osuTK.Graphics;
 using typebeat.Game.Graphics.Sprites;
 
 namespace typebeat.Game.Graphics.UserInterface
@@ -100,7 +100,7 @@ namespace typebeat.Game.Graphics.UserInterface
                 strip.Width = Interpolation.ValueAt(Math.Clamp(Clock.ElapsedFrameTime, 0, 1000), strip.Width, StripWidth, 0, 500, Easing.OutQuint);
         }
 
-        public partial class OsuTabItem : TabItem<T>, IHasAccentColour
+        public class OsuTabItem : TabItem<T>, IHasAccentColour
         {
             protected readonly SpriteText Text;
             protected readonly Box Bar;

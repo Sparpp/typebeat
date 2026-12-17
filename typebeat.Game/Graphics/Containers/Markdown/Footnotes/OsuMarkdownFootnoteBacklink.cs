@@ -10,12 +10,12 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers.Markdown;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Testing;
-using typebeat.Game.Overlays;
 using osuTK;
+using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Graphics.Containers.Markdown.Footnotes
 {
-    public partial class OsuMarkdownFootnoteBacklink : OsuHoverContainer
+    public class OsuMarkdownFootnoteBacklink : OsuHoverContainer
     {
         private readonly FootnoteLink backlink;
 

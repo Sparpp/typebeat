@@ -10,7 +10,7 @@ using typebeat.Game.Users;
 
 namespace typebeat.Game.IPC.DataSources
 {
-    public partial class UserActivityWebSocketDataSource : WebSocketDataSource
+    public class UserActivityWebSocketDataSource : WebSocketDataSource
     {
         private readonly Bindable<UserActivity?> userActivity = new Bindable<UserActivity?>();
 

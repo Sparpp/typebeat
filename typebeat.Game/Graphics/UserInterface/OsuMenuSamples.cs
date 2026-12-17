@@ -10,7 +10,7 @@ using osu.Framework.Graphics;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public partial class OsuMenuSamples : Component
+    public class OsuMenuSamples : Component
     {
         private Sample sampleClick;
         private Sample sampleOpen;

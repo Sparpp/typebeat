@@ -3,9 +3,8 @@
 
 using System.Linq;
 using typebeat.Game.Beatmaps;
-using typebeat.Game.Screens.Edit;
-
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Screens.Edit;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit
 {

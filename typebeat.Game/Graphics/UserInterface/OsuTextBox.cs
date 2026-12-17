@@ -8,20 +8,20 @@ using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
 using osu.Framework.Audio.Track;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
-using typebeat.Game.Graphics.Sprites;
-using osuTK.Graphics;
-using osu.Framework.Extensions.Color4Extensions;
-using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using osu.Framework.Testing;
 using osu.Framework.Utils;
+using osuTK;
+using osuTK.Graphics;
 using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Graphics.Containers;
+using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Overlays;
-using osuTK;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
@@ -410,7 +410,7 @@ namespace typebeat.Game.Graphics.UserInterface
                 }
             }
 
-            private partial class CaretBeatSyncedContainer : BeatSyncedContainer
+            private class CaretBeatSyncedContainer : BeatSyncedContainer
             {
                 private bool hasSelection;
 

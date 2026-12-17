@@ -17,24 +17,24 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osuTK;
+using osuTK.Graphics;
 using typebeat.Game.Extensions;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Localisation;
-using typebeat.Game.Overlays;
-using typebeat.Game.Rulesets.UI;
-using typebeat.Game.Screens.Select;
-using typebeat.Game.Scoring;
-using typebeat.Game.Users.Drawables;
-using osuTK;
-using osuTK.Graphics;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.Chat;
+using typebeat.Game.Overlays;
 using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Rulesets.Mods;
+using typebeat.Game.Rulesets.UI;
+using typebeat.Game.Scoring;
+using typebeat.Game.Screens.Select;
+using typebeat.Game.Users.Drawables;
 using typebeat.Game.Utils;
 using CommonStrings = typebeat.Game.Localisation.CommonStrings;
 using SongSelect = typebeat.Game.Screens.Select.SongSelect;
@@ -167,7 +167,7 @@ namespace typebeat.Game.Online.Leaderboards
                                     RelativeSizeAxes = Axes.Y,
                                     AutoSizeAxes = Axes.X,
                                     Position = new Vector2(HEIGHT - edge_margin, 0f),
-                                    Children = new Drawable[]
+                                    Children = new[]
                                     {
                                         nameLabel = new ClickableUsername(user, OsuFont.GetFont(size: 23, weight: FontWeight.Bold, italics: true)),
                                         new FillFlowContainer
@@ -333,7 +333,7 @@ namespace typebeat.Game.Online.Leaderboards
             base.OnHoverLost(e);
         }
 
-        private partial class ScoreComponentLabel : Container, IHasTooltip
+        private class ScoreComponentLabel : Container, IHasTooltip
         {
             private const float icon_size = 16;
             private readonly FillFlowContainer content;
@@ -394,7 +394,7 @@ namespace typebeat.Game.Online.Leaderboards
             }
         }
 
-        private partial class RankLabel : Container, IHasTooltip
+        private class RankLabel : Container, IHasTooltip
         {
             public RankLabel(int? rank)
             {
@@ -413,7 +413,7 @@ namespace typebeat.Game.Online.Leaderboards
             public LocalisableString TooltipText { get; }
         }
 
-        private partial class DateLabel : DrawableDate
+        private class DateLabel : DrawableDate
         {
             public DateLabel(DateTimeOffset date)
                 : base(date)

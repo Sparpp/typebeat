@@ -9,15 +9,15 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Localisation;
+using osuTK.Graphics;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Localisation;
 using typebeat.Game.Overlays;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Beatmaps.Drawables
 {
-    public partial class BeatmapSetOnlineStatusPill : CircularContainer, IHasTooltip
+    public class BeatmapSetOnlineStatusPill : CircularContainer, IHasTooltip
     {
         /// <summary>
         /// Whether to show <see cref="BeatmapOnlineStatus.None"/> as "unknown" instead of fading out.

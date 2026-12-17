@@ -14,13 +14,13 @@ using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osuTK;
+using osuTK.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Overlays;
 using typebeat.Game.Resources.Localisation.Web;
-using osuTK;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
@@ -264,7 +264,7 @@ namespace typebeat.Game.Graphics.UserInterface
 
                 protected override Drawable CreateContent() => new Content();
 
-                protected new partial class Content : CompositeDrawable, IHasText
+                protected new class Content : CompositeDrawable, IHasText
                 {
                     public LocalisableString Text
                     {
@@ -477,7 +477,7 @@ namespace typebeat.Game.Graphics.UserInterface
                     FontSize = OsuFont.Default.Size,
                 };
 
-                private partial class DropdownSearchTextBox : OsuTextBox
+                private class DropdownSearchTextBox : OsuTextBox
                 {
                     public DropdownSearchTextBox()
                     {

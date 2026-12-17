@@ -18,7 +18,7 @@ namespace typebeat.Game.Beatmaps
     /// A class which will recommend the most suitable difficulty for the local user from a beatmap set.
     /// This requires the user to be logged in, as it sources from the user's online profile.
     /// </summary>
-    public partial class DifficultyRecommender : Component
+    public class DifficultyRecommender : Component
     {
         public event Action? StarRatingUpdated;
 

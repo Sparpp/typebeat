@@ -5,9 +5,9 @@ using System;
 using System.Linq;
 using JetBrains.Annotations;
 using osu.Framework.Input.Bindings;
+using Realms;
 using typebeat.Game.Database;
 using typebeat.Game.Rulesets;
-using Realms;
 
 namespace typebeat.Game.Input.Bindings
 {

@@ -9,9 +9,9 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
-using typebeat.Game.Graphics.UserInterface;
 using osuTK;
 using osuTK.Graphics;
+using typebeat.Game.Graphics.UserInterface;
 
 namespace typebeat.Game.Graphics.Containers
 {
@@ -128,7 +128,7 @@ namespace typebeat.Game.Graphics.Containers
 
         protected abstract Drawable CreateContent();
 
-        public partial class PlaylistItemHandle : SpriteIcon
+        public class PlaylistItemHandle : SpriteIcon
         {
             public bool HandlingDrag { get; private set; }
             private bool isHovering;

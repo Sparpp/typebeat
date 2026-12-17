@@ -5,12 +5,12 @@ using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Input.Events;
-using typebeat.Game.Online.API.Requests.Responses;
 using osuTK;
+using typebeat.Game.Online.API.Requests.Responses;
 
 namespace typebeat.Game.Beatmaps.Drawables.Cards
 {
-    public partial class BeatmapCardExtraInfoRow : CompositeDrawable
+    public class BeatmapCardExtraInfoRow : CompositeDrawable
     {
         [Resolved(CanBeNull = true)]
         private BeatmapCardContent? content { get; set; }

@@ -9,7 +9,6 @@
 
 using System;
 using System.Collections.Generic;
-using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 {

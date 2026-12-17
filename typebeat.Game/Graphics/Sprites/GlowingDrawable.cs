@@ -10,7 +10,7 @@ using osuTK;
 
 namespace typebeat.Game.Graphics.Sprites
 {
-    public abstract partial class GlowingDrawable : BufferedContainer
+    public abstract class GlowingDrawable : BufferedContainer
     {
         // Inflate draw quad to prevent glow from trimming at the edges.
         // Padding won't suffice since it will affect drawable position in cases when it's not centered.

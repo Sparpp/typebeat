@@ -3,8 +3,8 @@
 
 using System;
 using JetBrains.Annotations;
-using typebeat.Game.Database;
 using Realms;
+using typebeat.Game.Database;
 
 namespace typebeat.Game.Models
 {

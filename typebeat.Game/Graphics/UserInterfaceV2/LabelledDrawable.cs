@@ -7,13 +7,13 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Localisation;
+using osuTK;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Overlays;
-using osuTK;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
-    public abstract partial class LabelledDrawable<T> : CompositeDrawable
+    public abstract class LabelledDrawable<T> : CompositeDrawable
         where T : Drawable
     {
         private float? fixedLabelWidth;

@@ -28,7 +28,6 @@ using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Replays;
 using typebeat.Game.Replays.Legacy;
 using typebeat.Game.Rulesets.Mods;
-using typebeat.Game.Rulesets.Objects;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;

@@ -94,7 +94,7 @@ namespace typebeat.Game.Audio
         protected virtual TrackManagerPreviewTrack CreatePreviewTrack(IBeatmapSetInfo beatmapSetInfo, ITrackStore trackStore) =>
             new TrackManagerPreviewTrack(beatmapSetInfo, trackStore, endpoints.WebsiteUrl);
 
-        public partial class TrackManagerPreviewTrack : PreviewTrack
+        public class TrackManagerPreviewTrack : PreviewTrack
         {
             [Resolved]
             public IPreviewTrackOwner? Owner { get; private set; }

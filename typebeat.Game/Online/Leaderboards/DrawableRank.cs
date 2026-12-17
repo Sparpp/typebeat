@@ -6,16 +6,16 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osuTK;
+using osuTK.Graphics;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Backgrounds;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Scoring;
-using osuTK;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Online.Leaderboards
 {
-    public partial class DrawableRank : CompositeDrawable
+    public class DrawableRank : CompositeDrawable
     {
         public DrawableRank(ScoreRank rank)
         {

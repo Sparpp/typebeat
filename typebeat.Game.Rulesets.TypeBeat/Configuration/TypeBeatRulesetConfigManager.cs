@@ -6,11 +6,10 @@ using System.ComponentModel;
 using System.Linq;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
+using osuTK.Graphics;
 using typebeat.Game.Configuration;
 using typebeat.Game.Rulesets.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
-using typebeat.Game.Rulesets.TypeBeat.Gameplay;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Configuration
 {

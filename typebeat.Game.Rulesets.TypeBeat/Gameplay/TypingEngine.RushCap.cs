@@ -4,9 +4,6 @@
 // TypingEngine, THE COUNTABLE STREAM AND THE RUSH CAP: the map read as one run of countable
 // characters, where the playhead and the caret sit in it, and the Fletcher cap measured on it.
 
-using System;
-using System.Collections.Generic;
-
 namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 {
     public sealed partial class TypingEngine

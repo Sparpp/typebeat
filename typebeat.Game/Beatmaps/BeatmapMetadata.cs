@@ -7,11 +7,11 @@ using System.Globalization;
 using System.Linq;
 using JetBrains.Annotations;
 using Newtonsoft.Json;
+using Realms;
 using typebeat.Game.Models;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Users;
 using typebeat.Game.Utils;
-using Realms;
 
 namespace typebeat.Game.Beatmaps
 {

@@ -18,11 +18,11 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.IO.Stores;
 using osu.Framework.Utils;
+using osuTK;
+using osuTK.Graphics;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
-using osuTK;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Rulesets.TypeBeat.UI
 {

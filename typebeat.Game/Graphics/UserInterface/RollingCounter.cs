@@ -3,20 +3,20 @@
 
 #nullable disable
 
-using osu.Framework.Graphics;
-using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Sprites;
-using typebeat.Game.Graphics.Sprites;
 using System;
 using System.Collections.Generic;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Localisation;
+using typebeat.Game.Graphics.Sprites;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public abstract partial class RollingCounter<T> : Container, IHasCurrentValue<T>
+    public abstract class RollingCounter<T> : Container, IHasCurrentValue<T>
         where T : struct, IEquatable<T>
     {
         private readonly BindableWithCurrent<T> current = new BindableWithCurrent<T>();

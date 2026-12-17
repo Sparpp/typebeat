@@ -12,7 +12,6 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
-using typebeat.Game.Tests.Beatmaps;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {

@@ -4,9 +4,9 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
 using Newtonsoft.Json;
+using osuTK.Graphics;
 using typebeat.Game.Graphics;
 using typebeat.Game.Utils;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Beatmaps.ControlPoints
 {

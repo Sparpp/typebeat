@@ -14,7 +14,6 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
-using osu.Framework.Localisation;
 using osu.Framework.Threading;
 using typebeat.Game.Beatmaps.Drawables.Cards;
 using typebeat.Game.Configuration;
@@ -23,7 +22,6 @@ using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
-using typebeat.Game.Resources.Localisation.Web;
 using osuTK;
 using osuTK.Graphics;
 

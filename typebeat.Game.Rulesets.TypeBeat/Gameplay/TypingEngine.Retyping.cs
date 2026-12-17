@@ -3,7 +3,6 @@
 
 using System;
 using System.Linq;
-using typebeat.Game.Rulesets.TypeBeat.Scoring;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 {

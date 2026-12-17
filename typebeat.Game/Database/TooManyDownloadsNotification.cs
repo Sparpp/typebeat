@@ -9,7 +9,7 @@ using typebeat.Game.Resources.Localisation.Web;
 
 namespace typebeat.Game.Database
 {
-    public partial class TooManyDownloadsNotification : SimpleNotification
+    public class TooManyDownloadsNotification : SimpleNotification
     {
         public TooManyDownloadsNotification()
         {

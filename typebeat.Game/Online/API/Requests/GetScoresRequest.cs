@@ -2,15 +2,15 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using typebeat.Game.Beatmaps;
-using typebeat.Game.Rulesets;
-using typebeat.Game.Online.API.Requests.Responses;
-using typebeat.Game.Rulesets.Mods;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using osu.Framework.IO.Network;
+using typebeat.Game.Beatmaps;
 using typebeat.Game.Extensions;
+using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Rulesets;
+using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Screens.Play.Leaderboards;
 
 namespace typebeat.Game.Online.API.Requests

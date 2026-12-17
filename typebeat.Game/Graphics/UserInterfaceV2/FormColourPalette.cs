@@ -14,13 +14,13 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osuTK;
+using osuTK.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays;
 using typebeat.Game.Resources.Localisation.Web;
-using osuTK;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
@@ -172,7 +172,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
         /// Also the single swatch of <see cref="FormColourSwatch"/>, where nothing can be deleted, so the
         /// delete entry is only offered when <see cref="DeleteRequested"/> is set.
         /// </summary>
-        internal partial class ColourButton : OsuClickableContainer, IHasPopover, IHasContextMenu
+        internal class ColourButton : OsuClickableContainer, IHasPopover, IHasContextMenu
         {
             public LocalisableString PaletteHeaderText { get; init; } = string.Empty;
 
@@ -250,7 +250,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
             }
         }
 
-        internal partial class ColourPickerPopover : OsuPopover, IHasCurrentValue<Colour4>
+        internal class ColourPickerPopover : OsuPopover, IHasCurrentValue<Colour4>
         {
             public LocalisableString PaletteHeaderText { get; init; } = string.Empty;
 

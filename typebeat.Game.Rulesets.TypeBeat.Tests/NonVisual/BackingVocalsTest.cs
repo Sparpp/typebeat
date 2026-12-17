@@ -12,7 +12,6 @@ using typebeat.Game.IO;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Import;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
-using typebeat.Game.Rulesets.TypeBeat.UI;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {

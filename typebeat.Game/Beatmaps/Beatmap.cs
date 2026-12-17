@@ -2,16 +2,16 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using typebeat.Game.Beatmaps.Timing;
-using typebeat.Game.Rulesets.Objects;
 using System.Collections.Generic;
 using System.Linq;
-using typebeat.Game.Beatmaps.ControlPoints;
 using Newtonsoft.Json;
 using osu.Framework.Graphics;
 using osu.Framework.Lists;
+using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Beatmaps.Formats;
+using typebeat.Game.Beatmaps.Timing;
 using typebeat.Game.IO.Serialization.Converters;
+using typebeat.Game.Rulesets.Objects;
 
 namespace typebeat.Game.Beatmaps
 {

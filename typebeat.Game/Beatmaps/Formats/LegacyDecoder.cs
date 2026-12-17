@@ -5,11 +5,11 @@ using System;
 using System.Collections.Generic;
 using osu.Framework.Extensions;
 using osu.Framework.Logging;
+using osuTK.Graphics;
 using typebeat.Game.Audio;
 using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.IO;
 using typebeat.Game.Rulesets.Objects.Legacy;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Beatmaps.Formats
 {

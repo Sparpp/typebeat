@@ -9,17 +9,17 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
+using osuTK;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Overlays;
-using osuTK;
 
 namespace typebeat.Game.Beatmaps.Drawables.Cards.Statistics
 {
     /// <summary>
     /// A single statistic shown on a beatmap card.
     /// </summary>
-    public abstract partial class BeatmapCardStatistic : CompositeDrawable, IHasTooltip, IHasCustomTooltip
+    public abstract class BeatmapCardStatistic : CompositeDrawable, IHasTooltip, IHasCustomTooltip
     {
         protected IconUsage Icon
         {

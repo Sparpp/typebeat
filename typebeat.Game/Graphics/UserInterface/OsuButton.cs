@@ -10,16 +10,16 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
-using typebeat.Game.Graphics.Sprites;
 using osuTK;
 using osuTK.Graphics;
+using typebeat.Game.Graphics.Sprites;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
     /// <summary>
     /// A button with added default sound effects.
     /// </summary>
-    public abstract partial class OsuButton : Button
+    public abstract class OsuButton : Button
     {
         public LocalisableString Text
         {

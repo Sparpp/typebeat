@@ -8,8 +8,8 @@ using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
-using typebeat.Game.Online.API.Requests.Responses;
 using osuTK;
+using typebeat.Game.Online.API.Requests.Responses;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 {

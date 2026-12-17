@@ -6,7 +6,7 @@ namespace typebeat.Game.Graphics.UserInterface
     /// <summary>
     /// A <see cref="SearchTextBox"/> which does not handle left/right arrow keys for seeking.
     /// </summary>
-    public partial class SeekLimitedSearchTextBox : BasicSearchTextBox
+    public class SeekLimitedSearchTextBox : BasicSearchTextBox
     {
         public override bool HandleLeftRightArrows => false;
     }

@@ -3,7 +3,6 @@
 
 using System;
 using typebeat.Game.Rulesets.Scoring;
-using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Scoring

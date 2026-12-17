@@ -6,12 +6,9 @@ using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
-using typebeat.Game.Graphics.UserInterfaceV2;
-using typebeat.Game.Localisation;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Settings;
 using typebeat.Game.Overlays.Settings.Sections;
-using typebeat.Game.Overlays.Settings.Sections.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Tests.Visual;
 

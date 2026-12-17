@@ -8,13 +8,13 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Threading;
+using osuTK;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Overlays;
-using osuTK;
 
 namespace typebeat.Game.Beatmaps.Drawables.Cards
 {
-    public partial class BeatmapCardContent : CompositeDrawable
+    public class BeatmapCardContent : CompositeDrawable
     {
         public Drawable MainContent
         {

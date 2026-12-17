@@ -4,9 +4,8 @@
 using System.Collections.Generic;
 using typebeat.Game.Rulesets.Judgements;
 using typebeat.Game.Rulesets.Objects.Drawables;
-using typebeat.Game.Rulesets.TypeBeat.Scoring;
 using typebeat.Game.Rulesets.Scoring;
-using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Rulesets.TypeBeat.Scoring;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Objects.Drawables
 {

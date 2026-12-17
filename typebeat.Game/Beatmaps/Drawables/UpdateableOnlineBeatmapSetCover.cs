@@ -11,7 +11,7 @@ using typebeat.Game.Graphics;
 
 namespace typebeat.Game.Beatmaps.Drawables
 {
-    public partial class UpdateableOnlineBeatmapSetCover : ModelBackedDrawable<IBeatmapSetOnlineInfo>
+    public class UpdateableOnlineBeatmapSetCover : ModelBackedDrawable<IBeatmapSetOnlineInfo>
     {
         private readonly BeatmapSetCoverType coverType;
 

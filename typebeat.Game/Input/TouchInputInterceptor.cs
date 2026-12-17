@@ -9,9 +9,9 @@ using osu.Framework.Graphics;
 using osu.Framework.Input.Events;
 using osu.Framework.Input.StateChanges;
 using osu.Framework.Logging;
-using typebeat.Game.Configuration;
 using osuTK;
 using osuTK.Input;
+using typebeat.Game.Configuration;
 
 namespace typebeat.Game.Input
 {
@@ -19,7 +19,7 @@ namespace typebeat.Game.Input
     /// Intercepts all positional input events and sets the appropriate <see cref="Static.TouchInputActive"/> value
     /// for consumption by particular game screens.
     /// </summary>
-    public partial class TouchInputInterceptor : Component
+    public class TouchInputInterceptor : Component
     {
         public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => true;
 

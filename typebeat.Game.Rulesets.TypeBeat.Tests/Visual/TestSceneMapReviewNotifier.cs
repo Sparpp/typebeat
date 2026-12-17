@@ -8,7 +8,6 @@ using System.Linq;
 using System.Net;
 using NUnit.Framework;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Containers;
 using osu.Framework.Platform;
 using osu.Framework.Testing;
 using typebeat.Game.Configuration;

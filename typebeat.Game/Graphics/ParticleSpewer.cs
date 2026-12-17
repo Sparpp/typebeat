@@ -16,7 +16,7 @@ using osuTK;
 
 namespace typebeat.Game.Graphics
 {
-    public abstract partial class ParticleSpewer : Sprite
+    public abstract class ParticleSpewer : Sprite
     {
         private readonly FallingParticle[] particles;
         private int currentIndex;

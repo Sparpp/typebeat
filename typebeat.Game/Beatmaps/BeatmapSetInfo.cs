@@ -6,10 +6,10 @@ using System.Collections.Generic;
 using System.Linq;
 using JetBrains.Annotations;
 using Newtonsoft.Json;
+using Realms;
 using typebeat.Game.Database;
 using typebeat.Game.Extensions;
 using typebeat.Game.Models;
-using Realms;
 
 namespace typebeat.Game.Beatmaps
 {

@@ -12,12 +12,12 @@ using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osuTK;
+using osuTK.Graphics;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Overlays;
-using osuTK;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
@@ -69,7 +69,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                 BackgroundColourSelected = SelectionColour
             };
 
-            public partial class ShearedMenuItem : DrawableOsuDropdownMenuItem
+            public class ShearedMenuItem : DrawableOsuDropdownMenuItem
             {
                 public ShearedMenuItem(MenuItem item)
                     : base(item)
@@ -270,7 +270,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                     FontSize = OsuFont.Default.Size,
                 };
 
-                private partial class DropdownSearchTextBox : OsuTextBox
+                private class DropdownSearchTextBox : OsuTextBox
                 {
                     [BackgroundDependencyLoader]
                     private void load(OverlayColourProvider? colourProvider)

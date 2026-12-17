@@ -24,7 +24,7 @@ namespace typebeat.Game.Database
     /// <summary>
     /// Handles migration of legacy user data from osu-stable.
     /// </summary>
-    public partial class LegacyImportManager : Component
+    public class LegacyImportManager : Component
     {
         [Resolved]
         private SkinManager skins { get; set; } = null!;

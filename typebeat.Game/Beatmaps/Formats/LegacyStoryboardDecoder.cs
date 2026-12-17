@@ -6,13 +6,13 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using osu.Framework.Graphics;
+using osuTK;
+using osuTK.Graphics;
 using typebeat.Game.Beatmaps.Legacy;
 using typebeat.Game.IO;
 using typebeat.Game.Storyboards;
 using typebeat.Game.Storyboards.Commands;
 using typebeat.Game.Utils;
-using osuTK;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Beatmaps.Formats
 {

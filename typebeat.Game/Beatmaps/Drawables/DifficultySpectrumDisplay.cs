@@ -8,10 +8,10 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osuTK;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Rulesets;
-using osuTK;
 
 namespace typebeat.Game.Beatmaps.Drawables
 {
@@ -88,7 +88,7 @@ namespace typebeat.Game.Beatmaps.Drawables
             }
         }
 
-        private partial class RulesetDifficultyGroup : FillFlowContainer
+        private class RulesetDifficultyGroup : FillFlowContainer
         {
             public readonly int RulesetId;
 
@@ -178,7 +178,7 @@ namespace typebeat.Game.Beatmaps.Drawables
             }
         }
 
-        private partial class DifficultyDot : Circle
+        private class DifficultyDot : Circle
         {
             private double starDifficulty;
 

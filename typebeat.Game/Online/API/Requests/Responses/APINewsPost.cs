@@ -3,9 +3,9 @@
 
 #nullable disable
 
-using Newtonsoft.Json;
 using System;
 using System.Net;
+using Newtonsoft.Json;
 
 namespace typebeat.Game.Online.API.Requests.Responses
 {

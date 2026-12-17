@@ -6,11 +6,11 @@ using System.Linq;
 using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Localisation;
+using Realms;
 using typebeat.Game.Database;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Localisation;
 using typebeat.Game.Rulesets;
-using Realms;
 
 namespace typebeat.Game.Input
 {

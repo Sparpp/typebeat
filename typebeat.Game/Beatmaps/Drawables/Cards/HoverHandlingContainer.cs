@@ -7,7 +7,7 @@ using osu.Framework.Input.Events;
 
 namespace typebeat.Game.Beatmaps.Drawables.Cards
 {
-    public partial class HoverHandlingContainer : Container
+    public class HoverHandlingContainer : Container
     {
         public Func<HoverEvent, bool>? Hovered { get; set; }
         public Action<HoverLostEvent>? Unhovered { get; set; }

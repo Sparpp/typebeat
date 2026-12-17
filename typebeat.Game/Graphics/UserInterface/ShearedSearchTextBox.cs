@@ -9,10 +9,10 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Localisation;
+using osuTK;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Overlays;
 using typebeat.Game.Resources.Localisation.Web;
-using osuTK;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
@@ -124,7 +124,7 @@ namespace typebeat.Game.Graphics.UserInterface
 
             protected override SpriteText CreatePlaceholder() => new SearchPlaceholder();
 
-            internal partial class SearchPlaceholder : SpriteText
+            internal class SearchPlaceholder : SpriteText
             {
                 public override void Show()
                 {

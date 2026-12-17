@@ -8,8 +8,8 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.UserInterface;
-using typebeat.Game.Overlays;
 using osuTK;
+using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
@@ -49,7 +49,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
 
             protected override Drawable CreateSliderNub() => new SliderNub(this);
 
-            private partial class SliderNub : CompositeDrawable
+            private class SliderNub : CompositeDrawable
             {
                 private readonly Bindable<float> hue;
                 private readonly Box fill;
@@ -92,7 +92,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
 
             protected override Marker CreateMarker() => new OsuMarker();
 
-            private partial class OsuMarker : Marker
+            private class OsuMarker : Marker
             {
                 private readonly Box previewBox;
 

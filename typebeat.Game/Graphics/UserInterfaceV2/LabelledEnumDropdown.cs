@@ -6,7 +6,7 @@ using typebeat.Game.Graphics.UserInterface;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
-    public partial class LabelledEnumDropdown<TEnum> : LabelledDropdown<TEnum>
+    public class LabelledEnumDropdown<TEnum> : LabelledDropdown<TEnum>
         where TEnum : struct, Enum
     {
         public LabelledEnumDropdown(bool padded)

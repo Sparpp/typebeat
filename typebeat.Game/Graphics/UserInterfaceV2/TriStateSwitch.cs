@@ -30,7 +30,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
     /// at the first position, filled with the highlight colour at the other two, highlighted on hover and
     /// darkened while disabled. The first position plays the switch's "off" sample, the others its "on".</para>
     /// </summary>
-    public partial class TriStateSwitch<T> : CompositeDrawable, IHasCurrentValue<T>
+    public class TriStateSwitch<T> : CompositeDrawable, IHasCurrentValue<T>
         where T : struct, Enum
     {
         public const float WIDTH = 56;

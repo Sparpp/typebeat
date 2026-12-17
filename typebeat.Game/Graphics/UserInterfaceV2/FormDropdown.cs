@@ -12,11 +12,11 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osuTK;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays;
 using typebeat.Game.Resources.Localisation.Web;
-using osuTK;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
@@ -110,7 +110,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
         /// </summary>
         protected virtual bool CommitPreselectionInPlace() => false;
 
-        private partial class FormDropdownHeader : DropdownHeader
+        private class FormDropdownHeader : DropdownHeader
         {
             public FormDropdown<T> Dropdown { get; set; } = null!;
 
@@ -313,7 +313,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
             /// search bar's own commit handler, which sets <c>Current</c> and closes the menu. Asking the dropdown first
             /// lets it handle the key in place and skip all of that.
             /// </summary>
-            private partial class SearchTextBox : FormTextBox.InnerTextBox
+            private class SearchTextBox : FormTextBox.InnerTextBox
             {
                 private readonly Func<bool> commitInPlace;
 
@@ -341,7 +341,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
             }
         }
 
-        protected partial class FormDropdownMenu : OsuDropdownMenu
+        protected class FormDropdownMenu : OsuDropdownMenu
         {
             [BackgroundDependencyLoader]
             private void load(OverlayColourProvider colourProvider)
@@ -390,7 +390,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
         }
     }
 
-    public partial class FormEnumDropdown<T> : FormDropdown<T>
+    public class FormEnumDropdown<T> : FormDropdown<T>
         where T : struct, Enum
     {
         public FormEnumDropdown()

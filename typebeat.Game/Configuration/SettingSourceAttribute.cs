@@ -283,7 +283,7 @@ namespace typebeat.Game.Configuration
         {
             protected override OsuDropdown<T> CreateDropdown() => new ModDropdownControl();
 
-            private partial class ModDropdownControl : DropdownControl
+            private class ModDropdownControl : DropdownControl
             {
                 // Set menu's max height low enough to workaround nested scroll issues (see https://github.com/ppy/osu-framework/issues/4536).
                 protected override DropdownMenu CreateMenu() => base.CreateMenu().With(m => m.MaxHeight = 100);

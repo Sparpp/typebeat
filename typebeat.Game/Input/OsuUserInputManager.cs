@@ -5,12 +5,12 @@ using System.Collections.Generic;
 using osu.Framework.Bindables;
 using osu.Framework.Input;
 using osu.Framework.Input.StateChanges;
-using typebeat.Game.Screens.Play;
 using osuTK.Input;
+using typebeat.Game.Screens.Play;
 
 namespace typebeat.Game.Input
 {
-    public partial class OsuUserInputManager : UserInputManager
+    public class OsuUserInputManager : UserInputManager
     {
         protected override bool AllowRightClickFromLongTouch => PlayingState.Value != LocalUserPlayingState.Playing;
 

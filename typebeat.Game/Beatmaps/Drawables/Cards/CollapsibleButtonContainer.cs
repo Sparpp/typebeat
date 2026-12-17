@@ -15,7 +15,7 @@ using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Beatmaps.Drawables.Cards
 {
-    public partial class CollapsibleButtonContainer : Container
+    public class CollapsibleButtonContainer : Container
     {
         public Bindable<bool> ShowDetails = new Bindable<bool>();
         public Bindable<BeatmapSetFavouriteState> FavouriteState = new Bindable<BeatmapSetFavouriteState>();

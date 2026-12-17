@@ -8,7 +8,7 @@ using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2.FileSelection
 {
-    internal partial class OsuDirectorySelectorParentDirectory : OsuDirectorySelectorDirectory
+    internal class OsuDirectorySelectorParentDirectory : OsuDirectorySelectorDirectory
     {
         protected override IconUsage? Icon => FontAwesome.Solid.Folder;
 

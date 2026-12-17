@@ -12,7 +12,7 @@ using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Beatmaps.Drawables.Cards
 {
-    public partial class BeatmapCardDownloadProgressBar : CompositeDrawable
+    public class BeatmapCardDownloadProgressBar : CompositeDrawable
     {
         public IBindable<DownloadState> State => state;
         private readonly Bindable<DownloadState> state = new Bindable<DownloadState>();

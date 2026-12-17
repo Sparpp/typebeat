@@ -7,7 +7,6 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Testing;
-using osuTK.Input;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Overlays.SkinEditor;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;

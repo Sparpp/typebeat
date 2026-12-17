@@ -5,12 +5,12 @@ using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Input.Events;
-using typebeat.Game.Graphics.Containers;
 using osuTK;
+using typebeat.Game.Graphics.Containers;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public abstract partial class LoadingButton : OsuHoverContainer
+    public abstract class LoadingButton : OsuHoverContainer
     {
         private bool isLoading;
 

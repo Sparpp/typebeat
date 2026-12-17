@@ -20,7 +20,6 @@ using typebeat.Game.Extensions;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
-using typebeat.Game.Localisation;
 using typebeat.Game.Overlays;
 using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Rulesets;

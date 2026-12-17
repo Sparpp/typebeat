@@ -10,7 +10,6 @@ using osu.Framework.Allocation;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
-using typebeat.Game.Configuration;
 using typebeat.Game.Database;
 using typebeat.Game.Input;
 using typebeat.Game.Input.Bindings;

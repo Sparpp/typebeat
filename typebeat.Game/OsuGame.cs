@@ -56,7 +56,6 @@ using typebeat.Game.Online.Chat;
 using typebeat.Game.Online.Leaderboards;
 using typebeat.Game.Online.Rooms;
 using typebeat.Game.Overlays;
-using typebeat.Game.Overlays.BeatmapListing;
 using typebeat.Game.Overlays.Mods;
 using typebeat.Game.Overlays.Music;
 using typebeat.Game.Overlays.Notifications;

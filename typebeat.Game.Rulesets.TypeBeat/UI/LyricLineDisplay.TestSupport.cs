@@ -5,8 +5,8 @@ using System;
 using System.Collections.Generic;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics.Colour;
-using typebeat.Game.Rulesets.TypeBeat.Configuration;
 using osuTK;
+using typebeat.Game.Rulesets.TypeBeat.Configuration;
 
 namespace typebeat.Game.Rulesets.TypeBeat.UI
 {

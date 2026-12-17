@@ -2,15 +2,15 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using osuTK;
-using osuTK.Graphics;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osuTK;
+using osuTK.Graphics;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public partial class Bar : Container, IHasAccentColour
+    public class Bar : Container, IHasAccentColour
     {
         private readonly Box background;
         private readonly Box bar;

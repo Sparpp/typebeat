@@ -9,7 +9,7 @@ using typebeat.Game.Utils;
 
 namespace typebeat.Game.Beatmaps.Drawables.Cards.Statistics
 {
-    public partial class BeatmapCardDateStatistic : BeatmapCardStatistic
+    public class BeatmapCardDateStatistic : BeatmapCardStatistic
     {
         private readonly DateTimeOffset dateTime;
 

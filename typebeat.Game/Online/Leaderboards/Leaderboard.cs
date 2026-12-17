@@ -14,14 +14,14 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
+using osuTK;
+using osuTK.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Cursor;
 using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.Placeholders;
-using osuTK;
-using osuTK.Graphics;
-using typebeat.Game.Localisation;
 
 namespace typebeat.Game.Online.Leaderboards
 {
@@ -31,7 +31,7 @@ namespace typebeat.Game.Online.Leaderboards
     /// </summary>
     /// <typeparam name="TScope">The scope of the leaderboard (ie. global or local).</typeparam>
     /// <typeparam name="TScoreInfo">The score model class.</typeparam>
-    public abstract partial class Leaderboard<TScope, TScoreInfo> : CompositeDrawable
+    public abstract class Leaderboard<TScope, TScoreInfo> : CompositeDrawable
     {
         /// <summary>
         /// The currently displayed scores.

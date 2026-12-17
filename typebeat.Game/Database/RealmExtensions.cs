@@ -4,8 +4,8 @@
 using System;
 using System.Linq;
 using osu.Framework.Logging;
-using typebeat.Game.Beatmaps;
 using Realms;
+using typebeat.Game.Beatmaps;
 
 namespace typebeat.Game.Database
 {

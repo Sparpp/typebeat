@@ -2,10 +2,10 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using Realms;
 using typebeat.Game.Database;
 using typebeat.Game.Users;
 using typebeat.Game.Utils;
-using Realms;
 
 namespace typebeat.Game.Models
 {

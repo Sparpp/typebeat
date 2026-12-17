@@ -11,7 +11,7 @@ using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2.FileSelection
 {
-    internal partial class BackgroundLayer : CompositeDrawable
+    internal class BackgroundLayer : CompositeDrawable
     {
         private Box background = null!;
 

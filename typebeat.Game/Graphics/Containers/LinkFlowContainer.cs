@@ -3,20 +3,20 @@
 
 #nullable disable
 
-using typebeat.Game.Online.Chat;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
-using osu.Framework.Graphics.Sprites;
-using System.Collections.Generic;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
-using typebeat.Game.Online;
-using typebeat.Game.Users;
 using typebeat.Game.Localisation;
+using typebeat.Game.Online;
+using typebeat.Game.Online.Chat;
+using typebeat.Game.Users;
 
 namespace typebeat.Game.Graphics.Containers
 {
@@ -136,7 +136,7 @@ namespace typebeat.Game.Graphics.Containers
 
         protected override InnerFlow CreateFlow() => new LinkFlow();
 
-        private partial class LinkFlow : InnerFlow
+        private class LinkFlow : InnerFlow
         {
             // We want the compilers to always be visible no matter where they are, so RelativeSizeAxes is used.
             // However due to https://github.com/ppy/osu-framework/issues/2073, it's possible for the compilers to be relative size in the flow's auto-size axes - an unsupported operation.

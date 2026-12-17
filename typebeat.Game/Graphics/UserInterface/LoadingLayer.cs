@@ -8,9 +8,9 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
-using typebeat.Game.Input.Bindings;
 using osuTK;
 using osuTK.Graphics;
+using typebeat.Game.Input.Bindings;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
@@ -19,7 +19,7 @@ namespace typebeat.Game.Graphics.UserInterface
     /// Also optionally dims target elements.
     /// Useful for disabling all elements in a form and showing we are waiting on a response, for instance.
     /// </summary>
-    public partial class LoadingLayer : LoadingSpinner, IKeyBindingHandler<GlobalAction>
+    public class LoadingLayer : LoadingSpinner, IKeyBindingHandler<GlobalAction>
     {
         /// <summary>
         /// Whether to block positional input of components behind the loading layer.

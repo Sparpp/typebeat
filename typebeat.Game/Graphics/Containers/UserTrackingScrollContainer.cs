@@ -6,7 +6,7 @@ using osuTK;
 
 namespace typebeat.Game.Graphics.Containers
 {
-    public partial class UserTrackingScrollContainer : UserTrackingScrollContainer<Drawable>
+    public class UserTrackingScrollContainer : UserTrackingScrollContainer<Drawable>
     {
         public UserTrackingScrollContainer()
         {
@@ -18,7 +18,7 @@ namespace typebeat.Game.Graphics.Containers
         }
     }
 
-    public partial class UserTrackingScrollContainer<T> : OsuScrollContainer<T>
+    public class UserTrackingScrollContainer<T> : OsuScrollContainer<T>
         where T : Drawable
     {
         /// <summary>

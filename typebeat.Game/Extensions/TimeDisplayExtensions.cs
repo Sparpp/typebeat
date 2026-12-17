@@ -16,8 +16,7 @@ namespace typebeat.Game.Extensions
         /// </summary>
         /// <param name="milliseconds">A time value in milliseconds.</param>
         /// <returns>An editor formatted display string.</returns>
-        public static string ToEditorFormattedString(this double milliseconds) =>
-            ToEditorFormattedString(TimeSpan.FromMilliseconds(milliseconds));
+        public static string ToEditorFormattedString(this double milliseconds) => TimeSpan.FromMilliseconds(milliseconds).ToEditorFormattedString();
 
         /// <summary>
         /// Get an editor formatted string (mm:ss:mss)
@@ -32,8 +31,7 @@ namespace typebeat.Game.Extensions
         /// </summary>
         /// <param name="milliseconds">A duration in milliseconds.</param>
         /// <returns>A formatted duration string.</returns>
-        public static LocalisableString ToFormattedDuration(this double milliseconds) =>
-            ToFormattedDuration(TimeSpan.FromMilliseconds(milliseconds));
+        public static LocalisableString ToFormattedDuration(this double milliseconds) => TimeSpan.FromMilliseconds(milliseconds).ToFormattedDuration();
 
         /// <summary>
         /// Get a formatted duration (dd:hh:mm:ss with days/hours omitted if zero).

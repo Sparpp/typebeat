@@ -7,14 +7,14 @@ using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
-using typebeat.Game.Beatmaps.Drawables.Cards.Buttons;
-using typebeat.Game.Overlays;
 using osu.Framework.Graphics.UserInterface;
 using osuTK;
+using typebeat.Game.Beatmaps.Drawables.Cards.Buttons;
+using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Beatmaps.Drawables.Cards
 {
-    public partial class BeatmapCardThumbnail : Container
+    public class BeatmapCardThumbnail : Container
     {
         public BindableBool Dimmed { get; } = new BindableBool();
 

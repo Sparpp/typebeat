@@ -1,9 +1,6 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using osuTK;
-using osuTK.Graphics;
-using osuTK.Input;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -14,6 +11,9 @@ using osu.Framework.Input;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Framework.Platform;
+using osuTK;
+using osuTK.Graphics;
+using osuTK.Input;
 using typebeat.Game.Localisation;
 
 namespace typebeat.Game.Graphics.UserInterface
@@ -68,7 +68,7 @@ namespace typebeat.Game.Graphics.UserInterface
 
         private void updateCapsWarning(bool visible) => warning.FadeTo(visible ? 1 : 0, 250, Easing.OutQuint);
 
-        public partial class PasswordMaskChar : Container
+        public class PasswordMaskChar : Container
         {
             private readonly CircularContainer circle;
 
@@ -105,7 +105,7 @@ namespace typebeat.Game.Graphics.UserInterface
             }
         }
 
-        private partial class CapsWarning : SpriteIcon, IHasTooltip
+        private class CapsWarning : SpriteIcon, IHasTooltip
         {
             public LocalisableString TooltipText => CommonStrings.CapsLockIsActive;
 

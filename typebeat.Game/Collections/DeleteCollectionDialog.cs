@@ -9,7 +9,7 @@ using typebeat.Game.Overlays.Dialog;
 
 namespace typebeat.Game.Collections
 {
-    public partial class DeleteCollectionDialog : DeletionDialog
+    public class DeleteCollectionDialog : DeletionDialog
     {
         public DeleteCollectionDialog(Live<BeatmapCollection> collection, Action deleteAction)
         {

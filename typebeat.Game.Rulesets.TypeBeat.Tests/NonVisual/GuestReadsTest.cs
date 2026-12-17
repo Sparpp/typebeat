@@ -20,7 +20,6 @@ using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.Leaderboards;
 using typebeat.Game.Online.Solo;
-using typebeat.Game.Rulesets.TypeBeat;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Play.Leaderboards;
 

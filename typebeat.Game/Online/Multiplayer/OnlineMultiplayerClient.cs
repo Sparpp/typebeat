@@ -25,7 +25,7 @@ namespace typebeat.Game.Online.Multiplayer
     /// <summary>
     /// A <see cref="MultiplayerClient"/> with online connectivity.
     /// </summary>
-    public partial class OnlineMultiplayerClient : MultiplayerClient
+    public class OnlineMultiplayerClient : MultiplayerClient
     {
         private readonly string endpoint;
 

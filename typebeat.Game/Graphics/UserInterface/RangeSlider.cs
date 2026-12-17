@@ -8,10 +8,10 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
-using typebeat.Game.Graphics.Sprites;
-using typebeat.Game.Overlays;
 using osuTK;
 using osuTK.Graphics;
+using typebeat.Game.Graphics.Sprites;
+using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
@@ -129,7 +129,7 @@ namespace typebeat.Game.Graphics.UserInterface
             upperBound.Current.ValueChanged += max => lowerBound.Current.Value = Math.Min(max.NewValue - minRange, lowerBound.Current.Value);
         }
 
-        private partial class LowerBoundSlider : BoundSlider
+        private class LowerBoundSlider : BoundSlider
         {
             protected override void LoadComplete()
             {
@@ -146,7 +146,7 @@ namespace typebeat.Game.Graphics.UserInterface
                 && screenSpacePos.X <= Nub.ScreenSpaceDrawQuad.TopRight.X;
         }
 
-        private partial class UpperBoundSlider : BoundSlider
+        private class UpperBoundSlider : BoundSlider
         {
             protected override void LoadComplete()
             {
@@ -160,7 +160,7 @@ namespace typebeat.Game.Graphics.UserInterface
                 && screenSpacePos.X >= Nub.ScreenSpaceDrawQuad.TopLeft.X;
         }
 
-        protected partial class BoundSlider : RoundedSliderBar<double>
+        protected class BoundSlider : RoundedSliderBar<double>
         {
             public override bool AcceptsFocus => false;
 

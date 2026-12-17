@@ -7,15 +7,15 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Input.Events;
-using typebeat.Game.Configuration;
 using osuTK;
+using typebeat.Game.Configuration;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
     /// <summary>
     /// Handles debouncing hover sounds at a global level to ensure the effects are not overwhelming.
     /// </summary>
-    public abstract partial class HoverSampleDebounceComponent : Component
+    public abstract class HoverSampleDebounceComponent : Component
     {
         private Bindable<double?> lastPlaybackTime;
 

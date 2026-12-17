@@ -7,7 +7,7 @@ using osuTK;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public partial class BasicSearchTextBox : SearchTextBox
+    public class BasicSearchTextBox : SearchTextBox
     {
         public BasicSearchTextBox()
         {

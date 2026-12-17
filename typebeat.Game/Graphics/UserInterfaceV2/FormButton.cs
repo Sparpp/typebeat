@@ -13,12 +13,12 @@ using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osuTK;
+using osuTK.Graphics;
 using typebeat.Game.Graphics.Backgrounds;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays;
-using osuTK;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
@@ -209,7 +209,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
             // TODO: Support BackgroundColour?
         }
 
-        public partial class Button : OsuButton, IHasTooltip
+        public class Button : OsuButton, IHasTooltip
         {
             public LocalisableString TooltipText { get; set; }
 

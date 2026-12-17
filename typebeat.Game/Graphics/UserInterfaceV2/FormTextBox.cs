@@ -13,9 +13,9 @@ using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osuTK;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays;
-using osuTK;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
@@ -205,7 +205,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                 background.VisualStyle = VisualStyle.Normal;
         }
 
-        internal partial class InnerTextBox : OsuTextBox
+        internal class InnerTextBox : OsuTextBox
         {
             public BindableBool Focused { get; } = new BindableBool();
 

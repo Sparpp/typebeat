@@ -11,7 +11,7 @@ using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Beatmaps.Drawables.Cards
 {
-    public partial class BeatmapCardContentBackground : CompositeDrawable
+    public class BeatmapCardContentBackground : CompositeDrawable
     {
         public BindableBool Dimmed { get; } = new BindableBool();
 

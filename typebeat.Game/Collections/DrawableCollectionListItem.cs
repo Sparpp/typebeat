@@ -12,6 +12,8 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osuTK;
+using osuTK.Graphics;
 using typebeat.Game.Database;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
@@ -19,8 +21,6 @@ using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Localisation;
 using typebeat.Game.Overlays;
-using osuTK;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Collections
 {
@@ -65,7 +65,7 @@ namespace typebeat.Game.Collections
         /// <summary>
         /// The main content of the <see cref="DrawableCollectionListItem"/>.
         /// </summary>
-        private partial class ItemContent : CompositeDrawable
+        private class ItemContent : CompositeDrawable
         {
             private readonly Live<BeatmapCollection> collection;
 
@@ -125,7 +125,7 @@ namespace typebeat.Game.Collections
             }
         }
 
-        private partial class ItemTextBox : OsuTextBox
+        private class ItemTextBox : OsuTextBox
         {
             protected override float LeftRightPadding => item_height / 2;
 
@@ -178,7 +178,7 @@ namespace typebeat.Game.Collections
             }
         }
 
-        public partial class DeleteButton : OsuClickableContainer
+        public class DeleteButton : OsuClickableContainer
         {
             public Func<Vector2, bool> IsTextBoxHovered = null!;
 

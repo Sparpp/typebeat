@@ -14,7 +14,6 @@ using osu.Framework.Graphics.Shapes;
 using typebeat.Game.Online.API.Requests.Responses;
 using System.Threading;
 using System.Linq;
-using osu.Framework.Extensions.IEnumerableExtensions;
 using osu.Framework.Threading;
 using System.Collections.Generic;
 using JetBrains.Annotations;

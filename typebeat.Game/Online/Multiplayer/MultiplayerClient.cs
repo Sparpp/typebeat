@@ -29,7 +29,7 @@ using typebeat.Game.Utils;
 
 namespace typebeat.Game.Online.Multiplayer
 {
-    public abstract partial class MultiplayerClient :
+    public abstract class MultiplayerClient :
         Component,
         IMultiplayerClient, IMultiplayerRoomServer,
         IMatchmakingServer, IMatchmakingClient,

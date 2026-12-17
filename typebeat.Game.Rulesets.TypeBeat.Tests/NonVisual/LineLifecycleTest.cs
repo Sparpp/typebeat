@@ -7,7 +7,6 @@
 // are set by hand, so a failure names the rule rather than a keystroke sequence.
 
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;

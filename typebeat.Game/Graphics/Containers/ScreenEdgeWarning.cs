@@ -12,7 +12,7 @@ using osuTK.Graphics;
 namespace typebeat.Game.Graphics.Containers
 {
     /// <summary>The additive red edge gradients shared by low-health and forced-line warnings.</summary>
-    public partial class ScreenEdgeWarning : Container
+    public class ScreenEdgeWarning : Container
     {
         public const float MAX_ALPHA = 0.4f;
         private const float gradient_size = 0.2f;

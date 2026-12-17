@@ -7,9 +7,9 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Localisation;
+using osuTK;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Overlays;
-using osuTK;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
@@ -48,7 +48,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
 
         protected override ClickableContainer CreateSwatch(Colour4 colour) => new OsuSwatch(colour);
 
-        private partial class OsuSwatch : OsuClickableContainer
+        private class OsuSwatch : OsuClickableContainer
         {
             public OsuSwatch(Colour4 colour)
             {

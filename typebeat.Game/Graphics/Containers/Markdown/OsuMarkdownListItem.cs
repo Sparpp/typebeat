@@ -12,7 +12,7 @@ using osuTK;
 
 namespace typebeat.Game.Graphics.Containers.Markdown
 {
-    public abstract partial class OsuMarkdownListItem : CompositeDrawable
+    public abstract class OsuMarkdownListItem : CompositeDrawable
     {
         [Resolved]
         private IMarkdownTextComponent parentTextComponent { get; set; }

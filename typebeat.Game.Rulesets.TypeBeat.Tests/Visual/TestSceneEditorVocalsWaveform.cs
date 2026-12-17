@@ -9,17 +9,13 @@ using osu.Framework.Audio;
 using osu.Framework.Audio.Track;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
-using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Models;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
-using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Edit.Compose.Components.Timeline;
 using typebeat.Game.Storyboards;
 using typebeat.Game.Tests.Visual;
-using osuTK.Input;
 using typebeat.Game.Graphics.UserInterface;
-using typebeat.Game.Screens.Edit.Timing;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {

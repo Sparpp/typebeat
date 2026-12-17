@@ -1,16 +1,16 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using osuTK.Graphics;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.UserInterface;
+using osuTK.Graphics;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public partial class OsuContextMenu : OsuMenu
+    public class OsuContextMenu : OsuMenu
     {
         [Resolved]
         private OsuMenuSamples menuSamples { get; set; } = null!;

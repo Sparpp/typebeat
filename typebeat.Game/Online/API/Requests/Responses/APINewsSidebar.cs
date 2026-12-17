@@ -3,8 +3,8 @@
 
 #nullable disable
 
-using Newtonsoft.Json;
 using System.Collections.Generic;
+using Newtonsoft.Json;
 
 namespace typebeat.Game.Online.API.Requests.Responses
 {

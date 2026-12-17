@@ -7,7 +7,7 @@ using typebeat.Game.Overlays.Settings;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
-    public partial class LabelledSliderBar<TNumber> : LabelledComponent<SettingsSlider<TNumber>, TNumber>
+    public class LabelledSliderBar<TNumber> : LabelledComponent<SettingsSlider<TNumber>, TNumber>
         where TNumber : struct, INumber<TNumber>, IMinMaxValue<TNumber>
     {
         public LabelledSliderBar()

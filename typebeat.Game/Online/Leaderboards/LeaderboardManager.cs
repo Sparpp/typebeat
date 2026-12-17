@@ -10,6 +10,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Development;
 using osu.Framework.Graphics;
 using osu.Framework.Logging;
+using Realms;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
 using typebeat.Game.Extensions;
@@ -19,11 +20,10 @@ using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Play.Leaderboards;
-using Realms;
 
 namespace typebeat.Game.Online.Leaderboards
 {
-    public partial class LeaderboardManager : Component
+    public class LeaderboardManager : Component
     {
         /// <summary>
         /// The latest leaderboard scores fetched by the criteria in <see cref="CurrentCriteria"/>.

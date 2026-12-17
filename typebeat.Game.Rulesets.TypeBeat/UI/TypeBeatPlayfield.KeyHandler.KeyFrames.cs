@@ -2,8 +2,8 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Collections.Generic;
-using typebeat.Game.Rulesets.TypeBeat.Replays;
 using osuTK.Input;
+using typebeat.Game.Rulesets.TypeBeat.Replays;
 
 namespace typebeat.Game.Rulesets.TypeBeat.UI
 {

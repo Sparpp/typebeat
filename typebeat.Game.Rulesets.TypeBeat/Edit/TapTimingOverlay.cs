@@ -13,12 +13,12 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osuTK;
+using osuTK.Input;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Edit;
-using osuTK;
-using osuTK.Input;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit
 {

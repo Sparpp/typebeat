@@ -5,11 +5,9 @@ using System;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics;
-using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Overlays.Settings;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
-using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual

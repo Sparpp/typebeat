@@ -16,9 +16,9 @@ using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Framework.Platform;
+using osuTK.Input;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.OSD;
-using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
@@ -26,7 +26,6 @@ using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Edit.Compose.Components.Timeline;
 using typebeat.Game.Screens.Edit.Review;
-using osuTK.Input;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit
 {

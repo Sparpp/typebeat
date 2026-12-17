@@ -5,7 +5,7 @@ using System;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public partial class OsuEnumDropdown<T> : OsuDropdown<T>
+    public class OsuEnumDropdown<T> : OsuDropdown<T>
         where T : struct, Enum
     {
         public OsuEnumDropdown()

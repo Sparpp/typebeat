@@ -22,14 +22,12 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Rulesets.Judgements;
 using typebeat.Game.Rulesets.Mods;
-using typebeat.Game.Rulesets.Objects;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.UI;
-using typebeat.Game.Scoring;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {

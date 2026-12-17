@@ -8,7 +8,6 @@ using osu.Framework.Bindables;
 using typebeat.Game.Online;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.Rooms;
-using typebeat.Game.Screens.OnlinePlay.Lounge.Components;
 
 namespace typebeat.Game.Screens.OnlinePlay.Lounge
 {

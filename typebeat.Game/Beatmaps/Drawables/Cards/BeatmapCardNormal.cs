@@ -9,6 +9,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Localisation;
+using osuTK;
 using typebeat.Game.Beatmaps.Drawables.Cards.Statistics;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
@@ -17,12 +18,11 @@ using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.BeatmapSet;
-using osuTK;
 using typebeat.Game.Resources.Localisation.Web;
 
 namespace typebeat.Game.Beatmaps.Drawables.Cards
 {
-    public partial class BeatmapCardNormal : BeatmapCard
+    public class BeatmapCardNormal : BeatmapCard
     {
         protected override Drawable IdleContent => idleBottomContent;
         protected override Drawable DownloadInProgressContent => downloadProgressBar;

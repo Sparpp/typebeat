@@ -10,7 +10,7 @@ namespace typebeat.Game.Graphics.Sprites
     /// <summary>
     /// A derived version of <see cref="OsuSpriteText"/> which automatically shows non-truncated text in tooltip when required.
     /// </summary>
-    public sealed partial class TruncatingSpriteText : OsuSpriteText, IHasTooltip
+    public sealed class TruncatingSpriteText : OsuSpriteText, IHasTooltip
     {
         /// <summary>
         /// Whether a tooltip should be shown with non-truncated text on hover.

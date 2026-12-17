@@ -3,7 +3,7 @@
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
-    public partial class LabelledSwitchButton : LabelledComponent<SwitchButton, bool>
+    public class LabelledSwitchButton : LabelledComponent<SwitchButton, bool>
     {
         public LabelledSwitchButton()
             : base(true)

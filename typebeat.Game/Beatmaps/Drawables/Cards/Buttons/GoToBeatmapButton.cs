@@ -11,7 +11,7 @@ using typebeat.Game.Online.API.Requests.Responses;
 
 namespace typebeat.Game.Beatmaps.Drawables.Cards.Buttons
 {
-    public partial class GoToBeatmapButton : BeatmapCardIconButton
+    public class GoToBeatmapButton : BeatmapCardIconButton
     {
         public IBindable<DownloadState> State => state;
         private readonly Bindable<DownloadState> state = new Bindable<DownloadState>();

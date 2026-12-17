@@ -15,6 +15,7 @@ using osu.Framework.Audio.Track;
 using osu.Framework.Extensions;
 using osu.Framework.IO.Stores;
 using osu.Framework.Platform;
+using Realms;
 using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Beatmaps.Formats;
 using typebeat.Game.Database;
@@ -29,7 +30,6 @@ using typebeat.Game.Rulesets;
 using typebeat.Game.Skinning;
 using typebeat.Game.Storyboards;
 using typebeat.Game.Utils;
-using Realms;
 
 namespace typebeat.Game.Beatmaps
 {
@@ -831,7 +831,7 @@ namespace typebeat.Game.Beatmaps
                     beatmapInfo = Realm.Run(r => r.Find<BeatmapInfo>(id)?.Detach()) ?? beatmapInfo;
                 }
 
-                Debug.Assert(beatmapInfo.IsManaged != true);
+                Debug.Assert(!beatmapInfo.IsManaged);
             }
 
             return workingBeatmapCache.GetWorkingBeatmap(beatmapInfo);

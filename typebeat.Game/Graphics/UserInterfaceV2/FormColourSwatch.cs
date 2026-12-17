@@ -14,9 +14,9 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Localisation;
+using osuTK;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Overlays;
-using osuTK;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
@@ -159,7 +159,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
         /// white with a shadow like its icon, dark on a light colour (see <see cref="IconColourFor"/>);
         /// clicking it opens the picker.
         /// </summary>
-        private partial class Swatch : OsuClickableContainer, IHasPopover
+        private class Swatch : OsuClickableContainer, IHasPopover
         {
             public Bindable<Colour4> Current { get; } = new Bindable<Colour4>();
 

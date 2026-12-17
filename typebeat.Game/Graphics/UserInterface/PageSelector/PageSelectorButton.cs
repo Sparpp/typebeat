@@ -3,18 +3,18 @@
 
 #nullable disable
 
-using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics;
-using osu.Framework.Allocation;
-using osu.Framework.Graphics.Shapes;
-using typebeat.Game.Graphics.Containers;
-using osu.Framework.Input.Events;
 using JetBrains.Annotations;
+using osu.Framework.Allocation;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
+using osu.Framework.Input.Events;
+using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Graphics.UserInterface.PageSelector
 {
-    public abstract partial class PageSelectorButton : OsuClickableContainer
+    public abstract class PageSelectorButton : OsuClickableContainer
     {
         protected const int DURATION = 200;
 
