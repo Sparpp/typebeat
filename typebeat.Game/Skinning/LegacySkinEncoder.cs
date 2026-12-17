@@ -82,69 +82,6 @@ namespace typebeat.Game.Skinning
             writeGenericColour(textWriter, skin.Configuration.CustomColours, @"HyperDash");
             writeGenericColour(textWriter, skin.Configuration.CustomColours, @"HyperDashAfterImage");
             writeGenericColour(textWriter, skin.Configuration.CustomColours, @"HyperDashFruit");
-
-            // https://github.com/peppy/osu-stable-reference/blob/0b8b19af621dbb282773c22b36cc0453942b98d8/type!beat/Graphics/Skinning/SkinMania.cs#L201-L230
-            foreach (var (keys, maniaConfig) in (skin as LegacySkin)?.ManiaConfigurations ?? [])
-            {
-                textWriter.WriteLine();
-                writeSectionHeader(textWriter, LegacyDecoder<SkinConfiguration>.Section.Mania);
-                writeValue(textWriter, @"Keys", keys.ToString(CultureInfo.InvariantCulture));
-                writeValue(textWriter, @"ColumnWidth",
-                    enumerableToString(maniaConfig.ColumnWidth.Select(undoPositionScaleFactor)),
-                    defaultValue: enumerableToString(Enumerable.Repeat(30, keys)));
-                writeValue(textWriter, @"ColumnLineWidth",
-                    enumerableToString(maniaConfig.ColumnLineWidth),
-                    defaultValue: enumerableToString(Enumerable.Repeat(2, keys + 1)));
-                writeValue(textWriter, @"ColumnSpacing",
-                    enumerableToString(maniaConfig.ColumnSpacing.Select(undoPositionScaleFactor)),
-                    defaultValue: enumerableToString(Enumerable.Repeat(0, keys - 1)));
-                writeValue(textWriter, @"LightingNWidth",
-                    enumerableToString(maniaConfig.ExplosionWidth.Select(undoPositionScaleFactor)),
-                    defaultValue: enumerableToString(Enumerable.Repeat(0, keys)));
-                writeValue(textWriter, @"LightingLWidth",
-                    enumerableToString(maniaConfig.HoldNoteLightWidth.Select(undoPositionScaleFactor)),
-                    defaultValue: enumerableToString(Enumerable.Repeat(0, keys)));
-                writeValue(textWriter, @"SpecialStyle", ((int?)maniaConfig.SpecialStyle)?.ToString());
-                writeValue(textWriter, @"ColumnStart", maniaConfig.ColumnStart.ToString(CultureInfo.InvariantCulture), defaultValue: @"136");
-                writeValue(textWriter, @"ColumnRight", maniaConfig.ColumnRight.ToString(CultureInfo.InvariantCulture), defaultValue: @"19");
-                writeValue(textWriter, @"JudgementLine", maniaConfig.ShowJudgementLine ? @"1" : @"0");
-                writeValue(textWriter, @"BarlineHeight", maniaConfig.BarLineHeight.ToString(CultureInfo.InvariantCulture), defaultValue: @"1.2");
-
-                float hitPosition = 480 - (maniaConfig.HitPosition / LegacySkin.STABLE_MAGIC_SCALE_FACTOR);
-                writeValue(textWriter, @"HitPosition", hitPosition.ToString(CultureInfo.InvariantCulture), defaultValue: @"402");
-
-                float lightPosition = 480 - (maniaConfig.LightPosition / LegacySkin.STABLE_MAGIC_SCALE_FACTOR);
-                writeValue(textWriter, @"LightPosition", lightPosition.ToString(CultureInfo.InvariantCulture), defaultValue: @"413");
-
-                writeValue(textWriter, @"ComboPosition", undoPositionScaleFactor(maniaConfig.ComboPosition).ToString(CultureInfo.InvariantCulture), defaultValue: @"111");
-                // NOTE: default is 325 in stable and 300 in lazer. 300 is supplied here so that all lines in the original .ini are written out as they were.
-                writeValue(textWriter, @"ScorePosition", undoPositionScaleFactor(maniaConfig.ScorePosition).ToString(CultureInfo.InvariantCulture), defaultValue: @"300");
-                writeValue(textWriter, @"UpsideDown", maniaConfig.UpsideDown ? @"1" : @"0", defaultValue: @"0");
-                writeValue(textWriter, @"LightFramePerSecond", maniaConfig.LightFramePerSecond.ToString(CultureInfo.InvariantCulture), @"60");
-                writeValue(textWriter, @"SeparateScore", maniaConfig.SeparateScore ? @"1" : @"0", defaultValue: @"1");
-                writeValue(textWriter, @"KeysUnderNotes", maniaConfig.KeysUnderNotes ? @"1" : @"0", defaultValue: @"0");
-                writeValue(textWriter, @"SplitStages", maniaConfig.SplitStages ? @"1" : @"0", defaultValue: @"0");
-                writeValue(textWriter, @"StageSeparation", maniaConfig.StageSeparation.ToString(CultureInfo.InvariantCulture), defaultValue: @"40");
-                writeValue(textWriter, @"WidthForNoteHeightScale", undoPositionScaleFactor(maniaConfig.WidthForNoteHeightScale).ToString(CultureInfo.InvariantCulture), defaultValue: @"0");
-                writeValue(textWriter, @"ComboBurstStyle", ((int?)maniaConfig.ComboBurstStyle)?.ToString());
-
-                // https://github.com/peppy/osu-stable-reference/blob/0b8b19af621dbb282773c22b36cc0453942b98d8/type!beat/Graphics/Skinning/SkinMania.cs#L92-L117
-                foreach (string key in maniaConfig.ImageLookups.Keys)
-                    writeGenericValue(textWriter, maniaConfig.ImageLookups, key);
-
-                // https://github.com/peppy/osu-stable-reference/blob/0b8b19af621dbb282773c22b36cc0453942b98d8/type!beat/Graphics/Skinning/SkinMania.cs#L119-L132
-                foreach (string key in maniaConfig.CustomColours.Keys)
-                    writeGenericColour(textWriter, maniaConfig.CustomColours, key);
-
-                // https://github.com/peppy/osu-stable-reference/blob/0b8b19af621dbb282773c22b36cc0453942b98d8/type!beat/Graphics/Skinning/SkinMania.cs#L134-L142
-                foreach (string key in maniaConfig.FlipSettings.Keys)
-                    writeGenericValue(textWriter, maniaConfig.FlipSettings, key);
-
-                // https://github.com/peppy/osu-stable-reference/blob/0b8b19af621dbb282773c22b36cc0453942b98d8/type!beat/Graphics/Skinning/SkinMania.cs#L144-L151
-                writeValue(textWriter, @"NoteBodyStyle", ((int?)maniaConfig.NoteBodyStyle)?.ToString());
-                for (int i = 0; i < keys; ++i)
-                    writeValue(textWriter, $@"NoteBodyStyle{i}", ((int?)maniaConfig.ColumnNoteBodyStyles[i])?.ToString());
-            }
         }
 
         private void writeSectionHeader(TextWriter textWriter, LegacyDecoder<SkinConfiguration>.Section section)

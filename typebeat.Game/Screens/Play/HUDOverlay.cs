@@ -297,12 +297,6 @@ namespace typebeat.Game.Screens.Play
                 // for now align some top components with the bottom-edge of the lowest top-anchored hud element.
                 if (drawable.Anchor.HasFlag(Anchor.y0))
                 {
-                    // health bars are excluded for the sake of hacky legacy skins which extend the health bar to take up the full screen area.
-                    if (element is LegacyHealthDisplay)
-                        return;
-
-                    // AABB is used here because the drawable can be flipped/rotated arbitrarily,
-                    // so the "bottom right" corner of the raw SSDQ might not necessarily be where one expects it to be.
                     float bottom = drawable.ScreenSpaceDrawQuad.AABBFloat.BottomRight.Y;
 
                     bool isRelativeX = drawable.RelativeSizeAxes == Axes.X;

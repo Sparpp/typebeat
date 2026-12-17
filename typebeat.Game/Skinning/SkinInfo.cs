@@ -48,13 +48,7 @@ namespace typebeat.Game.Skinning
                 : Type.GetType(InstantiationInfo);
 
             if (type == null)
-            {
-                // Since the class was renamed from "DefaultSkin" to "TrianglesSkin", the type retrieval would fail
-                // for user modified skins. This aims to amicably handle that.
-                // If we ever add more default skins in the future this will need some kind of proper migration rather than
-                // a single fallback.
-                return new TrianglesSkin(this, resources);
-            }
+                return new ArgonSkin(this, resources);
 
             return (Skin)Activator.CreateInstance(type, this, resources)!;
         }

@@ -63,10 +63,6 @@ namespace typebeat.Game.Skinning
 
         private Skin argonSkin { get; }
 
-        private Skin trianglesSkin { get; }
-
-        private Skin retroSkin { get; }
-
         private static readonly Live<SkinInfo> random_skin_info = new SkinInfo
         {
             ID = SkinInfo.RANDOM_SKIN,
@@ -100,11 +96,8 @@ namespace typebeat.Game.Skinning
 
             var defaultSkins = new[]
             {
-                retroSkin = new RetroSkin(this),
                 DefaultClassicSkin = new DefaultLegacySkin(this),
-                trianglesSkin = new TrianglesSkin(this),
                 argonSkin = new ArgonSkin(this),
-                new ArgonProSkin(this),
             };
 
             // Ensure the default entries are present (and their display names current: the
@@ -347,8 +340,8 @@ namespace typebeat.Game.Skinning
                 if (CurrentSkin.Value is LegacySkin && CurrentSkin.Value != DefaultClassicSkin)
                     yield return DefaultClassicSkin;
 
-                if (CurrentSkin.Value != trianglesSkin)
-                    yield return trianglesSkin;
+                if (CurrentSkin.Value != argonSkin)
+                    yield return argonSkin;
             }
         }
 
@@ -449,14 +442,8 @@ namespace typebeat.Game.Skinning
             if (Guid.TryParse(guidString, out var guid))
                 skinInfo = Query(s => s.ID == guid);
 
-            if (skinInfo == null)
-            {
-                if (guid == SkinInfo.CLASSIC_SKIN)
-                    skinInfo = DefaultClassicSkin.SkinInfo;
-
-                if (guid == SkinInfo.RETRO_SKIN)
-                    skinInfo = retroSkin.SkinInfo;
-            }
+            if (skinInfo == null && guid == SkinInfo.CLASSIC_SKIN)
+                skinInfo = DefaultClassicSkin.SkinInfo;
 
             // A saved skin that no longer exists falls back to Default, the only built-in the settings list offers.
             CurrentSkinInfo.Value = skinInfo ?? argonSkin.SkinInfo;
