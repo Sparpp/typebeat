@@ -159,29 +159,11 @@ namespace typebeat.Game.Beatmaps.Formats
             if (hitObject is IHasGenerateTicks hasGenerateTicks)
                 hasGenerateTicks.GenerateTicks = difficultyControlPoint.GenerateTicks;
 
-            if (hitObject is IHasSliderVelocity hasSliderVelocity)
-                hasSliderVelocity.SliderVelocityMultiplier = difficultyControlPoint.SliderVelocity;
-
             hitObject.ApplyDefaults(beatmap.ControlPointInfo, beatmap.Difficulty);
         }
 
         private void applySamples(HitObject hitObject)
         {
-            if (hitObject is IHasRepeats hasRepeats)
-            {
-                SampleControlPoint sampleControlPoint = (beatmap.ControlPointInfo as LegacyControlPointInfo)?.SamplePointAt(hitObject.StartTime + CONTROL_POINT_LENIENCY + 1)
-                                                        ?? SampleControlPoint.DEFAULT;
-                hitObject.Samples = hitObject.Samples.Select(sampleControlPoint.ApplyTo).ToList();
-
-                for (int i = 0; i < hasRepeats.NodeSamples.Count; i++)
-                {
-                    double time = hitObject.StartTime + i * hasRepeats.Duration / hasRepeats.SpanCount() + CONTROL_POINT_LENIENCY;
-                    var nodeSamplePoint = (beatmap.ControlPointInfo as LegacyControlPointInfo)?.SamplePointAt(time) ?? SampleControlPoint.DEFAULT;
-
-                    hasRepeats.NodeSamples[i] = hasRepeats.NodeSamples[i].Select(nodeSamplePoint.ApplyTo).ToList();
-                }
-            }
-            else
             {
                 SampleControlPoint sampleControlPoint = (beatmap.ControlPointInfo as LegacyControlPointInfo)?.SamplePointAt(hitObject.GetEndTime() + CONTROL_POINT_LENIENCY)
                                                         ?? SampleControlPoint.DEFAULT;

@@ -206,31 +206,10 @@ namespace typebeat.Game.Utils
             GetConvexHull(enumeratePositions(hitObjects));
 
         private static IEnumerable<Vector2> enumerateStartAndEndPositions(IEnumerable<IHasPosition> hitObjects) =>
-            hitObjects.SelectMany(h =>
-            {
-                if (h is IHasPath path)
-                {
-                    return new[]
-                    {
-                        h.Position,
-                        // can't use EndPosition for reverse slider cases.
-                        h.Position + path.Path.PositionAt(1)
-                    };
-                }
-
-                return new[] { h.Position };
-            });
+            hitObjects.Select(h => h.Position);
 
         private static IEnumerable<Vector2> enumeratePositions(IEnumerable<IHasPosition> hitObjects) =>
-            hitObjects.SelectMany(h =>
-            {
-                if (h is IHasPath path)
-                {
-                    return path.Path.ControlPoints.Select(p => h.Position + p.Position);
-                }
-
-                return new[] { h.Position };
-            });
+            hitObjects.Select(h => h.Position);
 
         #region Welzl helpers
 

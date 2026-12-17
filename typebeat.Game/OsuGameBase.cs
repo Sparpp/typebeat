@@ -502,7 +502,6 @@ namespace typebeat.Game
                 })
             });
 
-            base.Content.Add(new TouchInputInterceptor());
             base.Content.Add(hitErrorTracker);
 
             KeyBindingStore = new RealmKeyBindingStore(realm, keyCombinationProvider);

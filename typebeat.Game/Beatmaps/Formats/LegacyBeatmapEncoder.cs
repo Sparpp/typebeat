@@ -331,14 +331,7 @@ namespace typebeat.Game.Beatmaps.Formats
 
             IEnumerable<DifficultyControlPoint> collectDifficultyControlPoints(IEnumerable<HitObject> hitObjects)
             {
-                if (scrollSpeedEncodedAsSliderVelocity)
-                    yield break;
-
-                foreach (var hitObject in hitObjects)
-                {
-                    if (hitObject is IHasSliderVelocity hasSliderVelocity)
-                        yield return new DifficultyControlPoint { Time = hitObject.StartTime, SliderVelocity = hasSliderVelocity.SliderVelocityMultiplier };
-                }
+                yield break;
             }
 
             void extractDifficultyControlPoints(IEnumerable<HitObject> hitObjects)
@@ -357,25 +350,8 @@ namespace typebeat.Game.Beatmaps.Formats
             {
                 foreach (var hitObject in hitObjects)
                 {
-                    if (hitObject is IHasRepeats hasNodeSamples)
-                    {
-                        double spanDuration = hasNodeSamples.Duration / hasNodeSamples.SpanCount();
-
-                        for (int i = 0; i < hasNodeSamples.NodeSamples.Count; ++i)
-                        {
-                            double nodeTime = hitObject.StartTime + i * spanDuration;
-
-                            if (hasNodeSamples.NodeSamples[i].Count > 0)
-                                yield return createSampleControlPointFor(nodeTime, hasNodeSamples.NodeSamples[i]);
-
-                            if (spanDuration > LegacyBeatmapDecoder.CONTROL_POINT_LENIENCY + 1 && hitObject.Samples.Count > 0 && i < hasNodeSamples.NodeSamples.Count - 1)
-                                yield return createSampleControlPointFor(nodeTime + LegacyBeatmapDecoder.CONTROL_POINT_LENIENCY + 1, hitObject.Samples);
-                        }
-                    }
-                    else if (hitObject.Samples.Count > 0)
-                    {
+                    if (hitObject.Samples.Count > 0)
                         yield return createSampleControlPointFor(hitObject.GetEndTime(), hitObject.Samples);
-                    }
 
                     foreach (var nested in collectSampleControlPoints(hitObject.NestedHitObjects))
                         yield return nested;
@@ -491,19 +467,10 @@ namespace typebeat.Game.Beatmaps.Formats
             writer.Write(FormattableString.Invariant($"{(int)getObjectType(hitObject)},"));
             writer.Write(FormattableString.Invariant($"{(int)toLegacyHitSoundType(hitObject.Samples)},"));
 
-            if (hitObject is IHasPath path)
-            {
-                addPathData(writer, path, position);
-                writer.Write(getSampleBank(hitObject.Samples));
-            }
-            else
-            {
-                if (hitObject is IHasDuration)
-                    addEndTimeData(writer, hitObject);
+            if (hitObject is IHasDuration)
+                addEndTimeData(writer, hitObject);
 
-                writer.Write(getSampleBank(hitObject.Samples));
-            }
-
+            writer.Write(getSampleBank(hitObject.Samples));
             writer.WriteLine();
         }
 
@@ -519,83 +486,11 @@ namespace typebeat.Game.Beatmaps.Formats
                     type |= LegacyHitObjectType.NewCombo;
             }
 
-            switch (hitObject)
-            {
-                case IHasPath:
-                    type |= LegacyHitObjectType.Slider;
-                    break;
-
-                case IHasDuration:
-                    if (onlineRulesetID == 3)
-                        type |= LegacyHitObjectType.Hold;
-                    else
-                        type |= LegacyHitObjectType.Spinner;
-                    break;
-
-                default:
-                    type |= LegacyHitObjectType.Circle;
-                    break;
-            }
+            type |= hitObject is IHasDuration
+                ? (onlineRulesetID == 3 ? LegacyHitObjectType.Hold : LegacyHitObjectType.Spinner)
+                : LegacyHitObjectType.Circle;
 
             return type;
-        }
-
-        private void addPathData(TextWriter writer, IHasPath pathData, Vector2 position)
-        {
-            for (int i = 0; i < pathData.Path.ControlPoints.Count; i++)
-            {
-                PathControlPoint point = pathData.Path.ControlPoints[i];
-
-                // Note that lazer's encoding format supports specifying multiple curve types for a slider path, which is not supported by stable.
-                // Backwards compatibility with stable is handled by `LegacyBeatmapExporter` and `BezierConverter.ConvertToModernBezier()`.
-                if (point.Type != null)
-                {
-                    switch (point.Type?.Type)
-                    {
-                        case SplineType.BSpline:
-                            writer.Write(point.Type.Value.Degree > 0 ? $"B{point.Type.Value.Degree}|" : "B|");
-                            break;
-
-                        case SplineType.Catmull:
-                            writer.Write("C|");
-                            break;
-
-                        case SplineType.PerfectCurve:
-                            writer.Write("P|");
-                            break;
-
-                        case SplineType.Linear:
-                            writer.Write("L|");
-                            break;
-                    }
-                }
-
-                if (i != 0)
-                {
-                    writer.Write(FormattableString.Invariant($"{position.X + point.Position.X}:{position.Y + point.Position.Y}"));
-                    writer.Write(i != pathData.Path.ControlPoints.Count - 1 ? "|" : ",");
-                }
-            }
-
-            var curveData = pathData as IHasPathWithRepeats;
-
-            writer.Write(FormattableString.Invariant($"{(curveData?.RepeatCount ?? 0) + 1},"));
-            writer.Write(FormattableString.Invariant($"{pathData.Path.ExpectedDistance.Value ?? pathData.Path.Distance},"));
-
-            if (curveData != null)
-            {
-                for (int i = 0; i < curveData.SpanCount() + 1; i++)
-                {
-                    writer.Write(FormattableString.Invariant($"{(i < curveData.NodeSamples.Count ? (int)toLegacyHitSoundType(curveData.NodeSamples[i]) : 0)}"));
-                    writer.Write(i != curveData.SpanCount() ? "|" : ",");
-                }
-
-                for (int i = 0; i < curveData.SpanCount() + 1; i++)
-                {
-                    writer.Write(i < curveData.NodeSamples.Count ? getSampleBank(curveData.NodeSamples[i], true) : "0:0");
-                    writer.Write(i != curveData.SpanCount() ? "|" : ",");
-                }
-            }
         }
 
         private void addEndTimeData(TextWriter writer, HitObject hitObject)

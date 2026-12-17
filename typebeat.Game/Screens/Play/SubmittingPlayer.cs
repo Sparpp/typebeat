@@ -79,7 +79,6 @@ namespace typebeat.Game.Screens.Play
                 return;
             }
 
-            AddInternal(new PlayerTouchInputDetector());
 
             // We probably want to move this display to something more global.
             // Probably using the OSD somehow.

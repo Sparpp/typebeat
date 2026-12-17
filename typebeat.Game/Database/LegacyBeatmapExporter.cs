@@ -137,8 +137,7 @@ namespace typebeat.Game.Database
 
             foreach (var hitObject in playableBeatmap.HitObjects)
             {
-                // Truncate end time before truncating start time because end time is dependent on start time
-                if (hitObject is IHasDuration hasDuration && hitObject is not IHasPath)
+                if (hitObject is IHasDuration hasDuration)
                     hasDuration.Duration = Math.Floor(hasDuration.EndTime) - Math.Floor(hitObject.StartTime);
 
                 hitObject.StartTime = Math.Floor(hitObject.StartTime);
@@ -148,62 +147,6 @@ namespace typebeat.Game.Database
 
                 if (hitObject is IHasYPosition hasYPosition)
                     hasYPosition.Y = MathF.Round(hasYPosition.Y);
-
-                if (hitObject is not IHasPath hasPath) continue;
-
-                // stable's hit object parsing expects the entire slider to use only one type of curve,
-                // and happens to use the last non-empty curve type read for the entire slider.
-                // this clear of the last control point type handles an edge case
-                // wherein the last control point of an otherwise-single-segment slider path has a different type than previous,
-                // which would lead to sliders being mangled when exported back to stable.
-                // normally, that would be handled by the `BezierConverter.ConvertToModernBezier()` call below,
-                // which outputs a slider path containing only BEZIER control points,
-                // but a non-inherited last control point is (rightly) not considered to be starting a new segment,
-                // therefore it would fail to clear the `CountSegments() <= 1` check.
-                // by clearing explicitly we both fix the issue and avoid unnecessary conversions to BEZIER.
-                if (hasPath.Path.ControlPoints.Count > 1)
-                    hasPath.Path.ControlPoints[^1].Type = null;
-
-                if (BezierConverter.CountSegments(hasPath.Path.ControlPoints) <= 1
-                    && hasPath.Path.ControlPoints[0].Type!.Value.Degree == null)
-                {
-                    // Round every control point to integer positions before skipping to the next hit object
-                    for (int i = 0; i < hasPath.Path.ControlPoints.Count; i++)
-                    {
-                        var position = new Vector2(
-                            MathF.Round(hasPath.Path.ControlPoints[i].Position.X),
-                            MathF.Round(hasPath.Path.ControlPoints[i].Position.Y));
-
-                        hasPath.Path.ControlPoints[i].Position = position;
-                    }
-
-                    continue;
-                }
-
-                var convertedToBezier = BezierConverter.ConvertToModernBezier(hasPath.Path.ControlPoints);
-
-                hasPath.Path.ControlPoints.Clear();
-
-                for (int i = 0; i < convertedToBezier.Count; i++)
-                {
-                    var convertedPoint = convertedToBezier[i];
-
-                    // Round control points to integer positions
-                    var position = new Vector2(
-                        MathF.Round(convertedPoint.Position.X),
-                        MathF.Round(convertedPoint.Position.Y));
-
-                    // stable only supports a single curve type specification per slider.
-                    // we exploit the fact that the converted-to-Bézier path only has Bézier segments,
-                    // and thus we specify the Bézier curve type once ever at the start of the slider.
-                    hasPath.Path.ControlPoints.Add(new PathControlPoint(position, i == 0 ? PathType.BEZIER : null));
-
-                    // however, the Bézier path as output by the converter has multiple segments.
-                    // `LegacyBeatmapEncoder` will attempt to encode this by emitting per-control-point curve type specs which don't do anything for stable.
-                    // instead, stable expects control points that start a segment to be present in the path twice in succession.
-                    if (convertedPoint.Type == PathType.BEZIER && i > 0)
-                        hasPath.Path.ControlPoints.Add(new PathControlPoint(position));
-                }
             }
         }
 

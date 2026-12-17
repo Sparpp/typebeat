@@ -159,16 +159,7 @@ namespace typebeat.Game.Screens.Edit
                 if (ReferenceEquals(oldObject, newObject))
                     continue;
 
-                if (oldObject is IHasSliderVelocity oldWithVelocity && newObject is IHasSliderVelocity newWithVelocity)
-                    oldWithVelocity.SliderVelocityMultiplier = newWithVelocity.SliderVelocityMultiplier;
-
                 oldObject.Samples = newObject.Samples;
-
-                if (oldObject is IHasRepeats oldWithRepeats && newObject is IHasRepeats newWithRepeats)
-                {
-                    oldWithRepeats.NodeSamples.Clear();
-                    oldWithRepeats.NodeSamples.AddRange(newWithRepeats.NodeSamples);
-                }
 
                 editorBeatmap.Update(oldObject);
             }

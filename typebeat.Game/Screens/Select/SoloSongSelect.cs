@@ -57,7 +57,6 @@ namespace typebeat.Game.Screens.Select
         {
             sampleConfirmSelection = audio.Samples.Get(@"SongSelect/confirm-selection");
 
-            AddInternal(new SongSelectTouchInputDetector());
         }
 
         public override IEnumerable<OsuMenuItem> GetForwardActions(BeatmapInfo beatmap)

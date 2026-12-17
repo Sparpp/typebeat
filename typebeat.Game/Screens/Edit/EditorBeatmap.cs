@@ -610,18 +610,6 @@ namespace typebeat.Game.Screens.Edit
 
                 switch (hitObject)
                 {
-                    // Sliders and juice streams: end time comes from path length and velocity, so scale slider velocity to match the snapped duration.
-                    case IHasPathWithRepeats and IHasSliderVelocity sv:
-                    {
-                        double oldDuration = oldEnd - oldStart;
-                        double newDurationTarget = newEnd - newStart;
-
-                        if (oldDuration > 0)
-                            sv.SliderVelocityMultiplier *= oldDuration / newDurationTarget;
-
-                        break;
-                    }
-
                     // Long notes with a real duration (spinners, hold notes, swells, etc.).
                     case IHasDuration hasDuration:
                         hasDuration.Duration = newEnd - newStart;
