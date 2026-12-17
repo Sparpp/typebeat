@@ -339,6 +339,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         public void TestOwnerAnswersAFlagFromItsMarker()
         {
             ReviewFlagPopover popover = null!;
+            double clockBefore = 0;
 
             AddStep("be the owner", () =>
             {
@@ -358,11 +359,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("click the marker", () =>
             {
+                clockBefore = EditorClock.CurrentTime;
                 InputManager.MoveMouseTo(rowOf(0).MarkerFor(9001)!);
                 InputManager.Click(MouseButton.Left);
             });
             AddUntilStep("the flag opens", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible);
-            AddAssert("its line is selected", () => state().SelectedLine.Value, () => Is.EqualTo(lineAt(0)));
+            AddAssert("the row was neither selected nor sought", () => state().SelectedLine.Value == null && EditorClock.CurrentTime == clockBefore);
             AddUntilStep("it offers Fixed and Won't fix", () => popover.FixedButton.IsPresent && popover.WontFixButton.IsPresent && !popover.ReopenButton.IsPresent);
 
             AddStep("fixed", () => popover.FixedButton.TriggerClick());
@@ -390,39 +392,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("close the review", () => banner().CloseButton.TriggerClick());
             AddUntilStep("the flag's popover closes with it", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
             AddUntilStep("the markers go", () => rowOf(0).FlagMarkers.Shown, () => Is.Zero);
-        }
-
-        [Test]
-        public void TestClickingAFlagInTheListBringsTheViewToTheFlag()
-        {
-            AddStep("be the owner, with the flag on the second word", () =>
-            {
-                var list = ReviewTestSetup.OwnerList();
-                var onWorld = list.Reviews[0].Flags.Single(f => f.Id == 9001);
-                onWorld.UnitIndex = 1;
-                onWorld.WordText = @"world";
-                server.List = list;
-                ReviewSession.Refresh();
-            });
-            AddUntilStep("read as the owner", () => ReviewSession.IsOwner && ReviewSession.FetchState.Value == ReviewFetchState.Loaded);
-            AddStep("view the first review", () => ReviewSession.Select(501));
-            AddUntilStep("the flag is on the first row", () => rowOf(0).MarkerFor(9001) != null);
-
-            AddStep("be elsewhere, on another line", () =>
-            {
-                EditorClock.Seek(6000);
-                state().SelectLine(lineAt(2));
-            });
-            AddStep("click the flag in the list", () =>
-            {
-                InputManager.MoveMouseTo(rowOf(0).MarkerFor(9001)!);
-                InputManager.Click(MouseButton.Left);
-            });
-
-            AddUntilStep("the flag opens", () => compose().LineList.PopoverAnchor.Popover?.State.Value, () => Is.EqualTo(Visibility.Visible));
-            AddAssert("its line is selected", () => state().SelectedLine.Value, () => Is.EqualTo(lineAt(0)));
-            // "world" starts at 2000 and its line at 1000: the view goes to the flag, not the line.
-            AddUntilStep("the playhead is on the flag", () => EditorClock.CurrentTime, () => Is.EqualTo(2000).Within(1));
         }
 
         [Test]

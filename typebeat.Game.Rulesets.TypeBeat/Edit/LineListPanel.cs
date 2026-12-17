@@ -612,7 +612,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                                 Margin = new MarginPadding { Horizontal = 4 },
                                 MarkerClicked = m =>
                                 {
-                                    bringViewTo(m);
                                     FlagClicked?.Invoke(m);
                                 },
                             },
@@ -825,31 +824,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             {
                 int total = (int)(ms / 1000);
                 return $"{total / 60}:{total % 60:00}.{(int)(ms % 1000):000}";
-            }
-
-            /// <summary>
-            /// A click on one of the row's flag marks selects the line and brings the playhead and the fine-timing strip
-            /// to where the flag stands (its pin on the strip), as a click on the line brings them to the line.
-            /// </summary>
-            private void bringViewTo(ReviewFlagMarker marker)
-            {
-                if (review == null)
-                    return;
-
-                foreach (var entry in review.Index.OnLine(HitObject.LineIndex))
-                {
-                    if (entry.Flag.Key != marker.Key)
-                        continue;
-
-                    if (LyricTimeline.ReviewLayer.FlagTimeOn(entry, HitObject.LineIndex, EditorLineSnapshot.For(editorBeatmap).Lines) is double time)
-                    {
-                        state.SelectLine(HitObject);
-                        editorClock.SeekSmoothlyTo(time);
-                        state.RequestViewSnap(time);
-                    }
-
-                    return;
-                }
             }
 
             protected override bool OnClick(ClickEvent e)

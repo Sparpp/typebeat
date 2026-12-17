@@ -891,21 +891,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             private readonly record struct Pick(PickKind What, TypeBeatHitObject? HitObject, int UnitIndex, int BoundaryIndex, ReviewFlagPart Part);
 
-            /// <summary>
-            /// Where <paramref name="entry"/>'s pin stands when shown on line <paramref name="lineIndex"/> (a flag on a
-            /// run of lines has a pin on each), or null when that place is gone. The line list brings the view here
-            /// when its mark is clicked, so a flag is found at the same time on both.
-            /// </summary>
-            internal static double? FlagTimeOn(ReviewFlagEntry entry, int lineIndex, IReadOnlyList<TypeBeatHitObject> ordered)
-            {
-                if (!entry.Anchor.IsPlaced)
-                    return null;
-
-                return ReviewFlags.ScopeOf(entry.Flag) == ReviewFlagScope.Lines
-                    ? timeOf(PinPlace.LineStart, lineIndex, -1, -1, ordered)
-                    : timeOf(placeOf(entry.Flag, entry.Anchor), entry.Anchor.LineIndex, entry.Anchor.UnitIndex, entry.Anchor.BoundaryIndex, ordered);
-            }
-
             /// <summary>Where a flag on a word stands.</summary>
             private static PinPlace placeOf(APIMapReviewFlag flag, ResolvedAnchor anchor)
                 // Subdivision and other flags are about the word, not a moment in it, so they stand on the
