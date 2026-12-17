@@ -37,5 +37,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(EditorSnapMagnet.Magnet(2000, 2000, 0), Is.EqualTo(2000));
             Assert.That(EditorSnapMagnet.Magnet(1999, 2000, 0), Is.EqualTo(1999));
         }
+
+        [Test]
+        public void TestTheNearestCandidateInReachWins()
+        {
+            double? caught = null;
+
+            EditorSnapMagnet.Consider(2000, 2080, 90, ref caught);
+            EditorSnapMagnet.Consider(2000, 1970, 90, ref caught);
+            EditorSnapMagnet.Consider(2000, 2040, 90, ref caught);
+            EditorSnapMagnet.Consider(2000, 1995.5, 0, ref caught);
+            EditorSnapMagnet.Consider(2000, 2005, 4, ref caught);
+
+            Assert.That(caught, Is.EqualTo(1970));
+        }
     }
 }

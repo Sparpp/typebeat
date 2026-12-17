@@ -560,13 +560,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// otherwise it follows the cursor untouched. The radius is converted through the strip's
         /// CURRENT scale, so the pull covers the same few pixels at every zoom.
         /// </summary>
-        internal double MagnetToCaret(double time)
-        {
-            if (!state.SnapToCaret.Value || DrawWidth <= 0)
-                return time;
+        internal double MagnetToCaret(double time) => CaretMagnet is double caret ? EditorSnapMagnet.Magnet(time, caret, MagnetReachMs) : time;
 
-            return EditorSnapMagnet.Magnet(time, editorClock.CurrentTime, EditorSnapMagnet.RADIUS_PX / DrawWidth * windowLength);
-        }
+        /// <summary>The caret while "snap to caret" is armed, else null: what <see cref="MagnetToCaret"/> pulls a drag onto.</summary>
+        internal double? CaretMagnet => state.SnapToCaret.Value ? editorClock.CurrentTime : null;
+
+        /// <summary><see cref="EditorSnapMagnet.RADIUS_PX"/> in milliseconds at the strip's CURRENT scale, 0 before it has a width.</summary>
+        internal double MagnetReachMs => DrawWidth > 0 ? EditorSnapMagnet.RADIUS_PX / DrawWidth * windowLength : 0;
 
         internal double SnapToGrid(double time) => timingSettings.Snap(time, editorBeatmap.ControlPointInfo, beatDivisor.Value);
 

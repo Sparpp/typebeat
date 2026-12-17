@@ -23,6 +23,23 @@ namespace typebeat.Game.Screens.Edit
         /// <see cref="RADIUS_PX"/> into the tolerance using their own time-per-pixel scale.
         /// </summary>
         public static double Magnet(double time, double candidate, double toleranceMs)
-            => toleranceMs > 0 && Math.Abs(candidate - time) <= toleranceMs ? candidate : time;
+        {
+            double? caught = null;
+            Consider(time, candidate, toleranceMs, ref caught);
+            return caught ?? time;
+        }
+
+        /// <summary>
+        /// The same rule for a drag several things pull on at once: <paramref name="caught"/> becomes
+        /// <paramref name="candidate"/> when it sits within <paramref name="toleranceMs"/> of <paramref name="time"/>
+        /// and nearer than what was caught so far, so after every candidate it is the nearest one in reach, or null.
+        /// </summary>
+        public static void Consider(double time, double candidate, double toleranceMs, ref double? caught)
+        {
+            double distance = Math.Abs(candidate - time);
+
+            if (toleranceMs > 0 && distance <= toleranceMs && (caught is not double nearest || distance < Math.Abs(nearest - time)))
+                caught = candidate;
+        }
     }
 }
