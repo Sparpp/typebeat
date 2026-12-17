@@ -621,7 +621,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         /// <summary>
         /// Puts the copied flag on what is being flagged (a new flag only), carrying everything that fits here: its kind
         /// (a kind not offered here falls back to the kind this spot starts on), must fix or suggestion, and its detail
-        /// where this spot takes that detail (a split only onto a word it is a split of). When everything carried fits,
+        /// where this spot takes that detail (a split only onto a word it is a split of), a time it should be at keeping its
+        /// distance from the flagged spot as Paste flags does (<see cref="ReviewFlagClipboard.TargetAt"/>). When everything carried fits,
         /// the flag is added as Add would; otherwise what fits is filled in and the popover stays open to be finished.
         /// </summary>
         public void PasteFlag()
@@ -629,8 +630,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             if (!CanPaste)
                 return;
 
-            var copied = copiedFlag!.ToFlag();
             var place = anchor!;
+            var copied = copiedFlag!.ToFlag();
+            copied.TargetMs = copiedFlag.TargetMsAt(place.AnchorMs);
             var copiedKind = ReviewFlags.KindOf(copied);
             var copiedSeverity = ReviewFlags.SeverityOf(copied);
 

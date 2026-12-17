@@ -698,6 +698,45 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// Keeps an unsent "li|ne" split suggestion on the second line's "line", opens it and copies it, with Copy or with
         /// the copy key, then closes it.
         /// </summary>
+        /// <summary>
+        /// A time it should be at, pasted onto another word, keeps its distance from the flagged spot: copied off a word
+        /// starting at 4000 with 4100, it reads 6100 on a word starting at 6000. Pasted as written it pointed back into the
+        /// first word, and the pasted flag's "should be at" line was drawn there, nowhere near the flag.
+        /// </summary>
+        [Test]
+        public void TestAPastedTimeKeepsItsDistanceFromTheFlaggedSpot()
+        {
+            long key = 0;
+            ReviewFlagPopover popover = null!;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddStep("keep an unsent too early on the start of the second line's \"line\", should be at 4100", () =>
+            {
+                var draft = ReviewAnchors.CaptureWord(lyricLines(), 1, 1, ReviewFlagPart.Start);
+                draft.Kind = MapReviewWire.KIND_EARLY;
+                draft.Severity = MapReviewWire.SEVERITY_MUST_FIX;
+                draft.TargetMs = 4100;
+                key = ReviewSession.AddDraft(draft);
+            });
+            AddStep("open it", () => compose().LineList.PopoverAnchor.Open(ReviewFlagTarget.ForFlag(key), rowOf(1)));
+            AddUntilStep("open for editing", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                   && popover.IsEditor && !popover.Target.IsNew);
+            AddStep("copy it", () => popover.CopyButton.TriggerClick());
+            AddStep("close it", () => popover.Hide());
+
+            AddStep("flag the start of the third line's \"line\"", () => compose().LineList.PopoverAnchor.Open(
+                ReviewFlagTarget.ForNew(ReviewAnchors.CaptureWord(lyricLines(), 2, 1, ReviewFlagPart.Start)), rowOf(2)));
+            AddUntilStep("popover open", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                               && popover.Target.IsNew);
+            AddStep("paste", () => popover.PasteButton.TriggerClick());
+
+            AddUntilStep("it is added at once", () => ReviewSession.UnsentCount, () => Is.EqualTo(2));
+            AddAssert("should be at 100 ms after its own start", () => ReviewSession.VisibleFlags.Single(f => f.IsDraft && f.LineIndex == 2).TargetMs, () => Is.EqualTo(6100));
+            AddAssert("the flag it was copied from keeps its time", () => ReviewSession.VisibleFlags.Single(f => f.IsDraft && f.LineIndex == 1).TargetMs, () => Is.EqualTo(4100));
+
+            removeUnsentFlags();
+        }
+
         private void copySplitFlagFromSecondLine(bool withKey = false)
         {
             long key = 0;
