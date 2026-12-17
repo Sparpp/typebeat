@@ -156,6 +156,13 @@ namespace typebeat.Game.Screens.Edit
         /// </summary>
         private IBindable<ReviewSessionMode> reviewMode = new Bindable<ReviewSessionMode>();
 
+        /// <summary>
+        /// Whether the session has a change to the unsent flags to undo, and one to redo: what Undo and Redo act on while locked.
+        /// </summary>
+        private IBindable<bool> reviewCanUndo = new Bindable<bool>();
+
+        private IBindable<bool> reviewCanRedo = new Bindable<bool>();
+
         private bool isReviewLocked => reviewLocked.Value;
 
         /// <summary>
@@ -583,8 +590,16 @@ namespace typebeat.Game.Screens.Edit
 
         private void updateUndoRedoAvailability()
         {
-            undoMenuItem.Action.Disabled = (changeHandler != null && !changeHandler.CanUndo.Value) || isReviewLocked;
-            redoMenuItem.Action.Disabled = (changeHandler != null && !changeHandler.CanRedo.Value) || isReviewLocked;
+            // Locked, the map can't change, so Undo and Redo step through the changes to the unsent review flags instead.
+            if (isReviewLocked)
+            {
+                undoMenuItem.Action.Disabled = !reviewCanUndo.Value;
+                redoMenuItem.Action.Disabled = !reviewCanRedo.Value;
+                return;
+            }
+
+            undoMenuItem.Action.Disabled = changeHandler != null && !changeHandler.CanUndo.Value;
+            redoMenuItem.Action.Disabled = changeHandler != null && !changeHandler.CanRedo.Value;
         }
 
         private void updateSaveRelatedAvailability()
@@ -608,6 +623,10 @@ namespace typebeat.Game.Screens.Edit
             // Before the mode is bound, so an editor reloaded to place review flags comes up locked on Compose
             // and never builds the screen it would otherwise have restored.
             reviewSession.Attach(this);
+            reviewCanUndo = reviewSession.CanUndoDrafts.GetBoundCopy();
+            reviewCanUndo.BindValueChanged(_ => updateUndoRedoAvailability());
+            reviewCanRedo = reviewSession.CanRedoDrafts.GetBoundCopy();
+            reviewCanRedo.BindValueChanged(_ => updateUndoRedoAvailability());
             reviewLocked = reviewSession.Locked.GetBoundCopy();
             reviewLocked.BindValueChanged(_ => applyReviewLock(), true);
 
@@ -629,7 +648,8 @@ namespace typebeat.Game.Screens.Edit
         /// Locks or unlocks the editor for placing review flags. Locked, the map cannot change: every mutating menu item
         /// is off and its hotkey refused, the ruleset's bottom-bar action is hidden, and the setup and timing screens take
         /// no keys (see <see cref="ScreenArea"/>; their presses are the review layer's). Without a review layer those two
-        /// screens can't be kept read-only, so the mode stays on Compose with the tabs hidden. Test play stays available.
+        /// screens can't be kept read-only, so the mode stays on Compose with the tabs hidden. Test play stays available, and
+        /// Undo and Redo act on the unsent flags instead of the map.
         /// </summary>
         private void applyReviewLock()
         {
@@ -1354,15 +1374,25 @@ namespace typebeat.Game.Screens.Edit
 
         #endregion
 
+        /// <summary>
+        /// Takes back the latest change to the map, or while locked for a review the latest change to the unsent flags.
+        /// </summary>
         protected void Undo()
         {
-            if (!isReviewLocked)
+            if (isReviewLocked)
+                reviewSession?.UndoDraftChange();
+            else
                 changeHandler?.RestoreState(-1);
         }
 
+        /// <summary>
+        /// Makes the latest undone change to the map again, or while locked for a review the latest undone change to the unsent flags.
+        /// </summary>
         protected void Redo()
         {
-            if (!isReviewLocked)
+            if (isReviewLocked)
+                reviewSession?.RedoDraftChange();
+            else
                 changeHandler?.RestoreState(1);
         }
 

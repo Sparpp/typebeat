@@ -143,6 +143,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         private bool detailShown;
         private int seenRevision = -1;
 
+        /// <summary>The unsent flag this popover was opened on, as it was then; null for any other.</summary>
+        private APIMapReviewFlag? openedDraft;
+
         private static readonly ReviewFlagKind[] kinds =
         {
             ReviewFlagKind.Early, ReviewFlagKind.Late, ReviewFlagKind.Subdivisions, ReviewFlagKind.Other,
@@ -165,6 +168,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
             if (shown?.IsDraft == true || EditsSentFlag)
                 anchor = anchorOf(shown!);
+
+            if (shown?.IsDraft == true)
+                openedDraft = shown;
 
             IsEditor = anchor != null;
 
@@ -893,6 +899,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 seenRevision = session.Revision;
 
                 if (review.Find(Target.Key) is not APIMapReviewFlag flag)
+                {
+                    close();
+                    return;
+                }
+
+                // The unsent flag was changed under it (an undo or redo): what it holds is no longer what the flag says, and
+                // saving would put that back. Every change replaces the flag, so a different instance is a changed flag.
+                if (openedDraft != null && !ReferenceEquals(flag, openedDraft))
                 {
                     close();
                     return;

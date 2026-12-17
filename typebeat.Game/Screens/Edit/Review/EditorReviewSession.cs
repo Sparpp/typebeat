@@ -824,7 +824,11 @@ namespace typebeat.Game.Screens.Edit.Review
         /// </summary>
         /// <returns>The flag's key (its local id), or 0 when the player is not placing (or the editor is on its way back from
         /// the review copy) or <see cref="DraftRoom"/> is used up, in which case nothing is kept.</returns>
-        public long AddDraft(APIMapReviewFlag flag)
+        public long AddDraft(APIMapReviewFlag flag) => addDraft(flag, true);
+
+        /// <param name="flag">The flag to keep.</param>
+        /// <param name="undoable">Whether the editor's Undo can take it back (see <see cref="UndoDraftChange"/>).</param>
+        private long addDraft(APIMapReviewFlag flag, bool undoable)
         {
             if (mode.Value != ReviewSessionMode.Placing || returningToOwnCopy || DraftRoom <= 0)
                 return 0;
@@ -834,6 +838,10 @@ namespace typebeat.Game.Screens.Edit.Review
             stampDifficulty(flag, null);
 
             drafts.Add(flag);
+
+            if (undoable)
+                recordDraftChange(flag.LocalId, drafts.Count - 1, null, flag);
+
             saveDrafts();
             changed();
 
@@ -859,16 +867,28 @@ namespace typebeat.Game.Screens.Edit.Review
             flag.Converted = false;
             stampDifficulty(flag, drafts[index]);
 
+            recordDraftChange(key, index, drafts[index], flag);
+
             drafts[index] = flag;
             saveDrafts();
             changed();
         }
 
-        public void RemoveDraft(long key)
+        public void RemoveDraft(long key) => removeDraft(key, true);
+
+        /// <param name="key">The flag's local id.</param>
+        /// <param name="undoable">Whether the editor's Undo can put it back (see <see cref="UndoDraftChange"/>).</param>
+        private void removeDraft(long key, bool undoable)
         {
-            if (drafts.RemoveAll(d => d.LocalId == key) == 0)
+            int index = drafts.FindIndex(d => d.LocalId == key);
+
+            if (index < 0)
                 return;
 
+            if (undoable)
+                recordDraftChange(key, index, drafts[index], null);
+
+            drafts.RemoveAt(index);
             saveDrafts();
             changed();
         }
@@ -912,6 +932,7 @@ namespace typebeat.Game.Screens.Edit.Review
             {
                 discardedDraftCount += drafts.Count;
                 drafts.Clear();
+                clearDraftHistory();
             }
 
             draftsRound = round;
@@ -1022,12 +1043,13 @@ namespace typebeat.Game.Screens.Edit.Review
                 return false;
             }
 
-            long key = AddDraft(moved);
+            // A change to a sent flag, so neither the copy nor taking it away again is the editor's Undo to take back.
+            long key = addDraft(moved, false);
 
             if (key == 0)
                 return false;
 
-            runWrite(new WithdrawMapReviewFlagRequest(setId, flagId), replaceReview, EditorReviewStrings.FlagMoved, failed: () => RemoveDraft(key));
+            runWrite(new WithdrawMapReviewFlagRequest(setId, flagId), replaceReview, EditorReviewStrings.FlagMoved, failed: () => removeDraft(key, false));
             return true;
         }
 
@@ -1204,6 +1226,9 @@ namespace typebeat.Game.Screens.Edit.Review
 
             if (!disposed && draftsLoaded && userId == submission.UserId && setId == submission.SetId)
             {
+                // The review is sent: what led up to it is no longer anything to undo.
+                clearDraftHistory();
+
                 if (drafts.RemoveAll(stored) > 0)
                 {
                     saveDrafts();
@@ -1354,6 +1379,7 @@ namespace typebeat.Game.Screens.Edit.Review
             drafts.Clear();
             draftsLoaded = false;
             draftsRound = 0;
+            clearDraftHistory();
 
             Refresh();
             return true;

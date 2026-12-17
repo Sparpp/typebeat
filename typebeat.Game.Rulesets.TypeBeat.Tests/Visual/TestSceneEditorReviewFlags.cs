@@ -9,12 +9,16 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.UserInterface;
+using osu.Framework.Input;
+using osu.Framework.Localisation;
 using osu.Framework.Platform;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
+using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
@@ -23,8 +27,10 @@ using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit.Components;
+using typebeat.Game.Screens.Edit.Components.Menus;
 using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Tests.Visual;
+using osuTK;
 using osuTK.Input;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
@@ -876,6 +882,217 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("remove it", () => popover.RemoveButton.TriggerClick());
             AddUntilStep("gone", () => ReviewSession.UnsentCount, () => Is.Zero);
         }
+
+        [Test]
+        public void TestUndoAndRedoStepThroughTheUnsentFlagsOnly()
+        {
+            const long sent = 9100;
+
+            ReviewFlagPopover popover = null!;
+            long first = 0;
+            string sentAsEdited = string.Empty;
+            string map = string.Empty;
+
+            // What the unsent flags were after each step, the first entry before any.
+            string[] states = new string[6];
+
+            AddStep("have an earlier submission of their own, on \"second\"", () =>
+            {
+                var flag = ReviewTestSetup.CreateFlag(sent);
+                flag.LineIndex = 1;
+                flag.LineText = "second line";
+                flag.WordText = "second";
+                flag.AnchorMs = 3000;
+                flag.WordStartMs = 3000;
+                flag.WordEndMs = 3900;
+                flag.TargetMs = 3100;
+
+                server.List.Reviews.Add(ReviewTestSetup.CreateReview(600, DummyAPIAccess.DUMMY_USER_ID, flag));
+                ReviewSession.Refresh();
+            });
+            AddUntilStep("read", () => ReviewSession.List?.Reviews.Any(r => r.Id == 600) == true && ReviewSession.FetchState.Value == ReviewFetchState.Loaded);
+            AddStep("note the map", () => map = snapshot());
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddUntilStep("compose is read-only", () => state().ReadOnly.Value);
+            AddAssert("nothing to undo or redo", () => menu(CommonStrings.Undo).Action.Disabled && menu(CommonStrings.Redo).Action.Disabled);
+            AddStep("note no flags", () => states[0] = unsentFlags());
+
+            // 1: place.
+            AddStep("flag the start of \"hello\"", () => compose().LineList.PopoverAnchor.Open(
+                ReviewFlagTarget.ForNew(ReviewAnchors.CaptureWord(lyricLines(), 0, 0, ReviewFlagPart.Start)), rowOf(0)));
+            AddUntilStep("popover open", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible);
+            AddStep("too early, should start at 00:01:100", () =>
+            {
+                popover.KindButton(ReviewFlagKind.Early).TriggerClick();
+                popover.DetailBox.Text = ReviewFlagText.FormatTime(1100);
+                popover.CommitButton.TriggerClick();
+            });
+            AddUntilStep("kept", () => ReviewSession.UnsentCount, () => Is.EqualTo(1));
+            AddStep("note it", () =>
+            {
+                first = ReviewSession.VisibleFlags.Single(f => f.IsDraft).Key;
+                states[1] = unsentFlags();
+            });
+            AddAssert("undo is on", () => !menu(CommonStrings.Undo).Action.Disabled && menu(CommonStrings.Redo).Action.Disabled);
+
+            // 2: move, a drag across two spots that is one step.
+            AddUntilStep("its flag stands on the start", () => strip().ReviewPinFor(first) != null);
+            grabPin(() => first);
+            dragPinTo(() => first, 1450);
+            dragPinTo(() => first, 1900);
+            AddStep("let go", () => InputManager.ReleaseButton(MouseButton.Left));
+            AddUntilStep("moved to the end, now too late", () => ReviewSession.VisibleFlags.Single(f => f.Key == first) is APIMapReviewFlag f
+                                                                  && f.Part == MapReviewWire.PART_END && f.Kind == MapReviewWire.KIND_LATE);
+            AddStep("note it", () => states[2] = unsentFlags());
+
+            // 3: edit kind, severity and detail.
+            AddStep("open it", () => compose().LineList.PopoverAnchor.Open(ReviewFlagTarget.ForFlag(first), rowOf(0)));
+            AddUntilStep("open for editing", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                   && popover.IsEditor && !popover.Target.IsNew);
+            AddStep("make it a written suggestion", () =>
+            {
+                popover.KindButton(ReviewFlagKind.Other).TriggerClick();
+                popover.SuggestionButton.TriggerClick();
+                popover.DetailBox.Text = "say it again";
+                popover.CommitButton.TriggerClick();
+            });
+            AddUntilStep("saved", () => ReviewSession.VisibleFlags.Single(f => f.Key == first).Kind, () => Is.EqualTo(MapReviewWire.KIND_OTHER));
+            AddStep("note it", () => states[3] = unsentFlags());
+
+            // 4: paste.
+            AddStep("open it", () => compose().LineList.PopoverAnchor.Open(ReviewFlagTarget.ForFlag(first), rowOf(0)));
+            AddUntilStep("open for editing", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                   && popover.IsEditor && !popover.Target.IsNew);
+            AddStep("copy it and close", () =>
+            {
+                popover.CopyButton.TriggerClick();
+                compose().LineList.PopoverAnchor.Close();
+            });
+            AddStep("flag \"third\"", () => compose().LineList.PopoverAnchor.Open(
+                ReviewFlagTarget.ForNew(ReviewAnchors.CaptureWord(lyricLines(), 2, 0, ReviewFlagPart.Whole)), rowOf(2)));
+            AddUntilStep("popover open", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                               && popover.Target.IsNew && popover.PasteButton.IsPresent);
+            AddStep("paste", () => popover.PasteButton.TriggerClick());
+            AddUntilStep("pasted", () => ReviewSession.UnsentCount, () => Is.EqualTo(2));
+            AddStep("note it", () => states[4] = unsentFlags());
+
+            // 5: delete.
+            AddStep("open the first", () => compose().LineList.PopoverAnchor.Open(ReviewFlagTarget.ForFlag(first), rowOf(0)));
+            AddUntilStep("open for editing", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                   && popover.IsEditor && !popover.Target.IsNew);
+            AddStep("remove it", () => popover.RemoveButton.TriggerClick());
+            AddUntilStep("removed", () => ReviewSession.UnsentCount, () => Is.EqualTo(1));
+            AddStep("note it", () => states[5] = unsentFlags());
+
+            AddAssert("every step changed something", () => states.Distinct().Count(), () => Is.EqualTo(6));
+
+            // A change to the sent flag is the server's and is never undone.
+            AddStep("change the sent flag", () =>
+            {
+                var edited = flag(sent).Clone();
+                edited.Severity = MapReviewWire.SEVERITY_SUGGESTION;
+                ReviewSession.EditSent(sent, edited);
+            });
+            AddUntilStep("changed", () => flag(sent).Severity, () => Is.EqualTo(MapReviewWire.SEVERITY_SUGGESTION));
+            AddStep("note it", () => sentAsEdited = describe(flag(sent)));
+
+            for (int i = 4; i >= 0; i--)
+            {
+                int step = i;
+
+                AddStep("press undo", () => pressControl(Key.Z));
+                expectUnsent(() => states[step], $"back to step {step}");
+                AddAssert("the sent flag is as it was changed", () => describe(flag(sent)), () => Is.EqualTo(sentAsEdited));
+            }
+
+            AddAssert("nothing more to undo, all to redo", () => menu(CommonStrings.Undo).Action.Disabled && !menu(CommonStrings.Redo).Action.Disabled);
+            AddStep("press undo once more", () => pressControl(Key.Z));
+            AddAssert("still no flags", () => unsentFlags(), () => Is.EqualTo(states[0]));
+
+            for (int i = 1; i <= 5; i++)
+            {
+                int step = i;
+
+                // Both redo keys.
+                if (step % 2 == 1)
+                    AddStep("press ctrl+y", () => pressControl(Key.Y));
+                else
+                {
+                    AddStep("press ctrl+shift+z", () =>
+                    {
+                        InputManager.PressKey(Key.ShiftLeft);
+                        pressControl(Key.Z);
+                        InputManager.ReleaseKey(Key.ShiftLeft);
+                    });
+                }
+
+                expectUnsent(() => states[step], $"forward to step {step}");
+            }
+
+            AddAssert("nothing more to redo", () => !menu(CommonStrings.Undo).Action.Disabled && menu(CommonStrings.Redo).Action.Disabled);
+
+            // An open popover holds the flag as it was, so a step that changes the flag closes it.
+            AddStep("undo from the menu", () => menu(CommonStrings.Undo).Action.Value?.Invoke());
+            expectUnsent(() => states[4], "back to step 4");
+            AddStep("open the first", () => compose().LineList.PopoverAnchor.Open(ReviewFlagTarget.ForFlag(first), rowOf(0)));
+            AddUntilStep("open for editing", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                   && popover.IsEditor && !popover.Target.IsNew);
+            AddStep("undo the paste from the menu", () => menu(CommonStrings.Undo).Action.Value?.Invoke());
+            expectUnsent(() => states[3], "back to step 3");
+            AddAssert("the popover stays open on the untouched flag", () => popover.State.Value, () => Is.EqualTo(Visibility.Visible));
+            AddStep("undo the edit from the menu", () => menu(CommonStrings.Undo).Action.Value?.Invoke());
+            expectUnsent(() => states[2], "back to step 2");
+            AddUntilStep("the popover closes", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+
+            AddAssert("the sent flag was only ever edited once", () => server.RequestsOf<EditMapReviewFlagRequest>().Count() == 1
+                                                                        && !server.RequestsOf<WithdrawMapReviewFlagRequest>().Any());
+            AddAssert("the map is as it was", snapshot, () => Is.EqualTo(map));
+
+            // Outside placing, Undo is the map's again and leaves the unsent flags alone.
+            AddStep("stop placing", () => ReviewSession.StopPlacing());
+            AddUntilStep("compose is editable", () => !state().ReadOnly.Value);
+            typeIntoRow(1, "edited text");
+            AddUntilStep("the map changed", snapshot, () => Is.Not.EqualTo(map));
+            AddStep("press undo", () => InputManager.Keys(PlatformAction.Undo));
+            AddUntilStep("the map is back", snapshot, () => Is.EqualTo(map));
+            AddAssert("the unsent flags are untouched", () => onDisk(), () => Is.EqualTo(states[2]));
+        }
+
+        /// <summary>
+        /// Waits for the unsent flags to read <paramref name="expected"/>, and checks the draft file says the same.
+        /// </summary>
+        private void expectUnsent(Func<string> expected, string what)
+        {
+            AddUntilStep(what, unsentFlags, () => Is.EqualTo(expected()));
+            AddAssert("and so does the draft file", onDisk, () => Is.EqualTo(expected()));
+        }
+
+        private string unsentFlags() => string.Join("|", ReviewSession.VisibleFlags.Where(f => f.IsDraft).Select(describe));
+
+        private string onDisk() => string.Join("|", new ReviewDraftStore(storage).Load(DummyAPIAccess.DUMMY_USER_ID, ReviewTestSetup.SET_ID)!.Value.Flags.Select(describe));
+
+        private static string describe(APIMapReviewFlag f) =>
+            $"{f.Key}:{f.Kind}/{f.Severity}/{f.Scope}/{f.Part}@{f.LineIndex}.{f.UnitIndex}/{f.AnchorMs}/{f.TargetMs}/{f.TargetCount}/{f.TargetSplit}/{f.Text}/{f.BeatmapId}";
+
+        private IEnumerable<MenuItem> allMenuItems() => flatten(Editor.ChildrenOfType<EditorMenuBar>().Single().Items);
+
+        private static IEnumerable<MenuItem> flatten(IEnumerable<MenuItem> items) => items.SelectMany(i => new[] { i }.Concat(flatten(i.Items)));
+
+        private MenuItem menu(LocalisableString text) => allMenuItems().Single(i => i.Text.Value.ToString() == text.ToString());
+
+        private void grabPin(Func<long> key) => AddStep("grab its flag", () =>
+        {
+            InputManager.MoveMouseTo(strip().ReviewPinFor(key())!);
+            InputManager.PressButton(MouseButton.Left);
+        });
+
+        /// <summary>Drags the held pin of the flag with <paramref name="key"/> across to <paramref name="time"/>, keeping its height.</summary>
+        private void dragPinTo(Func<long> key, double time) => AddStep($"drag it to {time}", () =>
+        {
+            float y = strip().ReviewPinFor(key())!.ScreenSpaceDrawQuad.Centre.Y;
+            float x = strip().ToScreenSpace(new Vector2(strip().PositionOf(time), 0)).X;
+            InputManager.MoveMouseTo(new Vector2(x, y));
+        });
 
         /// <summary>
         /// Focuses a row's text box with a click, types into it once it has focus (focusing swaps in the line's editing

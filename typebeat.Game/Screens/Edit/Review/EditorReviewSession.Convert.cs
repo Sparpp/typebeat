@@ -177,7 +177,11 @@ namespace typebeat.Game.Screens.Edit.Review
             }
 
             if (replaced > 0 || kept > 0)
+            {
+                // The unsent flags were rewritten wholesale, so a step from before could put back a flag converting replaced.
+                clearDraftHistory();
                 saveDrafts();
+            }
 
             changed();
 

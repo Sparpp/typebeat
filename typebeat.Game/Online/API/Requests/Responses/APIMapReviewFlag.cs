@@ -206,5 +206,10 @@ namespace typebeat.Game.Online.API.Requests.Responses
         /// </summary>
         [JsonIgnore]
         public long Key => IsDraft ? LocalId : Id;
+
+        /// <summary>
+        /// A copy that shares nothing with this flag: every member is a value or an immutable string.
+        /// </summary>
+        public APIMapReviewFlag Clone() => (APIMapReviewFlag)MemberwiseClone();
     }
 }
