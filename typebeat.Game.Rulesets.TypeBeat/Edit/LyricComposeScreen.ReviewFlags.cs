@@ -7,6 +7,7 @@ using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Framework.Localisation;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.API.Requests.Responses;
@@ -18,10 +19,10 @@ using typebeat.Game.Screens.Edit;
 namespace typebeat.Game.Rulesets.TypeBeat.Edit
 {
     /// <summary>
-    /// Copy flags and Paste flags, which the copy and paste keys are while a review is placed: the flags on the selected
-    /// words are copied, and pasted as new unsent flags onto the active line's words from its first selected word on, as
-    /// the word timing paste lays copied words out (<see cref="retimeUnitRun"/>). A focused text box keeps both keys, and
-    /// an open flag popover takes them first for its own flag.
+    /// Copy flags and Paste flags, which the copy and paste keys (and the Edit menu's Copy and Paste) are while a review is
+    /// placed: the flags on the selected words are copied, and pasted as new unsent flags onto the active line's words from
+    /// its first selected word on, as the word timing paste lays copied words out (<see cref="retimeUnitRun"/>). A focused
+    /// text box keeps both keys, and an open flag popover takes them first for its own flag.
     /// </summary>
     public partial class LyricComposeScreen : IKeyBindingHandler<GlobalAction>
     {
@@ -35,6 +36,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         /// <summary>Whether the clipboard holds flags for Paste flags to put down.</summary>
         internal bool CanPasteFlags => PlacingFlags && clipboardFlags != null;
+
+        // The Edit menu's Copy and Paste while a review is placed: Copy flags and Paste flags, as the keys are.
+        public override bool HasReviewClipboard => true;
+
+        public override void ReviewCopy() => CopyFlags();
+
+        public override LocalisableString ReviewCopyLabel => "Copy flags";
+
+        public override void ReviewPaste() => PasteFlags();
+
+        public override LocalisableString ReviewPasteLabel => "Paste flags";
+
+        /// <summary>Keeps the Edit menu's Copy flags and Paste flags in step with the selection, the flags and the clipboard.</summary>
+        private void updateFlagClipboardAvailability()
+        {
+            CanReviewCopy.Value = CanCopyFlags;
+            CanReviewPaste.Value = CanPasteFlags;
+        }
 
         /// <summary>
         /// Copy flags: every shown flag on the active line's selected words onto the editor's clipboard, each with which of

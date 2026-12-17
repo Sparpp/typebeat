@@ -108,5 +108,50 @@ namespace typebeat.Game.Screens.Edit
         }
 
         #endregion
+
+        #region Clipboard operations while a review is placed
+
+        /// <summary>
+        /// Whether the Edit menu's Copy and Paste run <see cref="ReviewCopy"/> and <see cref="ReviewPaste"/> while the editor
+        /// is locked for placing a review. Off (every screen but one that copies what is placed), they stay as they are:
+        /// <see cref="Copy"/>, and a Paste refused like every change to the map.
+        /// </summary>
+        public virtual bool HasReviewClipboard => false;
+
+        public BindableBool CanReviewCopy { get; } = new BindableBool();
+
+        /// <summary>
+        /// Copies what is selected of the review being placed.
+        /// </summary>
+        /// <remarks>
+        /// Implementors are responsible for checking <see cref="CanReviewCopy"/> themselves.
+        /// </remarks>
+        public virtual void ReviewCopy()
+        {
+        }
+
+        /// <summary>
+        /// The Edit menu's label for <see cref="ReviewCopy"/>.
+        /// </summary>
+        public virtual LocalisableString ReviewCopyLabel => CommonStrings.Copy;
+
+        public BindableBool CanReviewPaste { get; } = new BindableBool();
+
+        /// <summary>
+        /// Pastes into the review being placed.
+        /// </summary>
+        /// <remarks>
+        /// Implementors are responsible for checking <see cref="CanReviewPaste"/> themselves.
+        /// </remarks>
+        public virtual void ReviewPaste()
+        {
+        }
+
+        /// <summary>
+        /// The Edit menu's label for <see cref="ReviewPaste"/>.
+        /// </summary>
+        public virtual LocalisableString ReviewPasteLabel => PasteLabel;
+
+        #endregion
     }
 }

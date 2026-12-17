@@ -139,7 +139,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
 
             AddAssert("every changing menu item is off", () => refusedItems().Where(i => !i.Action.Disabled).Select(i => i.Text.Value.ToString()), () => Is.Empty);
-            AddAssert("copy stays on", () => !menu(CommonStrings.Copy).Action.Disabled);
+            AddAssert("copy and paste act on the flags", () => menu("Copy flags") != null && menu("Paste flags") != null);
 
             AddStep("press every refused hotkey", () =>
             {
@@ -271,13 +271,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private MenuItem menu(string text) => allItems().Single(i => i.Text.Value.ToString() == text);
 
         /// <summary>
-        /// Every menu item that changes the map, its file or its difficulties: the Edit menu but Copy, the File
-        /// menu's create, delete, save, discard, export and submit, and the Timing menu's preview point and bookmark
-        /// edits. (BPM / Offset only opens the timing screen, which is read-only while placing.)
+        /// Every menu item that changes the map, its file or its difficulties: the Edit menu but Copy (and Copy flags and
+        /// Paste flags, which Copy and Paste are while placing), the File menu's create, delete, save, discard, export and
+        /// submit, and the Timing menu's preview point and bookmark edits. (BPM / Offset only opens the timing screen, which
+        /// is read-only while placing.)
         /// </summary>
         private IEnumerable<MenuItem> refusedItems()
         {
-            var edit = menu(CommonStrings.MenuBarEdit).Items.OfType<EditorMenuItem>().Where(i => i.Text.Value.ToString() != CommonStrings.Copy.ToString());
+            string[] kept = { CommonStrings.Copy.ToString(), "Copy flags", "Paste flags" };
+            var edit = menu(CommonStrings.MenuBarEdit).Items.OfType<EditorMenuItem>().Where(i => !kept.Contains(i.Text.Value.ToString()));
 
             return edit.Concat(menu(EditorStrings.CreateNewDifficulty).Items)
                        .Concat(new[]

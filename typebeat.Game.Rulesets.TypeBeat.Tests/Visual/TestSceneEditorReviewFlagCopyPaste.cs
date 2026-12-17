@@ -11,12 +11,14 @@ using osu.Framework.Platform;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Screens.Edit.Components.Menus;
 using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Tests.Visual;
 using osuTK;
@@ -210,6 +212,49 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestTheEditMenusCopyAndPasteAreCopyFlagsAndPasteFlagsWhilePlacing()
+        {
+            startPlacingWithFlags();
+
+            AddAssert("Copy and Paste read Copy flags and Paste flags", editLabels, () => Is.EqualTo(new[]
+            {
+                CommonStrings.Undo.ToString(), CommonStrings.Redo.ToString(), CommonStrings.Cut.ToString(), "Copy flags", "Paste flags", "Paste timings",
+                CommonStrings.Clone.ToString(),
+            }));
+            AddAssert("with no flags copied, nothing to paste", () => editItem("Paste flags").Action.Disabled);
+
+            AddStep("select line 0's \"one\" and \"two\"", () =>
+            {
+                state().SelectLine(lineAt(0));
+                compose().ApplySelection();
+                state().SelectUnitRange(0, 1);
+            });
+            AddUntilStep("Copy flags is on", () => !editItem("Copy flags").Action.Disabled);
+            invokeEditItem("Copy flags");
+            AddAssert("the four flags on the two words are copied, not the words", () => ReviewFlagClipboard.TryParseFlags(Editor.Clipboard.Content.Value)?.Flags.Count,
+                () => Is.EqualTo(4));
+
+            AddStep("select line 1's words", () =>
+            {
+                state().SelectLine(lineAt(1));
+                compose().ApplySelection();
+                state().SelectUnitRange(0, 2);
+            });
+            AddUntilStep("its words carry no flags to copy, and the copied ones can be pasted",
+                () => editItem("Copy flags").Action.Disabled && !editItem("Paste flags").Action.Disabled);
+            AddAssert("Cut, Clone and Paste timings stay off", () => new[] { CommonStrings.Cut.ToString(), CommonStrings.Clone.ToString(), "Paste timings" }
+                .All(label => editItem(label).Action.Disabled));
+
+            invokeEditItem("Paste flags");
+            assertPastedOnLineOne();
+            AddAssert("the map is unchanged", () => lineAt(1).Line.RawText, () => Is.EqualTo("four five six"));
+
+            AddStep("press ctrl+z once", () => pressControl(Key.Z));
+            AddUntilStep("the whole paste is taken back", () => unsentOn(1), () => Is.Empty);
+            AddAssert("the flags it was copied from stay", () => ReviewSession.UnsentCount, () => Is.EqualTo(5));
+        }
+
+        [Test]
         public void TestOutsideReviewTheMenuAndKeysAreUnchanged()
         {
             AddStep("put copied flags on the clipboard", () =>
@@ -227,6 +272,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             showOnStrip(5000);
 
+            AddAssert("the Edit menu reads Copy and Paste line", () => editLabels().Contains(CommonStrings.Copy.ToString()) && editLabels().Contains("Paste line")
+                                                                       && !editLabels().Any(l => l.Contains("flag")));
+            AddAssert("with only flags copied, Paste line has nothing to paste", () => editItem("Paste line").Action.Disabled);
+
             rightClick("right-click \"four\"", () => strip().WordBlockOf(lineAt(1), 0).ScreenSpaceDrawQuad.Centre);
             AddUntilStep("the menu opens", menuOpen);
             AddAssert("it is the word menu, with Copy and no flags", () => labels().Contains("Copy") && labels().Contains("Delete") && !labels().Any(l => l.Contains("flag")));
@@ -239,6 +288,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("press ctrl+c", () => pressControl(Key.C));
             AddAssert("the word is copied, as always", () => LyricTimingClipboard.TryParse(Editor.Clipboard.Content.Value).units?.Units.Single().Text, () => Is.EqualTo("four"));
+
+            AddStep("empty the clipboard", () => Editor.Clipboard.Content.Value = string.Empty);
+            invokeEditItem(CommonStrings.Copy.ToString());
+            AddAssert("Edit > Copy copies the word too", () => LyricTimingClipboard.TryParse(Editor.Clipboard.Content.Value).units?.Units.Single().Text, () => Is.EqualTo("four"));
+
+            AddStep("select line 2's \"seven\", the playhead past it", () =>
+            {
+                state().SelectLine(lineAt(2));
+                compose().ApplySelection();
+                state().SelectUnit(0);
+                EditorClock.Seek(8000);
+            });
+            AddUntilStep("Paste line is on", () => !editItem("Paste line").Action.Disabled);
+            invokeEditItem("Paste line");
+            AddUntilStep("Edit > Paste line puts the word down at the playhead", () => lineAt(2).Line.RawText, () => Is.EqualTo("seven four"));
+            AddAssert("still no flag is placed", () => ReviewSession.UnsentCount, () => Is.Zero);
         }
 
         /// <summary>
@@ -322,6 +387,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep($"\"{label}\" can be clicked", () => menuOpen() && drawnItem(label) is DrawableOsuMenuItem drawn && drawn.IsPresent && !drawn.Item.Action.Disabled);
             AddStep($"click \"{label}\"", () => drawnItem(label)!.TriggerClick());
         }
+
+        private IEnumerable<MenuItem> editMenu() => Editor.ChildrenOfType<EditorMenuBar>().Single().Items.Single(i => i.Text.Value.ToString() == CommonStrings.MenuBarEdit.ToString()).Items;
+
+        private string[] editLabels() => editMenu().Where(i => i is not OsuMenuItemSpacer).Select(i => i.Text.Value.ToString()).ToArray();
+
+        private MenuItem editItem(string label) => editMenu().Single(i => i.Text.Value.ToString() == label);
+
+        /// <summary>Runs an Edit menu item as a click on it would (once it is on).</summary>
+        private void invokeEditItem(string label) => AddStep($"Edit > {label}", () =>
+        {
+            Assert.That(editItem(label).Action.Disabled, Is.False);
+            editItem(label).Action.Value?.Invoke();
+        });
 
         private OsuContextMenu contextMenu() => Editor.ChildrenOfType<OsuContextMenu>().Single();
 

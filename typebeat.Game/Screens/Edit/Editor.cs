@@ -1313,6 +1313,13 @@ namespace typebeat.Game.Screens.Edit
         private readonly BindableWithCurrent<bool> canCopy = new BindableWithCurrent<bool>();
         private readonly BindableWithCurrent<bool> canPaste = new BindableWithCurrent<bool>();
         private readonly BindableWithCurrent<bool> canPasteTimings = new BindableWithCurrent<bool>();
+        private readonly BindableWithCurrent<bool> canReviewCopy = new BindableWithCurrent<bool>();
+        private readonly BindableWithCurrent<bool> canReviewPaste = new BindableWithCurrent<bool>();
+
+        /// <summary>
+        /// Whether Copy and Paste act on the review being placed rather than the map (see <see cref="EditorScreen.HasReviewClipboard"/>).
+        /// </summary>
+        private bool usesReviewClipboard => isReviewLocked && currentScreen?.HasReviewClipboard == true;
 
         private void setUpClipboardActionAvailability()
         {
@@ -1320,20 +1327,28 @@ namespace typebeat.Game.Screens.Edit
             canCopy.Current.BindValueChanged(_ => updateClipboardAvailability());
             canPaste.Current.BindValueChanged(_ => updateClipboardAvailability());
             canPasteTimings.Current.BindValueChanged(_ => updateClipboardAvailability());
+            canReviewCopy.Current.BindValueChanged(_ => updateClipboardAvailability());
+            canReviewPaste.Current.BindValueChanged(_ => updateClipboardAvailability());
             updateClipboardAvailability();
         }
 
         /// <summary>
         /// The Edit menu's clipboard items follow the current screen's availability; every one but Copy (which
-        /// changes nothing) is also off while the editor is locked for a review.
+        /// changes nothing) is also off while the editor is locked for a review, unless the screen copies and pastes
+        /// what is placed then, which Copy and Paste do instead.
         /// </summary>
         private void updateClipboardAvailability()
         {
+            bool review = usesReviewClipboard;
+
             cutMenuItem.Action.Disabled = !canCut.Value || isReviewLocked;
-            copyMenuItem.Action.Disabled = !canCopy.Value;
+            copyMenuItem.Action.Disabled = review ? !canReviewCopy.Value : !canCopy.Value;
             cloneMenuItem.Action.Disabled = !canCopy.Value || isReviewLocked;
-            pasteMenuItem.Action.Disabled = !canPaste.Value || isReviewLocked;
+            pasteMenuItem.Action.Disabled = review ? !canReviewPaste.Value : !canPaste.Value || isReviewLocked;
             pasteTimingsMenuItem.Action.Disabled = !canPasteTimings.Value || isReviewLocked;
+
+            copyMenuItem.Text.Value = review ? currentScreen.ReviewCopyLabel : CommonStrings.Copy;
+            pasteMenuItem.Text.Value = review ? currentScreen.ReviewPasteLabel : currentScreen?.PasteLabel ?? CommonStrings.Paste;
         }
 
         private void rebindClipboardBindables()
@@ -1342,7 +1357,9 @@ namespace typebeat.Game.Screens.Edit
             canCopy.Current = currentScreen.CanCopy;
             canPaste.Current = currentScreen.CanPaste;
             canPasteTimings.Current = currentScreen.CanPasteTimings;
-            pasteMenuItem.Text.Value = currentScreen.PasteLabel;
+            canReviewCopy.Current = currentScreen.CanReviewCopy;
+            canReviewPaste.Current = currentScreen.CanReviewPaste;
+            updateClipboardAvailability();
         }
 
         protected void Cut()
@@ -1351,7 +1368,13 @@ namespace typebeat.Game.Screens.Edit
                 currentScreen?.Cut();
         }
 
-        protected void Copy() => currentScreen?.Copy();
+        protected void Copy()
+        {
+            if (usesReviewClipboard)
+                currentScreen.ReviewCopy();
+            else
+                currentScreen?.Copy();
+        }
 
         protected void Clone()
         {
@@ -1370,7 +1393,9 @@ namespace typebeat.Game.Screens.Edit
 
         protected void Paste()
         {
-            if (!isReviewLocked)
+            if (usesReviewClipboard)
+                currentScreen.ReviewPaste();
+            else if (!isReviewLocked)
                 currentScreen?.Paste();
         }
 

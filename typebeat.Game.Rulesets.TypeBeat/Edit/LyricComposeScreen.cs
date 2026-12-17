@@ -927,6 +927,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             // Copy is meaningful whenever any line exists to take timings from.
             CanCopy.Value = state.ActiveLine.Value != null || state.MultiSelectedLines.Count > 0;
+            updateFlagClipboardAvailability();
 
             if (state.InteractionPinned)
                 return;
