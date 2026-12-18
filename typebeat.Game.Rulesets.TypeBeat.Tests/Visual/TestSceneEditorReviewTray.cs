@@ -153,12 +153,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("setup shown", () => Editor.ChildrenOfType<SetupScreen>().Any(s => s.IsLoaded));
 
             openTray();
-            AddStep("pick the review", () => row(501).TriggerClick());
+            AddStep("click the review", () =>
+            {
+                InputManager.MoveMouseTo(row(501));
+                InputManager.Click(MouseButton.Left);
+            });
             AddAssert("viewing it", () => ReviewSession.Mode.Value == ReviewSessionMode.Viewing && ReviewSession.Selected?.Id == 501);
             AddAssert("on compose", () => Editor.Mode.Value, () => Is.EqualTo(EditorScreenMode.Compose));
-            AddUntilStep("tray closed", () => tray(), () => Is.Null);
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any(s => s.IsLoaded));
+            AddUntilStep("the tray stays open, marking it", () => tray()?.UpToDate == true && row(501).Selected);
 
-            openTray();
             AddStep("pick it again", () => row(501).TriggerClick());
             AddAssert("no review shown", () => ReviewSession.Mode.Value == ReviewSessionMode.None && ReviewSession.Selected == null);
         }
@@ -194,9 +198,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("open the other reviewer's review", () => row(501).TriggerClick());
             AddAssert("viewing it", () => ReviewSession.Mode.Value == ReviewSessionMode.Viewing && ReviewSession.Selected?.Id == 501);
-            AddUntilStep("tray closed", () => tray(), () => Is.Null);
+            AddUntilStep("the tray stays open with earlier versions still expanded", () => tray()?.UpToDate == true && rowSections().Contains((own_older_review_id, ReviewTraySection.EarlierVersions)));
 
-            openTray();
+            AddStep("open their older one", () => row(own_older_review_id).TriggerClick());
+            AddAssert("viewing it", () => ReviewSession.Mode.Value == ReviewSessionMode.Viewing && ReviewSession.Selected?.Id == own_older_review_id);
+            AddUntilStep("the tray is still open", () => tray()?.UpToDate == true && row(own_older_review_id).Selected);
+
             AddStep("open their own", () => row(own_review_id).TriggerClick());
             AddAssert("viewing it, read-only", () => ReviewSession.Mode.Value == ReviewSessionMode.Viewing && ReviewSession.Selected?.Id == own_review_id
                                                      && !ReviewSession.Locked.Value);
