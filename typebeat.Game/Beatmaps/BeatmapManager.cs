@@ -16,6 +16,7 @@ using osu.Framework.Extensions;
 using osu.Framework.IO.Stores;
 using osu.Framework.Platform;
 using typebeat.Game.Beatmaps.ControlPoints;
+using typebeat.Game.Audio;
 using typebeat.Game.Beatmaps.Formats;
 using typebeat.Game.Database;
 using typebeat.Game.Extensions;
@@ -80,7 +81,7 @@ namespace typebeat.Game.Beatmaps
             beatmapFiles = new RealmFileStore(realm, storage);
             var userResources = beatmapFiles.Store;
 
-            BeatmapTrackStore = audioManager.GetTrackStore(userResources);
+            BeatmapTrackStore = audioManager.GetTrackStore(new ScaledAudioStore(userResources));
 
             beatmapImporter = CreateBeatmapImporter(storage, realm);
             beatmapImporter.ProcessBeatmap = (beatmapSet, scope) => ProcessBeatmap?.Invoke(beatmapSet, scope);

@@ -190,9 +190,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void TheStoreCarriesTheGainInTheNameAndHoldsNothing()
         {
-            // There is ONE gained track store for the whole session (AudioManager.GetTrackStore registers
-            // what it is given and only releases it on disposal), so the gain cannot live on the store:
-            // it travels in the name, and the store stays stateless.
+            // There is ONE beatmap track store for the whole session, so the gain cannot live on the
+            // store: it travels in the name, and the store stays stateless.
             var files = new FakeFileStore(tone());
             var store = new ScaledAudioStore(files);
 
@@ -204,7 +203,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(peakOf(readAll(quiet)), Is.EqualTo(source_amplitude * 0.5).Within(0.02));
                 Assert.That(peakOf(readAll(loud)), Is.EqualTo(source_amplitude * 2).Within(0.02));
                 Assert.That(files.Requested, Is.EqualTo(new[] { "audio.wav", "audio.wav" }), "the file half of the key is what reaches the file store");
-                Assert.That(store.GetStream("audio.wav"), Is.Null, "a name with no gain in it is not this store's to answer");
+                Assert.That(readAll(store.GetStream("audio.wav")), Is.EqualTo(tone()), "a name with no gain in it is the file as imported");
                 Assert.That(store.GetStream(ScaledAudioStore.Key("missing.mp3", 2)), Is.Null, "and a file that is not there falls back rather than throwing");
             });
         }

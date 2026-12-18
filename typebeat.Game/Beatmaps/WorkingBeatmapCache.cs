@@ -51,17 +51,6 @@ namespace typebeat.Game.Beatmaps
         private readonly IResourceStore<byte[]> files;
         private readonly RealmAccess realm;
 
-        /// <summary>
-        /// The one track store that serves tracks with a map's own audio gain baked in (see
-        /// <see cref="ScaledAudioStore"/>). Built on first use and then kept: the audio manager registers
-        /// every store handed to <c>GetTrackStore</c> in a collection it only releases on disposal, so
-        /// one store per track load would root that store, its tracks and their audio for the rest of
-        /// the session.
-        /// </summary>
-        private ITrackStore gainedTrackStore;
-
-        private readonly object gainedTrackStoreLock = new object();
-
         [CanBeNull]
         private readonly GameHost host;
 
@@ -141,18 +130,6 @@ namespace typebeat.Game.Beatmaps
         TextureStore IBeatmapResourceProvider.LargeTextureStore => largeTextureStore;
         TextureStore IBeatmapResourceProvider.BeatmapPanelTextureStore => beatmapPanelTextureStore;
         ITrackStore IBeatmapResourceProvider.Tracks => trackStore;
-
-        ITrackStore IBeatmapResourceProvider.GainedTracks
-        {
-            get
-            {
-                if (audioManager == null)
-                    return null;
-
-                lock (gainedTrackStoreLock)
-                    return gainedTrackStore ??= audioManager.GetTrackStore(new ScaledAudioStore(files));
-            }
-        }
 
         IRenderer IStorageResourceProvider.Renderer => host?.Renderer ?? new DummyRenderer();
         AudioManager IStorageResourceProvider.AudioManager => audioManager;
@@ -293,7 +270,7 @@ namespace typebeat.Game.Beatmaps
             {
                 try
                 {
-                    var gained = resources.GainedTracks?.Get(ScaledAudioStore.Key(fileStorePath, gain));
+                    var gained = resources.Tracks.Get(ScaledAudioStore.Key(fileStorePath, gain));
 
                     if (gained != null)
                     {
