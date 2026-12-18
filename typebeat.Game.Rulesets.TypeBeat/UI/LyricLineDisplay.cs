@@ -786,6 +786,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             sweepTracks = new Box[trackBands.Length];
             sweepBlends = new Box[Math.Max(0, trackBands.Length - 1)];
 
+            // New bands carry no fade of their own, so the next flashlight change must reach them.
+            sweepFadeTarget = float.NaN;
+
             for (int k = 0; k < trackBands.Length; k++)
             {
                 sweepTracks[k] = new Box
@@ -906,6 +909,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             markerCells = marks.ToArray();
             syllableMarkers = new Triangle[markerCells.Length];
+            markerFadeTargets = newFadeTargets(markerCells.Length);
 
             for (int k = 0; k < markerCells.Length; k++)
             {
@@ -2201,9 +2205,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     : 0f;
 
                 if (animate)
+                {
+                    if (markerFadeTargets[k] == target)
+                        continue;
+
+                    markerFadeTargets[k] = target;
                     syllableMarkers[k].FadeTo(target, flashlight_fade_ms, Easing.OutQuint);
+                }
                 else
+                {
                     syllableMarkers[k].Alpha = target;
+
+                    if (markerFadeTargets[k] != target)
+                        markerFadeTargets[k] = float.NaN;
+                }
             }
         }
 

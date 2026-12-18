@@ -62,25 +62,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// </summary>
         public static float[] ComputeWindowAlphas(IReadOnlyList<TypingCell> cells, LineWindow window, float softAlpha)
         {
+            var result = new float[cells.Count];
+            ComputeWindowAlphasInto(cells, window, softAlpha, result);
+            return result;
+        }
+
+        /// <summary>
+        /// <see cref="ComputeWindowAlphas(IReadOnlyList{TypingCell}, LineWindow, float)"/> written into
+        /// <paramref name="result"/> (at least as long as <paramref name="cells"/>) instead of a new
+        /// array, for the display that re-lights its line on every caret move.
+        /// </summary>
+        public static void ComputeWindowAlphasInto(IReadOnlyList<TypingCell> cells, LineWindow window, float softAlpha, float[] result)
+        {
             int n = cells.Count;
-            var result = new float[n];
+
+            if (result.Length < n)
+                throw new ArgumentException($"The result buffer holds {result.Length} cells, not {n}.", nameof(result));
+
+            Array.Clear(result, 0, n);
 
             if (n == 0 || window.IsHidden)
-                return result;
+                return;
 
-            // pref[i] = countable cells strictly before i; pref[n] = total countable in the line.
-            int[] pref = new int[n + 1];
-            for (int i = 0; i < n; i++)
-                pref[i + 1] = pref[i] + (IsCountable(cells[i]) ? 1 : 0);
-
+            // countableBefore = countable cells strictly before i, counted as the scan goes (the
+            // same running prefix the slots were always read from).
             int lo = window.Lo;
             int hi = window.Hi;
+            int countableBefore = 0;
 
             for (int i = 0; i < n; i++)
             {
                 if (IsCountable(cells[i]))
                 {
-                    int slot = pref[i];
+                    int slot = countableBefore++;
 
                     if (slot < lo || slot > hi)
                         continue; // hidden
@@ -96,15 +110,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 {
                     // Space / punctuation: lit only when it sits strictly between two lit countable
                     // chars, so leading/trailing marks and the space just past the edge stay hidden.
-                    int leftSlot = pref[i] - 1;
-                    int rightSlot = pref[i];
+                    int leftSlot = countableBefore - 1;
+                    int rightSlot = countableBefore;
                     bool leftLit = leftSlot >= lo && leftSlot <= hi;
                     bool rightLit = rightSlot >= lo && rightSlot <= hi;
                     result[i] = leftLit && rightLit ? 1f : 0f;
                 }
             }
-
-            return result;
         }
 
         /// <summary>
