@@ -1132,6 +1132,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         {
             base.Update();
             updatePaceRail(Time.Current);
+            updateIndicatorsBeforeChildren();
 
             // Backing vocals pop up by song time alone (backlog 445), so a seek lands them exactly.
             if (backingTexts.Length > 0)

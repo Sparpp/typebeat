@@ -55,17 +55,106 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         }
 
         public (Vector2 Position, float Alpha) FloatingHoldBarSample(int index, float trackFraction) =>
-            index >= 0 && index < floatingBars.Length ? floatingBars[index].HoldSample(trackFraction) : default;
+            index >= 0 && index < floatingBars.Length && floatingBars[index] is { } bar ? bar.HoldSample(trackFraction) : default;
 
+        /// <summary>
+        /// Paints the flat (non-hold) approach bars. A flat bar is only on screen from its fade-in
+        /// before arrival to the end of its release, so the cells inside that window borrow a bar
+        /// from a small pool and hand it back after; a hold's ramp keeps its own
+        /// <see cref="FloatingIndicatorBar"/>. Same rules and the same inputs as when every cell
+        /// owned an always-present bar: in particular the cells' alpha is last frame's, because those
+        /// bars updated before the cells did.
+        /// </summary>
+        private void updateFlatApproachBars()
+        {
+            double time = sungTime;
+
+            for (int index = 0; index < flatApproachBars.Length; index++)
+            {
+                var bar = flatApproachBars[index];
+
+                if (holdDurations[index] > 0 || !flatApproachBarGeometry(index, time, out float alpha, out Vector2 position, out Vector2 size))
+                {
+                    if (bar != null)
+                    {
+                        bar.Alpha = 0;
+                        flatApproachBars[index] = null;
+                        idleFlatApproachBars.Push(bar);
+                        shownFlatApproachBars--;
+                    }
+
+                    continue;
+                }
+
+                if (bar == null)
+                {
+                    if (!idleFlatApproachBars.TryPop(out bar))
+                    {
+                        content.Add(bar = new Box
+                        {
+                            BypassAutoSizeAxes = Axes.Both,
+                            Depth = -0.5f,
+                            Alpha = 0,
+                        });
+                    }
+
+                    flatApproachBars[index] = bar;
+                    shownFlatApproachBars++;
+                }
+
+                bar.Alpha = alpha;
+                bar.Position = position;
+                bar.Size = size;
+                bar.Colour = paceColourFor(index);
+            }
+        }
+
+        /// <summary>Where a cell's flat approach bar is this frame, or false while it draws none.</summary>
+        private bool flatApproachBarGeometry(int index, double time, out float alpha, out Vector2 position, out Vector2 size)
+        {
+            alpha = 0;
+            position = size = Vector2.Zero;
+
+            if (!approachBarsEnabled || index >= cells.Length || !Line.Cells[index].IsCountable)
+                return false;
+
+            var span = approachBarSpan(index);
+            // Bars land on the sung target at Approach Bar Alignment 100%, and earlier by that share of
+            // GreatEarly below it, independently of Indicator Alignment. Only the arrival moves: the
+            // release still follows the span's end and its Great window.
+            double arrival = approachBarArrival(index, span.start);
+            double releaseWindowEnd = span.end + windowsFor(index).GreatLate;
+            float release = IndicatorRelease(time, releaseWindowEnd);
+            if (double.IsNaN(time) || time < arrival - syllableFadeInDuration || release <= 0)
+                return false;
+            float progress = SyllableFadeInProgress(time, arrival, syllableFadeInDuration);
+            float fadeIn = SyllableFadeInProgress(time, arrival - syllableFadeInDuration + approach_bar_fade_in_duration_ms,
+                approach_bar_fade_in_duration_ms);
+            if (index > 0 && sharesApproachBar(index, index - 1))
+                return false;
+            int end = index + 1;
+            while (end < cells.Length && sharesApproachBar(index, end))
+                end++;
+            float visible = 1;
+            for (int i = index; i < end; i++)
+                visible = Math.Min(visible, cellVisibleAlpha(i));
+            alpha = fadeIn * release * visible;
+            position = new Vector2(cellX[index], glyphHeight + SWEEP_RAIL_OFFSET * SizeRatio
+                + 24 * SizeRatio * (1 - progress));
+            size = new Vector2(cellX[end] - cellX[index], SWEEP_RAIL_HEIGHT * SizeRatio);
+            return true;
+        }
+
+        /// <summary>A hold cell's approach bar: its ramp animates the whole held track, every frame.</summary>
         private sealed partial class FloatingIndicatorBar : Container
         {
             private readonly LyricLineDisplay owner;
             private readonly int index;
-            private readonly HoldApproachRamp? ramp;
+            private readonly HoldApproachRamp ramp;
 
-            public float BarAlpha => ramp == null ? Alpha : Alpha * (ramp.Vertices.Length > 0 ? ramp.Vertices[0].Alpha : 0);
+            public float BarAlpha => Alpha * (ramp.Vertices.Length > 0 ? ramp.Vertices[0].Alpha : 0);
 
-            public (Vector2 Position, float Alpha) HoldSample(float fraction) => ramp?.ScreenSample(fraction) ?? default;
+            public (Vector2 Position, float Alpha) HoldSample(float fraction) => ramp.ScreenSample(fraction);
 
             public FloatingIndicatorBar(LyricLineDisplay owner, int index)
             {
@@ -75,10 +164,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 BypassAutoSizeAxes = Axes.Both;
                 Depth = -0.5f;
                 Alpha = 0;
-                if (owner.holdDurations[index] > 0)
-                    Add(ramp = new HoldApproachRamp());
-                else
-                    Add(new Box { RelativeSizeAxes = Axes.Both });
+                Add(ramp = new HoldApproachRamp());
             }
 
             protected override void Update()
@@ -88,45 +174,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (!owner.approachBarsEnabled || index >= owner.cells.Length || !owner.Line.Cells[index].IsCountable)
                     return;
                 var span = owner.approachBarSpan(index);
-                // Bars land on the sung target at Approach Bar Alignment 100%, and earlier by that share of
-                // GreatEarly below it, independently of Indicator Alignment. Only the arrival moves: the
-                // release still follows the span's end and its Great window.
                 double arrival = owner.approachBarArrival(index, span.start);
                 double lead = span.start - arrival;
                 double releaseWindowEnd = span.end + owner.windowsFor(index).GreatLate;
                 double time = owner.sungTime;
-                if (ramp != null)
-                {
-                    float trackWidth = owner.HoldTrackWidthAt(index);
-                    Position = new Vector2(owner.cellX[index], owner.glyphHeight + SWEEP_RAIL_OFFSET * owner.SizeRatio);
-                    Size = new Vector2(owner.cellX[index + 1] - owner.cellX[index], SWEEP_RAIL_HEIGHT * owner.SizeRatio);
-                    Colour = owner.paceColourFor(index);
-                    Alpha = owner.cellVisibleAlpha(index);
-                    // The whole hold track lands early by the same lead, so its touchdown keeps pace with the hold.
-                    ramp.UpdateRamp(time, arrival, span.end - lead, Width - trackWidth, trackWidth,
-                        owner.syllableFadeInDuration, releaseWindowEnd,
-                        24 * owner.SizeRatio, Height);
-                    return;
-                }
-                float release = IndicatorRelease(time, releaseWindowEnd);
-                if (double.IsNaN(time) || time < arrival - owner.syllableFadeInDuration || release <= 0)
-                    return;
-                float progress = SyllableFadeInProgress(time, arrival, owner.syllableFadeInDuration);
-                float fadeIn = SyllableFadeInProgress(time, arrival - owner.syllableFadeInDuration + approach_bar_fade_in_duration_ms,
-                    approach_bar_fade_in_duration_ms);
-                if (index > 0 && owner.sharesApproachBar(index, index - 1))
-                    return;
-                int end = index + 1;
-                while (end < owner.cells.Length && owner.sharesApproachBar(index, end))
-                    end++;
-                float visible = 1;
-                for (int i = index; i < end; i++)
-                    visible = Math.Min(visible, owner.cellVisibleAlpha(i));
-                Alpha = fadeIn * release * visible;
-                Position = new Vector2(owner.cellX[index], owner.glyphHeight + SWEEP_RAIL_OFFSET * owner.SizeRatio
-                    + 24 * owner.SizeRatio * (1 - progress));
-                Size = new Vector2(owner.cellX[end] - owner.cellX[index], SWEEP_RAIL_HEIGHT * owner.SizeRatio);
+                float trackWidth = owner.HoldTrackWidthAt(index);
+                Position = new Vector2(owner.cellX[index], owner.glyphHeight + SWEEP_RAIL_OFFSET * owner.SizeRatio);
+                Size = new Vector2(owner.cellX[index + 1] - owner.cellX[index], SWEEP_RAIL_HEIGHT * owner.SizeRatio);
                 Colour = owner.paceColourFor(index);
+                Alpha = owner.cellVisibleAlpha(index);
+                // The whole hold track lands early by the same lead, so its touchdown keeps pace with the hold.
+                ramp.UpdateRamp(time, arrival, span.end - lead, Width - trackWidth, trackWidth,
+                    owner.syllableFadeInDuration, releaseWindowEnd,
+                    24 * owner.SizeRatio, Height);
             }
         }
     }
