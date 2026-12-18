@@ -23,6 +23,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// freestyle slot, the pressed char once it is filled, the authored char otherwise.</summary>
         internal string CellText(int index) => index >= 0 && index < cells.Length ? cells[index].Text.ToString() : string.Empty;
 
+        /// <summary>The sprite drawing a cell, for tests that follow letters through the stage's pool.</summary>
+        internal typebeat.Game.Graphics.Sprites.OsuSpriteText CellSprite(int index) => cells[index];
+
         /// <summary>The width-matched glyph pool this line's freestyle cells shimmer through.</summary>
         internal IReadOnlyList<char> ShimmerPool => shimmerPool;
 
@@ -207,11 +210,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         internal ColourInfo FloatingBarColour(int index) => floatingBarAt(index)?.Colour ?? default;
         internal osu.Framework.Graphics.Primitives.Quad FloatingBarScreenQuad(int index) => floatingBarAt(index)?.ScreenSpaceDrawQuad ?? default;
 
-        /// <summary>How many flat approach bars are lent out right now, and how many this line has made in all.</summary>
+        /// <summary>How many flat approach bars are lent out right now, and how many this line holds in all.</summary>
         internal (int Shown, int Made) FlatApproachBarCounts => (shownFlatApproachBars, shownFlatApproachBars + idleFlatApproachBars.Count);
 
-        /// <summary>How many glyph fills are lent out right now, and how many this line has made in all.</summary>
+        /// <summary>How many glyph fills are lent out right now, and how many this line holds in all.</summary>
         internal (int Shown, int Made) GlyphColourFillCounts => (shownGlyphColourFills, shownGlyphColourFills + idleGlyphColourFills.Count);
+
+        /// <summary>The pool this line takes spare drawables from.</summary>
+        internal SharedDrawablePool DrawablePool => pool;
         internal float PaceBlendWidth(int index) => sweepBlends[index].Width;
         internal osu.Framework.Graphics.Primitives.Quad PaceTrackScreenQuad(int index) => sweepTracks[index].ScreenSpaceDrawQuad;
 

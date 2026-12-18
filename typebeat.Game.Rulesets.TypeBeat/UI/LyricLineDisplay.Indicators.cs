@@ -291,8 +291,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             {
                 for (int i = 0; i < judgementColourBars.Length; i++)
                 {
-                    if (judgementColourBars[i] == null && judgementBarTier(i) != null && judgementBarWidth(i) > 0)
-                        content.Add(judgementColourBars[i] = new JudgementColourBar());
+                    if (judgementColourBars[i] != null || judgementBarTier(i) == null || judgementBarWidth(i) <= 0)
+                        continue;
+
+                    if (!pool.JudgementColourBars.TryPop(out var bar))
+                        bar = new JudgementColourBar();
+
+                    content.Add(judgementColourBars[i] = bar);
                 }
             }
 
@@ -338,7 +343,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         private void lendGlyphColourFill(int index)
         {
             if (!idleGlyphColourFills.TryPop(out var fill))
-                content.Add(fill = new GlyphColourFill());
+                content.Add(fill = pool.GlyphColourFills.TryPop(out var shared) ? shared : new GlyphColourFill());
 
             fill.Assign(cells[index]);
 
@@ -483,7 +488,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         // A second copy of a glyph, clipped in the selected direction. The mask contains text only.
         // Kept out of layout, lent to a cell only while its fill is rising (see
         // updateIndicatorsBeforeChildren) and painted by the line after its cells have updated.
-        private sealed partial class GlyphColourFill : Container
+        internal sealed partial class GlyphColourFill : Container
         {
             private readonly Container clip;
             private readonly OsuSpriteText glyph;
@@ -604,7 +609,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         }
 
         /// <summary>A judged cell's bar on the rail, made the first frame it shows and painted by the line.</summary>
-        private sealed partial class JudgementColourBar : Box
+        internal sealed partial class JudgementColourBar : Box
         {
             public JudgementColourBar()
             {

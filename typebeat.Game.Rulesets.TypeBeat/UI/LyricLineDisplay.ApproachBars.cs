@@ -76,12 +76,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (holdDurations[index] > 0 || !flatApproachBarGeometry(index, time, out float alpha, out Vector2 position, out Vector2 size))
                 {
                     if (bar != null)
-                    {
-                        bar.Alpha = 0;
-                        flatApproachBars[index] = null;
-                        idleFlatApproachBars.Push(bar);
-                        shownFlatApproachBars--;
-                    }
+                        reclaimFlatApproachBar(index, bar);
 
                     continue;
                 }
@@ -90,12 +85,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 {
                     if (!idleFlatApproachBars.TryPop(out bar))
                     {
-                        content.Add(bar = new Box
-                        {
-                            BypassAutoSizeAxes = Axes.Both,
-                            Depth = -0.5f,
-                            Alpha = 0,
-                        });
+                        content.Add(bar = pool.FlatApproachBars.TryPop(out var shared)
+                            ? shared
+                            : new Box
+                            {
+                                BypassAutoSizeAxes = Axes.Both,
+                                Depth = -0.5f,
+                                Alpha = 0,
+                            });
                     }
 
                     flatApproachBars[index] = bar;
@@ -107,6 +104,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 bar.Size = size;
                 bar.Colour = paceColourFor(index);
             }
+        }
+
+        private void reclaimFlatApproachBar(int index, Box bar)
+        {
+            bar.Alpha = 0;
+            flatApproachBars[index] = null;
+            idleFlatApproachBars.Push(bar);
+            shownFlatApproachBars--;
         }
 
         /// <summary>Where a cell's flat approach bar is this frame, or false while it draws none.</summary>

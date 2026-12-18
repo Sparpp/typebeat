@@ -625,27 +625,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             if (freestyleCells.Length > 0 && !tryGetCachedShimmerPool(out shimmerPool))
                 addWidthProbes();
 
+            var font = TypeBeatStyle.Lyric(requestedFontSize, fontFamily);
+
             for (int i = 0; i < n; i++)
             {
-                var cell = new OsuSpriteText
-                {
-                    Font = TypeBeatStyle.Lyric(requestedFontSize, fontFamily),
-                    Text = InitialGlyph(Line, i),
-                    Colour = textColours.Untyped,
-                    Anchor = Anchor.TopLeft,
-                    Origin = Anchor.Centre,
-                    // The measured layoutBounds reserves every slot, even while glyphs are hidden.
-                    // Pulses and wrong-character shakes must never resize or re-centre the line.
-                    AlwaysPresent = true,
-                    BypassAutoSizeAxes = Axes.Both,
-                    // Drop shadow (OsuSpriteText enables Shadow by default, but faintly): darken it
-                    // so glyphs stay legible over a beatmap video/image, not just the flat panel.
-                    ShadowColour = TypeBeatStyle.TextShadow,
-                    ShadowOffset = TypeBeatStyle.TEXT_SHADOW_OFFSET,
-                    // In FRONT of every adornment, including the syllable marks SetGrouping re-adds
-                    // after load (backlog 363), which would otherwise sort after the glyphs.
-                    Depth = -1,
-                };
+                // A spare letter from a row the stage evicted when there is one (see SharedDrawablePool).
+                var cell = rentCell();
+                cell.Font = font;
+                cell.Text = InitialGlyph(Line, i);
+                cell.Colour = textColours.Untyped;
+                cell.Anchor = Anchor.TopLeft;
+                cell.Origin = Anchor.Centre;
+                // The measured layoutBounds reserves every slot, even while glyphs are hidden.
+                // Pulses and wrong-character shakes must never resize or re-centre the line.
+                cell.AlwaysPresent = true;
+                cell.BypassAutoSizeAxes = Axes.Both;
+                // Drop shadow (OsuSpriteText enables Shadow by default, but faintly): darken it
+                // so glyphs stay legible over a beatmap video/image, not just the flat panel.
+                cell.ShadowColour = TypeBeatStyle.TextShadow;
+                cell.ShadowOffset = TypeBeatStyle.TEXT_SHADOW_OFFSET;
+                // In FRONT of every adornment, including the syllable marks SetGrouping re-adds
+                // after load (backlog 363), which would otherwise sort after the glyphs.
+                cell.Depth = -1;
                 cells[i] = cell;
                 content.Add(cell);
             }
