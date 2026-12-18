@@ -207,6 +207,9 @@ namespace typebeat.Game.Screens.Select
             ["la"] = BeatmapLanguage.Latin, ["lat"] = BeatmapLanguage.Latin, ["latina"] = BeatmapLanguage.Latin,
             ["ar"] = BeatmapLanguage.Arabic, ["ara"] = BeatmapLanguage.Arabic, ["arabi"] = BeatmapLanguage.Arabic,
             ["عربي"] = BeatmapLanguage.Arabic, ["العربية"] = BeatmapLanguage.Arabic,
+            ["taigi"] = BeatmapLanguage.Taiwanese, ["hokkien"] = BeatmapLanguage.Taiwanese, ["minnan"] = BeatmapLanguage.Taiwanese,
+            ["nan"] = BeatmapLanguage.Taiwanese, ["台語"] = BeatmapLanguage.Taiwanese, ["臺語"] = BeatmapLanguage.Taiwanese,
+            ["台语"] = BeatmapLanguage.Taiwanese,
         };
 
         private static Operator parseOperator(string value)
