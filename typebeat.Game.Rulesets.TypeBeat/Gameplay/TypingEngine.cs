@@ -458,7 +458,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         private readonly int totalTypeableCells;
 
         private int nextSealIndex; // first line not yet sealed; lines seal strictly in order
-        private int activeLineIndex = -1;
+        // A backspace can return to an earlier unsealed line. Keep later edits in the HUD.
+        private int furthestActiveLine = -1;
+        private int currentLineIndex = -1;
+
+        private int activeLineIndex
+        {
+            get => currentLineIndex;
+            set
+            {
+                currentLineIndex = value;
+                furthestActiveLine = Math.Max(furthestActiveLine, value);
+            }
+        }
         private int caretIndex;
         private bool isFinished;
         private int totalKeypresses;
@@ -616,6 +628,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 }
             }
 
+            furthestActiveLine = -1;
             Array.Clear(lineSealed);
             Array.Clear(lineAbandoned);
             Array.Clear(rollingSamples);

@@ -57,6 +57,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Units = units.Select(u => new TimedUnit { Text = u.text, StartTime = u.s, EndTime = u.e }).ToArray(),
         };
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ScoreEachPlayableLineOnceEvenWhenUnlisted(bool listed)
+        {
+            var lines = new[]
+            {
+                line(0, 1000, ("one", 0, 500), ("two", 500, 1000)),
+                line(1000, 2000, ("...", 1000, 2000)),
+                line(2000, 3000, ("three", 2000, 3000)),
+            };
+            var requests = new List<string>();
+
+            bool score(string text, out double z)
+            {
+                requests.Add(text);
+                z = listed ? requests.Count : 0;
+                return listed;
+            }
+
+            var words = LyricDifficulty.BuildWords(lines, 1, false, score, 1);
+            Assert.AreEqual(new[] { "one two", "three" }, requests);
+            Assert.AreEqual(new double[] { 1, 1, 2 }.Select(value => listed ? value : 0), words.Select(w => w.Z));
+            Assert.IsTrue(words.All(w => w.Scored == listed));
+        }
+
         // A pool of varied real-ish words, all five characters long, so a fixture's cell count is a
         // number this file can state rather than read back off the thing under test.
         private static readonly string[] pool = { "flame", "river", "cider", "amber", "otter", "nudge", "vivid", "query", "zebra", "month", "proxy", "blitz" };

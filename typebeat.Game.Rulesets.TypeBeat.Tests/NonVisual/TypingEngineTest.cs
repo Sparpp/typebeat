@@ -24,6 +24,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     [TestFixture]
     public class TypingEngineTest
     {
+        [Test]
+        public void LiveSyncRecomputesSealedLinesAfterWindowChangesAndRewind()
+        {
+            var engine = new TypingEngine(map(TimingGranularity.Line, abcdLine()));
+            engine.Update(1000);
+            engine.ProcessKey('a', 1400);
+            engine.Update(10000);
+            double original = engine.LiveSyncPercent;
+            Assert.AreEqual(original, engine.LiveSyncPercent);
+            engine.WindowScale = 2;
+            Assert.Greater(engine.LiveSyncPercent, original);
+            engine.WindowScale = 1;
+            Assert.AreEqual(original, engine.LiveSyncPercent);
+            engine.Rebuild(e => e.Update(0));
+            Assert.AreEqual(100, engine.LiveSyncPercent);
+        }
+
         #region Fixture builders
 
         private static TimedUnit unit(string text, double start, double end)

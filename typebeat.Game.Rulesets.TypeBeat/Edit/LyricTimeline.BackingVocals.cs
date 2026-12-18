@@ -175,17 +175,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             Alpha = 0.08f,
         };
 
-        private void addBackingVocals(TypeBeatHitObject hitObject)
+        private void addBackingVocals(TypeBeatHitObject hitObject, LineVisuals visuals)
         {
             // First, so the line's edge rings draw under its anchors.
-            addBackingLineBounds(hitObject);
+            addBackingLineBounds(hitObject, visuals);
 
             for (int k = 0; k < hitObject.Line.BackingVocals.Count; k++)
             {
-                backingConnectorLayer.Add(addTo(backingConnectors, new BackingConnector(hitObject, k)));
-                backingBlockLayer.Add(addTo(backingBlocks, new BackingBlock(this, hitObject, k)));
-                backingAnchorLayer.Add(addTo(backingDividers, new BackingDivider(this, hitObject, k)));
-                backingAnchorLayer.Add(addTo(backingAnchors, new BackingAnchor(this, hitObject, k)));
+                visuals.Add(backingConnectorLayer, backingConnectors, new BackingConnector(hitObject, k));
+                visuals.Add(backingBlockLayer, backingBlocks, new BackingBlock(this, hitObject, k));
+                visuals.Add(backingAnchorLayer, backingDividers, new BackingDivider(this, hitObject, k));
+                visuals.Add(backingAnchorLayer, backingAnchors, new BackingAnchor(this, hitObject, k));
             }
         }
 
@@ -385,12 +385,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>How opaque the strip draws the backing lane right now (test support).</summary>
         internal float BackingLaneAlpha => backingBlockLane.Alpha;
 
-        private static T addTo<T>(List<T> list, T drawable)
-        {
-            list.Add(drawable);
-            return drawable;
-        }
-
         /// <summary>A backing word's block on screen: its left edge and width, never narrower than a sliver.</summary>
         private (float X, float Width) backingBlockSpan(BackingVocal word) => backingBlockSpan(word.StartTime, word.EndTime);
 
@@ -548,12 +542,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             public void UpdateLayout(LyricTimeline parent)
             {
-                HasWord = word is BackingVocal && !state.HiddenByTapScope(HitObject);
+                var entry = word;
+                HasWord = entry.HasValue && !state.HiddenByTapScope(HitObject);
                 float offset = parent.backingRowOffset(HitObject, Index);
 
                 float top = backing_block_top + offset;
 
-                if (word is not BackingVocal current || !HasWord || (outOfLane(top, top + backing_block_height) && !dragSource))
+                if (entry is not BackingVocal current || !HasWord || (outOfLane(top, top + backing_block_height) && !dragSource))
                 {
                     Alpha = 0;
                     return;

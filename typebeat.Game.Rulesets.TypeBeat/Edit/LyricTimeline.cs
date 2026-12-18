@@ -409,6 +409,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (!state.InteractionPinned && signatureChanged(ordered))
                 rebuild(ordered);
 
+            updateVisibleLines();
+
             for (int i = 0; i < bands.Count; i++)
                 bands[i].UpdateLayout(this);
 
@@ -485,6 +487,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         private void rebuild(IReadOnlyList<TypeBeatHitObject> ordered)
         {
+            mountedLines.Clear();
             displayed.Clear();
             bandLayer.Clear();
             blockLayer.Clear();
@@ -508,27 +511,99 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     hitObject.Line.BackingVocals.Count,
                     hitObject.Line.Units.Select(HeldCharsOf).ToArray()));
 
-                bandLayer.Add(add(bands, new LineBand(this, hitObject, i)));
+                mountedLines.Add(null);
+            }
+        }
+
+        private readonly List<LineVisuals?> mountedLines = new List<LineVisuals?>();
+
+        // Each line contributes to several layers. Remove both the layout list entry and the
+        // drawable when it leaves the viewport, so no disposed handle receives later edits.
+        private sealed class LineVisuals
+        {
+            private readonly List<Action> removals = new List<Action>();
+
+            public void Add<T>(Container layer, List<T> targets, T drawable) where T : Drawable
+            {
+                targets.Add(drawable);
+                layer.Add(drawable);
+                removals.Add(() =>
+                {
+                    targets.Remove(drawable);
+                    layer.Remove(drawable, disposeImmediately: true);
+                });
+            }
+
+            public void Remove()
+            {
+                foreach (var remove in removals)
+                    remove();
+            }
+        }
+
+        private void updateVisibleLines()
+        {
+            for (int i = 0; i < displayed.Count; i++)
+            {
+                var hitObject = displayed[i].hitObject;
+                var line = hitObject.Line;
+                double start = line.StartTime;
+                double end = Math.Max(line.EndTime, line.SingEndTime);
+
+                // Backing vocals and authored word timing may cross either line boundary.
+                for (int j = 0; j < line.BackingVocals.Count; j++)
+                {
+                    start = Math.Min(start, line.BackingVocals[j].StartTime);
+                    end = Math.Max(end, line.BackingVocals[j].EndTime);
+                }
+
+                for (int j = 0; j < line.Units.Count; j++)
+                {
+                    start = Math.Min(start, line.Units[j].StartTime);
+                    end = Math.Max(end, line.Units[j].EndTime);
+                }
+
+                // Use a wider margin for eviction than creation to avoid churn during small pans.
+                bool needed = displayed.Count <= 48 || hitObject == state.ActiveLine.Value || hitObject == draggedBacking.Line
+                              || (end >= windowStart - windowLength * 0.5 && start <= windowStart + windowLength * 1.5);
+
+                if (mountedLines[i] is { } previous)
+                {
+                    if (!needed && !state.InteractionPinned && (end < windowStart - windowLength * 1.25 || start > windowStart + windowLength * 2.25))
+                    {
+                        previous.Remove();
+                        mountedLines[i] = null;
+                    }
+
+                    continue;
+                }
+
+                if (!needed)
+                    continue;
+
+                var visuals = new LineVisuals();
+                mountedLines[i] = visuals;
+                visuals.Add(bandLayer, bands, new LineBand(this, hitObject, i));
 
                 for (int j = 0; j < hitObject.Line.Units.Count; j++)
                 {
-                    blockLayer.Add(add(blocks, new WordBlock(this, hitObject, j)));
+                    visuals.Add(blockLayer, blocks, new WordBlock(this, hitObject, j));
 
                     if (j + 1 < hitObject.Line.Units.Count)
-                        handleLayer.Add(add(joins, new WordJoinTarget(hitObject, j)));
+                        visuals.Add(handleLayer, joins, new WordJoinTarget(hitObject, j));
 
                     // One draggable dotted line per syllable subdivision inside the word; sits above
                     // the word block so it takes the drag before the block's move/resize.
                     for (int k = 0; k < hitObject.Line.Units[j].SyllableBoundaries.Count; k++)
-                        handleLayer.Add(add(syllableHandles, new SyllableHandle(this, hitObject, j, k)));
+                        visuals.Add(handleLayer, syllableHandles, new SyllableHandle(this, hitObject, j, k));
 
                     // One greyed band with two edge handles per authored pause, same layer for the same
                     // reason: a rest is adjusted in place, not as a word move.
                     for (int p = 0; p < hitObject.Line.Units[j].Pauses.Count; p++)
-                        handleLayer.Add(add(pauseRegions, new PauseRegion(this, hitObject, j, p)));
+                        visuals.Add(handleLayer, pauseRegions, new PauseRegion(this, hitObject, j, p));
 
                     foreach (var hold in HeldWord.UsableHolds(hitObject.Line.Units[j]))
-                        handleLayer.Add(add(holdRegions, new HoldRegion(this, hitObject, j, hold.Char, HoldTicks.UsableTicks(hold).Length)));
+                        visuals.Add(handleLayer, holdRegions, new HoldRegion(this, hitObject, j, hold.Char, HoldTicks.UsableTicks(hold).Length));
                 }
 
                 // ONE boundary per line start: dragging it moves this line's start and the
@@ -536,16 +611,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // There is deliberately no sung-end marker: since backlog 246 a line's end_ms is
                 // derived from its last word's end, so the last word BLOCK is that marker.
                 // Full height, through the backing lane too: both tracks share the division.
-                boundaryLayer.Add(add(boundaryHandles, new BoundaryHandle(this, hitObject)));
+                visuals.Add(boundaryLayer, boundaryHandles, new BoundaryHandle(this, hitObject));
 
-                addBackingVocals(hitObject);
+                addBackingVocals(hitObject, visuals);
             }
 
-            static T add<T>(List<T> list, T drawable)
-            {
-                list.Add(drawable);
-                return drawable;
-            }
         }
 
         /// <summary>Window-relative time → local X pixels.</summary>

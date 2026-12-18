@@ -90,42 +90,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         {
             get
             {
-                double sum = 0;
-                int resolved = 0;
-
-                for (int i = 0; i < lines.Count; i++)
-                {
-                    foreach (var cell in lines[i].Cells)
-                    {
-                        if (!isTimed(cell))
-                            continue;
-
-                        if (cell.State == CellState.Correct && cell.JudgedDelta is double d)
-                        {
-                            if (JapaneseInputScoring && cell.InputJudgements != null)
-                            {
-                                foreach (var input in cell.InputJudgements)
-                                    sum += WindowsFor(cell).SyncQuality(input.Delta);
-                                resolved += cell.InputJudgements.Count;
-                                continue;
-                            }
-                            sum += WindowsFor(cell).SyncQuality(d);
-                            resolved++;
-                            if (JapaneseCharacterTiming && cell.FirstEndDelta is double endDelta)
-                            {
-                                sum += WindowsFor(cell).SyncQuality(endDelta);
-                                resolved++;
-                            }
-                        }
-                        else if (lineSealed[i])
-                        {
-                            // Missed / still-Wrong at seal: q = 0.
-                            resolved += JapaneseInputScoring && JapaneseCharacterTiming && cell.MinimumRomajiInputs > 0
-                                ? cell.MinimumRomajiInputs : JapaneseCharacterTiming && cell.EndTargetTime.HasValue ? 2 : 1;
-                        }
-                    }
-                }
-
+                var (sum, resolved, _) = liveMetrics();
                 return resolved == 0 ? 100 : 100 * sum / resolved;
             }
         }
@@ -313,20 +278,74 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         private int wpmInputCount() => UsesJapaneseKeystrokeWpm ? japaneseWpmInputs : countCorrectCells();
 
         /// <summary>Correct cells (including spaces) across all lines: the legacy WPM numerator.</summary>
-        private int countCorrectCells()
-        {
-            int count = 0;
+        private int countCorrectCells() => liveMetrics().Correct;
 
-            foreach (var line in lines)
+        private int cachedSeals;
+        private double sealedQuality;
+        private int sealedResolved;
+        private int sealedCorrect;
+
+        private void clearSealedMetrics()
+        {
+            cachedSeals = sealedResolved = sealedCorrect = 0;
+            sealedQuality = 0;
+        }
+
+        // Seals are strictly ordered. Preserve the exact order of floating-point additions
+        // and rescan only the editable tail, including skipped lines and corrections.
+        private (double Quality, int Resolved, int Correct) liveMetrics()
+        {
+            while (cachedSeals < nextSealIndex)
             {
-                foreach (var cell in line.Cells)
-                {
-                    if (cell.State == CellState.Correct)
-                        count++;
-                }
+                addLineMetrics(cachedSeals, ref sealedQuality, ref sealedResolved, ref sealedCorrect);
+                cachedSeals++;
             }
 
-            return count;
+            double sum = sealedQuality;
+            int resolved = sealedResolved;
+            int correct = sealedCorrect;
+            for (int i = nextSealIndex; i <= furthestActiveLine; i++)
+                addLineMetrics(i, ref sum, ref resolved, ref correct);
+
+            return (sum, resolved, correct);
+        }
+
+        private void addLineMetrics(int i, ref double sum, ref int resolved, ref int correct)
+        {
+            var cells = lines[i].Cells;
+            for (int j = 0; j < cells.Count; j++)
+            {
+                var cell = cells[j];
+                if (cell.State == CellState.Correct)
+                    correct++;
+
+                if (!isTimed(cell))
+                    continue;
+
+                if (cell.State == CellState.Correct && cell.JudgedDelta is double d)
+                {
+                    if (JapaneseInputScoring && cell.InputJudgements != null)
+                    {
+                        foreach (var input in cell.InputJudgements)
+                            sum += WindowsFor(cell).SyncQuality(input.Delta);
+                        resolved += cell.InputJudgements.Count;
+                        continue;
+                    }
+                    sum += WindowsFor(cell).SyncQuality(d);
+                    resolved++;
+                    if (JapaneseCharacterTiming && cell.FirstEndDelta is double endDelta)
+                    {
+                        sum += WindowsFor(cell).SyncQuality(endDelta);
+                        resolved++;
+                    }
+                }
+                else if (lineSealed[i])
+                {
+                    // Missed / still-Wrong at seal: q = 0.
+                    resolved += JapaneseInputScoring && JapaneseCharacterTiming && cell.MinimumRomajiInputs > 0
+                        ? cell.MinimumRomajiInputs : JapaneseCharacterTiming && cell.EndTargetTime.HasValue ? 2 : 1;
+                }
+            }
         }
 
         /// <summary>
