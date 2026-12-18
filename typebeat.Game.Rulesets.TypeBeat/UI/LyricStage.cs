@@ -169,6 +169,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         private readonly List<int> mounted = new List<int>();
         private readonly List<Action<LyricLineDisplay>> settings = new List<Action<LyricLineDisplay>>();
         private Func<int, LyricLineDisplay> createDisplay = null!;
+
+        // Spare letters, glyph fills and indicator bars handed between this stage's rows as they mount and evict.
+        private readonly LyricLineDisplay.SharedDrawablePool sharedPool = new LyricLineDisplay.SharedDrawablePool();
         private int totalCountable;
         private float availableLineWidth = -1f;
 
@@ -334,6 +337,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     Origin = Anchor.Centre,
                     Alpha = 0f,
                 };
+
+                d.UseSharedPool(sharedPool);
 
                 d.SetGrouping(engine.GroupingOf(lines[i]));
                 d.SetPaceColours(showPaceColours.Value ? paceBands[i] : null);
@@ -630,6 +635,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     || k == approachCueTargetLine || syllableLitLines.Contains(k))
                     continue;
 
+                // Its letters, fills and bars go back to the stage's pool for the rows mounted next.
+                display.ReturnDrawablesToPool();
                 lineContainer.Remove(display, disposeImmediately: true);
                 displays[k] = null;
                 mounted.RemoveAt(i);
@@ -1763,6 +1770,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             }
 
             base.Dispose(isDisposing);
+            sharedPool.Dispose();
         }
 
         // --- Test-support accessors (public so cross-assembly test scenes can assert) ---
