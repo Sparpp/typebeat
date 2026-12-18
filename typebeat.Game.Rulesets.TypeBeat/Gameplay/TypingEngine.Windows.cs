@@ -298,6 +298,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             // names it as its own WINDOW_SCALE).
             double scale = windowScale * (hardRockFromMod && !unhalvedHardRockWindows ? SyncWindows.HARD_ROCK_WINDOW_SCALE : 1);
 
+            clearSealedMetrics();
             Windows = SyncWindows.Default.Scaled(scale);
             freestyleWindows = Windows.Scaled(SyncWindows.FREESTYLE_WINDOW_SCALE);
         }
@@ -322,6 +323,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// <summary>Recount <see cref="totalTimedCells"/> under the current <see cref="SpaceTiming"/>.</summary>
         private void countTimedCells()
         {
+            clearSealedMetrics();
             totalTimedCells = 0;
 
             foreach (var line in lines)
