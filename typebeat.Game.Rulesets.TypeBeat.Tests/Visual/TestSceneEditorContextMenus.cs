@@ -9,6 +9,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.UserInterface;
+using osu.Framework.Input;
 using osu.Framework.Platform;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
@@ -173,7 +174,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("focused", () => lyricBox().HasFocus);
             AddStep("type a W", () => InputManager.Key(Key.W));
             AddAssert("typing cuts nothing", () => timesOf(1), () => Is.EqualTo(new[] { 3000d, 3200, 3200, 3500, 3500, 4100 }));
-            AddStep("leave the box", () => InputManager.ChangeFocus(null));
+            AddStep("leave the box", () => ((IFocusManager)InputManager).ChangeFocus(null));
 
             showOnStrip(3500);
             rightClick("right-click red", () => strip().WordBlockOf(lineAt(1), 0).ScreenSpaceDrawQuad.Centre);
