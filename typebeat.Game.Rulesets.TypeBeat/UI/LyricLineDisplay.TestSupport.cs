@@ -149,6 +149,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// child including the pace bands is multiplied by. Test support for the preview-line pin.</summary>
         internal float ContentAlpha => content.IsNotNull() ? content.Alpha : 0f;
 
+        /// <summary>How many gaps of this line have had a space error dot made for them.</summary>
+        internal int SpaceErrorDotsMade => Array.FindAll(gapDots, dot => dot != null).Length;
+
+        /// <summary>The space error dot drawn for the gap at <paramref name="cellIndex"/>, or null.</summary>
+        private osu.Framework.Graphics.Shapes.Circle? spaceErrorDotAt(int cellIndex)
+        {
+            int k = Array.IndexOf(gapCells, cellIndex);
+            return k >= 0 ? gapDots[k] : null;
+        }
+
+        internal float SpaceErrorDotScale(int cellIndex) => spaceErrorDotAt(cellIndex)?.Scale.X ?? 1f;
+
+        internal osu.Framework.Graphics.Primitives.Quad SpaceErrorDotScreenQuad(int cellIndex) => spaceErrorDotAt(cellIndex)?.ScreenSpaceDrawQuad ?? default;
+
         /// <summary>Whether the space error dot for the gap at <paramref name="cellIndex"/> is
         /// actually being drawn right now; false for any cell that is not a gap. Test support.</summary>
         internal bool SpaceErrorDotVisibleAt(int cellIndex)
@@ -156,7 +170,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             for (int k = 0; k < gapCells.Length; k++)
             {
                 if (gapCells[k] == cellIndex)
-                    return gapDots[k].Alpha > 0f;
+                    return gapDots[k]?.Alpha > 0f;
             }
 
             return false;
