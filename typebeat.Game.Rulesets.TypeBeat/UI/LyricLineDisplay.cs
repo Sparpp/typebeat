@@ -132,7 +132,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         // dirty flag RefreshCell sets, because the stage refreshes every visible cell every frame and
         // the rule is a whole-line read.
         private int[] gapCells = Array.Empty<int>();
-        private Circle[] gapDots = Array.Empty<Circle>();
+        // One slot per gap; a slot's dot is made the first time its gap shows one (most never do).
+        private Circle?[] gapDots = Array.Empty<Circle?>();
         private bool[] gapDotFlags = Array.Empty<bool>();
 
         /// <summary>Per-dot bounce left to run, in milliseconds (see <see cref="SpaceErrorDotPulseScale"/>).</summary>
@@ -839,13 +840,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         }
 
         /// <summary>
-        /// One overlay dot per WORD GAP of this line (backlog 197). Added BEFORE the glyphs, exactly
-        /// as <see cref="selectionBox"/> is and for the same two reasons: it draws behind them (a gap
-        /// carrying a typo glyph is never dotted anyway, see
-        /// <see cref="ComputeSpaceErrorDots"/>), and it is left out of the auto-size box (alpha 0, no
-        /// <c>AlwaysPresent</c>), so turning the setting on can never move a character. Position and
-        /// size are written by <see cref="measureAndLayout"/>, off the same measured advances the
-        /// glyphs are placed from.
+        /// One overlay dot per WORD GAP of this line (backlog 197), made the first time its gap is
+        /// dotted (<see cref="applySpaceErrorDots"/>): most gaps never are, and a dot is a masked
+        /// container, so a row no longer builds one for every gap it might need. It draws behind the
+        /// glyphs (they are in front at depth -1; a gap carrying a typo glyph is never dotted anyway,
+        /// see <see cref="ComputeSpaceErrorDots"/>), clear of every other adornment it could sort
+        /// against, and it is left out of the auto-size box (alpha 0, no <c>AlwaysPresent</c>), so
+        /// turning the setting on can never move a character. Position and size come from
+        /// <see cref="layoutGapDot"/>, off the same measured advances the glyphs are placed from.
         /// </summary>
         private void addSpaceErrorDots(int n)
         {
@@ -858,23 +860,35 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             }
 
             gapCells = gaps.ToArray();
-            gapDots = new Circle[gapCells.Length];
+            gapDots = new Circle?[gapCells.Length];
             gapDotFlags = new bool[n];
             gapDotPulseMs = new float[gapCells.Length];
+        }
 
-            for (int k = 0; k < gapCells.Length; k++)
+        private Circle makeGapDot(int k)
+        {
+            var dot = new Circle
             {
-                var dot = new Circle
-                {
-                    Colour = TypeBeatStyle.ErrorChar,
-                    Anchor = Anchor.TopLeft,
-                    Origin = Anchor.Centre,
-                    Alpha = 0f,
-                };
+                Colour = TypeBeatStyle.ErrorChar,
+                Anchor = Anchor.TopLeft,
+                Origin = Anchor.Centre,
+                Alpha = 0f,
+            };
 
-                gapDots[k] = dot;
-                content.Add(dot);
-            }
+            gapDots[k] = dot;
+            content.Add(dot);
+            layoutGapDot(k, dot);
+            return dot;
+        }
+
+        // The gap dots ride the same content-local coordinates the glyphs do (the auto-shrink scale
+        // is on the shared container, so neither multiplies it in): centred in the gap cell's own
+        // slot, on the glyph row's midline.
+        private void layoutGapDot(int k, Circle dot)
+        {
+            int i = gapCells[k];
+            dot.Size = new Vector2(Math.Max(1f, glyphHeight * SPACE_ERROR_DOT_RADIUS * 2f));
+            dot.Position = new Vector2(i < advances.Length ? cellX[i] + advances[i] * 0.5f : 0, glyphHeight * 0.5f);
         }
 
         /// <summary>
@@ -1165,16 +1179,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 for (int k = 0; k < gapDots.Length; k++)
                 {
+                    var dot = gapDots[k];
+
                     if (gapDotPulseMs[k] <= 0)
                     {
-                        if (gapDots[k].Scale.X != 1f)
-                            gapDots[k].Scale = Vector2.One;
+                        if (dot != null && dot.Scale.X != 1f)
+                            dot.Scale = Vector2.One;
 
                         continue;
                     }
 
+                    // A gap with no dot yet still runs its pulse down, so a dot made mid-pulse
+                    // joins it where it is, exactly as one waiting at alpha 0 would have.
                     gapDotPulseMs[k] = Math.Max(0, gapDotPulseMs[k] - elapsedMs);
-                    gapDots[k].Scale = new Vector2(SpaceErrorDotPulseScale(SPACE_ERROR_DOT_PULSE_MS - gapDotPulseMs[k]));
+
+                    if (dot != null)
+                        dot.Scale = new Vector2(SpaceErrorDotPulseScale(SPACE_ERROR_DOT_PULSE_MS - gapDotPulseMs[k]));
                 }
             }
 
@@ -1353,16 +1373,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 positionFuriganaProgress(run);
             }
 
-            // The gap dots ride the same content-local coordinates the glyphs do (the auto-shrink
-            // scale is on the shared container, so neither multiplies it in): centred in the gap
-            // cell's own slot, on the glyph row's midline.
-            float dotSize = Math.Max(1f, glyphHeight * SPACE_ERROR_DOT_RADIUS * 2f);
-
-            for (int k = 0; k < gapCells.Length; k++)
+            for (int k = 0; k < gapDots.Length; k++)
             {
-                int i = gapCells[k];
-                gapDots[k].Size = new Vector2(dotSize);
-                gapDots[k].Position = new Vector2(cellX[i] + advances[i] * 0.5f, glyphHeight * 0.5f);
+                if (gapDots[k] is Circle dot)
+                    layoutGapDot(k, dot);
             }
 
 
@@ -2036,7 +2050,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 int cellIndex = gapCells[k];
                 bool dotted = gapDotFlags[cellIndex];
 
-                gapDots[k].Alpha = dotted ? 1f : 0f;
+                if (gapDots[k] is Circle dot)
+                    dot.Alpha = dotted ? 1f : 0f;
+                else if (dotted)
+                    makeGapDot(k).Alpha = 1f;
 
                 // The glyph moves with the overlay, in the same pass and from the same flag: with the
                 // marker on, a dotted gap is blank (the dot is the whole mark), and with it off the
