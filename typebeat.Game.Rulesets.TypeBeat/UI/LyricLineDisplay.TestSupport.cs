@@ -186,31 +186,52 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         }
 
         internal float RevealedPaceWidth => revealedPaceWidth;
-        internal float JudgementBarAlpha(int index) => index >= 0 && index < judgementColourBars.Length ? judgementColourBars[index].Alpha : 0;
-        internal ColourInfo JudgementBarColour(int index) => judgementColourBars[index].Colour;
-        internal osu.Framework.Graphics.Primitives.Quad JudgementBarScreenQuad(int index) => judgementColourBars[index].ScreenSpaceDrawQuad;
+        internal float JudgementBarAlpha(int index) => index >= 0 && index < judgementColourBars.Length ? judgementColourBars[index]?.Alpha ?? 0 : 0;
+        internal ColourInfo JudgementBarColour(int index) => judgementColourBars[index]?.Colour ?? default;
+        internal osu.Framework.Graphics.Primitives.Quad JudgementBarScreenQuad(int index) => judgementColourBars[index]?.ScreenSpaceDrawQuad ?? default;
+
+        /// <summary>How many judgement bars this line has made (they are made the first frame a judged cell shows one).</summary>
+        internal int JudgementBarsMade => Array.FindAll(judgementColourBars, b => b != null).Length;
 
         internal JudgementIndicatorMode JudgementIndicator => judgementIndicator;
-        internal float FloatingBarAlpha(int index) => index >= 0 && index < floatingBars.Length ? floatingBars[index].BarAlpha : 0;
-        internal ColourInfo FloatingBarColour(int index) => floatingBars[index].Colour;
-        internal osu.Framework.Graphics.Primitives.Quad FloatingBarScreenQuad(int index) => floatingBars[index].ScreenSpaceDrawQuad;
+        internal float FloatingBarAlpha(int index)
+        {
+            if (index < 0 || index >= floatingBars.Length)
+                return 0;
+
+            return floatingBars[index]?.BarAlpha ?? flatApproachBars[index]?.Alpha ?? 0;
+        }
+
+        private osu.Framework.Graphics.Drawable? floatingBarAt(int index) => (osu.Framework.Graphics.Drawable?)floatingBars[index] ?? flatApproachBars[index];
+
+        internal ColourInfo FloatingBarColour(int index) => floatingBarAt(index)?.Colour ?? default;
+        internal osu.Framework.Graphics.Primitives.Quad FloatingBarScreenQuad(int index) => floatingBarAt(index)?.ScreenSpaceDrawQuad ?? default;
+
+        /// <summary>How many flat approach bars are lent out right now, and how many this line has made in all.</summary>
+        internal (int Shown, int Made) FlatApproachBarCounts => (shownFlatApproachBars, shownFlatApproachBars + idleFlatApproachBars.Count);
+
+        /// <summary>How many glyph fills are lent out right now, and how many this line has made in all.</summary>
+        internal (int Shown, int Made) GlyphColourFillCounts => (shownGlyphColourFills, shownGlyphColourFills + idleGlyphColourFills.Count);
         internal float PaceBlendWidth(int index) => sweepBlends[index].Width;
         internal osu.Framework.Graphics.Primitives.Quad PaceTrackScreenQuad(int index) => sweepTracks[index].ScreenSpaceDrawQuad;
 
         /// <summary>Rendered masked glyph fraction and bounds, for visual regression checks.</summary>
-        internal float CellColourFillFraction(int index) => index >= 0 && index < glyphColourFills.Length && glyphColourFills[index].Alpha > 0
-            ? glyphColourFills[index].FillFraction : 0;
+        internal float CellColourFillFraction(int index) => index >= 0 && index < glyphColourFills.Length && glyphColourFills[index] is { Alpha: > 0 } fill
+            ? fill.FillFraction : 0;
 
-        internal float CellColourFillAlpha(int index) => index >= 0 && index < glyphColourFills.Length ? glyphColourFills[index].Alpha : 0;
+        internal float CellColourFillAlpha(int index) => index >= 0 && index < glyphColourFills.Length ? glyphColourFills[index]?.Alpha ?? 0 : 0;
 
-        internal ColourInfo CellColourFillColour(int index) => glyphColourFills[index].FillColour;
+        internal ColourInfo CellColourFillColour(int index) => glyphColourFills[index]?.FillColour ?? default;
 
-        internal osu.Framework.Graphics.Primitives.Quad CellColourFillClipQuad(int index) => glyphColourFills[index].ClipScreenQuad;
+        /// <summary>The glyph the fill lent to a cell is drawing; empty while the cell has none.</summary>
+        internal string CellColourFillText(int index) => index >= 0 && index < glyphColourFills.Length ? glyphColourFills[index]?.GlyphText ?? string.Empty : string.Empty;
+
+        internal osu.Framework.Graphics.Primitives.Quad CellColourFillClipQuad(int index) => glyphColourFills[index]?.ClipScreenQuad ?? default;
 
         /// <summary>The top and bottom of a cell's ink in screen space, as the fill measured it; null before it is measured.</summary>
         internal (float Top, float Bottom)? CellInkScreenSpan(int index)
         {
-            if (glyphColourFills[index].Ink is not var (top, bottom))
+            if (index >= glyphInks.Length || glyphInks[index] is not var (top, bottom))
                 return null;
 
             var quad = cells[index].ScreenSpaceDrawQuad;

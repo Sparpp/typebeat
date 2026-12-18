@@ -39,10 +39,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         private bool approachBarsEnabled;
         private PaceBarRevealMode paceBarReveal = PaceBarRevealMode.Off;
         private bool judgementColouredBarsEnabled;
-        private JudgementColourBar[] judgementColourBars = Array.Empty<JudgementColourBar>();
+        // Per-cell indicator drawables, made only for the cells that draw one (see
+        // updateIndicatorsBeforeChildren). A null entry is a cell with nothing on screen.
+        private JudgementColourBar?[] judgementColourBars = Array.Empty<JudgementColourBar?>();
         private float revealedPaceWidth;
         private float paceColourGradient = 100f;
-        private FloatingIndicatorBar[] floatingBars = Array.Empty<FloatingIndicatorBar>();
+        private FloatingIndicatorBar?[] floatingBars = Array.Empty<FloatingIndicatorBar?>();
+        private Box?[] flatApproachBars = Array.Empty<Box?>();
+        private readonly Stack<Box> idleFlatApproachBars = new Stack<Box>();
+        private int shownFlatApproachBars;
         public const double INDICATOR_RELEASE_DURATION_MS = 100;
         private const double approach_bar_fade_in_duration_ms = 100;
         private bool syllableFadeInEnabled;
@@ -50,7 +55,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         private float syllableFadeInDuration = TypeBeatRulesetConfigManager.DEFAULT_SYLLABLE_FADE_IN_DURATION_MS;
         private float indicatorAlignment = TypeBeatRulesetConfigManager.DEFAULT_ALIGNMENT_PERCENT;
         private float approachBarAlignment = TypeBeatRulesetConfigManager.DEFAULT_ALIGNMENT_PERCENT;
-        private GlyphColourFill[] glyphColourFills = Array.Empty<GlyphColourFill>();
+        private GlyphColourFill?[] glyphColourFills = Array.Empty<GlyphColourFill?>();
+        private readonly Stack<GlyphColourFill> idleGlyphColourFills = new Stack<GlyphColourFill>();
+        private int shownGlyphColourFills;
+
+        // Each cell's ink as last measured for the fill, and the text it was measured on.
+        private string?[] glyphInkTexts = Array.Empty<string?>();
+        private (float Top, float Bottom)?[] glyphInks = Array.Empty<(float Top, float Bottom)?>();
         private readonly bool[] popInApplied;
         private bool textPopInEnabled;
         private float textPopInAmount = TypeBeatRulesetConfigManager.DEFAULT_TEXT_POP_IN_AMOUNT;
@@ -223,22 +234,192 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 measureAndLayout();
         }
 
+        /// <summary>
+        /// Prepares the per-cell indicator slots for the modes that are on. Only a hold's approach ramp
+        /// is made here (it animates its own track for the whole hold); the glyph fills, flat approach
+        /// bars and judgement bars are made on the frame a cell first draws one, so a line holds a
+        /// handful of them rather than three or four always-present drawables per character, and a
+        /// row mounted ahead of the caret costs nothing for them until it is played.
+        /// </summary>
         private void createIndicatorDrawables()
         {
-            if (glyphFillMode)
-                createGlyphColourFills();
-            if (judgementColouredBarsEnabled && judgementColourBars.Length == 0)
+            if (glyphFillMode && glyphColourFills.Length != cells.Length)
             {
-                judgementColourBars = new JudgementColourBar[cells.Length];
-                for (int i = 0; i < cells.Length; i++)
-                    content.Add(judgementColourBars[i] = new JudgementColourBar(this, i));
+                glyphColourFills = new GlyphColourFill?[cells.Length];
+                glyphInkTexts = new string?[cells.Length];
+                glyphInks = new (float Top, float Bottom)?[cells.Length];
             }
-            if (approachBarsEnabled && floatingBars.Length == 0)
+
+            if (judgementColouredBarsEnabled && judgementColourBars.Length != cells.Length)
+                judgementColourBars = new JudgementColourBar?[cells.Length];
+
+            if (approachBarsEnabled && floatingBars.Length != cells.Length)
             {
-                floatingBars = new FloatingIndicatorBar[cells.Length];
+                floatingBars = new FloatingIndicatorBar?[cells.Length];
+                flatApproachBars = new Box?[cells.Length];
+
                 for (int i = 0; i < cells.Length; i++)
-                    content.Add(floatingBars[i] = new FloatingIndicatorBar(this, i));
+                {
+                    if (holdDurations[i] > 0)
+                        content.Add(floatingBars[i] = new FloatingIndicatorBar(this, i));
+                }
             }
+        }
+
+        /// <summary>
+        /// Lends and reclaims the indicator drawables for this frame. Runs from <see cref="Update"/>,
+        /// before the line's own drawables update, so a drawable lent here loads, updates and draws on
+        /// this same frame, exactly as an always-present one would have.
+        /// </summary>
+        private void updateIndicatorsBeforeChildren()
+        {
+            if (glyphColourFills.Length > 0 && (glyphFillMode || shownGlyphColourFills > 0))
+            {
+                for (int i = 0; i < glyphColourFills.Length; i++)
+                {
+                    bool shown = glyphColourFillShown(i);
+                    var fill = glyphColourFills[i];
+
+                    if (shown && fill == null)
+                        lendGlyphColourFill(i);
+                    else if (!shown && fill != null)
+                        reclaimGlyphColourFill(i, fill);
+                }
+            }
+
+            if (judgementColouredBarsEnabled)
+            {
+                for (int i = 0; i < judgementColourBars.Length; i++)
+                {
+                    if (judgementColourBars[i] == null && judgementBarTier(i) != null && judgementBarWidth(i) > 0)
+                        content.Add(judgementColourBars[i] = new JudgementColourBar());
+                }
+            }
+
+            // The flat bars read each cell's alpha as the cells left it last frame (they used to
+            // update before the cells, by depth), so they are painted here and not after children.
+            if (flatApproachBars.Length > 0 && (approachBarsEnabled || shownFlatApproachBars > 0))
+                updateFlatApproachBars();
+        }
+
+        /// <summary>Paints the glyph fills and judgement bars from the cells as they are this frame.</summary>
+        protected override void UpdateAfterChildren()
+        {
+            base.UpdateAfterChildren();
+
+            if (shownGlyphColourFills > 0)
+            {
+                for (int i = 0; i < glyphColourFills.Length; i++)
+                {
+                    if (glyphColourFills[i] is { } fill)
+                        paintGlyphColourFill(fill, i);
+                }
+            }
+
+            for (int i = 0; i < judgementColourBars.Length; i++)
+            {
+                if (judgementColourBars[i] is { } bar)
+                    paintJudgementColourBar(bar, i);
+            }
+        }
+
+        private bool glyphColourFillShown(int index)
+        {
+            if (!glyphFillMode || !litCells[index] || indicatorRelease[index] <= 0)
+                return false;
+
+            var source = Line.Cells[index];
+            float amount = indicatorProgress[index];
+
+            return source.State == CellState.Untyped && !source.IsFreestyle && !source.IsAutoCompleted
+                   && amount > 0 && amount < 1;
+        }
+
+        private void lendGlyphColourFill(int index)
+        {
+            if (!idleGlyphColourFills.TryPop(out var fill))
+                content.Add(fill = new GlyphColourFill());
+
+            fill.Assign(cells[index]);
+
+            // Present for this frame's update, so a fill made just now loads its glyph before it is
+            // drawn; the paint after children sets the alpha it is really drawn at.
+            fill.Alpha = 1;
+
+            glyphColourFills[index] = fill;
+            shownGlyphColourFills++;
+        }
+
+        private void reclaimGlyphColourFill(int index, GlyphColourFill fill)
+        {
+            fill.Alpha = 0;
+            glyphColourFills[index] = null;
+            idleGlyphColourFills.Push(fill);
+            shownGlyphColourFills--;
+        }
+
+        private void paintGlyphColourFill(GlyphColourFill fill, int index)
+        {
+            var source = cells[index];
+            bool visible = glyphColourFillShown(index);
+
+            fill.Alpha = visible ? source.Alpha : 0;
+
+            if (!visible)
+                return;
+
+            fill.Position = source.Position;
+            fill.Size = source.DrawSize;
+            fill.Scale = source.Scale;
+
+            // The fill rises over the letter's INK, not its box: the box is the font's whole line
+            // height, so a lowercase letter looked completely filled at about half progress, long
+            // before its target (backlog 467).
+            string text = source.Text.ToString();
+
+            if (glyphInkTexts[index] != text)
+            {
+                glyphInkTexts[index] = text;
+                glyphInks[index] = InkExtent(fontStore, source, text);
+            }
+
+            fill.Paint(source, judgementIndicator, indicatorProgress[index], glyphInks[index],
+                textColours.Sung(sungBrightness * indicatorRelease[index]));
+        }
+
+        private JudgementType? judgementBarTier(int index)
+        {
+            var source = Line.Cells[index];
+
+            if (!source.IsCountable)
+                return null;
+
+            return source.State switch
+            {
+                CellState.Correct => source.JudgedTier,
+                CellState.Wrong => source.JudgedTier ?? JudgementType.WrongChar,
+                CellState.Missed => source.JudgedTier ?? JudgementType.Miss,
+                _ => null,
+            };
+        }
+
+        private float judgementBarWidth(int index) => Math.Clamp(revealedPaceWidth - cellX[index], 0, advances[index]);
+
+        private void paintJudgementColourBar(JudgementColourBar bar, int index)
+        {
+            JudgementType? tier = judgementColouredBarsEnabled ? judgementBarTier(index) : null;
+
+            if (tier == null)
+            {
+                bar.Alpha = 0;
+                return;
+            }
+
+            float width = judgementBarWidth(index);
+            bar.Position = new Vector2(cellX[index], sweepFill.Y);
+            bar.Size = new Vector2(width, SWEEP_RAIL_HEIGHT * SizeRatio);
+            bar.Colour = JudgementBarColourFor(tier.Value);
+            bar.Alpha = width > 0 ? sweepFill.Alpha * cells[index].Alpha : 0;
         }
 
         public static float SyllableFadeInProgress(double time, double completion, double duration) =>
@@ -299,41 +480,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 RefreshCell(i);
         }
 
-        private void createGlyphColourFills()
-        {
-            if (glyphColourFills.Length > 0)
-                return;
-            glyphColourFills = new GlyphColourFill[cells.Length];
-            for (int i = 0; i < cells.Length; i++)
-            {
-                glyphColourFills[i] = new GlyphColourFill(this, i);
-                content.Add(glyphColourFills[i]);
-            }
-        }
-
-        // A second copy of the glyph is clipped in the selected direction. The mask contains text
-        // only. Kept out of layout and built only on first use.
+        // A second copy of a glyph, clipped in the selected direction. The mask contains text only.
+        // Kept out of layout, lent to a cell only while its fill is rising (see
+        // updateIndicatorsBeforeChildren) and painted by the line after its cells have updated.
         private sealed partial class GlyphColourFill : Container
         {
-            private readonly LyricLineDisplay owner;
-            private readonly int index;
             private readonly Container clip;
             private readonly OsuSpriteText glyph;
 
-            [Resolved]
-            private FontStore? fontStore { get; set; }
-
-            // The glyph's ink, top and bottom in its unscaled bounds, for the text it was measured on.
+            // The glyph's ink, top and bottom in its unscaled bounds, as last painted.
             private (float Top, float Bottom)? ink;
-            private string? inkText;
 
-            public GlyphColourFill(LyricLineDisplay owner, int index)
+            public GlyphColourFill()
             {
-                this.owner = owner;
-                this.index = index;
                 Origin = Anchor.Centre;
                 Depth = -2;
-                AlwaysPresent = true;
                 BypassAutoSizeAxes = Axes.Both;
                 Alpha = 0;
                 Child = clip = new Container
@@ -341,50 +502,38 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     Masking = true,
                     Child = glyph = new OsuSpriteText
                     {
-                        Font = owner.cells[index].Font,
-                        Text = owner.cells[index].Text,
                         Shadow = false,
                     },
                 };
             }
 
-            protected override void UpdateAfterChildren()
+            /// <summary>Takes on a cell's font and glyph for the run it is lent to that cell.</summary>
+            public void Assign(OsuSpriteText source)
             {
-                base.UpdateAfterChildren();
-                var source = owner.cells[index];
-                float amount = owner.indicatorProgress[index];
-                bool visible = owner.glyphFillMode && owner.litCells[index] && owner.indicatorRelease[index] > 0
-                               && owner.Line.Cells[index].State == CellState.Untyped && !owner.Line.Cells[index].IsFreestyle
-                               && !owner.Line.Cells[index].IsAutoCompleted
-                               && amount > 0 && amount < 1;
-                Alpha = visible ? source.Alpha : 0;
-                if (!visible)
-                    return;
-                Position = source.Position;
-                Size = source.DrawSize;
-                Scale = source.Scale;
+                glyph.Font = source.Font;
+
                 if (!glyph.Text.Equals(source.Text))
                     glyph.Text = source.Text;
-                glyph.Colour = owner.textColours.Sung(owner.sungBrightness * owner.indicatorRelease[index]);
 
-                // The fill rises over the letter's INK, not its box: the box is the font's whole line
-                // height, so a lowercase letter looked completely filled at about half progress, long
-                // before its target (backlog 467).
-                string text = source.Text.ToString();
-                if (inkText != text)
-                {
-                    inkText = text;
-                    ink = InkExtent(fontStore, source, text);
-                }
+                ink = null;
+            }
 
-                var (inkTop, inkBottom) = ink ?? (0, source.DrawSize.Y);
-                var mask = IndicatorMaskGeometry(owner.judgementIndicator, source.DrawSize, amount, inkTop, inkBottom);
+            public void Paint(OsuSpriteText source, JudgementIndicatorMode mode, float amount, (float Top, float Bottom)? measuredInk, ColourInfo colour)
+            {
+                if (!glyph.Text.Equals(source.Text))
+                    glyph.Text = source.Text;
+                glyph.Colour = colour;
+
+                ink = measuredInk;
+                var (inkTop, inkBottom) = measuredInk ?? (0, source.DrawSize.Y);
+                var mask = IndicatorMaskGeometry(mode, source.DrawSize, amount, inkTop, inkBottom);
                 clip.Position = mask.Position;
                 clip.Size = mask.Size;
                 glyph.Position = -mask.Position;
             }
 
             public ColourInfo FillColour => glyph.Colour;
+            public string GlyphText => glyph.Text.ToString();
             /// <summary>How much of the letter's ink the fill covers, 0 to 1.</summary>
             public float FillFraction
             {
@@ -396,8 +545,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 }
             }
 
-            /// <summary>The letter's ink as last measured, in its unscaled bounds (test support).</summary>
-            public (float Top, float Bottom)? Ink => ink;
             public osu.Framework.Graphics.Primitives.Quad ClipScreenQuad => clip.ScreenSpaceDrawQuad;
         }
 
@@ -440,49 +587,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 new Vector2(source.Padding.Left, source.Padding.Top), source.Spacing, glyphs, Array.Empty<char>(), '?', 'm');
             builder.AddText(text);
 
-            var inked = glyphs.Where(g => g.Height > 0 && !char.IsWhiteSpace(g.Character)).ToList();
-            if (inked.Count == 0)
-                return null;
+            float top = float.PositiveInfinity;
+            float bottom = float.NegativeInfinity;
 
-            return (inked.Min(g => g.DrawRectangle.Top), inked.Max(g => g.DrawRectangle.Bottom));
+            foreach (var g in glyphs)
+            {
+                if (g.Height <= 0 || char.IsWhiteSpace(g.Character))
+                    continue;
+
+                var rectangle = g.DrawRectangle;
+                top = Math.Min(top, rectangle.Top);
+                bottom = Math.Max(bottom, rectangle.Bottom);
+            }
+
+            return float.IsPositiveInfinity(top) ? null : (top, bottom);
         }
 
+        /// <summary>A judged cell's bar on the rail, made the first frame it shows and painted by the line.</summary>
         private sealed partial class JudgementColourBar : Box
         {
-            private readonly LyricLineDisplay owner;
-            private readonly int index;
-
-            public JudgementColourBar(LyricLineDisplay owner, int index)
+            public JudgementColourBar()
             {
-                this.owner = owner;
-                this.index = index;
-                AlwaysPresent = true;
                 BypassAutoSizeAxes = Axes.Both;
                 Depth = -1;
                 Alpha = 0;
-            }
-
-            protected override void Update()
-            {
-                base.Update();
-                Alpha = 0;
-                if (!owner.judgementColouredBarsEnabled || !owner.Line.Cells[index].IsCountable)
-                    return;
-                var source = owner.Line.Cells[index];
-                JudgementType? tier = source.State switch
-                {
-                    CellState.Correct => source.JudgedTier,
-                    CellState.Wrong => source.JudgedTier ?? JudgementType.WrongChar,
-                    CellState.Missed => source.JudgedTier ?? JudgementType.Miss,
-                    _ => null,
-                };
-                if (tier == null)
-                    return;
-                float width = Math.Clamp(owner.revealedPaceWidth - owner.cellX[index], 0, owner.advances[index]);
-                Position = new Vector2(owner.cellX[index], owner.sweepFill.Y);
-                Size = new Vector2(width, SWEEP_RAIL_HEIGHT * owner.SizeRatio);
-                Colour = JudgementBarColourFor(tier.Value);
-                Alpha = width > 0 ? owner.sweepFill.Alpha * owner.cells[index].Alpha : 0;
             }
         }
 
