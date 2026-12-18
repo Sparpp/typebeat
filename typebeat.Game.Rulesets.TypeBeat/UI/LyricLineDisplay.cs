@@ -5,8 +5,10 @@
 // SpriteText -> OsuSpriteText (fork bans bare SpriteText); constant names restyled.
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.ObjectExtensions;
@@ -187,6 +189,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         private CellState[] freestyleRenderedState = Array.Empty<CellState>();
         private OsuSpriteText[] widthProbes = Array.Empty<OsuSpriteText>();
         private int shimmerTick = int.MinValue;
+        private bool measuredOwnShimmerPool;
+
+        /// <summary>
+        /// Shimmer pools already measured, per font store and then per (family, size). A pool is a
+        /// pure function of the glyph advances the store reports for that face at that size, so every
+        /// display of a play (and of the next play in the same font) would otherwise build and throw
+        /// away the same 62 probe sprites to reach the same answer. Keyed weakly on the store, so a
+        /// disposed store takes its pools with it; only complete measurements are stored.
+        /// </summary>
+        private static readonly ConditionalWeakTable<FontStore, ConcurrentDictionary<(string Family, float Size), char[]>> shimmer_pool_cache =
+            new ConditionalWeakTable<FontStore, ConcurrentDictionary<(string Family, float Size), char[]>>();
 
         // The still alternative to the shimmer (TypeBeatRulesetSetting.AnimatedFreestyle off): one
         // frozen static patch per freestyle cell, indexed like freestyleCells, and each patch's offset
@@ -609,7 +622,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             freestyleCells = freestyle.ToArray();
             freestyleRenderedState = new CellState[freestyleCells.Length];
 
-            if (freestyleCells.Length > 0)
+            if (freestyleCells.Length > 0 && !tryGetCachedShimmerPool(out shimmerPool))
                 addWidthProbes();
 
             for (int i = 0; i < n; i++)
@@ -1058,22 +1071,53 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             }
         }
 
+        private (string Family, float Size) shimmerPoolKey => (fontFamily ?? string.Empty, requestedFontSize);
+
+        private bool tryGetCachedShimmerPool(out char[] pool)
+        {
+            if (fontStore != null
+                && shimmer_pool_cache.TryGetValue(fontStore, out var pools)
+                && pools.TryGetValue(shimmerPoolKey, out char[]? cached))
+            {
+                pool = cached;
+                return true;
+            }
+
+            pool = Array.Empty<char>();
+            return false;
+        }
+
         private void resolveShimmerPool()
         {
             if (freestyleCells.Length == 0)
                 return;
 
-            var widths = new Dictionary<char, float>(widthProbes.Length);
+            // No probes means load() found this face and size already measured.
+            if (widthProbes.Length > 0)
+            {
+                var widths = new Dictionary<char, float>(widthProbes.Length);
+                bool complete = true;
 
-            for (int i = 0; i < widthProbes.Length; i++)
-                widths[FreestyleGlyphs.CANDIDATES[i]] = widthProbes[i].DrawWidth;
+                for (int i = 0; i < widthProbes.Length; i++)
+                {
+                    float width = widthProbes[i].DrawWidth;
+                    widths[FreestyleGlyphs.CANDIDATES[i]] = width;
+                    complete &= width > 0;
+                }
 
-            shimmerPool = FreestyleGlyphs.BuildPool(c => widths.TryGetValue(c, out float w) ? w : null);
+                shimmerPool = FreestyleGlyphs.BuildPool(c => widths.TryGetValue(c, out float w) ? w : null);
 
-            foreach (var probe in widthProbes)
-                content.Remove(probe, disposeImmediately: true);
+                foreach (var probe in widthProbes)
+                    content.Remove(probe, disposeImmediately: true);
 
-            widthProbes = Array.Empty<OsuSpriteText>();
+                widthProbes = Array.Empty<OsuSpriteText>();
+                measuredOwnShimmerPool = true;
+
+                // A face that could not measure every candidate is left to measure again next time
+                // rather than having a partial answer pinned for the rest of the session.
+                if (complete && fontStore != null)
+                    shimmer_pool_cache.GetOrCreateValue(fontStore)[shimmerPoolKey] = shimmerPool;
+            }
 
             // Seed every freestyle cell with a pool glyph so the layout below measures the shimmer
             // width, not the width of the authoring marker (which is never rendered).

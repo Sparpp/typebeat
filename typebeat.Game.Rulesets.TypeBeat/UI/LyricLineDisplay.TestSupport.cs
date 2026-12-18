@@ -26,6 +26,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// <summary>The width-matched glyph pool this line's freestyle cells shimmer through.</summary>
         internal IReadOnlyList<char> ShimmerPool => shimmerPool;
 
+        /// <summary>Whether this display measured its own shimmer pool with width probes, rather than
+        /// taking one already measured for the same font store, family and size.</summary>
+        internal bool MeasuredOwnShimmerPool => measuredOwnShimmerPool;
+
         /// <summary>
         /// Whether a freestyle cell is showing frozen static: its patch visible and its glyph's ink gone.
         /// False for a cell that is not freestyle.
