@@ -548,12 +548,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             public void UpdateLayout(LyricTimeline parent)
             {
-                HasWord = word is BackingVocal && !state.HiddenByTapScope(HitObject);
+                var entry = word;
+                HasWord = entry.HasValue && !state.HiddenByTapScope(HitObject);
                 float offset = parent.backingRowOffset(HitObject, Index);
 
                 float top = backing_block_top + offset;
 
-                if (word is not BackingVocal current || !HasWord || (outOfLane(top, top + backing_block_height) && !dragSource))
+                if (entry is not BackingVocal current || !HasWord || (outOfLane(top, top + backing_block_height) && !dragSource))
                 {
                     Alpha = 0;
                     return;

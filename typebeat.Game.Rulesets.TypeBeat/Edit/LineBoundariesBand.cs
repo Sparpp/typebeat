@@ -74,8 +74,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private readonly List<LineMark> marks = new List<LineMark>();
         private readonly List<WordTick> ticks = new List<WordTick>();
 
+        private readonly Func<double, float> positionOf;
+
         public LineBoundariesBand()
         {
+            positionOf = PositionOf;
             RelativeSizeAxes = Axes.Both;
             Masking = true;
 
@@ -143,8 +146,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 ticks[i].UpdateLayout(this);
 
             // Ghost markers of a live tap-timing pass (nothing committed yet).
-            ghostLayer.UpdateGhosts(state.TapSession?.Taps, PositionOf);
-            ghostLayer.UpdateHold(state.TapHoldStart, editorClock.CurrentTime, PositionOf);
+            ghostLayer.UpdateGhosts(state.TapSession?.Taps, positionOf);
+            ghostLayer.UpdateHold(state.TapHoldStart, editorClock.CurrentTime, positionOf);
 
             double now = editorClock.CurrentTime;
             bool playheadVisible = now >= windowStart && now <= windowStart + windowLength;
