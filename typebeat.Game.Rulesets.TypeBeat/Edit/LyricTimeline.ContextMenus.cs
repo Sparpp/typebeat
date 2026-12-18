@@ -179,6 +179,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 Item("Subdivide", editable && actions.Subdivide, onThisLine(panel.SubdivideSelectedWords), Shortcut(InputKey.D)),
                 Item("Unsubdivide", editable && actions.Unsubdivide && panel.HasSubdivisionToRemove(), onThisLine(panel.UnsubdivideSelectedWords)),
                 Item("Insert pause", editable && actions.InsertPause, onThisLine(panel.InsertPauseOnSelectedWords), Shortcut(InputKey.P)),
+                Item("Ripple trim", editable && !backing && panel.RippleTrimTarget() >= 0, onThisLine(panel.RippleTrim), Shortcut(InputKey.W)),
                 Item("Freestyle", editable && actions.Freestyle, onThisLine(panel.ConvertSelectedWordsToFreestyle)),
                 Item("Quantize", editable && !backing && words > 0, onThisLine(panel.QuantizeSelectedWords), Shortcut(InputKey.Q)),
                 Separator(),

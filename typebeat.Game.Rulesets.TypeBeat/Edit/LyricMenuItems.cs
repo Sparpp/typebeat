@@ -23,7 +23,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             return item;
         }
 
-        /// <summary>The shortcut of an action bound to a bare key in the compose screen (S, M, D, P, Q, R).</summary>
+        /// <summary>The shortcut of an action bound to a bare key in the compose screen (S, M, D, P, Q, R, W).</summary>
         public static Hotkey Shortcut(InputKey key) => new Hotkey(new KeyCombination(key));
 
         /// <summary>A gap between two groups of items, as the Edit menu draws one.</summary>

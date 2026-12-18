@@ -1376,6 +1376,62 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void RippleTrimCutsTheWordAndPullsTheRestOfTheLineIn()
+        {
+            var editorBeatmap = createThreeWordBeatmap();
+            var line = lineAt(editorBeatmap, 0); // alpha [1000, 2000], beta [2100, 3000], gamma [3100, 4500]
+            var next = lineAt(editorBeatmap, 1).Line;
+
+            int changes = 0;
+            editorBeatmap.TransactionEnded += () => changes++;
+
+            Assert.That(TypeBeatEditorOperations.RippleTrimWord(editorBeatmap, line, 0, 1600), Is.True);
+
+            Assert.That(changes, Is.EqualTo(1), "one undo step");
+            assertWords(line, ("alpha", 1000, 1600, TimingSource.Explicit), ("beta", 1700, 2600, TimingSource.Explicit), ("gamma", 2700, 4100, TimingSource.Explicit));
+            Assert.That(line.Line.EndTime, Is.EqualTo(5000), "the line keeps its own bounds");
+            Assert.That(line.Line.SingEndTime, Is.EqualTo(4100), "the sung end follows the last word");
+            Assert.That(lineAt(editorBeatmap, 1).Line, Is.SameAs(next), "the next line is untouched");
+
+            assertReloadStable(editorBeatmap);
+        }
+
+        [Test]
+        public void RippleTrimKeepsTouchingWordsTouchingAndCarriesTheirSubdivisions()
+        {
+            var editorBeatmap = createTouchingBeatmap(alphaSyllables: new[] { 1200.0, 1700.0 }, betaSyllables: new[] { 2400.0 });
+            var line = lineAt(editorBeatmap, 0); // alpha [1000, 2000] touches beta [2000, 2800]
+
+            // A playhead between milliseconds, where adding a delta back on could leave the two a hair apart.
+            const double cut = 1500.1;
+            Assert.That(TypeBeatEditorOperations.RippleTrimWord(editorBeatmap, line, 0, cut), Is.True);
+
+            var alpha = line.Line.Units[0];
+            var beta = line.Line.Units[1];
+            Assert.That(alpha.EndTime, Is.EqualTo(cut));
+            Assert.That(beta.StartTime, Is.EqualTo(cut));
+            Assert.That(beta.EndTime, Is.EqualTo(2300.1).Within(1e-6));
+            Assert.That(alpha.SyllableBoundaries, Is.EqualTo(new[] { 1200.0 }), "what the cut took is gone");
+            Assert.That(beta.SyllableBoundaries.Single(), Is.EqualTo(1900.1).Within(1e-6), "the moved word keeps its shape");
+        }
+
+        /// <summary>At or before its start, too close after it, or at or past its end: there is nothing to cut.</summary>
+        [TestCase(900)]
+        [TestCase(1000)]
+        [TestCase(1004)]
+        [TestCase(2000)]
+        [TestCase(2050)]
+        public void RippleTrimOutsideTheWordIsRefused(double time)
+        {
+            var editorBeatmap = createThreeWordBeatmap();
+            var line = lineAt(editorBeatmap, 0);
+            var before = line.Line;
+
+            Assert.That(TypeBeatEditorOperations.RippleTrimWord(editorBeatmap, line, 0, time), Is.False);
+            Assert.That(line.Line, Is.SameAs(before));
+        }
+
+        [Test]
         public void SharedUnitBoundaryClampsToBothMinSpans()
         {
             var editorBeatmap = createTouchingBeatmap();

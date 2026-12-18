@@ -757,6 +757,48 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             state.SelectedUnitIndices.UnionWith(mergedSelection);
         }
 
+        /// <summary>
+        /// The word a ripple trim would cut: the active line's word under the playhead, which must be one of the selected
+        /// words when any are. -1 when there is none.
+        /// </summary>
+        internal int RippleTrimTarget()
+        {
+            if (state.TapSession != null || state.ReadOnly.Value || state.BackingTrackSelected
+                || state.ActiveLine.Value is not TypeBeatHitObject line || !editorBeatmap.HitObjects.Contains(line))
+                return -1;
+
+            double playhead = editorClock.CurrentTime;
+            int[] selected = selectedWords(line);
+
+            for (int i = 0; i < line.Line.Units.Count; i++)
+            {
+                if (line.Line.Units[i].StartTime < playhead && playhead < line.Line.Units[i].EndTime)
+                    return selected.Length == 0 || selected.Contains(i) ? i : -1;
+            }
+
+            return -1;
+        }
+
+        /// <summary>
+        /// "ripple trim", for the W key and the word menu: cuts <see cref="RippleTrimTarget"/> at the playhead and pulls the
+        /// rest of the line in behind it. A selection moves on to the next word, as tap-to-time's does, so the key can be
+        /// pressed at the end of one word after another while the song plays.
+        /// </summary>
+        internal void RippleTrim()
+        {
+            int target = RippleTrimTarget();
+
+            if (target < 0 || state.ActiveLine.Value is not TypeBeatHitObject line
+                || !TypeBeatEditorOperations.RippleTrimWord(editorBeatmap, line, target, gridTime))
+            {
+                state.Refuse();
+                return;
+            }
+
+            if (selectedWords(line).Length > 0)
+                state.SelectUnit(target + 1 < line.Line.Units.Count ? target + 1 : -1);
+        }
+
         /// <summary>"freestyle": the selected words become freestyle slots.</summary>
         internal void ConvertSelectedWordsToFreestyle()
         {

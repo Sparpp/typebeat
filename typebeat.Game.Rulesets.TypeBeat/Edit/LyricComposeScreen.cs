@@ -1045,6 +1045,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     detailPanel.InsertPauseOnSelectedWords();
                     return true;
 
+                case Key.W when line != null && GetContainingInputManager()?.FocusedDrawable is not TextBox:
+                    detailPanel.RippleTrim();
+                    return true;
+
                 case Key.Escape when state.SelectedLine.Value != null || state.MultiSelectedLines.Count > 0:
                     // Back to playhead-follow, dropping any multi-selection with it.
                     state.SelectedLine.Value = null;

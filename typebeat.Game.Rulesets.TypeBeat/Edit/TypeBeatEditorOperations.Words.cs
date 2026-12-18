@@ -15,6 +15,56 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     public static partial class TypeBeatEditorOperations
     {
         /// <summary>
+        /// RIPPLE TRIM: ends word <paramref name="unitIndex"/> at <paramref name="time"/> and moves every later word of the
+        /// line earlier by what was cut off, so the gap the cut would leave is closed. One undo step.
+        ///
+        /// <para>The trimmed word is a RESIZE and the words after it a rigid MOVE, under <see cref="retime"/>'s own rules
+        /// for each: the cut word keeps the subdivisions, pauses and holds that still fit, the moved ones keep their whole
+        /// shape. Gaps that were already between later words stay as they were. The other lines never move, and the sung
+        /// end follows the last word as it does for any edit. Refused (returns false) unless the time is inside the word,
+        /// at least <see cref="MIN_WORD_SPAN_MS"/> after its start.</para>
+        /// </summary>
+        public static bool RippleTrimWord(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, int unitIndex, double time)
+        {
+            var line = hitObject.Line;
+
+            if (!editorBeatmap.HitObjects.Contains(hitObject) || unitIndex < 0 || unitIndex >= line.Units.Count)
+                return false;
+
+            double cutEnd = line.Units[unitIndex].EndTime;
+
+            if (time < line.Units[unitIndex].StartTime + MIN_WORD_SPAN_MS || time >= cutEnd)
+                return false;
+
+            double previousLastEnd = lastUnitEnd(line);
+            var units = line.Units.ToArray();
+            units[unitIndex] = retime(units[unitIndex], units[unitIndex].StartTime, time, TimingSource.Explicit, 1);
+
+            // Measured from the cut rather than by subtracting a delta, so words that touched still touch exactly.
+            for (int i = unitIndex + 1; i < units.Length; i++)
+                units[i] = retime(units[i], time + (units[i].StartTime - cutEnd), time + (units[i].EndTime - cutEnd), TimingSource.Explicit, 1, translate: true);
+
+            editorBeatmap.BeginChange();
+            setLine(editorBeatmap, hitObject, new LyricLine
+            {
+                RawText = line.RawText,
+                StartTime = line.StartTime,
+                EndTime = line.EndTime,
+                SingEndTime = line.SingEndTime,
+                Units = units,
+                SealGraceMs = line.SealGraceMs,
+                Estimated = false,
+                Original = line.Original,
+                UnromanisedWords = line.UnromanisedWords,
+                BackingVocals = line.BackingVocals,
+            });
+            promoteToWordGranularity(editorBeatmap);
+            syncSingEndToLastUnit(editorBeatmap, hitObject, previousLastEnd);
+            editorBeatmap.EndChange();
+            return true;
+        }
+
+        /// <summary>
         /// Joins adjacent words, including their originals, in one undo step. The former word
         /// boundary becomes a subdivision, or a pause when the words have a gap in their timing.
         /// Existing subdivisions and pauses keep their times and their character cuts. Refused when

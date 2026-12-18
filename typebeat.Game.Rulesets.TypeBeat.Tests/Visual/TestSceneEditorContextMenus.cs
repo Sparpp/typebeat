@@ -145,6 +145,63 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestRippleTrimCutsTheWordUnderThePlayheadFromTheKeyAndTheMenu()
+        {
+            // Line 1: red [3000, 3400], apple [3400, 4000], pie [4000, 4600].
+            seekInto(1, 3200);
+            AddStep("select pie, which the playhead is not in", () => state().SelectUnit(2));
+            AddStep("press W", () => InputManager.Key(Key.W));
+            AddAssert("nothing was cut", () => timesOf(1), () => Is.EqualTo(new[] { 3000d, 3400, 3400, 4000, 4000, 4600 }));
+
+            AddStep("select red", () => state().SelectUnit(0));
+            AddStep("press W", () => InputManager.Key(Key.W));
+            AddAssert("red ends at the playhead, the rest followed", () => timesOf(1), () => Is.EqualTo(new[] { 3000d, 3200, 3200, 3800, 3800, 4400 }));
+            AddAssert("the selection moved on to apple", () => state().SelectedUnitIndices.SequenceEqual(new[] { 1 }));
+
+            seekInto(1, 3500);
+            AddStep("select nothing", () => state().ClearUnitSelection());
+            AddStep("press W", () => InputManager.Key(Key.W));
+            AddAssert("the word under the playhead was cut", () => timesOf(1), () => Is.EqualTo(new[] { 3000d, 3200, 3200, 3500, 3500, 4100 }));
+            AddAssert("still nothing selected", () => state().SelectedUnitIndices.Count == 0);
+
+            seekInto(1, 3900);
+            AddStep("click into the line's lyric box", () =>
+            {
+                InputManager.MoveMouseTo(lyricBox());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("focused", () => lyricBox().HasFocus);
+            AddStep("type a W", () => InputManager.Key(Key.W));
+            AddAssert("typing cuts nothing", () => timesOf(1), () => Is.EqualTo(new[] { 3000d, 3200, 3200, 3500, 3500, 4100 }));
+            AddStep("leave the box", () => InputManager.ChangeFocus(null));
+
+            showOnStrip(3500);
+            rightClick("right-click red", () => strip().WordBlockOf(lineAt(1), 0).ScreenSpaceDrawQuad.Centre);
+            AddUntilStep("greyed, as the playhead is not in red", () => menuOpen() && item("Ripple trim").Action.Disabled);
+            AddStep("close the menu", () => contextMenu().Close());
+            rightClick("right-click pie", () => strip().WordBlockOf(lineAt(1), 2).ScreenSpaceDrawQuad.Centre);
+            clickItem("Ripple trim");
+            AddAssert("pie was cut", () => timesOf(1), () => Is.EqualTo(new[] { 3000d, 3200, 3200, 3500, 3500, 3900 }));
+
+            AddStep("undo", () => Editor.Undo());
+            AddUntilStep("pie is back", () => timesOf(1).Last(), () => Is.EqualTo(4100));
+        }
+
+        private void seekInto(int line, double time)
+        {
+            AddStep($"select line {line} and seek to {time}", () =>
+            {
+                state().SelectLine(lineAt(line));
+                EditorClock.Seek(time);
+            });
+            AddUntilStep("there", () => !EditorClock.IsSeeking && EditorClock.CurrentTime == time && state().ActiveLine.Value == lineAt(line));
+        }
+
+        private OsuTextBox lyricBox() => rowOf(1).ChildrenOfType<OsuTextBox>().First();
+
+        private double[] timesOf(int line) => lineAt(line).Line.Units.SelectMany(u => new[] { u.StartTime, u.EndTime }).ToArray();
+
+        [Test]
         public void TestMoveToBackingTrackAndBackKeepsTheWordWhereItIsSung()
         {
             AddStep("select line 1", () => state().SelectLine(lineAt(1)));
