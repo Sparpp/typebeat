@@ -13,7 +13,7 @@
 # typebeat-web/tests), then regenerate this list from the repo root with
 #   python3 -c "import hashlib,sys;[print(hashlib.sha256(open(p,'rb').read().removeprefix(b'\xef\xbb\xbf').replace(b'\r\n',b'\n')).hexdigest()+'  '+p) for p in sys.argv[1:]]" <the paths below>
 # or paste the replacement lines the failing test prints.
-97ccdf3ffe81bcf33c8f312144d56429e0b82b54b3a8881f6e421d2c45e59f5e  typebeat.Game.Rulesets.TypeBeat/Beatmaps/ChunkedEndurance.cs
+68b048eb4000bdd1574494a87b01a9c266530b81a40ae70ebc69f188dd74700a  typebeat.Game.Rulesets.TypeBeat/Beatmaps/ChunkedEndurance.cs
 30051cb0249230fd4e96ddbe2d3565e9d67887c4c0ffeead1d7301e3ae718686  typebeat.Game.Rulesets.TypeBeat/Beatmaps/FreestyleColourKey.cs
 a8a366cb9663ab6866592775b352d3810ad50d7e1294d5f8e5c948e12f8c78e1  typebeat.Game.Rulesets.TypeBeat/Beatmaps/JapaneseReading.cs
 5300bb42a3130314e53737e7c47823fcd205e53983cd4cf23deafff09b14123a  typebeat.Game.Rulesets.TypeBeat/Beatmaps/JapaneseTextCache.cs

@@ -830,7 +830,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             }
 
             double ChunkStrain(double aMs, double bMs, bool withRhythm = true)
+                => MeasureStrain(aMs, bMs, withRhythm, out _);
+
+            // Overlapping windows need both values. Share the word scan while preserving the
+            // server's summation order and the duration calculated from the actual endpoints.
+            double MeasureStrain(double aMs, double bMs, bool withRhythm, out double plainStrain)
             {
+                plainStrain = 0;
                 double seconds = (bMs - aMs) / 1000;
 
                 if (!(seconds > 1e-9))
@@ -875,7 +881,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 double wpm = (cells + shiftMass) / 5 / (seconds / 60);
                 double boost = withRhythm ? RhythmBoost(load, aMs, bMs, seconds, settings) : 1;
 
-                return wpm / Capability(seconds, settings) / multiplier * density * boost;
+                plainStrain = wpm / Capability(seconds, settings) / multiplier * density;
+                return plainStrain * boost;
             }
 
             // PAUSES BREAK THE GRID. A gap longer than one chunk is silence, not material: no chunk is
@@ -930,8 +937,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 // explicitly once, preserving the base-duration floor for very short maps.
                 if (settings.overlap_whole_map && mapEnd - t0 >= baseMs)
                 {
-                    wholeMapStrain = ChunkStrain(t0, mapEnd, true);
-                    wholeMapPlain = ChunkStrain(t0, mapEnd, false);
+                    wholeMapStrain = MeasureStrain(t0, mapEnd, true, out wholeMapPlain);
                     wholeMapWindow = DescribeWindow(t0, mapEnd, wholeMapStrain);
                     RecordWindow(t0, mapEnd, wholeMapStrain);
                 }
@@ -951,7 +957,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                         foreach (double position in overlap_positions)
                         {
                             double from = centre - duration * position, to = from + duration;
-                            double value = ChunkStrain(from, to, true);
+                            double value = MeasureStrain(from, to, true, out double plainValue);
 
                             RecordWindow(from, to, value);
 
@@ -962,7 +968,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                                 windowSeconds = duration / 1000;
                             }
 
-                            plain = Math.Max(plain, ChunkStrain(from, to, false));
+                            plain = Math.Max(plain, plainValue);
                         }
                     }
 
