@@ -29,14 +29,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         private LineWindow flashlightWindow = LineWindow.Hidden;
         private float[] flashlightAlphas = Array.Empty<float>();
 
-        // The alpha each cell, syllable marker and the sweep was last sent fading towards (NaN when
-        // unknown). A caret move re-lights the whole line, but only the cells at the window's edges
-        // change; re-issuing the same fade to every other drawable restarted an identical animation
-        // and allocated its transforms, every move, on every lit line. A fade is skipped only when
-        // the same target is already in flight or reached, so the rendered alphas are unchanged.
-        private float[] cellFadeTargets = Array.Empty<float>();
-        private float[] markerFadeTargets = Array.Empty<float>();
-        private float sweepFadeTarget = float.NaN;
+        // When the last flashlight fade sent to each cell, syllable marker and the sweep ends. A caret
+        // move re-lights the whole line, but only the cells near the window's edges change; fading
+        // every other drawable from its alpha to that same alpha allocated a transform and ran it for
+        // nothing, every move, on every lit line. A fade is skipped only for a drawable RESTING at its
+        // target (already there, with no fade of ours still running); one still mid-fade is re-issued
+        // exactly as before, so every frame of every fade is unchanged.
+        private double[] cellFadeEnds = Array.Empty<double>();
+        private double[] markerFadeEnds = Array.Empty<double>();
+        private double sweepFadeEnd = double.NegativeInfinity;
 
         /// <summary>Light this line's slice of the stream window. <paramref name="showSweep"/> keeps
         /// the sung underline (only the active line wants it; a line lit purely by spill does not).
@@ -70,10 +71,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
         private void fadeSweep(float target)
         {
-            if (sweepFadeTarget == target)
+            if (Time.Current >= sweepFadeEnd && sweepRestsAt(target))
                 return;
 
-            sweepFadeTarget = target;
+            sweepFadeEnd = Time.Current + flashlight_fade_ms;
 
             // EVERY band, not the first: the rail is segmented since backlog 228, and a band
             // left lit would leak the shape of a line the mod is meant to be hiding.
@@ -84,6 +85,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 blend.FadeTo(target, flashlight_fade_ms);
 
             sweepFill.FadeTo(target, flashlight_fade_ms);
+        }
+
+        private bool sweepRestsAt(float target)
+        {
+            if (sweepFill.Alpha != target)
+                return false;
+
+            foreach (var track in sweepTracks)
+            {
+                if (track.Alpha != target)
+                    return false;
+            }
+
+            foreach (var blend in sweepBlends)
+            {
+                if (blend.Alpha != target)
+                    return false;
+            }
+
+            return true;
         }
 
         /// <summary>Hide the whole line: lines wholly outside the stream window, plus every line during
@@ -153,33 +174,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     ruby.Alpha = progress.Alpha = alpha;
             }
 
-            if (cellFadeTargets.Length != cells.Length)
-                cellFadeTargets = newFadeTargets(cells.Length);
-
             if (animate)
             {
-                if (cellFadeTargets[i] == target)
+                if (cellFadeEnds.Length != cells.Length)
+                    cellFadeEnds = newFadeEnds(cells.Length);
+
+                if (Time.Current >= cellFadeEnds[i] && cells[i].Alpha == target)
                     return;
 
-                cellFadeTargets[i] = target;
+                cellFadeEnds[i] = Time.Current + flashlight_fade_ms;
                 cells[i].FadeTo(target, flashlight_fade_ms, Easing.OutQuint);
             }
             else
-            {
                 cells[i].Alpha = target;
-
-                // A direct write to another value is no longer the fade on record. (One to the same
-                // value leaves it standing: a fade still in flight lands exactly there.)
-                if (cellFadeTargets[i] != target)
-                    cellFadeTargets[i] = float.NaN;
-            }
         }
 
-        private static float[] newFadeTargets(int count)
+        private static double[] newFadeEnds(int count)
         {
-            float[] targets = new float[count];
-            Array.Fill(targets, float.NaN);
-            return targets;
+            double[] ends = new double[count];
+            Array.Fill(ends, double.NegativeInfinity);
+            return ends;
         }
 
         /// <summary>
