@@ -178,6 +178,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         // stream so the visible window can spill across line boundaries.
         private int[] lineCountableCounts = Array.Empty<int>();
         private int[] countableBase = Array.Empty<int>();
+
+        // Bumped whenever a display is mounted or evicted, so passes that push state to every
+        // mounted display (the flashlight) know a row has arrived that has not been given it yet.
+        private int mountedVersion;
+
+        // Everything the flashlight windows are a function of, as of the last pass that applied
+        // them (see updateFlashlight). The stream geometry itself is fixed once the lines are known.
+        private (int Radius, bool HaveWindow, int Slot, int MaxRight, int Active, bool Finished, int Mounted)? lastFlashlightKey;
         private Caret playerCaret = null!;
         private Caret sungCaret = null!;
         private Box approachBar = null!;   // first-word cue (50% opaque)
@@ -596,6 +604,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             display = createDisplay(index);
             displays[index] = display;
             mounted.Add(index);
+            mountedVersion++;
             lineContainer.Add(display);
             return display;
         }
@@ -624,6 +633,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 lineContainer.Remove(display, disposeImmediately: true);
                 displays[k] = null;
                 mounted.RemoveAt(i);
+                mountedVersion++;
             }
         }
 
@@ -1157,6 +1167,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 caretStreamSlot = 0;
                 haveWindow = false;
             }
+
+            // Each display already ignores a window it is showing, but walking every mounted row to
+            // find that out is a per-frame cost of its own; skip the walk while nothing it depends on
+            // has moved. The caret slot, cap and active line cover typing, seeking and transitions.
+            var key = (radius, haveWindow, caretStreamSlot, maxRightSlot, active, engine.IsFinished, mountedVersion);
+
+            if (lastFlashlightKey == key)
+                return;
+
+            lastFlashlightKey = key;
 
             if (!haveWindow)
             {
