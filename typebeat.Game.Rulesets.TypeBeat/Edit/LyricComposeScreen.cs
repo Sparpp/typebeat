@@ -157,6 +157,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>Same crossing detection for syllable-subdivision boundaries (the dotted lines).</summary>
         private readonly EditorTickTracker syllableTickTracker = new EditorTickTracker();
 
+        /// <summary>
+        /// The line instances <see cref="wordTickTimes"/> and <see cref="syllableTickTimes"/> were
+        /// collected from, in hit object order. A <see cref="LyricLine"/> is immutable (an edit, every
+        /// frame of a drag and an undo all replace it), so the tick times can only change when one of
+        /// these instances does. They are compared with the live hit objects every running frame.
+        /// </summary>
+        private readonly List<LyricLine> tickLines = new List<LyricLine>();
+
+        private IReadOnlyList<double> wordTickTimes = Array.Empty<double>();
+        private IReadOnlyList<double> syllableTickTimes = Array.Empty<double>();
+
         private Sample? tickSample;
         private Sample? syllableTickSample;
 
@@ -928,19 +939,62 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return;
             }
 
-            var (wordStarts, syllableBoundaries) = EditorTickTimes.Collect(
-                EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>().Select(o => o.Line));
+            refreshTickTimes();
 
             double now = editorClock.CurrentTime;
 
-            var crossedWords = tickTracker.Advance(now, wordStarts);
-            var crossedSyllables = syllableTickTracker.Advance(now, syllableBoundaries);
+            var crossedWords = tickTracker.Advance(now, wordTickTimes);
+            var crossedSyllables = syllableTickTracker.Advance(now, syllableTickTimes);
 
             for (int i = 0; i < crossedWords.Count; i++)
                 playTick(tickSample, tick_volume);
 
             for (int i = 0; i < crossedSyllables.Count; i++)
                 playTick(syllableTickSample, syllable_tick_volume);
+        }
+
+        /// <summary>
+        /// Collects the tick times again only if a line instance changed since the last collection.
+        /// Checking every live line's identity is cheap and allocates nothing, where collecting
+        /// walks every unit, syllable, pause and hold of the song and builds the lists afresh.
+        /// </summary>
+        private void refreshTickTimes()
+        {
+            var hitObjects = EditorBeatmap.HitObjects;
+            int seen = 0;
+            bool unchanged = true;
+
+            for (int i = 0; i < hitObjects.Count && unchanged; i++)
+            {
+                if (hitObjects[i] is not TypeBeatHitObject hitObject)
+                    continue;
+
+                unchanged = seen < tickLines.Count && ReferenceEquals(tickLines[seen], hitObject.Line);
+                seen++;
+            }
+
+            if (unchanged && seen == tickLines.Count)
+                return;
+
+            tickLines.Clear();
+
+            for (int i = 0; i < hitObjects.Count; i++)
+            {
+                if (hitObjects[i] is TypeBeatHitObject hitObject)
+                    tickLines.Add(hitObject.Line);
+            }
+
+            (wordTickTimes, syllableTickTimes) = EditorTickTimes.Collect(tickLines);
+        }
+
+        /// <summary>The tick times the next running frame plays against, brought up to date first. Test support.</summary>
+        internal (IReadOnlyList<double> WordStarts, IReadOnlyList<double> SyllableBoundaries) NoteTickTimes
+        {
+            get
+            {
+                refreshTickTimes();
+                return (wordTickTimes, syllableTickTimes);
+            }
         }
 
         private static void playTick(Sample? sample, double volume)
