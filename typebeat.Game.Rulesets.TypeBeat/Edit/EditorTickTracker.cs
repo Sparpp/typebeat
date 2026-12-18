@@ -76,10 +76,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             List<double>? crossed = null;
 
-            foreach (double t in tickTimes)
+            // Indexed when it can be: the screen passes the same lists every frame, and enumerating
+            // one through the interface would box its enumerator each time.
+            if (tickTimes is IReadOnlyList<double> list)
             {
-                if (t > previous && t <= currentTime)
-                    (crossed ??= new List<double>()).Add(t);
+                for (int i = 0; i < list.Count; i++)
+                {
+                    double t = list[i];
+
+                    if (t > previous && t <= currentTime)
+                        (crossed ??= new List<double>()).Add(t);
+                }
+            }
+            else
+            {
+                foreach (double t in tickTimes)
+                {
+                    if (t > previous && t <= currentTime)
+                        (crossed ??= new List<double>()).Add(t);
+                }
             }
 
             if (crossed == null)
@@ -102,8 +117,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     ///
     /// Dedupe rule: a time that is both a word start and (degenerately) a syllable boundary
     /// belongs to the word stream ONLY; the accented word tick plays alone, never doubled by a
-    /// sub-tick at the same instant. Pure and allocation-per-call so the screen can poll it fresh
-    /// every running frame (lines are rebuilt on edit/undo, so nothing may be cached).
+    /// sub-tick at the same instant. Pure: the result depends only on the lines passed, and as a
+    /// <see cref="LyricLine"/> is immutable (an edit or undo replaces it rather than changing it), the
+    /// screen collects again only when one of its line instances is replaced.
     /// </summary>
     public static class EditorTickTimes
     {
