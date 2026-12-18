@@ -160,7 +160,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         private IBindable<WorkingBeatmap>? workingBeatmap { get; set; }
 
         private Container lineContainer = null!;
-        private LyricLineDisplay[] displays = Array.Empty<LyricLineDisplay>();
+        private LyricLineDisplay?[] displays = Array.Empty<LyricLineDisplay?>();
+        private readonly List<int> mounted = new List<int>();
+        private readonly List<Action<LyricLineDisplay>> settings = new List<Action<LyricLineDisplay>>();
+        private Func<int, LyricLineDisplay> createDisplay = null!;
+        private int totalCountable;
         private float availableLineWidth = -1f;
 
         // Flashlight stream geometry, fixed once the lines are known: countable (typeable, non-space)
@@ -234,7 +238,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         private void load(TypeBeatRulesetConfigManager? config, LyricFontManager? fontManager)
         {
             var lines = engine.Lines;
-            displays = new LyricLineDisplay[lines.Count];
+            displays = new LyricLineDisplay?[lines.Count];
 
             // Precompute the flashlight stream geometry (immutable for the map's lifetime).
             lineCountableCounts = new int[lines.Count];
@@ -256,6 +260,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 runningCountable += c;
             }
 
+            totalCountable = runningCountable;
             config?.BindWith(TypeBeatRulesetSetting.PaceColourMaxChange, paceColourMaxChange);
             config?.BindWith(TypeBeatRulesetSetting.PaceColourMode, paceColourMode);
             config?.BindWith(TypeBeatRulesetSetting.PaceColourOpacityCurve, paceColourOpacityCurve);
@@ -308,27 +313,41 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // The map's freestyle colour (backlog 384), read once like the font: absent is the default.
             Color4 freestyleColour = FreestyleColourKey.Resolve(drawableRuleset?.Beatmap.FreestyleColour);
 
-            for (int i = 0; i < lines.Count; i++)
+            createDisplay = i =>
             {
-
                 var d = new LyricLineDisplay(lines[i], engine, FontSize, lyricFont, paceBands[i], freestyleColour)
-
                 {
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
                     Alpha = 0f,
                 };
+
                 d.SetGrouping(engine.GroupingOf(lines[i]));
-                displays[i] = d;
-                lineContainer.Add(d);
-            }
+                d.SetPaceColours(showPaceColours.Value ? paceBands[i] : null);
+                foreach (var apply in settings)
+                    apply(d);
+
+                d.SetTimingTintEnabled(timingTint.Value, () => engine.Windows);
+                d.SetTimingTintStrength(timingTintMinStrength.Value, timingTintMaxStrength.Value);
+                d.SetTimingTintColours(TypeBeatRulesetConfigManager.TintColour(timingTintEarlyColour.Value, TypeBeatStyle.EarlyTint),
+                    TypeBeatRulesetConfigManager.TintColour(timingTintLateColour.Value, TypeBeatStyle.LateTint));
+
+                if (availableLineWidth > 0)
+                    d.SetMaximumWidth(availableLineWidth);
+                if (drawableRuleset?.HideUpcomingText == true)
+                    d.SetReciteEnabled(true);
+                if (drawableRuleset?.FlashlightVisibleRadius > 0)
+                    d.HideForFlashlight();
+
+                return d;
+            };
 
             // The checkbox applies during play without moving the lyric.
             config?.BindWith(TypeBeatRulesetSetting.ShowPaceColours, showPaceColours);
             showPaceColours.BindValueChanged(e =>
             {
                 for (int i = 0; i < displays.Length; i++)
-                    displays[i].SetPaceColours(e.NewValue ? paceBands[i] : null);
+                    displays[i]?.SetPaceColours(e.NewValue ? paceBands[i] : null);
             }, true);
 
             void refreshPaceColours()
@@ -336,7 +355,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 paceBands = buildPaceBands();
 
                 for (int i = 0; i < displays.Length; i++)
-                    displays[i].SetPaceColours(showPaceColours.Value ? paceBands[i] : null);
+                    displays[i]?.SetPaceColours(showPaceColours.Value ? paceBands[i] : null);
             }
 
             paceColourMaxChange.BindValueChanged(_ => refreshPaceColours());
@@ -352,8 +371,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 for (int i = 0; i < displays.Length; i++)
                 {
-                    displays[i].SetGrouping(engine.GroupingOf(lines[i]));
-                    displays[i].SetPaceBands(paceBands[i], showPaceColours.Value ? paceBands[i] : null);
+                    displays[i]?.SetGrouping(engine.GroupingOf(lines[i]));
+                    displays[i]?.SetPaceBands(paceBands[i], showPaceColours.Value ? paceBands[i] : null);
                 }
             };
 
@@ -409,20 +428,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (e.NewValue != CaretStyle.None)
                     return;
 
-                foreach (var d in displays)
-                    d.SetSungPosition(0);
+                foreach (int index in mounted)
+                    displays[index]!.SetSungPosition(0);
             });
 
             // Every display-only setting below binds the same way: live, straight to each lyric display,
-            // and fired immediately so the value reaches the displays built above. The order of these
+            // and replayed for each newly mounted row. The order of these
             // calls is the order in which the settings are first pushed.
             void bindToDisplays<T>(TypeBeatRulesetSetting setting, Bindable<T> bindable, Action<LyricLineDisplay, T> apply)
             {
                 config?.BindWith(setting, bindable);
+                settings.Add(d => apply(d, bindable.Value));
                 bindable.BindValueChanged(e =>
                 {
-                    foreach (var d in displays)
-                        apply(d, e.NewValue);
+                    foreach (int index in mounted)
+                        apply(displays[index]!, e.NewValue);
                 }, true);
             }
 
@@ -435,7 +455,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             // The syllable markers (backlog 225) are a DISPLAY setting on exactly the same terms:
             // bound straight to the lyric displays, live, and deliberately never reaching the replay
-            // CONFIG frame. The displays already exist by here, so firing immediately is what pushes
+            // CONFIG frame. The binding pushes
             // the setting into a line built before the binding ran.
             bindToDisplays(TypeBeatRulesetSetting.ShowSyllableMarkers, syllableMarkers, (d, v) => d.SetSyllableMarkersEnabled(v));
 
@@ -469,8 +489,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             config?.BindWith(TypeBeatRulesetSetting.ShowTimingTint, timingTint);
             timingTint.BindValueChanged(e =>
             {
-                foreach (var d in displays)
-                    d.SetTimingTintEnabled(e.NewValue, () => engine.Windows);
+                foreach (int index in mounted)
+                    displays[index]!.SetTimingTintEnabled(e.NewValue, () => engine.Windows);
             }, true);
 
             // Its strength range applies live, both ends pushed together so a display never holds one
@@ -544,7 +564,47 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 ShadowOffset = TypeBeatStyle.TEXT_SHADOW_OFFSET,
             };
 
+            ensureWindow(0);
             InternalChildren = new Drawable[] { lineContainer, approachBar, boundaryBar, pushBar, sungCaret, playerCaret, wrongKeyLayer, imeCompositionText };
+        }
+
+        private LyricLineDisplay mount(int index)
+        {
+            if (displays[index] is { } display)
+                return display;
+
+            display = createDisplay(index);
+            displays[index] = display;
+            mounted.Add(index);
+            lineContainer.Add(display);
+            return display;
+        }
+
+        // Three rows are visible. Prepare one more row in either direction before a transition.
+        private void ensureWindow(int focus)
+        {
+            int radius = displays.Length <= 8 ? displays.Length : 2;
+            for (int i = Math.Max(0, focus - radius); i <= Math.Min(displays.Length - 1, focus + radius); i++)
+                mount(i);
+        }
+
+        private void evictHiddenRows(int focus)
+        {
+            if (displays.Length <= 8)
+                return;
+
+            for (int i = mounted.Count - 1; i >= 0; i--)
+            {
+                int k = mounted[i];
+                var display = displays[k]!;
+                if (Math.Abs(k - focus) <= 3 || display.Alpha > 0 || k == sweptLine
+                    || k == approachCueTargetLine || syllableLitLines.Contains(k))
+                    continue;
+
+                lineContainer.Remove(display, disposeImmediately: true);
+                displays[k] = null;
+                mounted.RemoveAt(i);
+            }
         }
 
         /// <summary>
@@ -615,8 +675,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
         private void pushTimingTintStrength()
         {
-            foreach (var d in displays)
-                d.SetTimingTintStrength(timingTintMinStrength.Value, timingTintMaxStrength.Value);
+            foreach (int index in mounted)
+                displays[index]!.SetTimingTintStrength(timingTintMinStrength.Value, timingTintMaxStrength.Value);
         }
 
         private void pushTimingTintColours()
@@ -624,8 +684,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             var early = TypeBeatRulesetConfigManager.TintColour(timingTintEarlyColour.Value, TypeBeatStyle.EarlyTint);
             var late = TypeBeatRulesetConfigManager.TintColour(timingTintLateColour.Value, TypeBeatStyle.LateTint);
 
-            foreach (var d in displays)
-                d.SetTimingTintColours(early, late);
+            foreach (int index in mounted)
+                displays[index]!.SetTimingTintColours(early, late);
         }
 
         /// <summary>
@@ -641,6 +701,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 return;
 
             var d = displays[abandoned.LineIndex];
+            if (d == null)
+                return;
 
             foreach (int cellIndex in abandoned.CellIndices)
                 d.RefreshCell(cellIndex);
@@ -720,7 +782,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         {
             if (judgement.LineIndex >= 0 && judgement.LineIndex < displays.Length)
             {
-                var d = displays[judgement.LineIndex];
+                var d = mount(judgement.LineIndex);
                 d.RefreshCell(judgement.CellIndex);
                 d.PlayJudgementFeedback(judgement);
 
@@ -829,8 +891,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             holdsBrokenByTick.Clear();
 
             // A rebuild announces no hold tails, so every bar goes back to empty.
-            foreach (var display in displays)
-                display.ResetHoldBars();
+            foreach (int index in mounted)
+                displays[index]!.ResetHoldBars();
         }
 
         protected override void Update()
@@ -846,8 +908,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 availableLineWidth = lineWidth;
                 bool resized = false;
 
-                foreach (var display in displays)
-                    resized |= display.SetMaximumWidth(lineWidth);
+                foreach (int index in mounted)
+                    resized |= displays[index]!.SetMaximumWidth(lineWidth);
 
                 if (resized)
                 {
@@ -881,10 +943,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 {
                     awaitingDimLine = active;
                     awaitingDimApplied = awaiting;
-                    displays[active].SetLineDim(awaiting ? 0.4f : 0f);
+                    mount(active).SetLineDim(awaiting ? 0.4f : 0f);
                 }
 
-                var d = displays[active];
+                var d = mount(active);
 
                 // Player caret follows the typing caret index. While a hold on this line is down the engine's caret
                 // is already past the held letter, but on screen it rides the hold's track with the fill, as the sung
@@ -915,7 +977,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 // song is more than one line from the focused line it is off the visible stack, so
                 // the sung caret hides rather than parking at a phantom position.
                 int sungLine = sungLineFor(active);
-                var sd = displays[sungLine];
+                var sd = mount(sungLine);
                 SungLineIndex = sungLine;
 
                 // Every syllable within its Great window lights under every playhead style.
@@ -984,8 +1046,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             {
                 if (laidOutFocus != int.MaxValue)
                 {
-                    foreach (var d in displays)
-                        d.FadeTo(0f, TypeBeatStyle.SCREEN_FADE_DURATION, Easing.OutQuint);
+                    foreach (int index in mounted)
+                        displays[index]!.FadeTo(0f, TypeBeatStyle.SCREEN_FADE_DURATION, Easing.OutQuint);
                     laidOutFocus = int.MaxValue;
                 }
 
@@ -997,6 +1059,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             updatePushWarning();
             updateFlashlight();
             updateRecite();
+            evictHiddenRows(active >= 0 ? active : Math.Max(0, engine.NextUnsealedLineIndex));
         }
 
         /// <summary>
@@ -1019,8 +1082,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             if (drawableRuleset?.HideUpcomingText != true)
                 return;
 
-            foreach (var d in displays)
-                d.SetReciteEnabled(true);
+            foreach (int index in mounted)
+                displays[index]!.SetReciteEnabled(true);
         }
 
         /// <summary>
@@ -1077,20 +1140,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             if (!haveWindow)
             {
-                foreach (var d in displays)
-                    d.HideForFlashlight();
+                foreach (int index in mounted)
+                    displays[index]!.HideForFlashlight();
 
                 return;
             }
 
-            var windows = FlashlightWindow.ComputeStreamWindows(lineCountableCounts, caretStreamSlot, radius, maxRightSlot);
-
-            for (int k = 0; k < displays.Length; k++)
+            foreach (int k in mounted)
             {
-                if (!engine.IsFinished && !windows[k].IsHidden)
-                    displays[k].SetFlashlightWindow(windows[k], showSweep: k == active);
+                var window = FlashlightWindow.WindowForSegment(countableBase[k], lineCountableCounts[k], totalCountable, caretStreamSlot, radius, maxRightSlot);
+                if (!engine.IsFinished && !window.IsHidden)
+                    displays[k]!.SetFlashlightWindow(window, showSweep: k == active);
                 else
-                    displays[k].HideForFlashlight();
+                    displays[k]!.HideForFlashlight();
             }
         }
 
@@ -1155,7 +1217,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 if (firstCell >= 0)
                 {
-                    var d = displays[upcoming];
+                    var d = mount(upcoming);
                     Vector2 point = d.ToSpaceOfOtherDrawable(d.PositionOfCell(firstCell), this);
                     var barPos = new Vector2(point.X, point.Y + d.LineHeight + CUE_BAR_OFFSET * sizeRatio);
 
@@ -1238,7 +1300,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             if (engine.DragCutoffAt is double cutoff && active >= 0 && active < displays.Length)
             {
-                var d = displays[active];
+                var d = mount(active);
 
                 // PositionOfCell(Cells.Count) is the documented end of the line, so the bar hangs off
                 // the last character rather than off the caret, which is somewhere mid-line by
@@ -1355,9 +1417,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // clock, which may not be running yet (pre-roll) or may be frozen (scrubbing).
             double dur = animate && laidOutFocus != int.MinValue ? TypeBeatStyle.LINE_SCROLL_DURATION : 0;
 
-            for (int k = 0; k < displays.Length; k++)
+            ensureWindow(active);
+            foreach (int k in mounted)
             {
-                var d = displays[k];
+                var d = displays[k]!;
 
                 switch (k - active)
                 {
@@ -1407,9 +1470,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // running, so the initial state must not depend on transforms.
             double dur = laidOutFocus == int.MinValue ? 0 : TypeBeatStyle.LINE_SCROLL_DURATION;
 
-            for (int k = 0; k < displays.Length; k++)
+            ensureWindow(upcoming);
+            foreach (int k in mounted)
             {
-                var d = displays[k];
+                var d = displays[k]!;
 
                 switch (k - upcoming)
                 {
@@ -1464,6 +1528,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 return;
 
             var d = displays[index];
+            if (d == null)
+                return;
+
             int count = d.Line.Cells.Count;
             for (int c = 0; c < count; c++)
                 d.RefreshCell(c);
@@ -1525,10 +1592,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // to whatever the song has not finished, then walk forward over everything it has: the two
             // loops cannot fight, since neither moves past a line whose own song-window is still open.
 
-            while (songLine > 0 && time < songWindowClosesAt(displays[songLine - 1].Line))
+            while (songLine > 0 && time < songWindowClosesAt(engine.Lines[songLine - 1]))
                 songLine--;
 
-            while (songLine + 1 < displays.Length && time >= songWindowClosesAt(displays[songLine].Line))
+            while (songLine + 1 < displays.Length && time >= songWindowClosesAt(engine.Lines[songLine]))
                 songLine++;
 
             return songLine;
@@ -1577,13 +1644,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             foreach (int previous in syllableLitLines)
                 if (previous < lo || previous > hi)
-                    displays[previous].SetSungSyllable(-1);
+                    displays[previous]?.SetSungSyllable(-1);
 
             syllableLitLines.Clear();
 
             for (int candidate = lo; candidate <= hi; candidate++)
             {
-                displays[candidate].SetSungWindow(time);
+                mount(candidate).SetSungWindow(time);
                 syllableLitLines.Add(candidate);
             }
         }
@@ -1597,12 +1664,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         private void setSungSweep(int lineIndex, double sung)
         {
             if (sweptLine != lineIndex && sweptLine >= 0 && sweptLine < displays.Length)
-                displays[sweptLine].SetSungPosition(0);
+                displays[sweptLine]?.SetSungPosition(0);
 
             sweptLine = lineIndex;
 
             if (lineIndex >= 0 && lineIndex < displays.Length)
-                displays[lineIndex].SetSungPosition(sung);
+                mount(lineIndex).SetSungPosition(sung);
         }
 
         private void setCaretsVisible(bool showPlayer, bool showSung)
@@ -1692,7 +1759,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             if (target >= 0 && target < displays.Length && target != engine.ActiveLineIndex)
             {
-                var d = displays[target];
+                var d = mount(target);
                 int cell = firstTypeableIndex(engine.Lines[target]);
                 Vector2 local = d.ToSpaceOfOtherDrawable(d.PositionOfCell(cell < 0 ? 0 : cell), this);
                 position = ToScreenSpace(local);
@@ -1772,14 +1839,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// <summary>The row pitch the stack is currently laid out at (see <see cref="EffectiveRowPitch"/>).</summary>
         public float RowPitch => lineGap;
 
-        public LyricLineDisplay? DisplayAt(int index) => index >= 0 && index < displays.Length ? displays[index] : null;
+        public LyricLineDisplay? DisplayAt(int index) => index >= 0 && index < displays.Length ? mount(index) : null;
 
         public LyricLineDisplay? ActiveDisplay
         {
             get
             {
                 int active = engine.ActiveLineIndex;
-                return active >= 0 && active < displays.Length ? displays[active] : null;
+                return active >= 0 && active < displays.Length ? mount(active) : null;
             }
         }
     }

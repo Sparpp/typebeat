@@ -147,7 +147,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             int segBase = 0;
             for (int k = 0; k < m; k++)
             {
-                result[k] = windowForSegment(segBase, lineCountableCounts[k], total, caretStreamSlot, radius, maxRightSlot);
+                result[k] = WindowForSegment(segBase, lineCountableCounts[k], total, caretStreamSlot, radius, maxRightSlot);
                 segBase += lineCountableCounts[k];
             }
 
@@ -158,7 +158,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// and on the right to <paramref name="maxRightSlot"/>) down to the segment
         /// [segBase, segBase+segCount-1], reporting which side, if any, carries the window's soft outer
         /// edge.</summary>
-        private static LineWindow windowForSegment(int segBase, int segCount, int totalCountable, int caretStreamSlot, int radius, int maxRightSlot)
+        internal static LineWindow WindowForSegment(int segBase, int segCount, int totalCountable, int caretStreamSlot, int radius, int maxRightSlot)
         {
             if (segCount <= 0 || radius <= 0 || totalCountable <= 0)
                 return LineWindow.Hidden;
@@ -220,7 +220,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 total++;
             }
 
-            return windowForSegment(0, total, total, caretBudget, radius, int.MaxValue);
+            return WindowForSegment(0, total, total, caretBudget, radius, int.MaxValue);
         }
 
         /// <summary>A COUNTABLE cell: typeable and not a space. Spaces and punctuation do not spend the
