@@ -1415,6 +1415,61 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(beta.SyllableBoundaries.Single(), Is.EqualTo(1900.1).Within(1e-6), "the moved word keeps its shape");
         }
 
+        /// <summary>
+        /// "one two three" touch, "four" stands after a gap and "five" touches it. The edge between one and two takes two
+        /// and three along, up to four and no further, and down to one's shortest length.
+        /// </summary>
+        [TestCase(1500.1, 1500.1)]
+        [TestCase(1250, 1250)]
+        [TestCase(9000, 1700)]
+        [TestCase(0, 1005)]
+        public void RippleDragMovesTheTouchingRunUpToTheNextWord(double target, double expected)
+        {
+            var editorBeatmap = createLocalEditBeatmap("one two three four five", 1000, 3500, (1000, 1400), (1400, 1900), (1900, 2300), (2600, 3000), (3000, 3500));
+            var line = lineAt(editorBeatmap, 0);
+
+            int changes = 0;
+            editorBeatmap.TransactionEnded += () => changes++;
+
+            TypeBeatEditorOperations.RippleUnitBoundary(editorBeatmap, line, 0, target);
+
+            var units = line.Line.Units;
+            Assert.That(changes, Is.EqualTo(1), "one undo step");
+            Assert.That((units[0].StartTime, units[0].EndTime), Is.EqualTo((1000d, expected)));
+            Assert.That(units[1].StartTime, Is.EqualTo(expected), "still touching");
+            Assert.That(units[1].EndTime, Is.EqualTo(expected + 500).Within(1e-6));
+            Assert.That(units[2].StartTime, Is.EqualTo(units[1].EndTime), "still touching");
+            Assert.That(units[2].EndTime, Is.EqualTo(expected + 900).Within(1e-6));
+            Assert.That(units.Skip(3).Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (2600d, 3000d), (3000d, 3500d) }), "past the gap nothing moves");
+        }
+
+        /// <summary>A run that reaches the line's last word stops at the next line, and the sung end goes with it.</summary>
+        [Test]
+        public void RippleDragStopsAtTheEndOfTheLine()
+        {
+            var editorBeatmap = createTouchingBeatmap();
+            var line = lineAt(editorBeatmap, 0); // alpha [1000, 2000], beta [2000, 2800], line end 3000
+
+            TypeBeatEditorOperations.RippleUnitBoundary(editorBeatmap, line, 0, 2900);
+
+            assertWords(line, ("alpha", 1000, 2200, TimingSource.Explicit), ("beta", 2200, 3000, TimingSource.Explicit));
+            Assert.That(line.Line.SingEndTime, Is.EqualTo(3000));
+            assertReloadStable(editorBeatmap);
+        }
+
+        [Test]
+        public void RippleDragIgnoresWordsThatDoNotTouch()
+        {
+            var editorBeatmap = createThreeWordBeatmap();
+            var line = lineAt(editorBeatmap, 0);
+            var before = line.Line;
+
+            foreach (int left in new[] { -1, 0, 1, 2, 7 })
+                TypeBeatEditorOperations.RippleUnitBoundary(editorBeatmap, line, left, 2500);
+
+            Assert.That(line.Line, Is.SameAs(before));
+        }
+
         /// <summary>At or before its start, too close after it, or at or past its end: there is nothing to cut.</summary>
         [TestCase(900)]
         [TestCase(1000)]

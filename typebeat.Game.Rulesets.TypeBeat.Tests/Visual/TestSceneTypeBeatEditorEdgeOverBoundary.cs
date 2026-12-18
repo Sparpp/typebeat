@@ -80,6 +80,44 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("one undo puts 'You' back", () => you().StartTime == 3000 && lineAt(1).Line.StartTime == 3000);
         }
 
+        /// <summary>
+        /// On the edge two touching words share, Shift moves both sides of it and Ctrl+Shift takes the word after it along
+        /// whole, from either word's side.
+        /// </summary>
+        [TestCase(-3, false, 5600)]
+        [TestCase(3, false, 5600)]
+        [TestCase(-3, true, 5200)]
+        [TestCase(3, true, 5200)]
+        public void TestModifierDragOnASharedEdge(float grabOffset, bool ripple, double lastEnd)
+        {
+            showBothLines();
+
+            AddStep("hold the modifiers", () =>
+            {
+                InputManager.PressKey(Key.ShiftLeft);
+                if (ripple)
+                    InputManager.PressKey(Key.ControlLeft);
+            });
+            AddStep("hover the edge 'You' and 'are' share", () => InputManager.MoveMouseTo(atEdge(4400, grabOffset)));
+            AddUntilStep("the resize cursor shows", () => strip().ProvidingUserCursor);
+            AddStep("press", () => InputManager.PressButton(MouseButton.Left));
+            AddStep("drag left", () => InputManager.MoveMouseTo(atEdge(4000, 0)));
+            AddStep("release", () => InputManager.ReleaseButton(MouseButton.Left));
+            AddStep("let the modifiers go", () =>
+            {
+                InputManager.ReleaseKey(Key.ShiftLeft);
+                InputManager.ReleaseKey(Key.ControlLeft);
+            });
+
+            AddAssert("two words still", () => lineAt(1).Line.Units.Count, () => Is.EqualTo(2));
+            AddAssert("'You' ends where the edge was dropped", () => you().StartTime == 3000 && System.Math.Abs(you().EndTime - 4000) < 30);
+            AddAssert("'are' still touches it", () => are().StartTime == you().EndTime);
+            AddAssert("'are' ends where it should", () => are().EndTime, () => Is.EqualTo(lastEnd).Within(ripple ? 30 : 0));
+
+            AddStep("undo", () => Editor.Undo());
+            AddUntilStep("one undo puts both back", () => you().EndTime == 4400 && are().StartTime == 4400 && are().EndTime == 5600);
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void TestPressOnTheBoundaryOutsideTheBlockDragsTheLine(bool above)
@@ -125,6 +163,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private void showBothLines()
         {
+            // Off the strip: arriving at an edge straight from another word, that word's hover loss clears the cursor again.
+            AddStep("park the mouse", () => InputManager.MoveMouseTo(Vector2.Zero));
             AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
             AddStep("view the two lines", () =>
             {
@@ -164,6 +204,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private TypeBeatHitObject lineAt(int index) => EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>().OrderBy(h => h.StartTime).ElementAt(index);
 
         private TimedUnit you() => lineAt(1).Line.Units[0];
+
+        private TimedUnit are() => lineAt(1).Line.Units[1];
+
+        private Vector2 atEdge(double time, float dx) => onBlock(block(), strip().PositionOf(time) - strip().PositionOf(3000) + dx);
 
         private BackingVocal ooh() => lineAt(1).Line.BackingVocals[0];
     }

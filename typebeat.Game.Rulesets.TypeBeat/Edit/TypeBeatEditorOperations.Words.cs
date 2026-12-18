@@ -31,18 +31,67 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (!editorBeatmap.HitObjects.Contains(hitObject) || unitIndex < 0 || unitIndex >= line.Units.Count)
                 return false;
 
-            double cutEnd = line.Units[unitIndex].EndTime;
-
-            if (time < line.Units[unitIndex].StartTime + MIN_WORD_SPAN_MS || time >= cutEnd)
+            if (time < line.Units[unitIndex].StartTime + MIN_WORD_SPAN_MS || time >= line.Units[unitIndex].EndTime)
                 return false;
 
-            double previousLastEnd = lastUnitEnd(line);
-            var units = line.Units.ToArray();
-            units[unitIndex] = retime(units[unitIndex], units[unitIndex].StartTime, time, TimingSource.Explicit, 1);
+            ripple(editorBeatmap, hitObject, unitIndex, line.Units.Count - 1, time);
+            return true;
+        }
 
-            // Measured from the cut rather than by subtracting a delta, so words that touched still touch exactly.
-            for (int i = unitIndex + 1; i < units.Length; i++)
-                units[i] = retime(units[i], time + (units[i].StartTime - cutEnd), time + (units[i].EndTime - cutEnd), TimingSource.Explicit, 1, translate: true);
+        /// <summary>
+        /// RIPPLE DRAG: moves the edge word <paramref name="leftIndex"/> shares with the next word to <paramref name="newTime"/>,
+        /// and every word TOUCHING on from there with it by the same amount, so only the left word changes length. This is
+        /// the Ctrl+Shift gesture on a word edge; Shift alone keeps the words after the edge where they end
+        /// (<see cref="SetSharedUnitBoundary"/>). One undo step.
+        ///
+        /// <para>The moved run ends at the first gap: words past it keep their times. It stops where it meets the next word
+        /// (or the end of the line), and where the left word is down to <see cref="MIN_WORD_SPAN_MS"/>. No-op unless the two
+        /// words touch exactly, the rule <see cref="SetSharedUnitBoundary"/> has.</para>
+        /// </summary>
+        public static void RippleUnitBoundary(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, int leftIndex, double newTime)
+        {
+            var units = hitObject.Line.Units;
+
+            if (leftIndex < 0 || leftIndex + 1 >= units.Count || units[leftIndex].EndTime != units[leftIndex + 1].StartTime)
+                return;
+
+            int last = leftIndex + 1;
+
+            while (last + 1 < units.Count && units[last].EndTime == units[last + 1].StartTime)
+                last++;
+
+            double wall = unitCeiling(editorBeatmap, hitObject, last);
+            double min = units[leftIndex].StartTime + MIN_WORD_SPAN_MS;
+            double max = wall - (units[last].EndTime - units[leftIndex].EndTime);
+
+            // An imported word may already be shorter than the authoring minimum, with no room after the run to grow it.
+            if (max < min)
+                return;
+
+            ripple(editorBeatmap, hitObject, leftIndex, last, Math.Clamp(newTime, min, max), wall);
+        }
+
+        /// <summary>
+        /// Ends word <paramref name="unitIndex"/> at <paramref name="newEnd"/> and moves the words after it, up to and
+        /// including <paramref name="last"/>, by as much as that end moved. A run that arrives at <paramref name="wall"/>
+        /// ends on it exactly, so it touches what is there.
+        /// </summary>
+        private static void ripple(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, int unitIndex, int last, double newEnd, double wall = double.PositiveInfinity)
+        {
+            var line = hitObject.Line;
+            double previousLastEnd = lastUnitEnd(line);
+            double oldEnd = line.Units[unitIndex].EndTime;
+            var units = line.Units.ToArray();
+
+            units[unitIndex] = retime(units[unitIndex], units[unitIndex].StartTime, newEnd, TimingSource.Explicit, 1);
+
+            // Measured from the moved end rather than by adding a delta, so words that touched still touch exactly.
+            for (int i = unitIndex + 1; i <= last; i++)
+            {
+                double start = newEnd + (units[i].StartTime - oldEnd);
+                double end = newEnd + (units[i].EndTime - oldEnd);
+                units[i] = retime(units[i], start, Math.Abs(end - wall) < 1e-6 ? wall : end, TimingSource.Explicit, 1, translate: true);
+            }
 
             editorBeatmap.BeginChange();
             setLine(editorBeatmap, hitObject, new LyricLine
@@ -61,7 +110,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             promoteToWordGranularity(editorBeatmap);
             syncSingEndToLastUnit(editorBeatmap, hitObject, previousLastEnd);
             editorBeatmap.EndChange();
-            return true;
         }
 
         /// <summary>

@@ -49,7 +49,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     /// dragging an edge two TOUCHING words share drags that boundary instead, moving the left
     /// word's end and the right word's start together
     /// (<see cref="TypeBeatEditorOperations.SetSharedUnitBoundary"/>), the word-level echo of the
-    /// line boundary above. Per-line sung-end flags and alternating line bands complete the
+    /// line boundary above. CTRL+SHIFT (or Cmd) there instead takes every word touching on from the
+    /// edge along with it (<see cref="TypeBeatEditorOperations.RippleUnitBoundary"/>). Per-line sung-end flags and alternating line bands complete the
     /// picture. Poll-synced: children are rebuilt only when the line set / text layout changes
     /// and are repositioned in place otherwise, so a block survives its own drag while the
     /// model updates per frame beneath it.
@@ -1013,6 +1014,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // of that boundary, or -1 for an ordinary drag. Decided once at drag start.
             private int sharedBoundaryLeftIndex = -1;
 
+            // Whether that drag is a ripple (Ctrl or Cmd held too): the words touching on from the edge come along.
+            private bool rippleDrag;
+
             // Multi-select drag: captured at drag start so a uniform delta applies to the whole group.
             private bool groupDrag;
             private int[] groupIndices = Array.Empty<int>();
@@ -1305,6 +1309,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // the gesture out from under the mapper's hand. A group drag keeps its own uniform
                 // delta semantics, and Shift on the block BODY is still a plain rigid move.
                 sharedBoundaryLeftIndex = !groupDrag && e.ShiftPressed ? sharedBoundaryAt(grab) : -1;
+                rippleDrag = e.ControlPressed || e.SuperPressed;
 
                 state.BeginInteraction();
                 editorBeatmap.BeginChange();
@@ -1355,8 +1360,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 if (sharedBoundaryLeftIndex >= 0)
                 {
-                    // Shift+edge: the shared boundary itself follows the cursor, retiming both words.
-                    TypeBeatEditorOperations.SetSharedUnitBoundary(editorBeatmap, hitObject, sharedBoundaryLeftIndex, boundaryTime);
+                    // Shift+edge: the shared boundary itself follows the cursor, retiming both words, or with
+                    // Ctrl moving the whole touching run after it.
+                    if (rippleDrag)
+                        TypeBeatEditorOperations.RippleUnitBoundary(editorBeatmap, hitObject, sharedBoundaryLeftIndex, boundaryTime);
+                    else
+                        TypeBeatEditorOperations.SetSharedUnitBoundary(editorBeatmap, hitObject, sharedBoundaryLeftIndex, boundaryTime);
+
                     return;
                 }
 
