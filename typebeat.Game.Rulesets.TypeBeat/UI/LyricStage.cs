@@ -776,7 +776,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 Origin = Anchor.Centre,
                 Font = TypeBeatStyle.Mono(rejected_letter_size * sizeRatio),
                 Colour = TypeBeatStyle.ErrorChar,
-                Text = (c == ' ' ? '_' : c).ToString(),
+                Text = GlyphStrings.For(c == ' ' ? '_' : c),
                 Position = playerCaret.Position + new Vector2(dir * rejected_letter_offset.X, rejected_letter_offset.Y) * sizeRatio,
                 ShadowColour = TypeBeatStyle.TextShadow,
                 ShadowOffset = TypeBeatStyle.TEXT_SHADOW_OFFSET,

@@ -1049,7 +1049,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 var probe = new OsuSpriteText
                 {
                     Font = TypeBeatStyle.Lyric(requestedFontSize, fontFamily),
-                    Text = FreestyleGlyphs.CANDIDATES[i].ToString(),
+                    Text = GlyphStrings.For(FreestyleGlyphs.CANDIDATES[i]),
                     Alpha = 0f,
                 };
 
@@ -1080,7 +1080,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             shimmerTick = FreestyleGlyphs.TickFor(Time.Current);
 
             foreach (int i in freestyleCells)
-                cells[i].Text = FreestyleGlyphs.Glyph(shimmerPool, shimmerTick, i).ToString();
+                cells[i].Text = GlyphStrings.For(FreestyleGlyphs.Glyph(shimmerPool, shimmerTick, i));
         }
 
         protected override void Update()
@@ -1154,7 +1154,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (freestyleRenderedState[k] != source.State)
                     RefreshCell(i);
                 else if (advanced && freestyleAnimated && source.State == CellState.Untyped)
-                    cells[i].Text = FreestyleGlyphs.Glyph(shimmerPool, tick, i).ToString();
+                    cells[i].Text = GlyphStrings.For(FreestyleGlyphs.Glyph(shimmerPool, tick, i));
 
                 // The patch follows its cell's fades, pop-in growth and shakes, which all act on the cell.
                 var patch = freestylePatches[k];
@@ -1801,7 +1801,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             int head = line.JamoBlockHead(cellIndex);
 
             if (head < 0)
-                return line.Cells[cellIndex].Expected.ToString();
+                return GlyphStrings.For(line.Cells[cellIndex].Expected);
 
             return head == cellIndex ? BlockGlyph(line, head) : string.Empty;
         }
@@ -1996,7 +1996,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 // character comes back. Without this the two would be written by different code paths
                 // and a corrected word would leave the character standing over a dot that had gone.
                 var source = Line.Cells[cellIndex];
-                cells[cellIndex].Text = GapGlyph(spaceErrorDotsEnabled, dotted, source.Expected, source.State, source.TypedChar).ToString();
+                cells[cellIndex].Text = GlyphStrings.For(GapGlyph(spaceErrorDotsEnabled, dotted, source.Expected, source.State, source.TypedChar));
             }
         }
 
@@ -2258,8 +2258,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // still written exactly once, at construction, and this cannot become a per-refresh
             // string allocation across the whole line.
             if (source.Expected == ' ')
-                cell.Text = GapGlyph(spaceErrorDotsEnabled, cellIndex < gapDotFlags.Length && gapDotFlags[cellIndex],
-                    source.Expected, source.State, source.TypedChar).ToString();
+                cell.Text = GlyphStrings.For(GapGlyph(spaceErrorDotsEnabled, cellIndex < gapDotFlags.Length && gapDotFlags[cellIndex],
+                    source.Expected, source.State, source.TypedChar));
 
             switch (source.State)
             {
@@ -2328,9 +2328,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             };
 
             if (source.State == CellState.Untyped)
-                cell.Text = FreestyleGlyphs.Glyph(shimmerPool, shimmerTick, cellIndex).ToString();
+                cell.Text = GlyphStrings.For(FreestyleGlyphs.Glyph(shimmerPool, shimmerTick, cellIndex));
             else if (source.TypedChar is char typed)
-                cell.Text = typed.ToString();
+                cell.Text = GlyphStrings.For(typed);
 
             // else (Missed, never typed): keep whatever glyph the shimmer last left, dimmed.
 
