@@ -234,7 +234,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             var children = rows.Children;
 
             for (int i = 0; i < children.Count; i++)
-                children[i].Alpha = state.HiddenByTapScope(children[i].HitObject) ? 0 : 1;
+            {
+                var row = children[i];
+                row.Alpha = state.HiddenByTapScope(row.HitObject) ? 0 : 1;
+
+                // Leave the row and its caption in the flow so scrolling and tap-scope layout
+                // remain exact. Only defer creation of the editable glyphs outside the viewport.
+                float y = i > 0 && row.Y <= 0 ? i * 36 : row.Y;
+                row.DeferGlyphs = children.Count > 48 && row.HitObject != state.ActiveLine.Value
+                                  && (y + row.DrawHeight < scroll.Current - 240 || y > scroll.Current + Math.Max(768, scroll.DrawHeight) + 240);
+            }
         }
 
         protected override void UpdateAfterChildren()
@@ -435,6 +444,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             private OsuSpriteText indexText = null!;
             private OsuSpriteText timeText = null!;
             private LineTextBox textBox = null!;
+            internal bool DeferGlyphs;
+            private bool textInitialised;
             private OsuSpriteText originalCaption = null!;
             private bool? renderedOriginalView;
             private string? lyricFontFamily;
@@ -757,8 +768,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 bool focused = textBox.HasFocus;
                 string shown = focused ? display : restText;
 
-                if ((!focused || modeChanged) && textBox.Text != shown)
-                    textBox.Text = shown;
+                if (focused || !DeferGlyphs || textInitialised)
+                {
+                    if ((!textInitialised || !focused || modeChanged) && textBox.Text != shown)
+                        textBox.Text = shown;
+                    textInitialised = true;
+                }
 
                 // The marks belong to the rest text only: hidden while focused (the pipes are the
                 // marks there), with the setting off, and for the frame a commit's text is still up.
