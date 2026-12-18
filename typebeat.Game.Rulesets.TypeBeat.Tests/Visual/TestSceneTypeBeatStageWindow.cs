@@ -12,6 +12,7 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
+using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Tests.Visual;
@@ -32,34 +33,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         public void SeekAcrossLongSongAndReturn()
         {
             double time = 2200;
-            AddStep("create drawable ruleset", () =>
-            {
-                var ruleset = new TypeBeatRuleset();
-
-                var lines = Enumerable.Range(0, 30).Select(i => markedLine(i * 10000, i * 10000 + 2000));
-                var beatmap = new Beatmap
-                {
-                    HitObjects = lines.Select((l, i) => (Rulesets.Objects.HitObject)new TypeBeatHitObject
-                    {
-                        StartTime = l.StartTime,
-                        LineIndex = i,
-                        Line = l,
-                        Granularity = TimingGranularity.Syllable,
-                    }).ToList(),
-                };
-                beatmap.BeatmapInfo.Ruleset = ruleset.RulesetInfo;
-
-                var playable = CreateWorkingBeatmap(beatmap).GetPlayableBeatmap(ruleset.RulesetInfo, Array.Empty<Mod>());
-
-                manualClock = new ManualClock { CurrentTime = time };
-
-                Child = new Container
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    Clock = new FramedClock(manualClock),
-                    Child = drawableRuleset = (DrawableTypeBeatRuleset)ruleset.CreateDrawableRulesetWith(playable),
-                };
-            });
+            createRuleset(time);
 
             AddUntilStep("first row loaded", () => drawableRuleset.IsLoaded && stage.IsLoaded && stage.ActiveDisplay?.Line == engine.Lines[0]);
             AddAssert("only nearby rows mounted", () => stage.ChildrenOfType<LyricLineDisplay>().Count() <= 7);
@@ -77,6 +51,51 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 AddUntilStep("old rows released", () => stage.ChildrenOfType<LyricLineDisplay>().Count() <= 7);
             }
         }
+
+        /// <summary>Rows are built during play, so one built while Flashlight hides it must hide its underline too, not only its letters.</summary>
+        [Test]
+        public void FlashlightHidesTheUnderlineOfARowBuiltDuringPlay()
+        {
+            createRuleset(2200, new TypeBeatModFlashlight());
+            AddUntilStep("first row loaded", () => drawableRuleset.IsLoaded && stage.IsLoaded && stage.ActiveDisplay?.Line == engine.Lines[0]);
+
+            AddStep("go to row 15", () => manualClock.CurrentTime = 15 * 10000 + 2200);
+            AddUntilStep("clock settled", () => Math.Abs(stage.Clock.CurrentTime - manualClock.CurrentTime) < 1);
+            AddStep("rebuild at current time", () => engine.Rebuild(e => e.Update(manualClock.CurrentTime)));
+            AddUntilStep("next row on screen", () => stage.ActiveDisplay?.Line == engine.Lines[15] && stage.DisplayAt(16) is { IsLoaded: true, Alpha: 1 });
+            AddAssert("its letters are hidden", () => Enumerable.Range(0, stage.DisplayAt(16)!.CellCount).Max(stage.DisplayAt(16)!.CellAlpha), () => Is.EqualTo(0));
+            AddAssert("its underline is hidden", () => stage.DisplayAt(16)!.SweepTrackAlpha, () => Is.EqualTo(0));
+        }
+
+        private void createRuleset(double time, params Mod[] mods) =>
+            AddStep("create drawable ruleset", () =>
+            {
+                var ruleset = new TypeBeatRuleset();
+
+                var lines = Enumerable.Range(0, 30).Select(i => markedLine(i * 10000, i * 10000 + 2000));
+                var beatmap = new Beatmap
+                {
+                    HitObjects = lines.Select((l, i) => (Rulesets.Objects.HitObject)new TypeBeatHitObject
+                    {
+                        StartTime = l.StartTime,
+                        LineIndex = i,
+                        Line = l,
+                        Granularity = TimingGranularity.Syllable,
+                    }).ToList(),
+                };
+                beatmap.BeatmapInfo.Ruleset = ruleset.RulesetInfo;
+
+                var playable = CreateWorkingBeatmap(beatmap).GetPlayableBeatmap(ruleset.RulesetInfo, mods);
+
+                manualClock = new ManualClock { CurrentTime = time };
+
+                Child = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Clock = new FramedClock(manualClock),
+                    Child = drawableRuleset = (DrawableTypeBeatRuleset)ruleset.CreateDrawableRulesetWith(playable, mods),
+                };
+            });
 
         private static LyricLine markedLine(double start, double firstWord) => new LyricLine
         {
