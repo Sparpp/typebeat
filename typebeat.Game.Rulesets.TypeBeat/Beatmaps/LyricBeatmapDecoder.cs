@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text.Json;
 using osu.Framework.Logging;
 using typebeat.Game.Beatmaps;
@@ -224,6 +225,40 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     Line = lines[i],
                     Granularity = granularity,
                 });
+            }
+
+            // Auto-enable Polyglot for maps whose stored text is in a non-Latin script
+            // (e.g. Cyrillic).  Without this flag the difficulty calculator and the gameplay
+            // engine treat every non-ASCII cell as untypeable and report 0 complexity / 0 notes.
+            bool hasCyrillic = lines.Any(l => l.RawText != null && l.RawText.Any(c => c >= '\u0400' && c <= '\u04FF'));
+            if (hasCyrillic)
+            {
+                foreach (var obj in beatmap.HitObjects.OfType<TypeBeatHitObject>())
+                {
+                    obj.Polyglot = true;
+                    obj.PolyglotLanguage = "russian";
+
+                    // PolyglotLine.Derive skips lines where Original == null.
+                    // For Cyrillic maps the text IS the original -- set it so Derive processes it.
+                    var line = obj.Line;
+                    if (line != null && line.Original == null
+                        && line.RawText != null && line.RawText.Any(c => c >= '\u0400' && c <= '\u04FF'))
+                    {
+                        obj.Line = new LyricLine
+                        {
+                            RawText = line.RawText,
+                            StartTime = line.StartTime,
+                            EndTime = line.EndTime,
+                            SingEndTime = line.SingEndTime,
+                            Units = line.Units,
+                            SealGraceMs = line.SealGraceMs,
+                            Estimated = line.Estimated,
+                            Original = line.RawText,
+                            UnromanisedWords = line.UnromanisedWords,
+                            BackingVocals = line.BackingVocals,
+                        };
+                    }
+                }
             }
 
             bool anyExplicitWords()

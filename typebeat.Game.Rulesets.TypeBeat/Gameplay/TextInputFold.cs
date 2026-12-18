@@ -99,5 +99,73 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// </summary>
         public static bool Typeable(char c, bool punctuation)
             => Typeability.IsTypeable(c) || (punctuation && Typeability.IsPunctuation(c));
+
+        /// <summary>
+        /// RUSSIAN / POLYGLOT INPUT: same as <see cref="Fold"/> but also passes through any Unicode
+        /// letter or digit that <see cref="Typeability.IsPolyglotTypeCell"/> accepts — Cyrillic,
+        /// Greek, CJK, etc. Latin letters go through the normal diacritic-strip path; non-Latin
+        /// letters bypass NFD (which would corrupt precomposed Cyrillic like ё or й) and are
+        /// yielded in lower-case NFC. Use this instead of <see cref="Fold"/> when the map's raw
+        /// text contains Cyrillic (or any non-ASCII script) so the engine receives the same
+        /// character the lyric cell stores.
+        /// </summary>
+        public static IEnumerable<char> FoldPolyglot(string? committed, bool punctuation = true)
+        {
+            if (string.IsNullOrEmpty(committed))
+                yield break;
+
+            string nfc;
+            try { nfc = committed.Normalize(NormalizationForm.FormC); }
+            catch (ArgumentException) { nfc = committed; }
+
+            foreach (char c in nfc)
+            {
+                if (char.IsSurrogate(c) || char.IsControl(c))
+                    continue;
+
+                // Non-ASCII letter/mark: bypass Latin-only diacritic stripping and yield lower-case.
+                if (c > 0x7F && Typeability.IsPolyglotCell(c))
+                {
+                    yield return char.ToLowerInvariant(c);
+                    continue;
+                }
+
+                // Space: always typeable.
+                if (c == ' ')
+                {
+                    yield return c;
+                    continue;
+                }
+
+                // Punctuation in Polyglot mode.
+                if (punctuation && Typeability.IsPolyglotPunctuation(c))
+                {
+                    yield return c;
+                    continue;
+                }
+
+                // Latin path: diacritic strip + special letters, same as Fold.
+                string decomposed;
+                try { decomposed = c.ToString().Normalize(NormalizationForm.FormD); }
+                catch (ArgumentException) { decomposed = c.ToString(); }
+
+                foreach (char d in decomposed)
+                {
+                    if (CharUnicodeInfo.GetUnicodeCategory(d) == UnicodeCategory.NonSpacingMark)
+                        continue;
+
+                    if (Typeability.SPECIAL_LETTERS.TryGetValue(d, out string? spelled) || Romaniser.LATIN_EXTRAS.TryGetValue(d, out spelled))
+                    {
+                        foreach (char s in spelled)
+                            if (Typeable(s, punctuation)) yield return s;
+                        continue;
+                    }
+
+                    char folded = Typeability.FoldTypographic(d);
+                    if (Typeable(folded, punctuation))
+                        yield return folded;
+                }
+            }
+        }
     }
 }
