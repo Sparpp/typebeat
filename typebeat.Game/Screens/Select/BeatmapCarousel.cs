@@ -473,6 +473,8 @@ namespace typebeat.Game.Screens.Select
                             // "Group by WPM" and "Sort by WPM" (see StoredBeatmapFacts); written by save and by the
                             // background backfill, which churns only once, after the realm schema 59 migration
                             oldBeatmap.TargetWpm.Equals(newBeatmap.TargetWpm) &&
+                            // the "wpm" and "cpm" search filters, backfilled the same way after schema 69
+                            oldBeatmap.AverageWpm.Equals(newBeatmap.AverageWpm) &&
                             // "Group by enabled on intro": the stored beatdrop, and the set's own override, which the
                             // "Use on game intro" toggle writes and which must move the set the moment it is toggled
                             oldBeatmap.HasIntroBeatdrop == newBeatmap.HasIntroBeatdrop &&

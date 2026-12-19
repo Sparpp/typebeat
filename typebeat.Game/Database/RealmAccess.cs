@@ -170,8 +170,12 @@ namespace typebeat.Game.Database
         ///                    map may declare several song languages), holding the persisted ids comma separated. The
         ///                    migration body carries every existing single value over as a one-entry list; an
         ///                    unspecified map (id 0) stays empty, which is the new "not chosen".
+        /// 69   2026-12-19    Added AverageWpm to BeatmapInfo (song select's "wpm" and "cpm" search filters), filled in
+        ///                    as "not yet processed" (-1) on every existing row, as 59 did for TargetWpm.
+        ///                    BackgroundDataStoreProcessor backfills it. TargetWpm is left alone, so grouping and
+        ///                    sorting by WPM keep working meanwhile. See StoredBeatmapFacts.
         /// </summary>
-        private const int schema_version = 68;
+        private const int schema_version = 69;
 
         /// <summary>
         /// Lock object which is held during <see cref="BlockAllOperations"/> sections, blocking realm retrieval during blocking periods.
@@ -1557,6 +1561,18 @@ namespace typebeat.Game.Database
                         // written by a build that predates it, but is dropped rather than kept as an unknown value.
                         metadataRows.ElementAt(i).Language = Enum.IsDefined(language) ? language : BeatmapLanguage.Unspecified;
                     }
+
+                    break;
+                }
+
+                case 69:
+                {
+                    // As case 59: the new column's realm default (0) would read as "processed, nothing typeable".
+                    // The realm is held in a local for the reason given in case 56 above.
+                    Realm realm = migration.NewRealm;
+
+                    foreach (var beatmap in realm.All<BeatmapInfo>())
+                        beatmap.AverageWpm = StoredBeatmapFacts.UNPROCESSED;
 
                     break;
                 }

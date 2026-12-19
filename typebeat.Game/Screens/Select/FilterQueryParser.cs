@@ -21,19 +21,23 @@ namespace typebeat.Game.Screens.Select
             @"\b(?<key>\w+)(?<op>(!?(:|=)|(>|<)(:|=)?))(?<value>("".*?""[!]?)|(\S*))",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+        /// <summary>A comparison written after the colon: <c>star:&gt;4</c>.</summary>
+        private static readonly Regex value_comparison_regex = new Regex(@"^([<>]=?|=)", RegexOptions.Compiled);
+
         internal static void ApplyQueries(FilterCriteria criteria, string query)
         {
             try
             {
-                foreach (Match match in query_syntax_regex.Matches(query))
+                query = query_syntax_regex.Replace(query, match =>
                 {
-                    string key = match.Groups["key"].Value.ToLowerInvariant();
-                    var op = parseOperator(match.Groups["op"].Value);
-                    string value = match.Groups["value"].Value;
+                    var term = new FilterCriteria { RulesetCriteria = criteria.RulesetCriteria };
 
-                    if (tryParseKeywordCriteria(criteria, key, value, op))
-                        query = query.Replace(match.ToString(), "");
-                }
+                    if (!tryParseTerm(term, match.Groups["key"].Value.ToLowerInvariant(), match.Groups["op"].Value, match.Groups["value"].Value))
+                        return match.Value;
+
+                    criteria.Terms.Add(term);
+                    return string.Empty;
+                });
             }
             catch (Exception e)
             {
@@ -41,6 +45,36 @@ namespace typebeat.Game.Screens.Select
             }
 
             criteria.SearchText = query;
+        }
+
+        /// <summary>
+        /// One filter as typed. Besides <c>key</c>, operator and value, a number or a date may be written the website's two
+        /// other ways (typebeat-web <c>Search/BeatmapSearchQuery.cs</c>): its comparison after the colon (<c>star:&gt;4</c>), and
+        /// a range with both ends included (<c>star:4-6</c>, <c>date:2025..2026</c>).
+        /// </summary>
+        private static bool tryParseTerm(FilterCriteria term, string key, string op, string value)
+        {
+            if (tryParseKeywordCriteria(term, key, value, parseOperator(op)))
+                return true;
+
+            if (op == ":" && value_comparison_regex.Match(value) is { Success: true } comparison)
+                return tryParseKeywordCriteria(term, key, value[comparison.Length..], parseOperator(comparison.Value));
+
+            return op is ":" or "="
+                   && trySplitRange(value, out string low, out string high)
+                   && tryParseKeywordCriteria(term, key, low, Operator.GreaterOrEqual)
+                   && tryParseKeywordCriteria(term, key, high, Operator.LessOrEqual);
+        }
+
+        private static bool trySplitRange(string value, out string low, out string high)
+        {
+            string separator = value.Contains("..", StringComparison.Ordinal) ? ".." : "-";
+            int at = value.IndexOf(separator, StringComparison.Ordinal);
+
+            low = at > 0 ? value[..at] : string.Empty;
+            high = at > 0 ? value[(at + separator.Length)..] : string.Empty;
+
+            return low.Length > 0 && high.Length > 0;
         }
 
         private static bool tryParseKeywordCriteria(FilterCriteria criteria, string key, string value, Operator op)
@@ -66,7 +100,23 @@ namespace typebeat.Game.Screens.Select
                     return TryUpdateCriteriaRange(ref criteria.OverallDifficulty, op, value);
 
                 case "length":
+                case "len":
                     return tryUpdateLengthRange(criteria, op, value);
+
+                case "bpm":
+                    return TryUpdateCriteriaRange(ref criteria.BPM, op, value, 0.5f);
+
+                case "target":
+                    return tryUpdatePaceRange(ref criteria.TargetWpm, op, value);
+
+                case "wpm":
+                    return tryUpdatePaceRange(ref criteria.AverageWpm, op, value);
+
+                case "cpm":
+                    return tryUpdatePaceRange(ref criteria.AverageCpm, op, value);
+
+                case "beatmapid":
+                    return TryUpdateCriteriaRange(ref criteria.OnlineSetID, op, value, tryParseInt);
 
                 case "lastplayed":
                     return tryUpdateDateAgoRange(ref criteria.LastPlayed, op, value);
@@ -76,6 +126,7 @@ namespace typebeat.Game.Screens.Select
 
                 case "created":
                 case "submitted":
+                case "date":
                     return tryUpdateRankedDateRange(ref criteria.DateSubmitted, op, value);
 
                 case "played":
@@ -130,10 +181,8 @@ namespace typebeat.Game.Screens.Select
                     return tryUpdateLanguage(criteria, op, value);
 
                 case "tag":
-                    var tagFilter = new FilterCriteria.OptionalTextFilter();
-                    TryUpdateCriteriaText(ref tagFilter, op, value);
-                    criteria.UserTags.Add(tagFilter);
-                    return true;
+                case "tags":
+                    return TryUpdateCriteriaText(ref criteria.Tags, op, value);
 
                 default:
                     return criteria.RulesetCriteria?.TryParseCustomKeywordCriteria(key, op, value) ?? false;
@@ -143,15 +192,16 @@ namespace typebeat.Game.Screens.Select
         /// <summary>
         /// <c>lang:</c> and <c>language:</c>, read exactly as the website's search box reads them
         /// (typebeat-web <c>Search/BeatmapSearchQuery.cs</c>, folding through <c>Packages/BeatmapLanguages.cs</c>):
-        /// equality only, the value matched case-insensitively against a language's name or one of the
-        /// site's aliases, quotes dropped. Anything else, "unspecified" included, is left as search text,
-        /// and a map whose language is not set never matches. Each one given must be one of the map's languages
-        /// (backlog 472), so two different languages match the maps that declare both. Pinned against the site by
+        /// equality and inequality only, the value matched case-insensitively against a language's name or one of the
+        /// site's aliases, quotes dropped. Anything else, "unspecified" included, is left as search text.
+        /// Each one given must be one of the map's languages (backlog 472), so two different languages match the maps
+        /// that declare both, and a map whose language is not set never matches. Each one excluded must be none of them,
+        /// which a map whose language is not set always passes. Pinned against the site by
         /// typebeat-web's <c>SearchOperatorParityTest</c>.
         /// </summary>
         private static bool tryUpdateLanguage(FilterCriteria criteria, Operator op, string value)
         {
-            if (op != Operator.Equal)
+            if (op != Operator.Equal && op != Operator.NotEqual)
                 return false;
 
             var language = languageFromSearchTerm(value.Replace("\"", string.Empty));
@@ -159,7 +209,7 @@ namespace typebeat.Game.Screens.Select
             if (language == BeatmapLanguage.Unspecified)
                 return false;
 
-            criteria.Languages.Add(language);
+            (op == Operator.NotEqual ? criteria.ExcludedLanguages : criteria.Languages).Add(language);
             return true;
         }
 
@@ -600,6 +650,28 @@ namespace typebeat.Game.Screens.Select
                     break;
             }
 
+            return true;
+        }
+
+        /// <summary>
+        /// A typing pace. <c>=</c> and <c>!=</c> compare the whole number the game shows, every other operator the stored
+        /// figure, as on the website.
+        /// </summary>
+        private static bool tryUpdatePaceRange(ref FilterCriteria.OptionalRange<double> range, Operator op, string val)
+        {
+            if (op != Operator.Equal && op != Operator.NotEqual)
+                return TryUpdateCriteriaRange(ref range, op, val, 0);
+
+            if (!tryParseDoubleWithPoint(val, out double value))
+                return false;
+
+            // No whole number is a fraction, so one matches nothing.
+            double tolerance = double.IsInteger(value) ? 0.5 : 0;
+
+            range.Min = value - tolerance;
+            range.Max = value + tolerance;
+            range.IsLowerInclusive = tolerance > 0;
+            range.InvertRange = op == Operator.NotEqual;
             return true;
         }
 

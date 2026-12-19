@@ -43,13 +43,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.Multiple(() =>
             {
                 Assert.That(beatmap.TargetWpm, Is.EqualTo(-1));
+                Assert.That(beatmap.AverageWpm, Is.EqualTo(-1));
                 Assert.That(beatmap.HasIntroBeatdrop, Is.False);
                 Assert.That(StoredBeatmapFacts.IsProcessed(beatmap), Is.False);
             });
         }
 
-        [Test]
-        public void Schema59MarksEveryExistingRowUnprocessed()
+        /// <param name="fromSchema">The schema the realm was last written with.</param>
+        /// <param name="expectedTarget">The target WPM after the upgrade, stored as 120 before it. Only the upgrades to schema 59
+        /// and 60 take it away; a newer realm keeps it and waits for its average alone.</param>
+        [TestCase(58, StoredBeatmapFacts.UNPROCESSED)]
+        [TestCase(68, 120)]
+        public void AnUpgradeMarksWhatARowHasNoFigureForYet(int fromSchema, double expectedTarget)
         {
             using var context = new SynchronousRealmTestContext();
             string directory = Path.Combine(Path.GetTempPath(), "typebeat-facts-migration-" + Guid.NewGuid().ToString("N"));
@@ -60,16 +65,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 var storage = new NativeStorage(directory);
                 Guid id = Guid.Empty;
 
-                using (var realm = Realm.GetInstance(new RealmConfiguration(storage.GetFullPath(filename, true)) { SchemaVersion = 58 }))
+                using (var realm = Realm.GetInstance(new RealmConfiguration(storage.GetFullPath(filename, true)) { SchemaVersion = (ulong)fromSchema }))
                 {
                     realm.Write(() =>
                     {
                         var ruleset = realm.Add(new RulesetInfo("typebeat", "type!beat", "typebeat.Game.Rulesets.TypeBeat.TypeBeatRuleset, typebeat.Game.Rulesets.TypeBeat", 0));
                         var set = new BeatmapSetInfo();
 
-                        // What realm hands a column that did not exist in a schema 58 file: the type's own
-                        // default, which for a double is 0 and would read as "processed, nothing typeable".
-                        var beatmap = new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata()) { BeatmapSet = set, TargetWpm = 0 };
+                        // What realm hands a column that did not exist in the file: the type's own default,
+                        // which for a double is 0 and would read as "processed, nothing typeable".
+                        var beatmap = new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata()) { BeatmapSet = set, TargetWpm = 120, AverageWpm = 0 };
                         set.Beatmaps.Add(beatmap);
 
                         realm.Add(set);
@@ -79,15 +84,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                 using (var access = new RealmAccess(storage, filename))
                 {
-                    var (wpm, beatdrop) = access.Run(r =>
+                    var (target, average, beatdrop) = access.Run(r =>
                     {
                         var b = r.Find<BeatmapInfo>(id)!;
-                        return (b.TargetWpm, b.HasIntroBeatdrop);
+                        return (b.TargetWpm, b.AverageWpm, b.HasIntroBeatdrop);
                     });
 
                     Assert.Multiple(() =>
                     {
-                        Assert.That(wpm, Is.EqualTo(StoredBeatmapFacts.UNPROCESSED), "the migration marks the row for the background pass");
+                        Assert.That(target, Is.EqualTo(expectedTarget));
+                        Assert.That(average, Is.EqualTo(StoredBeatmapFacts.UNPROCESSED), "the migration marks the row for the background pass");
                         Assert.That(beatdrop, Is.False);
                     });
                 }
@@ -117,12 +123,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var droppedFacts = StoredBeatmapFacts.Compute(new TestWorkingBeatmap(dropped));
 
             double headline = map(beatdrop: null).GetTypingPace()!.TargetWpm;
+            double average = map(beatdrop: null).GetTypingPace()!.AverageWpm;
 
             Assert.Multiple(() =>
             {
                 Assert.That(headline, Is.GreaterThan(0), "the fixture must have a pace to measure");
                 Assert.That(plainFacts.TargetWpm, Is.EqualTo(headline).Within(1e-9), "the stored figure is the wedge's rate 1.0 headline");
                 Assert.That(droppedFacts.TargetWpm, Is.EqualTo(headline).Within(1e-9), "a beatdrop is not map content");
+                Assert.That(average, Is.GreaterThan(0));
+                Assert.That(plainFacts.AverageWpm, Is.EqualTo(average).Within(1e-9), "and the average is the wedge's");
                 Assert.That(plainFacts.HasIntroBeatdrop, Is.False);
                 Assert.That(droppedFacts.HasIntroBeatdrop, Is.True);
             });
@@ -137,6 +146,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             // 0, not -1: a genuinely paceless map must not be re-queued on every startup.
             Assert.That(facts.TargetWpm, Is.EqualTo(0));
+            Assert.That(facts.AverageWpm, Is.EqualTo(0));
         }
 
         [Test]

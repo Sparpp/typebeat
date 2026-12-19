@@ -53,6 +53,9 @@ namespace typebeat.Game.Beatmaps
         /// </summary>
         private const bool pace_floor_peak = true;
 
+        /// <summary>The characters to a word in every WPM here.</summary>
+        public const double CHARS_PER_WORD = 5;
+
         /// <summary>Apply the same peak presentation floor to local and online beatmap statistics.</summary>
         public static double ApplyPeakFloor(double peak, double average)
             => pace_floor_peak ? Math.Max(peak, average) : peak;

@@ -134,9 +134,10 @@ namespace typebeat.Game.Database
                             if (b.Ruleset.ShortName == ruleset.ShortName)
                             {
                                 b.StarRating = -1;
-                                // The stored target WPM is a reading of the same converted map, so a ruleset
-                                // bump that re-derives the stars re-derives it too (see StoredBeatmapFacts).
+                                // The stored typing paces are readings of the same converted map, so a ruleset
+                                // bump that re-derives the stars re-derives them too (see StoredBeatmapFacts).
                                 b.TargetWpm = StoredBeatmapFacts.UNPROCESSED;
+                                b.AverageWpm = StoredBeatmapFacts.UNPROCESSED;
                                 countReset++;
                             }
                         }
@@ -229,8 +230,8 @@ namespace typebeat.Game.Database
         }
 
         /// <summary>
-        /// Fills <see cref="BeatmapInfo.TargetWpm"/> and <see cref="BeatmapInfo.HasIntroBeatdrop"/> on every row still
-        /// marked unprocessed (see <see cref="StoredBeatmapFacts"/>): a library that predates realm schema 59 or 60, or a
+        /// Fills <see cref="BeatmapInfo.TargetWpm"/>, <see cref="BeatmapInfo.AverageWpm"/> and <see cref="BeatmapInfo.HasIntroBeatdrop"/>
+        /// on every row still marked unprocessed (see <see cref="StoredBeatmapFacts"/>): a library that predates realm schema 59, 60 or 69, or a
         /// map whose facts failed to compute last time. Also heals the row's file-backed metadata from the same decode
         /// (<see cref="StoredBeatmapFacts.StampFileMetadata"/>). Strictly local, like the star rating pass above.
         /// </summary>
@@ -242,7 +243,7 @@ namespace typebeat.Game.Database
 
             realmAccess.Run(r =>
             {
-                foreach (var b in r.All<BeatmapInfo>().Where(b => b.TargetWpm < 0 && b.BeatmapSet != null))
+                foreach (var b in r.All<BeatmapInfo>().Where(b => (b.TargetWpm < 0 || b.AverageWpm < 0) && b.BeatmapSet != null))
                     beatmapIds.Add(b.ID);
             });
 
@@ -278,7 +279,7 @@ namespace typebeat.Game.Database
                     if (working is DummyWorkingBeatmap)
                         throw new InvalidOperationException("beatmap file could not be read");
 
-                    var (targetWpm, hasIntroBeatdrop) = StoredBeatmapFacts.Compute(working);
+                    var facts = StoredBeatmapFacts.Compute(working);
                     var fileMetadata = working.Beatmap.Metadata;
                     bool metadataChanged = false;
 
@@ -288,11 +289,12 @@ namespace typebeat.Game.Database
                         {
                             // The same decode heals the metadata an older import never copied (realm schema 60).
                             metadataChanged = StoredBeatmapFacts.StampFileMetadata(liveBeatmapInfo.Metadata, fileMetadata);
-                            liveBeatmapInfo.TargetWpm = targetWpm;
-                            liveBeatmapInfo.HasIntroBeatdrop = hasIntroBeatdrop;
 
-                            if (NeedsOnlineLanguage(liveBeatmapInfo))
+                            // A row only missing the average (realm schema 69) has been through here, and been looked up, before.
+                            if (!StoredBeatmapFacts.IsProcessed(liveBeatmapInfo) && NeedsOnlineLanguage(liveBeatmapInfo))
                                 liveBeatmapInfo.LastOnlineUpdate = null;
+
+                            (liveBeatmapInfo.TargetWpm, liveBeatmapInfo.AverageWpm, liveBeatmapInfo.HasIntroBeatdrop) = facts;
                         }
                     });
 

@@ -64,7 +64,7 @@ namespace typebeat.Game.Beatmaps
                     beatmap.StarRating = calculator.Calculate().StarRating;
                     beatmap.UpdateStatisticsFromBeatmap(working.Beatmap);
 
-                    // Target WPM and intro beatdrop, stored for song select's grouping (see StoredBeatmapFacts).
+                    // Typing pace and intro beatdrop, stored for song select (see StoredBeatmapFacts).
                     // Import and editor save both land here, so this is where a changed map re-derives them.
                     // Also stamps what the file states of its language, gain and lyric font onto the row, AFTER
                     // the metadata lookup above, so a language the file states wins over the server's.
@@ -76,8 +76,7 @@ namespace typebeat.Game.Beatmaps
                     {
                         // Back to "unprocessed": readers that can decode fall back to it, and the background
                         // pass retries it, as it does a star rating that failed to calculate.
-                        beatmap.TargetWpm = StoredBeatmapFacts.UNPROCESSED;
-                        beatmap.HasIntroBeatdrop = false;
+                        StoredBeatmapFacts.MarkUnprocessed(beatmap);
                         Logger.Log($"Failed to compute stored typing facts for {beatmap}: {e.Message}");
                     }
                 }

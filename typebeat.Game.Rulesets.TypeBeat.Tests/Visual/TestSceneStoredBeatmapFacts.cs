@@ -84,6 +84,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("no beatdrop backfilled", () => stored(plainId).drop, () => Is.False);
             AddAssert("beatdrop backfilled", () => stored(droppedId).drop, () => Is.True);
             AddAssert("same target either way", () => stored(droppedId).wpm, () => Is.EqualTo(headline).Within(1e-9));
+            AddAssert("averages backfilled", () => average(plainId) > 0 && average(droppedId) == average(plainId));
+
+            // Let the whole pass finish here rather than leave it running into whichever scene runs next.
+            AddUntilStep("pass finished", () => processor.Finished);
+
+            double measured = 0;
+
+            AddStep("take one average away, as the upgrade that added it does", () => realm.Write(r =>
+            {
+                var b = r.Find<BeatmapInfo>(plainId)!;
+                measured = b.AverageWpm;
+                b.AverageWpm = StoredBeatmapFacts.UNPROCESSED;
+            }));
+
+            AddStep("run the background pass", () => Add(processor = new TestProcessor()));
+            AddUntilStep("it is back", () => average(plainId), () => Is.EqualTo(measured).Within(1e-9));
 
             // Let the whole pass finish here rather than leave it running into whichever scene runs next.
             AddUntilStep("pass finished", () => processor.Finished);
@@ -112,6 +128,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             return working.BeatmapInfo.ID;
         }
+
+        private double average(Guid id) => realm.Run(r => r.Find<BeatmapInfo>(id)!.AverageWpm);
 
         private (double wpm, bool drop) stored(Guid id) => realm.Run(r =>
         {

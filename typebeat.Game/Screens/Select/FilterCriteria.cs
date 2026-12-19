@@ -20,12 +20,32 @@ namespace typebeat.Game.Screens.Select
         public GroupMode Group;
         public SortMode Sort;
 
+        /// <summary>
+        /// The filters typed into the search box, each a criteria of its own: a map must match every one, so two on the same
+        /// field both apply, as on the website.
+        /// </summary>
+        public List<FilterCriteria> Terms = [];
+
         public OptionalRange<double> StarDifficulty;
         public OptionalRange<float> ApproachRate;
         public OptionalRange<float> DrainRate;
         public OptionalRange<float> CircleSize;
         public OptionalRange<float> OverallDifficulty;
         public OptionalRange<double> Length;
+        public OptionalRange<double> BPM;
+
+        /// <summary>Over <see cref="BeatmapInfo.TargetWpm"/>.</summary>
+        public OptionalRange<double> TargetWpm;
+
+        /// <summary>Over <see cref="BeatmapInfo.AverageWpm"/>.</summary>
+        public OptionalRange<double> AverageWpm;
+
+        /// <summary>Over <see cref="BeatmapInfo.AverageWpm"/> in characters (<see cref="TypingPaceProfile.CHARS_PER_WORD"/>).</summary>
+        public OptionalRange<double> AverageCpm;
+
+        /// <summary>Over the online ID of the map's set.</summary>
+        public OptionalRange<int> OnlineSetID;
+
         public OptionalRange<int> BeatDivisor;
         public OptionalSet<BeatmapOnlineStatus> OnlineStatus = new OptionalSet<BeatmapOnlineStatus>();
         public OptionalRange<DateTimeOffset> LastPlayed;
@@ -36,10 +56,15 @@ namespace typebeat.Game.Screens.Select
         public OptionalTextFilter Title;
         public OptionalTextFilter DifficultyName;
         public OptionalTextFilter Source;
-        public List<OptionalTextFilter> UserTags = [];
+
+        /// <summary>Over the mapper's own tags, the whole line of them.</summary>
+        public OptionalTextFilter Tags;
 
         /// <summary>The <c>lang:</c> filters: the map's language must be each one of them.</summary>
         public List<BeatmapLanguage> Languages = [];
+
+        /// <summary>The <c>lang!=</c> filters: the map's language must be none of them.</summary>
+        public List<BeatmapLanguage> ExcludedLanguages = [];
 
         public OptionalRange<double> UserStarDifficulty = new OptionalRange<double>
         {
