@@ -167,17 +167,57 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("only the language", () => tagItems().SequenceEqual(new[] { "Japanese" }));
         }
 
+        [Test]
+        public void TestTagsAndPaceStayDroppedDownAcrossMaps()
+        {
+            float closed = 0;
+            showTags("map", BeatmapLanguage.Japanese, "edm synth");
+            AddUntilStep("tags loaded", () => tagItems().Length == 3);
+            AddAssert("closed at first, tags take no clicks", () => !tagsReachable());
+            AddStep("open", () =>
+            {
+                closed = metadata.DrawHeight;
+                metadata.ChildrenOfType<BeatmapMetadataWedge.DropdownButton>().Single().TriggerClick();
+            });
+            AddUntilStep("tags reachable", () => metadata.DrawHeight > closed && tagsReachable());
+            AddStep("select another map", () => Beatmap.Value = workingWith(BeatmapLanguage.Unspecified, "jazz"));
+            AddUntilStep("its tags are shown", () => tagItems().SequenceEqual(new[] { "jazz" }));
+            AddAssert("still open", tagsReachable);
+            AddStep("close", () => metadata.ChildrenOfType<BeatmapMetadataWedge.DropdownButton>().Single().TriggerClick());
+            AddUntilStep("closed again", () => metadata.DrawHeight == closed && !tagsReachable());
+        }
+
+        // Whether a click on the middle of the first tag would reach it, through every container that clips it.
+        private bool tagsReachable()
+        {
+            Drawable tag = metadata.ChildrenOfType<OsuHoverContainer>().First(c => c.ChildrenOfType<OsuSpriteText>().Any());
+            var centre = tag.ScreenSpaceDrawQuad.Centre;
+
+            for (CompositeDrawable? parent = tag.Parent; parent != null && parent != metadata; parent = parent.Parent)
+            {
+                if (parent is Container { Masking: true } && !parent.ReceivePositionalInputAt(centre))
+                    return false;
+            }
+
+            return true;
+        }
+
         private void showTags(string description, BeatmapLanguage language, string tags) => AddStep($"show {description}", () =>
         {
             SelectedMods.Value = Array.Empty<Mod>();
+            Beatmap.Value = workingWith(language, tags);
+            Child = new Container { Width = 700, AutoSizeAxes = Axes.Y, Child = metadata = new BeatmapMetadataWedge() };
+            metadata.Show();
+        });
+
+        private WorkingBeatmap workingWith(BeatmapLanguage language, string tags)
+        {
             var map = new TypeBeatBeatmap();
             map.BeatmapInfo.Ruleset = new TypeBeatRuleset().RulesetInfo;
             map.Metadata.Language = language;
             map.Metadata.Tags = tags;
-            Beatmap.Value = CreateWorkingBeatmap(map);
-            Child = new Container { Width = 700, AutoSizeAxes = Axes.Y, Child = metadata = new BeatmapMetadataWedge() };
-            metadata.Show();
-        });
+            return CreateWorkingBeatmap(map);
+        }
 
         private string[] tagItems() => metadata.ChildrenOfType<OsuHoverContainer>().SelectMany(c => c.ChildrenOfType<OsuSpriteText>())
             .Select(t => t.Text.ToString()).ToArray();

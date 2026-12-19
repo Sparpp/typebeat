@@ -36,6 +36,19 @@ namespace typebeat.Game.Screens.Select
         private MetadataDisplay userTags = null!;
         private MetadataDisplay mapperTags = null!;
 
+        private Container dropdown = null!;
+        private FillFlowContainer dropdownContent = null!;
+
+        /// <summary>
+        /// Whether the tags and the typing pace are dropped down. Kept while the selection changes.
+        /// </summary>
+        private readonly BindableBool expanded = new BindableBool();
+
+        /// <summary>
+        /// How far the dropdown is open, from 0 to 1.
+        /// </summary>
+        private float openProgress { get; set; }
+
         private Drawable typingPaceWedge = null!;
         private TypingPaceDisplay typingPaceDisplay = null!;
 
@@ -91,58 +104,73 @@ namespace typebeat.Game.Screens.Select
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
                     Direction = FillDirection.Vertical,
-                    Children = new[]
+                    Children = new Drawable[]
                     {
-                        new Container
+                        new DropdownButton { Expanded = { BindTarget = expanded } },
+                        dropdown = new Container
                         {
                             RelativeSizeAxes = Axes.X,
-                            AutoSizeAxes = Axes.Y,
-                            Children = new Drawable[]
+                            Masking = true,
+                            Child = dropdownContent = new FillFlowContainer
                             {
-                                new WedgeBackground(),
-                                new Container
+                                RelativeSizeAxes = Axes.X,
+                                AutoSizeAxes = Axes.Y,
+                                Direction = FillDirection.Vertical,
+                                Children = new[]
                                 {
-                                    RelativeSizeAxes = Axes.X,
-                                    AutoSizeAxes = Axes.Y,
-                                    Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 35, Top = corner_radius + 16, Bottom = 16 },
-                                    Children = new Drawable[]
+                                    new Container
                                     {
-                                        new FillFlowContainer
+                                        RelativeSizeAxes = Axes.X,
+                                        AutoSizeAxes = Axes.Y,
+                                        Children = new Drawable[]
                                         {
-                                            RelativeSizeAxes = Axes.X,
-                                            AutoSizeAxes = Axes.Y,
-                                            Direction = FillDirection.Vertical,
-                                            Spacing = new Vector2(0f, 10f),
-                                            AutoSizeDuration = (float)transition_duration / 3,
-                                            AutoSizeEasing = Easing.OutQuint,
-                                            Children = new Drawable[]
+                                            new WedgeBackground(),
+                                            new Container
                                             {
-                                                userTags = new MetadataDisplay(BeatmapsetsStrings.ShowInfoUserTags)
+                                                RelativeSizeAxes = Axes.X,
+                                                AutoSizeAxes = Axes.Y,
+                                                Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 35, Top = 4, Bottom = 16 },
+                                                Children = new Drawable[]
                                                 {
-                                                    Alpha = 0,
+                                                    new FillFlowContainer
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                        AutoSizeAxes = Axes.Y,
+                                                        Direction = FillDirection.Vertical,
+                                                        Spacing = new Vector2(0f, 10f),
+                                                        AutoSizeDuration = (float)transition_duration / 3,
+                                                        AutoSizeEasing = Easing.OutQuint,
+                                                        Children = new Drawable[]
+                                                        {
+                                                            userTags = new MetadataDisplay(BeatmapsetsStrings.ShowInfoUserTags)
+                                                            {
+                                                                Alpha = 0,
+                                                            },
+                                                            mapperTags = new MetadataDisplay(BeatmapsetsStrings.ShowInfoMapperTags),
+                                                        },
+                                                    },
                                                 },
-                                                mapperTags = new MetadataDisplay(BeatmapsetsStrings.ShowInfoMapperTags),
                                             },
                                         },
                                     },
-                                },
-                            },
-                        },
-                        typingPaceWedge = new Container
-                        {
-                            Alpha = 0f,
-                            RelativeSizeAxes = Axes.X,
-                            AutoSizeAxes = Axes.Y,
-                            Children = new Drawable[]
-                            {
-                                new WedgeBackground(),
-                                new Container
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                    AutoSizeAxes = Axes.Y,
-                                    Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 40f, Vertical = 16 },
-                                    Child = typingPaceDisplay = new TypingPaceDisplay(),
-                                },
+                                    typingPaceWedge = new Container
+                                    {
+                                        Alpha = 0f,
+                                        RelativeSizeAxes = Axes.X,
+                                        AutoSizeAxes = Axes.Y,
+                                        Children = new Drawable[]
+                                        {
+                                            new WedgeBackground(),
+                                            new Container
+                                            {
+                                                RelativeSizeAxes = Axes.X,
+                                                AutoSizeAxes = Axes.Y,
+                                                Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 40f, Vertical = 16 },
+                                                Child = typingPaceDisplay = new TypingPaceDisplay(),
+                                            },
+                                        },
+                                    },
+                                }
                             },
                         },
                     }
@@ -156,6 +184,9 @@ namespace typebeat.Game.Screens.Select
         protected override void LoadComplete()
         {
             base.LoadComplete();
+
+            expanded.BindValueChanged(e => this.TransformTo(nameof(openProgress), e.NewValue ? 1f : 0f, transition_duration, Easing.OutQuint));
+
             beatmap.BindValueChanged(_ => Scheduler.AddOnce(updateDisplay));
             onlineLookupResult.BindValueChanged(_ => Scheduler.AddOnce(updateDisplay));
 
@@ -179,6 +210,12 @@ namespace typebeat.Game.Screens.Select
 
             apiState = api.State.GetBoundCopy();
             apiState.BindValueChanged(_ => Scheduler.AddOnce(updateDisplay), true);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+            dropdown.Height = dropdownContent.DrawHeight * openProgress;
         }
 
         private const double transition_duration = 300;
@@ -214,11 +251,14 @@ namespace typebeat.Game.Screens.Select
             bool wasVisible = typingPaceWedge.Alpha > 0;
             bool nowVisible = showTypingPace;
 
-            // play the transition sounds only when the wedge block as a whole appears or disappears
-            if (nowVisible && !wasVisible)
-                playWedgeAppearSound();
-            else if (!nowVisible && wasVisible)
-                playWedgeHideSound();
+            // play the transition sounds only when the wedge block as a whole appears or disappears, in sight
+            if (expanded.Value)
+            {
+                if (nowVisible && !wasVisible)
+                    playWedgeAppearSound();
+                else if (!nowVisible && wasVisible)
+                    playWedgeHideSound();
+            }
 
             if (showTypingPace)
             {
