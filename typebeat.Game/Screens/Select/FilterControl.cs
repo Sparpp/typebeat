@@ -34,15 +34,34 @@ namespace typebeat.Game.Screens.Select
 {
     public sealed partial class FilterControl : OverlayContainer
     {
-        // taken from draw visualiser. used for carousel alignment purposes.
-        public const float HEIGHT_FROM_SCREEN_TOP = 141 - corner_radius;
-
         private const float corner_radius = 10;
+
+        // Laid out even while hidden, so what song select places under it (the footer's buttons) keeps its place. Hidden, it
+        // takes no input, as when it was not present.
+        public override bool PropagatePositionalInputSubTree => base.PropagatePositionalInputSubTree && State.Value == Visibility.Visible;
+
+        public override bool PropagateNonPositionalInputSubTree => base.PropagateNonPositionalInputSubTree && State.Value == Visibility.Visible;
 
         private SongSelectSearchTextBox searchTextBox = null!;
         private DifficultyRangeSlider difficultyRangeSlider = null!;
         private ShearedDropdown<SortMode> sortDropdown = null!;
         private ShearedDropdown<GroupModeDropdownItem> groupDropdown = null!;
+        private CollectionDropdown collectionDropdown = null!;
+        private FillFlowContainer<Drawable> dropdownsFlow = null!;
+
+        private const float dropdown_spacing = 5;
+
+        /// <summary>
+        /// The width the sort and group dropdowns take at most when the three dropdowns share a line.
+        /// </summary>
+        private const float dropdown_max_width = 180;
+
+        private readonly BindableBool menuOpen = new BindableBool();
+
+        /// <summary>
+        /// Whether the menu of one of the dropdowns is open.
+        /// </summary>
+        public IBindable<bool> MenuOpen => menuOpen;
         private readonly Bindable<string> configCollectionFilter = new Bindable<string>();
         private BindableBool separateAllDifficulties = null!;
 
@@ -85,8 +104,10 @@ namespace typebeat.Game.Screens.Select
 
             RelativeSizeAxes = Axes.X;
             AutoSizeAxes = Axes.Y;
+            AlwaysPresent = true;
 
-            Margin = new MarginPadding { Top = -corner_radius, Right = -40 };
+            // Up past the top of the screen, so only its corners at the bottom are seen.
+            Margin = new MarginPadding { Top = -corner_radius };
 
             InternalChildren = new Drawable[]
             {
@@ -106,7 +127,7 @@ namespace typebeat.Game.Screens.Select
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
                     Direction = FillDirection.Vertical,
-                    Padding = new MarginPadding { Top = corner_radius + 5, Bottom = 2, Right = 40f, Left = 2f },
+                    Padding = new MarginPadding { Top = corner_radius + 5, Bottom = 2, Horizontal = 2f },
                     Children = new Drawable[]
                     {
                         new ReverseChildIDFillFlowContainer<Drawable>
@@ -139,41 +160,22 @@ namespace typebeat.Game.Screens.Select
                                         MinRange = 0.1f,
                                     },
                                 },
-                                new GridContainer
+                                // Earlier dropdowns are drawn over later ones, so a menu opening down is not covered by those below.
+                                dropdownsFlow = new ReverseChildIDFillFlowContainer<Drawable>
                                 {
                                     RelativeSizeAxes = Axes.X,
-                                    Height = 30,
-                                    RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                                    ColumnDimensions = new[]
+                                    AutoSizeAxes = Axes.Y,
+                                    Direction = FillDirection.Full,
+                                    Spacing = new Vector2(dropdown_spacing),
+                                    Children = new Drawable[]
                                     {
-                                        new Dimension(maxSize: 180),
-                                        new Dimension(GridSizeMode.Absolute, 5),
-                                        new Dimension(maxSize: 180),
-                                        new Dimension(GridSizeMode.Absolute, 5),
-                                        new Dimension(),
-                                        new Dimension(GridSizeMode.AutoSize),
-                                    },
-                                    Content = new[]
-                                    {
-                                        new[]
+                                        sortDropdown = new ShearedDropdown<SortMode>(SongSelectStrings.Sort)
                                         {
-                                            sortDropdown = new ShearedDropdown<SortMode>(SongSelectStrings.Sort)
-                                            {
-                                                RelativeSizeAxes = Axes.X,
-                                                Items = Enum.GetValues<SortMode>().Where(mode => mode != SortMode.BPM),
-                                            },
-                                            Empty(),
-                                            groupDropdown = new GroupModeDropdown(SongSelectStrings.Group)
-                                            {
-                                                RelativeSizeAxes = Axes.X,
-                                            },
-                                            Empty(),
-                                            new CollectionDropdown
-                                            {
-                                                RelativeSizeAxes = Axes.X,
-                                            },
-                                        }
-                                    }
+                                            Items = Enum.GetValues<SortMode>().Where(mode => mode != SortMode.BPM),
+                                        },
+                                        groupDropdown = new GroupModeDropdown(SongSelectStrings.Group),
+                                        collectionDropdown = new CollectionDropdown(),
+                                    },
                                 },
                             },
                         },
@@ -245,7 +247,33 @@ namespace typebeat.Game.Screens.Select
             localUser.BindValueChanged(_ => updateCriteria());
             localUserFavouriteBeatmapSets.BindCollectionChanged((_, _) => updateCriteria());
 
+            sortDropdown.MenuStateChanged += _ => updateMenuOpen();
+            groupDropdown.MenuStateChanged += _ => updateMenuOpen();
+            collectionDropdown.MenuStateChanged += _ => updateMenuOpen();
+
             updateCriteria();
+        }
+
+        private void updateMenuOpen() => menuOpen.Value = sortDropdown.MenuOpen || groupDropdown.MenuOpen || collectionDropdown.MenuOpen;
+
+        protected override void Update()
+        {
+            base.Update();
+
+            float available = dropdownsFlow.ChildSize.X;
+
+            // The three share a line where there is room for each to be as wide as the first two may be; elsewhere the
+            // collection dropdown takes a line of its own below the other two.
+            if (available >= dropdown_max_width * 3 + dropdown_spacing * 2)
+            {
+                sortDropdown.Width = groupDropdown.Width = dropdown_max_width;
+                collectionDropdown.Width = available - (dropdown_max_width + dropdown_spacing) * 2;
+            }
+            else
+            {
+                sortDropdown.Width = groupDropdown.Width = (available - dropdown_spacing) / 2;
+                collectionDropdown.Width = available;
+            }
         }
 
         protected override void Dispose(bool isDisposing)

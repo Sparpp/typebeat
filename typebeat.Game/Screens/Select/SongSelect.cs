@@ -107,12 +107,16 @@ namespace typebeat.Game.Screens.Select
 
         private BeatmapTitleWedge titleWedge = null!;
         private BeatmapDetailsArea detailsArea = null!;
-        private FillFlowContainer wedgesContainer = null!;
+        private BeatmapRankingArea rankingArea = null!;
+        private Container leftWing = null!;
+        private FillFlowContainer leftWingFlow = null!;
+        private Container rightWing = null!;
+        private FillFlowContainer centreCluster = null!;
+        private Container footerButtonsPlaceholder = null!;
+        private Container middleArea = null!;
         private Box rightGradientBackground = null!;
         private Container mainContent = null!;
         private SkinnableContainer skinnableContent = null!;
-
-        private GridContainer mainGridContainer = null!;
 
         private NoResultsPlaceholder noResultsPlaceholder = null!;
 
@@ -196,106 +200,108 @@ namespace typebeat.Game.Screens.Select
                                     Width = 0.6f,
                                     Colour = ColourInfo.GradientHorizontal(Color4.Black.Opacity(0.3f), Color4.Black.Opacity(0f)),
                                 },
-                                mainGridContainer = new GridContainer // used for max width implementation
+                                // Over the right half of the screen, as wide as the column that held the beatmap list.
+                                new Container
+                                {
+                                    Anchor = Anchor.TopRight,
+                                    Origin = Anchor.TopRight,
+                                    RelativeSizeAxes = Axes.Both,
+                                    Width = 0.5f,
+                                    Child = rightGradientBackground = new Box
+                                    {
+                                        Anchor = Anchor.TopRight,
+                                        Origin = Anchor.TopRight,
+                                        Colour = ColourInfo.GradientHorizontal(Color4.Black.Opacity(0.0f), Color4.Black.Opacity(0.5f)),
+                                        RelativeSizeAxes = Axes.Both,
+                                    },
+                                },
+                                // Over the empty space between the panels, the mouse wheel still turns the hand.
+                                new WheelForwarder(carousel)
                                 {
                                     RelativeSizeAxes = Axes.Both,
-                                    Content = new[]
-                                    {
-                                        new[]
-                                        {
-                                            new Container
-                                            {
-                                                RelativeSizeAxes = Axes.Both,
-                                                // Ensure the left components are on top of the carousel both visually (although they should never overlay)
-                                                // but more importantly, for input purposes to allow the scroll-to-selection logic to override carousel's
-                                                // screen-wide scroll handling.
-                                                Depth = float.MinValue,
-                                                Padding = new MarginPadding
-                                                {
-                                                    Top = -CORNER_RADIUS_HIDE_OFFSET,
-                                                    Left = -CORNER_RADIUS_HIDE_OFFSET,
-                                                },
-                                                Children = new Drawable[]
-                                                {
-                                                    new Container
-                                                    {
-                                                        // Pad enough to only reset scroll when well into the left wedge areas.
-                                                        Padding = new MarginPadding { Right = 40 },
-                                                        RelativeSizeAxes = Axes.Both,
-                                                        Child = new LeftSideInteractionContainer(() => carousel.ScrollToSelection(), carousel.IsInInputArea)
-                                                        {
-                                                            RelativeSizeAxes = Axes.Both,
-                                                        },
-                                                    },
-                                                    wedgesContainer = new FillFlowContainer
-                                                    {
-                                                        RelativeSizeAxes = Axes.Both,
-                                                        Spacing = new Vector2(0f, 4f),
-                                                        Direction = FillDirection.Vertical,
-                                                        Children = new Drawable[]
-                                                        {
-                                                            titleWedge = new BeatmapTitleWedge
-                                                            {
-                                                                TopPadding = TopPadding,
-                                                            },
-                                                            detailsArea = new BeatmapDetailsArea(),
-                                                        },
-                                                    },
-                                                }
-                                            },
-                                            Empty(),
-                                            new Container
-                                            {
-                                                RelativeSizeAxes = Axes.Both,
-                                                Children = new Drawable[]
-                                                {
-                                                    rightGradientBackground = new Box
-                                                    {
-                                                        Anchor = Anchor.TopRight,
-                                                        Origin = Anchor.TopRight,
-                                                        Colour = ColourInfo.GradientHorizontal(Color4.Black.Opacity(0.0f), Color4.Black.Opacity(0.5f)),
-                                                        RelativeSizeAxes = Axes.Both,
-                                                    },
-                                                    new Container
-                                                    {
-                                                        RelativeSizeAxes = Axes.Both,
-                                                        Padding = new MarginPadding
-                                                        {
-                                                            Top = FilterControl.HEIGHT_FROM_SCREEN_TOP + 5,
-                                                            Bottom = 5,
-                                                        },
-                                                        Children = new Drawable[]
-                                                        {
-                                                            // The hand of cards is its own layer (below); where the list used to be,
-                                                            // the mouse wheel still turns it.
-                                                            new WheelForwarder(carousel)
-                                                            {
-                                                                RelativeSizeAxes = Axes.Both,
-                                                            },
-                                                            noResultsPlaceholder = new NoResultsPlaceholder
-                                                            {
-                                                                RequestClearFilterText = () => FilterControl.Search(string.Empty)
-                                                            }
-                                                        }
-                                                    },
-                                                    FilterControl = new FilterControl
-                                                    {
-                                                        Anchor = Anchor.TopRight,
-                                                        Origin = Anchor.TopRight,
-                                                        RelativeSizeAxes = Axes.X,
-                                                    },
-                                                }
-                                            },
-                                        },
-                                    }
                                 },
-                                // The hand of cards, in front of the left column (cards draw over the leaderboard) and
-                                // down to the bottom edge of the screen, under the footer.
+                                middleArea = new Container
+                                {
+                                    Child = noResultsPlaceholder = new NoResultsPlaceholder
+                                    {
+                                        RequestClearFilterText = () => FilterControl.Search(string.Empty)
+                                    },
+                                },
+                                // The hand of cards, down to the bottom edge of the screen, under the footer.
                                 new Container
                                 {
                                     RelativeSizeAxes = Axes.Both,
                                     Padding = new MarginPadding { Bottom = -ScreenFooter.HEIGHT },
                                     Child = carousel,
+                                },
+                                // The panels are in front of the hand. They never reach down to its cards (see Update), but the band
+                                // of the screen the hand takes input in reaches up beside them.
+                                leftWing = new Container
+                                {
+                                    Name = "Left wing",
+                                    Padding = new MarginPadding
+                                    {
+                                        Top = -CORNER_RADIUS_HIDE_OFFSET,
+                                        Left = -CORNER_RADIUS_HIDE_OFFSET,
+                                    },
+                                    Children = new Drawable[]
+                                    {
+                                        new WingInteractionContainer(() => carousel.ScrollToSelection())
+                                        {
+                                            RelativeSizeAxes = Axes.Both,
+                                        },
+                                        leftWingFlow = new FillFlowContainer
+                                        {
+                                            RelativeSizeAxes = Axes.Both,
+                                            Spacing = new Vector2(0f, 4f),
+                                            Direction = FillDirection.Vertical,
+                                            Children = new Drawable[]
+                                            {
+                                                titleWedge = new BeatmapTitleWedge
+                                                {
+                                                    TopPadding = TopPadding,
+                                                },
+                                                detailsArea = new BeatmapDetailsArea(),
+                                            },
+                                        },
+                                    }
+                                },
+                                rightWing = new Container
+                                {
+                                    Name = "Right wing",
+                                    Anchor = Anchor.TopRight,
+                                    Origin = Anchor.TopRight,
+                                    Children = new Drawable[]
+                                    {
+                                        new WingInteractionContainer(() => carousel.ScrollToSelection())
+                                        {
+                                            RelativeSizeAxes = Axes.Both,
+                                        },
+                                        rankingArea = new BeatmapRankingArea
+                                        {
+                                            RelativeSizeAxes = Axes.Both,
+                                        },
+                                    }
+                                },
+                                centreCluster = new FillFlowContainer
+                                {
+                                    Name = "Centre cluster",
+                                    Anchor = Anchor.TopCentre,
+                                    Origin = Anchor.TopCentre,
+                                    AutoSizeAxes = Axes.Y,
+                                    Direction = FillDirection.Vertical,
+                                    Children = new Drawable[]
+                                    {
+                                        FilterControl = new FilterControl(),
+                                        // Where the footer shows this screen's buttons (see FooterButtonsPlaceholder). The space above it
+                                        // leaves room for what the mods button shows above itself.
+                                        footerButtonsPlaceholder = new Container
+                                        {
+                                            RelativeSizeAxes = Axes.X,
+                                            Height = ScreenFooterButton.HEIGHT,
+                                            Margin = new MarginPadding { Top = FooterButtonMods.BAR_HEIGHT + 10 },
+                                        },
+                                    },
                                 },
                             }
                         },
@@ -399,25 +405,77 @@ namespace typebeat.Game.Screens.Select
             inputManager = GetContainingInputManager()!;
 
             FilterControl.CriteriaChanged += criteriaChanged;
+
+            // The footer's buttons are drawn in front of the screen, right below the filter dropdowns, whose menus open down over
+            // them. They step aside while one is open.
+            FilterControl.MenuOpen.BindValueChanged(open =>
+            {
+                if (!this.IsCurrentScreen())
+                    return;
+
+                if (open.NewValue)
+                    Footer?.Hide();
+                else if (revealBackgroundDelegate == null)
+                    Footer?.Show();
+            });
         }
+
+        public override Drawable FooterButtonsPlaceholder => footerButtonsPlaceholder;
+
+        /// <summary>
+        /// The share of the screen's width each wing takes, and the most it takes. At 16:9 (1366 wide) a wing is 460 wide,
+        /// enough for the row of difficulty statistics in the song info to fit on one line.
+        /// </summary>
+        private const float wing_width_share = 460f / 1366;
+
+        private const float max_wing_width = 600;
+
+        /// <summary>
+        /// The space between a wing and what lies between the wings.
+        /// </summary>
+        private const float wing_spacing = 10;
+
+        private Vector2 lastLayoutSize;
+        private float wingBottom;
 
         protected override void Update()
         {
             base.Update();
 
-            detailsArea.Height = wedgesContainer.ChildSize.Y - titleWedge.LayoutSize.Y - 4;
-
-            float widescreenBonusWidth = Math.Max(0, DrawWidth / DrawHeight - 2f);
-
-            mainGridContainer.ColumnDimensions = new[]
-            {
-                new Dimension(GridSizeMode.Relative, 0.5f, maxSize: 700 + widescreenBonusWidth * 100),
-                new Dimension(),
-                new Dimension(GridSizeMode.Relative, 0.5f, minSize: 500, maxSize: 700 + widescreenBonusWidth * 300),
-            };
+            updateLayout();
 
             if (this.IsCurrentScreen())
                 updateDebounce();
+        }
+
+        private void updateLayout()
+        {
+            // The panels share the hand's space (see load), so its draw size places them against it.
+            var handSize = carousel.DrawSize;
+            float wingWidth = Math.Min(handSize.X * wing_width_share, max_wing_width);
+
+            // Each wing is a plain rectangle, as low as it may reach at its inner edge, where the hand reaches highest under it.
+            if (handSize != lastLayoutSize)
+            {
+                wingBottom = Math.Max(0, HandGeometry.PanelBottomAt(handSize.X / 2 - wingWidth, handSize));
+                lastLayoutSize = handSize;
+            }
+
+            leftWing.Size = rightWing.Size = new Vector2(wingWidth, wingBottom);
+            detailsArea.Height = Math.Max(0, leftWingFlow.ChildSize.Y - titleWedge.LayoutSize.Y - leftWingFlow.Spacing.Y);
+
+            float gapWidth = Math.Max(0, handSize.X - wingWidth * 2);
+
+            centreCluster.Width = Math.Max(0, gapWidth - wing_spacing * 2);
+
+            // The middle stays empty down to the hand, which a lack of results leaves empty too.
+            float middleTop = centreCluster.LayoutSize.Y;
+
+            middleArea.X = wingWidth + wing_spacing;
+            middleArea.Y = middleTop;
+            middleArea.Size = new Vector2(centreCluster.Width, Math.Max(0, HandGeometry.MiddleTop(handSize) - middleTop));
+
+            carousel.GroupTabsSpan = (wingWidth, handSize.X - wingWidth);
         }
 
         #region Selection debounce
@@ -687,7 +745,7 @@ namespace typebeat.Game.Screens.Select
 
             ensureGlobalBeatmapValid();
 
-            detailsArea.Refresh();
+            rankingArea.Refresh();
 
             if (ControlGlobalMusic)
             {
@@ -792,12 +850,14 @@ namespace typebeat.Game.Screens.Select
             {
                 titleWedge.Hide();
                 detailsArea.Hide();
+                rankingArea.Hide();
                 FilterControl.Hide();
             }
             else
             {
                 titleWedge.Show();
                 detailsArea.Show();
+                rankingArea.Show();
                 FilterControl.Show();
             }
         }

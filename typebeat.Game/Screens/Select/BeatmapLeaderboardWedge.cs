@@ -97,11 +97,24 @@ namespace typebeat.Game.Screens.Select
 
         private readonly IBindable<LeaderboardScores?> fetchedScores = new Bindable<LeaderboardScores?>();
 
-        private const float personal_best_height = 112;
+        /// <summary>
+        /// Room for the text and the score under it, with 5 to spare above and below.
+        /// </summary>
+        private const float personal_best_height = 80;
+
+        /// <summary>
+        /// How far the personal best display reaches past the right edge of the leaderboard: over the margin to the edge of the
+        /// screen (see <see cref="BeatmapRankingArea"/>) and its corner radius beyond.
+        /// </summary>
+        private const float personal_best_bleed = OsuGame.SCREEN_EDGE_MARGIN + SongSelect.CORNER_RADIUS_HIDE_OFFSET;
+
+        /// <summary>
+        /// Where the personal best display slides out to, to the right, while it is hidden.
+        /// </summary>
+        private const float personal_best_hidden_x = 100;
 
         // Blocking mouse down is required to avoid song select's background reveal logic happening while hovering scores.
-        // Our horizontal alignment doesn't really align with the rest of the components (protrudes a touch to the right) which makes
-        // it complicated to handle this at a higher level.
+        // The personal best display protrudes past the right edge, which makes it complicated to handle this at a higher level.
         public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => scoresScroll.ReceivePositionalInputAt(screenSpacePos);
 
         protected override bool OnMouseDown(MouseDownEvent e) => true;
@@ -131,8 +144,6 @@ namespace typebeat.Game.Screens.Select
                             Padding = new MarginPadding
                             {
                                 Top = scores_padding_top,
-                                // Where the top entry starts. Every entry starts here, one under another.
-                                Left = 80f,
                                 // Lets the last entry scroll clear of the personal best display.
                                 Bottom = BeatmapLeaderboardScore.HEIGHT * 3
                             },
@@ -144,59 +155,61 @@ namespace typebeat.Game.Screens.Select
                     {
                         Anchor = Anchor.TopLeft,
                         Origin = Anchor.TopLeft,
-                        Margin = new MarginPadding { Left = 90f, Top = 6f },
+                        Margin = new MarginPadding { Left = 10f, Top = 6f },
                         Colour = colours.Orange1,
                         Font = OsuFont.Style.Caption1.With(weight: FontWeight.SemiBold),
                         Text = BeatmapLeaderboardWedgeStrings.UnrankedBoard,
                         Alpha = 0f,
                     },
-                    personalBestDisplay = new Container
+                    // Widens the personal best display out past the right edge of the screen, so only its corners at the left are seen.
+                    new Container
                     {
-                        Anchor = Anchor.BottomLeft,
-                        Origin = Anchor.BottomLeft,
-                        RelativeSizeAxes = Axes.X,
-                        Height = personal_best_height,
-                        Margin = new MarginPadding
+                        RelativeSizeAxes = Axes.Both,
+                        Padding = new MarginPadding { Right = -personal_best_bleed },
+                        Child = personalBestDisplay = new Container
                         {
-                            Left = -40f,
-                        },
-                        CornerRadius = 10f,
-                        Masking = true,
-                        // push the personal best 1px down to hide masking issues
-                        Y = 1f,
-                        X = -100f,
-                        Alpha = 0f,
-                        Children = new Drawable[]
-                        {
-                            new WedgeBackground(),
-                            // Required because wedge background blocks input from passing through
-                            // to the main context menu container above.
-                            new OsuContextMenuContainer
+                            Anchor = Anchor.BottomLeft,
+                            Origin = Anchor.BottomLeft,
+                            RelativeSizeAxes = Axes.X,
+                            Height = personal_best_height,
+                            CornerRadius = 10f,
+                            Masking = true,
+                            // push the personal best 1px down to hide masking issues
+                            Y = 1f,
+                            X = personal_best_hidden_x,
+                            Alpha = 0f,
+                            Children = new Drawable[]
                             {
-                                RelativeSizeAxes = Axes.Both,
-                                Child = new Container
+                                new WedgeBackground(),
+                                // Required because wedge background blocks input from passing through
+                                // to the main context menu container above.
+                                new OsuContextMenuContainer
                                 {
-                                    RelativeSizeAxes = Axes.X,
-                                    AutoSizeAxes = Axes.Y,
-                                    // Left keeps the text and the score where they sat when this display leaned (70 plus its lean over its height).
-                                    Padding = new MarginPadding { Top = 5f, Bottom = 5f, Left = 92f, Right = 10f },
-                                    Children = new Drawable[]
+                                    RelativeSizeAxes = Axes.Both,
+                                    Child = new Container
                                     {
-                                        personalBestText = new OsuSpriteText
+                                        RelativeSizeAxes = Axes.X,
+                                        AutoSizeAxes = Axes.Y,
+                                        // Right brings the score back from past the edge of the screen, to end where the scores above it end.
+                                        Padding = new MarginPadding { Top = 5f, Bottom = 5f, Left = 10f, Right = personal_best_bleed },
+                                        Children = new Drawable[]
                                         {
-                                            Colour = colourProvider.Content2,
-                                            Font = OsuFont.Style.Caption1.With(weight: FontWeight.SemiBold),
-                                        },
-                                        personalBestScoreContainer = new Container<BeatmapLeaderboardScore>
-                                        {
-                                            RelativeSizeAxes = Axes.X,
-                                            AutoSizeAxes = Axes.Y,
-                                            Margin = new MarginPadding { Top = 20f },
-                                        },
-                                    }
-                                },
-                            }
-                        },
+                                            personalBestText = new OsuSpriteText
+                                            {
+                                                Colour = colourProvider.Content2,
+                                                Font = OsuFont.Style.Caption1.With(weight: FontWeight.SemiBold),
+                                            },
+                                            personalBestScoreContainer = new Container<BeatmapLeaderboardScore>
+                                            {
+                                                RelativeSizeAxes = Axes.X,
+                                                AutoSizeAxes = Axes.Y,
+                                                Margin = new MarginPadding { Top = 20f },
+                                            },
+                                        }
+                                    },
+                                }
+                            },
+                        }
                     },
                     placeholderContainer = new Container<Placeholder>
                     {
@@ -387,7 +400,8 @@ namespace typebeat.Game.Screens.Select
                             var chan = swishSample?.GetChannel();
                             if (chan == null) return;
 
-                            chan.Balance.Value = -OsuGameBase.SFX_STEREO_STRENGTH / 2;
+                            // From the right, where the leaderboard is.
+                            chan.Balance.Value = OsuGameBase.SFX_STEREO_STRENGTH / 2;
                             chan.Frequency.Value = 0.98f + RNG.NextDouble(0.04f);
                             chan.Play();
                         }, delay);
@@ -442,7 +456,7 @@ namespace typebeat.Game.Screens.Select
                     delay += 20;
             }
 
-            personalBestDisplay.MoveToX(-100, 300, Easing.OutQuint);
+            personalBestDisplay.MoveToX(personal_best_hidden_x, 300, Easing.OutQuint);
             personalBestDisplay.FadeOut(300, Easing.OutQuint);
             scoresScroll.TransformTo(nameof(scoresScroll.Padding), new MarginPadding(), 300, Easing.OutQuint);
 

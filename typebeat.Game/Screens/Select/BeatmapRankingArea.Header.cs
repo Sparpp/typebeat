@@ -18,21 +18,29 @@ using osuTK;
 
 namespace typebeat.Game.Screens.Select
 {
-    public partial class BeatmapDetailsArea
+    public partial class BeatmapRankingArea
     {
+        /// <summary>
+        /// The heading of the ranking panel, with the leaderboard's controls: the selected mods toggle beside the heading,
+        /// and the sort and scope dropdowns on a line of their own below.
+        /// </summary>
         public partial class Header : CompositeDrawable
         {
-            private WedgeSelector<Selection> tabControl = null!;
-            private FillFlowContainer leaderboardControls = null!;
+            private const float heading_line_height = 35f;
+            private const float controls_height = 30f;
+            private const float spacing = 5f;
+
+            public const float HEIGHT = heading_line_height + controls_height + spacing;
 
             private ShearedDropdown<BeatmapLeaderboardScope> scopeDropdown = null!;
             private ShearedDropdown<LeaderboardSortMode> sortDropdown = null!;
             private ShearedToggleButton selectedModsToggle = null!;
 
-            public IBindable<Selection> Type => tabControl.Current;
-
             public IBindable<BeatmapLeaderboardScope> Scope => scopeDropdown.Current;
 
+            /// <summary>
+            /// The stored detail tab, which also carries the leaderboard scope last chosen.
+            /// </summary>
             private readonly Bindable<BeatmapDetailTab> configDetailTab = new Bindable<BeatmapDetailTab>();
 
             public IBindable<LeaderboardSortMode> Sorting => sortDropdown.Current;
@@ -48,54 +56,52 @@ namespace typebeat.Game.Screens.Select
                 {
                     new Container
                     {
-                        RelativeSizeAxes = Axes.Both,
-                        Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 5f },
+                        RelativeSizeAxes = Axes.X,
+                        Height = heading_line_height,
                         Children = new Drawable[]
                         {
-                            tabControl = new WedgeSelector<Selection>(20f)
+                            new SectionHeading(SongSelectStrings.Ranking)
                             {
                                 Anchor = Anchor.CentreLeft,
                                 Origin = Anchor.CentreLeft,
-                                Width = 200,
-                                Height = 22,
                                 Margin = new MarginPadding { Top = 2f },
-                                IsSwitchable = true,
                             },
-                            leaderboardControls = new FillFlowContainer
+                            selectedModsToggle = new ShearedToggleButton
                             {
                                 Anchor = Anchor.CentreRight,
                                 Origin = Anchor.CentreRight,
-                                RelativeSizeAxes = Axes.X,
-                                Height = 30,
-                                Spacing = new Vector2(5f, 0f),
-                                Direction = FillDirection.Horizontal,
-                                Padding = new MarginPadding { Left = 258 },
-                                Children = new Drawable[]
+                                AutoSizeAxes = Axes.X,
+                                Text = UserInterfaceStrings.SelectedMods,
+                                Height = controls_height,
+                            },
+                        },
+                    },
+                    new GridContainer
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        Height = controls_height,
+                        Y = heading_line_height,
+                        RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                        ColumnDimensions = new[]
+                        {
+                            new Dimension(),
+                            new Dimension(GridSizeMode.Absolute, spacing),
+                            new Dimension(),
+                        },
+                        Content = new[]
+                        {
+                            new Drawable[]
+                            {
+                                sortDropdown = new ShearedDropdown<LeaderboardSortMode>(BeatmapLeaderboardWedgeStrings.Sort)
                                 {
-                                    selectedModsToggle = new ShearedToggleButton
-                                    {
-                                        Anchor = Anchor.CentreRight,
-                                        Origin = Anchor.CentreRight,
-                                        AutoSizeAxes = Axes.X,
-                                        Text = UserInterfaceStrings.SelectedMods,
-                                        Height = 30f,
-                                    },
-                                    sortDropdown = new ShearedDropdown<LeaderboardSortMode>(BeatmapLeaderboardWedgeStrings.Sort)
-                                    {
-                                        Anchor = Anchor.TopRight,
-                                        Origin = Anchor.TopRight,
-                                        RelativeSizeAxes = Axes.X,
-                                        Width = 0.4f,
-                                        Items = Enum.GetValues<LeaderboardSortMode>(),
-                                    },
-                                    scopeDropdown = new ScopeDropdown
-                                    {
-                                        Anchor = Anchor.TopRight,
-                                        Origin = Anchor.TopRight,
-                                        RelativeSizeAxes = Axes.X,
-                                        Width = 0.4f,
-                                        Current = { Value = BeatmapLeaderboardScope.Global },
-                                    },
+                                    RelativeSizeAxes = Axes.X,
+                                    Items = Enum.GetValues<LeaderboardSortMode>(),
+                                },
+                                Empty(),
+                                scopeDropdown = new ScopeDropdown
+                                {
+                                    RelativeSizeAxes = Axes.X,
+                                    Current = { Value = BeatmapLeaderboardScope.Global },
                                 },
                             },
                         },
@@ -112,14 +118,9 @@ namespace typebeat.Game.Screens.Select
                 base.LoadComplete();
 
                 scopeDropdown.Current.Value = tryMapDetailTabToLeaderboardScope(configDetailTab.Value) ?? scopeDropdown.Current.Value;
-                scopeDropdown.Current.BindValueChanged(_ => updateConfigDetailTab());
 
-                tabControl.Current.Value = configDetailTab.Value == BeatmapDetailTab.Details ? Selection.Details : Selection.Ranking;
-                tabControl.Current.BindValueChanged(v =>
-                {
-                    leaderboardControls.FadeTo(v.NewValue == Selection.Ranking ? 1 : 0, 300, Easing.OutQuint);
-                    updateConfigDetailTab();
-                }, true);
+                // Details and Ranking are both shown now, so the stored tab only changes when the scope does.
+                scopeDropdown.Current.BindValueChanged(scope => configDetailTab.Value = mapLeaderboardScopeToDetailTab(scope.NewValue));
 
                 scopeDropdown.Current.BindValueChanged(scope =>
                 {
@@ -140,23 +141,6 @@ namespace typebeat.Game.Screens.Select
             }
 
             #region Reading / writing state from / to configuration
-
-            private void updateConfigDetailTab()
-            {
-                switch (tabControl.Current.Value)
-                {
-                    case Selection.Details:
-                        configDetailTab.Value = BeatmapDetailTab.Details;
-                        return;
-
-                    case Selection.Ranking:
-                        configDetailTab.Value = mapLeaderboardScopeToDetailTab(scopeDropdown.Current.Value);
-                        return;
-
-                    default:
-                        throw new ArgumentOutOfRangeException(nameof(tabControl.Current.Value), tabControl.Current.Value, null);
-                }
-            }
 
             private static BeatmapLeaderboardScope? tryMapDetailTabToLeaderboardScope(BeatmapDetailTab tab)
             {
@@ -207,15 +191,6 @@ namespace typebeat.Game.Screens.Select
             }
 
             #endregion
-
-            public enum Selection
-            {
-                [LocalisableDescription(typeof(SongSelectStrings), nameof(SongSelectStrings.Details))]
-                Details,
-
-                [LocalisableDescription(typeof(SongSelectStrings), nameof(SongSelectStrings.Ranking))]
-                Ranking,
-            }
 
             private partial class ScopeDropdown : ShearedDropdown<BeatmapLeaderboardScope>
             {

@@ -4,17 +4,20 @@
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using typebeat.Game.Graphics.Containers;
+using typebeat.Game.Localisation;
 
 namespace typebeat.Game.Screens.Select
 {
     /// <summary>
-    /// The left portion of the song select screen which houses the metadata or leaderboards wedge, along with controls
-    /// to switch between them and adjust specifics.
+    /// The lower part of song select's left wing: the beatmap's details under their heading, scrolling inside the panel
+    /// when they are taller than it.
     /// </summary>
     public partial class BeatmapDetailsArea : VisibilityContainer
     {
-        private Header header = null!;
-        private Container contentContainer = null!;
+        public const float HEADER_HEIGHT = 35f;
+
+        private BeatmapMetadataWedge metadataWedge = null!;
 
         public BeatmapDetailsArea()
         {
@@ -24,20 +27,31 @@ namespace typebeat.Game.Screens.Select
         [BackgroundDependencyLoader]
         private void load()
         {
-            const float header_height = 35f;
-
             InternalChildren = new Drawable[]
             {
-                header = new Header
+                new Container
                 {
                     RelativeSizeAxes = Axes.X,
-                    Height = header_height,
+                    Height = HEADER_HEIGHT,
+                    Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN },
+                    Child = new SectionHeading(SongSelectStrings.Details)
+                    {
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        Margin = new MarginPadding { Top = 2f },
+                    },
                 },
-                contentContainer = new Container
+                new Container
                 {
-                    Padding = new MarginPadding { Top = header_height },
                     RelativeSizeAxes = Axes.Both,
+                    Padding = new MarginPadding { Top = HEADER_HEIGHT },
                     Depth = 1f,
+                    Child = new OsuScrollContainer
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        ScrollbarVisible = false,
+                        Child = metadataWedge = new BeatmapMetadataWedge(),
+                    },
                 },
             };
         }
@@ -46,7 +60,7 @@ namespace typebeat.Game.Screens.Select
         {
             base.LoadComplete();
 
-            header.Type.BindValueChanged(_ => updateDisplay(), true);
+            metadataWedge.Show();
         }
 
         protected override void PopIn()
@@ -59,44 +73,6 @@ namespace typebeat.Game.Screens.Select
         {
             this.MoveToX(-150, SongSelect.ENTER_DURATION, Easing.OutQuint)
                 .FadeOut(SongSelect.ENTER_DURATION / 3, Easing.In);
-        }
-
-        private Drawable? currentContent;
-
-        private void updateDisplay()
-        {
-            if (currentContent != null)
-            {
-                currentContent.Hide();
-                currentContent.Expire();
-            }
-
-            switch (header.Type.Value)
-            {
-                default:
-                case Header.Selection.Details:
-                    currentContent = new BeatmapMetadataWedge();
-                    break;
-
-                case Header.Selection.Ranking:
-                    currentContent = new BeatmapLeaderboardWedge
-                    {
-                        Scope = { BindTarget = header.Scope },
-                        Sorting = { BindTarget = header.Sorting },
-                        FilterBySelectedMods = { BindTarget = header.FilterBySelectedMods },
-                    };
-
-                    break;
-            }
-
-            contentContainer.Add(currentContent);
-            currentContent.Show();
-        }
-
-        public void Refresh()
-        {
-            if (currentContent is BeatmapLeaderboardWedge leaderboardWedge)
-                leaderboardWedge.RefetchScores();
         }
     }
 }

@@ -60,6 +60,11 @@ namespace typebeat.Game.Screens.Select
         public IReadOnlyList<HandGroupTab> Tabs => tabs.Children;
 
         /// <summary>
+        /// The span, in this strip's horizontal space, a tab has to lie in to be drawn: the gap between the panels either side of the hand.
+        /// </summary>
+        public (float Left, float Right) VisibleSpan { get; set; } = (float.NegativeInfinity, float.PositiveInfinity);
+
+        /// <summary>
         /// The group whose tab is highlighted: the one the hand shows or is heading to. When it changes, the strip
         /// heads back to its tab.
         /// </summary>
@@ -162,7 +167,15 @@ namespace typebeat.Game.Screens.Select
 
                 tab.Position = pose.Position;
                 tab.Rotation = pose.Rotation;
-                tab.Alpha = Math.Abs((centres[i] - current) / HandGeometry.TabRadius * 180 / MathF.PI) > HandGeometry.TAB_VISIBLE_DEGREES ? 0 : 1;
+
+                // How far the tilted tab reaches either side of its bottom centre.
+                float rotation = MathHelper.DegreesToRadians(pose.Rotation);
+                float halfExtent = tab.DrawWidth / 2 * MathF.Abs(MathF.Cos(rotation)) + tab.DrawHeight * MathF.Abs(MathF.Sin(rotation));
+
+                bool withinAngle = Math.Abs((centres[i] - current) / HandGeometry.TabRadius * 180 / MathF.PI) <= HandGeometry.TAB_VISIBLE_DEGREES;
+                bool withinSpan = pose.Position.X - halfExtent >= VisibleSpan.Left && pose.Position.X + halfExtent <= VisibleSpan.Right;
+
+                tab.Alpha = withinAngle && withinSpan ? 1 : 0;
             }
         }
 

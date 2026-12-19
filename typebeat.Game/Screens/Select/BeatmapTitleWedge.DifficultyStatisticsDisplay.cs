@@ -6,14 +6,9 @@ using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
-using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Layout;
 using osu.Framework.Localisation;
-using typebeat.Game.Graphics;
-using typebeat.Game.Graphics.Sprites;
-using typebeat.Game.Overlays;
 using osuTK;
 using osuTK.Graphics;
 
@@ -23,9 +18,7 @@ namespace typebeat.Game.Screens.Select
     {
         public partial class DifficultyStatisticsDisplay : CompositeDrawable
         {
-            private readonly bool autoSize;
             private readonly FillFlowContainer<StatisticDifficulty> statisticsFlow;
-            private readonly GridContainer tinyStatisticsGrid;
 
             private IReadOnlyList<StatisticDifficulty.Data> statistics = Array.Empty<StatisticDifficulty.Data>();
 
@@ -37,10 +30,7 @@ namespace typebeat.Game.Screens.Select
                     statistics = value;
 
                     if (IsLoaded)
-                    {
                         updateStatistics();
-                        updateTinyStatistics();
-                    }
                 }
             }
 
@@ -61,45 +51,23 @@ namespace typebeat.Game.Screens.Select
                 }
             }
 
-            private readonly LayoutValue drawSizeLayout = new LayoutValue(Invalidation.DrawSize);
-
-            [Resolved]
-            private OverlayColourProvider colourProvider { get; set; } = null!;
-
+            /// <param name="autoSize">Whether this is as wide as its statistics in a line. Otherwise, given less width than that line
+            /// takes, its statistics wrap onto further lines.</param>
             public DifficultyStatisticsDisplay(bool autoSize = false)
             {
-                this.autoSize = autoSize;
-
                 if (autoSize)
                     AutoSizeAxes = Axes.Both;
                 else
                     AutoSizeAxes = Axes.Y;
 
-                InternalChildren = new Drawable[]
+                InternalChild = statisticsFlow = new FillFlowContainer<StatisticDifficulty>
                 {
-                    statisticsFlow = new FillFlowContainer<StatisticDifficulty>
-                    {
-                        AutoSizeAxes = Axes.Both,
-                        Spacing = new Vector2(8f, 0f),
-                        Direction = FillDirection.Horizontal,
-                        AlwaysPresent = true,
-                    },
-                    tinyStatisticsGrid = new GridContainer
-                    {
-                        Alpha = 0f,
-                        AutoSizeAxes = Axes.Both,
-                        Anchor = Anchor.CentreLeft,
-                        Origin = Anchor.CentreLeft,
-                        ColumnDimensions = new[]
-                        {
-                            new Dimension(GridSizeMode.AutoSize),
-                            new Dimension(GridSizeMode.Absolute, 8),
-                            new Dimension(GridSizeMode.AutoSize),
-                        }
-                    },
+                    RelativeSizeAxes = autoSize ? Axes.None : Axes.X,
+                    AutoSizeAxes = autoSize ? Axes.Both : Axes.Y,
+                    Spacing = new Vector2(8f, 4f),
+                    Direction = autoSize ? FillDirection.Horizontal : FillDirection.Full,
+                    AlwaysPresent = true,
                 };
-
-                AddLayout(drawSizeLayout);
             }
 
             [Resolved]
@@ -115,47 +83,6 @@ namespace typebeat.Game.Screens.Select
                 localisationParameters.BindValueChanged(_ => updateStatisticsSizing());
 
                 updateStatistics();
-                updateTinyStatistics();
-            }
-
-            protected override void Update()
-            {
-                base.Update();
-
-                if (!drawSizeLayout.IsValid)
-                {
-                    updateLayout();
-                    drawSizeLayout.Validate();
-                }
-            }
-
-            private bool displayedTinyStatistics;
-
-            private void updateLayout()
-            {
-                if (statisticsFlow.Count == 0)
-                    return;
-
-                float flowWidth = statisticsFlow[0].Width * statisticsFlow.Count + statisticsFlow.Spacing.X * (statisticsFlow.Count - 1);
-                bool tiny = !autoSize && DrawWidth < flowWidth - 20;
-
-                if (displayedTinyStatistics != tiny)
-                {
-                    if (tiny)
-                    {
-                        statisticsFlow.Hide();
-                        // Slow fade hides fill flow layout weirdness.
-                        tinyStatisticsGrid.FadeIn(200, Easing.InQuint);
-                    }
-                    else
-                    {
-                        tinyStatisticsGrid.Hide();
-                        // Slow fade hides fill flow layout weirdness.
-                        statisticsFlow.FadeIn(200, Easing.InQuint);
-                    }
-
-                    displayedTinyStatistics = tiny;
-                }
             }
 
             private void updateStatisticsSizing() => SchedulerAfterChildren.AddOnce(() =>
@@ -171,8 +98,6 @@ namespace typebeat.Game.Screens.Select
                     // Slow fade hides fill flow layout weirdness.
                     statistic.FadeIn(200, Easing.InQuint);
                 }
-
-                drawSizeLayout.Invalidate();
             });
 
             private void updateStatistics() => Scheduler.AddOnce(() =>
@@ -194,27 +119,6 @@ namespace typebeat.Game.Screens.Select
                     updateStatisticsSizing();
                 }
             });
-
-            private void updateTinyStatistics()
-            {
-                tinyStatisticsGrid.RowDimensions = statistics.Select(_ => new Dimension(GridSizeMode.AutoSize)).ToArray();
-                tinyStatisticsGrid.Content = statistics.Select(s => new[]
-                {
-                    new OsuSpriteText
-                    {
-                        Text = s.Label,
-                        Font = OsuFont.Style.Caption2.With(weight: FontWeight.SemiBold),
-                        Colour = colourProvider.Content2,
-                    },
-                    Empty(),
-                    new OsuSpriteText
-                    {
-                        Font = OsuFont.Style.Caption2.With(weight: FontWeight.SemiBold),
-                        Text = s.Content ?? s.Value.ToLocalisableString("0.##"),
-                        Colour = colourProvider.Content1,
-                    },
-                }).ToArray();
-            }
         }
     }
 }

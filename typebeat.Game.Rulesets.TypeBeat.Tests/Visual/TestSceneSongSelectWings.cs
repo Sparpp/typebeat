@@ -1,0 +1,172 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Primitives;
+using osu.Framework.Screens;
+using osu.Framework.Testing;
+using typebeat.Game.Beatmaps;
+using typebeat.Game.Database;
+using typebeat.Game.Screens.Select;
+using typebeat.Game.Tests.Visual;
+using osuTK;
+
+namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
+{
+    /// <summary>
+    /// Song select's panels either side of the hand: the song info and the details on the left, the ranking on the right.
+    /// </summary>
+    [TestFixture]
+    public partial class TestSceneSongSelectWings : ScreenTestScene
+    {
+        private const int set_count = 4;
+
+        [Resolved]
+        private RealmAccess realm { get; set; } = null!;
+
+        // OsuGame provides this to song select's carousel; the test browser's game base does not.
+        [Cached(typeof(BeatmapStore))]
+        private readonly RealmDetachedBeatmapStore beatmapStore = new RealmDetachedBeatmapStore();
+
+        private SoloSongSelect songSelect = null!;
+
+        private BeatmapCarousel carousel => songSelect.ChildrenOfType<BeatmapCarousel>().Single();
+
+        private BeatmapTitleWedge songInfo => songSelect.ChildrenOfType<BeatmapTitleWedge>().Single();
+        private BeatmapDetailsArea details => songSelect.ChildrenOfType<BeatmapDetailsArea>().Single();
+        private BeatmapRankingArea ranking => songSelect.ChildrenOfType<BeatmapRankingArea>().Single();
+
+        private readonly HashSet<Guid> ourSets = new HashSet<Guid>();
+
+        [BackgroundDependencyLoader]
+        private void load() => Add(beatmapStore);
+
+        public override void SetUpSteps()
+        {
+            base.SetUpSteps();
+
+            AddStep("add mapsets", () =>
+            {
+                if (ourSets.Count > 0)
+                    return;
+
+                realm.Write(r =>
+                {
+                    var ruleset = r.Find<RulesetInfo>("typebeat")!;
+
+                    for (int i = 0; i < set_count; i++)
+                    {
+                        var set = new BeatmapSetInfo();
+
+                        set.Beatmaps.Add(new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata { Title = $"wings {i}", Artist = "test" })
+                        {
+                            DifficultyName = "Normal",
+                            BeatmapSet = set,
+                        });
+
+                        r.Add(set);
+                        ourSets.Add(set.ID);
+                    }
+                });
+            });
+
+            AddStep("load song select", () => LoadScreen(songSelect = new SoloSongSelect()));
+            AddUntilStep("song select loaded", () => songSelect.IsLoaded);
+            AddUntilStep("hand dealt with a selection", () => carousel.CurrentBeatmap != null && liveMapsetCards().Count() == set_count && !carousel.IsShuffling);
+            AddUntilStep("panels came in", () => new Drawable[] { songInfo, details, ranking }.All(p => p.Alpha == 1 && p.X == 0));
+        }
+
+        [Test]
+        public void TestSongInfoDetailsAndRankingShownTogether()
+        {
+            AddAssert("song select is current", () => songSelect.IsCurrentScreen());
+            AddAssert("song info shown", () => songInfo.State.Value == Visibility.Visible && songInfo.IsPresent);
+            AddAssert("details shown", () => details.State.Value == Visibility.Visible && details.IsPresent);
+            AddAssert("ranking shown", () => ranking.State.Value == Visibility.Visible && ranking.IsPresent);
+            AddAssert("details on the left, ranking on the right", () => rectOf(details).Right < carousel.DrawWidth / 2 && rectOf(ranking).Left > carousel.DrawWidth / 2);
+        }
+
+        [Test]
+        public void TestPanelsStayAboveTheHand()
+        {
+            foreach (var (name, panel) in new (string, Func<Drawable>)[] { ("song info", () => songInfo), ("details", () => details), ("ranking", () => ranking) })
+            {
+                AddAssert($"{name} ends above the top of the hand at its inner edge", () =>
+                {
+                    var rect = rectOf(panel());
+                    float middle = carousel.DrawWidth / 2;
+
+                    // The hand reaches highest at the edge of the panel nearest the middle of the screen.
+                    float innerEdgeDistance = rect.Right < middle ? middle - rect.Right : rect.Left - middle;
+
+                    return rect.Bottom <= HandGeometry.ReachAt(innerEdgeDistance, 0, carousel.DrawSize);
+                });
+            }
+        }
+
+        [Test]
+        public void TestWheelOverRankingDoesNotTurnTheHand()
+        {
+            Guid middleBefore = Guid.Empty;
+
+            AddUntilStep("selected card settles in the middle", () => middleMapsetCard()?.Selected.Value == true);
+            AddStep("move the mouse over the ranking panel", () => InputManager.MoveMouseTo(ranking.ScreenSpaceDrawQuad.Centre));
+            AddWaitStep("let the hand settle", 5);
+            AddStep("remember the middle card", () => middleBefore = setOf(middleMapsetCard()!));
+            AddStep("turn the wheel", () => InputManager.ScrollVerticalBy(towardsANeighbour()));
+            AddWaitStep("give the hand time to turn", 10);
+            AddAssert("the same card is in the middle", () => middleMapsetCard() is HandCardMapset card && setOf(card) == middleBefore);
+        }
+
+        [Test]
+        public void TestWheelOverTheEmptyMiddleTurnsTheHand()
+        {
+            Guid middleBefore = Guid.Empty;
+
+            AddUntilStep("selected card settles in the middle", () => middleMapsetCard()?.Selected.Value == true);
+            AddStep("move the mouse over the empty middle", () =>
+            {
+                // Between the panels, under the search controls and above the band the hand takes input in.
+                var cluster = songSelect.ChildrenOfType<FillFlowContainer>().Single(f => f.Name == "Centre cluster");
+                float top = carousel.ToLocalSpace(cluster.ScreenSpaceDrawQuad.BottomLeft).Y;
+                float bottom = HandGeometry.MiddleTop(carousel.DrawSize) - HandGeometry.INPUT_BAND_ABOVE;
+
+                InputManager.MoveMouseTo(carousel.ToScreenSpace(new Vector2(carousel.DrawWidth / 2, (top + bottom) / 2)));
+            });
+            AddStep("remember the middle card", () => middleBefore = setOf(middleMapsetCard()!));
+            AddStep("turn the wheel", () => InputManager.ScrollVerticalBy(towardsANeighbour()));
+            AddUntilStep("another card comes to the middle", () => middleMapsetCard() is HandCardMapset card && setOf(card) != middleBefore);
+        }
+
+        /// <summary>
+        /// A wheel turn towards whichever side has a neighbour: the selection may be the first or the last mapset, and the hand
+        /// does not turn past its ends.
+        /// </summary>
+        private float towardsANeighbour() => liveMapsetCards().Any(c => c.X > carousel.DrawWidth / 2 + 2) ? -1 : 1;
+
+        /// <summary>
+        /// Where <paramref name="drawable"/> lies in the hand's space.
+        /// </summary>
+        private RectangleF rectOf(Drawable drawable)
+        {
+            var quad = drawable.ScreenSpaceDrawQuad;
+            var topLeft = carousel.ToLocalSpace(quad.TopLeft);
+            var bottomRight = carousel.ToLocalSpace(quad.BottomRight);
+
+            return new RectangleF(topLeft, bottomRight - topLeft);
+        }
+
+        private IEnumerable<HandCardMapset> liveMapsetCards() => carousel.ChildrenOfType<HandCardMapset>().Where(c => c.Item != null);
+
+        private HandCardMapset? middleMapsetCard()
+            => liveMapsetCards().SingleOrDefault(c => Math.Abs(c.X - carousel.DrawWidth / 2) < 2);
+
+        private static Guid setOf(HandCardMapset card) => ((GroupedBeatmapSet)card.Item!.Model).BeatmapSet.ID;
+    }
+}

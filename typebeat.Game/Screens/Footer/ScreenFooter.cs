@@ -10,9 +10,11 @@ using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Framework.Utils;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Overlays;
@@ -58,10 +60,10 @@ namespace typebeat.Game.Screens.Footer
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Blue);
 
         /// <summary>
-        /// Where the buttons are shown, at its top centre, when the game provides a place in front of the toolbar.
+        /// The drawable of the current screen whose top centre the buttons follow (see <see cref="IOsuScreen.FooterButtonsPlaceholder"/>).
         /// Without one they are shown at the top centre of the footer's parent.
         /// </summary>
-        private readonly Container? buttonsHost;
+        private Drawable? buttonsPlaceholder;
 
         /// <summary>
         /// Where the overlay-provided content starts. It keeps the place it had beside the back button that used to sit at the left edge.
@@ -70,10 +72,8 @@ namespace typebeat.Game.Screens.Footer
 
         private const float button_spacing = 7;
 
-        public ScreenFooter(BackReceptor? receptor = null, Container? buttonsHost = null)
+        public ScreenFooter(BackReceptor? receptor = null)
         {
-            this.buttonsHost = buttonsHost;
-
             RelativeSizeAxes = Axes.X;
             Height = HEIGHT;
             Anchor = Anchor.BottomLeft;
@@ -91,18 +91,16 @@ namespace typebeat.Game.Screens.Footer
             buttonsLayer = new Container
             {
                 Name = "Footer buttons",
-                // A column at the right edge of the screen, the first button at the top.
-                Anchor = Anchor.CentreRight,
-                Origin = Anchor.CentreRight,
-                X = -OsuGame.SCREEN_EDGE_MARGIN,
-                AutoSizeAxes = Axes.X,
+                // A row, the first button at the left, hanging from the point it follows (see Update).
+                Origin = Anchor.TopCentre,
+                Height = ScreenFooterButton.HEIGHT,
                 Children = new Drawable[]
                 {
                     buttonsFlow = new FillFlowContainer<ScreenFooterButton>
                     {
                         Name = "Visible footer buttons",
-                        Direction = FillDirection.Vertical,
-                        Spacing = new Vector2(0, button_spacing),
+                        Direction = FillDirection.Horizontal,
+                        Spacing = new Vector2(button_spacing, 0),
                         AutoSizeAxes = Axes.Both,
                     },
                     hiddenButtonsContainer = new Container<ScreenFooterButton>
@@ -150,12 +148,8 @@ namespace typebeat.Game.Screens.Footer
                         },
                     }
                 },
+                buttonsLayer,
             };
-
-            if (buttonsHost != null)
-                buttonsHost.Add(buttonsLayer);
-            else
-                AddInternal(buttonsLayer);
         }
 
         protected override void Update()
@@ -164,10 +158,34 @@ namespace typebeat.Game.Screens.Footer
 
             buttonsSpace.Width = buttonsFlow.LayoutSize.X;
 
-            // Without a host the buttons sit half way up the footer's parent, wherever the footer itself is.
-            if (buttonsHost == null && Parent != null)
-                buttonsLayer.Y = -(Parent.ChildSize.Y / 2 - DrawHeight / 2 + Y);
+            // The screen has updated its layout by now (it comes before the footer), so this follows it in the same frame.
+            Vector2 withScreen = buttonsLayer.Position;
+
+            if (buttonsPlaceholder is { IsLoaded: true, Parent: not null })
+                withScreen = ToLocalSpace(topCentre(buttonsPlaceholder.ScreenSpaceDrawQuad));
+            else if (Parent != null)
+                withScreen = ToLocalSpace(topCentre(Parent.ScreenSpaceDrawQuad));
+
+            // While an overlay is open its content covers the screen, so the button left showing (the one that closes it)
+            // drops straight down into the bar, where it sat before the buttons moved up onto the screen.
+            inBar = (float)Interpolation.DampContinuously(inBar, ActiveOverlay != null ? 1 : 0, in_bar_half_time, Math.Abs(Time.Elapsed));
+
+            buttonsLayer.Position = new Vector2(withScreen.X, Interpolation.ValueAt(inBar, withScreen.Y, y_in_bar, 0f, 1f));
         }
+
+        /// <summary>
+        /// How far the buttons have moved from their place on the screen (0) into the bar (1).
+        /// </summary>
+        private float inBar;
+
+        private const double in_bar_half_time = 45;
+
+        /// <summary>
+        /// The top of the buttons while in the bar: their lower edge is tucked under the bottom of the screen, as it was when they lived here.
+        /// </summary>
+        private const float y_in_bar = HEIGHT + 10 - ScreenFooterButton.HEIGHT;
+
+        private static Vector2 topCentre(Quad quad) => (quad.TopLeft + quad.TopRight) / 2;
 
         protected override void PopIn()
         {
@@ -188,18 +206,21 @@ namespace typebeat.Game.Screens.Footer
                 .FadeOut();
         }
 
-        public void SetButtons(IReadOnlyList<ScreenFooterButton> buttons)
+        /// <param name="buttons">The buttons to show.</param>
+        /// <param name="placeholder">A drawable of the screen whose top centre the row of buttons follows, if the screen gives one.</param>
+        public void SetButtons(IReadOnlyList<ScreenFooterButton> buttons, Drawable? placeholder = null)
         {
             overlays.Clear();
 
             this.HidePopover();
-            hideButtonsPopover();
             clearActiveOverlayContainer();
+
+            buttonsPlaceholder = placeholder;
 
             var oldButtons = buttonsFlow.ToArray();
 
-            // The column is centred as a whole, so the buttons that stay in place while others hide for an overlay keep their place.
-            buttonsLayer.Height = buttons.Sum(b => b.Height) + button_spacing * Math.Max(0, buttons.Count - 1);
+            // The row is centred as a whole, so the buttons that stay in place while others hide for an overlay keep their place.
+            buttonsLayer.Width = buttons.Sum(b => b.Width) + button_spacing * Math.Max(0, buttons.Count - 1);
 
             for (int i = 0; i < oldButtons.Length; i++)
             {
@@ -381,19 +402,9 @@ namespace typebeat.Game.Screens.Footer
         private void makeButtonDisappearToBottom(ScreenFooterButton button, int index, int count, bool expire)
             => button.DisappearToBottom((count - index) * delay_per_button, expire);
 
-        /// <summary>
-        /// Hides a popover shown by a button, which may be in another popover container than the footer's own (see <see cref="buttonsHost"/>).
-        /// </summary>
-        private void hideButtonsPopover()
-        {
-            if (buttonsFlow.FindClosestParent<PopoverContainer>() != null)
-                buttonsFlow.HidePopover();
-        }
-
         private void showOverlay(OverlayContainer overlay)
         {
             this.HidePopover();
-            hideButtonsPopover();
 
             foreach (var o in overlays.Where(o => o != overlay))
                 o.Hide();

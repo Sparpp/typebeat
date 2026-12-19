@@ -63,6 +63,15 @@ namespace typebeat.Game.Screens.Select
             private OsuSpriteText ratingNoteText = null!;
 
             private GridContainer ratingAndNameContainer = null!;
+
+            /// <summary>
+            /// The height of the row of statistics when they fit on one line. They take more lines where the panel is too narrow,
+            /// and the row grows with them.
+            /// </summary>
+            private const float statistics_row_height = 53;
+
+            private Container statisticsRow = null!;
+            private Container statisticsBox = null!;
             private DifficultyStatisticsDisplay countStatisticsDisplay = null!;
             private DifficultyStatisticsDisplay difficultyStatisticsDisplay = null!;
 
@@ -160,12 +169,12 @@ namespace typebeat.Game.Screens.Select
                                     }
                                 },
                             },
-                            new Container
+                            statisticsRow = new Container
                             {
                                 RelativeSizeAxes = Axes.X,
-                                Height = 53,
+                                Height = statistics_row_height,
                                 Padding = new MarginPadding { Bottom = border_weight, Right = border_weight },
-                                Child = new Container
+                                Child = statisticsBox = new Container
                                 {
                                     RelativeSizeAxes = Axes.X,
                                     AutoSizeAxes = Axes.Y,
@@ -415,6 +424,8 @@ namespace typebeat.Game.Screens.Select
                 base.Update();
 
                 difficultyText.MaxWidth = Math.Max(nameLine.DrawWidth - mappedByText.DrawWidth - mapperText.DrawWidth - 20, 0);
+
+                statisticsRow.Height = Math.Max(statistics_row_height, statisticsBox.LayoutSize.Y + border_weight);
 
                 // Use difficulty colour until it gets too dark to be visible against dark backgrounds.
                 Color4 col = starRatingDisplay.DisplayedStars.Value >= OsuColour.STAR_DIFFICULTY_DEFINED_COLOUR_CUTOFF ? starRatingDisplay.DisplayedDifficultyTextColour : starRatingDisplay.DisplayedDifficultyColour;

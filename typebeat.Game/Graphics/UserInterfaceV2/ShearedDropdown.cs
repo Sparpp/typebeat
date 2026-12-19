@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Diagnostics;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
@@ -35,6 +36,20 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                 osuHeader.Dropdown = this;
                 osuHeader.LeftSideLabel = label;
             }
+        }
+
+        /// <summary>
+        /// Whether the menu is open.
+        /// </summary>
+        public bool MenuOpen => Menu.State == MenuState.Open;
+
+        /// <summary>
+        /// The menu opened or closed.
+        /// </summary>
+        public event Action<MenuState> MenuStateChanged
+        {
+            add => Menu.StateChanged += value;
+            remove => Menu.StateChanged -= value;
         }
 
         public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)

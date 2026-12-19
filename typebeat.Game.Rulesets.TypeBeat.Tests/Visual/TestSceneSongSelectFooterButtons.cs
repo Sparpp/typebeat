@@ -7,8 +7,8 @@ using NUnit.Framework;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Testing;
+using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays.Mods;
-using typebeat.Game.Overlays.Toolbar;
 using typebeat.Game.Screens.Footer;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Tests.Visual;
@@ -18,8 +18,8 @@ using osuTK.Input;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// Song select's footer buttons (mods, random, options) as the whole game places them: hanging from the top of the screen,
-    /// centred, in front of the toolbar.
+    /// Song select's footer buttons (mods, random, options) as the whole game places them: in a row in the middle of the screen,
+    /// under the search controls.
     /// </summary>
     public partial class TestSceneSongSelectFooterButtons : OsuGameTestScene
     {
@@ -30,23 +30,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private ModSelectOverlay modOverlay => Game.ChildrenOfType<ModSelectOverlay>().Single();
 
         [Test]
-        public void TestButtonsHangFromTheTopInFrontOfTheToolbar()
+        public void TestButtonsInARowUnderTheSearchBox()
         {
             PushAndConfirm(() => new SoloSongSelect());
 
             AddUntilStep("the footer buttons are shown", () => Game.ChildrenOfType<FooterButtonMods>().SingleOrDefault() is { IsLoaded: true, IsPresent: true }
                                                                && buttonsFlow.Count == 3);
-            AddUntilStep("the toolbar is shown", () => Game.ChildrenOfType<Toolbar>().Single().State.Value, () => Is.EqualTo(Visibility.Visible));
             AddWaitStep("let the buttons come in", 5);
 
-            AddAssert("in the right half of the screen", () => buttonsFlow.ScreenSpaceDrawQuad.TopLeft.X, () => Is.GreaterThan(Game.ScreenSpaceDrawQuad.Centre.X));
-            AddAssert("half way up the screen", () => buttonsFlow.ScreenSpaceDrawQuad.Centre.Y, () => Is.EqualTo(Game.ScreenSpaceDrawQuad.Centre.Y).Within(2));
-            AddAssert("one under another, mods first", () =>
+            AddAssert("in the horizontal middle of the screen", () => buttonsFlow.ScreenSpaceDrawQuad.Centre.X, () => Is.EqualTo(Game.ScreenSpaceDrawQuad.Centre.X).Within(2));
+            AddAssert("below the search box", () => buttonsFlow.ScreenSpaceDrawQuad.TopLeft.Y, () => Is.GreaterThan(searchBox.ScreenSpaceDrawQuad.BottomLeft.Y));
+            AddAssert("in a row, mods first", () =>
             {
                 var buttons = buttonsFlow.Children.ToList();
                 return buttons.Count == 3 && buttons[0] == modsButton
-                       && buttons[0].ScreenSpaceDrawQuad.Centre.Y < buttons[1].ScreenSpaceDrawQuad.Centre.Y
-                       && buttons[1].ScreenSpaceDrawQuad.Centre.Y < buttons[2].ScreenSpaceDrawQuad.Centre.Y;
+                       && buttons[0].ScreenSpaceDrawQuad.Centre.X < buttons[1].ScreenSpaceDrawQuad.Centre.X
+                       && buttons[1].ScreenSpaceDrawQuad.Centre.X < buttons[2].ScreenSpaceDrawQuad.Centre.X
+                       && buttons.All(b => Math.Abs(b.ScreenSpaceDrawQuad.Centre.Y - buttons[0].ScreenSpaceDrawQuad.Centre.Y) < 1);
             });
 
             AddStep("click the mods button", () =>
@@ -82,6 +82,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("close the mod overlay", () => modOverlay.Hide());
             AddUntilStep("the bottom bar is gone again", () => footerBackground.IsPresent, () => Is.False);
         }
+
+        private ShearedSearchTextBox searchBox => Game.ChildrenOfType<SongSelect>().Single().ChildrenOfType<ShearedSearchTextBox>().Single();
 
         private Box footerBackground => Game.ChildrenOfType<ScreenFooter>().Single().ChildrenOfType<Box>().Single(b => b.Name == "Footer background");
     }

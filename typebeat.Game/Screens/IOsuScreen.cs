@@ -3,6 +3,7 @@
 
 using System.Collections.Generic;
 using osu.Framework.Bindables;
+using osu.Framework.Graphics;
 using osu.Framework.Screens;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Input.Bindings;
@@ -101,6 +102,12 @@ namespace typebeat.Game.Screens
         /// Buttons to be added to the game's footer toolbar.
         /// </summary>
         IReadOnlyList<ScreenFooterButton> CreateFooterButtons();
+
+        /// <summary>
+        /// A drawable of this screen whose top centre the footer's buttons (see <see cref="CreateFooterButtons"/>) follow, in a row.
+        /// When there is none, they are shown at the top centre of the footer's parent.
+        /// </summary>
+        Drawable? FooterButtonsPlaceholder { get; }
 
         /// <summary>
         /// Whether mod track adjustments should be applied on entering this screen.

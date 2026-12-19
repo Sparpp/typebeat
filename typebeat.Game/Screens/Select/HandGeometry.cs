@@ -218,6 +218,54 @@ namespace typebeat.Game.Screens.Select
         public static float MiddleTop(Vector2 screenSize) => screenSize.Y - TOP_FROM_BOTTOM;
 
         /// <summary>
+        /// The space left between the lowest point of a panel beside the hand and the highest point a selected card reaches below it.
+        /// </summary>
+        public const float PANEL_GAP = 10;
+
+        /// <summary>
+        /// The step, in slots, with which <see cref="ReachAt"/> follows the cards along the arc.
+        /// </summary>
+        private const float reach_step_slots = 0.02f;
+
+        /// <summary>
+        /// How high the hand's cards reach at <paramref name="distanceFromCentre"/> from the horizontal centre of a screen of
+        /// <paramref name="screenSize"/>, with every card lifted radially by <paramref name="lift"/>. The hand turns, so a card may
+        /// rest at any point along the arc: this is the highest point of any card's top edge there, wherever the cards are.
+        /// </summary>
+        /// <returns>The y of that point, or the bottom of the screen where no card can reach.</returns>
+        public static float ReachAt(float distanceFromCentre, float lift, Vector2 screenSize)
+        {
+            float x = Math.Abs(distanceFromCentre);
+            float pivotY = Pivot(screenSize).Y;
+            float radius = RADIUS + lift;
+            float highest = screenSize.Y;
+
+            // The hand is symmetric, so one side of it is enough.
+            for (float slot = -VISIBLE_SLOTS - 1; slot <= VISIBLE_SLOTS + 1; slot += reach_step_slots)
+            {
+                float angle = slot * StepRadians;
+                float tilt = angle * TILT;
+
+                // The top edge runs from the top centre of the card along its tilt, half a card either way.
+                float along = (x - radius * MathF.Sin(angle)) / MathF.Cos(tilt);
+
+                if (Math.Abs(along) > CARD_WIDTH / 2)
+                    continue;
+
+                highest = Math.Min(highest, pivotY - radius * MathF.Cos(angle) + along * MathF.Sin(tilt));
+            }
+
+            return highest;
+        }
+
+        /// <summary>
+        /// The lowest a panel may reach at <paramref name="distanceFromCentre"/> from the horizontal centre of a screen of
+        /// <paramref name="screenSize"/> and still stay clear of the hand, a selected card included.
+        /// </summary>
+        public static float PanelBottomAt(float distanceFromCentre, Vector2 screenSize)
+            => ReachAt(distanceFromCentre, SELECTED_LIFT, screenSize) - PANEL_GAP;
+
+        /// <summary>
         /// Where the <paramref name="n"/>th card of the shuffle's stack lies: gathered at the middle of the hand,
         /// each card a little askew so the stack reads as a pile.
         /// </summary>
