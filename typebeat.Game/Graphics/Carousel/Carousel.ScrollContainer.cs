@@ -88,6 +88,21 @@ namespace typebeat.Game.Graphics.Carousel
             /// </summary>
             public void SettleTo(double value) => ((ScrollContainer<Drawable>)this).ScrollTo(value);
 
+            /// <summary>
+            /// Moves the view to <paramref name="value"/> at once, even in the frame the length of the list changed.
+            /// A plain <c>ScrollTo</c> clamps to the scrollable extent, which only catches up with a new length after the
+            /// next layout pass, so a jump made right after a much shorter list grew back would stop short.
+            /// </summary>
+            public void JumpTo(double value)
+            {
+                ScrollTo(value, animated: false);
+
+                double remaining = value - Current;
+
+                if (remaining != 0)
+                    base.OffsetScrollPosition(remaining);
+            }
+
             public override void OffsetScrollPosition(double offset)
             {
                 base.OffsetScrollPosition(offset);

@@ -159,7 +159,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
 
             AddStep("move the mouse over the hand", () => InputManager.MoveMouseTo(middleMapsetCard()!.ToScreenSpace(new Vector2(HandGeometry.CARD_WIDTH / 2, 60))));
-            AddStep("turn the hand one notch", () => InputManager.ScrollVerticalBy(-1));
+            AddStep("turn the hand one notch", () =>
+            {
+                // Towards whichever side has a neighbour: the selection song select starts with may be the first or the last mapset,
+                // and the hand does not turn past its ends.
+                bool hasNeighbourToTheRight = liveCards<HandCardMapset>().Any(c => c.X > handMiddle + 2);
+                InputManager.ScrollVerticalBy(hasNeighbourToTheRight ? -1 : 1);
+            });
             AddUntilStep("another card comes to the middle", () => middleMapsetCard() is HandCardMapset card && setOf(card) != middleBefore);
             AddWaitStep("let it settle", 10);
             AddAssert("the selection did not change", () => carousel.CurrentBeatmap, () => Is.EqualTo(selected));

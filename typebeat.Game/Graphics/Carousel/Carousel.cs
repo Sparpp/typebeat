@@ -1190,7 +1190,7 @@ namespace typebeat.Game.Graphics.Carousel
             selectionValid.Validate();
 
             if (GetScrollTarget() is double scrollTarget)
-                Scroll.ScrollTo(scrollTarget - viewHalf, animated: false);
+                Scroll.JumpTo(scrollTarget - viewHalf);
 
             scrollToSelection = PendingScrollOperation.None;
 
