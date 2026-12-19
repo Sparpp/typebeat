@@ -25,7 +25,7 @@ namespace typebeat.Game.Screens.Select
         private const float arc_side = INVERTED ? -1 : 1;
 
         public const float CARD_WIDTH = 215;
-        public const float CARD_HEIGHT = 401;
+        public const float CARD_HEIGHT = 311;
 
         public const float CORNER_RADIUS = 12;
 
@@ -37,12 +37,12 @@ namespace typebeat.Game.Screens.Select
         /// <summary>
         /// The angle between two neighbouring cards.
         /// </summary>
-        public const float STEP_DEGREES = 6.34f;
+        public const float STEP_DEGREES = 6.32f;
 
         /// <summary>
         /// How far the top edge of the middle card sits above the bottom edge of the screen.
         /// </summary>
-        public const float TOP_FROM_BOTTOM = 300;
+        public const float TOP_FROM_BOTTOM = 155;
 
         /// <summary>
         /// How much a card's tilt follows the arc: 1 tilts it fully with its angle, 0 keeps every card upright.
