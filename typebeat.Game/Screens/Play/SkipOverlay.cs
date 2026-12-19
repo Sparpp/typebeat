@@ -46,6 +46,21 @@ namespace typebeat.Game.Screens.Play
         /// </summary>
         private readonly double? skipStartTime;
 
+        /// <summary>
+        /// For a deferred skip: whether the player is finished with what came before it, or <c>null</c> when there is nothing
+        /// to wait for.
+        /// </summary>
+        private readonly Func<bool> previousContentFinished;
+
+        /// <summary>
+        /// How long after a player finishes late their skip is offered, the same moment one who finished on time gets: the
+        /// press that follows their last letter out of habit (Space, which is also the skip key) is not meant as a skip.
+        /// </summary>
+        private const double late_finish_settle = 1000;
+
+        /// <summary>When a deferred skip's period opens, as far as is known yet (see <see cref="deferredPeriodOpen"/>).</summary>
+        private double deferredOpenTime;
+
         private bool skipPeriodEntered;
 
         public Action RequestSkip;
@@ -87,10 +102,17 @@ namespace typebeat.Game.Screens.Play
         /// hidden until then. <c>null</c> (default) for the intro/outro overlays, whose skip period
         /// begins at load.
         /// </param>
-        public SkipOverlay(double startTime, double? skipStartTime = null)
+        /// <param name="previousContentFinished">
+        /// For a deferred skip, whether the player is finished with what came before it. The overlay stays hidden while they
+        /// are not, and for a moment after. <c>null</c> when there is nothing to wait for.
+        /// </param>
+        public SkipOverlay(double startTime, double? skipStartTime = null, Func<bool> previousContentFinished = null)
         {
             this.startTime = startTime;
             this.skipStartTime = skipStartTime;
+            this.previousContentFinished = previousContentFinished;
+
+            deferredOpenTime = skipStartTime ?? 0;
 
             RelativePositionAxes = Axes.Both;
             RelativeSizeAxes = Axes.X;
@@ -213,11 +235,12 @@ namespace typebeat.Game.Screens.Play
                 return;
 
             // A deferred (mid-song) skip stays fully hidden until its skip period begins, then fades
-            // its button in once, the same entrance the intro overlay gets at load.
-            if (skipStartTime != null && gameplayClock.CurrentTime < skipStartTime.Value)
+            // its button in, the same entrance the intro overlay gets at load.
+            if (skipStartTime != null && !deferredPeriodOpen())
             {
                 inSkipPeriod.Value = false;
                 buttonContainer.State.Value = Visibility.Hidden;
+                skipPeriodEntered = false;
                 return;
             }
 
@@ -237,6 +260,17 @@ namespace typebeat.Game.Screens.Play
             // skip key falls through until the clock runs again, and then the skip is offered as before.
             inSkipPeriod.Value = progress > 0 && !gameplayClock.IsPaused.Value;
             buttonContainer.State.Value = inSkipPeriod.Value ? Visibility.Visible : Visibility.Hidden;
+        }
+
+        private bool deferredPeriodOpen()
+        {
+            double time = gameplayClock.CurrentTime;
+
+            // Pushed back for as long as the player is not finished, so it ends up a moment after they are.
+            if (previousContentFinished?.Invoke() == false)
+                deferredOpenTime = Math.Max(skipStartTime ?? 0, time + late_finish_settle);
+
+            return time >= deferredOpenTime;
         }
 
         protected override bool OnMouseMove(MouseMoveEvent e)

@@ -82,12 +82,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// Long purely-instrumental stretches between lyric lines (see <see cref="InstrumentalGaps"/>),
         /// mapped to the shared skip-section shape <see cref="Player"/> consumes to offer a mid-song
         /// skip. The seek target keeps the same run-up before the next line that the intro skip leaves
-        /// before the first line.
+        /// before the first line. A skip is offered only once the player is done with the line before it.
         /// </summary>
         public override IReadOnlyList<InstrumentalSkipSection> InstrumentalSkipSections =>
             instrumentalSkipSections ??= InstrumentalGaps.Compute(Engine.Lines)
-                                                         .Select(g => new InstrumentalSkipSection(g.GapStartTime, g.SkipTarget))
+                                                         .Select(g => new InstrumentalSkipSection(g.GapStartTime, g.SkipTarget, () => isDoneWithLine(g.LineIndex)))
                                                          .ToArray();
+
+        /// <summary>
+        /// Whether the player has nothing left to type on a line the song has sung: they typed it to its end or gave the rest
+        /// of it up, and are neither holding its last letter nor about to retype part of it.
+        /// </summary>
+        private bool isDoneWithLine(int lineIndex)
+        {
+            // Whoever watches a replay is not the one typing it.
+            if (ReplayScore != null)
+                return true;
+
+            // On another line, they have moved on from this one; on none, there is nothing to type.
+            if (Engine.ActiveLineIndex != lineIndex)
+                return Engine.ActiveLineIndex == -1 || Engine.ActiveLineIndex > lineIndex;
+
+            return Engine.IsLineComplete && Engine.ActiveHold == null && ((TypeBeatPlayfield)Playfield).CurrentRetypeSelection == null;
+        }
 
         public DrawableTypeBeatRuleset(TypeBeatRuleset ruleset, IBeatmap beatmap, IReadOnlyList<Mod>? mods = null)
             : base(ruleset, beatmap, mods)
