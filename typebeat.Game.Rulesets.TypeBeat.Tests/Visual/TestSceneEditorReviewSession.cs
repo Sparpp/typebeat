@@ -119,6 +119,40 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the flag reads open", () => flagIn(reviews.Selected!, 9001).Status, () => Is.EqualTo(MapReviewWire.STATUS_OPEN));
         }
 
+        /// <summary>
+        /// A review asked for by id (a notification about it was clicked) shows once the listing has it: the one the first editor
+        /// reads when there is none yet, and a fresh one when an editor is already open, where the review may be newer than
+        /// the listing in hand.
+        /// </summary>
+        [Test]
+        public void TestAReviewAskedForShowsOnceTheListingHasIt()
+        {
+            AddStep("serve the listing as the owner gets it", () => server.List = ReviewTestSetup.OwnerList());
+            AddStep("a session asked for the first review, before any editor", () =>
+            {
+                session?.Dispose();
+                session = new EditorReviewSession(dummyApi, storage!, notifications, null, null);
+                session.ShowReview(501);
+            });
+            AddAssert("nothing read yet", () => server.RequestsOf<GetMapReviewsRequest>(), () => Is.Empty);
+
+            AddStep("the editor attaches", () => reviews.Attach(host));
+            AddUntilStep("the review is showing", () => reviews.Mode.Value == ReviewSessionMode.Viewing && reviews.Selected?.Id == 501);
+            AddAssert("the editor went to its first flag here", () => host.Shown.Single(), () => Is.EqualTo(reviews.VisibleFlags.Min(f => f.AnchorMs)).And.Not.Null);
+
+            AddStep("another review comes in", () => server.List.Reviews.Add(ReviewTestSetup.CreateReview(777, ReviewTestSetup.OTHER_REVIEWER_ID,
+                ReviewTestSetup.CreateFlag(9777, status: MapReviewWire.STATUS_FIXED))));
+            AddStep("ask for it", () => reviews.ShowReview(777));
+            AddUntilStep("it is showing", () => reviews.Selected?.Id, () => Is.EqualTo(777));
+            AddAssert("with no open flag to go to", () => host.Shown.Last(), () => Is.Null);
+
+            AddStep("ask for one that is gone", () => reviews.ShowReview(778));
+            AddUntilStep("read again", () => reviews.FetchState.Value, () => Is.EqualTo(ReviewFetchState.Loaded));
+            AddAssert("the last one still shows", () => reviews.Selected?.Id, () => Is.EqualTo(777));
+            refresh();
+            AddAssert("the editor was taken nowhere", () => host.Shown, () => Has.Count.EqualTo(2));
+        }
+
         [Test]
         public void TestEachBlockerAndHowTheCopyCompares()
         {
@@ -1683,6 +1717,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }
 
             public string? EncodeCurrentState() => HasUnsavedChanges ? Edits : null;
+
+            /// <summary>The times the session took the editor to (null for none).</summary>
+            public readonly List<double?> Shown = new List<double?>();
+
+            public void ShowFlags(double? time) => Shown.Add(time);
 
             public void ApplyUnsavedState(string encoded)
             {

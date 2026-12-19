@@ -82,10 +82,21 @@ namespace typebeat.Game.Screens.Edit
         /// </summary>
         public EditorReviewSession ReviewSession { get; private set; }
 
+        private readonly long? reviewToShow;
+
+        /// <param name="reviewToShow">The review of the map to open the editor on, or null for none.</param>
+        public EditorLoader(long? reviewToShow = null)
+        {
+            this.reviewToShow = reviewToShow;
+        }
+
         [BackgroundDependencyLoader]
         private void load()
         {
             ReviewSession = CreateReviewSession(api, storage, notifications, beatmapDownloader, performer, CreateReviewCopySource());
+
+            if (reviewToShow is long reviewId)
+                ReviewSession.ShowReview(reviewId);
 
             AddRangeInternal(new Drawable[]
             {

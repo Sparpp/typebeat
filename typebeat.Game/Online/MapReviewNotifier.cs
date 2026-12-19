@@ -289,7 +289,7 @@ namespace typebeat.Game.Online
         private void post(IReadOnlyList<APIMapReviewActivityItem> items, bool beforeNotifications)
         {
             if (reviewsEnabled.Value)
-                post(items.Where(i => !i.IsAnswers).ToList(), i => itemText(i, beforeNotifications), all => summaryText(all, beforeNotifications));
+                post(items.Where(i => !i.IsAnswers).ToList(), i => itemText(i, beforeNotifications), all => summaryText(all, beforeNotifications), i => PresentReview(i.SetId, i.ReviewId));
 
             // An answer item counting nothing has nothing to tell.
             if (answersEnabled.Value)
@@ -297,12 +297,12 @@ namespace typebeat.Game.Online
                 post(items.Where(i => i.IsAnswers && i.Fixed + i.WontFix + i.Reopened > 0).ToList(), i => answerText(i, beforeNotifications),
                     all => beforeNotifications
                         ? MapReviewNotificationStrings.AnsweredReviewsBeforeNotifications(all.Count)
-                        : MapReviewNotificationStrings.AnsweredReviews(all.Count));
+                        : MapReviewNotificationStrings.AnsweredReviews(all.Count), i => PresentSet(i.SetId));
             }
         }
 
         private void post(IReadOnlyList<APIMapReviewActivityItem> items, Func<APIMapReviewActivityItem, LocalisableString> text,
-                          Func<IReadOnlyList<APIMapReviewActivityItem>, LocalisableString> summary)
+                          Func<IReadOnlyList<APIMapReviewActivityItem>, LocalisableString> summary, Action<APIMapReviewActivityItem> present)
         {
             if (items.Count == 0)
                 return;
@@ -310,12 +310,12 @@ namespace typebeat.Game.Online
             if (items.Count > MAX_SEPARATE_NOTIFICATIONS)
             {
                 long[] sets = items.Select(i => i.SetId).Distinct().ToArray();
-                notifications.Post(new MapReviewNotification(summary(items), sets.Length == 1 ? sets[0] : null, PresentSet));
+                notifications.Post(new MapReviewNotification(summary(items), sets.Length == 1 ? () => PresentSet(sets[0]) : null));
                 return;
             }
 
             foreach (var item in items)
-                notifications.Post(new MapReviewNotification(text(item), item.SetId, PresentSet));
+                notifications.Post(new MapReviewNotification(text(item), () => present(item)));
         }
 
         private static string mapName(APIMapReviewActivityItem item)
@@ -357,8 +357,19 @@ namespace typebeat.Game.Online
         }
 
         /// <summary>
-        /// What clicking a notification about one set does: shows the set at song select when it is in the local
-        /// library. A set that is not there is left alone, and the notification just closes.
+        /// What clicking a notification about one review of the player's map does: opens the map in the editor with that review
+        /// showing, when the map is in the local library (<see cref="OsuGame.PresentMapReview"/>).
+        /// </summary>
+        protected virtual void PresentReview(long setId, long reviewId)
+        {
+            if (setId > 0 && setId <= int.MaxValue)
+                game?.PresentMapReview((int)setId, reviewId);
+        }
+
+        /// <summary>
+        /// What clicking any other notification about one set does (answers to the player's own review, or several reviews summed
+        /// up): shows the set at song select when it is in the local library. A set that is not there is left alone, and the
+        /// notification just closes.
         /// </summary>
         protected virtual void PresentSet(long setId)
         {
@@ -436,15 +447,13 @@ namespace typebeat.Game.Online
 
         private partial class MapReviewNotification : SimpleNotification
         {
-            public MapReviewNotification(LocalisableString text, long? setId, Action<long> present)
+            public MapReviewNotification(LocalisableString text, Action? present)
             {
                 Text = text;
 
                 Activated = () =>
                 {
-                    if (setId is long id)
-                        present(id);
-
+                    present?.Invoke();
                     return true;
                 };
             }

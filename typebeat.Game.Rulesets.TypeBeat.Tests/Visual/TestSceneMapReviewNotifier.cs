@@ -407,7 +407,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             checkNow();
 
             AddStep("click the second", () => notifications.Posted[1].Activated!.Invoke());
-            AddAssert("its set is shown", () => notifier!.Presented, () => Is.EqualTo(new[] { other_set_id }));
+            AddAssert("its review is opened", () => notifier!.PresentedReviews.Single() is var (set, review) && set == other_set_id && review > 0);
+            AddAssert("not its set", () => notifier!.Presented, () => Is.Empty);
 
             AddStep("four reviews on two sets", () =>
             {
@@ -418,7 +419,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             checkNow();
             AddStep("click the summary", () => notifications.Posted.Last().Activated!.Invoke());
-            AddAssert("no one set to show", () => notifier!.Presented, () => Has.Count.EqualTo(1));
+            AddAssert("no one set to show", () => notifier!.Presented, () => Is.Empty);
 
             AddStep("four reviews on one set", () =>
             {
@@ -430,6 +431,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             checkNow();
             AddStep("click the summary", () => notifications.Posted.Last().Activated!.Invoke());
             AddAssert("that set is shown", () => notifier!.Presented.Last(), () => Is.EqualTo(set_id));
+            AddAssert("and no one review", () => notifier!.PresentedReviews, () => Has.Count.EqualTo(1));
         }
 
         // ---- the reviewer's half (backlog 572) ----
@@ -725,7 +727,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             public readonly List<long> Presented = new List<long>();
 
+            public readonly List<(long SetId, long ReviewId)> PresentedReviews = new List<(long, long)>();
+
             protected override void PresentSet(long setId) => Presented.Add(setId);
+
+            protected override void PresentReview(long setId, long reviewId) => PresentedReviews.Add((setId, reviewId));
         }
 
         /// <summary>

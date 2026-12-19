@@ -68,6 +68,7 @@ using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Scoring;
 using typebeat.Game.Scoring.Legacy;
 using typebeat.Game.Screens;
+using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Footer;
 using typebeat.Game.Screens.ImportLyrics;
 using typebeat.Game.Screens.Menu;
@@ -667,6 +668,55 @@ namespace typebeat.Game
             {
                 typeof(SongSelect), typeof(IHandlePresentBeatmap)
             });
+        }
+
+        /// <summary>
+        /// Open a map in the editor with one of its reviews showing: the notification of a new review lands here.
+        /// The editor opens on the difficulty with the most of the review's open flags, or any when they are on none. A set
+        /// that is not in the library is left alone.
+        /// </summary>
+        /// <param name="setId">The online id of the reviewed set.</param>
+        /// <param name="reviewId">The review to show.</param>
+        public void PresentMapReview(int setId, long reviewId)
+        {
+            // Already being edited: shown right there, with nothing to leave or save.
+            if (ScreenStack.CurrentScreen is Editor editor && editor.ShowReview(setId, reviewId))
+            {
+                CloseAllOverlays(false);
+                return;
+            }
+
+            var set = BeatmapManager.QueryBeatmapSet(s => s.OnlineID == setId && !s.DeletePending)?.PerformRead(s => s.Detach());
+
+            if (set == null)
+            {
+                Logger.Log("The reviewed beatmap is not in the library.", LoggingTarget.Information);
+                return;
+            }
+
+            // The notification does not say which difficulty the flags are on; the listing does. Without it the editor still
+            // opens, and reads the listing for itself.
+            var request = new GetMapReviewsRequest(setId);
+            request.Success += list => open(list.Reviews.Find(r => r.Id == reviewId)?.Flags
+                                                .Where(f => f.BeatmapId != null && f.Status == MapReviewWire.STATUS_OPEN)
+                                                .GroupBy(f => f.BeatmapId)
+                                                .MaxBy(g => g.Count())?.Key);
+            request.Failure += _ => open(null);
+            API.Queue(request);
+
+            void open(long? flaggedBeatmap) => PerformFromScreen(screen =>
+            {
+                var beatmap = set.Beatmaps.FirstOrDefault(b => b.OnlineID == flaggedBeatmap)
+                              ?? difficultyRecommender.GetRecommendedBeatmap(set.Beatmaps)
+                              ?? set.Beatmaps.First();
+
+                // Read again, as song select does before the editor: a copy from before an upload does not know its online id,
+                // which the reviews are found by.
+                if (screen is OsuScreen osuScreen)
+                    osuScreen.Beatmap.Value = BeatmapManager.GetWorkingBeatmap(beatmap, true);
+
+                screen.Push(new EditorLoader(reviewId));
+            }, validScreens: new[] { typeof(SoloSongSelect) });
         }
 
         /// <summary>
