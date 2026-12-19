@@ -9,6 +9,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Primitives;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
@@ -16,6 +17,7 @@ using typebeat.Game.Database;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Tests.Visual;
 using osuTK;
+using osuTK.Input;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
@@ -41,6 +43,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private BeatmapTitleWedge songInfo => songSelect.ChildrenOfType<BeatmapTitleWedge>().Single();
         private BeatmapDetailsArea details => songSelect.ChildrenOfType<BeatmapDetailsArea>().Single();
         private BeatmapRankingArea ranking => songSelect.ChildrenOfType<BeatmapRankingArea>().Single();
+
+        private BeatmapMetadataWedge metadata => details.ChildrenOfType<BeatmapMetadataWedge>().Single();
+        private BeatmapMetadataWedge.DropdownButton dropdownButton => metadata.ChildrenOfType<BeatmapMetadataWedge.DropdownButton>().Single();
 
         private readonly HashSet<Guid> ourSets = new HashSet<Guid>();
 
@@ -141,6 +146,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("remember the middle card", () => middleBefore = setOf(middleMapsetCard()!));
             AddStep("turn the wheel", () => InputManager.ScrollVerticalBy(towardsANeighbour()));
             AddUntilStep("another card comes to the middle", () => middleMapsetCard() is HandCardMapset card && setOf(card) != middleBefore);
+        }
+
+        [Test]
+        public void TestDetailsDropdownOpensAndClosesWithTheMouse()
+        {
+            float closed = 0;
+
+            AddStep("remember the closed height", () => closed = metadata.DrawHeight);
+            AddStep("move the mouse onto the arrow", () => InputManager.MoveMouseTo(dropdownButton.ChildrenOfType<SpriteIcon>().Single()));
+            AddStep("click", () => InputManager.Click(MouseButton.Left));
+            AddUntilStep("dropped down", () => metadata.DrawHeight > closed + 20);
+            AddStep("move the mouse along the strip", () => InputManager.MoveMouseTo(dropdownButton.ChildrenOfType<SpriteIcon>().Single(), new Vector2(200, 0)));
+            AddStep("click", () => InputManager.Click(MouseButton.Left));
+            AddUntilStep("closed again", () => metadata.DrawHeight == closed);
         }
 
         /// <summary>

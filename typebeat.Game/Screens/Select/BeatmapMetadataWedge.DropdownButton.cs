@@ -37,7 +37,6 @@ namespace typebeat.Game.Screens.Select
 
                 Children = new Drawable[]
                 {
-                    new WedgeBackground(),
                     hover = new Box
                     {
                         RelativeSizeAxes = Axes.Both,

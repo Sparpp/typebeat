@@ -106,7 +106,17 @@ namespace typebeat.Game.Screens.Select
                     Direction = FillDirection.Vertical,
                     Children = new Drawable[]
                     {
-                        new DropdownButton { Expanded = { BindTarget = expanded } },
+                        new Container
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Children = new Drawable[]
+                            {
+                                // Behind the button and not in it: the background takes every click that reaches it.
+                                new WedgeBackground(),
+                                new DropdownButton { Expanded = { BindTarget = expanded } },
+                            },
+                        },
                         dropdown = new Container
                         {
                             RelativeSizeAxes = Axes.X,
