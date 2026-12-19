@@ -91,16 +91,18 @@ namespace typebeat.Game.Screens.Footer
             buttonsLayer = new Container
             {
                 Name = "Footer buttons",
-                Anchor = Anchor.TopCentre,
-                Origin = Anchor.TopCentre,
-                AutoSizeAxes = Axes.Y,
+                // A column at the right edge of the screen, the first button at the top.
+                Anchor = Anchor.CentreRight,
+                Origin = Anchor.CentreRight,
+                X = -OsuGame.SCREEN_EDGE_MARGIN,
+                AutoSizeAxes = Axes.X,
                 Children = new Drawable[]
                 {
                     buttonsFlow = new FillFlowContainer<ScreenFooterButton>
                     {
                         Name = "Visible footer buttons",
-                        Direction = FillDirection.Horizontal,
-                        Spacing = new Vector2(button_spacing, 0),
+                        Direction = FillDirection.Vertical,
+                        Spacing = new Vector2(0, button_spacing),
                         AutoSizeAxes = Axes.Both,
                     },
                     hiddenButtonsContainer = new Container<ScreenFooterButton>
@@ -162,9 +164,9 @@ namespace typebeat.Game.Screens.Footer
 
             buttonsSpace.Width = buttonsFlow.LayoutSize.X;
 
-            // Without a host the buttons sit at the top of the footer's parent, wherever the footer itself is.
+            // Without a host the buttons sit half way up the footer's parent, wherever the footer itself is.
             if (buttonsHost == null && Parent != null)
-                buttonsLayer.Y = -(Parent.ChildSize.Y - DrawHeight + Y);
+                buttonsLayer.Y = -(Parent.ChildSize.Y / 2 - DrawHeight / 2 + Y);
         }
 
         protected override void PopIn()
@@ -196,8 +198,8 @@ namespace typebeat.Game.Screens.Footer
 
             var oldButtons = buttonsFlow.ToArray();
 
-            // The buttons are centred as a whole, so the ones that stay in place while others hide for an overlay keep their place.
-            buttonsLayer.Width = buttons.Sum(b => b.Width) + button_spacing * Math.Max(0, buttons.Count - 1);
+            // The column is centred as a whole, so the buttons that stay in place while others hide for an overlay keep their place.
+            buttonsLayer.Height = buttons.Sum(b => b.Height) + button_spacing * Math.Max(0, buttons.Count - 1);
 
             for (int i = 0; i < oldButtons.Length; i++)
             {

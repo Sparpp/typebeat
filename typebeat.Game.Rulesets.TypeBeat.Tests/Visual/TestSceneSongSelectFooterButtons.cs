@@ -39,16 +39,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the toolbar is shown", () => Game.ChildrenOfType<Toolbar>().Single().State.Value, () => Is.EqualTo(Visibility.Visible));
             AddWaitStep("let the buttons come in", 5);
 
-            AddAssert("centred on the screen", () => buttonsFlow.ScreenSpaceDrawQuad.Centre.X, () => Is.EqualTo(Game.ScreenSpaceDrawQuad.Centre.X).Within(1));
-            AddAssert("their top at the top of the screen", () => buttonsFlow.ScreenSpaceDrawQuad.TopLeft.Y, () => Is.EqualTo(Game.ScreenSpaceDrawQuad.TopLeft.Y).Within(1));
-
-            AddStep("click the mods button where it covers the toolbar", () =>
+            AddAssert("in the right half of the screen", () => buttonsFlow.ScreenSpaceDrawQuad.TopLeft.X, () => Is.GreaterThan(Game.ScreenSpaceDrawQuad.Centre.X));
+            AddAssert("half way up the screen", () => buttonsFlow.ScreenSpaceDrawQuad.Centre.Y, () => Is.EqualTo(Game.ScreenSpaceDrawQuad.Centre.Y).Within(2));
+            AddAssert("one under another, mods first", () =>
             {
-                var toolbar = Game.ChildrenOfType<Toolbar>().Single();
-                var point = modsButton.ToScreenSpace(new Vector2(modsButton.DrawWidth / 2, 20));
+                var buttons = buttonsFlow.Children.ToList();
+                return buttons.Count == 3 && buttons[0] == modsButton
+                       && buttons[0].ScreenSpaceDrawQuad.Centre.Y < buttons[1].ScreenSpaceDrawQuad.Centre.Y
+                       && buttons[1].ScreenSpaceDrawQuad.Centre.Y < buttons[2].ScreenSpaceDrawQuad.Centre.Y;
+            });
 
-                if (!toolbar.ScreenSpaceDrawQuad.Contains(point))
-                    throw new InvalidOperationException("The click is meant to land where the button covers the toolbar.");
+            AddStep("click the mods button", () =>
+            {
+                var point = modsButton.ToScreenSpace(new Vector2(modsButton.DrawWidth / 2, 20));
 
                 InputManager.MoveMouseTo(point);
                 InputManager.Click(MouseButton.Left);
