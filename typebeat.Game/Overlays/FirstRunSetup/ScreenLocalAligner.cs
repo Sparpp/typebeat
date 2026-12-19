@@ -126,7 +126,7 @@ namespace typebeat.Game.Overlays.FirstRunSetup
                     if (!statusClaimed)
                     {
                         statusText.Text = gpu
-                            ? "An NVIDIA GPU was detected. The fast GPU build will be installed (~5 GB with its model)"
+                            ? "An NVIDIA GPU was detected. The fast GPU build will be installed (~6 GB with its model)"
                             : "No NVIDIA GPU detected. The CPU build will be installed (~4.5 GB with its model). Alignment will be slower";
                     }
                 });

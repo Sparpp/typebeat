@@ -549,10 +549,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             progress(component == LocalComponent.Demucs
                 ? device == "cuda"
-                    ? "installing Demucs (~2.5 GB)..."
+                    ? "installing Demucs (~3.5 GB)..."
                     : "installing Demucs (~2 GB)..."
                 : device == "cuda"
-                    ? "installing the aligner (~5 GB)..."
+                    ? "installing the aligner (~6 GB)..."
                     : "installing the aligner (~4.5 GB)...");
 
             (int exitCode, string tail) = await ImportProcessRunner.RunProcessAsync(setupStartInfo(lyricLabDir, script, device, update: false, component), progress, token).ConfigureAwait(false);
