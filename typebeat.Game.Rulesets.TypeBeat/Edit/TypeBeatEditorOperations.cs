@@ -906,6 +906,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <item>a word carrying RESTS (see <see cref="InsertWordPause"/>): each rest prints its
         /// own pipe. Moving cuts at the same count edits rests positionally; adding/removing cuts
         /// preserves rests at their authored characters. A rest is removed on the timeline.</item>
+        /// <item>a RETYPED word that still has pipes: every divider, subdivision or rest, stays with the piece on its
+        /// right when that piece came back as it was ("for|told" to "4|told"), see <see cref="withRetypedPieces"/>.
+        /// The same holds for a word placed by a word count change.</item>
         /// <item>a pipe that would leave a segment EMPTY (at the start or end of the word, or on
         /// top of another pipe): the whole word keeps its previous split, so a typo cannot silently
         /// re-cut it.</item>
@@ -1417,6 +1420,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 bool pipesChanged = beforePlacement == null
                                     || !wordPipes.SequenceEqual(PausedWord.Cuts(beforePlacement, beforePlacement.StartTime, beforePlacement.EndTime));
 
+                // A RETYPED word, or one placed by a word count change (whose old words are in previous): each
+                // divider times the piece on its right, so it stays with that piece.
+                if (wordPipes.Count > 0 && (tokens[i] != u.Text || (previous != null && beforePlacement == null && u.SyllableBoundaries.Count == 0 && u.Pauses.Count == 0))
+                                        && withRetypedPieces(u, tokens[i], wordPipes, previous == null ? new[] { u } : replacedBy(u, source, previous)) is TimedUnit retyped)
+                {
+                    any |= retyped.SyllableBoundaries.Count > 0 && u.SyllableBoundaries.Count == 0;
+                    return retyped;
+                }
+
                 // A changed pipe count adds/removes individual cuts on the same spelling. Match
                 // surviving character cuts to their authored times, then divide only the new gaps.
                 if (pipesChanged && tokens[i] == u.Text && wordPipes.Count != PausedWord.Cuts(u, u.StartTime, u.EndTime).Count
@@ -1475,6 +1487,183 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             authored = any;
             return units;
+        }
+
+        /// <summary>
+        /// What parts a word before character <paramref name="Cut"/>: a subdivision, whose one time is both
+        /// <paramref name="Left"/> and <paramref name="Right"/>, or a rest from one to the other. Either way
+        /// <paramref name="Right"/> is when the piece after it starts.
+        /// </summary>
+        private readonly record struct Divider(int Cut, double Left, double Right, bool IsRest);
+
+        /// <summary>The dividers of a word, at the cuts the line box prints; null when they cannot be told apart by character.</summary>
+        private static IReadOnlyList<Divider>? dividersOf(TimedUnit unit)
+        {
+            var dividers = new List<Divider>();
+            int next = 0;
+
+            foreach (int cut in PausedWord.Cuts(unit, unit.StartTime, unit.EndTime))
+            {
+                if (unit.Pauses.FirstOrDefault(rest => rest.SplitChar == cut) is { EndTime: > 0 } pause)
+                    dividers.Add(new Divider(cut, pause.StartTime, pause.EndTime, true));
+                else if (next < unit.SyllableBoundaries.Count)
+                    dividers.Add(new Divider(cut, unit.SyllableBoundaries[next], unit.SyllableBoundaries[next++], false));
+                else
+                    return null;
+            }
+
+            return next == unit.SyllableBoundaries.Count ? dividers : null;
+        }
+
+        /// <summary>The words of <paramref name="previous"/> that <paramref name="placed"/> came in for: sung where it now stands, and not kept by the commit.</summary>
+        private static IReadOnlyList<TimedUnit> replacedBy(TimedUnit placed, IReadOnlyList<TimedUnit> units, IReadOnlyList<TimedUnit> previous)
+            => previous.Where(old => old.StartTime < placed.EndTime && old.EndTime > placed.StartTime
+                                     && !units.Any(kept => kept.Text == old.Text && (kept.StartTime == old.StartTime || kept.EndTime == old.EndTime))).ToArray();
+
+        /// <summary>
+        /// <paramref name="unit"/> spelled <paramref name="token"/> and cut at <paramref name="pipes"/>, with the timing of the
+        /// words it replaces (<paramref name="old"/>: the word itself when it was retyped in place). A divider times the piece on
+        /// its right, so a piece that came back as it was keeps its divider, subdivision or rest, wherever in the word it now is:
+        /// "for|told" typed over as "4|told" starts "told" when it always did.
+        ///
+        /// <para>A cut still standing between the same letters keeps its divider too, though a piece beside it changed. Of the
+        /// others, as many cuts as there were dividers between two kept ones take those in order, and any other number are spread
+        /// evenly over the time between them. Null when the pipes are no legal cuts, or no divider of the old words is left to
+        /// keep: the caller's rules for a new word apply.</para>
+        /// </summary>
+        private static TimedUnit? withRetypedPieces(TimedUnit unit, string token, IReadOnlyList<int> pipes, IReadOnlyList<TimedUnit> old)
+        {
+            if (!SyllableSegments.IsAuthoredValid(token, pipes.Count + 1, pipes))
+                return null;
+
+            // The old words as one, each word's start parting it from the one before.
+            string before = string.Empty;
+            var dividers = new List<Divider>();
+
+            foreach (var word in old)
+            {
+                if (dividersOf(word) is not { } own)
+                    return null;
+
+                if (before.Length > 0)
+                    dividers.Add(new Divider(before.Length, word.StartTime, word.StartTime, false));
+
+                foreach (var divider in own)
+                    dividers.Add(divider with { Cut = divider.Cut + before.Length });
+
+                before += word.Text;
+            }
+
+            var oldPieces = SyllableSegments.SegmentTexts(before, dividers.Select(d => d.Cut).ToArray());
+            var newPieces = SyllableSegments.SegmentTexts(token, pipes);
+
+            int prefix = 0, suffix = 0;
+            int shorter = Math.Min(before.Length, token.Length);
+
+            while (prefix < shorter && before[prefix] == token[prefix])
+                prefix++;
+
+            while (suffix < shorter - prefix && before[^(suffix + 1)] == token[^(suffix + 1)])
+                suffix++;
+
+            // How good a match the divider is for the cut: the same piece after it beats any number of cuts between the same letters.
+            int match(int i, int j)
+            {
+                if (dividers[i].Left <= unit.StartTime + 1e-3 || dividers[i].Right >= unit.EndTime - 1e-3)
+                    return 0;
+
+                if (oldPieces[i + 1] == newPieces[j + 1])
+                    return pipes.Count + 1;
+
+                int cut = dividers[i].Cut;
+                return cut <= prefix && cut == pipes[j] || cut >= before.Length - suffix && before.Length - cut == token.Length - pipes[j] ? 1 : 0;
+            }
+
+            int n = dividers.Count, m = pipes.Count;
+            int[,] best = new int[n + 1, m + 1];
+
+            for (int i = n - 1; i >= 0; i--)
+            {
+                for (int j = m - 1; j >= 0; j--)
+                {
+                    int here = match(i, j);
+                    best[i, j] = Math.Max(here > 0 ? here + best[i + 1, j + 1] : 0, Math.Max(best[i + 1, j], best[i, j + 1]));
+                }
+            }
+
+            var placed = new Divider[m];
+            int from = 0, to = 0;
+            double left = unit.StartTime;
+
+            for (int i = 0, j = 0; ;)
+            {
+                if (i < n && j < m && match(i, j) is > 0 and var here && best[i, j] == here + best[i + 1, j + 1])
+                {
+                    fill(i, j, dividers[i].Left);
+                    placed[j] = dividers[i];
+                    left = dividers[i].Right;
+                    from = ++i;
+                    to = ++j;
+                }
+                else if (i < n && (j >= m || best[i + 1, j] >= best[i, j + 1]))
+                    i++;
+                else if (j < m)
+                    j++;
+                else
+                    break;
+            }
+
+            fill(n, m, unit.EndTime);
+
+            // The cuts to..until-1, between two kept dividers (or the word's ends), from the old dividers from..oldUntil-1 there.
+            void fill(int oldUntil, int until, double right)
+            {
+                int cuts = until - to;
+                var there = dividers.Skip(from).Take(oldUntil - from).Where(d => d.Left > left && d.Right < right).ToArray();
+
+                for (int k = 0; k < cuts; k++)
+                {
+                    double time = left + (right - left) * (k + 1) / (cuts + 1);
+                    placed[to + k] = there.Length == cuts ? there[k] : new Divider(0, time, time, false);
+                }
+            }
+
+            if (!placed.Any(p => p.Cut > 0))
+                return null;
+
+            for (int j = 0; j < m; j++)
+            {
+                if (placed[j].Left <= (j > 0 ? placed[j - 1].Right : unit.StartTime) || placed[j].Right >= unit.EndTime)
+                    return null;
+            }
+
+            var pauses = placed.Select((p, j) => (p, j)).Where(x => x.p.IsRest).Select(x => new WordPause(x.p.Left, x.p.Right, pipes[x.j])).ToArray();
+
+            // A rest the new spelling has no place for still starts its piece on time.
+            if (PausedWord.UsableRests(token, unit.StartTime, unit.EndTime, pauses).Count != pauses.Length)
+            {
+                pauses = Array.Empty<WordPause>();
+                placed = placed.Select(p => p with { Left = p.Right, IsRest = false }).ToArray();
+            }
+
+            int[] splits = pipes.Where((_, j) => !placed[j].IsRest).ToArray();
+            bool derived = !carriesSplit(token, splits.Length + 1, unit.SyllableSplits) && sameSplits(splits, SyllableSegments.Derived(token, splits.Length + 1));
+            bool timed = placed.All(p => p.Cut > 0);
+
+            return new TimedUnit
+            {
+                Objects = unit.Objects.ForText(unit.Text, token),
+                Text = token,
+                Original = unit.Original, OriginalSplits = unit.OriginalSplits,
+                StartTime = unit.StartTime,
+                EndTime = unit.EndTime,
+                // A cut with no time of its own was put there by hand.
+                Source = timed ? unit.Source : TimingSource.Explicit,
+                Confidence = timed ? unit.Confidence : 1,
+                SyllableBoundaries = placed.Where(p => !p.IsRest).Select(p => p.Right).ToArray(),
+                SyllableSplits = derived ? Array.Empty<int>() : splits,
+                Pauses = pauses,
+            };
         }
 
         /// <summary>Changes the cut count while keeping surviving cuts and authored breaths in place.</summary>

@@ -2382,6 +2382,61 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(changeHandler.CanUndo.Value, Is.False, "and that was the only step");
         }
 
+        /// <summary>
+        /// A divider times the piece on its right, so retyping the other pieces of a word leaves it where it
+        /// was, whether or not the number of pieces changed with them. "fortold" is [1000,2000] and "me"
+        /// [2500,3000].
+        /// </summary>
+        [TestCase("for|told me", "4|told me", new[] { 1200d }, TestName = "RetypedWordKeepsTheCutOfAnUnchangedPiece(first piece)")]
+        [TestCase("for|to|ld me", "4|to|ld me", new[] { 1200d, 1600d }, TestName = "RetypedWordKeepsTheCutOfAnUnchangedPiece(first of three)")]
+        [TestCase("for|to|ld me", "4|told me", new[] { 1200d }, TestName = "RetypedWordKeepsTheCutOfAnUnchangedPiece(a cut taken out)")]
+        [TestCase("for|told me", "4|to|ld me", new[] { 1200d, 1600d }, TestName = "RetypedWordKeepsTheCutOfAnUnchangedPiece(a cut put in)")]
+        [TestCase("for|to|ld me", "to|ld me", new[] { 1600d }, TestName = "RetypedWordKeepsTheCutOfAnUnchangedPiece(first piece typed out)")]
+        [TestCase("for|told me", "4|told it me", new[] { 1200d }, TestName = "RetypedWordKeepsTheCutOfAnUnchangedPiece(a word added)")]
+        public void RetypedWordKeepsTheCutOfAnUnchangedPiece(string before, string after, double[] expected)
+        {
+            var editorBeatmap = createLocalEditBeatmap(before.Replace("|", string.Empty), 1000, 3000, (1000, 2000), (2500, 3000));
+            subdivide(editorBeatmap, 0, 0, before.StartsWith("for|to|ld", StringComparison.Ordinal) ? new[] { 1200d, 1600d } : new[] { 1200d },
+                before.StartsWith("for|to|ld", StringComparison.Ordinal) ? new[] { 3, 5 } : new[] { 3 });
+            var line = lineAt(editorBeatmap, 0);
+
+            Assert.That(TypeBeatEditorOperations.PipeDisplayText(line.Line), Is.EqualTo(before));
+            Assert.That(TypeBeatEditorOperations.SetLineText(editorBeatmap, line, after), Is.True);
+
+            Assert.That(TypeBeatEditorOperations.PipeDisplayText(line.Line), Is.EqualTo(after));
+            Assert.That(line.Line.Units[0].SyllableBoundaries, Is.EqualTo(expected).Within(1e-6));
+            assertReloadStable(editorBeatmap);
+        }
+
+        /// <summary>A rest prints the same pipe and starts the same piece, so it stays with it too.</summary>
+        [Test]
+        public void RetypedWordKeepsTheRestBeforeAnUnchangedPiece()
+        {
+            var editorBeatmap = createLocalEditBeatmap("fortold me", 1000, 3000, (1000, 2000), (2500, 3000));
+            subdivide(editorBeatmap, 0, 0, rests: new[] { new WordPause(1200, 1600, 3) });
+            var line = lineAt(editorBeatmap, 0);
+
+            TypeBeatEditorOperations.SetLineText(editorBeatmap, line, "4|told me");
+
+            Assert.That(line.Line.Units[0].Pauses, Is.EqualTo(new[] { new WordPause(1200, 1600, 1) }));
+            Assert.That(line.Line.Units[0].SyllableBoundaries, Is.Empty);
+            assertReloadStable(editorBeatmap);
+        }
+
+        /// <summary>Two words written as one, the first respelled: the second still starts when it was sung.</summary>
+        [Test]
+        public void WordsJoinedByACutKeepTheStartOfTheSecond()
+        {
+            var editorBeatmap = createLocalEditBeatmap("for told me", 1000, 3000, (1000, 1200), (1200, 2000), (2500, 3000));
+            var line = lineAt(editorBeatmap, 0);
+
+            TypeBeatEditorOperations.SetLineText(editorBeatmap, line, "4|told me");
+
+            assertWords(line, ("4told", 1000, 2000, explicit_timing), ("me", 2500, 3000, explicit_timing));
+            Assert.That(line.Line.Units[0].SyllableBoundaries, Is.EqualTo(new[] { 1200d }).Within(1e-6));
+            assertReloadStable(editorBeatmap);
+        }
+
         #endregion
     }
 }
