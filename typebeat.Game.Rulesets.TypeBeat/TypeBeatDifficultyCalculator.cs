@@ -105,7 +105,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
             var objects = beatmap.HitObjects.OfType<TypeBeatHitObject>().ToList();
 
             if (objects.Count == 0)
-                return new DifficultyAttributes(mods, 0);
+                return new DifficultyAttributes(mods, 0, 0);
 
             // Combined clock rate of any rate-adjusting mods (DT 1.5x, HT 0.75x, ...); 1 with none.
             double rate = 1;
@@ -124,7 +124,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
             var model = LyricDifficulty.ComputeDetail(lines, rate, PerformancePoints.IsLiterate(mods), LyricDifficulty.Live, PerformancePoints.JudgementArmFor(mods));
 
             return new TypeBeatDifficultyAttributes(mods, model.Stars, model.DifficultCharacters, PerformancePoints.PlayedDurationFor(lines, mods),
-                PolyglotRatingSupport.Supports(objects.Select(h => h.Line), mods, Mods.TypeBeatModPolyglot.LanguageFor(beatmap)))
+                PolyglotRatingSupport.Supports(objects.Select(h => h.Line), mods, Mods.TypeBeatModPolyglot.LanguageFor(beatmap)), model.FreestyleCharacters)
             {
                 MaxCombo = TypeBeatScoreProcessor.MaximumComboFor(beatmap),
             };

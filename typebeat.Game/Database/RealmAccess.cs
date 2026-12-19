@@ -170,8 +170,9 @@ namespace typebeat.Game.Database
         ///                    map may declare several song languages), holding the persisted ids comma separated. The
         ///                    migration body carries every existing single value over as a one-entry list; an
         ///                    unspecified map (id 0) stays empty, which is the new "not chosen".
+        /// 69   2026-12-16    TotalFreestyleCount go brrrr            
         /// </summary>
-        private const int schema_version = 68;
+        private const int schema_version = 69;
 
         /// <summary>
         /// Lock object which is held during <see cref="BlockAllOperations"/> sections, blocking realm retrieval during blocking periods.
@@ -1557,6 +1558,16 @@ namespace typebeat.Game.Database
                         // written by a build that predates it, but is dropped rather than kept as an unknown value.
                         metadataRows.ElementAt(i).Language = Enum.IsDefined(language) ? language : BeatmapLanguage.Unspecified;
                     }
+
+                    break;
+                }
+                case 69:
+                {
+                    // Freestyle filter go brrrr
+                    Realm realm = migration.NewRealm;
+
+                    foreach (var beatmap in realm.All<BeatmapInfo>())
+                        beatmap.TotalFreestyleCount = (int)StoredBeatmapFacts.UNPROCESSED;
 
                     break;
                 }

@@ -141,6 +141,8 @@ namespace typebeat.Game.Beatmaps
 
         public int TotalObjectCount { get; set; } = -1;
 
+        public int TotalFreestyleCount { get; set; } = -1;
+
         /// <summary>
         /// Reset any fetched online linking information (and history).
         /// </summary>

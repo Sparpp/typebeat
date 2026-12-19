@@ -44,6 +44,12 @@ namespace typebeat.Game.Rulesets.Difficulty
         /// <summary>
         /// The combined star rating of all skills.
         /// </summary>
+        [JsonProperty("freestyle", Order = -4)]
+        public int FreestyleCount { get; set; }
+
+        /// <summary>
+        /// The combined star rating of all skills.
+        /// </summary>
         [JsonProperty("star_rating", Order = -3)]
         public double StarRating { get; set; }
 
@@ -68,10 +74,12 @@ namespace typebeat.Game.Rulesets.Difficulty
         /// </summary>
         /// <param name="mods">The mods which were applied to the beatmap.</param>
         /// <param name="starRating">The combined star rating of all skills.</param>
-        public DifficultyAttributes(Mod[] mods, double starRating)
+        /// <param name="freestyle">The amount of words with freestyle character.</param>
+        public DifficultyAttributes(Mod[] mods, double starRating, int freestyle)
         {
             Mods = mods;
             StarRating = starRating;
+            FreestyleCount = freestyle;
         }
 
         /// <summary>
