@@ -171,6 +171,9 @@ namespace typebeat.Game.Online.API
             if (API is APIAccess { ClientInstance: { Length: > 0 } instance })
                 WebRequest.AddHeader(@"x-client-instance", instance);
 
+            if (API is APIAccess { ClientDevice: { Length: > 0 } device })
+                WebRequest.AddHeader(@"x-client-device", device);
+
             if (!string.IsNullOrEmpty(API.AccessToken))
                 WebRequest.AddHeader(@"Authorization", $@"Bearer {API.AccessToken}");
 
