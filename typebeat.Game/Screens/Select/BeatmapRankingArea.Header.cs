@@ -33,37 +33,29 @@ namespace typebeat.Game.Screens.Select
             /// The height of the top bar, which the heading sits on (song select draws the bar behind it). Without one (0) the
             /// heading has a line of its own height.
             /// </summary>
-            public float BarHeight
-            {
-                get => barHeight;
-                set
-                {
-                    if (barHeight == value)
-                        return;
+            public float BarHeight { get; set; }
 
-                    barHeight = value;
+            private float headingHeight => BarHeight > 0 ? BarHeight : heading_line_height;
 
-                    if (IsLoaded)
-                        updateBar();
-                }
-            }
-
-            private float barHeight;
-
-            private float headingHeight => barHeight > 0 ? barHeight : heading_line_height;
+            /// <summary>
+            /// Where the controls start: under the heading, and clear of the bar when it sits on one.
+            /// </summary>
+            private float controlsTop => headingHeight + (BarHeight > 0 ? spacing : 0);
 
             /// <summary>
             /// The height the heading and the controls take.
             /// </summary>
-            public float TotalHeight => headingHeight + (barHeight > 0 ? spacing : 0) + controls_height + spacing;
+            public float TotalHeight => controlsTop + controls_height + spacing;
 
             private Container headingLine = null!;
-            private GridContainer controls = null!;
+            private GridContainer controlsLine = null!;
 
-            private void updateBar()
+            protected override void Update()
             {
+                base.Update();
+
                 headingLine.Height = headingHeight;
-                controls.Y = headingHeight + (barHeight > 0 ? spacing : 0);
+                controlsLine.Y = controlsTop;
             }
 
             private ShearedDropdown<BeatmapLeaderboardScope> scopeDropdown = null!;
@@ -88,13 +80,13 @@ namespace typebeat.Game.Screens.Select
                     headingLine = new Container
                     {
                         RelativeSizeAxes = Axes.X,
-                        Child = new SectionHeading(SongSelectStrings.Ranking)
+                        Child = new SectionHeading(SongSelectStrings.Leaderboard)
                         {
                             Anchor = Anchor.Centre,
                             Origin = Anchor.Centre,
                         },
                     },
-                    controls = new GridContainer
+                    controlsLine = new GridContainer
                     {
                         RelativeSizeAxes = Axes.X,
                         Height = controls_height,
@@ -124,8 +116,6 @@ namespace typebeat.Game.Screens.Select
                         },
                     },
                 };
-
-                updateBar();
 
                 config.BindWith(OsuSetting.BeatmapDetailTab, configDetailTab);
                 config.BindWith(OsuSetting.BeatmapLeaderboardSortMode, configLeaderboardSortMode);

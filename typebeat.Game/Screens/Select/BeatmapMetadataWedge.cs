@@ -84,125 +84,128 @@ namespace typebeat.Game.Screens.Select
 
             Width = 0.9f;
 
-            InternalChild = new FillFlowContainer
+            // One block: the sections join without a gap, and share the rounded corners.
+            InternalChild = new Container
             {
                 RelativeSizeAxes = Axes.X,
                 AutoSizeAxes = Axes.Y,
-                Direction = FillDirection.Vertical,
-                Spacing = new Vector2(0f, 4f),
-                Children = new[]
+                CornerRadius = 10,
+                Masking = true,
+                Child = new FillFlowContainer
                 {
-                    new Container
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Direction = FillDirection.Vertical,
+                    Children = new[]
                     {
-                        CornerRadius = 10,
-                        Masking = true,
-                        RelativeSizeAxes = Axes.X,
-                        AutoSizeAxes = Axes.Y,
-                        Children = new Drawable[]
+                        new Container
                         {
-                            new WedgeBackground(),
-                            new Container
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Children = new Drawable[]
                             {
-                                RelativeSizeAxes = Axes.X,
-                                AutoSizeAxes = Axes.Y,
-                                Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 35, Vertical = 16 },
-                                Children = new Drawable[]
+                                new WedgeBackground(),
+                                new Container
                                 {
-                                    new FillFlowContainer
+                                    RelativeSizeAxes = Axes.X,
+                                    AutoSizeAxes = Axes.Y,
+                                    Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 35, Vertical = 16 },
+                                    Children = new Drawable[]
                                     {
-                                        RelativeSizeAxes = Axes.X,
-                                        AutoSizeAxes = Axes.Y,
-                                        Direction = FillDirection.Vertical,
-                                        Spacing = new Vector2(0f, 10f),
-                                        AutoSizeDuration = (float)transition_duration / 3,
-                                        AutoSizeEasing = Easing.OutQuint,
-                                        Children = new Drawable[]
+                                        new FillFlowContainer
                                         {
-                                            new GridContainer
+                                            RelativeSizeAxes = Axes.X,
+                                            AutoSizeAxes = Axes.Y,
+                                            Direction = FillDirection.Vertical,
+                                            Spacing = new Vector2(0f, 10f),
+                                            AutoSizeDuration = (float)transition_duration / 3,
+                                            AutoSizeEasing = Easing.OutQuint,
+                                            Children = new Drawable[]
                                             {
-                                                RelativeSizeAxes = Axes.X,
-                                                AutoSizeAxes = Axes.Y,
-                                                RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                                                ColumnDimensions = new[]
+                                                new GridContainer
                                                 {
-                                                    new Dimension(),
-                                                    new Dimension(),
-                                                    new Dimension(),
-                                                },
-                                                Content = new[]
-                                                {
-                                                    new[]
+                                                    RelativeSizeAxes = Axes.X,
+                                                    AutoSizeAxes = Axes.Y,
+                                                    RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                                                    ColumnDimensions = new[]
                                                     {
-                                                        new FillFlowContainer
+                                                        new Dimension(),
+                                                        new Dimension(),
+                                                        new Dimension(),
+                                                    },
+                                                    Content = new[]
+                                                    {
+                                                        new[]
                                                         {
-                                                            RelativeSizeAxes = Axes.X,
-                                                            AutoSizeAxes = Axes.Y,
-                                                            Direction = FillDirection.Vertical,
-                                                            Spacing = new Vector2(0f, 10f),
-                                                            Children = new[]
+                                                            new FillFlowContainer
                                                             {
-                                                                creator = new MetadataDisplay(EditorSetupStrings.Creator),
-                                                                genre = new MetadataDisplay(BeatmapsetsStrings.ShowInfoGenre),
+                                                                RelativeSizeAxes = Axes.X,
+                                                                AutoSizeAxes = Axes.Y,
+                                                                Direction = FillDirection.Vertical,
+                                                                Spacing = new Vector2(0f, 10f),
+                                                                Children = new[]
+                                                                {
+                                                                    creator = new MetadataDisplay(EditorSetupStrings.Creator),
+                                                                    genre = new MetadataDisplay(BeatmapsetsStrings.ShowInfoGenre),
+                                                                },
                                                             },
-                                                        },
-                                                        new FillFlowContainer
-                                                        {
-                                                            RelativeSizeAxes = Axes.X,
-                                                            AutoSizeAxes = Axes.Y,
-                                                            Direction = FillDirection.Vertical,
-                                                            Spacing = new Vector2(0f, 10f),
-                                                            Children = new[]
+                                                            new FillFlowContainer
                                                             {
-                                                                source = new MetadataDisplay(BeatmapsetsStrings.ShowInfoSource),
-                                                                language = new MetadataDisplay(BeatmapsetsStrings.ShowInfoLanguage),
+                                                                RelativeSizeAxes = Axes.X,
+                                                                AutoSizeAxes = Axes.Y,
+                                                                Direction = FillDirection.Vertical,
+                                                                Spacing = new Vector2(0f, 10f),
+                                                                Children = new[]
+                                                                {
+                                                                    source = new MetadataDisplay(BeatmapsetsStrings.ShowInfoSource),
+                                                                    language = new MetadataDisplay(BeatmapsetsStrings.ShowInfoLanguage),
+                                                                },
                                                             },
-                                                        },
-                                                        new FillFlowContainer
-                                                        {
-                                                            RelativeSizeAxes = Axes.X,
-                                                            AutoSizeAxes = Axes.Y,
-                                                            Direction = FillDirection.Vertical,
-                                                            Spacing = new Vector2(0f, 10f),
-                                                            Children = new[]
+                                                            new FillFlowContainer
                                                             {
-                                                                submitted = new MetadataDisplay(SongSelectStrings.Submitted),
-                                                                ranked = new MetadataDisplay(SongSelectStrings.Ranked),
+                                                                RelativeSizeAxes = Axes.X,
+                                                                AutoSizeAxes = Axes.Y,
+                                                                Direction = FillDirection.Vertical,
+                                                                Spacing = new Vector2(0f, 10f),
+                                                                Children = new[]
+                                                                {
+                                                                    submitted = new MetadataDisplay(SongSelectStrings.Submitted),
+                                                                    ranked = new MetadataDisplay(SongSelectStrings.Ranked),
+                                                                },
                                                             },
                                                         },
                                                     },
                                                 },
+                                                userTags = new MetadataDisplay(BeatmapsetsStrings.ShowInfoUserTags)
+                                                {
+                                                    Alpha = 0,
+                                                },
+                                                mapperTags = new MetadataDisplay(BeatmapsetsStrings.ShowInfoMapperTags),
                                             },
-                                            userTags = new MetadataDisplay(BeatmapsetsStrings.ShowInfoUserTags)
-                                            {
-                                                Alpha = 0,
-                                            },
-                                            mapperTags = new MetadataDisplay(BeatmapsetsStrings.ShowInfoMapperTags),
                                         },
                                     },
                                 },
                             },
                         },
-                    },
-                    typingPaceWedge = new Container
-                    {
-                        Alpha = 0f,
-                        CornerRadius = 10,
-                        Masking = true,
-                        RelativeSizeAxes = Axes.X,
-                        AutoSizeAxes = Axes.Y,
-                        Children = new Drawable[]
+                        typingPaceWedge = new Container
                         {
-                            new WedgeBackground(),
-                            new Container
+                            Alpha = 0f,
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Children = new Drawable[]
                             {
-                                RelativeSizeAxes = Axes.X,
-                                AutoSizeAxes = Axes.Y,
-                                Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 40f, Vertical = 16 },
-                                Child = typingPaceDisplay = new TypingPaceDisplay(),
+                                new WedgeBackground(),
+                                new Container
+                                {
+                                    RelativeSizeAxes = Axes.X,
+                                    AutoSizeAxes = Axes.Y,
+                                    Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 40f, Vertical = 16 },
+                                    Child = typingPaceDisplay = new TypingPaceDisplay(),
+                                },
                             },
                         },
-                    },
-                }
+                    }
+                },
             };
 
             wedgeAppearSample = audio.Samples.Get(@"SongSelect/metadata-wedge-pop-in");

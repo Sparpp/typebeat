@@ -10,13 +10,10 @@ using typebeat.Game.Localisation;
 namespace typebeat.Game.Screens.Select
 {
     /// <summary>
-    /// The lower part of song select's left wing: the beatmap's details under their heading, scrolling inside the panel
-    /// when they are taller than it.
+    /// The lower part of song select's left wing: the beatmap's details, scrolling inside the panel when they are taller than it.
     /// </summary>
     public partial class BeatmapDetailsArea : VisibilityContainer
     {
-        public const float HEADER_HEIGHT = 35f;
-
         private BeatmapMetadataWedge metadataWedge = null!;
 
         public BeatmapDetailsArea()
@@ -27,32 +24,11 @@ namespace typebeat.Game.Screens.Select
         [BackgroundDependencyLoader]
         private void load()
         {
-            InternalChildren = new Drawable[]
+            InternalChild = new OsuScrollContainer
             {
-                new Container
-                {
-                    RelativeSizeAxes = Axes.X,
-                    Height = HEADER_HEIGHT,
-                    Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN },
-                    Child = new SectionHeading(SongSelectStrings.Details)
-                    {
-                        Anchor = Anchor.CentreLeft,
-                        Origin = Anchor.CentreLeft,
-                        Margin = new MarginPadding { Top = 2f },
-                    },
-                },
-                new Container
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    Padding = new MarginPadding { Top = HEADER_HEIGHT },
-                    Depth = 1f,
-                    Child = new OsuScrollContainer
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        ScrollbarVisible = false,
-                        Child = metadataWedge = new BeatmapMetadataWedge(),
-                    },
-                },
+                RelativeSizeAxes = Axes.Both,
+                ScrollbarVisible = false,
+                Child = metadataWedge = new BeatmapMetadataWedge(),
             };
         }
 

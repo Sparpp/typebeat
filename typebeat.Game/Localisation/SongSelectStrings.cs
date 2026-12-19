@@ -110,14 +110,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString Ranked => new TranslatableString(getKey(@"ranked"), @"Ranked");
 
         /// <summary>
-        /// "Details"
+        /// "Leaderboard"
         /// </summary>
-        public static LocalisableString Details => new TranslatableString(getKey(@"details"), @"Details");
-
-        /// <summary>
-        /// "Ranking"
-        /// </summary>
-        public static LocalisableString Ranking => new TranslatableString(getKey(@"ranking"), @"Ranking");
+        public static LocalisableString Leaderboard => new TranslatableString(getKey(@"leaderboard"), @"Leaderboard");
 
         /// <summary>
         /// "Use these mods"
