@@ -41,6 +41,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private List<TypeBeatReplayFrame> frames => Player.GameplayState.Score.Replay.Frames.OfType<TypeBeatReplayFrame>().Where(f => !f.IsKeyEvent).ToList();
         private OsuSpriteText ruby(string text) => display.ChildrenOfType<OsuSpriteText>().Single(t => t.Text.ToString() == text);
 
+        /// <summary>Whether the romaji guide is centred under the same characters as the furigana <paramref name="reading"/> is over.</summary>
+        private bool guideUnder(string reading) => Math.Abs(stage.JapaneseRomajiGuideScreenCentreX - ruby(reading).ScreenSpaceDrawQuad.Centre.X) < 1.5f;
+
         public override void SetUpSteps()
         {
             AddStep("reset lyric fixture", () => { testLine = null; nextTestLine = null; });
@@ -75,14 +78,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 () => Is.EqualTo(new TextInputProperties(TextInputType.Code, AllowIme: false)));
             AddAssert("furigana is present", () => ruby("つき").IsLoaded && ruby("てんし").IsLoaded);
             AddUntilStep("the mapper's romaji is shown before the first key", () => stage.JapaneseRomajiGuide == (string.Empty, "tsuki"));
+            AddUntilStep("the guide is centred under 月, like its furigana", () => guideUnder("つき"));
             press("t");
             AddUntilStep("typed and remaining romaji are shown apart", () => engine.JapanesePending == "t" && stage.JapaneseRomajiGuide == ("t", "suki"));
+            AddUntilStep("it stays centred under 月 while typing", () => guideUnder("つき"));
             press(moon[1..2]);
             AddUntilStep("the guide follows the player's spelling", () => stage.JapaneseRomajiGuide == (moon[..2], moon == "tuki" ? "ki" : "uki"));
             press(moon[2..]);
             AddUntilStep("the next character's romaji is shown", () => stage.JapaneseRomajiGuide == (string.Empty, "to"));
             AddAssert("月 converted without enter", () => engine.CaretIndex == 1 && engine.Lines[0].Cells[0].State == CellState.Correct);
-            press("to" + angel);
+            press("to");
+            AddUntilStep("天's romaji is shown", () => stage.JapaneseRomajiGuide, () => Is.EqualTo((string.Empty, "ten")));
+            AddUntilStep("the guide moved to sit centred under 天", () => Math.Abs(stage.JapaneseRomajiGuideScreenCentreX - display.CellScreenPosition(2).X) < 1.5f);
+            press(angel);
             AddAssert("whole Japanese line typed correctly", () => engine.Lines[0].Cells.All(c => c.State == CellState.Correct) && engine.Mistypes == 0);
             AddAssert("replay stores raw romaji and its input flag", () =>
                 frames.Single(f => f.IsConfigExtended).JapaneseRomajiInput

@@ -587,7 +587,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             romajiGuide = new FillFlowContainer
             {
                 Anchor = Anchor.TopLeft,
-                Origin = Anchor.TopLeft,
+                Origin = Anchor.TopCentre,
                 AutoSizeAxes = Axes.Both,
                 Direction = FillDirection.Horizontal,
                 Alpha = 0f,
@@ -782,12 +782,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         public string ImeComposition => imeCompositionText.IsNotNull() && imeCompositionText.Alpha > 0 ? imeCompositionText.Text.ToString() : string.Empty;
 
         /// <summary>
-        /// THE ROMAJI GUIDE of a Japanese Polyglot play, below the lyric rail under the caret: the romaji of the
-        /// one character the caret is on, its typed letters in the typed lyric colour and the rest in the untyped
-        /// one. It shows before the first key, so no character's letters are missing, and it follows the
-        /// player's spelling: it starts as the mapper's romaji and switches to another valid spelling (si for
-        /// shi, tu for tsu) from its first differing letter. Under Recite it shows only the typed letters.
-        /// Display only: it judges nothing.
+        /// THE ROMAJI GUIDE of a Japanese Polyglot play, below the lyric rail: the romaji of the character the
+        /// caret is on (or of the pair, such as って, that types together), centred under it as the furigana are
+        /// centred over their kanji, so it stays put while the caret glides. Its typed letters are in the typed
+        /// lyric colour and the rest in the untyped one. It shows before the first key, so no character's
+        /// letters are missing, and it follows the player's spelling: it starts as the mapper's romaji and
+        /// switches to another valid spelling (si for shi, tu for tsu) from its first differing letter. Under
+        /// Recite it shows only the typed letters. Display only: it judges nothing.
         /// </summary>
         private FillFlowContainer romajiGuide = null!;
 
@@ -796,10 +797,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
         private (int Line, int Cell, string Pending, JapaneseInputPlan? Plan) romajiGuideShown = (-1, -1, string.Empty, null);
 
+        /// <summary>The cells the romaji guide spells, start inclusive and end exclusive.</summary>
+        private (int Start, int End) romajiGuideCells;
+
         /// <summary>The romaji guide currently shown, as typed and remaining letters (both empty when hidden).</summary>
         public (string Typed, string Remaining) JapaneseRomajiGuide => romajiGuide.IsNotNull() && romajiGuide.Alpha > 0
             ? (romajiTyped.Text.ToString(), romajiRemaining.Text.ToString())
             : (string.Empty, string.Empty);
+
+        /// <summary>The romaji guide's horizontal centre in screen space.</summary>
+        public float JapaneseRomajiGuideScreenCentreX => romajiGuide.ScreenSpaceDrawQuad.Centre.X;
 
         private void updateRomajiGuide(LyricLineDisplay display, int line, int caret)
         {
@@ -813,6 +820,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             {
                 romajiGuideShown = (line, caret, pending, plan);
                 var guide = plan?.RomajiGuide(caret, pending, engine.JapaneseInputEra2, engine.JapaneseKanaInput);
+                var group = engine.JapaneseInputEra2 ? plan?.AtForInput(caret) : plan?.At(caret);
+                romajiGuideCells = group == null ? (caret, caret + 1) : (group.StartCell, Math.Max(group.StartCell + 1, group.EndCellExclusive));
                 // Recite hides what the player has not typed, so the guide shows only the typed letters there.
                 bool recite = drawableRuleset?.HideUpcomingText == true;
                 romajiTyped.Text = guide?.Typed ?? string.Empty;
@@ -820,9 +829,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 romajiGuide.Alpha = guide == null || (recite && pending.Length == 0) ? 0f : 1f;
             }
 
-            // Where the typed romaji used to appear: under the caret, below the rail, clear of the furigana.
+            // Below the rail, clear of the furigana, centred under the characters it spells. Placed from the line
+            // every frame rather than from the caret, so it moves only with the line itself.
             if (romajiGuide.Alpha > 0)
-                romajiGuide.Position = playerCaret.Position + new Vector2(0, display.LineHeight + 16 * sizeRatio);
+            {
+                int last = romajiGuideCells.End - 1;
+                float centre = (display.PositionOfCell(romajiGuideCells.Start).X + display.PositionOfCell(last).X + display.CellWidthAt(last)) / 2;
+                romajiGuide.Position = display.ToSpaceOfOtherDrawable(new Vector2(centre, 0), this) + new Vector2(0, display.LineHeight + 16 * sizeRatio);
+            }
         }
 
         private void hideRomajiGuide()
