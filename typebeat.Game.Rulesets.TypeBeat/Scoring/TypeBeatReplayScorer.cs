@@ -379,6 +379,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// rebuilt (<see cref="HitObject.ApplyDefaults"/>, which is what built them), before the
         /// engine, the Puppeteer transform and the score processor read them. Every playable built
         /// for the replay's own era, which is every live-era replay, is left untouched.
+        ///
+        /// <para>The AUTHORED READING era (extended bit 16, see
+        /// <see cref="TypeBeatModPolyglot.LegacyJapaneseReadings"/>) is realigned the same way: it leaves the
+        /// cells alone but sets the minimum romaji inputs the nested objects are scored on.</para>
         /// </summary>
         private static void alignJapaneseSpaceEra(IBeatmap playable, IReadOnlyList<TypeBeatHitObject> lineObjects, IReadOnlyList<Mod> mods, Replay replay)
         {
@@ -386,13 +390,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
                 return;
 
             bool legacy = TypeBeatModPolyglot.LegacyJapaneseSpacesFor(replay);
+            bool legacyReadings = TypeBeatModPolyglot.LegacyJapaneseReadingsFor(replay);
 
             foreach (var line in lineObjects)
             {
-                if (line.LegacyJapaneseSpaces == legacy || !JapaneseReading.IsJapanese(line.PolyglotLanguage))
+                if ((line.LegacyJapaneseSpaces == legacy && line.LegacyJapaneseReadings == legacyReadings) || !JapaneseReading.IsJapanese(line.PolyglotLanguage))
                     continue;
 
                 line.LegacyJapaneseSpaces = legacy;
+                line.LegacyJapaneseReadings = legacyReadings;
                 line.ApplyDefaults(playable.ControlPointInfo, playable.Difficulty);
             }
         }
@@ -456,7 +462,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             // and the space frames a run under it could hold are refused by the engine itself.
             bool spaceless = mods.Any(m => m is TypeBeatModSpaceless);
 
-            var engine = new TypingEngine(lyricBeatmap, literate, polyglot, polyglot ? TypeBeatModPolyglot.LanguageFor(playable) : null, legacyJapaneseSpaces, shorthand, spaceless);
+            var engine = new TypingEngine(lyricBeatmap, literate, polyglot, polyglot ? TypeBeatModPolyglot.LanguageFor(playable) : null, legacyJapaneseSpaces, shorthand, spaceless)
+            {
+                // The Japanese authored reading era starts on the nested objects' stamp, as the live factory's does.
+                JapaneseAuthoredReadings = !(polyglot && lineObjects.Any(h => h.LegacyJapaneseReadings)),
+            };
 
             // SyllableTiming is NOT selected here, and deliberately not: it is the one era axis
             // that travels in the replay itself (CONFIG frame, bit 2), so ReplayEngineFeed.Apply

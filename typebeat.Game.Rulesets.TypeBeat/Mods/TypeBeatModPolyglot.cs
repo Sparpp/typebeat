@@ -141,7 +141,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         /// </summary>
         public bool LegacyJapaneseSpaces { get; set; }
 
-        public void ApplyToStoredReplay(Replay replay) => LegacyJapaneseSpaces = LegacyJapaneseSpacesFor(replay);
+        /// <summary>
+        /// The Japanese AUTHORED READING era of the stored replay this beatmap plays back: set, a Japanese word
+        /// keeps the dictionary reading it was played on before extended bit 16 (see
+        /// <see cref="Gameplay.TypingEngine.JapaneseAuthoredReadings"/>). The readings set each character's
+        /// minimum romaji inputs, which the nested scoring objects are built with, so like
+        /// <see cref="LegacyJapaneseSpaces"/> it is read before the beatmap is built and stamped on the line
+        /// objects. A <see cref="Mod.DeepClone"/> does not carry it.
+        /// </summary>
+        public bool LegacyJapaneseReadings { get; set; }
+
+        public void ApplyToStoredReplay(Replay replay)
+        {
+            LegacyJapaneseSpaces = LegacyJapaneseSpacesFor(replay);
+            LegacyJapaneseReadings = LegacyJapaneseReadingsFor(replay);
+        }
 
         /// <summary>
         /// Whether <paramref name="replay"/> was recorded before the Japanese space join: its first
@@ -149,6 +163,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         /// </summary>
         public static bool LegacyJapaneseSpacesFor(Replay replay)
             => replay.Frames.OfType<TypeBeatReplayFrame>().FirstOrDefault(f => f.IsConfigExtended)?.JapaneseInputEra3 != true;
+
+        /// <summary>
+        /// Whether <paramref name="replay"/> was recorded before the authored reading era: its first extended
+        /// CONFIG frame does not carry extended bit 16, or it has none.
+        /// </summary>
+        public static bool LegacyJapaneseReadingsFor(Replay replay)
+            => replay.Frames.OfType<TypeBeatReplayFrame>().FirstOrDefault(f => f.IsConfigExtended)?.JapaneseAuthoredReadings != true;
 
         public void ApplyToBeatmap(IBeatmap beatmap)
         {
@@ -159,6 +180,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
                 line.Polyglot = true;
                 line.PolyglotLanguage = language;
                 line.LegacyJapaneseSpaces = LegacyJapaneseSpaces;
+                line.LegacyJapaneseReadings = LegacyJapaneseReadings;
             }
         }
     }

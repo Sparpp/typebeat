@@ -83,6 +83,35 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             }
         }
 
+        private bool japaneseAuthoredReadings = true;
+
+        /// <summary>
+        /// Extended replay bit 16, the authored reading era: a Japanese word's reading spells the mapper's romaji
+        /// wherever the line's dictionary parts, the word read on its own or the romaji itself can, rather than
+        /// keeping a reading of the whole line that disagrees with it (力持ち read as the compound 力持 left a lone
+        /// 持 read じ under "mochi"). Clear, a replay re-derives the plan it was played on. The plan is swapped on
+        /// the SAME cells, like <see cref="JapaneseInputEra3"/>'s, and the minimum inputs and end targets it sets
+        /// are laid again, as a <see cref="JapaneseCharacterTiming"/> swap lays them.
+        /// </summary>
+        public bool JapaneseAuthoredReadings
+        {
+            get => japaneseAuthoredReadings;
+            set
+            {
+                if (japaneseAuthoredReadings == value)
+                    return;
+                japaneseAuthoredReadings = value;
+                if (!UsesJapaneseRomaji)
+                    return;
+                foreach (var line in lines)
+                    line.SetJapaneseAuthoredReadings(value);
+                clearJapanesePending();
+                rebuildCountableTargets();
+                countTimedCells();
+                JapaneseWordTimingChanged?.Invoke();
+            }
+        }
+
         private bool UsesJapaneseKeystrokeWpm => JapaneseInputEra2 && JapaneseRomajiInput && UsesJapaneseRomaji;
 
         private int japaneseCompletionLine = -1;

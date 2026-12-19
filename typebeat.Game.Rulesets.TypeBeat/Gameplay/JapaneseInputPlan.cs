@@ -142,7 +142,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// authored word windows are recorded for the word skip. Clear, this is exactly the plan
         /// every replay recorded before that era was played on.</param>
         /// <param name="characterTiming">Split reading groups into separately judged characters (extended replay bit 9).</param>
-        internal static JapaneseInputPlan Create(string text, LyricLine? authored = null, bool respectWordBoundaries = true, bool era3 = true, bool characterTiming = false)
+        /// <param name="authoredReadings">The authored reading era (extended replay bit 16, see
+        /// <see cref="TypingEngine.JapaneseAuthoredReadings"/>): a word's reading spells the mapper's romaji
+        /// whenever the line's dictionary parts, the word read on its own or the romaji itself can. Clear,
+        /// this is exactly the plan every replay recorded before that era was played on.</param>
+        internal static JapaneseInputPlan Create(string text, LyricLine? authored = null, bool respectWordBoundaries = true, bool era3 = true, bool characterTiming = false,
+                                                 bool authoredReadings = true)
         {
             var groups = new List<Group>();
             var parts = JapaneseReading.Read(text).ToList();
@@ -209,13 +214,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                         .Select(p => new JapaneseReading.Reading(start + p.Start, p.Length, p.Kana)));
 
                 string spelling = unit.Text.ToLowerInvariant();
-                var dictionary = JapaneseReading.Romanise(original, "japanese");
-                if (dictionary?.Text == spelling)
-                    continue;
-                var inside = parts.Where(p => p.Start >= start && p.Start + p.Length <= readingEnd).ToArray();
-                string existing = string.Concat(inside.Select(p => JapaneseRomaji.Hiragana(p.Kana)));
-                if (existing.Length > 0 && (JapaneseRomaji.Matches(existing, spelling) & JapaneseRomaji.Match.Complete) != 0)
-                    continue;
+                if (authoredReadings)
+                {
+                    // The mapper's romaji IS the word's reading. The line's dictionary parts stay when they
+                    // already spell it; otherwise the word is read on its own, and failing that the romaji's
+                    // own kana are used. The word alone reading right is no reason to keep the parts: the line
+                    // reads 力持ち as 力持 (ちからも) and ち, the cut at the mapper's word leaves 持 to be read
+                    // on its own (じ), and a repeated 力もち reads its second 力 as りょく.
+                    if (spells(parts.Where(p => p.Start >= start && p.Start + p.Length <= readingEnd).ToArray(), spelling))
+                        continue;
+                    var own = JapaneseReading.Read(surface).Select(p => new JapaneseReading.Reading(start + p.Start, p.Length, p.Kana)).ToArray();
+                    if (spells(own, spelling))
+                    {
+                        replaceParts(start, readingEnd, own);
+                        continue;
+                    }
+                }
+                else
+                {
+                    var dictionary = JapaneseReading.Romanise(original, "japanese");
+                    if (dictionary?.Text == spelling)
+                        continue;
+                    if (typed(parts.Where(p => p.Start >= start && p.Start + p.Length <= readingEnd), spelling))
+                        continue;
+                }
                 string? reading = JapaneseRomaji.ReadAuthored(spelling);
                 if (reading == null)
                     continue;
@@ -240,6 +262,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             {
                 foreach (var part in JapaneseReading.Read(text.Substring(start, end - start)))
                     parts.Add(new JapaneseReading.Reading(start + part.Start, part.Length, part.Kana));
+            }
+
+            // Whether the readings, in order, take the mapper's romaji as complete typed input.
+            static bool typed(IEnumerable<JapaneseReading.Reading> readings, string spelling)
+            {
+                string kana = string.Concat(readings.Select(p => JapaneseRomaji.Hiragana(p.Kana)));
+                return kana.Length > 0 && (JapaneseRomaji.Matches(kana, spelling) & JapaneseRomaji.Match.Complete) != 0;
+            }
+
+            // Whether the readings, in order, spell the mapper's romaji: as typed input, or as the romaniser
+            // writes them (which spells a long vowel mark out, カレー as "karee", where typed input takes "-").
+            static bool spells(IReadOnlyList<JapaneseReading.Reading> readings, string spelling)
+            {
+                if (typed(readings, spelling))
+                    return true;
+                string kana = string.Concat(readings.Select(p => JapaneseRomaji.Hiragana(p.Kana)));
+                if (kana.Length == 0)
+                    return false;
+                var romanised = Romaniser.Romanise(kana, "japanese");
+                return romanised.IsComplete && romanised.Text == spelling;
             }
 
             foreach (JapaneseReading.Reading part in parts.OrderBy(p => p.Start))
