@@ -30,17 +30,11 @@ namespace typebeat.Game.Screens.Select
             private const float spacing = 5f;
 
             /// <summary>
-            /// The height of the top bar, which the heading sits on (song select draws the bar behind it). Without one (0) the
-            /// heading has a line of its own height.
+            /// Whether the heading has its line above the controls (see <see cref="BeatmapRankingArea.HeadingShown"/>).
             /// </summary>
-            public float BarHeight { get; set; }
+            public bool HeadingShown { get; set; } = true;
 
-            private float headingHeight => BarHeight > 0 ? BarHeight : heading_line_height;
-
-            /// <summary>
-            /// Where the controls start: under the heading, and clear of the bar when it sits on one.
-            /// </summary>
-            private float controlsTop => headingHeight + (BarHeight > 0 ? spacing : 0);
+            private float controlsTop => HeadingShown ? heading_line_height : spacing;
 
             /// <summary>
             /// The height the heading and the controls take.
@@ -54,7 +48,7 @@ namespace typebeat.Game.Screens.Select
             {
                 base.Update();
 
-                headingLine.Height = headingHeight;
+                headingLine.Alpha = HeadingShown ? 1 : 0;
                 controlsLine.Y = controlsTop;
             }
 
@@ -80,6 +74,7 @@ namespace typebeat.Game.Screens.Select
                     headingLine = new Container
                     {
                         RelativeSizeAxes = Axes.X,
+                        Height = heading_line_height,
                         Child = new SectionHeading(SongSelectStrings.Leaderboard)
                         {
                             Anchor = Anchor.Centre,

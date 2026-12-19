@@ -4,8 +4,10 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays.Mods;
@@ -82,6 +84,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("close the mod overlay", () => modOverlay.Hide());
             AddUntilStep("the bottom bar is gone again", () => footerBackground.IsPresent, () => Is.False);
         }
+
+        [Test]
+        public void TestRankingHeadingIsOnTheTopBarWhileSongSelectIsShown()
+        {
+            PushAndConfirm(() => new SoloSongSelect());
+
+            AddUntilStep("the heading is on the top bar", () => barHeadings().Length, () => Is.EqualTo(1));
+            AddUntilStep("in the middle of it", () => Math.Abs(barHeadings()[0].ScreenSpaceDrawQuad.Centre.X - Game.Toolbar.ScreenSpaceDrawQuad.Centre.X), () => Is.LessThan(1));
+            AddUntilStep("and not above the leaderboard too", () => columnHeading.IsPresent, () => Is.False);
+
+            AddStep("hide the top bar", () => Game.Toolbar.Hide());
+            AddUntilStep("the heading is above the leaderboard", () => columnHeading.IsPresent);
+            AddStep("show the top bar", () => Game.Toolbar.Show());
+            AddUntilStep("the heading is back on the bar only", () => columnHeading.IsPresent, () => Is.False);
+
+            AddStep("leave song select", () => Game.ScreenStack.CurrentScreen.Exit());
+            AddUntilStep("the heading is gone from the top bar", () => barHeadings().Length, () => Is.EqualTo(0));
+        }
+
+        private SectionHeading[] barHeadings() => Game.Toolbar.ChildrenOfType<SectionHeading>().ToArray();
+
+        private Drawable columnHeading => Game.ChildrenOfType<BeatmapRankingArea>().Single().ChildrenOfType<SectionHeading>().Single().Parent!;
 
         private ShearedSearchTextBox searchBox => Game.ChildrenOfType<SongSelect>().Single().ChildrenOfType<ShearedSearchTextBox>().Single();
 

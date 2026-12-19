@@ -18,9 +18,9 @@ namespace typebeat.Game.Screens.Select
         private Container leaderboardContainer = null!;
 
         /// <summary>
-        /// The height of the top bar, which the heading sits on (see <see cref="Header.BarHeight"/>).
+        /// Whether the heading is shown above the controls. Off while it is on the game's top bar instead.
         /// </summary>
-        public float TopBarHeight { get; set; }
+        public bool HeadingShown { get; set; } = true;
 
         [BackgroundDependencyLoader]
         private void load()
@@ -56,7 +56,7 @@ namespace typebeat.Game.Screens.Select
         {
             base.Update();
 
-            header.BarHeight = TopBarHeight;
+            header.HeadingShown = HeadingShown;
             headerContainer.Height = header.TotalHeight;
             leaderboardContainer.Padding = new MarginPadding { Top = header.TotalHeight };
         }

@@ -13,26 +13,32 @@ using typebeat.Game.Overlays;
 namespace typebeat.Game.Screens.Select
 {
     /// <summary>
-    /// The heading of one of song select's panels (Details, Ranking), drawn as the chosen tab of the switch between them used to be.
+    /// The heading of song select's ranking panel, drawn as the chosen tab of the switch between them used to be.
     /// </summary>
     internal partial class SectionHeading : CompositeDrawable
     {
         private readonly LocalisableString text;
+        private readonly OverlayColourProvider? colours;
 
         private OsuSpriteText textSprite = null!;
         private Circle strip = null!;
 
-        public SectionHeading(LocalisableString text)
+        /// <param name="text">The heading.</param>
+        /// <param name="colours">The colours to use where the surroundings provide none, as on the game's top bar.</param>
+        public SectionHeading(LocalisableString text, OverlayColourProvider? colours = null)
         {
             this.text = text;
+            this.colours = colours;
 
             AutoSizeAxes = Axes.X;
             Height = 22;
         }
 
         [BackgroundDependencyLoader]
-        private void load(OverlayColourProvider colourProvider)
+        private void load(OverlayColourProvider? surroundingColours)
         {
+            var colourProvider = colours ?? surroundingColours ?? new OverlayColourProvider(OverlayColourScheme.Blue);
+
             InternalChildren = new Drawable[]
             {
                 textSprite = new OsuSpriteText

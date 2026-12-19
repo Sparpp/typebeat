@@ -95,12 +95,17 @@ namespace typebeat.Game.Screens.Select
         public float TopPadding { get; init; }
 
         /// <summary>
-        /// Whether the ranking panel runs up into the game's top bar, with its heading on the bar. Off where this screen is
-        /// shown under a header of its own or inside something else.
+        /// Whether the ranking panel's heading goes on the game's top bar while the bar is shown. Off where this screen is shown
+        /// under a header of its own or inside something else.
         /// </summary>
         public bool UsesTopBar { get; init; } = true;
 
         private Toolbar? toolbar => UsesTopBar ? (game as OsuGame)?.Toolbar : null;
+
+        /// <summary>
+        /// The ranking panel's heading on the top bar, there while this is the current screen.
+        /// </summary>
+        private SectionHeading? topBarHeading;
 
         private ModSelectOverlay modSelectOverlay = null!;
         private ModSpeedHotkeyHandler modSpeedHotkeyHandler = null!;
@@ -121,7 +126,6 @@ namespace typebeat.Game.Screens.Select
         private Container leftWing = null!;
         private FillFlowContainer leftWingFlow = null!;
         private Container centreColumn = null!;
-        private Box topBar = null!;
         private FillFlowContainer rightCluster = null!;
         private Container footerButtonsPlaceholder = null!;
         private Container middleArea = null!;
@@ -245,49 +249,35 @@ namespace typebeat.Game.Screens.Select
                                     Padding = new MarginPadding { Bottom = -ScreenFooter.HEIGHT },
                                     Child = carousel,
                                 },
-                                // The top bar, drawn by this screen while the game's own leaves its middle open (see Toolbar.MiddleOpen),
-                                // so the ranking heading can sit on it.
-                                topBar = new Box
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                    Colour = OsuColour.Gray(0.1f),
-                                },
                                 // The panels are in front of the hand. They never reach down to its cards (see Update), but the band
                                 // of the screen the hand takes input in reaches up beside them.
-                                // Cut off at the top of the screen: the panel hides its top corners above it, where the top bar is open now.
-                                new Container
+                                leftWing = new Container
                                 {
-                                    Name = "Left wing clip",
-                                    RelativeSizeAxes = Axes.Both,
-                                    Masking = true,
-                                    Child = leftWing = new Container
+                                    Name = "Left wing",
+                                    Padding = new MarginPadding
                                     {
-                                        Name = "Left wing",
-                                        Padding = new MarginPadding
+                                        Top = -CORNER_RADIUS_HIDE_OFFSET,
+                                        Left = -CORNER_RADIUS_HIDE_OFFSET,
+                                    },
+                                    Children = new Drawable[]
+                                    {
+                                        new WingInteractionContainer(() => carousel.ScrollToSelection())
                                         {
-                                            Top = -CORNER_RADIUS_HIDE_OFFSET,
-                                            Left = -CORNER_RADIUS_HIDE_OFFSET,
+                                            RelativeSizeAxes = Axes.Both,
                                         },
-                                        Children = new Drawable[]
+                                        leftWingFlow = new FillFlowContainer
                                         {
-                                            new WingInteractionContainer(() => carousel.ScrollToSelection())
+                                            RelativeSizeAxes = Axes.Both,
+                                            Direction = FillDirection.Vertical,
+                                            Children = new Drawable[]
                                             {
-                                                RelativeSizeAxes = Axes.Both,
-                                            },
-                                            leftWingFlow = new FillFlowContainer
-                                            {
-                                                RelativeSizeAxes = Axes.Both,
-                                                Direction = FillDirection.Vertical,
-                                                Children = new Drawable[]
+                                                titleWedge = new BeatmapTitleWedge
                                                 {
-                                                    titleWedge = new BeatmapTitleWedge
-                                                    {
-                                                        TopPadding = TopPadding,
-                                                    },
-                                                    detailsArea = new BeatmapDetailsArea(),
+                                                    TopPadding = TopPadding,
                                                 },
+                                                detailsArea = new BeatmapDetailsArea(),
                                             },
-                                        }
+                                        },
                                     }
                                 },
                                 centreColumn = new Container
@@ -307,33 +297,26 @@ namespace typebeat.Game.Screens.Select
                                         },
                                     }
                                 },
-                                // Cut off at the top of the screen, as the left wing is.
-                                new Container
+                                rightCluster = new FillFlowContainer
                                 {
-                                    Name = "Right cluster clip",
-                                    RelativeSizeAxes = Axes.Both,
-                                    Masking = true,
-                                    Child = rightCluster = new FillFlowContainer
+                                    Name = "Right cluster",
+                                    Anchor = Anchor.TopRight,
+                                    Origin = Anchor.TopRight,
+                                    X = -OsuGame.SCREEN_EDGE_MARGIN,
+                                    AutoSizeAxes = Axes.Y,
+                                    Direction = FillDirection.Vertical,
+                                    Children = new Drawable[]
                                     {
-                                        Name = "Right cluster",
-                                        Anchor = Anchor.TopRight,
-                                        Origin = Anchor.TopRight,
-                                        X = -OsuGame.SCREEN_EDGE_MARGIN,
-                                        AutoSizeAxes = Axes.Y,
-                                        Direction = FillDirection.Vertical,
-                                        Children = new Drawable[]
+                                        FilterControl = new FilterControl(),
+                                        // Where the footer shows this screen's buttons (see FooterButtonsPlaceholder). The space above it
+                                        // leaves room for what the mods button shows above itself.
+                                        footerButtonsPlaceholder = new Container
                                         {
-                                            FilterControl = new FilterControl(),
-                                            // Where the footer shows this screen's buttons (see FooterButtonsPlaceholder). The space above it
-                                            // leaves room for what the mods button shows above itself.
-                                            footerButtonsPlaceholder = new Container
-                                            {
-                                                RelativeSizeAxes = Axes.X,
-                                                Height = ScreenFooterButton.HEIGHT,
-                                                Margin = new MarginPadding { Top = FooterButtonMods.BAR_HEIGHT + 10 },
-                                            },
+                                            RelativeSizeAxes = Axes.X,
+                                            Height = ScreenFooterButton.HEIGHT,
+                                            Margin = new MarginPadding { Top = FooterButtonMods.BAR_HEIGHT + 10 },
                                         },
-                                    }
+                                    },
                                 },
                             }
                         },
@@ -482,7 +465,28 @@ namespace typebeat.Game.Screens.Select
             updateLayout();
 
             if (this.IsCurrentScreen())
+            {
+                updateTopBarHeading();
                 updateDebounce();
+            }
+        }
+
+        private void updateTopBarHeading()
+        {
+            // The bar loads on its own, so it may not be there yet when this screen is.
+            if (toolbar?.IsLoaded != true)
+                return;
+
+            if (topBarHeading == null)
+            {
+                toolbar.Add(topBarHeading = new SectionHeading(SongSelectStrings.Leaderboard, colourProvider)
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                });
+            }
+
+            rankingArea.HeadingShown = toolbar.State.Value == Visibility.Hidden;
         }
 
         private void updateLayout()
@@ -503,17 +507,10 @@ namespace typebeat.Game.Screens.Select
 
             float gapWidth = Math.Max(0, handSize.X - wingWidth * 2);
 
-            // The centre column starts at the top of the window, in the part of the top bar that is left open, and ends above
-            // the highest point of the hand (above the group tabs while they are shown).
-            float windowTop = UsesTopBar && game is OsuGame ? Math.Min(0, centreColumn.Parent!.ToLocalSpace(game.ScreenSpaceDrawQuad.TopLeft).Y) : 0;
+            // The centre column ends above the highest point of the hand (above the group tabs while they are shown).
             float centreBottom = carousel.GroupTabsShown ? HandGeometry.PanelBottomAboveTabs(handSize) : HandGeometry.PanelBottomAt(0, handSize);
 
-            centreColumn.Y = windowTop;
-            rankingArea.TopBarHeight = -windowTop;
-
-            topBar.Y = windowTop;
-            topBar.Height = -windowTop;
-            centreColumn.Size = new Vector2(Math.Max(0, gapWidth - wing_spacing * 2), Math.Max(0, centreBottom - windowTop));
+            centreColumn.Size = new Vector2(Math.Max(0, gapWidth - wing_spacing * 2), Math.Max(0, centreBottom));
 
             rightCluster.Width = Math.Max(0, wingWidth - OsuGame.SCREEN_EDGE_MARGIN);
 
@@ -825,9 +822,6 @@ namespace typebeat.Game.Screens.Select
 
         private void onArrivingAtScreen()
         {
-            if (toolbar != null)
-                toolbar.MiddleOpen = true;
-
             modSelectOverlay.Beatmap.BindTo(Beatmap);
             modSelectOverlay.Ruleset.BindTo(Ruleset);
             // required due to https://github.com/ppy/osu-framework/issues/3218
@@ -873,8 +867,8 @@ namespace typebeat.Game.Screens.Select
 
         private void onLeavingScreen()
         {
-            if (toolbar != null)
-                toolbar.MiddleOpen = false;
+            topBarHeading?.FadeOut(fade_duration, Easing.OutQuint).Expire();
+            topBarHeading = null;
 
             onlineLookupCancellation?.Cancel();
             onlineLookupSource.InvalidateCache();
