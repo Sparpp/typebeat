@@ -47,8 +47,6 @@ namespace typebeat.Game.Screens.Select
 
         public IBindable<LeaderboardSortMode> Sorting { get; } = new Bindable<LeaderboardSortMode>();
 
-        public IBindable<bool> FilterBySelectedMods { get; } = new BindableBool();
-
         [Resolved]
         private LeaderboardManager leaderboardManager { get; set; } = null!;
 
@@ -103,18 +101,11 @@ namespace typebeat.Game.Screens.Select
         private const float personal_best_height = 80;
 
         /// <summary>
-        /// How far the personal best display reaches past the right edge of the leaderboard: over the margin to the edge of the
-        /// screen (see <see cref="BeatmapRankingArea"/>) and its corner radius beyond.
-        /// </summary>
-        private const float personal_best_bleed = OsuGame.SCREEN_EDGE_MARGIN + SongSelect.CORNER_RADIUS_HIDE_OFFSET;
-
-        /// <summary>
         /// Where the personal best display slides out to, to the right, while it is hidden.
         /// </summary>
         private const float personal_best_hidden_x = 100;
 
         // Blocking mouse down is required to avoid song select's background reveal logic happening while hovering scores.
-        // The personal best display protrudes past the right edge, which makes it complicated to handle this at a higher level.
         public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => scoresScroll.ReceivePositionalInputAt(screenSpacePos);
 
         protected override bool OnMouseDown(MouseDownEvent e) => true;
@@ -161,11 +152,9 @@ namespace typebeat.Game.Screens.Select
                         Text = BeatmapLeaderboardWedgeStrings.UnrankedBoard,
                         Alpha = 0f,
                     },
-                    // Widens the personal best display out past the right edge of the screen, so only its corners at the left are seen.
                     new Container
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Padding = new MarginPadding { Right = -personal_best_bleed },
                         Child = personalBestDisplay = new Container
                         {
                             Anchor = Anchor.BottomLeft,
@@ -190,8 +179,7 @@ namespace typebeat.Game.Screens.Select
                                     {
                                         RelativeSizeAxes = Axes.X,
                                         AutoSizeAxes = Axes.Y,
-                                        // Right brings the score back from past the edge of the screen, to end where the scores above it end.
-                                        Padding = new MarginPadding { Top = 5f, Bottom = 5f, Left = 10f, Right = personal_best_bleed },
+                                        Padding = new MarginPadding { Top = 5f, Bottom = 5f, Horizontal = 10f },
                                         Children = new Drawable[]
                                         {
                                             personalBestText = new OsuSpriteText
@@ -230,10 +218,8 @@ namespace typebeat.Game.Screens.Select
 
             Scope.BindValueChanged(_ => RefetchScores());
             Sorting.BindValueChanged(_ => RefetchScores());
-            FilterBySelectedMods.BindValueChanged(_ => RefetchScores());
             beatmap.BindValueChanged(_ => RefetchScores());
             ruleset.BindValueChanged(_ => RefetchScores());
-            mods.BindValueChanged(_ => refetchScoresFromMods());
 
             RefetchScores();
         }
@@ -246,12 +232,6 @@ namespace typebeat.Game.Screens.Select
         protected override void PopOut()
         {
             this.FadeOut(300, Easing.OutQuint);
-        }
-
-        private void refetchScoresFromMods()
-        {
-            if (FilterBySelectedMods.Value)
-                RefetchScores();
         }
 
         private bool initialFetchComplete;
@@ -283,7 +263,7 @@ namespace typebeat.Game.Screens.Select
                 // For now, we forcefully refresh to keep things simple.
                 // In the future, removing this requirement may be deemed useful, but will need ample testing of edge case scenarios
                 // (like returning from gameplay after setting a new score, returning to song select after main menu).
-                leaderboardManager.FetchWithCriteria(new LeaderboardCriteria(fetchBeatmapInfo, fetchRuleset, fetchScope, FilterBySelectedMods.Value ? mods.Value.ToArray() : null, fetchSorting),
+                leaderboardManager.FetchWithCriteria(new LeaderboardCriteria(fetchBeatmapInfo, fetchRuleset, fetchScope, null, fetchSorting),
                     forceRefresh: true);
 
                 if (!initialFetchComplete)

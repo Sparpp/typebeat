@@ -20,7 +20,7 @@ using osuTK;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// Song select's panels either side of the hand: the song info and the details on the left, the ranking on the right.
+    /// Song select's panels above the hand: the song info and the details on the left, the ranking in the middle.
     /// </summary>
     [TestFixture]
     public partial class TestSceneSongSelectWings : ScreenTestScene
@@ -89,7 +89,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("song info shown", () => songInfo.State.Value == Visibility.Visible && songInfo.IsPresent);
             AddAssert("details shown", () => details.State.Value == Visibility.Visible && details.IsPresent);
             AddAssert("ranking shown", () => ranking.State.Value == Visibility.Visible && ranking.IsPresent);
-            AddAssert("details on the left, ranking on the right", () => rectOf(details).Right < carousel.DrawWidth / 2 && rectOf(ranking).Left > carousel.DrawWidth / 2);
+            AddAssert("details on the left, ranking in the middle", () => rectOf(details).Right < carousel.DrawWidth / 2 && rectOf(ranking).Contains(new Vector2(carousel.DrawWidth / 2, rectOf(ranking).Centre.Y)));
         }
 
         [Test]
@@ -102,8 +102,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     var rect = rectOf(panel());
                     float middle = carousel.DrawWidth / 2;
 
-                    // The hand reaches highest at the edge of the panel nearest the middle of the screen.
-                    float innerEdgeDistance = rect.Right < middle ? middle - rect.Right : rect.Left - middle;
+                    // The hand reaches highest at the edge of the panel nearest the middle of the screen, or at the middle itself under a panel across it.
+                    float innerEdgeDistance = rect.Right < middle ? middle - rect.Right : Math.Max(0, rect.Left - middle);
 
                     return rect.Bottom <= HandGeometry.ReachAt(innerEdgeDistance, 0, carousel.DrawSize);
                 });
@@ -125,19 +125,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestWheelOverTheEmptyMiddleTurnsTheHand()
+        public void TestWheelOverEmptySpaceTurnsTheHand()
         {
             Guid middleBefore = Guid.Empty;
 
             AddUntilStep("selected card settles in the middle", () => middleMapsetCard()?.Selected.Value == true);
-            AddStep("move the mouse over the empty middle", () =>
+            AddStep("move the mouse over empty space", () =>
             {
-                // Between the panels, under the search controls and above the band the hand takes input in.
-                var cluster = songSelect.ChildrenOfType<FillFlowContainer>().Single(f => f.Name == "Centre cluster");
-                float top = carousel.ToLocalSpace(cluster.ScreenSpaceDrawQuad.BottomLeft).Y;
-                float bottom = HandGeometry.MiddleTop(carousel.DrawSize) - HandGeometry.INPUT_BAND_ABOVE;
+                // Just under the search controls and the buttons at the right, above the band the hand takes input in.
+                var cluster = songSelect.ChildrenOfType<FillFlowContainer>().Single(f => f.Name == "Right cluster");
+                var clusterBottom = carousel.ToLocalSpace((cluster.ScreenSpaceDrawQuad.BottomLeft + cluster.ScreenSpaceDrawQuad.BottomRight) / 2);
 
-                InputManager.MoveMouseTo(carousel.ToScreenSpace(new Vector2(carousel.DrawWidth / 2, (top + bottom) / 2)));
+                InputManager.MoveMouseTo(carousel.ToScreenSpace(clusterBottom + new Vector2(0, 12)));
             });
             AddStep("remember the middle card", () => middleBefore = setOf(middleMapsetCard()!));
             AddStep("turn the wheel", () => InputManager.ScrollVerticalBy(towardsANeighbour()));

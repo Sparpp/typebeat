@@ -21,8 +21,7 @@ namespace typebeat.Game.Screens.Select
     public partial class BeatmapRankingArea
     {
         /// <summary>
-        /// The heading of the ranking panel, with the leaderboard's controls: the selected mods toggle beside the heading,
-        /// and the sort and scope dropdowns on a line of their own below.
+        /// The heading of the ranking panel, with the leaderboard's controls: the sort and scope dropdowns on a line of their own below it.
         /// </summary>
         public partial class Header : CompositeDrawable
         {
@@ -34,7 +33,6 @@ namespace typebeat.Game.Screens.Select
 
             private ShearedDropdown<BeatmapLeaderboardScope> scopeDropdown = null!;
             private ShearedDropdown<LeaderboardSortMode> sortDropdown = null!;
-            private ShearedToggleButton selectedModsToggle = null!;
 
             public IBindable<BeatmapLeaderboardScope> Scope => scopeDropdown.Current;
 
@@ -46,8 +44,6 @@ namespace typebeat.Game.Screens.Select
             public IBindable<LeaderboardSortMode> Sorting => sortDropdown.Current;
 
             private readonly Bindable<LeaderboardSortMode> configLeaderboardSortMode = new Bindable<LeaderboardSortMode>();
-
-            public IBindable<bool> FilterBySelectedMods => selectedModsToggle.Active;
 
             [BackgroundDependencyLoader]
             private void load(OsuConfigManager config)
@@ -65,14 +61,6 @@ namespace typebeat.Game.Screens.Select
                                 Anchor = Anchor.CentreLeft,
                                 Origin = Anchor.CentreLeft,
                                 Margin = new MarginPadding { Top = 2f },
-                            },
-                            selectedModsToggle = new ShearedToggleButton
-                            {
-                                Anchor = Anchor.CentreRight,
-                                Origin = Anchor.CentreRight,
-                                AutoSizeAxes = Axes.X,
-                                Text = UserInterfaceStrings.SelectedMods,
-                                Height = controls_height,
                             },
                         },
                     },
@@ -110,7 +98,6 @@ namespace typebeat.Game.Screens.Select
 
                 config.BindWith(OsuSetting.BeatmapDetailTab, configDetailTab);
                 config.BindWith(OsuSetting.BeatmapLeaderboardSortMode, configLeaderboardSortMode);
-                config.BindWith(OsuSetting.BeatmapDetailModsFilter, selectedModsToggle.Active);
             }
 
             protected override void LoadComplete()

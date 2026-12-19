@@ -38,7 +38,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                                                                && buttonsFlow.Count == 3);
             AddWaitStep("let the buttons come in", 5);
 
-            AddAssert("in the horizontal middle of the screen", () => buttonsFlow.ScreenSpaceDrawQuad.Centre.X, () => Is.EqualTo(Game.ScreenSpaceDrawQuad.Centre.X).Within(2));
+            AddAssert("in the right part of the screen", () => buttonsFlow.ScreenSpaceDrawQuad.TopLeft.X, () => Is.GreaterThan(Game.ScreenSpaceDrawQuad.Centre.X));
             AddAssert("below the search box", () => buttonsFlow.ScreenSpaceDrawQuad.TopLeft.Y, () => Is.GreaterThan(searchBox.ScreenSpaceDrawQuad.BottomLeft.Y));
             AddAssert("in a row, mods first", () =>
             {

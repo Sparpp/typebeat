@@ -110,8 +110,8 @@ namespace typebeat.Game.Screens.Select
         private BeatmapRankingArea rankingArea = null!;
         private Container leftWing = null!;
         private FillFlowContainer leftWingFlow = null!;
-        private Container rightWing = null!;
-        private FillFlowContainer centreCluster = null!;
+        private Container centreColumn = null!;
+        private FillFlowContainer rightCluster = null!;
         private Container footerButtonsPlaceholder = null!;
         private Container middleArea = null!;
         private Box rightGradientBackground = null!;
@@ -266,11 +266,11 @@ namespace typebeat.Game.Screens.Select
                                         },
                                     }
                                 },
-                                rightWing = new Container
+                                centreColumn = new Container
                                 {
-                                    Name = "Right wing",
-                                    Anchor = Anchor.TopRight,
-                                    Origin = Anchor.TopRight,
+                                    Name = "Centre column",
+                                    Anchor = Anchor.TopCentre,
+                                    Origin = Anchor.TopCentre,
                                     Children = new Drawable[]
                                     {
                                         new WingInteractionContainer(() => carousel.ScrollToSelection())
@@ -283,11 +283,12 @@ namespace typebeat.Game.Screens.Select
                                         },
                                     }
                                 },
-                                centreCluster = new FillFlowContainer
+                                rightCluster = new FillFlowContainer
                                 {
-                                    Name = "Centre cluster",
-                                    Anchor = Anchor.TopCentre,
-                                    Origin = Anchor.TopCentre,
+                                    Name = "Right cluster",
+                                    Anchor = Anchor.TopRight,
+                                    Origin = Anchor.TopRight,
+                                    X = -OsuGame.SCREEN_EDGE_MARGIN,
                                     AutoSizeAxes = Axes.Y,
                                     Direction = FillDirection.Vertical,
                                     Children = new Drawable[]
@@ -435,6 +436,11 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         private const float wing_spacing = 10;
 
+        /// <summary>
+        /// How far below the top of the hand the placeholder shown for a lack of results may reach.
+        /// </summary>
+        private const float no_results_reach = 100;
+
         private Vector2 lastLayoutSize;
         private float wingBottom;
 
@@ -461,19 +467,27 @@ namespace typebeat.Game.Screens.Select
                 lastLayoutSize = handSize;
             }
 
-            leftWing.Size = rightWing.Size = new Vector2(wingWidth, wingBottom);
+            leftWing.Size = new Vector2(wingWidth, wingBottom);
             detailsArea.Height = Math.Max(0, leftWingFlow.ChildSize.Y - titleWedge.LayoutSize.Y - leftWingFlow.Spacing.Y);
 
             float gapWidth = Math.Max(0, handSize.X - wingWidth * 2);
 
-            centreCluster.Width = Math.Max(0, gapWidth - wing_spacing * 2);
+            // The centre column starts at the top of the window, in the part of the top bar that is left open, and ends above
+            // the highest point of the hand (above the group tabs while they are shown).
+            float windowTop = game is OsuGame ? Math.Min(0, centreColumn.Parent!.ToLocalSpace(game.ScreenSpaceDrawQuad.TopLeft).Y) : 0;
+            float centreBottom = carousel.GroupTabsShown ? HandGeometry.PanelBottomAboveTabs(handSize) : HandGeometry.PanelBottomAt(0, handSize);
 
-            // The middle stays empty down to the hand, which a lack of results leaves empty too.
-            float middleTop = centreCluster.LayoutSize.Y;
+            centreColumn.Y = windowTop;
+            centreColumn.Size = new Vector2(Math.Max(0, gapWidth - wing_spacing * 2), Math.Max(0, centreBottom - windowTop));
 
-            middleArea.X = wingWidth + wing_spacing;
-            middleArea.Y = middleTop;
-            middleArea.Size = new Vector2(centreCluster.Width, Math.Max(0, HandGeometry.MiddleTop(handSize) - middleTop));
+            rightCluster.Width = Math.Max(0, wingWidth - OsuGame.SCREEN_EDGE_MARGIN);
+
+            // A lack of results leaves the hand empty, so the placeholder may reach down into its space under the buttons.
+            float placeholderTop = rightCluster.LayoutSize.Y;
+
+            middleArea.X = handSize.X - wingWidth;
+            middleArea.Y = placeholderTop;
+            middleArea.Size = new Vector2(rightCluster.Width, Math.Max(0, HandGeometry.MiddleTop(handSize) + no_results_reach - placeholderTop));
 
             carousel.GroupTabsSpan = (wingWidth, handSize.X - wingWidth);
         }

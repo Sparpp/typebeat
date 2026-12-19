@@ -67,6 +67,11 @@ namespace typebeat.Game.Screens.Select
         /// <summary>
         /// The horizontal span, in this carousel's space, the group tabs are drawn in (see <see cref="HandGroupTabs.VisibleSpan"/>).
         /// </summary>
+        /// <summary>
+        /// Whether there are group tabs above the hand.
+        /// </summary>
+        public bool GroupTabsShown => groupTabs.Tabs.Count > 0;
+
         public (float Left, float Right) GroupTabsSpan
         {
             get => groupTabs.VisibleSpan;

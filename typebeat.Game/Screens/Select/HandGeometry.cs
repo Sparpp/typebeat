@@ -266,6 +266,12 @@ namespace typebeat.Game.Screens.Select
             => ReachAt(distanceFromCentre, SELECTED_LIFT, screenSize) - PANEL_GAP;
 
         /// <summary>
+        /// The lowest point a panel over the middle of the hand may reach while the group tabs are shown above it.
+        /// </summary>
+        public static float PanelBottomAboveTabs(Vector2 screenSize)
+            => MiddleTop(screenSize) - SELECTED_LIFT - TAB_LIFT - TAB_HEIGHT - PANEL_GAP;
+
+        /// <summary>
         /// Where the <paramref name="n"/>th card of the shuffle's stack lies: gathered at the middle of the hand,
         /// each card a little askew so the stack reads as a pile.
         /// </summary>

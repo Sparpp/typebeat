@@ -173,6 +173,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestLeftAndRightStepAlongTheHandWithoutSelecting()
+        {
+            BeatmapInfo? selected = null;
+            bool toTheRight = false;
+
+            AddUntilStep("selected card settles in the middle", () => middleMapsetCard()?.Selected.Value == true);
+            AddStep("remember selection", () =>
+            {
+                selected = carousel.CurrentBeatmap;
+                toTheRight = liveCards<HandCardMapset>().Any(c => c.X > handMiddle + 2);
+            });
+            AddStep("press towards a neighbour", () => InputManager.Key(toTheRight ? Key.Right : Key.Left));
+            AddUntilStep("the neighbouring card is highlighted", () => liveCards<HandCardMapset>().Any(c => c.KeyboardSelected.Value && !c.Selected.Value));
+            AddAssert("the selection did not change", () => carousel.CurrentBeatmap, () => Is.EqualTo(selected));
+        }
+
+        [Test]
+        public void TestUpAndDownSelectTheNeighbouringMapset()
+        {
+            BeatmapInfo? selected = null;
+            bool toTheRight = false;
+
+            AddUntilStep("selected card settles in the middle", () => middleMapsetCard()?.Selected.Value == true);
+            AddStep("remember selection", () =>
+            {
+                selected = carousel.CurrentBeatmap;
+                toTheRight = liveCards<HandCardMapset>().Any(c => c.X > handMiddle + 2);
+            });
+            AddStep("press towards a neighbour", () => InputManager.Key(toTheRight ? Key.Down : Key.Up));
+            AddUntilStep("another mapset is selected", () => carousel.CurrentBeatmap != null && !carousel.CurrentBeatmap.BeatmapSet!.Equals(selected!.BeatmapSet));
+        }
+
+        [Test]
         public void TestRandomCanBeRewound()
         {
             BeatmapInfo? before = null;

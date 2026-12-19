@@ -82,7 +82,6 @@ namespace typebeat.Game.Configuration
 
             SetDefault(OsuSetting.BeatmapDetailTab, BeatmapDetailTab.Local);
             SetDefault(OsuSetting.BeatmapLeaderboardSortMode, LeaderboardSortMode.Score);
-            SetDefault(OsuSetting.BeatmapDetailModsFilter, false);
 
             SetDefault(OsuSetting.SeparateAllDifficulties, false);
             SetDefault(OsuSetting.DisplayStarsMinimum, 0.0, 0, 10, 0.1);
@@ -419,7 +418,6 @@ namespace typebeat.Game.Configuration
 
         BeatmapDetailTab,
         BeatmapLeaderboardSortMode,
-        BeatmapDetailModsFilter,
         Username,
         SavePassword,
         SaveUsername,

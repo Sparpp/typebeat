@@ -540,19 +540,23 @@ namespace typebeat.Game.Graphics.Carousel
                 // if the selection is changed more than once during an update frame,
                 // which can happen if repeat inputs are enqueued for processing at a rate faster than the update refresh rate.
                 // `refreshAfterSelection()` is the method responsible for updating the index of the selected item here which runs once per frame.
-                case GlobalAction.SelectPrevious:
+                // The list runs from left to right, so the pair of actions that sits on the left and right keys by default
+                // (ActivatePreviousSet / ActivateNextSet) steps along it one item at a time, as the up and down pair
+                // (SelectPrevious / SelectNext) did while it ran from top to bottom; and the up and down pair takes
+                // over what left and right did, going straight to the neighbouring set.
+                case GlobalAction.ActivatePreviousSet:
                     Scheduler.AddOnce(traverseFromKey, new TraversalOperation(TraversalType.Keyboard, -1));
                     return true;
 
-                case GlobalAction.SelectNext:
+                case GlobalAction.ActivateNextSet:
                     Scheduler.AddOnce(traverseFromKey, new TraversalOperation(TraversalType.Keyboard, 1));
                     return true;
 
-                case GlobalAction.ActivatePreviousSet:
+                case GlobalAction.SelectPrevious:
                     Scheduler.AddOnce(traverseFromKey, new TraversalOperation(TraversalType.Set, -1));
                     return true;
 
-                case GlobalAction.ActivateNextSet:
+                case GlobalAction.SelectNext:
                     Scheduler.AddOnce(traverseFromKey, new TraversalOperation(TraversalType.Set, 1));
                     return true;
 

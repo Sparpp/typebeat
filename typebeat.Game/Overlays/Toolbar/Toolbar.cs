@@ -39,6 +39,13 @@ namespace typebeat.Game.Overlays.Toolbar
         // Toolbar and its components need keyboard input even when hidden.
         public override bool PropagateNonPositionalInputSubTree => OverlayActivationMode.Value != OverlayActivation.Disabled;
 
+        private Container leftButtons;
+        private Container rightButtons;
+
+        // The bar is open between its two groups of buttons, and what shows through there is used through it.
+        public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
+            => (leftButtons?.ReceivePositionalInputAt(screenSpacePos) ?? false) || (rightButtons?.ReceivePositionalInputAt(screenSpacePos) ?? false);
+
         public Toolbar()
         {
             RelativeSizeAxes = Axes.X;
@@ -76,7 +83,7 @@ namespace typebeat.Game.Overlays.Toolbar
                     {
                         new Drawable[]
                         {
-                            new Container
+                            leftButtons = new Container
                             {
                                 Name = "Left buttons",
                                 RelativeSizeAxes = Axes.Y,
@@ -105,7 +112,7 @@ namespace typebeat.Game.Overlays.Toolbar
                                     },
                                 }
                             },
-                            new Container
+                            rightButtons = new Container
                             {
                                 Name = "Right buttons",
                                 RelativeSizeAxes = Axes.Y,
@@ -161,13 +168,9 @@ namespace typebeat.Game.Overlays.Toolbar
             public ToolbarBackground()
             {
                 RelativeSizeAxes = Axes.Both;
+                // No bar of its own: each group of buttons has its own backing, and the space between them is open.
                 Children = new Drawable[]
                 {
-                    new Box
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Colour = OsuColour.Gray(0.1f),
-                    },
                     gradientBackground = new Box
                     {
                         RelativeSizeAxes = Axes.X,
