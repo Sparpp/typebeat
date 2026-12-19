@@ -289,7 +289,7 @@ namespace typebeat.Game.Online
         private void post(IReadOnlyList<APIMapReviewActivityItem> items, bool beforeNotifications)
         {
             if (reviewsEnabled.Value)
-                post(items.Where(i => !i.IsAnswers).ToList(), i => itemText(i, beforeNotifications), all => summaryText(all, beforeNotifications), i => PresentReview(i.SetId, i.ReviewId));
+                post(items.Where(i => !i.IsAnswers).ToList(), i => itemText(i, beforeNotifications), all => summaryText(all, beforeNotifications), i => PresentReview(i.SetId, i.ReviewId, withAnswered: false));
 
             // An answer item counting nothing has nothing to tell.
             if (answersEnabled.Value)
@@ -297,7 +297,7 @@ namespace typebeat.Game.Online
                 post(items.Where(i => i.IsAnswers && i.Fixed + i.WontFix + i.Reopened > 0).ToList(), i => answerText(i, beforeNotifications),
                     all => beforeNotifications
                         ? MapReviewNotificationStrings.AnsweredReviewsBeforeNotifications(all.Count)
-                        : MapReviewNotificationStrings.AnsweredReviews(all.Count), i => PresentSet(i.SetId));
+                        : MapReviewNotificationStrings.AnsweredReviews(all.Count), i => PresentReview(i.SetId, i.ReviewId, withAnswered: true));
             }
         }
 
@@ -357,19 +357,19 @@ namespace typebeat.Game.Online
         }
 
         /// <summary>
-        /// What clicking a notification about one review of the player's map does: opens the map in the editor with that review
-        /// showing, when the map is in the local library (<see cref="OsuGame.PresentMapReview"/>).
+        /// What clicking a notification about one review does: opens the map in the editor with that review showing, when the map
+        /// is in the local library (<see cref="OsuGame.PresentMapReview"/>). For answers to the player's own review, that is with
+        /// its answered flags on show.
         /// </summary>
-        protected virtual void PresentReview(long setId, long reviewId)
+        protected virtual void PresentReview(long setId, long reviewId, bool withAnswered)
         {
             if (setId > 0 && setId <= int.MaxValue)
-                game?.PresentMapReview((int)setId, reviewId);
+                game?.PresentMapReview((int)setId, reviewId, withAnswered);
         }
 
         /// <summary>
-        /// What clicking any other notification about one set does (answers to the player's own review, or several reviews summed
-        /// up): shows the set at song select when it is in the local library. A set that is not there is left alone, and the
-        /// notification just closes.
+        /// What clicking a notification summing up several reviews of one set does: shows the set at song select when it is in
+        /// the local library. A set that is not there is left alone, and the notification just closes.
         /// </summary>
         protected virtual void PresentSet(long setId)
         {

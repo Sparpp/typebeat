@@ -407,7 +407,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             checkNow();
 
             AddStep("click the second", () => notifications.Posted[1].Activated!.Invoke());
-            AddAssert("its review is opened", () => notifier!.PresentedReviews.Single() is var (set, review) && set == other_set_id && review > 0);
+            AddAssert("its review is opened", () => notifier!.PresentedReviews.Single() is var (set, review, withAnswered) && set == other_set_id && review > 0 && !withAnswered);
             AddAssert("not its set", () => notifier!.Presented, () => Is.Empty);
 
             AddStep("four reviews on two sets", () =>
@@ -460,7 +460,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }));
 
             AddStep("click the second", () => notifications.Posted[1].Activated!.Invoke());
-            AddAssert("its set is shown", () => notifier!.Presented, () => Is.EqualTo(new[] { other_set_id }));
+            AddAssert("not just its set", () => notifier!.Presented, () => Is.Empty);
+            AddAssert("its review is opened, answered flags and all", () => notifier!.PresentedReviews.Single() is var (set, review, withAnswered)
+                                                                           && set == other_set_id && review > 0 && withAnswered);
         }
 
         [Test]
@@ -727,11 +729,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             public readonly List<long> Presented = new List<long>();
 
-            public readonly List<(long SetId, long ReviewId)> PresentedReviews = new List<(long, long)>();
+            public readonly List<(long SetId, long ReviewId, bool WithAnswered)> PresentedReviews = new List<(long, long, bool)>();
 
             protected override void PresentSet(long setId) => Presented.Add(setId);
 
-            protected override void PresentReview(long setId, long reviewId) => PresentedReviews.Add((setId, reviewId));
+            protected override void PresentReview(long setId, long reviewId, bool withAnswered) => PresentedReviews.Add((setId, reviewId, withAnswered));
         }
 
         /// <summary>

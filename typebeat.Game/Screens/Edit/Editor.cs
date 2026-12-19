@@ -2225,12 +2225,12 @@ namespace typebeat.Game.Screens.Edit
         /// Shows a review of the set being edited, its flags and the first of them, where the editor is.
         /// </summary>
         /// <returns>Whether this editor is on that set.</returns>
-        public bool ShowReview(int setId, long reviewId)
+        public bool ShowReview(int setId, long reviewId, bool withAnswered = false)
         {
             if (Beatmap.Value.BeatmapSetInfo.OnlineID != setId)
                 return false;
 
-            reviewSession.ShowReview(reviewId);
+            reviewSession.ShowReview(reviewId, withAnswered);
             return true;
         }
 

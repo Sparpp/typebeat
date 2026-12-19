@@ -78,6 +78,40 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("in the same editor", () => editor, () => Is.SameAs(opened));
         }
 
+        /// <summary>The reviewer's side: answers to their review open it with the flags that were answered showing.</summary>
+        [Test]
+        public void TestAnswersOpenTheReviewWithItsAnsweredFlags()
+        {
+            AddStep("a review with the second difficulty's flags fixed, one on the first still open", () =>
+            {
+                addMap();
+                list = ReviewTestSetup.OwnerList();
+                list.SetId = set_id;
+                list.Reviews = [review(801, flagged_id)];
+
+                var flags = list.Reviews[0].Flags;
+                flags[0].Status = MapReviewWire.STATUS_FIXED;
+                flags.Add(ReviewTestSetup.CreateFlag(8011, flagged_id, status: MapReviewWire.STATUS_FIXED));
+                flags.Add(ReviewTestSetup.CreateFlag(8012, flagged_id - 1));
+
+                ((DummyAPIAccess)API).HandleRequest = request =>
+                {
+                    if (request is not GetMapReviewsRequest reviews)
+                        return false;
+
+                    reviews.TriggerSuccess(list);
+                    return true;
+                };
+            });
+
+            AddStep("click the notification", () => Game.PresentMapReview(set_id, 801, withAnswered: true));
+            AddUntilStep("the editor is open", () => editor?.ReadyForUse == true);
+            AddAssert("on the difficulty with the most flags", () => Game.Beatmap.Value.BeatmapInfo.OnlineID, () => Is.EqualTo(flagged_id));
+            AddUntilStep("showing the review", () => session.Mode.Value == ReviewSessionMode.Viewing && session.Selected?.Id == 801);
+            AddAssert("with answered flags on", () => session.ShowAnswered.Value);
+            AddAssert("both fixed flags are on show", () => session.VisibleFlags.Select(f => f.Id), () => Is.EquivalentTo(new long[] { 8010, 8011 }));
+        }
+
         private double clockTime() => editor!.ChildrenOfType<EditorClock>().Single().CurrentTime;
 
         private static APIMapReview review(long id, long beatmapId)

@@ -151,6 +151,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the last one still shows", () => reviews.Selected?.Id, () => Is.EqualTo(777));
             refresh();
             AddAssert("the editor was taken nowhere", () => host.Shown, () => Has.Count.EqualTo(2));
+
+            AddStep("ask for one that is gone, with its answered flags", () => reviews.ShowReview(778, withAnswered: true));
+            AddUntilStep("read again", () => reviews.FetchState.Value, () => Is.EqualTo(ReviewFetchState.Loaded));
+            AddAssert("answered flags still hidden", () => !reviews.ShowAnswered.Value);
+
+            AddStep("ask for the answered one with them", () => reviews.ShowReview(777, withAnswered: true));
+            AddUntilStep("its fixed flag is on show", () => reviews.VisibleFlags.Select(f => f.Id), () => Is.EqualTo(new long[] { 9777 }));
+            AddAssert("the editor went to it", () => host.Shown.Last(), () => Is.EqualTo(reviews.VisibleFlags.Single().AnchorMs).And.Not.Null);
         }
 
         [Test]

@@ -671,16 +671,17 @@ namespace typebeat.Game
         }
 
         /// <summary>
-        /// Open a map in the editor with one of its reviews showing: the notification of a new review lands here.
-        /// The editor opens on the difficulty with the most of the review's open flags, or any when they are on none. A set
-        /// that is not in the library is left alone.
+        /// Open a map in the editor with one of its reviews showing: the notifications of a new review, and of answers to the
+        /// player's own, land here. The editor opens on the difficulty with the most of the review's flags to show, or any when
+        /// they are on none. A set that is not in the library is left alone.
         /// </summary>
         /// <param name="setId">The online id of the reviewed set.</param>
         /// <param name="reviewId">The review to show.</param>
-        public void PresentMapReview(int setId, long reviewId)
+        /// <param name="withAnswered">Whether its answered flags are shown too, not just its open ones.</param>
+        public void PresentMapReview(int setId, long reviewId, bool withAnswered = false)
         {
             // Already being edited: shown right there, with nothing to leave or save.
-            if (ScreenStack.CurrentScreen is Editor editor && editor.ShowReview(setId, reviewId))
+            if (ScreenStack.CurrentScreen is Editor editor && editor.ShowReview(setId, reviewId, withAnswered))
             {
                 CloseAllOverlays(false);
                 return;
@@ -698,7 +699,7 @@ namespace typebeat.Game
             // opens, and reads the listing for itself.
             var request = new GetMapReviewsRequest(setId);
             request.Success += list => open(list.Reviews.Find(r => r.Id == reviewId)?.Flags
-                                                .Where(f => f.BeatmapId != null && f.Status == MapReviewWire.STATUS_OPEN)
+                                                .Where(f => f.BeatmapId != null && (withAnswered || f.Status == MapReviewWire.STATUS_OPEN))
                                                 .GroupBy(f => f.BeatmapId)
                                                 .MaxBy(g => g.Count())?.Key);
             request.Failure += _ => open(null);
@@ -715,7 +716,7 @@ namespace typebeat.Game
                 if (screen is OsuScreen osuScreen)
                     osuScreen.Beatmap.Value = BeatmapManager.GetWorkingBeatmap(beatmap, true);
 
-                screen.Push(new EditorLoader(reviewId));
+                screen.Push(new EditorLoader(reviewId, withAnswered));
             }, validScreens: new[] { typeof(SoloSongSelect) });
         }
 
