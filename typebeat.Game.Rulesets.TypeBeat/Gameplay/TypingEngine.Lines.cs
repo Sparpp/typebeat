@@ -37,9 +37,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// it, at <paramref name="time"/>: the window in which a press may open a line the clock has not
         /// activated yet (see <see cref="ProcessKey"/>).
         ///
-        /// <para>The line's own <see cref="TypingLine.ActivationTime"/> is NOT moved by any of this,
-        /// because the WPM clock is armed from it and a stored run's WPM must re-derive exactly as it
-        /// was played.</para>
+        /// <para>The line's own <see cref="TypingLine.ActivationTime"/> is NOT moved by any of
+        /// this.</para>
         ///
         /// <para>Always false unless <see cref="FirstLineLeadIn"/> is set, which is the era this head
         /// start belongs to.</para>
@@ -286,14 +285,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// that state rather than swallowing it for nothing. Under <see cref="ManualNewlines"/> there
         /// is no time-driven arm left to duplicate and Enter IS the newline, so on a complete line it
         /// does the same hand-over a space does (see <see cref="rollForwardManually"/>).</para>
-        ///
-        /// <para>The WPM clock needs nothing here and is deliberately NOT armed: an Enter is not
-        /// typing. Accrual stops by itself the moment the caret parks (<see cref="Update"/> accrues
-        /// only while the active line is INCOMPLETE, and a parked caret's line reads complete), and
-        /// on the line the player lands on <see cref="clockRunsFrom"/> answers exactly as it does
-        /// after a refused rush: stopped until the first press there arms it
-        /// (<see cref="armWpmClockAheadOfTheCue"/>), because a stale arm belongs to a line index the
-        /// caret has left.</para>
         /// </summary>
         public bool ProcessEnter(double time)
         {
@@ -389,10 +380,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// "the timing constraints about when you may move on still apply" to the TYPING rather
         /// than to the press. A refused press read as the newline not working. If the player never
         /// presses at all, the seal's drag cutoff takes them as it always did.</para>
-        ///
-        /// <para>No WPM clock work here, for the reason <see cref="ProcessEnter"/> gives: a newline is
-        /// not typing, so the clock on the line being LANDED on arms lazily on its first real press
-        /// (<see cref="armWpmClockAheadOfTheCue"/>) exactly as it does after a refused rush.</para>
         /// </summary>
         private bool rollForwardManually(double time)
         {

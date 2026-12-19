@@ -19,10 +19,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
     /// <para>WHAT IS A CELL here is narrower than the engine's: <see cref="Typeability.IsTypeable"/>
     /// characters and the inter-word spaces, but NOT freestyle slots. A freestyle slot takes any
     /// key, so no map can ask for a particular speed in one, and counting them would credit the
-    /// map with typing it never demanded. The player's own readouts (<c>TypingEngine.LiveWpm</c>
-    /// and the whole-run <c>ResultsSummary.Wpm</c>) count every cell they actually pressed, freestyle slots
-    /// included, so on a map that carries them the two figures part company: those answer "how
-    /// fast did this player type", this one answers "how fast does this map ask to be typed".</para>
+    /// map with typing it never demanded. The player's own readout (<c>TypingEngine.LiveRollingWpm</c>)
+    /// counts every cell they actually pressed, freestyle slots included, so on a map that carries
+    /// them the two figures part company: that one answers "how fast is this player typing", this
+    /// one answers "how fast does this map ask to be typed".</para>
     ///
     /// <para>WHICH STREAM those cells come from is the caller's choice (<see cref="Compute"/>'s
     /// <c>literate</c> parameter). It defaults to the DEFAULT stream, the one every play without
@@ -51,10 +51,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
     /// words, on the argument that the CPM:WPM ratio then carried the map's true word length.
     /// It did carry it, implicitly, which is the problem: a reader had to divide two numbers to
     /// recover it, and every WPM the map advertised was in a private unit that agreed with no
-    /// typing test anywhere, not even with our own HUD (Gameplay/TypingEngine.cs, LiveWpm and
-    /// LiveRollingWpm, have always divided characters by 5). So the ratio is now published
-    /// outright as <see cref="AverageCharsPerWord"/>, and WPM is comparable with MonkeyType,
-    /// with the in-game counter and with the number on the results screen.</para>
+    /// typing test anywhere, not even with our own HUD (<c>TypingEngine.LiveRollingWpm</c> has
+    /// always divided characters by 5). So the ratio is now published outright as
+    /// <see cref="AverageCharsPerWord"/>, and WPM is comparable with MonkeyType and with the
+    /// in-game counter.</para>
     ///
     /// <para>The two are coherent BY CONSTRUCTION, and the identity to hold on to is: a line
     /// whose average word is exactly <see cref="CHARS_PER_WORD"/> cells long has the same WPM
@@ -67,7 +67,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
     {
         /// <summary>
         /// Typeable cells per word, the typing-test convention. Same 5 as
-        /// <c>TypingEngine.LiveWpm</c> and <c>LyricWpmCurve</c>; all three must agree or the
+        /// <c>TypingEngine.LiveRollingWpm</c> and <c>LyricWpmCurve</c>; all three must agree or the
         /// map's advertised pace stops meaning what the HUD shows.
         /// </summary>
         public const double CHARS_PER_WORD = 5.0;

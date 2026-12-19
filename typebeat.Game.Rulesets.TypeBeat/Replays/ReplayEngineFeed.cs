@@ -18,9 +18,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
     {
         /// <summary>
         /// The display-frame period a rebuild ticks the engine at, matching the 60Hz cadence the
-        /// headless scorer uses. Judgement does not depend on it (see <see cref="Apply"/>); the WPM
-        /// clock does, because its accrual is sampled per tick, so a rebuild and a straight run
-        /// agree on <see cref="TypingEngine.LiveWpm"/> only when both step at the same rate.
+        /// headless scorer uses. Judgement does not depend on it (see <see cref="Apply"/>).
         /// </summary>
         public const double FRAME_MS = 1000.0 / 60;
 

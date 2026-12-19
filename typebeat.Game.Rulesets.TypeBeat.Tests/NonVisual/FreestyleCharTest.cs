@@ -285,7 +285,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(expected.MaxCombo, actual.MaxCombo);
             Assert.AreEqual(expected.Accuracy, actual.Accuracy);
             Assert.AreEqual(expected.SyncPercent, actual.SyncPercent);
-            Assert.AreEqual(expected.Wpm, actual.Wpm);
             Assert.AreEqual(expected.Counts[JudgementType.Great], actual.Counts[JudgementType.Great]);
         }
 

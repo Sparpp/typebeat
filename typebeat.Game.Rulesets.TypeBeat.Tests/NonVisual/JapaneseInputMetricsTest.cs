@@ -96,10 +96,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
             Assert.Multiple(() =>
             {
-                Assert.That(engine.LiveWpm, Is.EqualTo(input.Length * 24).Within(1e-6));
                 // Every input is inside the readout's first 2500 ms, so each is worth (1/5)/(2500/60000).
                 Assert.That(engine.LiveRollingWpm, Is.EqualTo(input.Length * 4.8).Within(1e-6));
-                Assert.That(engine.BuildResults().Wpm, Is.EqualTo(engine.LiveWpm));
                 Assert.That(engine.Mistypes, Is.Zero);
             });
         }
@@ -111,13 +109,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             engine.Update(1500);
             foreach (char c in "ten")
                 engine.ProcessKey(c, 1500);
-            Assert.That(engine.LiveWpm, Is.EqualTo(72));
+            Assert.That(engine.LiveRollingWpm, Is.EqualTo(3 * 4.8).Within(1e-9));
             engine.ProcessKey(' ', 1500);
-            Assert.That(engine.LiveWpm, Is.EqualTo(72), "confirmation is not an extra text-producing input");
+            Assert.That(engine.LiveRollingWpm, Is.EqualTo(3 * 4.8).Within(1e-9), "confirmation is not an extra text-producing input");
             engine.ProcessKey('t', 1500);
-            Assert.That(engine.LiveWpm, Is.EqualTo(96));
+            Assert.That(engine.LiveRollingWpm, Is.EqualTo(4 * 4.8).Within(1e-9));
             engine.ProcessKey(' ', 1500);
-            Assert.That(engine.LiveWpm, Is.EqualTo(96), "skipping does not manufacture WPM");
+            Assert.That(engine.LiveRollingWpm, Is.EqualTo(4 * 4.8).Within(1e-9), "skipping does not manufacture WPM");
         }
 
         [TestCase(false)]
@@ -138,10 +136,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var engine = create("月と");
             ReplayEngineFeed.RebuildTo(engine, frames, 1500);
             var cells = engine.Lines[0].Cells.Select(c => (c.State, c.TypedChar, c.JudgedDelta)).ToArray();
-            double wpm = engine.LiveWpm;
             double rolling = engine.LiveRollingWpm;
             Assert.That(engine.Lines[0].Cells[0].State, Is.EqualTo(inputEra ? CellState.Abandoned : CellState.Wrong));
-            Assert.That(wpm > 0, Is.EqualTo(inputEra));
+            Assert.That(rolling > 0, Is.EqualTo(inputEra));
             ReplayEngineFeed.RebuildTo(engine, frames, 1150);
             Assert.That(engine.JapanesePending, Is.EqualTo("t"));
             ReplayEngineFeed.RebuildTo(engine, frames, 1500);
@@ -149,7 +146,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             {
                 Assert.That(engine.JapaneseInputEra2, Is.EqualTo(inputEra));
                 Assert.That(engine.Lines[0].Cells.Select(c => (c.State, c.TypedChar, c.JudgedDelta)), Is.EqualTo(cells));
-                Assert.That(engine.LiveWpm, Is.EqualTo(wpm).Within(1e-6));
                 Assert.That(engine.LiveRollingWpm, Is.EqualTo(rolling).Within(1e-6));
             });
         }

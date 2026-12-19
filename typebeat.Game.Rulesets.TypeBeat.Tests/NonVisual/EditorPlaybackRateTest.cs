@@ -35,11 +35,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(clock.AudioAdjustments.AggregateTempo.Value, Is.EqualTo(0.75), "reset retains the owned playback adjustment");
         }
 
-        [TestCase(0.25, 1)]
-        [TestCase(1, 1)]
-        [TestCase(0.5, 0.75)]
-        [TestCase(1, 1.5)]
-        public void EditorWpmUsesThePlaybackTempoAndRetainsOrdinaryRateMods(double editorRate, double modRate)
+        [TestCase(0.25, 1, 4)]
+        [TestCase(1, 1, 13)]
+        [TestCase(0.5, 0.75, 5)]
+        [TestCase(1, 1.5, 19)]
+        public void EditorWpmUsesThePlaybackTempoAndRetainsOrdinaryRateMods(double editorRate, double modRate, int pressesInTheWindow)
         {
             using var clock = new GameplayClockContainer(new StopwatchClock(), applyOffsets: false, requireDecoupling: false);
             var editorAdjustment = new BindableDouble(editorRate);
@@ -51,12 +51,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(clock.GetTrueGameplayRate(), Is.EqualTo(modRate).Within(1e-6));
             var playback = new EditorTestPlayback(editorRate);
-            double expectedRate = modRate * editorRate;
-            var preview = run(playback.GetRateForStatistics(clock));
-            var ordinary = run(expectedRate);
-            Assert.That(preview.LiveWpm, Is.EqualTo(42 * expectedRate).Within(1e-8));
-            Assert.That(preview.LiveRollingWpm, Is.EqualTo(ordinary.LiveRollingWpm).Within(1e-8),
-                "the top WPM counter reads the engine directly without applying the editor tempo twice");
+
+            // The presses of the last five REAL seconds, so the count is the rate: 400 beatmap ms apart is
+            // 1600 real ms at 0.25x and 267 at 1.5x. Applying the editor tempo twice would count fewer.
+            Assert.That(rollingWpmAt(playback.GetRateForStatistics(clock)), Is.EqualTo(pressesInTheWindow * 2.4).Within(1e-8));
         }
 
         [TestCase(0.25, 1)]
@@ -125,9 +123,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(PerformancePointsDisplay.StarRatingFor(map, null, requireRankedMap: false), Is.Not.Null);
         }
 
-        private static TypingEngine run(double wpmRate)
+        /// <summary>The HUD's WPM after twenty presses 400 beatmap ms apart, played at <paramref name="rate"/>.</summary>
+        private static double rollingWpmAt(double rate)
         {
-            var map = new LyricBeatmap
+            const string letters = "abcdefghijklmnopqrst";
+
+            var engine = new TypingEngine(new LyricBeatmap
             {
                 Metadata = new LyricBeatmapMetadata { Artist = "Test", Title = "Rate", FolderPath = "", AudioFileName = "" },
                 Granularity = TimingGranularity.Line,
@@ -135,39 +136,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 {
                     new LyricLine
                     {
-                        RawText = "ab cd", StartTime = 1000, EndTime = 10000, SingEndTime = 3000,
-                        Units = new[]
-                        {
-                            new TimedUnit { Text = "ab", StartTime = 1000, EndTime = 2000 },
-                            new TimedUnit { Text = "cd", StartTime = 2000, EndTime = 3000 },
-                        },
-                    },
-                    new LyricLine
-                    {
-                        RawText = "ef", StartTime = 10000, EndTime = 12000, SingEndTime = 11000,
-                        Units = new[] { new TimedUnit { Text = "ef", StartTime = 10000, EndTime = 11000 } },
+                        RawText = letters, StartTime = 1000, EndTime = 20000, SingEndTime = 9000,
+                        Units = new[] { new TimedUnit { Text = letters, StartTime = 1000, EndTime = 9000 } },
                     },
                 },
-            };
-            var engine = new TypingEngine(map);
-            engine.Update(0, wpmRate);
-            engine.Update(500, wpmRate);
-            engine.Update(1000, wpmRate);
-            engine.ProcessKey('a', 1000);
-            engine.Update(1500, wpmRate);
-            engine.ProcessKey('b', 1500);
-            engine.Update(2000, wpmRate);
-            engine.ProcessKey(' ', 2000);
-            engine.ProcessKey('c', 2000);
-            engine.Update(2500, wpmRate);
-            engine.ProcessKey('d', 2500);
-            engine.Update(9000, wpmRate);
-            engine.Update(10000, wpmRate);
-            engine.ProcessKey('e', 10000);
-            engine.Update(10500, wpmRate);
-            engine.ProcessKey('f', 10500);
-            engine.Update(12000, wpmRate);
-            return engine;
+            });
+
+            engine.Update(0, rate);
+
+            for (int i = 0; i < letters.Length; i++)
+            {
+                engine.Update(1000 + i * 400, rate);
+                Assert.That(engine.ProcessKey(letters[i], 1000 + i * 400), Is.True);
+            }
+
+            return engine.LiveRollingWpm;
         }
     }
 }

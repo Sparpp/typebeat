@@ -4,7 +4,7 @@
 // Ported verbatim from type!beat TypeBeat.Game/Gameplay/TypingEngine.cs (regression-anchored).
 // type!beat gameplay-core: the headless gameplay/judgement heart.
 // Time-driven line activation/sealing, keypress judgement, backspace, auto-skip,
-// score/combo/accuracy/active-time-WPM/sync accumulation, SyncTimeline capture.
+// score/combo/accuracy/WPM/sync accumulation, SyncTimeline capture.
 // Pure C#: zero osu.Framework dependencies. Driven entirely by explicit
 // double-millisecond time arguments. Events fire synchronously on the caller thread.
 
@@ -580,7 +580,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
         /// <summary>
         /// Every piece of RUN state back to the moment before the first frame: cell states, the
-        /// caret, the seals, the counters, the WPM clock, the rolling-WPM ring and the sync timeline.
+        /// caret, the seals, the counters, the rolling WPM window and the sync timeline.
         ///
         /// <para>What is deliberately NOT touched is everything that describes the run rather than
         /// its progress, i.e. everything set from outside after construction: the replay CONFIG bits
@@ -605,7 +605,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         {
             clearJapanesePending();
             japaneseCompletionLine = japaneseCompletionCaret = -1;
-            japaneseWpmInputs = 0;
             foreach (var line in lines)
             {
                 foreach (var cell in line.Cells)
@@ -652,9 +651,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             errorCount = 0;
             consecutiveWrongKeys = 0;
 
-            activeRealTimeMs = 0;
-            wpmClockArmedLine = -1;
-            wpmClockArmedAt = 0;
             lastUpdateTime = null;
 
             rollingSamples.Clear();
@@ -666,7 +662,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
         /// <summary>
         /// Call once per frame BEFORE routing input for that frame.
-        /// Drives activation, sealing, active-time accrual, Finished.
+        /// Drives activation, sealing, the WPM window, Finished.
         /// Never throws on out-of-order times (dt is clamped >= 0; lines never unseal).
         /// </summary>
         /// <param name="time">The BEATMAP time to advance to, in milliseconds.</param>
@@ -674,17 +670,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// The speed-adjusting-mod rate that applied over the segment ENDING at <paramref name="time"/>,
         /// i.e. over [previous update time, <paramref name="time"/>]: 1.5 under Double Time, 0.75 under
         /// Half Time, whatever the slider says at a custom rate, and the CURRENT ramp value under
-        /// ModWindUp / ModWindDown. Only the WPM clock uses it, dividing that segment's beatmap
-        /// milliseconds back into real ones (see <see cref="activeRealTimeMs"/>); judgement is
+        /// ModWindUp / ModWindDown. Only the WPM window uses it, dividing that segment's beatmap
+        /// milliseconds back into real ones (see <see cref="elapsedRealTimeMs"/>); judgement is
         /// untouched. Per-segment rather than per-run is what makes a rate that varies across the play
         /// accrue piecewise instead of being smeared by whatever value happened to be sampled last.
         /// The value is sanitised before dividing (magnitude only; zero and non-finite fall back to 1),
         /// so a rewinding, paused or otherwise degenerate clock can never produce a negative, infinite
-        /// or NaN active time. Defaults to 1, the no-rate-mod case.
+        /// or NaN span of time. Defaults to 1, the no-rate-mod case.
         /// </param>
         public void Update(double time, double clockRate = 1)
         {
-            accrueActiveTime(time, clockRate);
+            // (1) The WPM window moves on by this frame, whatever the player is doing in it.
+            if (lastUpdateTime is double last)
+                advanceRollingWindow(time - last, clockRate);
+
+            lastUpdateTime = time;
 
             // Holds settle ahead of this update's seals.
             creditTicksDueBy(time);
@@ -756,36 +756,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 autoSkipForward();
                 raise(LineActivated, activeLineIndex);
             }
-        }
-
-        /// <summary>
-        /// Step (1) of <see cref="Update"/>: the WPM clock's accrual over the frame ending at
-        /// <paramref name="time"/>, the HUD window's (which runs whatever the player is doing), and the
-        /// frame time both are measured from next.
-        /// </summary>
-        private void accrueActiveTime(double time, double clockRate)
-        {
-            // (1) Accrue active time while a line is active AND incomplete AND not finished
-            //     (state as of the previous frame), over the part of the frame the clock actually
-            //     runs for. That is the whole frame except when the pre-cue lazy arm (backlog 222,
-            //     see clockRunsFrom) falls inside it, where it is the stretch after the arm.
-            //
-            //     KNOWN AND LEFT ALONE: the predicate is evaluated on the CURRENT activeLineIndex but
-            //     with the PREVIOUS frame's time, so on a frame the caret rolled forward inside, the
-            //     part of it spent typing on the OLD line is tested against the NEW line's cue and
-            //     dropped. That is at most one frame of real typing time per line transition (and
-            //     only when a keypress-driven roll lands BETWEEN two frames), and splitting the
-            //     interval would need the old line index and the transition instant carried as extra
-            //     state, which is more machinery than the milliseconds are worth.
-            if (lastUpdateTime is double last)
-            {
-                advanceRollingWindow(time - last, clockRate);
-
-                if (activeLineIndex != -1 && !IsLineComplete && !isFinished && clockRunsFrom(last) is double from)
-                    activeRealTimeMs += Math.Max(0, time - from) / sanitisedRate(clockRate);
-            }
-
-            lastUpdateTime = time;
         }
 
         /// <summary>

@@ -260,8 +260,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             text.Append(CultureInfo.InvariantCulture, $"nextUnsealed={engine.NextUnsealedLineIndex} lineComplete={engine.IsLineComplete} ");
             text.Append(CultureInfo.InvariantCulture, $"combo={engine.Combo} maxCombo={engine.MaxCombo} mistypes={engine.Mistypes} ");
             text.Append(CultureInfo.InvariantCulture, $"wrongStreak={engine.ConsecutiveWrongKeys} acc={engine.LiveAccuracy:F9} ");
-            text.Append(CultureInfo.InvariantCulture, $"wpm={engine.LiveWpm:F9} rolling={engine.LiveRollingWpm:F9} sync={engine.LiveSyncPercent:F9} ");
-            text.Append(CultureInfo.InvariantCulture, $"resultWpm={results.Wpm:F9} resultSync={results.SyncPercent:F9} ");
+            text.Append(CultureInfo.InvariantCulture, $"rolling={engine.LiveRollingWpm:F9} sync={engine.LiveSyncPercent:F9} ");
+            text.Append(CultureInfo.InvariantCulture, $"resultSync={results.SyncPercent:F9} ");
 
             foreach (var pair in results.Counts.OrderBy(p => p.Key))
                 text.Append(CultureInfo.InvariantCulture, $"{pair.Key}={pair.Value} ");
@@ -288,7 +288,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// <summary>
         /// THE PROPERTY. Watch the whole run, seek back to T, and the engine must hold exactly the
         /// state it would have held had it been watched straight to T and stopped there: same cells,
-        /// same caret, same active line, same counts, same WPM clock.
+        /// same caret, same active line, same counts, same WPM readout.
         ///
         /// <para>The seek targets cover the shapes a rewind can land in: before anything is typed,
         /// mid-line, in the dead zone after a line has sealed, and on a line that seals a miss and an

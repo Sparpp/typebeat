@@ -365,9 +365,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(7, off.MaxCombo);
             Assert.AreEqual(1.0, off.LiveAccuracy);
             Assert.AreEqual(100.0, off.LiveSyncPercent, 1e-9);
-            // Active time = 500 (1000->1500) + 500 + 500 + 500 (4000->4500) = 2000 ms; 7 correct
-            // cells => 1.4 words / (2000/60000) min = 42 WPM.
-            Assert.AreEqual(42.0, off.BuildResults().Wpm, 1e-9);
 
             var a = off.BuildResults();
             var b = on.BuildResults();
@@ -377,7 +374,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(a.MaxCombo, b.MaxCombo);
             Assert.AreEqual(a.Accuracy, b.Accuracy);
             Assert.AreEqual(a.SyncPercent, b.SyncPercent, 1e-12);
-            Assert.AreEqual(a.Wpm, b.Wpm, 1e-12);
             Assert.AreEqual(a.SyncTimeline, b.SyncTimeline);
 
             foreach (JudgementType type in Enum.GetValues<JudgementType>())
@@ -952,171 +948,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             typing.Update(3000); // line 0 seals at its boundary; line 1's cue is still 5.5 s away
             Assert.AreEqual(-1, typing.ActiveLineIndex);
             Assert.IsFalse(typing.ProcessKey('c', 3000));
-        }
-
-        /// <summary>
-        /// The WPM clock must not run while the caret is parked on a line the song has not reached:
-        /// otherwise a 7-second instrumental would count as typing time and halve the readout. It
-        /// starts exactly where the line would have activated without the mod.
-        /// </summary>
-        [Test]
-        public void ActiveTimeDoesNotRunWhileParkedAheadOfTheCue()
-        {
-            var typing = engine(lateSecondLineMap(), flexible: true);
-
-            typing.Update(1000);
-            Assert.IsTrue(typing.ProcessKey('a', 1000));
-            typing.Update(1500);
-            // Line 0 done. Entry into line 1 opens at 8500 - FLETCHER_DRAG_GRACE_MS = 7000, so the
-            // roll is REFUSED here (backlog 218) and the caret parks past the last cell of line 0.
-            // The SEAL is what hands it on, on the next frame below (line 0's EndTime is 3000), and
-            // that hand-over is never refused: the caret is on line 1 from 4000, well before its cue.
-            Assert.IsTrue(typing.ProcessKey('b', 1500));
-
-            // Active time so far: 500 ms (1000 -> 1500). 2 correct cells => (2/5)/(500/60000) = 48 WPM.
-            Assert.AreEqual(48.0, typing.LiveWpm, 1e-9);
-
-            typing.Update(4000);
-            typing.Update(8000); // parked with line 1's vocals still ahead, and NOT typing: no accrual
-            Assert.AreEqual(48.0, typing.LiveWpm, 1e-9);
-
-            typing.Update(8500);  // line 1's cue: the clock is armed from here
-            typing.Update(9000);  // +500 ms
-            Assert.AreEqual(24.0, typing.LiveWpm, 1e-9); // (2/5)/(1000/60000)
-        }
-
-        /// <summary>
-        /// The same rule for the OTHER parked state, the one the rush bound creates (backlog 218): a
-        /// caret held past the end of the line it finished cannot type at all, so the clock must not
-        /// run through the eleven seconds it sits there. Nothing new implements this, the clock has
-        /// always stopped for a COMPLETE line, and the point of the test is that the two parked
-        /// states agree.
-        /// </summary>
-        [Test]
-        public void ActiveTimeDoesNotRunWhileParkedPastTheEndOfALine()
-        {
-            var typing = engine(instrumentalGapMap(), flexible: true);
-
-            typing.Update(1000);
-            Assert.IsTrue(typing.ProcessKey('a', 1000));
-            typing.Update(1500);
-            Assert.IsTrue(typing.ProcessKey('b', 1500)); // line 0 done, and the bound parks the caret
-
-            // Active time so far: 500 ms (1000 -> 1500). 2 correct cells => (2/5)/(500/60000) = 48 WPM.
-            Assert.AreEqual(48.0, typing.LiveWpm, 1e-9);
-
-            typing.Update(6000);
-            typing.Update(12000); // 10.5 s parked past the end of line 0: no accrual
-            Assert.AreEqual(0, typing.ActiveLineIndex);
-            Assert.AreEqual(48.0, typing.LiveWpm, 1e-9);
-
-            typing.Update(12500); // the deferred roll: on line 1, still ahead of its cue
-            typing.Update(14000); // line 1's cue: the clock is armed from here, not before
-            Assert.AreEqual(48.0, typing.LiveWpm, 1e-9);
-
-            typing.Update(14500); // +500 ms
-            Assert.AreEqual(24.0, typing.LiveWpm, 1e-9); // (2/5)/(1000/60000)
-        }
-
-        /// <summary>
-        /// THE HOLE THE TWO TESTS ABOVE LEAVE (backlog 222): they park and WAIT, and the state that
-        /// was broken is parking and TYPING. A caret rolled on to the next line sits there from
-        /// <see cref="TypingEngine.FLETCHER_DRAG_GRACE_MS"/> before its cue and
-        /// <c>ProcessKey</c> has no time gate, so the player really can type there; every character
-        /// they land counts in the WPM numerator for the rest of the run. Counting them while the
-        /// clock stayed stopped walked the HUD readout upward for free, once per line.
-        ///
-        /// <para>So the clock ARMS LAZILY on the first press made on such a line, and runs from that
-        /// press's own time. Two things it deliberately is not: it does not back-date (the arming
-        /// press is credited nothing, exactly like a press at the cue + 0), and it does not arm at
-        /// <c>entryOpensAt</c>, which would hand the whole 1500 ms head start back as typing time to
-        /// a player who never used it (see the idle companion below, and the two tests above).</para>
-        /// </summary>
-        [Test]
-        public void ActiveTimeRunsFromTheFirstPressMadeAheadOfTheCue()
-        {
-            var typing = engine(twoLineMap(), flexible: true);
-
-            // Line 1 activates at 4000, so entry into it opens at 4000 - 1500 = 2500, which is
-            // exactly when 'd' finishes line 0: the roll happens on that press.
-            Assert.AreEqual(4000, typing.Lines[1].ActivationTime);
-
-            typing.Update(1000);
-            Assert.IsTrue(typing.ProcessKey('a', 1000));
-            typing.Update(1500);
-            Assert.IsTrue(typing.ProcessKey('b', 1500));
-            typing.Update(2000);
-            Assert.IsTrue(typing.ProcessKey(' ', 2000));
-            Assert.IsTrue(typing.ProcessKey('c', 2000));
-            typing.Update(2500);
-            Assert.IsTrue(typing.ProcessKey('d', 2500));
-
-            // Line 0 was clocked in full: 500 + 500 + 500 = 1500 ms for 5 correct cells (the space
-            // counts), so (5/5)/(1500/60000) = 40 WPM. The caret is now on line 1, 1500 ms early.
-            Assert.AreEqual(1, typing.ActiveLineIndex);
-            Assert.AreEqual(40.0, typing.LiveWpm, 1e-9);
-
-            // The frame across the head start credits nothing yet: the player has not typed on line 1.
-            typing.Update(2600);
-            Assert.AreEqual(40.0, typing.LiveWpm, 1e-9);
-
-            // THE ARMING PRESS. Judged Premature against its 4000 target (rushing frees the position,
-            // never the clock) but landed Correct, so it enters the numerator at once. It credits
-            // itself NO elapsed time, so this reads (6/5)/(1500/60000) = 48, up from 40 on the
-            // strength of the character alone. That step is honest for one press; what follows is
-            // the part that used to be free.
-            Assert.IsTrue(typing.ProcessKey('e', 2600));
-            Assert.AreEqual(CellState.Correct, typing.Lines[1].Cells[0].State);
-            Assert.AreEqual(48.0, typing.LiveWpm, 1e-9);
-
-            // 100 ms of real typing time, and the clock now counts it: 1500 + 100 = 1600 ms.
-            // 7 correct cells => (7/5)/(1600/60000) = 52.5. Before the lazy arm this frame credited
-            // nothing and the readout climbed to (7/5)/(1500/60000) = 56 instead.
-            // The arm is at the PRESS (2600), not at entry (2500): arming at entry would have made it
-            // 1700 ms and 49.41 WPM, and would have paid the idle player below for waiting.
-            typing.Update(2700);
-            Assert.IsTrue(typing.ProcessKey('f', 2700));
-            Assert.AreEqual(52.5, typing.LiveWpm, 1e-9);
-
-        }
-
-        /// <summary>
-        /// The non-vacuity companion to <see cref="ActiveTimeRunsFromTheFirstPressMadeAheadOfTheCue"/>,
-        /// on the same fixture and the same script minus the presses: a player who is handed the head
-        /// start and does NOT use it is credited nothing for it, which is the rule backlog 208 put
-        /// the ActivationTime gate there for. The lazy arm buys the typing player their time without
-        /// paying the idle one for waiting.
-        /// </summary>
-        [Test]
-        public void ActiveTimeStillIgnoresAHeadStartThePlayerDoesNotType()
-        {
-            var typing = engine(twoLineMap(), flexible: true);
-
-            typing.Update(1000);
-            Assert.IsTrue(typing.ProcessKey('a', 1000));
-            typing.Update(1500);
-            Assert.IsTrue(typing.ProcessKey('b', 1500));
-            typing.Update(2000);
-            Assert.IsTrue(typing.ProcessKey(' ', 2000));
-            Assert.IsTrue(typing.ProcessKey('c', 2000));
-            typing.Update(2500);
-            Assert.IsTrue(typing.ProcessKey('d', 2500));
-
-            Assert.AreEqual(1, typing.ActiveLineIndex);
-            Assert.AreEqual(40.0, typing.LiveWpm, 1e-9); // 1500 ms, 5 cells
-
-            // The whole 1500 ms head start, on line 1, with no press made on it.
-            typing.Update(2600);
-            typing.Update(3000);
-            typing.Update(3500);
-            typing.Update(4000); // line 1's cue (and line 0 seals here, leaving the caret alone)
-            Assert.AreEqual(1, typing.ActiveLineIndex);
-            Assert.AreEqual(40.0, typing.LiveWpm, 1e-9);
-
-            // From the cue the clock runs on the ordinary rule, unarmed: 1500 + 500 = 2000 ms, so
-            // the same 5 cells now read (5/5)/(2000/60000) = 30.
-            typing.Update(4500);
-            Assert.AreEqual(30.0, typing.LiveWpm, 1e-9);
         }
 
         /// <summary>
@@ -1888,83 +1719,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(new LineSealResult(0, 0, false), seals[0]);
         }
 
-        /// <summary>
-        /// The WPM clock across a skip, which needs no bookkeeping of its own and is pinned here
-        /// because that claim is easy to break. Parking stops the clock (accrual runs only while the
-        /// active line is INCOMPLETE, and a parked caret's line reads complete), and on the line the
-        /// player lands on the clock behaves exactly as it does after a refused rush: stopped until
-        /// the first press there arms it, from that press's own time, with nothing back-dated. The
-        /// idle arm is the companion: a head start nobody types in is still paid for with nothing.
-        /// </summary>
-        [Test]
-        public void TheSkipStopsTheClockAndTheNextLineArmsItOnTheFirstPress()
-        {
-            // Line 1 activates at 4000, so entry into it opens at 2500.
-            var typing = engine(twoLineMap(), flexible: true);
-            Assert.AreEqual(4000, typing.Lines[1].ActivationTime);
-
-            typing.Update(1000);
-            Assert.IsTrue(typing.ProcessKey('a', 1000));
-            typing.Update(1500);
-            Assert.IsTrue(typing.ProcessKey('b', 1500));
-            typing.Update(2000);
-            Assert.IsTrue(typing.ProcessKey(' ', 2000));
-            Assert.IsTrue(typing.ProcessKey('c', 2000));
-
-            // 1000 -> 1500 -> 2000 = 1000 ms clocked for 4 correct cells: (4/5)/(1000/60000) = 48.
-            Assert.AreEqual(48.0, typing.LiveWpm, 1e-9);
-
-            // The last 500 ms on line 0 is real typing time (they were still on an incomplete line),
-            // so it counts: 1500 ms, (4/5)/(1500/60000) = 32. Then they give up on 'd', and 2500 is
-            // exactly when entry into line 1 opens, so the skip hands them over on the press.
-            typing.Update(2500);
-            Assert.AreEqual(32.0, typing.LiveWpm, 1e-9);
-            Assert.IsTrue(typing.ProcessEnter(2500));
-            Assert.AreEqual(1, typing.ActiveLineIndex);
-
-            // The head start credits nothing while they are not typing in it: the arm from line 0 (if
-            // there had been one) is not this line's, so the clock is simply stopped.
-            typing.Update(2600);
-            Assert.AreEqual(32.0, typing.LiveWpm, 1e-9);
-
-            // THE ARMING PRESS: judged early against its 4000 target but correct, so it enters the
-            // numerator at once and credits itself no elapsed time: (5/5)/(1500/60000) = 40.
-            Assert.IsTrue(typing.ProcessKey('e', 2600));
-            Assert.AreEqual(CellState.Correct, typing.Lines[1].Cells[0].State);
-            Assert.AreEqual(40.0, typing.LiveWpm, 1e-9);
-
-            // And from the arm the clock runs: 1500 + 100 = 1600 ms, 6 correct cells,
-            // (6/5)/(1600/60000) = 45.
-            typing.Update(2700);
-            Assert.IsTrue(typing.ProcessKey('f', 2700));
-            Assert.AreEqual(45.0, typing.LiveWpm, 1e-9);
-
-            // THE IDLE COMPANION, same script minus the presses on line 1: the whole 1500 ms head
-            // start a skip bought is worth nothing to a player who does not use it.
-            var idle = engine(twoLineMap(), flexible: true);
-
-            idle.Update(1000);
-            Assert.IsTrue(idle.ProcessKey('a', 1000));
-            idle.Update(1500);
-            Assert.IsTrue(idle.ProcessKey('b', 1500));
-            idle.Update(2000);
-            Assert.IsTrue(idle.ProcessKey(' ', 2000));
-            Assert.IsTrue(idle.ProcessKey('c', 2000));
-            idle.Update(2500);
-            Assert.IsTrue(idle.ProcessEnter(2500));
-
-            idle.Update(2600);
-            idle.Update(3000);
-            idle.Update(3500);
-            idle.Update(4000); // line 1's cue
-            Assert.AreEqual(32.0, idle.LiveWpm, 1e-9);
-
-            // From the cue the ordinary rule runs, unarmed: 1500 + 500 = 2000 ms,
-            // (4/5)/(2000/60000) = 24.
-            idle.Update(4500);
-            Assert.AreEqual(24.0, idle.LiveWpm, 1e-9);
-        }
-
         #endregion
 
         #region Replay determinism
@@ -2094,7 +1848,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(live.CaretIndex, replayed.CaretIndex);
             Assert.AreEqual(live.ActiveLineIndex, replayed.ActiveLineIndex);
             Assert.AreEqual(live.LiveAccuracy, replayed.LiveAccuracy);
-            Assert.AreEqual(live.LiveWpm, replayed.LiveWpm, 1e-12);
+            Assert.AreEqual(live.LiveRollingWpm, replayed.LiveRollingWpm, 1e-12);
 
             foreach (JudgementType type in Enum.GetValues<JudgementType>())
                 Assert.AreEqual(live.BuildResults().Counts[type], replayed.BuildResults().Counts[type], $"judgement count for {type}");

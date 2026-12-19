@@ -91,13 +91,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             if (Shorthand && press.Char == ' ')
                 return false;
 
-            // The press is going to do something, so the player is typing on this line; if the song
-            // has not reached it yet, that is the instant the WPM clock starts counting (backlog 222,
-            // see clockRunsFrom). Placed here, above every branch below, so it is one site and no
-            // path can quietly skip it, and attributed to the line the press LANDS on: a press that
-            // finishes this line and rolls the caret onward has typed here, not there.
-            armWpmClockAheadOfTheCue(press.Time);
-
             press.Cell = press.Line.Cells[caretIndex];
 
             if (processJapaneseKey(press.Char, press.Time, press.Line) is bool japaneseConsumed)
@@ -197,8 +190,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                     // A landed line with nothing typeable on it (every cell auto-skipped) leaves the
                     // caret past its end with no slot for the letter, so the move is kept and the
                     // letter goes nowhere: the answer the awaiting branch above already gives, and the
-                    // one typebeat-core.js gives. Nothing is judged and the WPM clock is not armed,
-                    // because nothing was typed.
+                    // one typebeat-core.js gives. Nothing is judged, because nothing was typed.
                     if (caretIndex >= press.Line.Cells.Count)
                     {
                         consumed = true;

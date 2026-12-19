@@ -216,7 +216,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(fedPlain.MaxCombo, fedWithKeys.MaxCombo);
             Assert.AreEqual(fedPlain.Mistypes, fedWithKeys.Mistypes);
             Assert.AreEqual(fedPlain.LiveAccuracy, fedWithKeys.LiveAccuracy);
-            Assert.AreEqual(fedPlain.LiveWpm, fedWithKeys.LiveWpm);
+            Assert.AreEqual(fedPlain.LiveRollingWpm, fedWithKeys.LiveRollingWpm);
             CollectionAssert.AreEquivalent(fedPlain.BuildResults().Counts, fedWithKeys.BuildResults().Counts);
 
             for (int i = 0; i < line_chars.Length; i++)
