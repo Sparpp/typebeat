@@ -100,16 +100,6 @@ namespace typebeat.Game.Localisation
         public static LocalisableString ScrollSpeed => new TranslatableString(getKey(@"scroll_speed"), @"Scroll Speed");
 
         /// <summary>
-        /// "Submitted"
-        /// </summary>
-        public static LocalisableString Submitted => new TranslatableString(getKey(@"submitted"), @"Submitted");
-
-        /// <summary>
-        /// "Ranked"
-        /// </summary>
-        public static LocalisableString Ranked => new TranslatableString(getKey(@"ranked"), @"Ranked");
-
-        /// <summary>
         /// "Leaderboard"
         /// </summary>
         public static LocalisableString Leaderboard => new TranslatableString(getKey(@"leaderboard"), @"Leaderboard");

@@ -11,6 +11,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Overlays;
 using typebeat.Game.Rulesets.Mods;
@@ -154,6 +155,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }
             AddStep("restore no mods", () => SelectedMods.Value = Array.Empty<Mod>());
         }
+
+        [Test]
+        public void TestLanguageIsTheFirstMapperTag()
+        {
+            showTags("map with a language and tags", BeatmapLanguage.Japanese, "edm synth");
+            AddUntilStep("language leads the tags", () => tagItems().SequenceEqual(new[] { "Japanese", "edm", "synth" }));
+            showTags("map without a language", BeatmapLanguage.Unspecified, "edm synth");
+            AddUntilStep("only the tags", () => tagItems().SequenceEqual(new[] { "edm", "synth" }));
+            showTags("map with a language only", BeatmapLanguage.Japanese, string.Empty);
+            AddUntilStep("only the language", () => tagItems().SequenceEqual(new[] { "Japanese" }));
+        }
+
+        private void showTags(string description, BeatmapLanguage language, string tags) => AddStep($"show {description}", () =>
+        {
+            SelectedMods.Value = Array.Empty<Mod>();
+            var map = new TypeBeatBeatmap();
+            map.BeatmapInfo.Ruleset = new TypeBeatRuleset().RulesetInfo;
+            map.Metadata.Language = language;
+            map.Metadata.Tags = tags;
+            Beatmap.Value = CreateWorkingBeatmap(map);
+            Child = new Container { Width = 700, AutoSizeAxes = Axes.Y, Child = metadata = new BeatmapMetadataWedge() };
+            metadata.Show();
+        });
+
+        private string[] tagItems() => metadata.ChildrenOfType<OsuHoverContainer>().SelectMany(c => c.ChildrenOfType<OsuSpriteText>())
+            .Select(t => t.Text.ToString()).ToArray();
 
         private string[] paceValues() => metadata.ChildrenOfType<BeatmapMetadataWedge.TypingPaceDisplay>()
             .SelectMany(p => p.ChildrenOfType<OsuSpriteText>()).Select(t => t.Text.ToString()).Where(t => t.EndsWith(" WPM", StringComparison.Ordinal)).ToArray();

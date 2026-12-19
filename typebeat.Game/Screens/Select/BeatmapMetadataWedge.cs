@@ -22,7 +22,6 @@ using typebeat.Game.Database;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online;
 using typebeat.Game.Online.API;
-using typebeat.Game.Online.Chat;
 using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Utils;
@@ -32,14 +31,10 @@ namespace typebeat.Game.Screens.Select
 {
     public partial class BeatmapMetadataWedge : VisibilityContainer
     {
-        private MetadataDisplay creator = null!;
-        private MetadataDisplay source = null!;
-        private MetadataDisplay genre = null!;
-        private MetadataDisplay language = null!;
+        private const float corner_radius = 10;
+
         private MetadataDisplay userTags = null!;
         private MetadataDisplay mapperTags = null!;
-        private MetadataDisplay submitted = null!;
-        private MetadataDisplay ranked = null!;
 
         private Drawable typingPaceWedge = null!;
         private TypingPaceDisplay typingPaceDisplay = null!;
@@ -67,9 +62,6 @@ namespace typebeat.Game.Screens.Select
         private ModSettingChangeTracker? settingChangeTracker;
 
         [Resolved]
-        private ILinkHandler? linkHandler { get; set; }
-
-        [Resolved]
         private ISongSelect? songSelect { get; set; }
 
         private Sample? wedgeAppearSample;
@@ -80,7 +72,10 @@ namespace typebeat.Game.Screens.Select
         {
             RelativeSizeAxes = Axes.X;
             AutoSizeAxes = Axes.Y;
-            Padding = new MarginPadding { Top = 4f };
+
+            // The panel above is wider, so this one joins straight onto it: its rounded top corners sit out of sight, above the
+            // edge of the scroll container around this.
+            Padding = new MarginPadding { Top = -corner_radius };
 
             Width = 0.9f;
 
@@ -89,7 +84,7 @@ namespace typebeat.Game.Screens.Select
             {
                 RelativeSizeAxes = Axes.X,
                 AutoSizeAxes = Axes.Y,
-                CornerRadius = 10,
+                CornerRadius = corner_radius,
                 Masking = true,
                 Child = new FillFlowContainer
                 {
@@ -109,7 +104,7 @@ namespace typebeat.Game.Screens.Select
                                 {
                                     RelativeSizeAxes = Axes.X,
                                     AutoSizeAxes = Axes.Y,
-                                    Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 35, Vertical = 16 },
+                                    Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 35, Top = corner_radius + 16, Bottom = 16 },
                                     Children = new Drawable[]
                                     {
                                         new FillFlowContainer
@@ -122,60 +117,6 @@ namespace typebeat.Game.Screens.Select
                                             AutoSizeEasing = Easing.OutQuint,
                                             Children = new Drawable[]
                                             {
-                                                new GridContainer
-                                                {
-                                                    RelativeSizeAxes = Axes.X,
-                                                    AutoSizeAxes = Axes.Y,
-                                                    RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                                                    ColumnDimensions = new[]
-                                                    {
-                                                        new Dimension(),
-                                                        new Dimension(),
-                                                        new Dimension(),
-                                                    },
-                                                    Content = new[]
-                                                    {
-                                                        new[]
-                                                        {
-                                                            new FillFlowContainer
-                                                            {
-                                                                RelativeSizeAxes = Axes.X,
-                                                                AutoSizeAxes = Axes.Y,
-                                                                Direction = FillDirection.Vertical,
-                                                                Spacing = new Vector2(0f, 10f),
-                                                                Children = new[]
-                                                                {
-                                                                    creator = new MetadataDisplay(EditorSetupStrings.Creator),
-                                                                    genre = new MetadataDisplay(BeatmapsetsStrings.ShowInfoGenre),
-                                                                },
-                                                            },
-                                                            new FillFlowContainer
-                                                            {
-                                                                RelativeSizeAxes = Axes.X,
-                                                                AutoSizeAxes = Axes.Y,
-                                                                Direction = FillDirection.Vertical,
-                                                                Spacing = new Vector2(0f, 10f),
-                                                                Children = new[]
-                                                                {
-                                                                    source = new MetadataDisplay(BeatmapsetsStrings.ShowInfoSource),
-                                                                    language = new MetadataDisplay(BeatmapsetsStrings.ShowInfoLanguage),
-                                                                },
-                                                            },
-                                                            new FillFlowContainer
-                                                            {
-                                                                RelativeSizeAxes = Axes.X,
-                                                                AutoSizeAxes = Axes.Y,
-                                                                Direction = FillDirection.Vertical,
-                                                                Spacing = new Vector2(0f, 10f),
-                                                                Children = new[]
-                                                                {
-                                                                    submitted = new MetadataDisplay(SongSelectStrings.Submitted),
-                                                                    ranked = new MetadataDisplay(SongSelectStrings.Ranked),
-                                                                },
-                                                            },
-                                                        },
-                                                    },
-                                                },
                                                 userTags = new MetadataDisplay(BeatmapsetsStrings.ShowInfoUserTags)
                                                 {
                                                     Alpha = 0,
@@ -326,24 +267,7 @@ namespace typebeat.Game.Screens.Select
 
         private void updateDisplay()
         {
-            var metadata = beatmap.Value.Metadata;
-            var beatmapSetInfo = beatmap.Value.BeatmapSetInfo;
-
-            creator.Data = (metadata.Author.Username, () => linkHandler?.HandleLink(new LinkDetails(LinkAction.OpenUserProfile, metadata.Author)));
-
-            if (!string.IsNullOrEmpty(metadata.Source))
-                source.Data = (metadata.Source, () => songSelect?.AddToSearch(metadata.Source));
-            else
-                source.Data = ("-", null);
-
-            if (!string.IsNullOrEmpty(metadata.Tags))
-                mapperTags.Tags = (metadata.Tags.Split(' '), t => songSelect?.AddToSearch(t));
-            else
-                mapperTags.Tags = (Array.Empty<string>(), _ => { });
-
-            submitted.Date = beatmapSetInfo.DateSubmitted;
-            ranked.Date = beatmapSetInfo.DateRanked;
-
+            updateMapperTags();
             updateTypingPace();
             updateOnlineDisplay();
         }
@@ -514,45 +438,33 @@ namespace typebeat.Game.Screens.Select
         }
 
         /// <summary>
-        /// The selected difficulty's OWN declared languages (backlog 472: every one of them, comma separated), or null
-        /// when its mapper never chose any. Preferred over the online set's language object, which osu-web filled and
-        /// the type!beat server does not: the map's own file is the authority on its languages, and a local map that
-        /// was never submitted has them too. Clicking adds a <c>lang:</c> term for the primary language, which song
-        /// select's filter matches against every map that declares it among its languages.
+        /// Shows the mapper's tags, with the selected difficulty's own declared languages (backlog 472: every one of them,
+        /// comma separated) as the first item when its mapper chose any. Clicking that item adds a <c>lang:</c> term for the
+        /// primary language, which song select's filter matches against every map that declares it among its languages.
         /// </summary>
-        private (LocalisableString value, Action? linkAction)? localLanguages()
+        private void updateMapperTags()
         {
             var metadata = beatmap.Value.Metadata;
-            var languages = metadata.Languages;
+            var items = new List<(LocalisableString text, Action action)>();
 
-            if (languages.Count == 0)
-                return null;
+            if (metadata.Languages.Count > 0)
+            {
+                string term = $"lang:{metadata.Language.ToCanonicalName()}";
+                items.Add((metadata.Languages.ToDisplayText(), () => songSelect?.AddToSearch(term)));
+            }
 
-            string term = $"lang:{metadata.Language.ToCanonicalName()}";
-            return (languages.ToDisplayText(), () => songSelect?.AddToSearch(term));
+            if (!string.IsNullOrEmpty(metadata.Tags))
+                items.AddRange(metadata.Tags.Split(' ').Select(t => ((LocalisableString)t, (Action)(() => songSelect?.AddToSearch(t)))));
+
+            mapperTags.Tags = items.ToArray();
         }
 
         private void updateOnlineDisplay()
         {
             if (onlineLookupResult.Value?.Status != SongSelect.BeatmapSetLookupStatus.Completed)
             {
-                genre.Data = null;
-                language.Data = localLanguages();
                 userTags.Tags = null;
                 return;
-            }
-
-            if (onlineLookupResult.Value.Result == null)
-            {
-                genre.Data = ("-", null);
-                language.Data = localLanguages() ?? ("-", null);
-            }
-            else
-            {
-                var onlineBeatmapSet = onlineLookupResult.Value.Result;
-
-                genre.Data = (onlineBeatmapSet.Genre.Name, () => songSelect?.AddToSearch(onlineBeatmapSet.Genre.Name));
-                language.Data = localLanguages() ?? (onlineBeatmapSet.Language.Name, () => songSelect?.AddToSearch(onlineBeatmapSet.Language.Name));
             }
 
             updateUserTags();
@@ -589,7 +501,7 @@ namespace typebeat.Game.Screens.Select
                     }
 
                     userTags.FadeIn(transition_duration, Easing.OutQuint);
-                    userTags.Tags = (tags, tag => songSelect?.AddToSearch($@"tag=""{tag}""!"));
+                    userTags.Tags = tags.Select(tag => ((LocalisableString)tag, (Action)(() => songSelect?.AddToSearch($@"tag=""{tag}""!")))).ToArray();
                 });
             }, token);
         }

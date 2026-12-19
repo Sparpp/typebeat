@@ -277,7 +277,6 @@ namespace typebeat.Game.Screens.Select
                                             leftWingFlow = new FillFlowContainer
                                             {
                                                 RelativeSizeAxes = Axes.Both,
-                                                Spacing = new Vector2(0f, 4f),
                                                 Direction = FillDirection.Vertical,
                                                 Children = new Drawable[]
                                                 {
@@ -500,7 +499,7 @@ namespace typebeat.Game.Screens.Select
             }
 
             leftWing.Size = new Vector2(wingWidth, wingBottom);
-            detailsArea.Height = Math.Max(0, leftWingFlow.ChildSize.Y - titleWedge.LayoutSize.Y - leftWingFlow.Spacing.Y);
+            detailsArea.Height = Math.Max(0, leftWingFlow.ChildSize.Y - titleWedge.LayoutSize.Y);
 
             float gapWidth = Math.Max(0, handSize.X - wingWidth * 2);
 
