@@ -116,10 +116,21 @@ namespace typebeat.Game.Overlays.BeatmapListing
                         Spacing = new Vector2(0, 20),
                         Children = new Drawable[]
                         {
-                            textBox = new BeatmapSearchTextBox
+                            new FillFlowContainer
                             {
+                                AutoSizeAxes = Axes.Y,
                                 RelativeSizeAxes = Axes.X,
-                                TextChanged = () => TypingStarted?.Invoke(),
+                                Direction = FillDirection.Vertical,
+                                Spacing = new Vector2(0, 8),
+                                Children = new Drawable[]
+                                {
+                                    textBox = new BeatmapSearchTextBox
+                                    {
+                                        RelativeSizeAxes = Axes.X,
+                                        TextChanged = () => TypingStarted?.Invoke(),
+                                    },
+                                    new BeatmapListingSearchGuide(),
+                                }
                             },
                             new ReverseChildIDFillFlowContainer<Drawable>
                             {
