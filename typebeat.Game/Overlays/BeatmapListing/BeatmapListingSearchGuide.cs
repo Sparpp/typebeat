@@ -20,8 +20,8 @@ namespace typebeat.Game.Overlays.BeatmapListing
 {
     /// <summary>
     /// The website listing's "Search filters" guide, under the search box: collapsed to its heading until clicked.
-    /// The server reads the keywords out of the query itself, so this only lists them. The rows are the website's
-    /// (typebeat-web <c>Pages/Beatmapsets/Index.cshtml</c>), so a keyword added there belongs here too.
+    /// The server reads the keywords out of the query itself, so this only lists them. The rows and the line under them are
+    /// the website's (typebeat-web <c>Pages/Beatmapsets/Index.cshtml</c>), so a keyword added there belongs here too.
     /// </summary>
     public partial class BeatmapListingSearchGuide : CompositeDrawable
     {
@@ -120,29 +120,41 @@ namespace typebeat.Game.Overlays.BeatmapListing
                                 RelativeSizeAxes = Axes.Both,
                                 Colour = colourProvider.Background5,
                             },
-                            new GridContainer
+                            new FillFlowContainer
                             {
                                 RelativeSizeAxes = Axes.X,
                                 AutoSizeAxes = Axes.Y,
+                                Direction = FillDirection.Vertical,
                                 Padding = new MarginPadding { Horizontal = 15, Vertical = 10 },
-                                ColumnDimensions = new[]
+                                Spacing = new Vector2(0, 8),
+                                Children = new Drawable[]
                                 {
-                                    new Dimension(GridSizeMode.AutoSize),
-                                    new Dimension(GridSizeMode.AutoSize),
-                                    new Dimension(),
-                                },
-                                RowDimensions = rows.Select(_ => new Dimension(GridSizeMode.AutoSize)).ToArray(),
-                                Content = rows.Select(row => new Drawable[]
-                                {
-                                    cell(code(row.Keyword, colourProvider.Highlight1, colourProvider.Background3)),
-                                    cell(new OsuSpriteText
+                                    new GridContainer
                                     {
-                                        Font = OsuFont.GetFont(size: 13),
-                                        Colour = colourProvider.Foreground1,
-                                        Text = row.Description,
-                                    }),
-                                    cell(row.Examples.Select(e => code(e, colourProvider.Content1, colourProvider.Background3)).ToArray()),
-                                }).ToArray(),
+                                        RelativeSizeAxes = Axes.X,
+                                        AutoSizeAxes = Axes.Y,
+                                        ColumnDimensions = new[]
+                                        {
+                                            new Dimension(GridSizeMode.AutoSize),
+                                            new Dimension(GridSizeMode.AutoSize),
+                                            new Dimension(),
+                                        },
+                                        RowDimensions = rows.Select(_ => new Dimension(GridSizeMode.AutoSize)).ToArray(),
+                                        Content = rows.Select(row => new Drawable[]
+                                        {
+                                            cell(code(row.Keyword, colourProvider.Highlight1, colourProvider.Background3)),
+                                            cell(text(row.Description, colourProvider.Foreground1)),
+                                            cell(row.Examples.Select(e => code(e, colourProvider.Content1, colourProvider.Background3)).ToArray()),
+                                        }).ToArray(),
+                                    },
+                                    cell(
+                                        text(@"To use excluding filters, add a", colourProvider.Light2),
+                                        code(@"!", colourProvider.Content1, colourProvider.Background3),
+                                        text(@"before (e.g.", colourProvider.Light2),
+                                        code(@"tag!=rap", colourProvider.Content1, colourProvider.Background3),
+                                        text(@")", colourProvider.Light2)
+                                    ).With(line => line.Spacing = new Vector2(4, 0)),
+                                },
                             },
                         },
                     },
@@ -161,7 +173,7 @@ namespace typebeat.Game.Overlays.BeatmapListing
             }, true);
         }
 
-        private static Drawable cell(params Drawable[] content)
+        private static FillFlowContainer cell(params Drawable[] content)
         {
             content.ForEach(d =>
             {
@@ -179,6 +191,13 @@ namespace typebeat.Game.Overlays.BeatmapListing
                 Children = content,
             };
         }
+
+        private static Drawable text(string text, Color4 colour) => new OsuSpriteText
+        {
+            Font = OsuFont.GetFont(size: 13),
+            Colour = colour,
+            Text = text,
+        };
 
         /// <summary>Text to type into the search box, on the website's code background.</summary>
         private static Drawable code(LocalisableString text, Color4 colour, Color4 background) => new Container

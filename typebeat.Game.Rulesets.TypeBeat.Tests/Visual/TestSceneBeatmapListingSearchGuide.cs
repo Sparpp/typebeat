@@ -64,6 +64,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private BeatmapListingSearchGuide guide => this.ChildrenOfType<BeatmapListingSearchGuide>().Single();
 
-        private bool rowsShown() => guide.ChildrenOfType<GridContainer>().Single().IsPresent && guide.ChildrenOfType<GridContainer>().Single().Parent!.IsPresent;
+        private bool rowsShown()
+        {
+            for (Drawable? d = guide.ChildrenOfType<GridContainer>().Single(); d != null && d != guide; d = d.Parent)
+            {
+                if (!d.IsPresent)
+                    return false;
+            }
+
+            return true;
+        }
     }
 }
