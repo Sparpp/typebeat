@@ -42,9 +42,33 @@ namespace typebeat.Game.Overlays.Toolbar
         private Container leftButtons;
         private Container rightButtons;
 
-        // The bar is open between its two groups of buttons, and what shows through there is used through it.
+        private ToolbarBackground background;
+
+        /// <summary>
+        /// Whether the bar leaves the space between its two groups of buttons to the current screen: it draws nothing there
+        /// and takes no input there, so the screen can show something of its own in that space and have it used.
+        /// </summary>
+        public bool MiddleOpen
+        {
+            get => middleOpen;
+            set
+            {
+                middleOpen = value;
+
+                if (background != null)
+                    background.Solid = !value;
+            }
+        }
+
+        private bool middleOpen;
+
         public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
-            => (leftButtons?.ReceivePositionalInputAt(screenSpacePos) ?? false) || (rightButtons?.ReceivePositionalInputAt(screenSpacePos) ?? false);
+        {
+            if (!middleOpen)
+                return base.ReceivePositionalInputAt(screenSpacePos);
+
+            return (leftButtons?.ReceivePositionalInputAt(screenSpacePos) ?? false) || (rightButtons?.ReceivePositionalInputAt(screenSpacePos) ?? false);
+        }
 
         public Toolbar()
         {
@@ -64,12 +88,11 @@ namespace typebeat.Game.Overlays.Toolbar
         [BackgroundDependencyLoader(true)]
         private void load(OsuGame osuGame)
         {
-            ToolbarBackground background;
             HoverInterceptor interceptor;
 
             Children = new Drawable[]
             {
-                background = new ToolbarBackground(),
+                background = new ToolbarBackground { Solid = !middleOpen },
                 new GridContainer
                 {
                     RelativeSizeAxes = Axes.Both,
@@ -164,13 +187,27 @@ namespace typebeat.Game.Overlays.Toolbar
             public Bindable<bool> ShowGradient { get; } = new BindableBool();
 
             private readonly Box gradientBackground;
+            private readonly Box solidBackground;
+
+            /// <summary>
+            /// Whether the bar's own backing is drawn across its whole width (see <see cref="Toolbar.MiddleOpen"/>).
+            /// </summary>
+            public bool Solid
+            {
+                get => solidBackground.Alpha > 0;
+                set => solidBackground.Alpha = value ? 1 : 0;
+            }
 
             public ToolbarBackground()
             {
                 RelativeSizeAxes = Axes.Both;
-                // No bar of its own: each group of buttons has its own backing, and the space between them is open.
                 Children = new Drawable[]
                 {
+                    solidBackground = new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = OsuColour.Gray(0.1f),
+                    },
                     gradientBackground = new Box
                     {
                         RelativeSizeAxes = Axes.X,

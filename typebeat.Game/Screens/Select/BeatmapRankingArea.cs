@@ -18,7 +18,7 @@ namespace typebeat.Game.Screens.Select
         private Container leaderboardContainer = null!;
 
         /// <summary>
-        /// The height of the part of the top bar over this panel, which the heading sits on (see <see cref="Header.BarHeight"/>).
+        /// The height of the top bar, which the heading sits on (see <see cref="Header.BarHeight"/>).
         /// </summary>
         public float TopBarHeight { get; set; }
 

@@ -32,6 +32,7 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Collections;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;
+using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Carousel;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Cursor;
@@ -41,6 +42,7 @@ using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Overlays;
+using typebeat.Game.Overlays.Toolbar;
 using typebeat.Game.Overlays.Mods;
 using typebeat.Game.Overlays.Volume;
 using typebeat.Game.Rulesets;
@@ -92,6 +94,14 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         public float TopPadding { get; init; }
 
+        /// <summary>
+        /// Whether the ranking panel runs up into the game's top bar, with its heading on the bar. Off where this screen is
+        /// shown under a header of its own or inside something else.
+        /// </summary>
+        public bool UsesTopBar { get; init; } = true;
+
+        private Toolbar? toolbar => UsesTopBar ? (game as OsuGame)?.Toolbar : null;
+
         private ModSelectOverlay modSelectOverlay = null!;
         private ModSpeedHotkeyHandler modSpeedHotkeyHandler = null!;
 
@@ -111,6 +121,7 @@ namespace typebeat.Game.Screens.Select
         private Container leftWing = null!;
         private FillFlowContainer leftWingFlow = null!;
         private Container centreColumn = null!;
+        private Box topBar = null!;
         private FillFlowContainer rightCluster = null!;
         private Container footerButtonsPlaceholder = null!;
         private Container middleArea = null!;
@@ -233,6 +244,13 @@ namespace typebeat.Game.Screens.Select
                                     RelativeSizeAxes = Axes.Both,
                                     Padding = new MarginPadding { Bottom = -ScreenFooter.HEIGHT },
                                     Child = carousel,
+                                },
+                                // The top bar, drawn by this screen while the game's own leaves its middle open (see Toolbar.MiddleOpen),
+                                // so the ranking heading can sit on it.
+                                topBar = new Box
+                                {
+                                    RelativeSizeAxes = Axes.X,
+                                    Colour = OsuColour.Gray(0.1f),
                                 },
                                 // The panels are in front of the hand. They never reach down to its cards (see Update), but the band
                                 // of the screen the hand takes input in reaches up beside them.
@@ -488,11 +506,14 @@ namespace typebeat.Game.Screens.Select
 
             // The centre column starts at the top of the window, in the part of the top bar that is left open, and ends above
             // the highest point of the hand (above the group tabs while they are shown).
-            float windowTop = game is OsuGame ? Math.Min(0, centreColumn.Parent!.ToLocalSpace(game.ScreenSpaceDrawQuad.TopLeft).Y) : 0;
+            float windowTop = UsesTopBar && game is OsuGame ? Math.Min(0, centreColumn.Parent!.ToLocalSpace(game.ScreenSpaceDrawQuad.TopLeft).Y) : 0;
             float centreBottom = carousel.GroupTabsShown ? HandGeometry.PanelBottomAboveTabs(handSize) : HandGeometry.PanelBottomAt(0, handSize);
 
             centreColumn.Y = windowTop;
             rankingArea.TopBarHeight = -windowTop;
+
+            topBar.Y = windowTop;
+            topBar.Height = -windowTop;
             centreColumn.Size = new Vector2(Math.Max(0, gapWidth - wing_spacing * 2), Math.Max(0, centreBottom - windowTop));
 
             rightCluster.Width = Math.Max(0, wingWidth - OsuGame.SCREEN_EDGE_MARGIN);
@@ -805,6 +826,9 @@ namespace typebeat.Game.Screens.Select
 
         private void onArrivingAtScreen()
         {
+            if (toolbar != null)
+                toolbar.MiddleOpen = true;
+
             modSelectOverlay.Beatmap.BindTo(Beatmap);
             modSelectOverlay.Ruleset.BindTo(Ruleset);
             // required due to https://github.com/ppy/osu-framework/issues/3218
@@ -850,6 +874,9 @@ namespace typebeat.Game.Screens.Select
 
         private void onLeavingScreen()
         {
+            if (toolbar != null)
+                toolbar.MiddleOpen = false;
+
             onlineLookupCancellation?.Cancel();
             onlineLookupSource.InvalidateCache();
             restoreBackground();

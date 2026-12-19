@@ -7,10 +7,8 @@ using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Shapes;
 using osu.Framework.Localisation;
 using typebeat.Game.Configuration;
-using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Localisation;
@@ -32,8 +30,8 @@ namespace typebeat.Game.Screens.Select
             private const float spacing = 5f;
 
             /// <summary>
-            /// The height of the bar the heading sits on: the part of the top bar over this panel. Without one (0) the heading
-            /// has a line of its own height and nothing behind it.
+            /// The height of the top bar, which the heading sits on (song select draws the bar behind it). Without one (0) the
+            /// heading has a line of its own height.
             /// </summary>
             public float BarHeight
             {
@@ -60,13 +58,11 @@ namespace typebeat.Game.Screens.Select
             public float TotalHeight => headingHeight + (barHeight > 0 ? spacing : 0) + controls_height + spacing;
 
             private Container headingLine = null!;
-            private Box bar = null!;
             private GridContainer controls = null!;
 
             private void updateBar()
             {
                 headingLine.Height = headingHeight;
-                bar.Alpha = barHeight > 0 ? 1 : 0;
                 controls.Y = headingHeight + (barHeight > 0 ? spacing : 0);
             }
 
@@ -92,19 +88,10 @@ namespace typebeat.Game.Screens.Select
                     headingLine = new Container
                     {
                         RelativeSizeAxes = Axes.X,
-                        Children = new Drawable[]
+                        Child = new SectionHeading(SongSelectStrings.Ranking)
                         {
-                            // The top bar's own colour.
-                            bar = new Box
-                            {
-                                RelativeSizeAxes = Axes.Both,
-                                Colour = OsuColour.Gray(0.1f),
-                            },
-                            new SectionHeading(SongSelectStrings.Ranking)
-                            {
-                                Anchor = Anchor.Centre,
-                                Origin = Anchor.Centre,
-                            },
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
                         },
                     },
                     controls = new GridContainer
