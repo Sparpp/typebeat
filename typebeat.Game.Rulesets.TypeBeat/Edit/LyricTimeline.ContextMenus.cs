@@ -296,12 +296,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             /// <summary>
             /// A flag's menu: the popover's Copy and Withdraw, Withdraw greyed wherever the popover would not offer it (a
-            /// flag that is not the player's own sent one, or no longer open, or while another write is under way).
+            /// flag that is not the player's own sent one, or no longer open, or while another write is under way). The map's
+            /// owner can do neither, so they get no menu.
             /// </summary>
             private MenuItem[]? flagMenu(long key)
             {
                 if (review?.Find(key) is not APIMapReviewFlag flag)
                     return null;
+
+                if (!review.CanCopyFlag)
+                    return Array.Empty<MenuItem>();
 
                 return new MenuItem[]
                 {

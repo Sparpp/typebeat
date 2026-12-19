@@ -41,7 +41,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
     /// answered: <see cref="LyricReviewState.CanWithdraw"/>): the same again, with Save, Withdraw and Copy. Its place
     /// never changes, so only the kinds its place takes are offered and the whole set switch is not;</item>
     /// <item>the owner, while they may answer the review: its description, Fixed, Won't fix with a reason, and Reopen
-    /// once answered, and Copy;</item>
+    /// once answered;</item>
     /// <item>anyone else, and the player's own flag once it can no longer be changed: the description and Copy.</item>
     /// </list>
     /// It holds a <see cref="ReviewFlagTarget"/>, never the mark it was opened from, and closes itself when its flag
@@ -49,7 +49,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
     ///
     /// <para>
     /// Copy puts the flag's kind, severity and detail on the editor's clipboard (<see cref="ReviewFlagClipboard"/>), as
-    /// the editor's copy key does while the popover is open; the editor's paste key pastes it into a new flag as Paste
+    /// the editor's copy key does while the popover is open (never for the map's owner, who reviews nothing to paste it into,
+    /// see <see cref="LyricReviewState.CanCopyFlag"/>); the editor's paste key pastes it into a new flag as Paste
     /// does (<see cref="PasteFlag"/>). A focused text box keeps both keys for its text. Enter in the detail box saves as Save
     /// (or Add) does.
     /// </para>
@@ -863,6 +864,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             WithdrawButton.Alpha = own ? 1 : 0;
             FixedButton.Alpha = ReasonBox.Alpha = WontFixButton.Alpha = answering && !resolved ? 1 : 0;
             ReopenButton.Alpha = answering && resolved ? 1 : 0;
+            CopyButton.Alpha = review.CanCopyFlag ? 1 : 0;
         }
 
         private void resolveWontFix()
@@ -964,8 +966,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
         public bool OnPressed(KeyBindingPressEvent<PlatformAction> e)
         {
-            // The editor's copy key copies the flag open here, ahead of the lyric copy.
-            if (e.Action != PlatformAction.Copy || e.Repeat || State.Value != Visibility.Visible || textBoxFocused)
+            // The editor's copy key copies the flag open here, ahead of the lyric copy. For the map's owner it stays the
+            // lyric copy.
+            if (e.Action != PlatformAction.Copy || e.Repeat || State.Value != Visibility.Visible || textBoxFocused || !review.CanCopyFlag)
                 return false;
 
             CopyFlag();

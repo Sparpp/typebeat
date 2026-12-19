@@ -25,7 +25,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     /// <summary>
     /// Everything about the ACTIVE line, sandwiched between two categorised action rows:
     /// LINE-level actions on top (add at playhead, split before word, merge, delete), then the
-    /// line view (index, text, start / sung end / window end, granularity, estimated badge),
+    /// line view (index, text and the WPM it asks for),
     /// then the interactive fine-timing surface (<see cref="LyricTimeline"/>), and WORD-level
     /// actions on the bottom (add word, remove word, subdivide, unsubdivide, insert pause, freestyle) right
     /// beside the word blocks they act on. A line with an ORIGINAL text (backlog 330) also gets the
@@ -80,7 +80,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private FreestyleTextFlow header = null!;
         private IBindable<Colour4?> freestyleColour = null!;
         private OsuSpriteText originalHeader = null!;
-        private OsuSpriteText timing = null!;
+        private OsuSpriteText pace = null!;
         private RoundedButton addWordButton = null!;
         private RoundedButton removeWordButton = null!;
         private RoundedButton subdivideButton = null!;
@@ -185,7 +185,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                                         Colour = TypeBeatStyle.TypedChar,
                                         Alpha = 0,
                                     },
-                                    timing = new OsuSpriteText
+                                    pace = new OsuSpriteText
                                     {
                                         Font = TypeBeatStyle.Mono(13),
                                         Colour = TypeBeatStyle.UntypedChar,
@@ -384,7 +384,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 header.Text = editorBeatmap.HitObjects.Count == 0
                     ? "no lyrics yet, press \"add line\" above (or double-click the timeline) to write the first line"
                     : "no line selected";
-                timing.Text = string.Empty;
+                pace.Text = string.Empty;
                 return;
             }
 
@@ -396,7 +396,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 header.Alpha = 1;
                 originalHeader.Alpha = 0;
                 header.Text = "tap timing: timing another section";
-                timing.Text = string.Empty;
+                pace.Text = string.Empty;
                 return;
             }
 
@@ -410,13 +410,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             else
                 originalHeader.Text = $"line {line.LineIndex + 1}: {original}";
 
-            // Freestyle authoring feedback: the preview above shimmers the slots, this states the
-            // count outright so a stray '&' is impossible to miss.
-            int freestyle = l.RawText.Count(Typeability.IsFreestyle);
+            pace.Text = paceOf(line);
+        }
 
-            timing.Text = $"start {l.StartTime:0}ms   sung end {l.SingEndTime:0}ms   window end {l.EndTime:0}ms   "
-                          + $"{line.Granularity} granularity{(l.Estimated ? "   [estimated]" : string.Empty)}{(l.SealGraceMs > 0 ? $"   grace {l.SealGraceMs:0}ms" : string.Empty)}"
-                          + (freestyle > 0 ? $"   {freestyle} freestyle" : string.Empty);
+        private LyricLine? measuredLine;
+        private bool measuredLiterate;
+        private string measuredPace = string.Empty;
+
+        /// <summary>
+        /// The line's WPM as the map's Average WPM would count it alone: its characters over the time it is sung, each
+        /// rest inside it counting for at most a second. Empty for a line that asks for no typing speed. An edit replaces
+        /// the line's record, so it is only measured again once that changes.
+        /// </summary>
+        private string paceOf(TypeBeatHitObject line)
+        {
+            if (ReferenceEquals(measuredLine, line.Line) && measuredLiterate == line.Literate)
+                return measuredPace;
+
+            measuredLine = line.Line;
+            measuredLiterate = line.Literate;
+
+            double wpm = LyricPaceStatistics.Compute(new[] { line.Line }, line.Literate).AverageWpm;
+            return measuredPace = wpm > 0 ? $"{wpm:0} WPM" : string.Empty;
         }
 
         /// <summary>Which word actions apply right now (see <see cref="AvailableWordActions"/>).</summary>

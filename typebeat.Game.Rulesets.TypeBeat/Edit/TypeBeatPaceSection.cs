@@ -1,7 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
@@ -10,17 +9,21 @@ using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Threading;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics;
+using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
+using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Overlays;
 using typebeat.Game.Rulesets.Objects;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Edit.Setup;
 using osuTK;
 using osuTK.Graphics;
@@ -31,12 +34,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     /// The map's typing pace in the editor's setup screen (backlog 506): the same WPM graph and rows
     /// as the website's "Map stats" WPM tab (peak, target and average WPM, and characters per word),
     /// computed from the map being edited and refreshed as its lyrics change. It sits beside the
-    /// type!beat section, so the setup screen's second row has two columns like its first.
+    /// type!beat section, so the setup screen's second row has two columns like its first. Hovering a bar
+    /// gives its WPM, and clicking it goes to the line typed there.
     /// </summary>
     public partial class TypeBeatPaceSection : SetupSection
     {
         /// <summary>The website's bar colour (--violet in site.css, which is the lime accent).</summary>
         private static readonly Color4 bar_colour = Color4Extensions.FromHex(@"c9f24d");
+
+        /// <summary>A bar under the mouse, brighter than even the lit peak.</summary>
+        private static readonly Color4 hovered_bar_colour = Color4Extensions.FromHex(@"eaffa6");
 
         /// <summary>How long the lyrics have to stay still before the figures are recomputed.</summary>
         private const double refresh_debounce_ms = 300;
@@ -48,6 +55,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         [Resolved]
         private OverlayColourProvider colourProvider { get; set; } = null!;
+
+        [Resolved]
+        private Editor? editor { get; set; }
 
         private Container graph = null!;
         private FillFlowContainer rows = null!;
@@ -232,7 +242,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             emptyNote.Alpha = 0;
             populated.Alpha = 1;
 
-            drawBars(profile.WpmCurve, peak);
+            drawBars(profile, peak);
 
             rows.Children = new Drawable[]
             {
@@ -252,8 +262,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// The FIRST highest bar is the lit peak (ties go to the earlier moment, as on the website); a
         /// point no window starts in is a flat stub on the baseline, never a small value.
         /// </summary>
-        private void drawBars(IReadOnlyList<double> curve, float peak)
+        private void drawBars(TypingPaceProfile profile, float peak)
         {
+            var curve = profile.WpmCurve;
             int count = curve.Count;
             int peakIndex = -1;
 
@@ -268,28 +279,59 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             for (int i = 0; i < count; i++)
             {
                 double value = curve[i];
-                bool empty = value <= 0;
 
-                bars[i] = new Container
+                if (value <= 0)
                 {
-                    RelativeSizeAxes = Axes.Both,
-                    RelativePositionAxes = Axes.X,
-                    X = (float)i / count,
-                    Width = 1f / count,
-                    Padding = new MarginPadding { Horizontal = 0.5f },
-                    Child = new Box
+                    bars[i] = new Container
                     {
-                        Anchor = Anchor.BottomLeft,
-                        Origin = Anchor.BottomLeft,
-                        RelativeSizeAxes = empty ? Axes.X : Axes.Both,
-                        Height = empty ? 2 : System.Math.Max(min_visible_fraction, (float)value / peak),
-                        Colour = empty ? colourProvider.Content2.Opacity(0.25f) : bar_colour,
-                        Alpha = empty || i == peakIndex ? 1 : 0.72f,
-                    },
-                };
+                        RelativeSizeAxes = Axes.Both,
+                        Padding = new MarginPadding { Horizontal = 0.5f },
+                        Child = new Box
+                        {
+                            Anchor = Anchor.BottomLeft,
+                            Origin = Anchor.BottomLeft,
+                            RelativeSizeAxes = Axes.X,
+                            Height = 2,
+                            Colour = colourProvider.Content2.Opacity(0.25f),
+                        },
+                    };
+                }
+                else
+                {
+                    // The middle of the stretch this point covers.
+                    double time = profile.CurveStartTime + (i + 0.5) * (profile.CurveEndTime - profile.CurveStartTime) / count;
+
+                    bars[i] = new PaceBar(System.Math.Max(min_visible_fraction, (float)value / peak), i == peakIndex)
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        TooltipText = whole(value),
+                        Action = () => goToLineAt(time),
+                    };
+                }
+
+                bars[i].RelativePositionAxes = Axes.X;
+                bars[i].X = (float)i / count;
+                bars[i].Width = 1f / count;
             }
 
             graph.Children = bars;
+        }
+
+        /// <summary>
+        /// Opens the compose screen on the line sung at <paramref name="time"/>, or the nearest one when none is. The line is
+        /// looked up as the map is now, which the bars may be a moment behind.
+        /// </summary>
+        private void goToLineAt(double time)
+        {
+            var line = Beatmap.HitObjects.OfType<TypeBeatHitObject>().MinBy(h => System.Math.Max(0, System.Math.Max(h.Line.StartTime - time, time - h.Line.SingEndTime)));
+
+            if (line == null || editor == null)
+                return;
+
+            // The compose screen takes it from here, once it is showing (see LyricComposeScreen).
+            Beatmap.SelectedHitObjects.Clear();
+            Beatmap.SelectedHitObjects.Add(line);
+            editor.Mode.Value = EditorScreenMode.Compose;
         }
 
         protected override void Dispose(bool isDisposing)
@@ -302,6 +344,53 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 Beatmap.HitObjectRemoved -= onChanged;
                 Beatmap.HitObjectUpdated -= onChanged;
                 Beatmap.BeatmapReprocessed -= refreshSoon;
+            }
+        }
+
+        /// <summary>
+        /// One bar of the graph. The whole column over it takes the mouse, so a short bar is as easy to point at as a tall
+        /// one, and the columns meet, so moving along the graph never falls between two.
+        /// </summary>
+        internal partial class PaceBar : OsuClickableContainer
+        {
+            private readonly Box bar;
+            private readonly float restingAlpha;
+
+            public PaceBar(float height, bool isPeak)
+                : base(HoverSampleSet.Button)
+            {
+                restingAlpha = isPeak ? 1 : 0.72f;
+
+                Child = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Padding = new MarginPadding { Horizontal = 0.5f },
+                    Child = bar = new Box
+                    {
+                        Anchor = Anchor.BottomCentre,
+                        Origin = Anchor.BottomCentre,
+                        RelativeSizeAxes = Axes.Both,
+                        Height = height,
+                        Colour = bar_colour,
+                        Alpha = restingAlpha,
+                    },
+                };
+            }
+
+            protected override bool OnHover(HoverEvent e)
+            {
+                bar.FadeTo(1, 100, Easing.OutQuint);
+                bar.FadeColour(hovered_bar_colour, 100, Easing.OutQuint);
+                bar.ScaleTo(new Vector2(1.3f, 1.06f), 100, Easing.OutQuint);
+                return base.OnHover(e);
+            }
+
+            protected override void OnHoverLost(HoverLostEvent e)
+            {
+                bar.FadeTo(restingAlpha, 200, Easing.OutQuint);
+                bar.FadeColour(bar_colour, 200, Easing.OutQuint);
+                bar.ScaleTo(1, 200, Easing.OutQuint);
+                base.OnHoverLost(e);
             }
         }
 

@@ -393,6 +393,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the row was neither selected nor sought", () => state().SelectedLine.Value == null && EditorClock.CurrentTime == clockBefore);
             AddUntilStep("it offers Fixed and Won't fix", () => popover.FixedButton.IsPresent && popover.WontFixButton.IsPresent && !popover.ReopenButton.IsPresent);
 
+            // The owner has no review to paste a flag into, so the copy key keeps copying lyrics.
+            AddAssert("but not Copy", () => !popover.CopyButton.IsPresent);
+            AddStep("press the copy key", () => pressControl(Key.C));
+            AddAssert("a line was copied, not the flag", () => ReviewFlagClipboard.TryParse(Editor.Clipboard.Content.Value) == null
+                                                               && LyricTimingClipboard.TryParse(Editor.Clipboard.Content.Value).lines != null);
+            AddAssert("the flag is still open", () => popover.State.Value, () => Is.EqualTo(Visibility.Visible));
+
             AddStep("fixed", () => popover.FixedButton.TriggerClick());
             AddUntilStep("sent as fixed", () => server.RequestsOf<ResolveMapReviewFlagRequest>().LastOrDefault()?.Status, () => Is.EqualTo(MapReviewWire.STATUS_FIXED));
             AddUntilStep("marked fixed and offered back", () => flag(9001).Status == MapReviewWire.STATUS_FIXED && popover.ReopenButton.IsPresent && !popover.FixedButton.IsPresent);

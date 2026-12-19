@@ -350,6 +350,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestTheOwnerHasNoMenuOnAFlag()
+        {
+            AddStep("be the owner", () =>
+            {
+                server.List = ReviewTestSetup.OwnerList();
+                ReviewSession.Refresh();
+            });
+            AddUntilStep("read as the owner", () => ReviewSession.IsOwner && ReviewSession.FetchState.Value == ReviewFetchState.Loaded);
+            AddStep("view the first review", () => ReviewSession.Select(501));
+            showOnStrip(2000);
+
+            AddUntilStep("its flag is on the strip", () => strip().ReviewPinFor(9001) is Drawable pin && pin.IsPresent);
+            rightClick("right-click it", () => strip().ReviewPinFor(9001)!.ScreenSpaceDrawQuad.Centre);
+            AddWaitStep("give a menu time to open", 3);
+            AddAssert("no menu", () => !menuOpen());
+        }
+
+        [Test]
         public void TestWithdrawIsGreyedForAnUnsentFlag()
         {
             AddAssert("placing starts", () => ReviewSession.StartPlacing());

@@ -932,6 +932,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (state.InteractionPinned)
                 return;
 
+            presentRequestedLine();
+
             var ordered = EditorLineSnapshot.For(EditorBeatmap).Lines;
 
             // Undo/redo replaces every hit object instance: re-bind a stale selection by index.
@@ -976,6 +978,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     lineList.ScrollToActive();
                 }
             }
+        }
+
+        /// <summary>
+        /// Another editor screen asks for a line by selecting it in the beatmap (the setup screen's WPM chart does), which
+        /// works whether or not this screen was loaded by then. It is gone to as a click on its row goes to it, and the
+        /// request is spent: the selection here is <see cref="LyricEditState"/>'s own.
+        /// </summary>
+        private void presentRequestedLine()
+        {
+            if (EditorBeatmap.SelectedHitObjects.Count == 0)
+                return;
+
+            var requested = EditorBeatmap.SelectedHitObjects.OfType<TypeBeatHitObject>().FirstOrDefault();
+            EditorBeatmap.SelectedHitObjects.Clear();
+
+            // A tap pass holds the surface on the section it is recording.
+            if (requested == null || tapOverlay.Active)
+                return;
+
+            state.SelectLine(requested);
+            editorClock.SeekSmoothlyTo(requested.Line.StartTime);
         }
 
         protected override bool OnKeyDown(KeyDownEvent e)
