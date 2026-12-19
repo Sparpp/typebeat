@@ -57,6 +57,8 @@ namespace typebeat.Game.Screens.Select
 
         private readonly BeatmapCarouselFilterGrouping grouping;
 
+        private readonly HandGroupTabs groupTabs;
+
         /// <summary>
         /// Total number of beatmap difficulties displayed with the filter.
         /// </summary>
@@ -82,6 +84,11 @@ namespace typebeat.Game.Screens.Select
                     GetFavouriteBeatmapSets = GetFavouriteBeatmapSets,
                 }
             };
+
+            AddInternal(groupTabs = new HandGroupTabs
+            {
+                TabClicked = activateGroupTab,
+            });
 
             // Only over the band the hand occupies: the carousel covers the whole screen, and a loading layer blocks input.
             AddInternal(new Container
@@ -576,6 +583,10 @@ namespace typebeat.Game.Screens.Select
 
             foreach (var deck in Scroll.Panels.OfType<HandCardDeck>().Where(p => p.Item != null))
                 deck.MapsetCount = mapsetCountAtSetLevel();
+
+            groupTabs.SetGroups(grouping.GroupItems.Count == 0
+                ? Array.Empty<(GroupDefinition, int)>()
+                : GetCarouselItems()!.Where(i => i.Model is GroupDefinition).Select(i => ((GroupDefinition)i.Model, i.NestedItemCount)).ToList());
         }
 
         private void selectRecommendedDifficultyForBeatmapSet(GroupedBeatmapSet set)
@@ -851,6 +862,21 @@ namespace typebeat.Game.Screens.Select
             return first + index * slot;
         }
 
+        /// <summary>
+        /// A group tab was clicked: its group becomes the wanted one, as if its header were activated. Clicking the tab
+        /// of the group the hand already shows the mapsets of does nothing.
+        /// </summary>
+        private void activateGroupTab(GroupDefinition group)
+        {
+            if (shuffle != null || !grouping.ItemMap.TryGetValue(group, out var groupItem))
+                return;
+
+            if (group.Equals(desiredGroup) && desiredEnteredSet == null)
+                return;
+
+            Activate(groupItem.item);
+        }
+
         protected override bool HandleBack()
         {
             if (EnteredBeatmapSet == null && desiredEnteredSet == null)
@@ -947,6 +973,11 @@ namespace typebeat.Game.Screens.Select
 
             selectionFocusOffset = (float)Interpolation.DampContinuously(selectionFocusOffset,
                 VisuallyFocusSelected ? HandGeometry.TOP_FROM_BOTTOM + HandGeometry.CARD_HEIGHT : 0, 100, Time.Elapsed);
+
+            // The tab of the wanted group lights up at once, without waiting for the shuffle; the strip fades away
+            // as the cards sink out of view.
+            groupTabs.Highlighted = desiredGroup ?? ExpandedGroup;
+            groupTabs.Alpha = 1 - selectionFocusOffset / (HandGeometry.TOP_FROM_BOTTOM + HandGeometry.CARD_HEIGHT);
 
             if (shuffle != null)
                 updateShuffle();
@@ -1153,7 +1184,7 @@ namespace typebeat.Game.Screens.Select
             if (!card.PoseInitialised)
                 card.SnapTo(HandGeometry.Fan(slot + (slot < 0 ? -0.6f : 0.6f), 0, DrawSize));
 
-            card.MoveTowards(target, shuffle == null ? 70 : 55, elapsed);
+            card.MoveTowards(target, shuffle == null ? HandGeometry.SETTLE_HALF_TIME : 55, elapsed);
 
             // Front to back: the hovered card, the selected card, then by distance from the middle of the hand.
             SetPanelDepth(card, hovered ? -3000 : selected ? -2000 : -1000 + Math.Abs(slot) * 10);

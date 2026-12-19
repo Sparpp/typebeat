@@ -76,6 +76,57 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         public const float VISIBLE_SLOTS = 5.5f;
 
+        /// <summary>
+        /// How far the bottom of the group tabs sits above the top of the selected card, radially.
+        /// </summary>
+        public const float TAB_LIFT = 22;
+
+        public const float TAB_HEIGHT = 26;
+
+        /// <summary>
+        /// The space between two neighbouring tabs, along the arc.
+        /// </summary>
+        public const float TAB_SPACING = 8;
+
+        /// <summary>
+        /// The space either side of a tab's text, inside the tab.
+        /// </summary>
+        public const float TAB_PADDING = 12;
+
+        public const float TAB_TEXT_SIZE = 13;
+
+        /// <summary>
+        /// The size of a tab's item count, after its title.
+        /// </summary>
+        public const float TAB_COUNT_TEXT_SIZE = 11;
+
+        /// <summary>
+        /// The space between a tab's title and its item count.
+        /// </summary>
+        public const float TAB_COUNT_SPACING = 6;
+
+        public const float TAB_COUNT_ALPHA = 0.65f;
+
+        /// <summary>
+        /// Tabs further than this from the middle of the strip, in degrees around the pivot, are not drawn.
+        /// </summary>
+        public const float TAB_VISIBLE_DEGREES = 36;
+
+        /// <summary>
+        /// How far one notch of the mouse wheel over a tab moves the strip, along the arc.
+        /// </summary>
+        public const float TAB_WHEEL_DISTANCE = 120;
+
+        /// <summary>
+        /// The half time with which the strip moves to where it should rest, and with which a card moves to its pose.
+        /// </summary>
+        public const double SETTLE_HALF_TIME = 70;
+
+        /// <summary>
+        /// The radius of the circle the bottoms of the group tabs sit on.
+        /// </summary>
+        public static float TabRadius => RADIUS + SELECTED_LIFT + TAB_LIFT;
+
         public static float StepRadians => MathF.PI * STEP_DEGREES / 180;
 
         /// <summary>
@@ -97,6 +148,21 @@ namespace typebeat.Game.Screens.Select
             return new HandPose(
                 new Vector2(screenSize.X / 2 + radius * MathF.Sin(angle), pivotY - radius * MathF.Cos(angle)),
                 slot * STEP_DEGREES * TILT);
+        }
+
+        /// <summary>
+        /// The pose of a group tab whose middle lies <paramref name="arc"/> along the tabs' circle from the middle of the
+        /// strip (negative to the left), on a screen of <paramref name="screenSize"/>.
+        /// </summary>
+        /// <returns>The position of the bottom centre of the tab and its rotation in degrees (clockwise).</returns>
+        public static HandPose TabPose(float arc, Vector2 screenSize)
+        {
+            float angle = arc / TabRadius;
+            var pivot = Pivot(screenSize);
+
+            return new HandPose(
+                new Vector2(pivot.X + TabRadius * MathF.Sin(angle), pivot.Y - TabRadius * MathF.Cos(angle)),
+                angle * 180 / MathF.PI * TILT);
         }
 
         /// <summary>
