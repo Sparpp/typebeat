@@ -584,8 +584,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 ShadowOffset = TypeBeatStyle.TEXT_SHADOW_OFFSET,
             };
 
+            romajiGuide = new FillFlowContainer
+            {
+                Anchor = Anchor.TopLeft,
+                Origin = Anchor.TopLeft,
+                AutoSizeAxes = Axes.Both,
+                Direction = FillDirection.Horizontal,
+                Alpha = 0f,
+                Children = new Drawable[]
+                {
+                    romajiTyped = romajiText(TypeBeatStyle.TypedChar),
+                    romajiRemaining = romajiText(TypeBeatStyle.UntypedChar),
+                },
+            };
+
             ensureWindow(0);
-            InternalChildren = new Drawable[] { lineContainer, approachBar, boundaryBar, pushBar, sungCaret, playerCaret, wrongKeyLayer, imeCompositionText };
+            InternalChildren = new Drawable[] { lineContainer, approachBar, boundaryBar, pushBar, sungCaret, playerCaret, wrongKeyLayer, imeCompositionText, romajiGuide };
+
+            OsuSpriteText romajiText(Color4 colour) => new OsuSpriteText
+            {
+                Font = TypeBeatStyle.Lyric(FontSize * 0.36f, lyricFont),
+                Colour = colour,
+                ShadowColour = TypeBeatStyle.TextShadow,
+                ShadowOffset = TypeBeatStyle.TEXT_SHADOW_OFFSET,
+            };
         }
 
         private LyricLineDisplay mount(int index)
@@ -735,11 +757,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// </summary>
         private OsuSpriteText imeCompositionText = null!;
 
-        /// <summary>Shows <paramref name="composition"/> above the caret, or hides it when empty.</summary>
+        /// <summary>
+        /// Shows <paramref name="composition"/> above the caret, or hides it when empty. A Japanese romaji play
+        /// shows its romaji in the guide (see <see cref="romajiGuide"/>) instead, so its pending romaji, which
+        /// the key handler still passes here, is not drawn twice.
+        /// </summary>
         public void SetImeComposition(string composition)
         {
             if (imeCompositionText.IsNull())
                 return;
+
+            if (engine.UsesJapaneseRomaji && engine.JapaneseRomajiInput)
+                composition = string.Empty;
 
             imeCompositionText.Text = composition;
             imeCompositionText.Alpha = string.IsNullOrEmpty(composition) ? 0f : 1f;
@@ -751,6 +780,56 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
         /// <summary>The composition currently shown (empty when none).</summary>
         public string ImeComposition => imeCompositionText.IsNotNull() && imeCompositionText.Alpha > 0 ? imeCompositionText.Text.ToString() : string.Empty;
+
+        /// <summary>
+        /// THE ROMAJI GUIDE of a Japanese Polyglot play, below the lyric rail under the caret: the romaji of the
+        /// one character the caret is on, its typed letters in the typed lyric colour and the rest in the untyped
+        /// one. It shows before the first key, so no character's letters are missing, and it follows the
+        /// player's spelling: it starts as the mapper's romaji and switches to another valid spelling (si for
+        /// shi, tu for tsu) from its first differing letter. Under Recite it shows only the typed letters.
+        /// Display only: it judges nothing.
+        /// </summary>
+        private FillFlowContainer romajiGuide = null!;
+
+        private OsuSpriteText romajiTyped = null!;
+        private OsuSpriteText romajiRemaining = null!;
+
+        private (int Line, int Cell, string Pending, JapaneseInputPlan? Plan) romajiGuideShown = (-1, -1, string.Empty, null);
+
+        /// <summary>The romaji guide currently shown, as typed and remaining letters (both empty when hidden).</summary>
+        public (string Typed, string Remaining) JapaneseRomajiGuide => romajiGuide.IsNotNull() && romajiGuide.Alpha > 0
+            ? (romajiTyped.Text.ToString(), romajiRemaining.Text.ToString())
+            : (string.Empty, string.Empty);
+
+        private void updateRomajiGuide(LyricLineDisplay display, int line, int caret)
+        {
+            var cells = engine.Lines[line].Cells;
+            var plan = engine.UsesJapaneseRomaji && engine.JapaneseRomajiInput && !engine.MashingEnabled && caret < cells.Count && !cells[caret].IsFreestyle
+                ? engine.Lines[line].JapaneseInput
+                : null;
+            string pending = engine.JapanesePending;
+
+            if (romajiGuideShown.Line != line || romajiGuideShown.Cell != caret || romajiGuideShown.Pending != pending || !ReferenceEquals(romajiGuideShown.Plan, plan))
+            {
+                romajiGuideShown = (line, caret, pending, plan);
+                var guide = plan?.RomajiGuide(caret, pending, engine.JapaneseInputEra2, engine.JapaneseKanaInput);
+                // Recite hides what the player has not typed, so the guide shows only the typed letters there.
+                bool recite = drawableRuleset?.HideUpcomingText == true;
+                romajiTyped.Text = guide?.Typed ?? string.Empty;
+                romajiRemaining.Text = recite ? string.Empty : guide?.Remaining ?? string.Empty;
+                romajiGuide.Alpha = guide == null || (recite && pending.Length == 0) ? 0f : 1f;
+            }
+
+            // Where the typed romaji used to appear: under the caret, below the rail, clear of the furigana.
+            if (romajiGuide.Alpha > 0)
+                romajiGuide.Position = playerCaret.Position + new Vector2(0, display.LineHeight + 16 * sizeRatio);
+        }
+
+        private void hideRomajiGuide()
+        {
+            romajiGuideShown = (-1, -1, string.Empty, null);
+            romajiGuide.Alpha = 0f;
+        }
 
         /// <summary>
         /// A rejected wrong key (Gatekeeper) never enters the line; instead the offending letter pops
@@ -990,6 +1069,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     playerCaret.MoveToTarget(playerPoint);
                 }
 
+                updateRomajiGuide(d, active, caretIndex);
+
                 // Sung caret + underline sweep follow the vocal position, on the line the SONG is on.
                 // With a pinned caret that is the active line and this is exactly the old behaviour.
                 // Unpinned the two come apart, which is the entire point: the sweep is the song, the
@@ -1061,6 +1142,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 // still be inside its early or late Great window.
                 setSungSyllable(upcoming, Time.Current);
                 setCaretsVisible(false, false);
+                hideRomajiGuide();
             }
             else
             {
@@ -1073,6 +1155,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 setSungSyllable(-1, double.NaN);
                 setCaretsVisible(false, false);
+                hideRomajiGuide();
             }
 
             updateApproachCue();

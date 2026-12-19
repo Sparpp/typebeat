@@ -74,9 +74,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("Japanese input uses Code with IME disabled", () => os.ActiveProperties,
                 () => Is.EqualTo(new TextInputProperties(TextInputType.Code, AllowIme: false)));
             AddAssert("furigana is present", () => ruby("つき").IsLoaded && ruby("てんし").IsLoaded);
+            AddUntilStep("the mapper's romaji is shown before the first key", () => stage.JapaneseRomajiGuide == (string.Empty, "tsuki"));
             press("t");
-            AddUntilStep("partial romaji is visible", () => engine.JapanesePending == "t" && stage.ImeComposition == "t");
-            press(moon[1..]);
+            AddUntilStep("typed and remaining romaji are shown apart", () => engine.JapanesePending == "t" && stage.JapaneseRomajiGuide == ("t", "suki"));
+            press(moon[1..2]);
+            AddUntilStep("the guide follows the player's spelling", () => stage.JapaneseRomajiGuide == (moon[..2], moon == "tuki" ? "ki" : "uki"));
+            press(moon[2..]);
+            AddUntilStep("the next character's romaji is shown", () => stage.JapaneseRomajiGuide == (string.Empty, "to"));
             AddAssert("月 converted without enter", () => engine.CaretIndex == 1 && engine.Lines[0].Cells[0].State == CellState.Correct);
             press("to" + angel);
             AddAssert("whole Japanese line typed correctly", () => engine.Lines[0].Cells.All(c => c.State == CellState.Correct) && engine.Mistypes == 0);

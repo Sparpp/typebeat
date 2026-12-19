@@ -19,15 +19,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         internal IReadOnlyList<Group> Groups { get; }
         internal readonly record struct Word(int StartCell, int EndCellExclusive);
         private readonly IReadOnlyList<Word> authoredWords;
+        private readonly IReadOnlyList<(Word Word, string Spelling)> authoredSpellings;
         private readonly IReadOnlyList<Word> dictionaryWords;
         private readonly Group?[] cells;
         private readonly string?[] characterReadings;
         private readonly string text;
 
-        private JapaneseInputPlan(string text, List<Group> groups, List<Word> authoredWords, List<Word> dictionaryWords, bool characterTiming)
+        private JapaneseInputPlan(string text, List<Group> groups, List<Word> authoredWords, List<Word> dictionaryWords, bool characterTiming,
+                                  List<(Word Word, string Spelling)> authoredSpellings)
         {
             this.text = text;
             this.authoredWords = authoredWords;
+            this.authoredSpellings = authoredSpellings;
             this.dictionaryWords = dictionaryWords;
             Groups = groups;
             if (characterTiming)
@@ -107,6 +110,70 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             return remaining;
         }
 
+        /// <summary>
+        /// The romaji guide for the character at <paramref name="cell"/> (see <c>LyricStage</c>): the player's
+        /// <paramref name="pending"/> romaji, then the rest of the spelling it is heading for, which starts as the
+        /// mapper's own (see <see cref="PreferredInput"/>) and follows the player's from their first letter. Null
+        /// off a Japanese character. Display only: it judges nothing.
+        /// </summary>
+        internal (string Typed, string Remaining)? RomajiGuide(int cell, string pending, bool forInput = true, bool allowKana = false)
+        {
+            var group = forInput ? AtForInput(cell) : At(cell);
+            if (group == null)
+                return null;
+            string? spelling = JapaneseRomaji.GuideInput(group.Reading, pending, Following(group), PreferredInput(group), allowKana);
+            return (pending, spelling == null ? string.Empty : spelling[pending.Length..]);
+        }
+
+        /// <summary>
+        /// The mapper's own romaji for <paramref name="group"/>: the part of its word's authored spelling that
+        /// types the group's reading. Null when that spelling does not type the word's reading, or a group
+        /// crosses the word's edge.
+        /// </summary>
+        internal string? PreferredInput(Group group)
+        {
+            foreach (var (word, spelling) in authoredSpellings)
+            {
+                if (group.StartCell < word.StartCell || group.StartCell >= word.EndCellExclusive)
+                    continue;
+
+                // The word's reading, from its own input groups, and where the group's reading sits in it.
+                var reading = new StringBuilder();
+                int offset = -1;
+                for (int cell = word.StartCell; cell < word.EndCellExclusive;)
+                {
+                    var at = At(cell);
+                    if (at == null)
+                    {
+                        cell++;
+                        continue;
+                    }
+                    if (at.StartCell < word.StartCell || at.EndCellExclusive > word.EndCellExclusive)
+                        return null;
+                    if (group.StartCell >= at.StartCell && group.StartCell < at.EndCellExclusive)
+                    {
+                        // The group may be the rest of this one, after a direct input or skip inside it.
+                        if (group.EndCellExclusive != at.EndCellExclusive || !at.Reading.EndsWith(group.Reading, StringComparison.Ordinal))
+                            return null;
+                        offset = reading.Length + at.Reading.Length - group.Reading.Length;
+                    }
+                    reading.Append(at.Reading);
+                    cell = at.EndCellExclusive;
+                }
+                if (offset < 0)
+                    return null;
+
+                string input = new string(spelling.ToLowerInvariant().Where(c => c is >= 'a' and <= 'z' or '-' or '\'').ToArray());
+                int end = word.EndCellExclusive;
+                string following = end < cells.Length ? cells[end]?.Reading ?? text[end].ToString() : string.Empty;
+                int[]? ends = JapaneseRomaji.InputEnds(reading.ToString(), input, following);
+                if (ends == null)
+                    return null;
+                return input[(offset == 0 ? 0 : ends[offset - 1])..ends[offset + group.Reading.Length - 1]];
+            }
+            return null;
+        }
+
         internal bool IsJapaneseCell(int cell)
         {
             if (cell < 0 || cell >= text.Length || char.IsSurrogate(text[cell]))
@@ -153,6 +220,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             var parts = JapaneseReading.Read(text).ToList();
             var dictionaryWords = parts.Select(p => new Word(p.Start, p.Start + p.Length)).ToList();
             var authoredWords = new List<Word>();
+            var authoredSpellings = new List<(Word Word, string Spelling)>();
             var units = authored?.Units ?? Array.Empty<TimedUnit>();
             string[] originalWords = era3 ? LyricOriginals.CollapseWhitespace(authored?.Original).Split(' ', StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>();
             if (originalWords.Length == 1 && units.Count > 1
@@ -192,7 +260,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 nextOriginal = start + surface.Length;
                 int readingEnd = nextOriginal;
                 if (era3)
+                {
                     authoredWords.Add(new Word(start, nextOriginal));
+                    authoredSpellings.Add((new Word(start, nextOriginal), unit.Text));
+                }
                 if (!surface.Any(Utilities.IsKanji))
                     continue;
 
@@ -319,7 +390,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             }
             addKana(freeStart, text[freeStart..]);
             groups.Sort((a, b) => a.StartCell.CompareTo(b.StartCell));
-            return new JapaneseInputPlan(text, groups, authoredWords, dictionaryWords, characterTiming);
+            return new JapaneseInputPlan(text, groups, authoredWords, dictionaryWords, characterTiming, authoredSpellings);
 
             void addKana(int start, string source)
             {
