@@ -34,7 +34,19 @@ namespace typebeat.Game.Performance
             Logger.Log("Starting high performance session");
 
             originalGCMode = GCSettings.LatencyMode;
-            GCSettings.LatencyMode = GCLatencyMode.LowLatency;
+
+            // SustainedLowLatency, not LowLatency. LowLatency turns background collection off, so any gen-2
+            // collection that is asked for runs as a full blocking one, and one is asked for during play:
+            // ImageSharp calls GC.AddMemoryPressure for each large image it decodes (the leaderboard avatars
+            // that load as a play starts, for one), and once that pressure passes the runtime's budget the
+            // runtime induces a gen-2 collection. In LowLatency that stopped every thread while the whole heap
+            // was marked, which players felt as a freeze every so often mid-song. SustainedLowLatency still
+            // keeps blocking gen-2 collections out and runs an induced one in the background. It is also the
+            // framework's own default on desktop, so most sessions now leave the mode as they found it.
+            if (originalGCMode == GCLatencyMode.SustainedLowLatency)
+                return;
+
+            GCSettings.LatencyMode = GCLatencyMode.SustainedLowLatency;
 
             // Without doing this, the new GC mode won't kick in until the next GC, which could be at a more noticeable point in time.
             GC.Collect(0);
@@ -50,7 +62,7 @@ namespace typebeat.Game.Performance
 
             Logger.Log("Ending high performance session");
 
-            if (GCSettings.LatencyMode == GCLatencyMode.LowLatency)
+            if (GCSettings.LatencyMode == GCLatencyMode.SustainedLowLatency)
                 GCSettings.LatencyMode = originalGCMode;
 
             // No GC.Collect() as we were already collecting at a higher frequency in the old mode.
