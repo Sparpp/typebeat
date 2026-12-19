@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # One-time environment setup for the vendored lyriclab aligner (see README.md).
 # POSIX counterpart of setup.ps1 (Linux/macOS). Creates .venv beside this script with the
-# pinned dependency set. torch 2.5.x pinned deliberately (2.6 breaks Demucs checkpoint
-# loading); Python 3.11 pinned for wheel coverage.
+# pinned dependency set. torch is pinned per device, for the reasons setup.ps1 gives: 2.5.1 for
+# the CPU, 2.7.1 (CUDA 12.8) for NVIDIA. Python 3.11 pinned for wheel coverage.
 #
 # Always uv, never the player's own Python: uv (on PATH, else a pinned copy in .uv/, else that
 # pinned copy downloaded now with curl or wget, the same version setup.ps1 pins) fetches a managed
@@ -15,7 +15,7 @@
 # for it below (the release's own .sha256 files). Both change with UV_VERSION, as do setup.ps1's.
 #
 # Usage: setup.sh [cpu|cuda] [--component=aligner|--component=demucs] [--plan-only] [--update]
-#   cpu (default) or cuda (CUDA 12.1 torch wheels).
+#   cpu (default) or cuda (CUDA 12.8 torch wheels).
 #   --component=aligner (default) | --component=demucs (aligner version 12): which INSTALL this
 #   folder becomes. Since version 12 the aligner reads the full mix and no longer needs Demucs, so
 #   the two are installed apart, each in a folder of its own (the game keeps one for each): the
@@ -79,7 +79,6 @@ uv_sha256() {
     esac
 }
 PYTHON_VERSION='3.11'
-TORCH_VERSION='2.5.1'
 SENTINEL='.venv/.typebeat-setup-ok'
 # The required packages besides torch for each component, and the aligner's optional fused-evidence
 # pair (see the header). The same lists, spelled the same way, are in setup.ps1; the game's tests
@@ -123,9 +122,11 @@ RETRY_NETWORK="check your internet connection and retry, or install $LABEL later
 RETRY_PLAIN="retry, or install $LABEL later from Settings"
 
 case "$DEVICE" in
-    cpu)  TORCH_INDEX='https://download.pytorch.org/whl/cpu' ;;
-    cuda) TORCH_INDEX='https://download.pytorch.org/whl/cu121' ;;
+    cpu)  TORCH_VERSION='2.5.1'; TORCH_INDEX='https://download.pytorch.org/whl/cpu' ;;
+    cuda) TORCH_VERSION='2.7.1'; TORCH_INDEX='https://download.pytorch.org/whl/cu128' ;;
 esac
+# Exits 0 when torch computes on the card, 3 when it sees no card at all, anything else when it sees one it cannot use.
+GPU_CHECK="import sys, torch; sys.exit(3 if not torch.cuda.is_available() else 0 if float((torch.ones(8, device='cuda') * 2).sum()) == 16 else 1)"
 
 PY=".venv/bin/python"
 
@@ -182,6 +183,15 @@ sha256_of() {
         return 1
     fi
     echo "${sum%% *}"
+}
+
+install_torch() {
+    "$UV" pip install --python "$PY" --index-url "$TORCH_INDEX" "torch==$TORCH_VERSION" "torchaudio==$TORCH_VERSION" || fail 'installing torch failed' "$RETRY_NETWORK" "exit code $?; the tool's own output is above"
+}
+
+# The sentinel the game reads as "installed".
+write_sentinel() {
+    printf 'python=%s\ntorch=%s\ndevice=%s\ncomponent=%s\ncreated=%s\n' "$PYTHON_VERSION" "$TORCH_VERSION" "$DEVICE" "$COMPONENT" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$SENTINEL" || fail 'writing the setup sentinel failed'
 }
 
 # The fused-evidence pair. Best effort (see the header): a failure is one WARNING line, and the
@@ -311,6 +321,17 @@ echo "using uv at $UV"
 # torch included, alone) and the weights, then out. Nothing below this block runs. Unlike a full
 # setup, the update reports the fused-evidence pair failing: installing it is what it is for.
 if [ "$UPDATING" -eq 1 ]; then
+    # The one time an update touches torch (see -Update in setup.ps1): it sees the card and cannot use it.
+    if [ "$DEVICE" = 'cuda' ]; then
+        echo 'checking that torch can use the GPU...'
+        gpu=0
+        "$PY" -W ignore -c "$GPU_CHECK" || gpu=$?
+        if [ "$gpu" -ne 0 ] && [ "$gpu" -ne 3 ]; then
+            echo "the installed torch cannot use this GPU, installing torch $TORCH_VERSION (~3 GB)..."
+            install_torch
+            write_sentinel
+        fi
+    fi
     echo 'updating the aligner dependencies in the existing environment...'
     # shellcheck disable=SC2086
     "$UV" pip install --python "$PY" $PACKAGES || fail "updating $DEPS failed" "$RETRY_NETWORK" "exit code $?; the tool's own output is above"
@@ -325,7 +346,7 @@ fi
 echo 'creating venv with uv...'
 "$UV" venv .venv --python "$PYTHON_VERSION" || fail "creating the Python $PYTHON_VERSION environment failed" "$RETRY_NETWORK" "exit code $?; the tool's own output is above"
 echo "installing torch ($DEVICE), this is the big download..."
-"$UV" pip install --python "$PY" --index-url "$TORCH_INDEX" "torch==$TORCH_VERSION" "torchaudio==$TORCH_VERSION" || fail 'installing torch failed' "$RETRY_NETWORK" "exit code $?; the tool's own output is above"
+install_torch
 echo 'installing aligner dependencies...'
 # shellcheck disable=SC2086
 "$UV" pip install --python "$PY" $PACKAGES || fail "installing $DEPS failed" "$RETRY_NETWORK" "exit code $?; the tool's own output is above"
@@ -344,5 +365,5 @@ fi
 fetch_model_files
 
 # LAST act, after every step above checked out: the sentinel the game reads as "installed".
-printf 'python=%s\ntorch=%s\ndevice=%s\ncomponent=%s\ncreated=%s\n' "$PYTHON_VERSION" "$TORCH_VERSION" "$DEVICE" "$COMPONENT" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$SENTINEL" || fail 'writing the setup sentinel failed'
+write_sentinel
 echo 'lyriclab environment ready'

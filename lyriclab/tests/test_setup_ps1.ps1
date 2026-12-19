@@ -220,6 +220,36 @@ Write-Output "probe survived LASTEXITCODE=$LASTEXITCODE"
             (Test-Path (Join-Path $l '.venv\canary.txt')) -and [IO.File]::ReadAllText($sentinelPath) -eq $before) $r.Output
     }
 
+    # -Device cuda: the torch build that covers the RTX 50 series, and an update that replaces torch
+    # only when it cannot compute on the card (a python that fails the check stands in for that).
+    $l = New-Lab 'run-cuda'
+    $r = Invoke-Child (Join-Path $l 'setup.ps1') '-Device cuda' $fakeUv
+    $calls = @(if (Test-Path (Join-Path $l 'uv-calls.txt')) { Get-Content (Join-Path $l 'uv-calls.txt') })
+    $content = if (Test-Path (Join-Path $l $sentinelName)) { [IO.File]::ReadAllText((Join-Path $l $sentinelName)) } else { '' }
+    $torchLine = '--index-url https://download\.pytorch\.org/whl/cu128 torch==2\.7\.1 torchaudio==2\.7\.1'
+    Check 'cuda: a full setup installs torch 2.7.1 with CUDA 12.8' (
+        $r.ExitCode -eq 0 -and @($calls -match $torchLine).Count -eq 1 -and $content -match '(?m)^torch=2\.7\.1$' -and
+        $content -match '(?m)^device=cuda$') (($calls -join "`n") + "`n" + $r.Output)
+
+    $old = $content -replace 'torch=2\.7\.1', 'torch=2.5.1'
+    [IO.File]::WriteAllText((Join-Path $l $sentinelName), $old)
+    Remove-Item (Join-Path $l 'uv-calls.txt')
+    $r = Invoke-Child (Join-Path $l 'setup.ps1') '-Device cuda -Update' $fakeUv
+    Check 'cuda: -Update leaves a torch that works on the card alone' (
+        $r.ExitCode -eq 0 -and -not ((Get-Content (Join-Path $l 'uv-calls.txt')) -match 'torch==') -and
+        [IO.File]::ReadAllText((Join-Path $l $sentinelName)) -eq $old) $r.Output
+
+    Copy-Item (Join-Path $env:SystemRoot 'System32\where.exe') (Join-Path $l '.venv\Scripts\python.exe') -Force
+    Remove-Item (Join-Path $l 'uv-calls.txt')
+    $r = Invoke-Child (Join-Path $l 'setup.ps1') '-Device cuda -Update' $fakeUv
+    Check 'cuda: -Update replaces a torch that cannot use the card' (
+        $r.ExitCode -eq 0 -and @((Get-Content (Join-Path $l 'uv-calls.txt')) -match $torchLine).Count -eq 1 -and
+        [IO.File]::ReadAllText((Join-Path $l $sentinelName)) -match '(?m)^torch=2\.7\.1$') $r.Output
+
+    $r = Invoke-Child (Join-Path $l 'setup.ps1') '-Device cuda -Update' $fakeUv @{ FAKE_UV_FAIL_TORCH = '1' }
+    Check 'cuda: an update whose torch download fails keeps the install' (
+        $r.ExitCode -eq 1 -and $r.Output -match 'setup failed: installing torch failed' -and (Test-Path (Join-Path $l $sentinelName))) $r.Output
+
     # The pair is optional in a full setup: when it cannot be installed (no espeakng-loader wheel
     # for the platform) the setup still completes, says so in one WARNING line, and still fetches
     # the model files (none of them needs the pair to download).
@@ -287,8 +317,8 @@ Write-Output "probe survived LASTEXITCODE=$LASTEXITCODE"
     $code = @(Get-Content $setup | Where-Object { $_ -notmatch '^\s*#' -and $_.Trim() -ne '' })
     $write = -1; $lastNative = -1
     for ($i = 0; $i -lt $code.Count; $i++) {
-        if ($code[$i] -match 'WriteAllText\(.*\$sentinel') { $write = $i }
-        if ($code[$i] -match 'Invoke-Native\s|&\s*\$(py|uvExe)\b') { $lastNative = $i }
+        if ($code[$i] -match '^\s*Write-Sentinel\s*$') { $write = $i }
+        if ($code[$i] -match 'Invoke-Native\s|&\s*\$(py|uvExe)\b|^\s*(Install-Torch|Install-FusedEvidence|Get-ModelFiles)\s*$') { $lastNative = $i }
     }
     $after = @(if ($write -ge 0) { $code[($write + 1)..($code.Count - 1)] | Where-Object { $_.Trim() -notmatch '^(\}|\} catch \{|Stop-Setup \$_\.Exception\.Message)$' } })
     Check 'sentinel: inside .venv, written after the last native command, then only the final message' (

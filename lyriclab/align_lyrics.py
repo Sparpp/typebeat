@@ -271,9 +271,11 @@ if sys.stdout and hasattr(sys.stdout, "reconfigure"):
     except Exception as exc:
         print(f"fallback: stdout encoding: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
 
-# Bumped when the output of the same inputs changes. The game compares the shipped copy's
-# version with the installed one and offers a reinstall; `--version` prints it.
-ALIGNER_VERSION = "12"
+# Bumped when the output of the same inputs changes, or when installed copies must be updated for
+# another reason (13: GPU failures go to the CPU, and torch 2.7.1 for NVIDIA cards; the output is
+# version 12's). The game compares the shipped copy's version with the installed one and offers a
+# reinstall; `--version` prints it.
+ALIGNER_VERSION = "13"
 
 SAMPLE_RATE = 16000
 FRAME_SAMPLES = 320          # wav2vec2 stride: 20 ms at 16 kHz
@@ -693,6 +695,32 @@ def run_ffmpeg(args: list) -> None:
     subprocess.run(["ffmpeg", "-y", "-v", "error"] + args, check=True)
 
 
+def on_gpu_or_cpu(what: str, device: str, run):
+    """run(device), and when that fails on a GPU, for ANY reason, run("cpu") instead: a card the
+    installed torch was not built for, too little memory, a driver fault, a wrong result. Which error
+    it was does not matter and is never matched on, since the list would always be one short. A
+    failure that had nothing to do with the GPU simply happens again on the CPU and is raised from
+    there. `what` opens the log line and is the stage the retry belongs to."""
+    import gc
+
+    if str(device).startswith("cpu"):
+        return run(device)
+    try:
+        return run(device)
+    except Exception as exc:
+        why = (f"exit code {exc.returncode}" if isinstance(exc, subprocess.CalledProcessError)
+               else f"{type(exc).__name__}: {exc}".splitlines()[0][:200])
+    # outside the except block, so the failed run's tensors are no longer held by its traceback
+    log(f"{what}: failed on {device} ({why}); running it on the CPU instead")
+    gc.collect()
+    try:
+        import torch
+        torch.cuda.empty_cache()
+    except Exception:
+        pass                     # only a courtesy to whatever else uses the card
+    return run("cpu")
+
+
 def ensure_wav(src: Path, dst: Path, rate: int, channels: int) -> None:
     """Converts src to a PCM wav at dst unless dst is already newer than src. Written to a
     per-process temporary name and renamed into place, so two runs sharing a work dir (the same
@@ -738,7 +766,6 @@ def separate_vocals(song_wav: Path, work: Path, model: str, device: str,
         # in place from our mirror first, so the Demucs child finds it and makes no request
         # (MODEL_FILES); any other --demucs-model is still fetched by Demucs itself
         model_file_path("htdemucs", prefix="separation: ")
-    log(f"separation: running demucs ({model}) on {device} ...")
     env = dict(os.environ)
     env["OMP_NUM_THREADS"] = str(threads)
     env["MKL_NUM_THREADS"] = str(threads)
@@ -748,13 +775,18 @@ def separate_vocals(song_wav: Path, work: Path, model: str, device: str,
     # these for the whole run too; repeated here so a direct invocation behaves the same.
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
-    subprocess.run(
-        [sys.executable, "-m", "demucs.separate", "--two-stems", "vocals",
-         "-n", model, "-d", device, "-o", str(work), str(song_wav)],
-        check=True, env=env)
-    if not out.exists():
-        raise RuntimeError(f"demucs did not produce {out}")
-    return out
+
+    def demucs(dev):
+        log(f"separation: running demucs ({model}) on {dev} ...")
+        subprocess.run(
+            [sys.executable, "-m", "demucs.separate", "--two-stems", "vocals",
+             "-n", model, "-d", dev, "-o", str(work), str(song_wav)],
+            check=True, env=env)
+        if not out.exists():
+            raise RuntimeError(f"demucs did not produce {out}")
+        return out
+
+    return on_gpu_or_cpu("separation", device, demucs)
 
 
 def audio_stem(audio: Path) -> str:
@@ -1137,7 +1169,9 @@ def evidence_emissions(quality, wav, audio_key, work: Path, device: str, window_
                 if not bool(torch.isfinite(lp).all()):
                     raise RuntimeError("non-finite emissions")
             except Exception as exc:
-                if v == "stem":
+                # on a GPU every view's failure goes to the caller, which repeats the run on the CPU
+                # (on_gpu_or_cpu; the views already made are cached) rather than lose the view
+                if v == "stem" or not cpu:
                     raise
                 log(f"emissions: the {v} view failed ({type(exc).__name__}: {exc}); fusing the others")
                 continue
@@ -4301,6 +4335,69 @@ def self_test_separate_only() -> int:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def self_test_gpu_fallback() -> int:
+    """Pins on_gpu_or_cpu (standard library only): whatever goes wrong on the GPU, the same work is
+    done on the CPU; on the CPU a failure is raised; and --separate-only's Demucs child takes it."""
+    import contextlib
+    import io
+    import tempfile
+
+    def attempt(device, *failures):
+        """(devices tried, result or the raised error's type)"""
+        tried, queue = [], list(failures)
+
+        def run(dev):
+            tried.append(dev)
+            if queue:
+                raise queue.pop(0)
+            return "done"
+        with contextlib.redirect_stdout(io.StringIO()):
+            try:
+                return tried, on_gpu_or_cpu("emissions", device, run)
+            except Exception as exc:
+                return tried, type(exc).__name__
+
+    class AcceleratorError(RuntimeError):
+        pass
+
+    child_died = subprocess.CalledProcessError(3221225477, ["demucs"])
+    cases = [(f"gpu: {type(e).__name__} goes to the CPU", attempt("cuda", e), (["cuda", "cpu"], "done")) for e in (
+        RuntimeError("CUDA error: no kernel image is available for execution on the device"), MemoryError(),
+        AcceleratorError("unknown"), AssertionError("Torch not compiled with CUDA enabled"), OSError("driver"),
+        ValueError("anything else"), child_died)]
+
+    # the real separation, with the child standing in for Demucs: it dies on the card and works on the CPU
+    commands, real_run, real_file = [], subprocess.run, model_file_path
+    with tempfile.TemporaryDirectory() as tmp:
+        song = Path(tmp) / "song.wav"
+        song.write_bytes(b"song")
+
+        def child(cmd, check, env):
+            dev = cmd[cmd.index("-d") + 1]
+            commands.append(dev)
+            if dev != "cpu":
+                raise child_died
+            stem = Path(tmp) / "htdemucs" / "song" / "vocals.wav"
+            stem.parent.mkdir(parents=True)
+            stem.write_bytes(b"vocals")
+        try:
+            subprocess.run = child
+            globals()["model_file_path"] = lambda *a, **k: None
+            with contextlib.redirect_stdout(io.StringIO()):
+                stem = separate_vocals(song, Path(tmp), "htdemucs", "cuda", 1).read_bytes()
+        finally:
+            subprocess.run = real_run
+            globals()["model_file_path"] = real_file
+
+    return _check_all("gpu fallback", cases + [
+        ("gpu: a run that works stays there", attempt("cuda"), (["cuda"], "done")),
+        ("gpu: a failure that is not the card's is raised by the CPU run",
+         attempt("cuda:0", RuntimeError("bad"), ValueError("bad")), (["cuda:0", "cpu"], "ValueError")),
+        ("cpu: raised, never retried", attempt("cpu", RuntimeError("bad")), (["cpu"], "RuntimeError")),
+        ("separation: Demucs is run again on the CPU", (commands, stem), (["cuda", "cpu"], b"vocals")),
+    ])
+
+
 def self_test_model_files() -> int:
     """Pins model_file_path's download rules (standard library only, fake files and a fake
     downloader): our mirror first and the original second, the full sha256 before a download is
@@ -5431,7 +5528,7 @@ def fused_stage(plan: dict, lines, mode: str, ref_end_ms, wav, audio_key: str, w
             tok = QmulTokenizer()
         except ImportError as exc:
             raise RuntimeError(f"a dependency is missing ({exc}); install phonemizer and espeakng-loader") from None
-        qlp_raw = qmul_evidence(wav, audio_key, work, device)
+        qlp_raw = on_gpu_or_cpu("fused evidence", device, lambda dev: qmul_evidence(wav, audio_key, work, dev))
         n = len(voiced)
         tokens, char_of, qdic, qstar, qvowels = qmul_columns()
         penalty = FUSED_STAR_PENALTY[mode]
@@ -5853,8 +5950,16 @@ def parse_arguments(argv=None):
 
 def resolve_device(device: str, torch) -> str:
     """The game passes --device cuda for an environment built with the CUDA wheels; a driver that
-    went missing since must not cost the player the import, so the run falls back to the CPU."""
-    if str(device).startswith("cuda") and not torch.cuda.is_available():
+    went missing since must not cost the player the import, so the run falls back to the CPU. A card
+    that is there but cannot do the work is only found by using it: see on_gpu_or_cpu."""
+    if not str(device).startswith("cuda"):
+        return device
+    try:
+        usable = torch.cuda.is_available()
+    except Exception as exc:
+        fallback("CUDA check", exc)
+        usable = False
+    if not usable:
         log(f"WARNING: --device {device} was requested but torch sees no usable CUDA device "
             f"here (torch {torch.__version__}); running on the CPU instead")
         return "cpu"
@@ -6006,11 +6111,15 @@ def main():
     if engine == "w2vbert":
         LETTER_MODEL = load_w2vbert
         GARBAGE_CRAMMED_FRAC = 2.0                 # never: see the version 12 notes
-        log_probs, evidence = evidence_emissions("single", wav, "wb" + audio_key[:14], work, args.device,
-                                                 W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S, None, "fp32")
+
+        def emissions(dev):
+            return evidence_emissions("single", wav, "wb" + audio_key[:14], work, dev,
+                                      W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S, None, "fp32")
     else:
-        log_probs, evidence = evidence_emissions(args.quality, wav, audio_key, work, args.device, args.window_s,
-                                                 args.context_s, None if args.no_separate else mix_wav, args.quant)
+        def emissions(dev):
+            return evidence_emissions(args.quality, wav, audio_key, work, dev, args.window_s,
+                                      args.context_s, None if args.no_separate else mix_wav, args.quant)
+    log_probs, evidence = on_gpu_or_cpu("emissions", args.device, emissions)
     log(f"emissions: {log_probs.size(0)} frames x {log_probs.size(1)} labels")
 
     rms = frame_rms(wav)
@@ -6121,5 +6230,5 @@ if __name__ == "__main__":
         sys.exit(max(self_test_syllables(), self_test_normalize(), self_test_sections(), self_test_garbage(),
                      self_test_even_letters(), self_test_estimated(), self_test_spacing(), self_test_late(), self_test_band(),
                      self_test_dup(), self_test_cache(), self_test_fused(), self_test_espeak(), self_test_separate_only(),
-                     self_test_model_files(), self_test_lag()))
+                     self_test_model_files(), self_test_gpu_fallback(), self_test_lag()))
     main()

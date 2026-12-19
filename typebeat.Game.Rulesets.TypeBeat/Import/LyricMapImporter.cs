@@ -535,7 +535,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                 progress(SEPARATING_VOCALS_PROGRESS);
 
-                (int exitCode, string tail) = await (runner ?? ImportProcessRunner.RunProcessAsync)(psi, progress, token).ConfigureAwait(false);
+                (int exitCode, string tail) = await RunAlignerProcessAsync(psi, progress, token, runner).ConfigureAwait(false);
 
                 if (exitCode == ImportProcessRunner.CANCELLED_EXIT_CODE || token.IsCancellationRequested)
                     return (null, null, true);
@@ -944,7 +944,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (vocalModeNotice != null)
                 progress(vocalModeNotice);
 
-            (int exitCode, string tail) = await ImportProcessRunner.RunProcessAsync(psi, progress, token).ConfigureAwait(false);
+            (int exitCode, string tail) = await RunAlignerProcessAsync(psi, progress, token).ConfigureAwait(false);
 
             if (exitCode == ImportProcessRunner.CANCELLED_EXIT_CODE)
                 return (LyricImportResult.Fail("import cancelled"), null, null);
@@ -961,6 +961,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             string timingJson = await File.ReadAllTextAsync(timingPath, token).ConfigureAwait(false);
             return (LyricImportResult.Ok(string.Empty), timingJson, FindProducedVocalsStem(lyricLabDir, outDir));
+        }
+
+        /// <summary>
+        /// One run of the aligner script. The script repeats on the CPU whatever fails on the GPU, as long
+        /// as it lives to see it; a driver fault can end the process instead, and then the whole run is
+        /// repeated here without the GPU. Such an end is any exit code but the script's own: 0, 1 (a raised
+        /// error) and 2 (a command line it rejects), which another run would only repeat.
+        /// </summary>
+        internal static async Task<(int ExitCode, string Tail)> RunAlignerProcessAsync(ProcessStartInfo psi, Action<string> progress, CancellationToken token, ProcessRunner? runner = null)
+        {
+            runner ??= ImportProcessRunner.RunProcessAsync;
+
+            var result = await runner(psi, progress, token).ConfigureAwait(false);
+            int device = psi.ArgumentList.IndexOf("--device");
+
+            if (device < 0 || result.ExitCode is 0 or 1 or 2 or ImportProcessRunner.CANCELLED_EXIT_CODE || token.IsCancellationRequested)
+                return result;
+
+            Logger.Log($"The aligner died on the GPU (exit code {result.ExitCode}), running it on the CPU instead: {result.Tail}", LoggingTarget.Runtime, LogLevel.Important);
+            psi.ArgumentList.RemoveAt(device + 1);
+            psi.ArgumentList.RemoveAt(device);
+            return await runner(psi, progress, token).ConfigureAwait(false);
         }
 
         /// <summary>
