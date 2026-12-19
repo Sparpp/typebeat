@@ -480,6 +480,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
         private double? lastUpdateTime;
 
+        /// <summary>The time the last <see cref="Update"/> advanced to, or null before the first.</summary>
+        internal double? LastUpdateTime => lastUpdateTime;
+
         // legacyJapaneseSpaces is the Japanese Polyglot SPACE era (backlog 415): a replay recorded
         // without extended bit 8 keeps the authored original-script spaces between Japanese words as
         // cells (PolyglotLine.Derive). A CELL LIST era, so it is fixed here at construction rather
@@ -631,7 +634,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             furthestActiveLine = -1;
             Array.Clear(lineSealed);
             Array.Clear(lineAbandoned);
-            Array.Clear(rollingSamples);
             syncTimeline.Clear();
 
             foreach (JudgementType type in Enum.GetValues<JudgementType>())
@@ -655,8 +657,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             wpmClockArmedAt = 0;
             lastUpdateTime = null;
 
-            rollingCount = 0;
-            rollingNext = 0;
+            rollingSamples.Clear();
+            firstRollingSample = null;
+            elapsedRealTimeMs = 0;
 
             countTimedCells();
         }
@@ -757,7 +760,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
         /// <summary>
         /// Step (1) of <see cref="Update"/>: the WPM clock's accrual over the frame ending at
-        /// <paramref name="time"/>, and the frame time it is measured from next.
+        /// <paramref name="time"/>, the HUD window's (which runs whatever the player is doing), and the
+        /// frame time both are measured from next.
         /// </summary>
         private void accrueActiveTime(double time, double clockRate)
         {
@@ -775,6 +779,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             //     state, which is more machinery than the milliseconds are worth.
             if (lastUpdateTime is double last)
             {
+                advanceRollingWindow(time - last, clockRate);
+
                 if (activeLineIndex != -1 && !IsLineComplete && !isFinished && clockRunsFrom(last) is double from)
                     activeRealTimeMs += Math.Max(0, time - from) / sanitisedRate(clockRate);
             }

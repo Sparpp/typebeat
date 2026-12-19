@@ -97,7 +97,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.Multiple(() =>
             {
                 Assert.That(engine.LiveWpm, Is.EqualTo(input.Length * 24).Within(1e-6));
-                Assert.That(engine.LiveRollingWpm, Is.EqualTo(input.Length * 24).Within(1e-6));
+                // Every input is inside the readout's first 2500 ms, so each is worth (1/5)/(2500/60000).
+                Assert.That(engine.LiveRollingWpm, Is.EqualTo(input.Length * 4.8).Within(1e-6));
                 Assert.That(engine.BuildResults().Wpm, Is.EqualTo(engine.LiveWpm));
                 Assert.That(engine.Mistypes, Is.Zero);
             });

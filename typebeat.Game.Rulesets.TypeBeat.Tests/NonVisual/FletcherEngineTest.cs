@@ -1078,12 +1078,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.IsTrue(typing.ProcessKey('f', 2700));
             Assert.AreEqual(52.5, typing.LiveWpm, 1e-9);
 
-            // The HUD's readout, which is the surface that actually broke. The ring holds all 7
-            // presses; the oldest stamp is 0 ('a', typed on the activation frame) and the newest is
-            // 1600 ('f'), so 6 inter-key gaps over 1600 ms of clocked time = (6/5)/(1600/60000) = 45.
-            // With the clock frozen 'd', 'e' and 'f' all carried the same 1500 stamp: the span
-            // collapsed to 1500 and the readout read 48.
-            Assert.AreEqual(45.0, typing.LiveRollingWpm, 1e-9);
         }
 
         /// <summary>

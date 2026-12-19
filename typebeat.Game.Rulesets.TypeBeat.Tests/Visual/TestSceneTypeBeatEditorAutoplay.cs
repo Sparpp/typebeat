@@ -105,7 +105,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("every cell typed", () =>
                 playfield()!.Engine.Lines[0].Cells.Where(c => c.IsTypeable).All(c => c.State == CellState.Correct));
             double expectedRate = editorRate;
-            string expectedPp = "", expectedWpm = "";
+            string expectedPp = "";
+            Func<double, string>? wpmNowAt = null;
             AddStep("calculate expected counters at the selected rate", () =>
             {
                 var state = editorPlayer()!.GameplayState;
@@ -155,13 +156,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     Lines = source,
                 });
                 var replay = editorPlayer()!.ChildrenOfType<DrawableTypeBeatRuleset>().Single().ReplayScore!.Replay!;
-                ReplayEngineFeed.RebuildTo(reference, replay.Frames, source.Max(l => l.EndTime), expectedRate);
-                expectedWpm = reference.LiveRollingWpm.ToString("0");
+                wpmNowAt = rate =>
+                {
+                    ReplayEngineFeed.RebuildTo(reference, replay.Frames, playfield()!.Engine.LastUpdateTime!.Value, rate);
+                    return reference.LiveRollingWpm.ToString("0");
+                };
             });
             AddUntilStep("pp preview uses the expected rate and duration", () =>
                 playfield()!.ChildrenOfType<TypeBeatPpCounter>().Single().DisplayedText == expectedPp);
+            // The readout moves with the song, so it is compared at a moment when the two ways of getting
+            // the rate wrong, leaving the editor tempo out and applying it twice, both read differently.
             AddUntilStep("wpm preview uses the expected rate", () =>
-                playfield()!.ChildrenOfType<TypeBeatWpmCounter>().Single().DisplayedText == expectedWpm);
+            {
+                string expected = wpmNowAt!(expectedRate);
+                return expected != wpmNowAt(1) && expected != wpmNowAt(expectedRate * expectedRate)
+                                               && playfield()!.ChildrenOfType<TypeBeatWpmCounter>().Single().DisplayedText == expected;
+            });
         }
 
         private EditorPlayer? editorPlayer() => Stack.ChildrenOfType<EditorPlayer>().SingleOrDefault();

@@ -1,8 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-// TypingEngine, PACE AND RESULTS: the active-time WPM clock and its lazy arm, the rolling WPM
-// ring, the live accuracy and sync readouts, and the results summary built from them.
+// TypingEngine, PACE AND RESULTS: the active-time WPM clock and its lazy arm, the HUD's rolling
+// WPM window, the live accuracy and sync readouts, and the results summary built from them.
 
 using System;
 using System.Collections.Generic;
@@ -13,8 +13,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 {
     public sealed partial class TypingEngine
     {
-        /// <summary>How many of the most recent correct keypresses <see cref="LiveRollingWpm"/> averages over.</summary>
-        private const int rolling_wpm_window = 30;
+        /// <summary>How much of the most recent real time <see cref="LiveRollingWpm"/> averages over, in milliseconds.</summary>
+        private const double rolling_wpm_window_ms = 5000;
+
+        /// <summary>
+        /// The least time <see cref="LiveRollingWpm"/> divides by. At the start of a run there is less
+        /// than a window behind the player, and two presses a few milliseconds apart would otherwise
+        /// read as thousands of WPM; with this the readout climbs from zero instead.
+        /// </summary>
+        private const double rolling_wpm_minimum_ms = 2500;
 
         /// <summary>correctKeypresses / allCharKeypresses; 1.0 before any keypress.</summary>
         public double LiveAccuracy => totalKeypresses == 0 ? 1.0 : correctKeypresses / (double)totalKeypresses;
@@ -38,38 +45,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         }
 
         /// <summary>
-        /// Gross WPM over the last <see cref="rolling_wpm_window"/> correct keypresses: the HUD's live
-        /// readout, so the number tracks how fast the player is typing RIGHT NOW instead of averaging the
-        /// whole run flat. Display only; <see cref="LiveWpm"/> and <see cref="ResultsSummary.Wpm"/> keep
-        /// the whole-run figure.
-        /// Falls back to <see cref="LiveWpm"/> until the window holds at least two presses spread over a
-        /// non-zero span, so the readout is meaningful from the first seconds instead of flapping.
-        /// The clock is active time, exactly like <see cref="LiveWpm"/>: count-ins, instrumental gaps and
-        /// post-line-completion waits do not decay the value, they simply do not pass. Being stamped in
-        /// that same REAL-time currency (see <see cref="activeRealTimeMs"/>), this inherits the
-        /// speed-adjusting-mod correction for free and must never be scaled by the rate a second time.
+        /// The HUD's live readout: WPM over the last <see cref="rolling_wpm_window_ms"/> of real time,
+        /// so the number tracks how fast the player is typing RIGHT NOW and reacts as quickly on a slow
+        /// section as on a fast one. Display only. Every accepted keypress counts the moment it lands
+        /// and a wrong one never does.
+        ///
+        /// <para>THE CLOCK NEVER STOPS, unlike <see cref="LiveWpm"/>'s. Waiting for the next line, an
+        /// instrumental and a pause mid-word all pass as time, so the readout falls through them and
+        /// reaches 0 once the window is empty. A clock that stopped between lines joined the end of one
+        /// line to the start of the next as if the player had never rested, which read far above what
+        /// a typing test gives the same keystrokes (backlog 590).</para>
+        ///
+        /// <para>The window is REAL time (see <see cref="elapsedRealTimeMs"/>), so a speed-adjusting
+        /// mod is already accounted for and the rate must never be applied here a second time.</para>
         /// </summary>
         public double LiveRollingWpm
         {
             get
             {
-                if (rollingCount < 2)
-                    return LiveWpm;
+                if (rollingSamples.Count == 0)
+                    return 0;
 
-                // Once the ring is full, the next slot to write is also the oldest entry.
-                double oldest = rollingSamples[rollingCount < rolling_wpm_window ? 0 : rollingNext];
-                double newest = rollingSamples[(rollingNext + rolling_wpm_window - 1) % rolling_wpm_window];
-                double spanMs = newest - oldest;
+                double spanMs = Math.Clamp(elapsedRealTimeMs - firstRollingSample!.Value, rolling_wpm_minimum_ms, rolling_wpm_window_ms);
 
-                // Every press in the window landed within a single frame, so active time never advanced
-                // between them: there is no span to divide by, defer to the whole-run figure.
-                if (spanMs <= 0)
-                    return LiveWpm;
-
-                // n presses bound n-1 inter-key gaps, so the span covers (n-1) chars' worth of typing,
-                // not n. Using n would inflate the readout by n/(n-1) (3.4% at a 30-press window, and
-                // badly more while the window is still filling).
-                return ((rollingCount - 1) / 5.0) / (spanMs / 60000.0);
+                return (rollingSamples.Count / 5.0) / (spanMs / 60000.0);
             }
         }
 
@@ -95,8 +94,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             }
         }
 
-        /// <summary>Ring buffer of the ACTIVE-REAL-TIME stamps of the last correct keypresses (see <see cref="LiveRollingWpm"/>).</summary>
-        private readonly double[] rollingSamples = new double[rolling_wpm_window];
+        /// <summary>
+        /// The <see cref="elapsedRealTimeMs"/> stamps of the accepted keypresses still inside
+        /// <see cref="LiveRollingWpm"/>'s window, oldest first.
+        /// </summary>
+        private readonly Queue<double> rollingSamples = new Queue<double>();
+
+        /// <summary>The stamp of the run's first accepted keypress, or null before there is one.</summary>
+        private double? firstRollingSample;
+
+        /// <summary>
+        /// REAL (wall-clock) milliseconds of song that have passed under <see cref="Update"/>, whatever
+        /// the player was doing: each frame's beatmap milliseconds divided by the clock rate that applied
+        /// over it, like <see cref="activeRealTimeMs"/> but with no condition on the active line. Only
+        /// <see cref="LiveRollingWpm"/> reads it.
+        /// </summary>
+        private double elapsedRealTimeMs;
 
         /// <summary>
         /// The WPM clock: REAL (wall-clock) milliseconds spent with a line active, incomplete and the
@@ -104,7 +117,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// beatmap times, so each segment is divided by the clock rate that applied over it. Under Half
         /// Time (0.75x) 2000 ms of beatmap time is 2666.67 ms the player really had, and under Double
         /// Time (1.5x) it is 1333.33 ms. Nothing in judgement reads this; it only feeds
-        /// <see cref="LiveWpm"/>, <see cref="LiveRollingWpm"/> and <see cref="ResultsSummary.Wpm"/>.
+        /// <see cref="LiveWpm"/> and <see cref="ResultsSummary.Wpm"/>.
         /// </summary>
         private double activeRealTimeMs;
 
@@ -129,10 +142,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
         private double wpmClockArmedAt;
 
-        private int rollingCount; // entries held in rollingSamples, capped at rolling_wpm_window
-
-        private int rollingNext;  // next slot to write; also the oldest entry once the ring is full
-
         /// <summary>
         /// The instant from which the WPM/sync active-time clock runs across the frame that STARTED at
         /// <paramref name="previousTime"/>, or null when it does not run over that frame at all.
@@ -156,8 +165,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// <see cref="ProcessKey"/> has no time gate of its own: the player really can type there, up
         /// to 1500 ms per line (unboundedly, before 218 bounded the roll). Every character they land
         /// is counted by <see cref="countCorrectCells"/> for the rest of the run, so counting them
-        /// against a stopped clock walked <see cref="LiveWpm"/> and <see cref="LiveRollingWpm"/>
-        /// upward for free.</para>
+        /// against a stopped clock walked <see cref="LiveWpm"/> upward for free.</para>
         ///
         /// <para>THE LAZY ARM. So the clock arms on the FIRST press the player puts on such a line
         /// (<see cref="armWpmClockAheadOfTheCue"/>) and runs from that press's own time onward. Not
@@ -349,18 +357,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         }
 
         /// <summary>
-        /// Record one correct keypress at the current active REAL time for <see cref="LiveRollingWpm"/>.
+        /// Record one accepted keypress at the current REAL time for <see cref="LiveRollingWpm"/>.
         /// Nothing reads this back into judgement, so it can never move a score. <see cref="ProcessBackspace"/>
-        /// deliberately does NOT pop: the buffer is what the player typed, not what the cells currently
+        /// deliberately does NOT pop: the window is what the player typed, not what the cells currently
         /// hold, so backspacing and retyping simply logs another (later) press.
         /// </summary>
         private void pushRollingSample()
         {
-            rollingSamples[rollingNext] = activeRealTimeMs;
-            rollingNext = (rollingNext + 1) % rolling_wpm_window;
+            firstRollingSample ??= elapsedRealTimeMs;
+            rollingSamples.Enqueue(elapsedRealTimeMs);
+        }
 
-            if (rollingCount < rolling_wpm_window)
-                rollingCount++;
+        /// <summary>
+        /// Advance the rolling readout's clock by one frame of <paramref name="beatmapMs"/> beatmap
+        /// milliseconds, and drop the presses that have left its window.
+        /// </summary>
+        private void advanceRollingWindow(double beatmapMs, double clockRate)
+        {
+            elapsedRealTimeMs += Math.Max(0, beatmapMs) / sanitisedRate(clockRate);
+
+            while (rollingSamples.Count > 0 && elapsedRealTimeMs - rollingSamples.Peek() >= rolling_wpm_window_ms)
+                rollingSamples.Dequeue();
         }
     }
 }
