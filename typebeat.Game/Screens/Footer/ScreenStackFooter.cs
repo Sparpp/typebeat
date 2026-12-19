@@ -115,12 +115,7 @@ namespace typebeat.Game.Screens.Footer
                     osuScreen.LoadComponentsAgainstScreenDependencies(buttons);
 
                     Footer.SetButtons(buttons);
-
-                    // a screen without footer buttons gets no footer bar at all.
-                    if (buttons.Count > 0)
-                        Footer.Show();
-                    else
-                        Footer.Hide();
+                    Footer.Show();
                 }
             }
             else

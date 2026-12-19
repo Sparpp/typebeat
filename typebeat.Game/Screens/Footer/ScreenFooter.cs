@@ -28,6 +28,11 @@ namespace typebeat.Game.Screens.Footer
 
         public const int HEIGHT = 50;
 
+        /// <summary>
+        /// Where the footer buttons start. They keep the place they had beside the back button that used to sit at the left edge.
+        /// </summary>
+        private const float buttons_left_offset = OsuGame.SCREEN_EDGE_MARGIN + 300;
+
         private const float delay_per_button = 30;
         private const double transition_duration = 500;
 
@@ -76,7 +81,7 @@ namespace typebeat.Game.Screens.Footer
                 new GridContainer
                 {
                     RelativeSizeAxes = Axes.Both,
-                    Padding = new MarginPadding { Left = OsuGame.SCREEN_EDGE_MARGIN },
+                    Padding = new MarginPadding { Left = buttons_left_offset },
                     ColumnDimensions = new[]
                     {
                         new Dimension(GridSizeMode.AutoSize),
@@ -108,7 +113,7 @@ namespace typebeat.Game.Screens.Footer
                 hiddenButtonsContainer = new Container<ScreenFooterButton>
                 {
                     Name = "Hidden footer buttons",
-                    Margin = new MarginPadding { Left = OsuGame.SCREEN_EDGE_MARGIN },
+                    Margin = new MarginPadding { Left = buttons_left_offset },
                     Y = ScreenFooterButton.CORNER_RADIUS,
                     Anchor = Anchor.BottomLeft,
                     Origin = Anchor.BottomLeft,

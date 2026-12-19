@@ -185,7 +185,6 @@ namespace typebeat.Game.Screens.Select
 
         private partial class PlayerLoader : Play.PlayerLoader
         {
-            // Keeps the legacy back button hidden; the footer bar itself hides as this screen provides no footer buttons.
             public override bool ShowFooter => !QuickRestart;
 
             public PlayerLoader(Func<Player> createPlayer)

@@ -35,7 +35,6 @@ namespace typebeat.Game.Screens
         /// Whether a footer should be displayed underneath the screen.
         /// </summary>
         /// <remarks>
-        /// The footer bar is only shown while the screen provides buttons via <see cref="CreateFooterButtons"/>.
         /// The legacy back button is never shown on such a screen; the <see cref="GlobalAction.Back"/> action still goes through the footer.
         /// </remarks>
         bool ShowFooter { get; }
