@@ -4,7 +4,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Text;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
@@ -23,6 +22,7 @@ using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Edit.Review;
@@ -738,8 +738,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         }
 
         /// <summary>
-        /// The word's split as it is now (its letters with <c>|</c> at each cut), found where the flag points today;
-        /// the snapshotted word when it can't be found.
+        /// The word's split as it is now (its letters with <c>|</c> at each cut, the ones the editor shows whether they were
+        /// authored or follow from how many pieces it has), found where the flag points today; the snapshotted word when it
+        /// can't be found.
         /// </summary>
         private string currentSplit(APIMapReviewFlag place, long key)
         {
@@ -763,17 +764,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             if (unit.Text != word)
                 return word;
 
-            var split = new StringBuilder(word);
-
-            for (int i = unit.SyllableSplits.Count - 1; i >= 0; i--)
-            {
-                int at = unit.SyllableSplits[i];
-
-                if (at > 0 && at < word.Length)
-                    split.Insert(at, MapReviewWire.SPLIT_CUT);
-            }
-
-            return split.ToString();
+            return string.Join(MapReviewWire.SPLIT_CUT, SyllableSegments.SegmentTexts(word, SyllableSegments.SplitsFor(unit)));
         }
 
         /// <summary>

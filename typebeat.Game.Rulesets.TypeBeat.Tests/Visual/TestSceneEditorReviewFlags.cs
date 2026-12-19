@@ -67,10 +67,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             addLine(beatmap, 0, 1000, 3000, ("hello", 1000, 1900), ("world", 2000, 2900));
             addLine(beatmap, 1, 3000, 5000, ("second", 3000, 3900), ("line", 4000, 4900));
             addLine(beatmap, 2, 5000, 7000, ("third", 5000, 5900), ("line", 6000, 6900));
+            // The last "line" is in two pieces, cut where the game cuts it (nobody moved the cut, so none is stored).
+            subdivide((TypeBeatHitObject)beatmap.HitObjects[^1], 1, 6400);
 
             ReviewTestSetup.Stamp(beatmap.BeatmapInfo);
 
             return beatmap;
+        }
+
+        private static void subdivide(TypeBeatHitObject hitObject, int unitIndex, double time)
+        {
+            var line = hitObject.Line;
+            var units = line.Units.ToArray();
+            var unit = units[unitIndex];
+
+            units[unitIndex] = new TimedUnit
+            {
+                Text = unit.Text, StartTime = unit.StartTime, EndTime = unit.EndTime, Source = unit.Source, Confidence = unit.Confidence,
+                SyllableBoundaries = new[] { time },
+            };
+
+            hitObject.Line = new LyricLine
+            {
+                RawText = line.RawText, StartTime = line.StartTime, EndTime = line.EndTime, SingEndTime = line.SingEndTime, Units = units,
+            };
         }
 
         private static void addLine(Beatmap beatmap, int index, double start, double end, params (string Text, double Start, double End)[] words)
@@ -848,6 +868,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("which is", () => popover.BuildFlag(out _)?.TargetSplit, () => Is.EqualTo("hel|lo"));
             AddStep("say how many pieces instead", () => popover.DetailBox.Text = "3");
             AddAssert("which is a count, not a split", () => popover.BuildFlag(out _) is APIMapReviewFlag f && f.TargetCount == 3 && f.TargetSplit == null);
+        }
+
+        [Test]
+        public void TestASubdivisionFlagStartsFromTheWordsSubdivisions()
+        {
+            ReviewFlagPopover popover = null!;
+            string shown = string.Empty;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddAssert("the line list shows the word cut", () =>
+            {
+                shown = TypeBeatEditorOperations.PipeDisplayText(lyricLines()[2]).Split(' ')[1];
+                return shown.Replace("|", string.Empty) == "line" && shown.Contains('|');
+            });
+
+            AddStep("flag that word", () => compose().LineList.PopoverAnchor.Open(
+                ReviewFlagTarget.ForNew(ReviewAnchors.CaptureWord(lyricLines(), 2, 1, ReviewFlagPart.Whole)), rowOf(2)));
+            AddUntilStep("popover open", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible);
+            AddStep("pick subdivisions", () => popover.KindButton(ReviewFlagKind.Subdivisions).TriggerClick());
+            AddAssert("the box holds the same cuts", () => popover.DetailBox.Text, () => Is.EqualTo(shown));
+            AddAssert("which say nothing until changed", () => popover.BuildFlag(out _) is APIMapReviewFlag f && f.TargetSplit == null && f.TargetCount == null);
+
+            AddStep("take the cut out", () => popover.DetailBox.Text = "line");
+            AddAssert("which asks for the word whole", () => popover.BuildFlag(out _)?.TargetSplit, () => Is.EqualTo("line"));
         }
 
         [Test]
