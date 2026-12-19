@@ -69,6 +69,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             bool editable = compose.MenuCanEdit;
 
+            // Past either end of the map there is no line under the cursor, and the active one stands in, as it does for Paste.
+            var pasteLine = line ?? state.ActiveLine.Value;
+
             return new MenuItem[]
             {
                 // The "add line" button's, at the time right-clicked (snapped as a click there seeks).
@@ -78,10 +81,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         compose.DetailPanel.AddLineAt(time);
                 }),
                 // The word paste, into the line right-clicked at the time right-clicked: what a click there and Paste do.
-                Item("Paste words here", editable && line != null && state.ActiveLine.Value == line && compose.ClipboardHoldsWords, () =>
+                Item("Paste words here", editable && pasteLine != null && state.ActiveLine.Value == pasteLine && compose.ClipboardHoldsWords, () =>
                 {
-                    if (line != null && state.ActiveLine.Value == line)
-                        compose.PasteWordsAt(line, time);
+                    if (pasteLine != null && state.ActiveLine.Value == pasteLine)
+                        compose.PasteWordsAt(pasteLine, time);
                 }),
             };
         }

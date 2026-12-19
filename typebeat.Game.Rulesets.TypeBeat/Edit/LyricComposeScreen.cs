@@ -667,12 +667,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>
         /// The WORD paste (Paste): the copied words are INSERTED into the active line at the playhead
         /// (backlog 344, <see cref="TypeBeatEditorOperations.PasteWordsAtTime"/>), whatever word is
-        /// selected, so a word copied and pasted straight back into its own line goes in again.
+        /// selected, so a word copied and pasted straight back into its own line goes in again. With the
+        /// playhead past either end of the map they extend it
+        /// (<see cref="TypeBeatEditorOperations.PasteWordsAnywhere"/>).
         /// </summary>
         private void insertUnitRun(LyricTimingClipboard.UnitTimingsPayload run)
         {
             if (state.ActiveLine.Value is TypeBeatHitObject line)
-                showWordPasteResult(TypeBeatEditorOperations.PasteWordsAtTime(EditorBeatmap, line, editorClock.CurrentTime, run));
+                insertUnitRunAt(run, line, editorClock.CurrentTime);
+        }
+
+        private void insertUnitRunAt(LyricTimingClipboard.UnitTimingsPayload run, TypeBeatHitObject line, double time)
+        {
+            var (result, pastedOnto) = TypeBeatEditorOperations.PasteWordsAnywhere(EditorBeatmap, line, time, run);
+
+            // Another line than the active one took the words: it is the one to show, and only once it is active do its
+            // words take the selection.
+            if (result.Landed && pastedOnto != state.ActiveLine.Value)
+            {
+                state.SelectedLine.Value = pastedOnto;
+                updateActiveLine();
+
+                if (state.ActiveLine.Value != pastedOnto)
+                    return;
+            }
+
+            showWordPasteResult(result);
         }
 
         /// <summary>

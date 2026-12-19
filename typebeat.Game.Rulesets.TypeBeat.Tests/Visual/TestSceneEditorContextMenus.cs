@@ -301,6 +301,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestPasteWordsHereWorksPastTheLastLine()
+        {
+            AddStep("copy line 0's hello", () =>
+            {
+                state().SelectLine(lineAt(0));
+                compose().ApplySelection();
+                state().SelectUnit(0);
+                compose().Copy();
+            });
+            showOnStrip(8000);
+
+            rightClick("right-click past the last line", () => at(8000));
+            clickItem("Paste words here");
+
+            AddUntilStep("the last line took hello", () => lineAt(2).Line.RawText, () => Is.EqualTo("third line hello"));
+            AddAssert("at the time right-clicked", () => lineAt(2).Line.Units[2].StartTime, () => Is.EqualTo(8000).Within(2));
+            AddUntilStep("it is the line shown, with hello selected", () => state().ActiveLine.Value == lineAt(2) && state().SelectedUnitIndices.SequenceEqual(new[] { 2 }));
+        }
+
+        [Test]
         public void TestUnderReviewTheMenusOfferNoEdits()
         {
             AddStep("have a sent flag of their own", () =>

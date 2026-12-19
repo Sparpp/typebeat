@@ -7,6 +7,7 @@ using NUnit.Framework;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
+using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit;
 
@@ -304,6 +305,133 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(target.Line.RawText, Is.EqualTo("red eat green pie eat"));
                 Assert.That(target.Line.UnromanisedWords.Single().Position, Is.EqualTo(4));
             });
+        }
+
+        private static (WordPasteResult Result, TypeBeatHitObject Line) pasteAnywhere(EditorBeatmap editorBeatmap, int active, double time, LyricTimingClipboard.UnitTimingsPayload payload)
+            => TypeBeatEditorOperations.PasteWordsAnywhere(editorBeatmap, lineAt(editorBeatmap, active), time, payload);
+
+        private static int breaksOffered(EditorBeatmap editorBeatmap)
+            => InstrumentalGaps.Compute(TypeBeatEditorOperations.OrderedLines(editorBeatmap).Select(l => TypingLine.FromLyricLine(l.Line)).ToArray()).Count;
+
+        /// <summary>
+        /// Past the last line (sung to 6300, its window to 9000) the words join it while the silence is too short to be a
+        /// break, and the line's end follows them. Whichever line is active: there is no other one out there.
+        /// </summary>
+        [TestCase(9500)]
+        [TestCase(16299)]
+        public void PastTheLastLineACloseRunJoinsItAndTheLineGrows(double time)
+        {
+            var editorBeatmap = createBeatmap();
+            var last = lineAt(editorBeatmap, 1);
+
+            Assert.That(pasteAnywhere(editorBeatmap, 0, time, copy(editorBeatmap, 0, 1)), Is.EqualTo((new WordPasteResult(WordPasteOutcome.Inserted, 3, 1), last)));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(TypeBeatEditorOperations.OrderedLines(editorBeatmap), Has.Count.EqualTo(2));
+                Assert.That(last.Line.RawText, Is.EqualTo("red green pie apple"));
+                Assert.That(span(last.Line.Units[3]), Is.EqualTo((time, time + 1200)));
+                Assert.That(last.Line.Units[3].SyllableBoundaries, Is.EqualTo(new[] { time + 300 }));
+                Assert.That(last.Line.SingEndTime, Is.EqualTo(time + 1200));
+                Assert.That(last.Line.EndTime, Is.GreaterThanOrEqualTo(time + 1200));
+            });
+
+            assertReopensAsLeft(editorBeatmap);
+        }
+
+        /// <summary>
+        /// From where the silence is a break, the words are a line of their own, so the player can skip to them. Their timing is
+        /// the copied one, the old last line keeps its words, and it is all one undo.
+        /// </summary>
+        [TestCase(16300)]
+        [TestCase(40000)]
+        public void PastTheLastLineAFarRunIsALineOfItsOwn(double time)
+        {
+            var editorBeatmap = createBeatmap();
+            var changeHandler = new RulesetBeatmapChangeHandler(editorBeatmap, new TypeBeatRuleset());
+            string before = encode(editorBeatmap);
+
+            var (result, added) = pasteAnywhere(editorBeatmap, 1, time, copy(editorBeatmap, 0, 1, 2));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(result, Is.EqualTo(new WordPasteResult(WordPasteOutcome.Inserted, 0, 2)));
+                Assert.That(lineAt(editorBeatmap, 2), Is.SameAs(added));
+                Assert.That(added.Line.RawText, Is.EqualTo("apple now"));
+                Assert.That(added.Line.StartTime, Is.EqualTo(time));
+                Assert.That(added.Line.Units.Select(span), Is.EqualTo(new[] { (time, time + 1200), (time + 1500, time + 1900) }));
+                Assert.That(added.Line.Units[0].SyllableBoundaries, Is.EqualTo(new[] { time + 300 }));
+                Assert.That(added.Line.Units[0].SyllableSplits, Is.EqualTo(new[] { 2 }));
+                Assert.That(lineAt(editorBeatmap, 1).Line.RawText, Is.EqualTo("red green pie"));
+                Assert.That(lineAt(editorBeatmap, 1).Line.Units.Select(span), Is.EqualTo(new[] { (5000d, 5300d), (5400d, 5900d), (6000d, 6300d) }));
+                Assert.That(breaksOffered(editorBeatmap), Is.EqualTo(1));
+            });
+
+            assertReopensAsLeft(editorBeatmap);
+
+            changeHandler.RestoreState(-1);
+            Assert.That(encode(editorBeatmap), Is.EqualTo(before));
+            Assert.That(changeHandler.CanUndo.Value, Is.False);
+        }
+
+        /// <summary>Before the first line (from 1000) the words are always a line of their own, however close: that line's start is the mapper's.</summary>
+        [TestCase(200, 800)]
+        [TestCase(0, 1000)]
+        public void BeforeTheFirstLineTheRunIsALineOfItsOwnScaledIntoTheRoom(double time, double room)
+        {
+            var editorBeatmap = createBeatmap();
+            var first = lineAt(editorBeatmap, 0);
+
+            var (result, added) = pasteAnywhere(editorBeatmap, 1, time, copy(editorBeatmap, 0, 1));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(result, Is.EqualTo(new WordPasteResult(WordPasteOutcome.Inserted, 0, 1)));
+                Assert.That(lineAt(editorBeatmap, 0), Is.SameAs(added));
+                Assert.That((added.Line.StartTime, added.Line.EndTime), Is.EqualTo((time, 1000d)));
+                Assert.That(span(added.Line.Units.Single()), Is.EqualTo((time, 1000d)));
+                Assert.That(added.Line.Units.Single().SyllableBoundaries, Is.EqualTo(new[] { time + 300 * room / 1200 }));
+                Assert.That(first.Line.StartTime, Is.EqualTo(1000));
+                Assert.That(first.Line.RawText, Is.EqualTo("eat apple now"));
+            });
+
+            assertReopensAsLeft(editorBeatmap);
+        }
+
+        /// <summary>The song's end is as far as the words can go: a run is scaled to stop there, and refused where nothing is left.</summary>
+        [Test]
+        public void TheSongsEndIsTheWall()
+        {
+            var editorBeatmap = createBeatmap();
+            TypeBeatEditorOperations.SetTrackLengthSource(editorBeatmap, () => 20600);
+
+            var (_, added) = pasteAnywhere(editorBeatmap, 1, 20000, copy(editorBeatmap, 0, 1));
+
+            Assert.That(span(added.Line.Units.Single()), Is.EqualTo((20000d, 20600d)));
+            Assert.That(added.Line.EndTime, Is.EqualTo(20600));
+            assertReopensAsLeft(editorBeatmap);
+        }
+
+        [TestCase(20598, WordPasteOutcome.InsertNoRoom, TestName = "Refused at the end of the song")]
+        [TestCase(980, WordPasteOutcome.InsertNoRoom, TestName = "Refused right before the first line")]
+        [TestCase(6000, WordPasteOutcome.OutsideLine, TestName = "Refused in a line that is not the active one")]
+        public void ARefusedPasteAnywhereChangesNothing(double time, WordPasteOutcome expected)
+        {
+            var editorBeatmap = createBeatmap();
+            TypeBeatEditorOperations.SetTrackLengthSource(editorBeatmap, () => 20600);
+            string before = encode(editorBeatmap);
+
+            Assert.That(pasteAnywhere(editorBeatmap, 0, time, copy(editorBeatmap, 0, 1)).Result.Outcome, Is.EqualTo(expected));
+            Assert.That(encode(editorBeatmap), Is.EqualTo(before));
+        }
+
+        [Test]
+        public void ALineTimedMapTakesNoWordsPastItsEndsEither()
+        {
+            var editorBeatmap = createBeatmap(TimingGranularity.Line);
+
+            Assert.That(pasteAnywhere(editorBeatmap, 1, 40000, copy(editorBeatmap, 0, 1)).Result.Outcome, Is.EqualTo(WordPasteOutcome.LineGranularity));
+            Assert.That(TypeBeatEditorOperations.OrderedLines(editorBeatmap), Has.Count.EqualTo(2));
         }
 
         [TestCase(4000, WordPasteOutcome.OutsideLine, TestName = "Refused before the line")]

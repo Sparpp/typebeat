@@ -4668,17 +4668,109 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// </summary>
         public static WordPasteResult PasteWordsAtTime(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, double time, LyricTimingClipboard.UnitTimingsPayload payload)
         {
-            var line = hitObject.Line;
+            if (wordPasteRefusal(hitObject, payload) is WordPasteResult refused)
+                return refused;
 
+            return time < hitObject.Line.StartTime || time > hitObject.Line.EndTime
+                ? new WordPasteResult(WordPasteOutcome.OutsideLine)
+                : insertWords(editorBeatmap, hitObject, time, payload);
+        }
+
+        /// <summary>
+        /// The word paste anywhere in the song: <see cref="PasteWordsAtTime"/> into <paramref name="hitObject"/>, except past
+        /// either end of the map, where no line is, and the map grows to take the words whichever line is active.
+        ///
+        /// <para>Past the last line they join it while the silence between is short of a break
+        /// (<see cref="InstrumentalGaps.MIN_GAP_MS"/>), and its end follows them. Further out they are a line of their own: a
+        /// silence inside a line can not be skipped by the player and counts as playing time, one between two lines can and
+        /// does not. Before the first line they are always a line of their own, since joining it would move its start, which
+        /// is the mapper's to set (<see cref="SetLineStart"/>).</para>
+        ///
+        /// <para>A run longer than its room (up to the first line, or to the song's end) is scaled into it, and refused under
+        /// <see cref="MIN_WORD_SPAN_MS"/> per word, as inside a line. One undo step.</para>
+        /// </summary>
+        /// <returns>The result, and the line it is about: the one the words are in when they landed.</returns>
+        public static (WordPasteResult Result, TypeBeatHitObject Line) PasteWordsAnywhere(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, double time,
+                                                                                          LyricTimingClipboard.UnitTimingsPayload payload)
+        {
+            var ordered = orderedLines(editorBeatmap);
+            var last = ordered[^1];
+
+            bool beforeFirst = time < ordered[0].Line.StartTime;
+
+            if (!beforeFirst && time <= last.Line.EndTime)
+                return (PasteWordsAtTime(editorBeatmap, hitObject, time, payload), hitObject);
+
+            if (wordPasteRefusal(last, payload) is WordPasteResult refused)
+                return (refused, hitObject);
+
+            if (!beforeFirst && time - last.Line.SingEndTime < InstrumentalGaps.MIN_GAP_MS)
+                return (insertWords(editorBeatmap, last, time, payload), last);
+
+            double room = (beforeFirst ? ordered[0].Line.StartTime : TrackLengthOf(editorBeatmap)) - time;
+
+            if (room >= MIN_WORD_SPAN_MS * payload.Units.Count)
+            {
+                var units = fitInto(payload.Units, room);
+
+                var line = new LyricTimingClipboard.LineTimings
+                {
+                    Units = units,
+                    SingEndOffset = units.Max(u => u.End),
+                    Granularity = last.Granularity,
+                };
+
+                if (InsertCopiedLine(editorBeatmap, time, line) is TypeBeatHitObject added)
+                    return (new WordPasteResult(WordPasteOutcome.Inserted, 0, units.Count), added);
+            }
+
+            return (new WordPasteResult(WordPasteOutcome.InsertNoRoom), hitObject);
+        }
+
+        /// <summary>Why a word paste can not go into <paramref name="hitObject"/> wherever it is aimed, or null when it can.</summary>
+        private static WordPasteResult? wordPasteRefusal(TypeBeatHitObject hitObject, LyricTimingClipboard.UnitTimingsPayload payload)
+        {
             if (hitObject.Granularity == TimingGranularity.Line)
                 return new WordPasteResult(WordPasteOutcome.LineGranularity);
 
             if (payload.Units.Count == 0 || payload.Units.Any(u => string.IsNullOrEmpty(u.Text) || u.Text.Contains(' ')))
                 return new WordPasteResult(WordPasteOutcome.NoText);
 
-            if (time < line.StartTime || time > line.EndTime)
-                return new WordPasteResult(WordPasteOutcome.OutsideLine);
+            return null;
+        }
 
+        /// <summary>
+        /// A copied run as it is when it fits in <paramref name="room"/>, else scaled about its start to end there.
+        /// </summary>
+        private static List<LyricTimingClipboard.UnitSpan> fitInto(List<LyricTimingClipboard.UnitSpan> run, double room)
+        {
+            double length = run.Max(s => s.End);
+
+            if (length <= room)
+                return run;
+
+            // Multiply before dividing, so a whole-millisecond fit lands on whole milliseconds.
+            double fit(double offset) => offset * room / length;
+
+            return run.Select(span => new LyricTimingClipboard.UnitSpan
+            {
+                Start = fit(span.Start),
+                End = fit(span.End),
+                Chars = span.Chars,
+                Text = span.Text,
+                Original = span.Original,
+                OriginalSplits = span.OriginalSplits,
+                Boundaries = span.Boundaries?.Select(fit).ToList(),
+                Splits = span.Splits,
+                Rests = span.Rests?.Select(r => new LyricTimingClipboard.RestSpan { Start = fit(r.Start), End = fit(r.End), SplitChar = r.SplitChar }).ToList(),
+                Holds = span.Holds?.Select(h => new LyricTimingClipboard.HoldSpan { Char = h.Char, Start = fit(h.Start), End = fit(h.End), Ticks = h.Ticks?.Select(fit).ToList() }).ToList(),
+            }).ToList();
+        }
+
+        /// <summary><see cref="PasteWordsAtTime"/>'s insertion, for a paste nothing refuses outright. <paramref name="time"/> may be past the end of the last line.</summary>
+        private static WordPasteResult insertWords(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, double time, LyricTimingClipboard.UnitTimingsPayload payload)
+        {
+            var line = hitObject.Line;
             int n = line.Units.Count;
             string[] tokens = line.RawText.Split(' ');
 
@@ -4700,30 +4792,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (room < MIN_WORD_SPAN_MS * count)
                 return new WordPasteResult(WordPasteOutcome.InsertNoRoom);
 
-            double length = payload.Units.Max(s => s.End);
-            bool scaled = length > room;
-
-            // Multiply before dividing, so a whole-millisecond fit lands on whole milliseconds.
-            double fit(double offset) => scaled ? offset * room / length : offset;
-
+            var run = fitInto(payload.Units, room);
             var units = line.Units.ToList();
             var newTokens = tokens.ToList();
 
             for (int k = 0; k < count; k++)
             {
-                var span = payload.Units[k];
+                var span = run[k];
 
                 units.Insert(insertAt + k, pasteUnit(new TimedUnit { Text = span.Text!, Original = span.Original == span.Text ? null : span.Original, OriginalSplits = span.OriginalSplits ?? Array.Empty<OriginalLyricSplit>(), StartTime = from + span.Start, EndTime = from + span.End, Objects = LyricTimingClipboard.ObjectsOf(span, from) },
-                    new LyricTimingClipboard.UnitSpan
-                    {
-                        Start = fit(span.Start),
-                        End = fit(span.End),
-                        Chars = span.Chars,
-                        Text = span.Text,
-                        Boundaries = span.Boundaries?.Select(fit).ToList(),
-                        Splits = span.Splits,
-                        Rests = span.Rests?.Select(r => new LyricTimingClipboard.RestSpan { Start = fit(r.Start), End = fit(r.End), SplitChar = r.SplitChar }).ToList(),
-                    }, from, spellingTravels: true));
+                    span, from, spellingTravels: true));
 
                 newTokens.Insert(insertAt + k, span.Text!);
             }
@@ -5231,7 +5309,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>Refused: less than <see cref="TypeBeatEditorOperations.MIN_WORD_SPAN_MS"/> per copied word of room at the playhead.</summary>
         InsertNoRoom,
 
-        /// <summary>Refused: an insert with the playhead outside the line's window.</summary>
+        /// <summary>Refused: an insert with the playhead outside the line's window, in another line's.</summary>
         OutsideLine,
 
         /// <summary>Refused: an insert whose payload carries no words (copied before backlog 343).</summary>
