@@ -196,9 +196,24 @@ namespace typebeat.Game.Overlays.Mods
             }
         }
 
+        [Resolved]
+        private StraightEdgesContainer? straightEdges { get; set; }
+
+        /// <summary>
+        /// Whether this column is drawn with straight edges, as it sits in a <see cref="StraightEdgesContainer"/>.
+        /// </summary>
+        protected bool StraightEdges => straightEdges != null;
+
         [BackgroundDependencyLoader]
         private void load(OverlayColourProvider colourProvider)
         {
+            if (StraightEdges)
+            {
+                Shear = Vector2.Zero;
+                triangles.Shear = Vector2.Zero;
+                headerText.Shear = Vector2.Zero;
+            }
+
             contentContainer.BorderColour = ColourInfo.GradientVertical(colourProvider.Background4, colourProvider.Background3);
             contentBackground.Colour = colourProvider.Background4;
         }

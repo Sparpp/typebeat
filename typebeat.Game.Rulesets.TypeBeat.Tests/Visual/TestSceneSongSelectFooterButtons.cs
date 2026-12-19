@@ -5,6 +5,7 @@ using System;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Testing;
 using typebeat.Game.Overlays.Mods;
 using typebeat.Game.Overlays.Toolbar;
@@ -61,5 +62,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddUntilStep("the mod overlay closes", () => modOverlay.State.Value, () => Is.EqualTo(Visibility.Hidden));
         }
+
+        [Test]
+        public void TestBottomBarOnlyShownBehindTheModOverlaysContent()
+        {
+            PushAndConfirm(() => new SoloSongSelect());
+
+            AddUntilStep("the footer buttons are shown", () => Game.ChildrenOfType<FooterButtonMods>().SingleOrDefault() is { IsLoaded: true, IsPresent: true }
+                                                               && buttonsFlow.Count == 3);
+            AddWaitStep("let the buttons come in", 5);
+            AddAssert("no bottom bar", () => footerBackground.IsPresent, () => Is.False);
+
+            AddStep("open the mod overlay", () => modOverlay.Show());
+            AddUntilStep("the bottom bar is shown", () => footerBackground.IsPresent && footerBackground.Alpha == 1);
+
+            AddStep("close the mod overlay", () => modOverlay.Hide());
+            AddUntilStep("the bottom bar is gone again", () => footerBackground.IsPresent, () => Is.False);
+        }
+
+        private Box footerBackground => Game.ChildrenOfType<ScreenFooter>().Single().ChildrenOfType<Box>().Single(b => b.Name == "Footer background");
     }
 }

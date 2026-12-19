@@ -6,6 +6,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterface;
 using osuTK;
 using osuTK.Graphics;
@@ -26,6 +27,15 @@ namespace typebeat.Game.Overlays.Mods
         [Resolved]
         protected OverlayColourProvider ColourProvider { get; private set; } = null!;
 
+        [Resolved]
+        private StraightEdgesContainer? straightEdges { get; set; }
+
+        /// <summary>
+        /// The shear of the display's box: none when it sits in a <see cref="StraightEdgesContainer"/>.
+        /// Content inside the box is counter-sheared by its negation.
+        /// </summary>
+        protected Vector2 BoxShear => straightEdges != null ? Vector2.Zero : OsuGame.SHEAR;
+
         [BackgroundDependencyLoader]
         private void load()
         {
@@ -37,7 +47,7 @@ namespace typebeat.Game.Overlays.Mods
                 Anchor = Anchor.BottomRight,
                 AutoSizeAxes = Axes.X,
                 Height = ShearedButton.DEFAULT_HEIGHT,
-                Shear = OsuGame.SHEAR,
+                Shear = BoxShear,
                 CornerRadius = ShearedButton.CORNER_RADIUS,
                 BorderThickness = ShearedButton.BORDER_THICKNESS,
                 Masking = true,

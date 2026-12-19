@@ -174,8 +174,8 @@ namespace typebeat.Game.Screens.Select
             {
                 new ScrollAdjustsVolume(),
                 onlineLookupSource,
-                // Every sheared control on this screen is drawn with straight edges. This is done here rather than for the
-                // whole screen, so the mod select overlay (loaded with the screen's dependencies) keeps its shear.
+                // Every sheared control on this screen is drawn with straight edges. The mod select overlay (loaded with the
+                // screen's dependencies) straightens its own (see ShearedOverlayContainer.StraightEdges).
                 mainContent = new StraightEdgesContainer
                 {
                     Anchor = Anchor.Centre,

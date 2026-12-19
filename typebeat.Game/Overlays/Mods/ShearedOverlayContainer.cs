@@ -56,6 +56,12 @@ namespace typebeat.Game.Overlays.Mods
 
         protected override bool StartHidden => true;
 
+        /// <summary>
+        /// Whether the overlay's sheared controls, here and in its <see cref="CreateFooterContent">footer content</see>,
+        /// are drawn with straight edges (see <see cref="StraightEdgesContainer"/>).
+        /// </summary>
+        public virtual bool StraightEdges => false;
+
         protected override bool BlockNonPositionalInput => true;
 
         // ShearedOverlayContainers are placed at a layer within the screen container as they rely on ScreenFooter which must be placed there.
@@ -72,7 +78,7 @@ namespace typebeat.Game.Overlays.Mods
         [BackgroundDependencyLoader]
         private void load()
         {
-            Child = TopLevelContent = new Container
+            TopLevelContent = new Container
             {
                 RelativeSizeAxes = Axes.Both,
                 Children = new Drawable[]
@@ -100,6 +106,10 @@ namespace typebeat.Game.Overlays.Mods
                     },
                 }
             };
+
+            Child = StraightEdges
+                ? new StraightEdgesContainer { RelativeSizeAxes = Axes.Both, Child = TopLevelContent }
+                : TopLevelContent;
         }
 
         public VisibilityContainer? DisplayedFooterContent { get; private set; }

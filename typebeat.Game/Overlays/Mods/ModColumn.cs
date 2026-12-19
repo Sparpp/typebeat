@@ -130,6 +130,9 @@ namespace typebeat.Game.Overlays.Mods
 
             if (toggleAllCheckbox != null)
             {
+                if (StraightEdges)
+                    toggleAllCheckbox.Shear = Vector2.Zero;
+
                 toggleAllCheckbox.AccentColour = AccentColour;
                 toggleAllCheckbox.AccentHoverColour = AccentColour.Lighten(0.3f);
             }

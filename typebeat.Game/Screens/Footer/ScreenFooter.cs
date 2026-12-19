@@ -13,6 +13,7 @@ using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Mods;
@@ -35,6 +36,9 @@ namespace typebeat.Game.Screens.Footer
         // Disable masking because it breaks due to the height of this container being less than the displayed content.
         // The height being set as it is is required for transition purposes.
         public override bool UpdateSubTreeMasking() => false;
+
+        // The footer draws nothing of its own unless an overlay's content is shown on it, so what is behind it stays clickable.
+        protected override bool BlockPositionalInput => activeOverlayContent != null;
 
         private readonly List<OverlayContainer> overlays = new List<OverlayContainer>();
 
@@ -109,10 +113,13 @@ namespace typebeat.Game.Screens.Footer
 
             InternalChildren = new Drawable[]
             {
+                // Only shown behind content an overlay puts here (see RegisterActiveOverlayContainer), as the footer holds nothing else.
                 background = new Box
                 {
+                    Name = "Footer background",
                     RelativeSizeAxes = Axes.Both,
-                    Colour = colourProvider.Background5
+                    Colour = colourProvider.Background5,
+                    Alpha = 0,
                 },
                 new GridContainer
                 {
@@ -273,12 +280,16 @@ namespace typebeat.Game.Screens.Footer
             var content = overlayContent;
 
             if (content != null)
-                overlayContentContainer.Child = content;
+            {
+                overlayContentContainer.Child = overlay.StraightEdges
+                    ? new StraightEdgesContainer { RelativeSizeAxes = Axes.Both, Child = content }
+                    : content;
+            }
 
             if (temporarilyHiddenButtons.Count > 0)
-                this.Delay(60).Schedule(() => content?.Show());
+                this.Delay(60).Schedule(() => showOverlayContent(content));
             else
-                content?.Show();
+                showOverlayContent(content);
 
             return new InvokeOnDisposal(clearActiveOverlayContainer);
         }
@@ -292,6 +303,7 @@ namespace typebeat.Game.Screens.Footer
 
             activeOverlayContent.Hide();
             activeOverlayContent.Expire();
+            background.FadeOut(content_transition_out_duration, Easing.OutQuint);
 
             double timeUntilRun = activeOverlayContent.LatestTransformEndTime - Time.Current;
 
@@ -323,6 +335,26 @@ namespace typebeat.Game.Screens.Footer
 
             activeOverlayContent = null;
             ActiveOverlay = null;
+        }
+
+        /// <summary>
+        /// How long the background takes to come in with an overlay's content, and to leave with it.
+        /// These match the mod select overlay's footer content.
+        /// </summary>
+        private const double content_transition_in_duration = 400;
+
+        private const double content_transition_out_duration = 200;
+
+        private void showOverlayContent(VisibilityContainer? content)
+        {
+            if (content == null)
+                return;
+
+            content.Show();
+
+            // The overlay may have been closed again before its content was due to come in.
+            if (content == activeOverlayContent)
+                background.FadeIn(content_transition_in_duration, Easing.OutQuint);
         }
 
         private void updateColourScheme(int hue)

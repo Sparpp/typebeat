@@ -20,6 +20,7 @@ using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
+using osuTK;
 using osuTK.Graphics;
 using osuTK.Input;
 
@@ -167,9 +168,27 @@ namespace typebeat.Game.Overlays.Mods
         /// </summary>
         protected abstract void Deselect();
 
+        [Resolved]
+        private StraightEdgesContainer? straightEdges { get; set; }
+
+        /// <summary>
+        /// Whether this panel is drawn with straight edges, as it sits in a <see cref="StraightEdgesContainer"/>.
+        /// </summary>
+        protected bool StraightEdges => straightEdges != null;
+
         [BackgroundDependencyLoader]
         private void load(AudioManager audio, SessionStatics statics, ISamplePlaybackDisabler? samplePlaybackDisabler)
         {
+            if (StraightEdges)
+            {
+                Shear = Vector2.Zero;
+                titleText.Shear = Vector2.Zero;
+                descriptionText.Shear = Vector2.Zero;
+
+                // The title's offset only lines it up with the description along a leaning edge.
+                titleText.Margin = new MarginPadding();
+            }
+
             sampleOn = audio.Samples.Get(@"UI/check-on");
             sampleOff = audio.Samples.Get(@"UI/check-off");
 
