@@ -1448,7 +1448,8 @@ namespace typebeat.Game.Screens.Select
                 return false;
 
             var selectionBefore = CurrentSelectionItem;
-            var beatmapBefore = selectionBefore?.Model as GroupedBeatmap;
+            // The selected difficulty itself: while the hand shows mapsets, the selection's item is its mapset's card.
+            var beatmapBefore = selectionBefore == null ? null : CurrentGroupedBeatmap;
 
             bool success;
 

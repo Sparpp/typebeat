@@ -172,6 +172,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the selected mapset still shows as selected", () => liveCards<HandCardMapset>().Count(c => c.Selected.Value), () => Is.EqualTo(1));
         }
 
+        [Test]
+        public void TestRandomCanBeRewound()
+        {
+            BeatmapInfo? before = null;
+
+            AddStep("remember selection", () => before = carousel.CurrentBeatmap);
+            AddAssert("random picks a mapset", () => carousel.NextRandom());
+            AddUntilStep("the selection moved", () => carousel.CurrentBeatmap != null && !carousel.CurrentBeatmap.Equals(before));
+            AddAssert("there is something to rewind to", () => carousel.PreviousRandom());
+            AddUntilStep("back on the earlier selection", () => carousel.CurrentBeatmap?.Equals(before) == true);
+        }
+
         private void goInsideSelectedMapset()
         {
             AddUntilStep("selected card settles in the middle", () => middleMapsetCard()?.Selected.Value == true);
