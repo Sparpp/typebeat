@@ -4,7 +4,7 @@
 namespace typebeat.Game.Skinning
 {
     /// <summary>
-    /// The type of legacy font to use for <see cref="LegacySpriteText"/>s.
+    /// The type of legacy font to use for legacy sprite text.
     /// </summary>
     public enum LegacyFont
     {

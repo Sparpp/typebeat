@@ -161,8 +161,8 @@ namespace typebeat.Game.Rulesets.Objects.Drawables
         /// </summary>
         /// <remarks>
         /// <para>
-        /// Drawable hitobjects adding their own custom samples, or other sample playback sources
-        /// (i.e. <see cref="GameplaySampleTriggerSource"/>) must enforce this themselves.
+        /// Drawable hitobjects adding their own custom samples, or other sample playback sources,
+        /// must enforce this themselves.
         /// </para>
         /// <para>
         /// This sample volume floor is present in stable, although it is set at 8% rather than 5%.

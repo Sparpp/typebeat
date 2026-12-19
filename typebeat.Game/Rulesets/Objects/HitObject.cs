@@ -59,7 +59,7 @@ namespace typebeat.Game.Rulesets.Objects
         /// <summary>
         /// The samples to be played when this hit object is hit.
         /// <para>
-        /// In the case of <see cref="IHasRepeats"/> types, this is the sample of the curve body
+        /// In the case of hit objects with repeats, this is the sample of the curve body
         /// and can be treated as the default samples for the hit object.
         /// </para>
         /// </summary>

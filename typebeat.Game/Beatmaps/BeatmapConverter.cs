@@ -124,7 +124,7 @@ namespace typebeat.Game.Beatmaps
         }
 
         /// <summary>
-        /// Creates the <see cref="Beatmap{T}"/> that will be returned by this <see cref="BeatmapProcessor"/>.
+        /// Creates the <see cref="Beatmap{T}"/> that will be returned by this converter.
         /// </summary>
         protected virtual Beatmap<T> CreateBeatmap() => new Beatmap<T>();
 

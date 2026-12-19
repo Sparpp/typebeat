@@ -69,14 +69,14 @@ namespace typebeat.Game.Configuration
         LastModSelectPanelSamplePlaybackTime,
 
         /// <summary>
-        /// The last playback time in milliseconds of a rank up/down sample (in <see cref="DefaultRankDisplay"/> and <see cref="LegacyRankDisplay"/>).
+        /// The last playback time in milliseconds of a rank up/down sample (in <see cref="DefaultRankDisplay"/>).
         /// Used to debounce rank change sounds game-wide to avoid potential volume saturation from multiple simultaneous playback.
         /// </summary>
         LastRankChangeSamplePlaybackTime,
 
         /// <summary>
         /// Whether the last positional input received was a touch input.
-        /// Used in touchscreen detection scenarios (<see cref="TouchInputInterceptor"/>).
+        /// Used in touchscreen detection scenarios.
         /// </summary>
         TouchInputActive,
 
