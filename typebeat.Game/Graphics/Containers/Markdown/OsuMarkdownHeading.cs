@@ -64,7 +64,7 @@ namespace typebeat.Game.Graphics.Containers.Markdown
             }
         }
 
-        private partial class HeadingTextFlowContainer : OsuMarkdownTextFlowContainer
+        private class HeadingTextFlowContainer : OsuMarkdownTextFlowContainer
         {
             public float FontSize;
             public FontWeight FontWeight;

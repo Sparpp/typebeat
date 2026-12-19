@@ -20,7 +20,7 @@ using typebeat.Game.Utils;
 
 namespace typebeat.Game.IPC.DataSources
 {
-    public partial class BeatmapStateWebSocketDataSource : WebSocketDataSource
+    public class BeatmapStateWebSocketDataSource : WebSocketDataSource
     {
         [Resolved]
         private Bindable<WorkingBeatmap> working { get; set; } = null!;

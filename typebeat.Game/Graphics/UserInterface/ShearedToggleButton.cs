@@ -8,7 +8,7 @@ using osu.Framework.Bindables;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public partial class ShearedToggleButton : ShearedButton
+    public class ShearedToggleButton : ShearedButton
     {
         private Sample? sampleOff;
         private Sample? sampleOn;

@@ -3,7 +3,6 @@
 
 using System;
 using System.Numerics;
-using osuTK.Graphics;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
@@ -11,12 +10,13 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
+using osuTK.Graphics;
 using typebeat.Game.Overlays;
 using Vector2 = osuTK.Vector2;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public partial class ShearedSliderBar<T> : OsuSliderBar<T>
+    public class ShearedSliderBar<T> : OsuSliderBar<T>
         where T : struct, INumber<T>, IMinMaxValue<T>
     {
         protected readonly ShearedNub Nub;

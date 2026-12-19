@@ -9,7 +9,7 @@ using typebeat.Game.Overlays.Notifications;
 
 namespace typebeat.Game.Online.Multiplayer
 {
-    public partial class MultiplayerInvitationNotification : UserAvatarNotification
+    public class MultiplayerInvitationNotification : UserAvatarNotification
     {
         protected override IconUsage CloseButtonIcon => FontAwesome.Solid.Times;
 

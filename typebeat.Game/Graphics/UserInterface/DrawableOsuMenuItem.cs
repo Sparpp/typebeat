@@ -15,9 +15,9 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
-using typebeat.Game.Graphics.Sprites;
 using osuTK;
 using osuTK.Graphics;
+using typebeat.Game.Graphics.Sprites;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
@@ -155,7 +155,7 @@ namespace typebeat.Game.Graphics.UserInterface
         protected sealed override Drawable CreateContent() => text = CreateTextContainer();
         protected virtual TextContainer CreateTextContainer() => new TextContainer();
 
-        protected partial class TextContainer : Container, IHasText
+        protected class TextContainer : Container, IHasText
         {
             public LocalisableString Text
             {

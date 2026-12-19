@@ -11,10 +11,10 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
-using typebeat.Game.Graphics.Sprites;
-using typebeat.Game.Overlays;
 using osuTK;
 using osuTK.Graphics;
+using typebeat.Game.Graphics.Sprites;
+using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
@@ -170,7 +170,7 @@ namespace typebeat.Game.Graphics.UserInterface
 
         protected virtual BoundSliderBar CreateBoundSlider(bool isUpper) => new BoundSliderBar(this, isUpper);
 
-        protected partial class BoundSliderBar : ShearedSliderBar<double>
+        protected class BoundSliderBar : ShearedSliderBar<double>
         {
             private readonly ShearedRangeSlider rangeSlider;
             private readonly bool isUpper;

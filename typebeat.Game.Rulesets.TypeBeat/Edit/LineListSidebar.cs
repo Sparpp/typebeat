@@ -10,10 +10,10 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
-using typebeat.Game.Graphics;
-using typebeat.Game.Graphics.Containers;
 using osuTK;
 using osuTK.Input;
+using typebeat.Game.Graphics;
+using typebeat.Game.Graphics.Containers;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit
 {

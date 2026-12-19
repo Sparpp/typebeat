@@ -12,7 +12,7 @@ namespace typebeat.Game.Graphics.Containers
     /// <summary>
     /// Represents a <see cref="Container"/> with the ability to expand/contract on hover.
     /// </summary>
-    public partial class ExpandingContainer : Container, IExpandingContainer
+    public class ExpandingContainer : Container, IExpandingContainer
     {
         public const double TRANSITION_DURATION = 500;
 

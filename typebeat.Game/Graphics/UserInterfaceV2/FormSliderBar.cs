@@ -16,12 +16,12 @@ using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osuTK.Graphics;
 using typebeat.Game.Extensions;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Localisation;
 using typebeat.Game.Overlays;
-using osuTK.Graphics;
 using Vector2 = osuTK.Vector2;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
@@ -443,7 +443,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
 
         public static LocalisableString DefaultLabelFormat(T value, bool displayAsPercentage) => value.ToStandardFormattedString(OsuSliderBar<T>.MAX_DECIMAL_DIGITS, displayAsPercentage);
 
-        public partial class InnerSlider : OsuSliderBar<T>
+        public class InnerSlider : OsuSliderBar<T>
         {
             public BindableBool Focused { get; } = new BindableBool();
 
@@ -643,7 +643,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
             protected sealed override LocalisableString GetTooltipText(T value) => TooltipFormat(value);
         }
 
-        public partial class InnerSliderNub : Circle
+        public class InnerSliderNub : Circle
         {
             public Action? ResetToDefault { get; set; }
 

@@ -9,7 +9,6 @@ using NUnit.Framework;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Replays;
-using typebeat.Game.Replays.Legacy;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;

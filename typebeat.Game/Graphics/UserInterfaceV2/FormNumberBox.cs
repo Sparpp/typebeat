@@ -19,7 +19,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
             SelectAllOnFocus = true,
         };
 
-        internal partial class InnerNumberBox : InnerTextBox
+        internal class InnerNumberBox : InnerTextBox
         {
             public InnerNumberBox(bool allowDecimals)
             {

@@ -4,6 +4,7 @@
 #nullable disable
 
 using System;
+using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using typebeat.Game.Graphics.Containers;
@@ -11,7 +12,7 @@ using typebeat.Game.Graphics.UserInterface;
 
 namespace typebeat.Game.Online.Placeholders
 {
-    public partial class ClickablePlaceholder : Placeholder
+    public class ClickablePlaceholder : Placeholder
     {
         public Action Action;
 
@@ -22,19 +23,19 @@ namespace typebeat.Game.Online.Placeholders
 
             AddArbitraryDrawable(button = new OsuAnimatedButton
             {
-                AutoSizeAxes = osu.Framework.Graphics.Axes.Both,
+                AutoSizeAxes = Axes.Both,
                 Action = () => Action?.Invoke()
             });
 
             button.Add(textFlow = new OsuTextFlowContainer(cp => cp.Font = cp.Font.With(size: TEXT_SIZE))
             {
-                AutoSizeAxes = osu.Framework.Graphics.Axes.Both,
-                Margin = new osu.Framework.Graphics.MarginPadding(5)
+                AutoSizeAxes = Axes.Both,
+                Margin = new MarginPadding(5)
             });
 
             textFlow.AddIcon(icon, i =>
             {
-                i.Padding = new osu.Framework.Graphics.MarginPadding { Right = 10 };
+                i.Padding = new MarginPadding { Right = 10 };
             });
 
             textFlow.AddText(actionMessage);

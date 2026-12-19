@@ -11,9 +11,9 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osuTK;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays;
-using osuTK;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
@@ -47,7 +47,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
         protected override TextBox CreateHexCodeTextBox() => new OsuTextBox();
         protected override ColourPreview CreateColourPreview() => preview = new OsuColourPreview();
 
-        private partial class OsuColourPreview : ColourPreview, IHasTooltip
+        private class OsuColourPreview : ColourPreview, IHasTooltip
         {
             private readonly Box preview;
             private readonly Box hoverLayer;

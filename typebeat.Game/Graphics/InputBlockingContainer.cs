@@ -11,7 +11,7 @@ namespace typebeat.Game.Graphics
     ///
     /// Note that this will block right clicks as well. Special care needs to be taken to not break context menus from displaying.
     /// </summary>
-    public partial class InputBlockingContainer : Container
+    public class InputBlockingContainer : Container
     {
         protected override bool OnHover(HoverEvent e) => true;
 

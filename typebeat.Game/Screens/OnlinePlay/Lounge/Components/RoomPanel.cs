@@ -25,8 +25,6 @@ using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
-using typebeat.Game.Localisation;
-using typebeat.Game.Online.API;
 using typebeat.Game.Online.Chat;
 using typebeat.Game.Online.Rooms;
 using typebeat.Game.Overlays;

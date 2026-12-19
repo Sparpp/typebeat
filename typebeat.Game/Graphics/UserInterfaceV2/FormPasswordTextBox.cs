@@ -8,11 +8,11 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input;
 using osu.Framework.Input.Events;
 using osu.Framework.Platform;
+using osuTK;
+using osuTK.Input;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Localisation;
-using osuTK;
-using osuTK.Input;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
@@ -36,7 +36,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
             UpdateCapsWarning = visible => capsWarning.FadeTo(visible ? 1 : 0, 250, Easing.OutQuint),
         };
 
-        internal partial class InnerPasswordBox : InnerTextBox
+        internal class InnerPasswordBox : InnerTextBox
         {
             public Action<bool>? UpdateCapsWarning { get; init; }
 
@@ -77,7 +77,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
             }
         }
 
-        private partial class CapsWarning : OsuTextFlowContainer
+        private class CapsWarning : OsuTextFlowContainer
         {
             public CapsWarning()
                 : base(t => t.Font = OsuFont.Style.Caption1)

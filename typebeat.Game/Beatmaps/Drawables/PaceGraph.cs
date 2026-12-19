@@ -18,7 +18,7 @@ namespace typebeat.Game.Beatmaps.Drawables
     /// A typing pace curve as 100 rounded bars that ease towards new data: song select's metadata wedge and the
     /// beatmap set overlay draw the same graph. <see cref="Data"/> is heights from 0 to 1, first point first.
     /// </summary>
-    public partial class PaceGraph : Drawable
+    public class PaceGraph : Drawable
     {
         private readonly float[] displayedData = new float[100];
 

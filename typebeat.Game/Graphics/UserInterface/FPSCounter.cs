@@ -13,13 +13,13 @@ using osu.Framework.Input.Events;
 using osu.Framework.Platform;
 using osu.Framework.Timing;
 using osu.Framework.Utils;
+using osuTK;
 using typebeat.Game.Configuration;
 using typebeat.Game.Graphics.Sprites;
-using osuTK;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public partial class FPSCounter : VisibilityContainer, IHasCustomTooltip
+    public class FPSCounter : VisibilityContainer, IHasCustomTooltip
     {
         private OsuSpriteText counterUpdateFrameTime = null!;
         private OsuSpriteText counterDrawFPS = null!;

@@ -309,7 +309,7 @@ namespace typebeat.Game.Configuration.Presets
             protected override Colour4 ToStored(object value)
             {
                 int rgb = (int)value;
-                return new Colour4((byte)(rgb >> 16), (byte)((rgb >> 8) & 0xff), (byte)(rgb & 0xff), (byte)255);
+                return new Colour4((byte)(rgb >> 16), (byte)((rgb >> 8) & 0xff), (byte)(rgb & 0xff), 255);
             }
 
             private static int toRgb(Colour4 colour) => (channel(colour.R) << 16) | (channel(colour.G) << 8) | channel(colour.B);

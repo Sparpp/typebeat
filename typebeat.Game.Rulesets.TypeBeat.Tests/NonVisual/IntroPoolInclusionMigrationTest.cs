@@ -10,7 +10,6 @@ using Realms;
 using Realms.Schema;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
-using typebeat.Game.Rulesets;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {

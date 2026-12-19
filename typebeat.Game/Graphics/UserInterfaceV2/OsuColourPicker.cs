@@ -4,13 +4,12 @@
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Localisation;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
-    public partial class OsuColourPicker : ColourPicker
+    public class OsuColourPicker : ColourPicker
     {
         /// <summary>
         /// Optional preset colours shown between the HSV and hex controls.

@@ -12,7 +12,6 @@ using osu.Framework.Extensions;
 using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
-using typebeat.Game.Beatmaps;
 using typebeat.Game.Extensions;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.API.Requests.Responses;

@@ -17,7 +17,7 @@ using typebeat.Game.Users;
 
 namespace typebeat.Game.Online.Metadata
 {
-    public partial class OnlineMetadataClient : MetadataClient
+    public class OnlineMetadataClient : MetadataClient
     {
         public override IBindable<bool> IsConnected { get; } = new Bindable<bool>();
 

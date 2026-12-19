@@ -7,7 +7,6 @@ using System.Globalization;
 using System.Linq;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Rulesets.Mods;
-using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Scoring;

@@ -11,13 +11,13 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
-using typebeat.Game.Overlays;
 using osuTK;
 using osuTK.Graphics;
+using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
-    public partial class SwitchButton : Checkbox
+    public class SwitchButton : Checkbox
     {
         public const float WIDTH = 56;
 

@@ -12,6 +12,7 @@ using osu.Framework.Extensions;
 using osu.Framework.Extensions.IEnumerableExtensions;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
+using Realms;
 using typebeat.Game.Beatmaps.Formats;
 using typebeat.Game.Collections;
 using typebeat.Game.Database;
@@ -21,7 +22,6 @@ using typebeat.Game.IO.Archives;
 using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Objects.Types;
-using Realms;
 
 namespace typebeat.Game.Beatmaps
 {

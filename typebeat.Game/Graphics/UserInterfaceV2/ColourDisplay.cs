@@ -13,11 +13,11 @@ using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Localisation;
+using osuTK;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Resources.Localisation.Web;
-using osuTK;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
@@ -86,7 +86,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
             };
         }
 
-        private partial class ColourCircle : OsuClickableContainer, IHasPopover, IHasContextMenu
+        private class ColourCircle : OsuClickableContainer, IHasPopover, IHasContextMenu
         {
             public Bindable<Colour4> Current { get; } = new Bindable<Colour4>();
 

@@ -17,7 +17,7 @@ namespace typebeat.Game.Database
     /// tracking and thread safety in a performant way, rather than having to worry about such
     /// concerns at the point of usage.
     /// </remarks>
-    public abstract partial class BeatmapStore : Component
+    public abstract class BeatmapStore : Component
     {
         /// <summary>
         /// Get all available beatmaps.

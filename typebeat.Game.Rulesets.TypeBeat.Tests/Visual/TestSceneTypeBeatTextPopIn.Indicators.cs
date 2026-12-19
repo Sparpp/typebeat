@@ -4,13 +4,11 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
-using osu.Framework.Graphics.Colour;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using osuTK;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {

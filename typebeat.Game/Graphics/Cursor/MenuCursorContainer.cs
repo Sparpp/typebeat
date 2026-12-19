@@ -13,8 +13,8 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Input.Events;
 using osu.Framework.Utils;
-using typebeat.Game.Configuration;
 using osuTK;
+using typebeat.Game.Configuration;
 
 namespace typebeat.Game.Graphics.Cursor
 {
@@ -247,7 +247,7 @@ namespace typebeat.Game.Graphics.Cursor
             channel.Play();
         }
 
-        public partial class Cursor : Container
+        public class Cursor : Container
         {
             private Container cursorContainer = null!;
             private Bindable<float> cursorScale = null!;
@@ -290,7 +290,7 @@ namespace typebeat.Game.Graphics.Cursor
             }
         }
 
-        private partial class MouseInputDetector : Component
+        private class MouseInputDetector : Component
         {
             /// <summary>
             /// Whether the last input applied to the game is sourced from mouse.

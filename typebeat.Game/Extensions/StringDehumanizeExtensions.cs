@@ -88,7 +88,7 @@ namespace typebeat.Game.Extensions
         /// </example>
         public static string ToKebabCase(this string input)
         {
-            return ToSnakeCase(input).Replace('_', '-');
+            return input.ToSnakeCase().Replace('_', '-');
         }
     }
 }

@@ -5,9 +5,9 @@ using System;
 using System.Collections.Generic;
 using osu.Framework.Graphics;
 using osu.Framework.Utils;
+using osuTK;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
-using osuTK;
 
 namespace typebeat.Game.Rulesets.TypeBeat.UI
 {

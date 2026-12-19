@@ -6,7 +6,7 @@ using osu.Framework.Graphics.Sprites;
 
 namespace typebeat.Game.Graphics.Containers.Markdown
 {
-    public partial class OsuMarkdownUnorderedListItem : OsuMarkdownListItem
+    public class OsuMarkdownUnorderedListItem : OsuMarkdownListItem
     {
         private const float left_padding = 20;
 

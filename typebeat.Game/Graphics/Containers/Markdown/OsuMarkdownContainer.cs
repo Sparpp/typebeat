@@ -14,14 +14,14 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Containers.Markdown;
 using osu.Framework.Graphics.Containers.Markdown.Footnotes;
 using osu.Framework.Graphics.Sprites;
+using osuTK;
 using typebeat.Game.Graphics.Containers.Markdown.Footnotes;
 using typebeat.Game.Graphics.Sprites;
-using osuTK;
 
 namespace typebeat.Game.Graphics.Containers.Markdown
 {
     [Cached]
-    public partial class OsuMarkdownContainer : MarkdownContainer
+    public class OsuMarkdownContainer : MarkdownContainer
     {
         public OsuMarkdownContainer()
         {

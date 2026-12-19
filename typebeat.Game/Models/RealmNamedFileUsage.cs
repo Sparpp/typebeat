@@ -3,9 +3,9 @@
 
 using System;
 using JetBrains.Annotations;
+using Realms;
 using typebeat.Game.Database;
 using typebeat.Game.IO;
-using Realms;
 
 namespace typebeat.Game.Models
 {

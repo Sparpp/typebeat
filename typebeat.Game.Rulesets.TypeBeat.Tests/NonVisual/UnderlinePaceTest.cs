@@ -19,7 +19,6 @@ using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Rulesets.TypeBeat.UI;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {

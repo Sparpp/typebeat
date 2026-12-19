@@ -6,7 +6,6 @@ using osu.Framework.Allocation;
 using osu.Framework.Input;
 using osu.Framework.Input.Events;
 using typebeat.Game.Graphics.UserInterface;
-using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit
 {

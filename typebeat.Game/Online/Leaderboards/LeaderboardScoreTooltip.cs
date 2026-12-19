@@ -2,20 +2,20 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Linq;
-using osu.Framework.Graphics;
-using osu.Framework.Graphics.Shapes;
-using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Cursor;
-using typebeat.Game.Scoring;
-using osuTK;
-using typebeat.Game.Graphics.Sprites;
-using typebeat.Game.Graphics;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.LocalisationExtensions;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Localisation;
-using typebeat.Game.Rulesets.Scoring;
+using osuTK;
+using typebeat.Game.Graphics;
+using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Rulesets.Mods;
+using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.UI;
+using typebeat.Game.Scoring;
 
 namespace typebeat.Game.Online.Leaderboards
 {
@@ -143,7 +143,7 @@ namespace typebeat.Game.Online.Leaderboards
 
         public void Move(Vector2 pos) => Position = pos;
 
-        private partial class HitResultCell : CompositeDrawable
+        private class HitResultCell : CompositeDrawable
         {
             private readonly LocalisableString displayName;
             private readonly HitResult result;
@@ -185,7 +185,7 @@ namespace typebeat.Game.Online.Leaderboards
             }
         }
 
-        private partial class ModCell : CompositeDrawable
+        private class ModCell : CompositeDrawable
         {
             private readonly Mod mod;
 

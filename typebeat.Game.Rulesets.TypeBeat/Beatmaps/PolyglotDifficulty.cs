@@ -11,7 +11,6 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
-using typebeat.Game.Rulesets.TypeBeat.Mods;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 {

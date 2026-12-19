@@ -24,10 +24,10 @@ using osu.Framework.Input.Events;
 using osu.Framework.Layout;
 using osu.Framework.Logging;
 using osu.Framework.Utils;
-using typebeat.Game.Input.Bindings;
-using typebeat.Game.Online.Multiplayer;
 using osuTK;
 using osuTK.Input;
+using typebeat.Game.Input.Bindings;
+using typebeat.Game.Online.Multiplayer;
 
 namespace typebeat.Game.Graphics.Carousel
 {

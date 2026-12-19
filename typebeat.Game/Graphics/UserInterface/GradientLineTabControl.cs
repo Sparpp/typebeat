@@ -3,13 +3,13 @@
 
 #nullable disable
 
-using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Containers;
-using osuTK;
-using osu.Framework.Graphics.Shapes;
-using osuTK.Graphics;
 using osu.Framework.Graphics.Colour;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.UserInterface;
+using osuTK;
+using osuTK.Graphics;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
@@ -46,7 +46,7 @@ namespace typebeat.Game.Graphics.UserInterface
             Spacing = new Vector2(20, 0),
         };
 
-        private partial class GradientLine : GridContainer
+        private class GradientLine : GridContainer
         {
             public GradientLine()
             {

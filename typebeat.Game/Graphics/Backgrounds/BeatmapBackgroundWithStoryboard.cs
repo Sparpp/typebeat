@@ -18,7 +18,7 @@ using typebeat.Game.Storyboards.Drawables;
 
 namespace typebeat.Game.Graphics.Backgrounds
 {
-    public partial class BeatmapBackgroundWithStoryboard : BeatmapBackground
+    public class BeatmapBackgroundWithStoryboard : BeatmapBackground
     {
         private readonly InterpolatingFramedClock storyboardClock;
 

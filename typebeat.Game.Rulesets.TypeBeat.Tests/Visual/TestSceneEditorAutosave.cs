@@ -7,7 +7,6 @@ using osu.Framework.Allocation;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
-using typebeat.Game.Screens.Edit;
 using typebeat.Game.Tests.Visual;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual

@@ -8,15 +8,15 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
-using typebeat.Game.Graphics.Containers;
 using osuTK.Graphics;
+using typebeat.Game.Graphics.Containers;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
     /// <summary>
     /// Highlight on hover, bounce on click.
     /// </summary>
-    public partial class OsuAnimatedButton : OsuClickableContainer
+    public class OsuAnimatedButton : OsuClickableContainer
     {
         /// <summary>
         /// The colour that should be flashed when the <see cref="OsuAnimatedButton"/> is clicked.

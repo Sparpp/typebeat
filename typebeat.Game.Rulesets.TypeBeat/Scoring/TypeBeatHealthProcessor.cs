@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using osu.Framework.Utils;
 using typebeat.Game.Rulesets.Judgements;
 using typebeat.Game.Rulesets.Scoring;
-using typebeat.Game.Rulesets.TypeBeat.Objects;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Scoring
 {

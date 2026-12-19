@@ -8,6 +8,8 @@ using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osuTK;
+using osuTK.Input;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Localisation;
@@ -16,8 +18,6 @@ using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit;
-using osuTK;
-using osuTK.Input;
 using static typebeat.Game.Rulesets.TypeBeat.Edit.LyricMenuItems;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit

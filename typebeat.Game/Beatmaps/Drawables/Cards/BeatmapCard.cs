@@ -11,14 +11,14 @@ using osu.Framework.Input;
 using osu.Framework.Input.Events;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Localisation;
 using typebeat.Game.Online;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Overlays;
-using typebeat.Game.Localisation;
 
 namespace typebeat.Game.Beatmaps.Drawables.Cards
 {
-    public abstract partial class BeatmapCard : OsuClickableContainer, IHasContextMenu
+    public abstract class BeatmapCard : OsuClickableContainer, IHasContextMenu
     {
         public const float TRANSITION_DURATION = 360;
         public const float CORNER_RADIUS = 8;

@@ -5,11 +5,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using typebeat.Game.Rulesets.TypeBeat.Import;
-using typebeat.Game.Rulesets.TypeBeat.Objects;
-using typebeat.Game.Screens.Edit;
-
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Import;
+using typebeat.Game.Screens.Edit;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit
 {

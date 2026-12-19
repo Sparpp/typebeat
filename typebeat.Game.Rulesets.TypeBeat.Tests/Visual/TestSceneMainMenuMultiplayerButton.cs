@@ -3,10 +3,8 @@
 
 #nullable enable
 
-using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Sprites;
 using osu.Framework.Testing;
 using typebeat.Game.Screens.Menu;
 using typebeat.Game.Tests.Visual;

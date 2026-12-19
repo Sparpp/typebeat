@@ -6,8 +6,6 @@
 using System;
 using JetBrains.Annotations;
 using osu.Framework.Allocation;
-using osu.Framework.Audio;
-using osu.Framework.Audio.Sample;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -17,9 +15,7 @@ using osu.Framework.Screens;
 using osu.Framework.Timing;
 using osu.Framework.Utils;
 using typebeat.Game.Graphics;
-using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
-using typebeat.Game.Rulesets;
 using osuTK;
 using osuTK.Graphics;
 

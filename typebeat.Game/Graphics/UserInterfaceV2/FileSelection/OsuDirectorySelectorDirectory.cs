@@ -11,7 +11,7 @@ using typebeat.Game.Graphics.Sprites;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2.FileSelection
 {
-    internal partial class OsuDirectorySelectorDirectory : DirectorySelectorDirectory
+    internal class OsuDirectorySelectorDirectory : DirectorySelectorDirectory
     {
         public OsuDirectorySelectorDirectory(DirectoryInfo directory, LocalisableString? displayName = null)
             : base(directory, displayName)

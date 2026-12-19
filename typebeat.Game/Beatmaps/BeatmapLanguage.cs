@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using osu.Framework.Extensions;
 using osu.Framework.Localisation;
@@ -81,12 +82,12 @@ namespace typebeat.Game.Beatmaps
 
         Dutch = 17,
 
-        [System.ComponentModel.Description("Low German")]
+        [Description("Low German")]
         LowGerman = 18,
 
         Norwegian = 19,
 
-        [System.ComponentModel.Description("Swiss German")]
+        [Description("Swiss German")]
         SwissGerman = 20,
 
         Belarusian = 21,

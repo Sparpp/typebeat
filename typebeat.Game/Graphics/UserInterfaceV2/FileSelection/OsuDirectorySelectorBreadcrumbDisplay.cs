@@ -9,10 +9,10 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Localisation;
+using osuTK;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Localisation;
 using typebeat.Game.Overlays;
-using osuTK;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2.FileSelection
 {
@@ -49,7 +49,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2.FileSelection
             });
         }
 
-        private partial class OsuBreadcrumbDisplayDevice : OsuBreadcrumbDisplayDirectory
+        private class OsuBreadcrumbDisplayDevice : OsuBreadcrumbDisplayDirectory
         {
             protected override IconUsage? Icon => null;
 
@@ -59,7 +59,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2.FileSelection
             }
         }
 
-        private partial class OsuBreadcrumbDisplayDirectory : DirectorySelectorDirectory
+        private class OsuBreadcrumbDisplayDirectory : DirectorySelectorDirectory
         {
             public OsuBreadcrumbDisplayDirectory(DirectoryInfo? directory, LocalisableString? displayName = null)
                 : base(directory, displayName)

@@ -18,7 +18,7 @@ namespace typebeat.Game.Graphics
     /// <summary>
     /// A (very cute) animated version of the <see cref="FontAwesome.Solid.Ghost"/> icon.
     /// </summary>
-    public partial class GhostIcon : Drawable
+    public class GhostIcon : Drawable
     {
         private IShader ghostShader = null!;
 

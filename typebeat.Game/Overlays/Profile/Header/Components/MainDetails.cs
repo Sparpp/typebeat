@@ -4,14 +4,12 @@
 using System.Collections.Generic;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
-using osu.Framework.Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Localisation;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
-using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.Leaderboards;
 using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Scoring;

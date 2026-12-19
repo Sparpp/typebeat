@@ -54,7 +54,7 @@ namespace typebeat.Game.Graphics.Containers.Markdown
 
         protected override void OnLinkPressed() => linkHandler?.HandleLink(Url);
 
-        private partial class OsuMarkdownLinkCompiler : DrawableLinkCompiler
+        private class OsuMarkdownLinkCompiler : DrawableLinkCompiler
         {
             public OsuMarkdownLinkCompiler(IEnumerable<Drawable> parts)
                 : base(parts)

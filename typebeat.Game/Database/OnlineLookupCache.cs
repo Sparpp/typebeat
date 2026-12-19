@@ -14,7 +14,7 @@ using typebeat.Game.Online.API;
 
 namespace typebeat.Game.Database
 {
-    public abstract partial class OnlineLookupCache<TLookup, TValue, TRequest> : MemoryCachingComponent<TLookup, TValue>
+    public abstract class OnlineLookupCache<TLookup, TValue, TRequest> : MemoryCachingComponent<TLookup, TValue>
         where TLookup : IEquatable<TLookup>
         where TValue : class, IHasOnlineID<TLookup>
         where TRequest : APIRequest

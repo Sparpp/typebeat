@@ -7,7 +7,7 @@ using osu.Framework.Localisation;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
-    public partial class LabelledColourPalette : LabelledDrawable<ColourPalette>
+    public class LabelledColourPalette : LabelledDrawable<ColourPalette>
     {
         public LabelledColourPalette()
             : base(true)

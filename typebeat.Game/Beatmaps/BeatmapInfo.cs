@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Linq;
 using JetBrains.Annotations;
 using Newtonsoft.Json;
+using Realms;
 using typebeat.Game.Collections;
 using typebeat.Game.Database;
 using typebeat.Game.Models;
@@ -13,7 +14,6 @@ using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Overlays.BeatmapSet.Scores;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Scoring;
-using Realms;
 
 namespace typebeat.Game.Beatmaps
 {

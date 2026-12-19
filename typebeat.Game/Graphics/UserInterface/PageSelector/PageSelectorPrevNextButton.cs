@@ -9,12 +9,12 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
-using typebeat.Game.Graphics.Sprites;
 using osuTK;
+using typebeat.Game.Graphics.Sprites;
 
 namespace typebeat.Game.Graphics.UserInterface.PageSelector
 {
-    public partial class PageSelectorPrevNextButton : PageSelectorButton
+    public class PageSelectorPrevNextButton : PageSelectorButton
     {
         private readonly bool rightAligned;
         private readonly LocalisableString text;

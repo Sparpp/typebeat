@@ -11,7 +11,7 @@ namespace typebeat.Game.Beatmaps
     /// <summary>
     /// Ingests any changes that happen externally to the client, reprocessing as required.
     /// </summary>
-    public partial class BeatmapOnlineChangeIngest : Component
+    public class BeatmapOnlineChangeIngest : Component
     {
         private readonly IBeatmapUpdater beatmapUpdater;
         private readonly RealmAccess realm;

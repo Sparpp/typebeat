@@ -14,7 +14,6 @@ using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
-using typebeat.Game.Screens.Edit;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit
 {

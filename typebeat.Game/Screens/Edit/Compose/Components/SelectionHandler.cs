@@ -19,7 +19,6 @@ using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Rulesets.Edit;
-using typebeat.Game.Screens.Edit.Compose.Components.Timeline;
 using osuTK;
 using osuTK.Input;
 

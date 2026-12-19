@@ -5,10 +5,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using typebeat.Game.Screens.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Screens.Edit;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit
 {

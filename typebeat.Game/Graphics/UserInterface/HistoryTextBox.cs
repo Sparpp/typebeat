@@ -2,8 +2,8 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Input.Events;
-using typebeat.Game.Utils;
 using osuTK.Input;
+using typebeat.Game.Utils;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
@@ -13,7 +13,7 @@ namespace typebeat.Game.Graphics.UserInterface
     /// The history of committed text can be navigated using up/down arrows.
     /// This resembles the operation of command-line terminals.
     /// </summary>
-    public partial class HistoryTextBox : FocusedTextBox
+    public class HistoryTextBox : FocusedTextBox
     {
         private readonly LimitedCapacityQueue<string> messageHistory;
 

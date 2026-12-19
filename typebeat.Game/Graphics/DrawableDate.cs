@@ -12,7 +12,7 @@ using typebeat.Game.Utils;
 
 namespace typebeat.Game.Graphics
 {
-    public partial class DrawableDate : OsuSpriteText, IHasCustomTooltip<DateTimeOffset>
+    public class DrawableDate : OsuSpriteText, IHasCustomTooltip<DateTimeOffset>
     {
         private DateTimeOffset date;
 

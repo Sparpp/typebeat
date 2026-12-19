@@ -16,7 +16,7 @@ namespace typebeat.Game.Graphics.UserInterface
     /// Adds hover sounds to a drawable.
     /// Does not draw anything.
     /// </summary>
-    public partial class HoverSounds : HoverSampleDebounceComponent
+    public class HoverSounds : HoverSampleDebounceComponent
     {
         public readonly Bindable<bool> Enabled = new Bindable<bool>(true);
 

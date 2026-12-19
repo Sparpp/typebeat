@@ -23,7 +23,7 @@ namespace typebeat.Game.Beatmaps.Drawables
 {
     [SuppressMessage("ReSharper", "StringLiteralTypo")]
     [SuppressMessage("ReSharper", "CommentTypo")]
-    public partial class BundledBeatmapDownloader : CompositeDrawable
+    public class BundledBeatmapDownloader : CompositeDrawable
     {
         private readonly bool shouldPostNotifications;
 

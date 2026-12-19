@@ -10,7 +10,6 @@ using osu.Framework.Development;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shaders;
-using osu.Framework.Platform;
 using typebeat.Game.Screens.Menu;
 using osu.Framework.Screens;
 using osu.Framework.Threading;

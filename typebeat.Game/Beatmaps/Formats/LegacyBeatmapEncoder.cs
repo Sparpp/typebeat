@@ -7,6 +7,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using osuTK;
 using typebeat.Game.Audio;
 using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Beatmaps.Legacy;
@@ -15,7 +16,6 @@ using typebeat.Game.Rulesets.Objects.Legacy;
 using typebeat.Game.Rulesets.Objects.Types;
 using typebeat.Game.Skinning;
 using typebeat.Game.Storyboards;
-using osuTK;
 
 namespace typebeat.Game.Beatmaps.Formats
 {
@@ -402,7 +402,7 @@ namespace typebeat.Game.Beatmaps.Formats
                         }
                     });
 
-                    return new LegacyBeatmapDecoder.LegacySampleControlPoint { Time = time, SampleVolume = volume, SampleBank = bank, CustomSampleBank = customIndex };
+                    return new LegacyDecoder<Beatmap>.LegacySampleControlPoint { Time = time, SampleVolume = volume, SampleBank = bank, CustomSampleBank = customIndex };
                 }
             }
 

@@ -8,6 +8,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using osu.Framework.Platform;
+using osuTK;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.Formats;
 using typebeat.Game.Beatmaps.Timing;
@@ -19,7 +20,6 @@ using typebeat.Game.Rulesets.Objects;
 using typebeat.Game.Rulesets.Objects.Types;
 using typebeat.Game.Skinning;
 using typebeat.Game.Utils;
-using osuTK;
 
 namespace typebeat.Game.Database
 {

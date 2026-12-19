@@ -7,7 +7,7 @@ using typebeat.Game.IPC.Messages;
 
 namespace typebeat.Game.IPC
 {
-    public partial class WebSocketDataSource : Component
+    public class WebSocketDataSource : Component
     {
         private readonly IWebSocketProvider provider;
 

@@ -4,12 +4,11 @@
 using System.Collections.Generic;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osuTK;
 using typebeat.Game.Beatmaps;
-using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Scoring;
 using typebeat.Game.Skinning;
-using osuTK;
 
 namespace typebeat.Game.Rulesets.TypeBeat.UI
 {

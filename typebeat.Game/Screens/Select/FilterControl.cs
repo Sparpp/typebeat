@@ -14,7 +14,6 @@ using osu.Framework.Input;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Framework.Threading;
-using typebeat.Game.Beatmaps;
 using typebeat.Game.Collections;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;

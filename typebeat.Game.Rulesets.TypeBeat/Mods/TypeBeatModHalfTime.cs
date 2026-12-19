@@ -3,7 +3,6 @@
 
 using System;
 using System.Collections.Generic;
-using osu.Framework.Bindables;
 using osu.Framework.Localisation;
 using typebeat.Game.Overlays.Settings;
 using typebeat.Game.Rulesets.Mods;

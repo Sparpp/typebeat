@@ -7,8 +7,8 @@ using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Utils;
-using typebeat.Game.Screens.Menu;
 using osuTK;
+using typebeat.Game.Screens.Menu;
 
 namespace typebeat.Game.Graphics.Containers
 {
@@ -127,7 +127,7 @@ namespace typebeat.Game.Graphics.Containers
             base.Dispose(isDisposing);
         }
 
-        private partial class InternalFacade : Facade
+        private class InternalFacade : Facade
         {
             public new void SetSize(Vector2 size)
             {
@@ -138,7 +138,7 @@ namespace typebeat.Game.Graphics.Containers
         /// <summary>
         /// A dummy object used to denote another object's location.
         /// </summary>
-        public abstract partial class Facade : Drawable
+        public abstract class Facade : Drawable
         {
             public override Vector2 Size
             {

@@ -4,6 +4,7 @@
 using System;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics.Colour;
+using osuTK.Graphics;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Online.Rooms;
 using typebeat.Game.Overlays;
@@ -11,7 +12,6 @@ using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Scoring;
 using typebeat.Game.Utils;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Graphics
 {

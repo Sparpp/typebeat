@@ -12,7 +12,7 @@ using osuTK.Graphics;
 
 namespace typebeat.Game.Beatmaps.Drawables.Cards
 {
-    public abstract partial class IconPill : CircularContainer, IHasTooltip
+    public abstract class IconPill : CircularContainer, IHasTooltip
     {
         public Vector2 IconSize
         {

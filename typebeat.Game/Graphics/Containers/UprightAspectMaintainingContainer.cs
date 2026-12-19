@@ -13,7 +13,7 @@ namespace typebeat.Game.Graphics.Containers
     /// <summary>
     /// A container that reverts any rotation (and optionally scale) applied by its direct parent.
     /// </summary>
-    public partial class UprightAspectMaintainingContainer : Container
+    public class UprightAspectMaintainingContainer : Container
     {
         /// <summary>
         /// Controls how much this container scales compared to its parent (default is 1.0f).

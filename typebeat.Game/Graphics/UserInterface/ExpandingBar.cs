@@ -11,7 +11,7 @@ namespace typebeat.Game.Graphics.UserInterface
     /// A rounded bar which can be expanded or collapsed.
     /// Generally used for tabs or breadcrumbs.
     /// </summary>
-    public partial class ExpandingBar : Circle
+    public class ExpandingBar : Circle
     {
         private bool expanded = true;
 

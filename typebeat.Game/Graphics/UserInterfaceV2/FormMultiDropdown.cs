@@ -4,7 +4,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
@@ -12,8 +11,6 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
-using typebeat.Game.Graphics.UserInterface;
-using typebeat.Game.Overlays;
 using osuTK;
 using osuTK.Graphics;
 
@@ -142,7 +139,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
         private static IReadOnlyList<T> defaultToggle(IReadOnlyList<T> current, T item)
             => current.Contains(item) ? current.Where(v => !EqualityComparer<T>.Default.Equals(v, item)).ToArray() : current.Append(item).ToArray();
 
-        private partial class MultiSelectMenu : FormDropdownMenu
+        private class MultiSelectMenu : FormDropdownMenu
         {
             private readonly FormMultiDropdown<T> dropdown;
 
@@ -253,7 +250,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                     Background.FadeOut(600, Easing.OutQuint);
             }
 
-            private partial class MultiSelectContent : Content
+            private class MultiSelectContent : Content
             {
                 public readonly SpriteIcon Tick;
 
@@ -278,7 +275,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
     }
 
     /// <summary>A <see cref="FormMultiDropdown{T}"/> over an enum's values.</summary>
-    public partial class FormMultiEnumDropdown<T> : FormMultiDropdown<T>
+    public class FormMultiEnumDropdown<T> : FormMultiDropdown<T>
         where T : struct, Enum
     {
         public FormMultiEnumDropdown()

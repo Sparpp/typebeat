@@ -10,12 +10,11 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
-using osu.Framework.IO.Network;
-using WebRequest = osu.Framework.IO.Network.WebRequest;
 using osu.Framework.Logging;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Screens.ImportLyrics;
+using WebRequest = osu.Framework.IO.Network.WebRequest;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Import
 {

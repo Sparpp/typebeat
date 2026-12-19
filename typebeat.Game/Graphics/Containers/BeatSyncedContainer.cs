@@ -21,7 +21,7 @@ namespace typebeat.Game.Graphics.Containers
     ///
     /// This container will also trigger beat events when the beat matching clock is paused at <see cref="TimingControlPoint.DEFAULT"/>'s BPM.
     /// </remarks>
-    public abstract partial class BeatSyncedContainer : Container
+    public abstract class BeatSyncedContainer : Container
     {
         private int lastBeat;
 

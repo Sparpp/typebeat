@@ -14,9 +14,9 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
+using osuTK;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
-using osuTK;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
@@ -119,7 +119,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
             }
         }
 
-        internal partial class AddColourButton : CompositeDrawable
+        internal class AddColourButton : CompositeDrawable
         {
             public Action Action
             {

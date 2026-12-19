@@ -11,7 +11,6 @@
 //   4. the WORD (the gestures and the Dyslexia scan still see two words, not one);
 //   5. autoplay and REPLAY re-derivation, through the same scorer the server runs.
 
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;

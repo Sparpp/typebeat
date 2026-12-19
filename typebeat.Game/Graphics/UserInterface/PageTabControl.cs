@@ -4,8 +4,6 @@
 #nullable disable
 
 using System;
-using osuTK;
-using osuTK.Graphics;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
@@ -16,6 +14,8 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osuTK;
+using osuTK.Graphics;
 using typebeat.Game.Graphics.Sprites;
 
 namespace typebeat.Game.Graphics.UserInterface
@@ -35,7 +35,7 @@ namespace typebeat.Game.Graphics.UserInterface
             AccentColour = colours.Yellow;
         }
 
-        public partial class PageTabItem : TabItem<T>, IHasAccentColour
+        public class PageTabItem : TabItem<T>, IHasAccentColour
         {
             private const float transition_duration = 100;
 

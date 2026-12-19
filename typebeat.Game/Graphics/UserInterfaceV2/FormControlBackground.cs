@@ -8,13 +8,13 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osuTK.Graphics;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
-    public partial class FormControlBackground : CompositeDrawable
+    public class FormControlBackground : CompositeDrawable
     {
         public const float CORNER_EXPONENT = 2.5f;
         public const float BORDER_THICKNESS = 2.5f;

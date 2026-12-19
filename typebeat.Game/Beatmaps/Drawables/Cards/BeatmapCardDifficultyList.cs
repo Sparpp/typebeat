@@ -5,12 +5,11 @@ using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Sprites;
+using osuTK;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Online.Chat;
 using typebeat.Game.Rulesets;
-using osuTK;
 
 namespace typebeat.Game.Beatmaps.Drawables.Cards
 {
@@ -51,7 +50,7 @@ namespace typebeat.Game.Beatmaps.Drawables.Cards
             }
         }
 
-        private partial class BeatmapCardDifficultyRow : CompositeDrawable
+        private class BeatmapCardDifficultyRow : CompositeDrawable
         {
             private readonly IBeatmapInfo beatmapInfo;
 

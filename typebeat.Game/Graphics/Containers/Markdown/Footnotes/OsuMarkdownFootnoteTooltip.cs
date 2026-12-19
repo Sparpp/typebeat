@@ -7,8 +7,8 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
-using typebeat.Game.Overlays;
 using osuTK;
+using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Graphics.Containers.Markdown.Footnotes
 {
@@ -49,7 +49,7 @@ namespace typebeat.Game.Graphics.Containers.Markdown.Footnotes
 
         public void SetContent(object content) => markdownContainer.SetContent((string)content);
 
-        private partial class FootnoteMarkdownContainer : OsuMarkdownContainer
+        private class FootnoteMarkdownContainer : OsuMarkdownContainer
         {
             private string? lastFootnote;
 
@@ -64,7 +64,7 @@ namespace typebeat.Game.Graphics.Containers.Markdown.Footnotes
             public override OsuMarkdownTextFlowContainer CreateTextFlow() => new FootnoteMarkdownTextFlowContainer();
         }
 
-        private partial class FootnoteMarkdownTextFlowContainer : OsuMarkdownTextFlowContainer
+        private class FootnoteMarkdownTextFlowContainer : OsuMarkdownTextFlowContainer
         {
             protected override void AddFootnoteBacklink(FootnoteLink footnoteBacklink)
             {

@@ -6,7 +6,7 @@ using osu.Framework.Graphics.Containers.Markdown;
 
 namespace typebeat.Game.Graphics.Containers.Markdown
 {
-    public partial class OsuMarkdownTable : MarkdownTable
+    public class OsuMarkdownTable : MarkdownTable
     {
         public OsuMarkdownTable(Table table)
             : base(table)

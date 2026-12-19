@@ -5,7 +5,7 @@ using osu.Framework.Input;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public partial class OsuNumberBox : OsuTextBox
+    public class OsuNumberBox : OsuTextBox
     {
         public OsuNumberBox()
         {

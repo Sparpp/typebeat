@@ -10,13 +10,13 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
-using typebeat.Game.Localisation;
 using osuTK;
 using osuTK.Graphics;
+using typebeat.Game.Localisation;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public partial class ExternalLinkButton : CompositeDrawable, IHasTooltip, IHasContextMenu
+    public class ExternalLinkButton : CompositeDrawable, IHasTooltip, IHasContextMenu
     {
         public string? Link { get; set; }
 

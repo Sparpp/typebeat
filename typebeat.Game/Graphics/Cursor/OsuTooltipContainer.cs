@@ -1,17 +1,17 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using osuTK;
-using osuTK.Graphics;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Localisation;
-using osu.Framework.Graphics.Containers;
 using osu.Framework.Utils;
+using osuTK;
+using osuTK.Graphics;
 
 namespace typebeat.Game.Graphics.Cursor
 {
@@ -26,7 +26,7 @@ namespace typebeat.Game.Graphics.Cursor
 
         protected override double AppearDelay => (1 - CurrentTooltip.Alpha) * base.AppearDelay; // reduce appear delay if the tooltip is already partly visible.
 
-        public partial class OsuTooltip : Tooltip
+        public class OsuTooltip : Tooltip
         {
             public const float MAX_WIDTH = 500;
             private const float padding = 5;

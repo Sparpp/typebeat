@@ -36,7 +36,7 @@ namespace typebeat.Game.Online.Chat
     /// <summary>
     /// Manages everything channel related
     /// </summary>
-    public partial class ChannelManager : CompositeComponent, IChannelPostTarget
+    public class ChannelManager : CompositeComponent, IChannelPostTarget
     {
         /// <summary>
         /// The channels the player joins on startup

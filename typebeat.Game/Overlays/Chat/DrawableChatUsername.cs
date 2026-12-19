@@ -28,7 +28,6 @@ using typebeat.Game.Online.Multiplayer;
 using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Screens;
 using typebeat.Game.Screens.Play;
-using typebeat.Game.Users;
 using osuTK;
 using osuTK.Graphics;
 using ChatStrings = typebeat.Game.Localisation.ChatStrings;

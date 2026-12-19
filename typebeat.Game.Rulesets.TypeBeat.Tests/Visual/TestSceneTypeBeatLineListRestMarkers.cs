@@ -6,10 +6,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
-using osu.Framework.Graphics;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Testing;
-using osu.Framework.Utils;
 using osuTK;
 using osuTK.Input;
 using typebeat.Game.Beatmaps;
@@ -17,7 +15,6 @@ using typebeat.Game.Rulesets.Objects;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
-using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Tests.Visual;
 

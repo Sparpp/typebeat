@@ -8,7 +8,7 @@ namespace typebeat.Game.Graphics.UserInterface
     /// <summary>
     /// A slider bar which displays a millisecond time value.
     /// </summary>
-    public partial class TimeSlider : RoundedSliderBar<double>
+    public class TimeSlider : RoundedSliderBar<double>
     {
         public override LocalisableString TooltipText => $"{base.TooltipText} ms";
     }

@@ -25,7 +25,7 @@ namespace typebeat.Game.Graphics.UserInterface
 
         protected override InnerSearchTextBox CreateInnerTextBox() => new InnerFilterTextBox();
 
-        protected partial class InnerFilterTextBox : InnerSearchTextBox
+        protected class InnerFilterTextBox : InnerSearchTextBox
         {
             public OsuSpriteText StatusText { get; private set; } = null!;
 

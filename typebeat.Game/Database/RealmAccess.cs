@@ -20,6 +20,10 @@ using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Framework.Statistics;
 using osu.Framework.Threading;
+using osuTK.Input;
+using Realms;
+using Realms.Exceptions;
+using Realms.Schema;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.Legacy;
 using typebeat.Game.Configuration;
@@ -33,11 +37,9 @@ using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Scoring;
 using typebeat.Game.Scoring.Legacy;
+using typebeat.Game.Screens.Menu;
 using typebeat.Game.Skinning;
 using typebeat.Game.Utils;
-using osuTK.Input;
-using Realms;
-using Realms.Exceptions;
 
 namespace typebeat.Game.Database
 {
@@ -591,13 +593,11 @@ namespace typebeat.Game.Database
                 total_writes_update.Value++;
                 return Realm.Write(action);
             }
-            else
-            {
-                total_writes_async.Value++;
 
-                using (var realm = getRealmInstance())
-                    return realm.Write(action);
-            }
+            total_writes_async.Value++;
+
+            using (var realm = getRealmInstance())
+                return realm.Write(action);
         }
 
         /// <summary>
@@ -875,13 +875,10 @@ namespace typebeat.Game.Database
                     currentThreadHasRealmRetrievalLock.Value = true;
                     tookSemaphoreLock = true;
                 }
-                else
-                {
-                    // the semaphore is used to handle blocking of all realm retrieval during certain periods.
-                    // once the semaphore has been taken by this code section, it is safe to retrieve further realm instances on the same thread.
-                    // this can happen if a realm subscription is active and triggers a callback which has user code that calls `Run`.
-                }
 
+                // the semaphore is used to handle blocking of all realm retrieval during certain periods.
+                // once the semaphore has been taken by this code section, it is safe to retrieve further realm instances on the same thread.
+                // this can happen if a realm subscription is active and triggers a callback which has user code that calls `Run`.
                 realm_instances_created.Value++;
 
                 return Realm.GetInstance(getConfiguration());
@@ -1471,7 +1468,7 @@ namespace typebeat.Game.Database
                     var difficultyInclusions = readOldDifficultyIntroPoolInclusions(migration.OldRealm);
 
                     foreach (var set in realm.All<BeatmapSetInfo>())
-                        set.IntroPoolInclusion = Screens.Menu.IntroBeatdropPool.DeriveSetInclusion(set.Beatmaps.Select(b => difficultyInclusions.GetValueOrDefault(b.ID)));
+                        set.IntroPoolInclusion = IntroBeatdropPool.DeriveSetInclusion(set.Beatmaps.Select(b => difficultyInclusions.GetValueOrDefault(b.ID)));
 
                     break;
                 }
@@ -1619,7 +1616,7 @@ namespace typebeat.Game.Database
 
             if (!oldRealm.Schema.TryFindObjectSchema(className, out var metadataSchema)
                 || !metadataSchema.TryFindProperty(property, out var languageProperty)
-                || languageProperty.Type != Realms.Schema.PropertyType.Int)
+                || languageProperty.Type != PropertyType.Int)
                 return null;
 
             var languages = new List<int>();

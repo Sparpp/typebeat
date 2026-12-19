@@ -10,7 +10,7 @@ using osu.Framework.Localisation;
 
 namespace typebeat.Game.Graphics.Containers.Markdown.Footnotes
 {
-    public partial class OsuMarkdownFootnote : MarkdownFootnote
+    public class OsuMarkdownFootnote : MarkdownFootnote
     {
         public OsuMarkdownFootnote(Footnote footnote)
             : base(footnote)

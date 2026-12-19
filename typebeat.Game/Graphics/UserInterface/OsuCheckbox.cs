@@ -15,7 +15,7 @@ using typebeat.Game.Graphics.Containers;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public partial class OsuCheckbox : Checkbox
+    public class OsuCheckbox : Checkbox
     {
         /// <summary>
         /// Whether to play sounds when the state changes as a result of user interaction.

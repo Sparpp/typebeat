@@ -3,12 +3,8 @@
 
 using System.Linq;
 using NUnit.Framework;
-using osu.Framework.Graphics.Sprites;
-using osu.Framework.Graphics.Cursor;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
-using typebeat.Game.Graphics.Containers;
-using typebeat.Game.Graphics.Cursor;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;

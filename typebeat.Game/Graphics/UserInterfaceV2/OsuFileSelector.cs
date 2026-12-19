@@ -76,7 +76,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
 
         protected override void NotifySelectionError() => this.FlashColour(Colour4.Red, 300);
 
-        protected partial class OsuDirectoryListingFile : DirectoryListingFile
+        protected class OsuDirectoryListingFile : DirectoryListingFile
         {
             public OsuDirectoryListingFile(FileInfo file)
                 : base(file)

@@ -3,9 +3,9 @@
 
 using System.IO;
 using osu.Framework.Extensions;
+using SharpCompress.Common;
 using typebeat.Game.IO.Archives;
 using typebeat.Game.Utils;
-using SharpCompress.Common;
 
 namespace typebeat.Game.Database
 {

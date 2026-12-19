@@ -7,7 +7,7 @@ using osu.Framework.Graphics.UserInterface;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
-    public abstract partial class LabelledComponent<TDrawable, TValue> : LabelledDrawable<TDrawable>, IHasCurrentValue<TValue>
+    public abstract class LabelledComponent<TDrawable, TValue> : LabelledDrawable<TDrawable>, IHasCurrentValue<TValue>
         where TDrawable : Drawable, IHasCurrentValue<TValue>
     {
         protected LabelledComponent(bool padded)

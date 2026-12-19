@@ -3,15 +3,15 @@
 
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
+using osuTK;
+using osuTK.Graphics;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Localisation;
 using typebeat.Game.Overlays;
-using osuTK;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2.FileSelection
 {
-    internal partial class HiddenFilesToggleCheckbox : OsuCheckbox
+    internal class HiddenFilesToggleCheckbox : OsuCheckbox
     {
         public HiddenFilesToggleCheckbox()
         {

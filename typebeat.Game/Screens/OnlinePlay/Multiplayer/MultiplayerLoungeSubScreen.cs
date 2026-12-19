@@ -2,22 +2,14 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using System.Collections.Generic;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.ExceptionExtensions;
 using osu.Framework.Logging;
-using osu.Framework.Graphics;
-using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.UserInterface;
-using typebeat.Game.Configuration;
 using typebeat.Game.Graphics.UserInterface;
-using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.Multiplayer;
 using typebeat.Game.Online.Rooms;
 using typebeat.Game.Screens.OnlinePlay.Lounge;
-using typebeat.Game.Screens.OnlinePlay.Lounge.Components;
-using typebeat.Game.Localisation;
 
 namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
 {

@@ -22,7 +22,6 @@ using osuTK.Graphics;
 using osu.Framework.Localisation;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics.Cursor;
-using osu.Framework.Graphics.Sprites;
 using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Rulesets.Mods;
 

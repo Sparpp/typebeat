@@ -7,6 +7,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osuTK;
 using typebeat.Game.Database;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
@@ -15,7 +16,6 @@ using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Localisation;
 using typebeat.Game.Overlays;
 using typebeat.Game.Resources.Localisation.Web;
-using osuTK;
 
 namespace typebeat.Game.Collections
 {
@@ -194,7 +194,7 @@ namespace typebeat.Game.Collections
             GetContainingFocusManager()?.TriggerFocusContention(this);
         }
 
-        private partial class NewCollectionEntryItem : DrawableCollectionListItem
+        private class NewCollectionEntryItem : DrawableCollectionListItem
         {
             [Resolved]
             private RealmAccess realm { get; set; } = null!;

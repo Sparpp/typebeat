@@ -7,13 +7,11 @@
 // hold the pass to reproducing the stored era's groups exactly, show why split_chars is mandatory,
 // run it over a real LRC and an aligner document, and pin that a stored map is NOT touched on load.
 
-using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
 using NUnit.Framework;
-using typebeat.Game.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;

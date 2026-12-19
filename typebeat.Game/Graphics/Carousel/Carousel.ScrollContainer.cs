@@ -13,12 +13,12 @@ using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Utils;
-using typebeat.Game.Graphics.Containers;
-using typebeat.Game.Input.Bindings;
-using typebeat.Game.Overlays;
 using osuTK;
 using osuTK.Graphics;
 using osuTK.Input;
+using typebeat.Game.Graphics.Containers;
+using typebeat.Game.Input.Bindings;
+using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Graphics.Carousel
 {
@@ -234,7 +234,7 @@ namespace typebeat.Game.Graphics.Carousel
 
             #region Scrollbar
 
-            private partial class ScrollBar : ScrollbarContainer
+            private class ScrollBar : ScrollbarContainer
             {
                 private Color4 hoverColour;
                 private Color4 defaultColour;

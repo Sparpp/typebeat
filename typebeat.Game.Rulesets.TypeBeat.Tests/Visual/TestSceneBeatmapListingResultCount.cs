@@ -13,7 +13,6 @@ using osu.Framework.Testing;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
-using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.BeatmapListing;
 using typebeat.Game.Tests.Visual;

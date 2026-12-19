@@ -9,7 +9,7 @@ using typebeat.Game.Beatmaps;
 
 namespace typebeat.Game.Graphics.Backgrounds
 {
-    public partial class BeatmapBackground : Background
+    public class BeatmapBackground : Background
     {
         public readonly WorkingBeatmap Beatmap;
 

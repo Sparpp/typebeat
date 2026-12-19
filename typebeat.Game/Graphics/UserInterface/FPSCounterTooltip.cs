@@ -8,12 +8,12 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Platform;
-using typebeat.Game.Graphics.Containers;
 using osuTK;
+using typebeat.Game.Graphics.Containers;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public partial class FPSCounterTooltip : CompositeDrawable, ITooltip
+    public class FPSCounterTooltip : CompositeDrawable, ITooltip
     {
         private OsuTextFlowContainer textFlow = null!;
 

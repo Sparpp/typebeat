@@ -16,7 +16,7 @@ namespace typebeat.Game.Database
     /// A component which performs lookups (or calculations) and caches the results.
     /// Currently not persisted between game sessions.
     /// </summary>
-    public abstract partial class MemoryCachingComponent<TLookup, TValue> : Component
+    public abstract class MemoryCachingComponent<TLookup, TValue> : Component
         where TLookup : notnull
     {
         private readonly ConcurrentDictionary<TLookup, TValue?> cache = new ConcurrentDictionary<TLookup, TValue?>();

@@ -9,11 +9,11 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Lists;
+using osuTK;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays;
-using osuTK;
 
 namespace typebeat.Game.Online.Chat
 {
@@ -61,7 +61,7 @@ namespace typebeat.Game.Online.Chat
 
         protected override IEnumerable<Drawable> EffectTargets => Parts;
 
-        private partial class LinkHoverSounds : HoverClickSounds
+        private class LinkHoverSounds : HoverClickSounds
         {
             private readonly SlimReadOnlyListWrapper<Drawable> parts;
 

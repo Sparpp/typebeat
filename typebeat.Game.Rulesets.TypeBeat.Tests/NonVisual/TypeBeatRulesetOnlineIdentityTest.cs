@@ -4,7 +4,6 @@
 using System;
 using NUnit.Framework;
 using typebeat.Game.Extensions;
-using typebeat.Game.Rulesets;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {

@@ -11,7 +11,6 @@ using osu.Framework.Input.Events;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.Drawables;
 using typebeat.Game.Configuration;
-using typebeat.Game.Graphics;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
 

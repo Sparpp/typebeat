@@ -7,12 +7,12 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
-using typebeat.Game.Graphics.Containers;
 using osuTK;
+using typebeat.Game.Graphics.Containers;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
-    public partial class FormFieldCaption : CompositeDrawable, IHasTooltip
+    public class FormFieldCaption : CompositeDrawable, IHasTooltip
     {
         private OsuTextFlowContainer textFlow = null!;
 

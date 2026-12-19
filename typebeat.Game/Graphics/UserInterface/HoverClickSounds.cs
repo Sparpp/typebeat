@@ -6,8 +6,8 @@ using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
 using osu.Framework.Input.Events;
-using typebeat.Game.Audio;
 using osuTK.Input;
+using typebeat.Game.Audio;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
@@ -15,7 +15,7 @@ namespace typebeat.Game.Graphics.UserInterface
     /// Adds hover and click sounds to a drawable.
     /// Does not draw anything.
     /// </summary>
-    public partial class HoverClickSounds : HoverSounds
+    public class HoverClickSounds : HoverSounds
     {
         private Sample? sampleClick;
         private Sample? sampleClickDisabled;

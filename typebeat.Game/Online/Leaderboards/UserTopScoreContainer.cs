@@ -6,13 +6,13 @@ using System.Threading;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osuTK;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
-using osuTK;
 
 namespace typebeat.Game.Online.Leaderboards
 {
-    public partial class UserTopScoreContainer<TScoreInfo> : VisibilityContainer
+    public class UserTopScoreContainer<TScoreInfo> : VisibilityContainer
     {
         private const int duration = 500;
 

@@ -9,16 +9,15 @@ using System.Threading;
 using System.Threading.Tasks;
 using Humanizer;
 using osu.Framework.Extensions;
-using osu.Framework.Extensions.IEnumerableExtensions;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Framework.Threading;
+using Realms;
 using typebeat.Game.Extensions;
 using typebeat.Game.IO.Archives;
 using typebeat.Game.Models;
 using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Utils;
-using Realms;
 
 namespace typebeat.Game.Database
 {

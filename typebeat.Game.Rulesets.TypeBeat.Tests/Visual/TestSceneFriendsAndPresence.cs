@@ -20,7 +20,6 @@ using typebeat.Game.Online.Metadata;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Dashboard.CurrentlyOnline;
 using typebeat.Game.Overlays.Dashboard.Friends;
-using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Overlays.Profile;
 using typebeat.Game.Overlays.Profile.Header.Components;
 using typebeat.Game.Resources.Localisation.Web;

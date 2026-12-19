@@ -10,7 +10,7 @@ using typebeat.Game.Online.API.Requests.Responses;
 
 namespace typebeat.Game.Database
 {
-    public partial class UserLookupCache : OnlineLookupCache<int, APIUser, LookupUsersRequest>
+    public class UserLookupCache : OnlineLookupCache<int, APIUser, LookupUsersRequest>
     {
         /// <summary>
         /// Perform an API lookup on the specified user, populating a <see cref="APIUser"/> model.

@@ -16,7 +16,7 @@ using osuTK;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public partial class SegmentedGraph<T> : Drawable
+    public class SegmentedGraph<T> : Drawable
         where T : struct, IComparable<T>, IConvertible, IEquatable<T>
     {
         private bool graphNeedsUpdate;

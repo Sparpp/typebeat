@@ -3,18 +3,18 @@
 
 #nullable disable
 
+using System.Collections.Generic;
 using osu.Framework.Allocation;
+using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
+using osu.Framework.Localisation;
+using osuTK;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Overlays;
-using osuTK;
-using System.Collections.Generic;
-using osu.Framework.Extensions.LocalisationExtensions;
-using osu.Framework.Localisation;
 using typebeat.Game.Resources.Localisation.Web;
 
 namespace typebeat.Game.Graphics.UserInterface
@@ -115,7 +115,7 @@ namespace typebeat.Game.Graphics.UserInterface
             rightIcon.SetHoveredState(false);
         }
 
-        public partial class ChevronIcon : SpriteIcon
+        public class ChevronIcon : SpriteIcon
         {
             [Resolved]
             private OverlayColourProvider colourProvider { get; set; }

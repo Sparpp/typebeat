@@ -1,13 +1,13 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using osuTK;
-using osu.Framework.Graphics;
-using osu.Framework.Graphics.Containers;
-using osu.Framework.Utils;
 using System;
 using System.Linq;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Utils;
+using osuTK;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
@@ -122,7 +122,7 @@ namespace typebeat.Game.Graphics.UserInterface
             }
         }
 
-        public partial class DefaultStar : Star
+        public class DefaultStar : Star
         {
             private const double scaling_duration = 1000;
 
@@ -158,7 +158,7 @@ namespace typebeat.Game.Graphics.UserInterface
             }
         }
 
-        public abstract partial class Star : CompositeDrawable
+        public abstract class Star : CompositeDrawable
         {
             public abstract void DisplayAt(float scale);
         }

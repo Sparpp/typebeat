@@ -5,7 +5,6 @@ using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterface;
-using typebeat.Game.Screens.Edit.Timing;
 using typebeat.Game.Screens.Edit.Compose.Components.Timeline;
 
 namespace typebeat.Game.Screens.Edit

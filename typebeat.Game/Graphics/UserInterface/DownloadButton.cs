@@ -7,13 +7,13 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
+using osuTK;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online;
-using osuTK;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public partial class DownloadButton : GrayButton
+    public class DownloadButton : GrayButton
     {
         [Resolved]
         private OsuColour colours { get; set; }

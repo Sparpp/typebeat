@@ -33,7 +33,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
 
         protected virtual OsuDropdown<TItem> CreateDropdown() => new Dropdown();
 
-        private partial class Dropdown : OsuDropdown<TItem>
+        private class Dropdown : OsuDropdown<TItem>
         {
             protected override DropdownMenu CreateMenu() => base.CreateMenu().With(menu => menu.MaxHeight = 200);
         }

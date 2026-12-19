@@ -7,7 +7,7 @@ using osu.Framework.Text;
 
 namespace typebeat.Game.Graphics.Sprites
 {
-    public partial class OsuSpriteText : SpriteText
+    public class OsuSpriteText : SpriteText
     {
         [Obsolete("Use TruncatingSpriteText instead.")]
         public new bool Truncate

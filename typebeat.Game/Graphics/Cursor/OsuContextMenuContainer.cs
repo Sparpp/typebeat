@@ -9,7 +9,7 @@ using typebeat.Game.Graphics.UserInterface;
 namespace typebeat.Game.Graphics.Cursor
 {
     [Cached(typeof(OsuContextMenuContainer))]
-    public partial class OsuContextMenuContainer : ContextMenuContainer
+    public class OsuContextMenuContainer : ContextMenuContainer
     {
         private OsuContextMenu menu = null!;
 

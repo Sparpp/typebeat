@@ -12,7 +12,7 @@ namespace typebeat.Game.Graphics.UserInterface
     {
         protected override DropdownHeader CreateHeader() => new SlimDropdownHeader();
 
-        private partial class SlimDropdownHeader : OsuDropdownHeader
+        private class SlimDropdownHeader : OsuDropdownHeader
         {
             public SlimDropdownHeader()
             {

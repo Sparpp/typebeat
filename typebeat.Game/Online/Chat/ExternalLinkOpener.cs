@@ -153,7 +153,7 @@ namespace typebeat.Game.Online.Chat
                 host.OpenUrlExternally(url);
         }
 
-        public partial class ExternalLinkDialog : PopupDialog
+        public class ExternalLinkDialog : PopupDialog
         {
             public ExternalLinkDialog(string url, Action openExternalLinkAction, Action copyExternalLinkAction)
             {

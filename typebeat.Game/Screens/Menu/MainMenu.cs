@@ -28,7 +28,6 @@ using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.IO;
 using typebeat.Game.Localisation;
-using typebeat.Game.Online.API;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Dialog;
 using typebeat.Game.Overlays.Volume;

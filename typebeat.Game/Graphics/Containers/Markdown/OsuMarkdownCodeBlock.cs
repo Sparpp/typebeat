@@ -22,7 +22,7 @@ namespace typebeat.Game.Graphics.Containers.Markdown
 
         public override MarkdownTextFlowContainer CreateTextFlow() => new CodeBlockTextFlowContainer();
 
-        private partial class CodeBlockBackground : Box
+        private class CodeBlockBackground : Box
         {
             [BackgroundDependencyLoader]
             private void load(OverlayColourProvider colourProvider)
@@ -32,7 +32,7 @@ namespace typebeat.Game.Graphics.Containers.Markdown
             }
         }
 
-        private partial class CodeBlockTextFlowContainer : OsuMarkdownTextFlowContainer
+        private class CodeBlockTextFlowContainer : OsuMarkdownTextFlowContainer
         {
             [BackgroundDependencyLoader]
             private void load(OverlayColourProvider colourProvider)

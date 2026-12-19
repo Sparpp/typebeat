@@ -8,14 +8,14 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
-using typebeat.Game.Graphics.Containers;
-using typebeat.Game.Overlays;
 using osuTK;
 using osuTK.Graphics;
+using typebeat.Game.Graphics.Containers;
+using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Beatmaps.Drawables.Cards.Buttons
 {
-    public abstract partial class BeatmapCardIconButton : OsuClickableContainer
+    public abstract class BeatmapCardIconButton : OsuClickableContainer
     {
         private Colour4 idleColour;
 

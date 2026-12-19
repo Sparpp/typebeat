@@ -43,7 +43,7 @@ namespace typebeat.Game.Graphics.Containers.Markdown
             return new TableBodyBorder();
         }
 
-        private partial class TableHeadBorder : Box
+        private class TableHeadBorder : Box
         {
             [BackgroundDependencyLoader]
             private void load(OverlayColourProvider colourProvider)
@@ -56,7 +56,7 @@ namespace typebeat.Game.Graphics.Containers.Markdown
             }
         }
 
-        private partial class TableBodyBorder : Box
+        private class TableBodyBorder : Box
         {
             [BackgroundDependencyLoader]
             private void load(OverlayColourProvider colourProvider)
@@ -67,7 +67,7 @@ namespace typebeat.Game.Graphics.Containers.Markdown
             }
         }
 
-        private partial class TableCellTextFlowContainer : OsuMarkdownTextFlowContainer
+        private class TableCellTextFlowContainer : OsuMarkdownTextFlowContainer
         {
             public FontWeight Weight { get; set; }
 

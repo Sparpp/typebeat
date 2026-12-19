@@ -11,13 +11,13 @@ using osu.Framework.Logging;
 using typebeat.Game.Audio;
 using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Beatmaps.Legacy;
-using typebeat.Game.Screens.Edit;
 using typebeat.Game.Beatmaps.Timing;
 using typebeat.Game.IO;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Objects;
 using typebeat.Game.Rulesets.Objects.Legacy;
 using typebeat.Game.Rulesets.Objects.Types;
+using typebeat.Game.Screens.Edit;
 using typebeat.Game.Utils;
 
 namespace typebeat.Game.Beatmaps.Formats

@@ -18,7 +18,7 @@ using CommonStrings = typebeat.Game.Localisation.CommonStrings;
 
 namespace typebeat.Game.Beatmaps.Drawables
 {
-    public partial class BeatmapDownloadButton : CompositeDrawable
+    public class BeatmapDownloadButton : CompositeDrawable
     {
         protected bool DownloadEnabled => button.Enabled.Value;
 

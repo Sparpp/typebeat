@@ -11,11 +11,11 @@ using osu.Framework.Input.Handlers.Tablet;
 using osu.Framework.Layout;
 using osu.Framework.Platform;
 using osu.Framework.Screens;
+using osuTK;
+using osuTK.Graphics;
 using typebeat.Game.Configuration;
 using typebeat.Game.Screens;
 using typebeat.Game.Screens.Backgrounds;
-using osuTK;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Graphics.Containers
 {
@@ -87,7 +87,7 @@ namespace typebeat.Game.Graphics.Containers
             };
         }
 
-        public partial class ScalingDrawSizePreservingFillContainer : DrawSizePreservingFillContainer
+        public class ScalingDrawSizePreservingFillContainer : DrawSizePreservingFillContainer
         {
             private readonly bool applyUIScale;
 
@@ -237,7 +237,7 @@ namespace typebeat.Game.Graphics.Containers
             }
         }
 
-        private partial class ScalingBackgroundScreen : BackgroundScreenDefault
+        private class ScalingBackgroundScreen : BackgroundScreenDefault
         {
             public override void OnEntering(ScreenTransitionEvent e)
             {
@@ -245,7 +245,7 @@ namespace typebeat.Game.Graphics.Containers
             }
         }
 
-        private partial class SizeableAlwaysInputContainer : Container
+        private class SizeableAlwaysInputContainer : Container
         {
             [Resolved]
             private GameHost host { get; set; } = null!;

@@ -23,7 +23,7 @@ namespace typebeat.Game.Graphics.Containers
 
         public ITextPart AddIcon(IconUsage icon, Action<SpriteText>? creationParameters = null) => AddText(icon.Icon.ToString(), creationParameters);
 
-        private partial class ArbitraryDrawableWrapper : Container, IHasLineBaseHeight
+        private class ArbitraryDrawableWrapper : Container, IHasLineBaseHeight
         {
             private readonly IHasLineBaseHeight? lineBaseHeightSource;
 

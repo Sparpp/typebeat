@@ -15,7 +15,7 @@ namespace typebeat.Game.Configuration
     /// Tracks the local user's average hit error during the ongoing play session.
     /// </summary>
     [Cached]
-    public partial class SessionAverageHitErrorTracker : Component
+    public class SessionAverageHitErrorTracker : Component
     {
         public IBindableList<DataPoint> AverageHitErrorHistory => averageHitErrorHistory;
         private readonly BindableList<DataPoint> averageHitErrorHistory = new BindableList<DataPoint>();

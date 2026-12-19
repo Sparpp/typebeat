@@ -8,9 +8,9 @@ using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Input.Bindings;
+using Realms;
 using typebeat.Game.Database;
 using typebeat.Game.Rulesets;
-using Realms;
 
 namespace typebeat.Game.Input.Bindings
 {
@@ -18,7 +18,7 @@ namespace typebeat.Game.Input.Bindings
     /// A KeyBindingInputManager with a database backing for custom overrides.
     /// </summary>
     /// <typeparam name="T">The type of the custom action.</typeparam>
-    public partial class DatabasedKeyBindingContainer<T> : KeyBindingContainer<T>
+    public class DatabasedKeyBindingContainer<T> : KeyBindingContainer<T>
         where T : struct
     {
         private readonly RulesetInfo ruleset;

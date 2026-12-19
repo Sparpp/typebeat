@@ -13,7 +13,6 @@ using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
-using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Overlays;
 using typebeat.Game.Screens.Edit.Compose.Components.Timeline;

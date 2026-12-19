@@ -15,6 +15,7 @@ using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
+using Realms;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Extensions;
 using typebeat.Game.Overlays;
@@ -24,14 +25,13 @@ using typebeat.Game.Rulesets;
 using typebeat.Game.Scoring;
 using typebeat.Game.Scoring.Legacy;
 using typebeat.Game.Screens.Play;
-using Realms;
 
 namespace typebeat.Game.Database
 {
     /// <summary>
     /// Performs background updating of data stores at startup.
     /// </summary>
-    public partial class BackgroundDataStoreProcessor : Component
+    public class BackgroundDataStoreProcessor : Component
     {
         protected Task ProcessingTask { get; private set; } = null!;
 

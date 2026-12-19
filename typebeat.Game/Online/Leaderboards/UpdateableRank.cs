@@ -9,7 +9,7 @@ using typebeat.Game.Scoring;
 
 namespace typebeat.Game.Online.Leaderboards
 {
-    public partial class UpdateableRank : ModelBackedDrawable<ScoreRank?>
+    public class UpdateableRank : ModelBackedDrawable<ScoreRank?>
     {
         private readonly bool animate;
 

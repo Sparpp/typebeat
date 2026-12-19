@@ -11,9 +11,9 @@ using osu.Framework.Input.StateChanges;
 using osu.Framework.Input.StateChanges.Events;
 using osu.Framework.Input.States;
 using osu.Framework.Platform;
+using osuTK;
 using typebeat.Game.Rulesets.Replays;
 using typebeat.Game.Rulesets.UI;
-using osuTK;
 
 namespace typebeat.Game.Input.Handlers
 {

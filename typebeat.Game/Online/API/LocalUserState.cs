@@ -9,7 +9,7 @@ using typebeat.Game.Online.API.Requests.Responses;
 
 namespace typebeat.Game.Online.API
 {
-    public partial class LocalUserState : Component, ILocalUserState
+    public class LocalUserState : Component, ILocalUserState
     {
         public IBindable<APIUser> User => localUser;
         public IBindableList<APIRelation> Friends => friends;

@@ -2,10 +2,8 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
-using osu.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -17,7 +15,6 @@ using typebeat.Game.Localisation;
 using typebeat.Game.Online.Multiplayer;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Notifications;
-using typebeat.Game.Utils;
 using osuTK;
 
 namespace typebeat.Game.Updater

@@ -3,8 +3,8 @@
 
 using System;
 using osu.Framework.Bindables;
-using typebeat.Game.Graphics;
 using osuTK.Graphics;
+using typebeat.Game.Graphics;
 
 namespace typebeat.Game.Beatmaps.ControlPoints
 {

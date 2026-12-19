@@ -14,7 +14,7 @@ using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public partial class ShearedButton : OsuClickableContainer
+    public class ShearedButton : OsuClickableContainer
     {
         public const float DEFAULT_HEIGHT = 50;
         public const float CORNER_RADIUS = 7;

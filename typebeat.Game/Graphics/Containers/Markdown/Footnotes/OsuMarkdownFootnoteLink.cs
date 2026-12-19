@@ -16,7 +16,7 @@ using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Graphics.Containers.Markdown.Footnotes
 {
-    public partial class OsuMarkdownFootnoteLink : OsuHoverContainer, IHasCustomTooltip
+    public class OsuMarkdownFootnoteLink : OsuHoverContainer, IHasCustomTooltip
     {
         public readonly FootnoteLink FootnoteLink;
 

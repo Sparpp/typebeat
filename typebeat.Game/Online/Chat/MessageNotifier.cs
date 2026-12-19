@@ -149,7 +149,7 @@ namespace typebeat.Game.Online.Chat
 
         private const int truncate_length = 60;
 
-        public partial class PrivateMessageNotification : UserAvatarNotification
+        public class PrivateMessageNotification : UserAvatarNotification
         {
             private readonly Message message;
             private readonly Channel channel;
@@ -185,7 +185,7 @@ namespace typebeat.Game.Online.Chat
             }
         }
 
-        public partial class MentionNotification : UserAvatarNotification
+        public class MentionNotification : UserAvatarNotification
         {
             public override string PopInSampleName => "UI/notification-mention";
 

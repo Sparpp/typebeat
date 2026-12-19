@@ -7,13 +7,13 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Localisation;
+using osuTK;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Overlays;
-using osuTK;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public partial class SectionHeader : CompositeDrawable
+    public class SectionHeader : CompositeDrawable
     {
         /// <summary>
         /// Extra text to be shown in brackets next to the header.

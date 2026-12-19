@@ -9,6 +9,7 @@ using System.Runtime.Serialization;
 using AutoMapper;
 using AutoMapper.Internal;
 using osu.Framework.Logging;
+using Realms;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Collections;
 using typebeat.Game.Input.Bindings;
@@ -16,7 +17,6 @@ using typebeat.Game.Models;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Scoring;
 using typebeat.Game.Skinning;
-using Realms;
 
 namespace typebeat.Game.Database
 {
@@ -353,7 +353,7 @@ namespace typebeat.Game.Database
             if (!(list is IRealmCollection<T> realmCollection))
                 return null;
 
-            return QueryAsyncWithNotifications(realmCollection, callback);
+            return realmCollection.QueryAsyncWithNotifications(callback);
         }
 
         /// <summary>
@@ -380,7 +380,7 @@ namespace typebeat.Game.Database
             if (!(list is IRealmCollection<T> realmCollection))
                 return null;
 
-            return QueryAsyncWithNotifications(realmCollection, callback);
+            return realmCollection.QueryAsyncWithNotifications(callback);
         }
     }
 }

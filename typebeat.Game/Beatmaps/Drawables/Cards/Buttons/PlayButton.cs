@@ -8,15 +8,15 @@ using osu.Framework.Extensions.IEnumerableExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
+using osuTK;
 using typebeat.Game.Audio;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterface;
-using osuTK;
 
 namespace typebeat.Game.Beatmaps.Drawables.Cards.Buttons
 {
-    public partial class PlayButton : OsuHoverContainer
+    public class PlayButton : OsuHoverContainer
     {
         public IBindable<double> Progress => progress;
         private readonly BindableDouble progress = new BindableDouble();

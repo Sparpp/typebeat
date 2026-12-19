@@ -7,14 +7,14 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
-using typebeat.Game.Overlays;
 using osuTK;
 using osuTK.Graphics;
 using osuTK.Input;
+using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Graphics.Containers
 {
-    public partial class OsuScrollContainer : OsuScrollContainer<Drawable>
+    public class OsuScrollContainer : OsuScrollContainer<Drawable>
     {
         public OsuScrollContainer()
         {
@@ -76,7 +76,7 @@ namespace typebeat.Game.Graphics.Containers
 
         protected override ScrollbarContainer CreateScrollbar(Direction direction) => new OsuScrollbar(direction);
 
-        protected partial class OsuScrollbar : ScrollbarContainer
+        protected class OsuScrollbar : ScrollbarContainer
         {
             private Color4 hoverColour;
             private Color4 defaultColour;

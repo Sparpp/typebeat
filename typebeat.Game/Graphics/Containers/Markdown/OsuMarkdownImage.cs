@@ -8,7 +8,7 @@ using osu.Framework.Localisation;
 
 namespace typebeat.Game.Graphics.Containers.Markdown
 {
-    public partial class OsuMarkdownImage : MarkdownImage, IHasTooltip
+    public class OsuMarkdownImage : MarkdownImage, IHasTooltip
     {
         public LocalisableString TooltipText { get; }
 

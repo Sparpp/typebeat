@@ -7,7 +7,7 @@ using osu.Framework.Graphics.Sprites;
 
 namespace typebeat.Game.Beatmaps.Drawables
 {
-    public partial class BeatmapBackgroundSprite : Sprite
+    public class BeatmapBackgroundSprite : Sprite
     {
         private readonly IWorkingBeatmap working;
 

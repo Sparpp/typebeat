@@ -32,8 +32,8 @@ namespace typebeat.Game.Online.Multiplayer
                 return null;
 
             return room.Playlist.All(item => item.Expired)
-                ? GetHistoricalItems(room).Last()
-                : GetUpcomingItems(room).First();
+                ? room.GetHistoricalItems().Last()
+                : room.GetUpcomingItems().First();
         }
     }
 }

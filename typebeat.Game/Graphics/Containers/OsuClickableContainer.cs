@@ -7,12 +7,12 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Localisation;
-using typebeat.Game.Graphics.UserInterface;
 using osuTK;
+using typebeat.Game.Graphics.UserInterface;
 
 namespace typebeat.Game.Graphics.Containers
 {
-    public partial class OsuClickableContainer : ClickableContainer, IHasTooltip
+    public class OsuClickableContainer : ClickableContainer, IHasTooltip
     {
         private readonly HoverSampleSet sampleSet;
 

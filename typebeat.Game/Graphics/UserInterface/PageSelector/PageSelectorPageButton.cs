@@ -3,14 +3,14 @@
 
 #nullable disable
 
-using osu.Framework.Graphics;
-using osu.Framework.Bindables;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
+using osu.Framework.Graphics;
 using typebeat.Game.Graphics.Sprites;
 
 namespace typebeat.Game.Graphics.UserInterface.PageSelector
 {
-    public partial class PageSelectorPageButton : PageSelectorButton
+    public class PageSelectorPageButton : PageSelectorButton
     {
         private readonly BindableBool selected = new BindableBool();
 

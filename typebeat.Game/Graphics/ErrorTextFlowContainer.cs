@@ -3,12 +3,12 @@
 
 using System.Collections.Generic;
 using osu.Framework.Graphics.Containers;
-using typebeat.Game.Graphics.Containers;
 using osuTK.Graphics;
+using typebeat.Game.Graphics.Containers;
 
 namespace typebeat.Game.Graphics
 {
-    public partial class ErrorTextFlowContainer : OsuTextFlowContainer
+    public class ErrorTextFlowContainer : OsuTextFlowContainer
     {
         private readonly List<ITextPart> errorTextParts = new List<ITextPart>();
 

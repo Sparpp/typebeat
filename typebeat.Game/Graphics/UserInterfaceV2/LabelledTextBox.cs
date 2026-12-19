@@ -13,7 +13,7 @@ using typebeat.Game.Graphics.UserInterface;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
-    public partial class LabelledTextBox : LabelledComponent<OsuTextBox, string>
+    public class LabelledTextBox : LabelledComponent<OsuTextBox, string>
     {
         public event TextBox.OnCommitHandler OnCommit;
 

@@ -58,7 +58,7 @@ namespace typebeat.Game.Configuration.Presets
     /// Later, an install whose settings moved while nothing was watching (a default changed by an update,
     /// an older build, a hand-edited file) is relabelled Custom rather than moved.</para>
     /// </summary>
-    public partial class GameplayPresetManager : Component
+    public class GameplayPresetManager : Component
     {
         public const string FILENAME = "gameplay-presets.json";
 

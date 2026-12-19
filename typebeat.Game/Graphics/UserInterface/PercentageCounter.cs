@@ -12,7 +12,7 @@ namespace typebeat.Game.Graphics.UserInterface
     /// <summary>
     /// Used as an accuracy counter. Represented visually as a percentage.
     /// </summary>
-    public partial class PercentageCounter : RollingCounter<double>
+    public class PercentageCounter : RollingCounter<double>
     {
         protected override double RollingDuration => 375;
 

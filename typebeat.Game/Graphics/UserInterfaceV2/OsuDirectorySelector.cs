@@ -14,7 +14,7 @@ using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
-    public partial class OsuDirectorySelector : DirectorySelector
+    public class OsuDirectorySelector : DirectorySelector
     {
         public const float ITEM_HEIGHT = 16;
 

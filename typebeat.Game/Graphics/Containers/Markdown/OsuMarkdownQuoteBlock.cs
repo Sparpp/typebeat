@@ -28,7 +28,7 @@ namespace typebeat.Game.Graphics.Containers.Markdown
             });
         }
 
-        private partial class QuoteBackground : Box
+        private class QuoteBackground : Box
         {
             [BackgroundDependencyLoader]
             private void load(OverlayColourProvider colourProvider)

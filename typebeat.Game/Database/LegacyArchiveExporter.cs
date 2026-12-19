@@ -9,13 +9,13 @@ using System.Text;
 using System.Threading;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
-using typebeat.Game.Extensions;
-using typebeat.Game.IO.Archives;
-using typebeat.Game.Overlays.Notifications;
 using Realms;
 using SharpCompress.Common;
 using SharpCompress.Writers;
 using SharpCompress.Writers.Zip;
+using typebeat.Game.Extensions;
+using typebeat.Game.IO.Archives;
+using typebeat.Game.Overlays.Notifications;
 using Logger = osu.Framework.Logging.Logger;
 
 namespace typebeat.Game.Database

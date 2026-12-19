@@ -5,10 +5,7 @@ using System;
 using System.Linq;
 using NUnit.Framework;
 using typebeat.Game.Beatmaps;
-using typebeat.Game.Database;
 using typebeat.Game.Models;
-using typebeat.Game.Online.API;
-using typebeat.Game.Online.API.Requests.Responses;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {

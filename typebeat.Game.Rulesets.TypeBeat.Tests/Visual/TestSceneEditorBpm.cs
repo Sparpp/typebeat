@@ -6,12 +6,9 @@ using System.Linq;
 using System;
 using NUnit.Framework;
 using osu.Framework.Graphics.Shapes;
-using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Beatmaps;
-using typebeat.Game.Graphics.Sprites;
-using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
@@ -21,7 +18,6 @@ using typebeat.Game.Screens.Edit;
 using typebeat.Game.Tests.Visual;
 using osuTK.Input;
 using osuTK;
-using typebeat.Game.Screens.Edit.Components.Menus;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {

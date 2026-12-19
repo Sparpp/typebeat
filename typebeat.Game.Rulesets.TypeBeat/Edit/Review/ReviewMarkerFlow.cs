@@ -5,8 +5,8 @@ using System;
 using System.Collections.Generic;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using typebeat.Game.Online.API.Requests.Responses;
 using osuTK;
+using typebeat.Game.Online.API.Requests.Responses;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 {

@@ -8,10 +8,10 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using typebeat.Game.Database;
-using typebeat.Game.Graphics.Containers;
 using osuTK;
 using Realms;
+using typebeat.Game.Database;
+using typebeat.Game.Graphics.Containers;
 
 namespace typebeat.Game.Collections
 {
@@ -118,7 +118,7 @@ namespace typebeat.Game.Collections
         /// The scroll container for this <see cref="DrawableCollectionList"/>.
         /// Contains the main flow of <see cref="DrawableCollectionListItem"/> and attaches a placeholder item to the end of the list.
         /// </summary>
-        private partial class Scroll : OsuScrollContainer
+        private class Scroll : OsuScrollContainer
         {
             protected override Container<Drawable> Content => content;
             private readonly FillFlowContainer content;
@@ -140,7 +140,7 @@ namespace typebeat.Game.Collections
         /// <summary>
         /// The flow of <see cref="DrawableCollectionListItem"/>. Disables layout easing unless a drag is in progress.
         /// </summary>
-        private partial class Flow : SearchContainer<RearrangeableListItem<Live<BeatmapCollection>>>
+        private class Flow : SearchContainer<RearrangeableListItem<Live<BeatmapCollection>>>
         {
             public readonly IBindable<bool> DragActive = new Bindable<bool>();
 

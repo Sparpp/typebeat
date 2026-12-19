@@ -2,8 +2,8 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Linq;
-using typebeat.Game.IO;
 using Realms;
+using typebeat.Game.IO;
 
 namespace typebeat.Game.Models
 {

@@ -3,8 +3,8 @@
 
 using System.Globalization;
 using Newtonsoft.Json.Linq;
-using osu.Framework.IO.Network;
 using osu.Framework.Extensions.IEnumerableExtensions;
+using osu.Framework.IO.Network;
 using typebeat.Game.Online.API.Requests;
 
 namespace typebeat.Game.Extensions

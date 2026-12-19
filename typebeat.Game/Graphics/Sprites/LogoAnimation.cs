@@ -18,7 +18,7 @@ using osuTK.Graphics.ES30;
 
 namespace typebeat.Game.Graphics.Sprites
 {
-    public partial class LogoAnimation : Sprite
+    public class LogoAnimation : Sprite
     {
         [BackgroundDependencyLoader]
         private void load(ShaderManager shaders)

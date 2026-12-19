@@ -151,7 +151,7 @@ namespace typebeat.Game.Graphics.Containers
             wavesContainer.Height = Math.Max(0, DrawHeight - (contentContainer.DrawHeight - contentContainer.Y * DrawHeight));
         }
 
-        private partial class Wave : VisibilityContainer
+        private class Wave : VisibilityContainer
         {
             public float FinalPosition;
 

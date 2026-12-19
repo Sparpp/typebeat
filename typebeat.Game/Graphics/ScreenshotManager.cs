@@ -17,6 +17,10 @@ using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Platform;
 using osu.Framework.Threading;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats.Jpeg;
+using SixLabors.ImageSharp.PixelFormats;
+using SixLabors.ImageSharp.Processing;
 using typebeat.Game.Configuration;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Localisation;
@@ -25,14 +29,10 @@ using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.Multiplayer;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Notifications;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Jpeg;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
 
 namespace typebeat.Game.Graphics
 {
-    public partial class ScreenshotManager : Component, IKeyBindingHandler<GlobalAction>, IHandleGlobalKeyboardInput
+    public class ScreenshotManager : Component, IKeyBindingHandler<GlobalAction>, IHandleGlobalKeyboardInput
     {
         private const int jpeg_quality = 92;
 

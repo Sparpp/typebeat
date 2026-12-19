@@ -14,7 +14,7 @@ using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Graphics.UserInterfaceV2
 {
-    public partial class FormCheckBox : CompositeDrawable, IHasCurrentValue<bool>, IFormControl
+    public class FormCheckBox : CompositeDrawable, IHasCurrentValue<bool>, IFormControl
     {
         public Bindable<bool> Current
         {

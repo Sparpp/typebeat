@@ -2,7 +2,6 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Threading;
-using typebeat.Game.Beatmaps;
 using typebeat.Game.Rulesets.Objects;
 using typebeat.Game.Rulesets.Objects.Types;
 using typebeat.Game.Rulesets.Scoring;

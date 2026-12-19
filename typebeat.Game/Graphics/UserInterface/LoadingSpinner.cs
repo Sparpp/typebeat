@@ -10,11 +10,11 @@ using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osuTK;
+using osuTK.Graphics;
 using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Graphics.Backgrounds;
 using typebeat.Game.Graphics.Containers;
-using osuTK;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
@@ -201,7 +201,7 @@ namespace typebeat.Game.Graphics.UserInterface
             MainContents.RotateTo(targetRotation, beatLength, Easing.InOutQuart);
         }
 
-        private partial class LoadingSpinnerBeatSyncer : BeatSyncedContainer
+        private class LoadingSpinnerBeatSyncer : BeatSyncedContainer
         {
             private readonly Action<double> onBeat;
 

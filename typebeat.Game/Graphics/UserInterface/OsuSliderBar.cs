@@ -13,7 +13,7 @@ using typebeat.Game.Extensions;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public abstract partial class OsuSliderBar<T> : SliderBar<T>, IHasTooltip
+    public abstract class OsuSliderBar<T> : SliderBar<T>, IHasTooltip
         where T : struct, INumber<T>, IMinMaxValue<T>
     {
         public override bool AcceptsFocus => !Current.Disabled;

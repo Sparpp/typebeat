@@ -8,13 +8,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using Realms;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Online.Multiplayer;
-using Realms;
 
 namespace typebeat.Game.Database
 {
-    public partial class RealmDetachedBeatmapStore : BeatmapStore
+    public class RealmDetachedBeatmapStore : BeatmapStore
     {
         private readonly ManualResetEventSlim loaded = new ManualResetEventSlim();
 

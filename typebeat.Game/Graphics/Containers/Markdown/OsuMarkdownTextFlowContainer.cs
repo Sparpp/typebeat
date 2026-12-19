@@ -14,11 +14,11 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Containers.Markdown;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osuTK;
 using typebeat.Game.Graphics.Containers.Markdown.Footnotes;
 using typebeat.Game.Overlays;
 using typebeat.Game.Users;
 using typebeat.Game.Users.Drawables;
-using osuTK;
 
 namespace typebeat.Game.Graphics.Containers.Markdown
 {
@@ -74,7 +74,7 @@ namespace typebeat.Game.Graphics.Containers.Markdown
             AddDrawable(new DrawableFlag(countryCode) { Size = new Vector2(20, 15) });
         }
 
-        private partial class OsuMarkdownInlineCode : Container
+        private class OsuMarkdownInlineCode : Container
         {
             [Resolved]
             private IMarkdownTextComponent parentTextComponent { get; set; }

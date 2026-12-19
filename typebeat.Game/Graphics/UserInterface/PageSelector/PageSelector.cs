@@ -2,14 +2,14 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics;
 using osu.Framework.Bindables;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
 using typebeat.Game.Resources.Localisation.Web;
 
 namespace typebeat.Game.Graphics.UserInterface.PageSelector
 {
-    public partial class PageSelector : CompositeDrawable
+    public class PageSelector : CompositeDrawable
     {
         public readonly BindableInt CurrentPage = new BindableInt { MinValue = 0, };
 

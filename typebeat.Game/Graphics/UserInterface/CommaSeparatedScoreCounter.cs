@@ -8,7 +8,7 @@ using typebeat.Game.Graphics.Sprites;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
-    public abstract partial class CommaSeparatedScoreCounter : RollingCounter<double>
+    public abstract class CommaSeparatedScoreCounter : RollingCounter<double>
     {
         protected override double RollingDuration => 1000;
         protected override Easing RollingEasing => Easing.Out;

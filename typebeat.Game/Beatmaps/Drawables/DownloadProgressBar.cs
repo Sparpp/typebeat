@@ -5,14 +5,14 @@ using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osuTK.Graphics;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Online;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Beatmaps.Drawables
 {
-    public partial class DownloadProgressBar : CompositeDrawable
+    public class DownloadProgressBar : CompositeDrawable
     {
         private readonly ProgressBar progressBar;
         private readonly BeatmapDownloadTracker downloadTracker;

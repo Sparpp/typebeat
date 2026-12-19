@@ -16,7 +16,7 @@ using typebeat.Game.Users;
 
 namespace typebeat.Game.Online.Chat
 {
-    public partial class NowPlayingCommand : Component
+    public class NowPlayingCommand : Component
     {
         [Resolved]
         private IChannelPostTarget channelManager { get; set; } = null!;

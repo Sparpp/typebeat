@@ -7,14 +7,13 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
-using osu.Framework.Development;
 using osu.Framework.IO.Network;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
-using typebeat.Game.Database;
 using SharpCompress.Compressors;
 using SharpCompress.Compressors.BZip2;
 using SQLitePCL;
+using typebeat.Game.Database;
 
 namespace typebeat.Game.Beatmaps
 {

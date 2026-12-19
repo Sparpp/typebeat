@@ -10,9 +10,9 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
-using typebeat.Game.Graphics.Containers;
 using osuTK;
 using osuTK.Graphics;
+using typebeat.Game.Graphics.Containers;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
@@ -129,7 +129,7 @@ namespace typebeat.Game.Graphics.UserInterface
             Anchor = Direction == Direction.Horizontal ? Anchor.BottomLeft : Anchor.TopRight
         };
 
-        protected partial class DrawableSpacer : DrawableOsuMenuItem
+        protected class DrawableSpacer : DrawableOsuMenuItem
         {
             public DrawableSpacer(MenuItem item)
                 : base(item)

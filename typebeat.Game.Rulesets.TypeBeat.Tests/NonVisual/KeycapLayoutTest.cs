@@ -14,7 +14,6 @@ using osu.Framework.Input.StateChanges;
 using osu.Framework.Platform;
 using osuTK.Input;
 using typebeat.Game.Configuration;
-using typebeat.Game.Database;
 using typebeat.Game.Input;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.UI;

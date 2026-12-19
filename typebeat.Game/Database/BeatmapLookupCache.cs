@@ -10,7 +10,7 @@ using typebeat.Game.Online.API.Requests.Responses;
 
 namespace typebeat.Game.Database
 {
-    public partial class BeatmapLookupCache : OnlineLookupCache<int, APIBeatmap, GetBeatmapsRequest>
+    public class BeatmapLookupCache : OnlineLookupCache<int, APIBeatmap, GetBeatmapsRequest>
     {
         protected override bool CacheNullValues => false;
 

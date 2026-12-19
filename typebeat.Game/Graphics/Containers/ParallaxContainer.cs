@@ -10,12 +10,12 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Input;
 using osu.Framework.Utils;
-using typebeat.Game.Configuration;
 using osuTK;
+using typebeat.Game.Configuration;
 
 namespace typebeat.Game.Graphics.Containers
 {
-    public partial class ParallaxContainer : Container, IRequireHighFrequencyMousePosition
+    public class ParallaxContainer : Container, IRequireHighFrequencyMousePosition
     {
         public const float DEFAULT_PARALLAX_AMOUNT = 0.02f;
 

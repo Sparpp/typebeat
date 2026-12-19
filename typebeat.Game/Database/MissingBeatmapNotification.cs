@@ -5,6 +5,7 @@ using System;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using Realms;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.Drawables.Cards;
 using typebeat.Game.Configuration;
@@ -13,11 +14,10 @@ using typebeat.Game.Localisation;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Scoring;
-using Realms;
 
 namespace typebeat.Game.Database
 {
-    public partial class MissingBeatmapNotification : SimpleNotification
+    public class MissingBeatmapNotification : SimpleNotification
     {
         [Resolved]
         private BeatmapModelDownloader beatmapDownloader { get; set; } = null!;

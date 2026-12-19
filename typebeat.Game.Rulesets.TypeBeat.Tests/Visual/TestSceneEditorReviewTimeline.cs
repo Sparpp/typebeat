@@ -19,7 +19,6 @@ using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
-using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Tests.Visual;
 using osuTK;
