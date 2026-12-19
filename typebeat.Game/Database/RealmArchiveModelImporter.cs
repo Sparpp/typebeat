@@ -201,12 +201,9 @@ namespace typebeat.Game.Database
 
         public async Task<ExternalEditOperation<TModel>> BeginExternalEditing(TModel model)
         {
-            string mountedPath = Path.Join(Path.GetTempPath(), model.Hash);
-
-            if (Directory.Exists(mountedPath))
-                Directory.Delete(mountedPath, true);
-
-            Directory.CreateDirectory(mountedPath);
+            // Always a new folder, never one named after the model: a model can have an empty hash (a map that was never
+            // imported does), which made this the temporary folder itself, and the mount is deleted as a whole afterwards.
+            string mountedPath = Directory.CreateTempSubdirectory(@"typebeat-edit-").FullName;
 
             foreach (var realmFile in model.Files)
             {
