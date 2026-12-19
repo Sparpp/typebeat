@@ -125,11 +125,5 @@ namespace typebeat.Game.Skinning
                 ? FormattableString.Invariant($"{(int)(colour.Value.R * 255)},{(int)(colour.Value.G * 255)},{(int)(colour.Value.B * 255)},{(int)(colour.Value.A * 255)}")
                 : FormattableString.Invariant($"{(int)(colour.Value.R * 255)},{(int)(colour.Value.G * 255)},{(int)(colour.Value.B * 255)}");
         }
-
-        private float undoPositionScaleFactor(float f) => f / LegacySkin.STABLE_MAGIC_SCALE_FACTOR;
-
-        private string enumerableToString<T>(IEnumerable<T?> ts)
-            where T : IFormattable
-            => string.Join(',', ts.Select(t => t?.ToString(null, CultureInfo.InvariantCulture)));
     }
 }
