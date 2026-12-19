@@ -104,11 +104,6 @@ namespace typebeat.Game.Localisation
         /// </summary>
         public static LocalisableString ReturnToGame => new TranslatableString(getKey(@"return_to_game"), @"Return to game");
 
-        /// <summary>
-        /// "Skin is mounted externally"
-        /// </summary>
-        public static LocalisableString SkinMountedExternally => new TranslatableString(getKey(@"skin_mounted_externally"), @"Skin is mounted externally");
-
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

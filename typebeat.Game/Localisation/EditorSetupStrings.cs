@@ -10,16 +10,6 @@ namespace typebeat.Game.Localisation
         private const string prefix = @"typebeat.Game.Resources.Localisation.EditorSetup";
 
         /// <summary>
-        /// "Beatmap Setup"
-        /// </summary>
-        public static LocalisableString BeatmapSetup => new TranslatableString(getKey(@"beatmap_setup"), @"Beatmap Setup");
-
-        /// <summary>
-        /// "change general settings of your beatmap"
-        /// </summary>
-        public static LocalisableString BeatmapSetupDescription => new TranslatableString(getKey(@"beatmap_setup_description"), @"change general settings of your beatmap");
-
-        /// <summary>
         /// "Colours"
         /// </summary>
         public static LocalisableString ColoursHeader => new TranslatableString(getKey(@"colours_header"), @"Colours");
@@ -195,11 +185,6 @@ namespace typebeat.Game.Localisation
         public static LocalisableString Video => new TranslatableString(getKey(@"video"), @"Video");
 
         /// <summary>
-        /// "The video will be used instead of the static background, if present. Beatmap downloads are offered both with and without video, so if adding a video, a matching background should also be provided"
-        /// </summary>
-        public static LocalisableString VideoHint => new TranslatableString(getKey(@"video_hint"), @"The video will be used instead of the static background, if present. Beatmap downloads are offered both with and without video, so if adding a video, a matching background should also be provided");
-
-        /// <summary>
         /// "Click to select a track"
         /// </summary>
         public static LocalisableString ClickToSelectTrack => new TranslatableString(getKey(@"click_to_select_track"), @"Click to select a track");
@@ -238,16 +223,6 @@ namespace typebeat.Game.Localisation
         /// "Copies artist, title, source, and tags to all difficulties"
         /// </summary>
         public static LocalisableString SyncMetadataWithAllDifficultiesTooltip => new TranslatableString(getKey(@"sync_metadata_with_all_difficulties_tooltip"), @"Copies artist, title, source, and tags to all difficulties");
-
-        /// <summary>
-        /// "Ruleset ({0})"
-        /// </summary>
-        public static LocalisableString RulesetHeader(string arg0) => new TranslatableString(getKey(@"ruleset"), @"Ruleset ({0})", arg0);
-
-        /// <summary>
-        /// "Combo"
-        /// </summary>
-        public static LocalisableString ComboColourPrefix => new TranslatableString(getKey(@"combo_colour_prefix"), @"Combo");
 
         /// <summary>
         /// "Artist"

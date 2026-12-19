@@ -136,11 +136,6 @@ namespace typebeat.Game.Localisation
         public static LocalisableString NoModPresetsFoundToRestore => new TranslatableString(getKey(@"no_mod_presets_found_to_restore"), @"No mod presets found to restore!");
 
         /// <summary>
-        /// "Please select your type!beatstable install location"
-        /// </summary>
-        public static LocalisableString StableDirectorySelectHeader => new TranslatableString(getKey(@"stable_directory_select_header"), @"Please select your type!beatstable install location");
-
-        /// <summary>
         /// "All offsets have been reset!"
         /// </summary>
         public static LocalisableString AllOffsetsReset => new TranslatableString(getKey(@"all_offsets_reset"), @"All offsets have been reset!");

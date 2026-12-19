@@ -35,31 +35,6 @@ namespace typebeat.Game.Localisation
         public static LocalisableString PlaybackSpeed => new TranslatableString(getKey(@"playback_speed"), @"Playback speed");
 
         /// <summary>
-        /// "Show click markers"
-        /// </summary>
-        public static LocalisableString ShowClickMarkers => new TranslatableString(getKey(@"show_click_markers"), @"Show click markers");
-
-        /// <summary>
-        /// "Show frame markers"
-        /// </summary>
-        public static LocalisableString ShowFrameMarkers => new TranslatableString(getKey(@"show_frame_markers"), @"Show frame markers");
-
-        /// <summary>
-        /// "Show cursor path"
-        /// </summary>
-        public static LocalisableString ShowCursorPath => new TranslatableString(getKey(@"show_cursor_path"), @"Show cursor path");
-
-        /// <summary>
-        /// "Hide gameplay cursor"
-        /// </summary>
-        public static LocalisableString HideGameplayCursor => new TranslatableString(getKey(@"hide_gameplay_cursor"), @"Hide gameplay cursor");
-
-        /// <summary>
-        /// "Display length"
-        /// </summary>
-        public static LocalisableString DisplayLength => new TranslatableString(getKey(@"display_length"), @"Display length");
-
-        /// <summary>
         /// "Playback"
         /// </summary>
         public static LocalisableString PlaybackTitle => new TranslatableString(getKey(@"playback_title"), @"Playback");
@@ -78,11 +53,6 @@ namespace typebeat.Game.Localisation
         /// "Input Settings"
         /// </summary>
         public static LocalisableString InputSettingsTitle => new TranslatableString(getKey(@"input_settings_title"), @"Input Settings");
-
-        /// <summary>
-        /// "Analysis Settings"
-        /// </summary>
-        public static LocalisableString AnalysisSettingsTitle => new TranslatableString(getKey(@"analysis_settings_title"), @"Analysis Settings");
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

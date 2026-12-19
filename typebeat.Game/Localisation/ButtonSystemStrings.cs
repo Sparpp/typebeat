@@ -70,11 +70,6 @@ namespace typebeat.Game.Localisation
         public static LocalisableString Lounge => new TranslatableString(getKey(@"lounge"), @"lounge");
 
         /// <summary>
-        /// "quick play"
-        /// </summary>
-        public static LocalisableString QuickPlay => new TranslatableString(getKey(@"quick_play"), @"quick play");
-
-        /// <summary>
         /// "ranked play"
         /// </summary>
         public static LocalisableString RankedPlay => new TranslatableString(getKey(@"ranked_play"), @"ranked play");

@@ -15,11 +15,6 @@ namespace typebeat.Game.Localisation
         public static LocalisableString AverageHitErrorTitle => new TranslatableString(getKey(@"average_hit_error_title"), @"Average Hit Error");
 
         /// <summary>
-        /// "Unstable Rate"
-        /// </summary>
-        public static LocalisableString UnstableRateTitle => new TranslatableString(getKey(@"unstable_rate_title"), @"Unstable Rate");
-
-        /// <summary>
         /// "{0:N2} ms early"
         /// </summary>
         public static LocalisableString Early(double offset) => new TranslatableString(getKey(@"early"), @"{0:N2} ms early", offset);

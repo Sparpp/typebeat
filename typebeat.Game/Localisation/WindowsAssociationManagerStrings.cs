@@ -29,11 +29,6 @@ namespace typebeat.Game.Localisation
         /// </summary>
         public static LocalisableString OsuProtocol => new TranslatableString(getKey(@"osu_protocol"), @"type!beat");
 
-        /// <summary>
-        /// "type!beat Multiplayer"
-        /// </summary>
-        public static LocalisableString OsuMultiplayer => new TranslatableString(getKey(@"osu_multiplayer"), @"type!beat Multiplayer");
-
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

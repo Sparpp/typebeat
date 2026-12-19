@@ -10,11 +10,6 @@ namespace typebeat.Game.Localisation
         private const string prefix = @"typebeat.Game.Resources.Localisation.Editor";
 
         /// <summary>
-        /// "Beatmap editor"
-        /// </summary>
-        public static LocalisableString BeatmapEditor => new TranslatableString(getKey(@"beatmap_editor"), @"Beatmap editor");
-
-        /// <summary>
         /// "Waveform opacity"
         /// </summary>
         public static LocalisableString WaveformOpacity => new TranslatableString(getKey(@"waveform_opacity"), @"Waveform opacity");
@@ -40,24 +35,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString SetPreviewPointToCurrent => new TranslatableString(getKey(@"set_preview_point_to_current"), @"Set preview point to current time");
 
         /// <summary>
-        /// "Snap all notes to current snap divisor..."
-        /// </summary>
-        public static LocalisableString SnapAllNotesToCurrentSnapDivisor => new TranslatableString(getKey(@"snap_all_notes_to_current_snap_divisor"), @"Snap all notes to current snap divisor...");
-
-        /// <summary>
         /// "For editing (.typb)"
         /// </summary>
         public static LocalisableString ExportForEditing => new TranslatableString(getKey(@"export_for_editing"), @"For editing (.typb)");
-
-        /// <summary>
-        /// "For compatibility (.osz)"
-        /// </summary>
-        public static LocalisableString ExportForCompatibility => new TranslatableString(getKey(@"export_for_compatibility"), @"For compatibility (.osz)");
-
-        /// <summary>
-        /// "Guest difficulty (.osu)"
-        /// </summary>
-        public static LocalisableString ExportGuestDifficulty => new TranslatableString(getKey(@"export_guest_difficulty"), @"Guest difficulty (.osu)");
 
         /// <summary>
         /// "Create new difficulty"
@@ -95,19 +75,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString ComposeScreen => new TranslatableString(getKey(@"compose_screen"), @"compose");
 
         /// <summary>
-        /// "design"
-        /// </summary>
-        public static LocalisableString DesignScreen => new TranslatableString(getKey(@"design_screen"), @"design");
-
-        /// <summary>
         /// "timing"
         /// </summary>
         public static LocalisableString TimingScreen => new TranslatableString(getKey(@"timing_screen"), @"timing");
-
-        /// <summary>
-        /// "verify"
-        /// </summary>
-        public static LocalisableString VerifyScreen => new TranslatableString(getKey(@"verify_screen"), @"verify");
 
         /// <summary>
         /// "Playback speed"
@@ -190,26 +160,6 @@ namespace typebeat.Game.Localisation
         public static LocalisableString ResetBookmarks => new TranslatableString(getKey(@"reset_bookmarks..."), @"Reset bookmarks...");
 
         /// <summary>
-        /// "Open beatmap info page"
-        /// </summary>
-        public static LocalisableString OpenInfoPage => new TranslatableString(getKey(@"open_info_page"), @"Open beatmap info page");
-
-        /// <summary>
-        /// "Open beatmap discussion page"
-        /// </summary>
-        public static LocalisableString OpenDiscussionPage => new TranslatableString(getKey(@"open_discussion_page"), @"Open beatmap discussion page");
-
-        /// <summary>
-        /// "Current difficulty"
-        /// </summary>
-        public static LocalisableString CheckCurrentDifficulty => new TranslatableString(getKey(@"check_current_difficulty"), @"Current difficulty");
-
-        /// <summary>
-        /// "Entire beatmap set"
-        /// </summary>
-        public static LocalisableString CheckEntireBeatmapSet => new TranslatableString(getKey(@"check_entire_beatmap_set"), @"Entire beatmap set");
-
-        /// <summary>
         /// "Saving is not supported for this ruleset yet, sorry!"
         /// </summary>
         public static LocalisableString RulesetNotSupportSaving => new TranslatableString(getKey(@"ruleset_not_support_saving"), @"Saving is not supported for this ruleset yet, sorry!");
@@ -261,16 +211,6 @@ namespace typebeat.Game.Localisation
         public static LocalisableString Bank => new TranslatableString(getKey(@"bank"), @"Bank");
 
         /// <summary>
-        /// "Normal bank"
-        /// </summary>
-        public static LocalisableString NormalBank => new TranslatableString(getKey(@"normal_bank"), @"Normal bank");
-
-        /// <summary>
-        /// "Addition bank"
-        /// </summary>
-        public static LocalisableString AdditionBank => new TranslatableString(getKey(@"addition_bank"), @"Addition bank");
-
-        /// <summary>
         /// "Volume"
         /// </summary>
         public static LocalisableString SampleVolume => new TranslatableString(getKey(@"sample_volume"), @"Volume");
@@ -295,11 +235,6 @@ namespace typebeat.Game.Localisation
         /// "Select"
         /// </summary>
         public static LocalisableString SelectTool => new TranslatableString(getKey(@"select_tool"), @"Select");
-
-        /// <summary>
-        /// "Synchronise..."
-        /// </summary>
-        public static LocalisableString Synchronise => new TranslatableString(getKey(@"synchronise"), @"Synchronise...");
 
         /// <summary>
         /// "Seek backwards"
@@ -400,11 +335,6 @@ namespace typebeat.Game.Localisation
         /// "Set addition sample bank to drum"
         /// </summary>
         public static LocalisableString ToggleAdditionDrumBank => new TranslatableString(getKey(@"toggle_addition_drum_bank"), @"Set addition sample bank to drum");
-
-        /// <summary>
-        /// "Toggle distance snap grid"
-        /// </summary>
-        public static LocalisableString ToggleDistanceSnap => new TranslatableString(getKey(@"toggle_distance_snap"), @"Toggle distance snap grid");
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

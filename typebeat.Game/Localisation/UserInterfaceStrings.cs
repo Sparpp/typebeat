@@ -45,19 +45,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString MainMenuHeader => new TranslatableString(getKey(@"main_menu_header"), @"Main Menu");
 
         /// <summary>
-        /// "type!beat music theme"
-        /// </summary>
-        public static LocalisableString OsuMusicTheme => new TranslatableString(getKey(@"osu_music_theme"), @"type!beat music theme");
-
-        /// <summary>
         /// "Intro sequence"
         /// </summary>
         public static LocalisableString IntroSequence => new TranslatableString(getKey(@"intro_sequence"), @"Intro sequence");
-
-        /// <summary>
-        /// "Random"
-        /// </summary>
-        public static LocalisableString IntroRandom => new TranslatableString(getKey(@"intro_random"), @"Random");
 
         /// <summary>
         /// "Song Select"
@@ -65,24 +55,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString SongSelectHeader => new TranslatableString(getKey(@"song_select_header"), @"Song Select");
 
         /// <summary>
-        /// "Right mouse drag to absolute scroll"
-        /// </summary>
-        public static LocalisableString RightMouseScroll => new TranslatableString(getKey(@"right_mouse_scroll"), @"Right mouse drag to absolute scroll");
-
-        /// <summary>
         /// "Separate all difficulties"
         /// </summary>
         public static LocalisableString SeparateAllDifficulties => new TranslatableString(getKey(@"separate_all_difficulties"), @"Separate all difficulties");
-
-        /// <summary>
-        /// "Display beatmaps from"
-        /// </summary>
-        public static LocalisableString StarsMinimum => new TranslatableString(getKey(@"stars_minimum"), @"Display beatmaps from");
-
-        /// <summary>
-        /// "up to"
-        /// </summary>
-        public static LocalisableString StarsMaximum => new TranslatableString(getKey(@"stars_maximum"), @"up to");
 
         /// <summary>
         /// "Random selection algorithm"

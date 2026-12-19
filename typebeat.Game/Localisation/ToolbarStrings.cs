@@ -35,11 +35,6 @@ namespace typebeat.Game.Localisation
         public static LocalisableString HomeHeaderDescription => new TranslatableString(getKey(@"home_header_description"), @"return to the main menu");
 
         /// <summary>
-        /// "play some {0}"
-        /// </summary>
-        public static LocalisableString PlaySomeRuleset(string arg0) => new TranslatableString(getKey(@"play_some_ruleset"), @"play some {0}", arg0);
-
-        /// <summary>
         /// "running"
         /// </summary>
         public static LocalisableString TimeRunning => new TranslatableString(getKey(@"time_running"), @"running");

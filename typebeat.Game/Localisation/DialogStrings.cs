@@ -30,34 +30,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString Cancel => new TranslatableString(getKey(@"cancel"), @"No! Abort mission");
 
         /// <summary>
-        /// "Failed to automatically locate an type!beatstable installation"
-        /// </summary>
-        public static LocalisableString StableDirectoryLocationHeaderText => new TranslatableString(getKey(@"stable_directory_location_header_text"), @"Failed to automatically locate an type!beatstable installation");
-
-        /// <summary>
-        /// "An existing install could not be located. If you know where it is, you can help locate it"
-        /// </summary>
-        public static LocalisableString StableDirectoryLocationBodyText => new TranslatableString(getKey(@"stable_directory_location_body_text"), @"An existing install could not be located. If you know where it is, you can help locate it");
-
-        /// <summary>
-        /// "Sure! I know where it is located!"
-        /// </summary>
-        public static LocalisableString StableDirectoryLocationOkButton => new TranslatableString(getKey(@"stable_directory_location_ok_button"), @"Sure! I know where it is located!");
-
-        /// <summary>
-        /// "Actually I don't have type!beatstable installed"
-        /// </summary>
-        public static LocalisableString StableDirectoryLocationCancelButton => new TranslatableString(getKey(@"stable_directory_location_cancel_button"), @"Actually I don't have type!beatstable installed");
-
-        /// <summary>
         /// "All local scores on {0}"
         /// </summary>
         public static LocalisableString BeatmapClearScoresBodyText(string difficulty) => new TranslatableString(getKey(@"beatmap_clear_scores_body_text"), @"All local scores on {0}", difficulty);
-
-        /// <summary>
-        /// "Are you sure you want to close the following playlist:"
-        /// </summary>
-        public static LocalisableString ClosePlaylistHeaderText => new TranslatableString(getKey(@"close_playlist_header_text"), @"Are you sure you want to close the following playlist:");
 
         /// <summary>
         /// "Are you sure you want to abort the match?"

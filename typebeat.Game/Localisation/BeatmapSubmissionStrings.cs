@@ -30,11 +30,6 @@ namespace typebeat.Game.Localisation
         public static LocalisableString ContentPermissionsAcknowledgement => new TranslatableString(getKey(@"content_permissions_acknowledgement"), @"I understand");
 
         /// <summary>
-        /// "Frequently asked questions"
-        /// </summary>
-        public static LocalisableString FrequentlyAskedQuestions => new TranslatableString(getKey(@"frequently_asked_questions"), @"Frequently asked questions");
-
-        /// <summary>
         /// "Submission settings"
         /// </summary>
         public static LocalisableString SubmissionSettings => new TranslatableString(getKey(@"submission_settings"), @"Submission settings");
@@ -75,46 +70,6 @@ namespace typebeat.Game.Localisation
         public static LocalisableString CheckContentUsageGuidelines => new TranslatableString(getKey(@"check_content_usage_guidelines"), @"Check the content usage guidelines for more information");
 
         /// <summary>
-        /// "Beatmap ranking criteria"
-        /// </summary>
-        public static LocalisableString BeatmapRankingCriteria => new TranslatableString(getKey(@"beatmap_ranking_criteria"), @"Beatmap ranking criteria");
-
-        /// <summary>
-        /// "Not sure you meet the guidelines? Check the list and speed up the ranking process!"
-        /// </summary>
-        public static LocalisableString BeatmapRankingCriteriaDescription => new TranslatableString(getKey(@"beatmap_ranking_criteria_description"), @"Not sure you meet the guidelines? Check the list and speed up the ranking process!");
-
-        /// <summary>
-        /// "Submission process"
-        /// </summary>
-        public static LocalisableString SubmissionProcess => new TranslatableString(getKey(@"submission_process"), @"Submission process");
-
-        /// <summary>
-        /// "Unsure about the submission process? Check out the wiki entry!"
-        /// </summary>
-        public static LocalisableString SubmissionProcessDescription => new TranslatableString(getKey(@"submission_process_description"), @"Unsure about the submission process? Check out the wiki entry!");
-
-        /// <summary>
-        /// "Mapping help forum"
-        /// </summary>
-        public static LocalisableString MappingHelpForum => new TranslatableString(getKey(@"mapping_help_forum"), @"Mapping help forum");
-
-        /// <summary>
-        /// "Got some questions about mapping and submission? Ask them in the forums!"
-        /// </summary>
-        public static LocalisableString MappingHelpForumDescription => new TranslatableString(getKey(@"mapping_help_forum_description"), @"Got some questions about mapping and submission? Ask them in the forums!");
-
-        /// <summary>
-        /// "Modding queues forum"
-        /// </summary>
-        public static LocalisableString ModdingQueuesForum => new TranslatableString(getKey(@"modding_queues_forum"), @"Modding queues forum");
-
-        /// <summary>
-        /// "Having trouble getting feedback? Why not ask in a mod queue!"
-        /// </summary>
-        public static LocalisableString ModdingQueuesForumDescription => new TranslatableString(getKey(@"modding_queues_forum_description"), @"Having trouble getting feedback? Why not ask in a mod queue!");
-
-        /// <summary>
         /// "Where would you like to post your beatmap?"
         /// </summary>
         public static LocalisableString BeatmapSubmissionTargetCaption => new TranslatableString(getKey(@"beatmap_submission_target_caption"), @"Where would you like to post your beatmap?");
@@ -145,11 +100,6 @@ namespace typebeat.Game.Localisation
         public static LocalisableString LoadInBrowserAfterSubmission => new TranslatableString(getKey(@"load_in_browser_after_submission"), @"Load in browser after submission");
 
         /// <summary>
-        /// "Note: In order to make it possible for users of all type!beat versions to enjoy your beatmap, it will be exported in a backwards-compatible format. While we have made efforts to ensure that this process keeps the beatmap playable in its intended form, some data related to features that previous versions of type!beat do not support may be lost"
-        /// </summary>
-        public static LocalisableString LegacyExportDisclaimer => new TranslatableString(getKey(@"legacy_export_disclaimer"), @"Note: In order to make it possible for users of all type!beat versions to enjoy your beatmap, it will be exported in a backwards-compatible format. While we have made efforts to ensure that this process keeps the beatmap playable in its intended form, some data related to features that previous versions of type!beat do not support may be lost");
-
-        /// <summary>
         /// "Empty beatmaps cannot be submitted"
         /// </summary>
         public static LocalisableString EmptyBeatmapsCannotBeSubmitted => new TranslatableString(getKey(@"empty_beatmaps_cannot_be_submitted"), @"Empty beatmaps cannot be submitted");
@@ -159,16 +109,6 @@ namespace typebeat.Game.Localisation
         /// </summary>
         public static LocalisableString LanguageMustBeSetBeforeSubmission => new TranslatableString(getKey(@"language_must_be_set_before_submission"),
             @"Set the song's language in Setup first");
-
-        /// <summary>
-        /// "Update beatmap!"
-        /// </summary>
-        public static LocalisableString UpdateBeatmap => new TranslatableString(getKey(@"update_beatmap"), @"Update beatmap!");
-
-        /// <summary>
-        /// "Upload NEW beatmap!"
-        /// </summary>
-        public static LocalisableString UploadNewBeatmap => new TranslatableString(getKey(@"upload_new_beatmap"), @"Upload NEW beatmap!");
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

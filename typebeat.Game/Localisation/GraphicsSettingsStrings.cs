@@ -95,11 +95,6 @@ namespace typebeat.Game.Localisation
         public static LocalisableString NotFullscreenNote => new TranslatableString(getKey(@"not_fullscreen_note"), @"Running without fullscreen mode will increase your input latency!");
 
         /// <summary>
-        /// "Detail Settings"
-        /// </summary>
-        public static LocalisableString DetailSettingsHeader => new TranslatableString(getKey(@"detail_settings_header"), @"Detail Settings");
-
-        /// <summary>
         /// "Storyboard / video"
         /// </summary>
         public static LocalisableString StoryboardVideo => new TranslatableString(getKey(@"storyboard_video"), @"Storyboard / video");

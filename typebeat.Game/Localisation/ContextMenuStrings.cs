@@ -29,11 +29,6 @@ namespace typebeat.Game.Localisation
         /// </summary>
         public static LocalisableString SpectatePlayer => new TranslatableString(getKey(@"spectate_player"), @"Spectate");
 
-        /// <summary>
-        /// "Duel"
-        /// </summary>
-        public static LocalisableString DuelPlayer => new TranslatableString(getKey(@"duel_player"), @"Duel");
-
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

@@ -104,41 +104,14 @@ Please try changing your audio device to a working setting.");
         public static LocalisableString MismatchingBeatmapForReplay => new TranslatableString(getKey(@"mismatching_beatmap_for_replay"), @"Your local copy of the beatmap for this replay appears to be different than expected. You may need to update or re-download it");
 
         /// <summary>
-        /// "You are now running type!beat {0}.
-        /// Click to see what&#39;s new!"
-        /// </summary>
-        public static LocalisableString GameVersionAfterUpdate(string version) => new TranslatableString(getKey(@"game_version_after_update"), @"You are now running type!beat {0}.
-Click to see what's new!", version);
-
-        /// <summary>
         /// "Update ready to install. Click to restart!"
         /// </summary>
         public static LocalisableString UpdateReadyToInstall => new TranslatableString(getKey(@"update_ready_to_install"), @"Update ready to install. Click to restart!");
 
         /// <summary>
-        /// "This is not an official build of the game. Scores will not be submitted and other online systems may not work as intended"
-        /// </summary>
-        public static LocalisableString NotOfficialBuild => new TranslatableString(getKey(@"not_official_build"), @"This is not an official build of the game. Scores will not be submitted and other online systems may not work as intended");
-
-        /// <summary>
         /// "Downloading update..."
         /// </summary>
         public static LocalisableString DownloadingUpdate => new TranslatableString(getKey(@"downloading_update"), @"Downloading update...");
-
-        /// <summary>
-        /// "This multiplayer room has ended. Click to display room results"
-        /// </summary>
-        public static LocalisableString MultiplayerRoomEnded => new TranslatableString(getKey(@"multiplayer_room_ended"), @"This multiplayer room has ended. Click to display room results");
-
-        /// <summary>
-        /// "Mention"
-        /// </summary>
-        public static LocalisableString Mention => new TranslatableString(getKey(@"mention"), @"Mention");
-
-        /// <summary>
-        /// "{0} in {1}"
-        /// </summary>
-        public static LocalisableString MentionDetails(string user, string channelName) => new TranslatableString(getKey(@"mention_details"), @"{0} in {1}", user, channelName);
 
         /// <summary>
         /// "Online: {0}"
@@ -199,11 +172,6 @@ Click to see what's new!", version);
         /// "A newer release of type!beat has been found ({0} → {1})"
         /// </summary>
         public static LocalisableString UpdateAvailable(string oldVersion, string newVersion) => new TranslatableString(getKey(@"update_available"), @"A newer release of type!beat has been found ({0} → {1})", oldVersion, newVersion);
-
-        /// <summary>
-        /// "Click here to download the new version, which can be installed over the top of your existing installation"
-        /// </summary>
-        public static LocalisableString UpdateAvailableManualInstall => new TranslatableString(getKey(@"update_available_manual_install"), @"Click here to download the new version, which can be installed over the top of your existing installation");
 
         /// <summary>
         /// "Check with your package manager / provider to bring type!beat up-to-date!"
@@ -281,16 +249,6 @@ Click to see what's new!", version);
         /// "The multiplayer server is restarting in {0}"
         /// </summary>
         public static LocalisableString MultiplayerServerShuttingDownRemaining(string remainingTime) => new TranslatableString(getKey(@"multiplayer_server_shutting_down_remaining"), @"The multiplayer server is restarting in {0}", remainingTime);
-
-        /// <summary>
-        /// "Created new collection &quot;{0}&quot; with {1} beatmaps"
-        /// </summary>
-        public static LocalisableString CollectionCreated(string name, int beatmapsCount) => new TranslatableString(getKey(@"collection_created"), @"Created new collection ""{0}"" with {1} beatmaps", name, beatmapsCount);
-
-        /// <summary>
-        /// "Added {0} beatmaps to collection &quot;{1}&quot;."
-        /// </summary>
-        public static LocalisableString CollectionBeatmapsAdded(string name, int beatmapsCount) => new TranslatableString(getKey(@"collection_beatmaps_added"), @"Added {0} beatmaps to collection ""{1}"".", beatmapsCount, name);
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

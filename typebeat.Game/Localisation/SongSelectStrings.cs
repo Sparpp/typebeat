@@ -65,11 +65,6 @@ namespace typebeat.Game.Localisation
         public static LocalisableString CircleSize => new TranslatableString(getKey(@"circle_size"), @"Circle Size");
 
         /// <summary>
-        /// "Key Count"
-        /// </summary>
-        public static LocalisableString KeyCount => new TranslatableString(getKey(@"key_count"), @"Key Count");
-
-        /// <summary>
         /// "Approach Rate"
         /// </summary>
         public static LocalisableString ApproachRate => new TranslatableString(getKey(@"approach_rate"), @"Approach Rate");
@@ -80,19 +75,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString Accuracy => new TranslatableString(getKey(@"accuracy"), @"Accuracy");
 
         /// <summary>
-        /// "{0} hit window"
-        /// </summary>
-        public static LocalisableString HitResultWindow(string hitResult) => new TranslatableString(getKey(@"hit_result_window"), @"{0} hit window", hitResult);
-
-        /// <summary>
         /// "HP Drain"
         /// </summary>
         public static LocalisableString HPDrain => new TranslatableString(getKey(@"hp_drain"), @"HP Drain");
-
-        /// <summary>
-        /// "Affects the harshness of health drain and the health penalties for missing"
-        /// </summary>
-        public static LocalisableString HPDrainDescription => new TranslatableString(getKey(@"hp_drain_description"), @"Affects the harshness of health drain and the health penalties for missing");
 
         /// <summary>
         /// "Scroll Speed"
@@ -293,16 +278,6 @@ namespace typebeat.Game.Localisation
         /// "No beatmaps match your filter criteria!"
         /// </summary>
         public static LocalisableString NoMatchingBeatmapsDescription => new TranslatableString(getKey(@"no_matching_beatmaps_description"), @"No beatmaps match your filter criteria!");
-
-        /// <summary>
-        /// "Temporarily showing all beatmaps in"
-        /// </summary>
-        public static LocalisableString TemporarilyShowingAllBeatmapsIn => new TranslatableString(getKey(@"temporarily_showing_all_beatmaps_in"), @"Temporarily showing all beatmaps in");
-
-        /// <summary>
-        /// "mostly {0}"
-        /// </summary>
-        public static LocalisableString MostlyBPM(int mostCommonBPM) => new TranslatableString(getKey(@"mostly_bpm"), @"mostly {0}", mostCommonBPM);
 
         /// <summary>
         /// "{0:#,0} match|{0:#,0} matches"
