@@ -115,7 +115,7 @@ namespace typebeat.Game.Screens.Select
                 case "cpm":
                     return tryUpdatePaceRange(ref criteria.AverageCpm, op, value);
 
-                case "beatmapid":
+                case "id":
                     return TryUpdateCriteriaRange(ref criteria.OnlineSetID, op, value, tryParseInt);
 
                 case "lastplayed":

@@ -59,10 +59,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("length:>1:30", "popper rocker")]
         [TestCase("len<=1m", "rapper plain")]
         // The set's ID, which a local map has none of.
-        [TestCase("beatmapid:200", "trapper")]
-        [TestCase("beatmapid:200-300", "trapper popper")]
-        [TestCase("beatmapid<250", "rapper trapper")]
-        [TestCase("beatmapid!=200", "rapper popper rocker plain")]
+        [TestCase("id:200", "trapper")]
+        [TestCase("id:200-300", "trapper popper")]
+        [TestCase("id<250", "rapper trapper")]
+        [TestCase("id!=200", "rapper popper rocker plain")]
         // The date it was uploaded.
         [TestCase("date:2026", "trapper popper")]
         [TestCase("date:>2026-01-01", "trapper popper rocker")]
@@ -101,7 +101,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("stars=>4")]
         [TestCase("wpm:fast")]
         [TestCase("wpm:>")]
-        [TestCase("beatmapid:x")]
+        [TestCase("id:x")]
         [TestCase("ratio:4-6")]
         public void WhatIsNoFilterStaysSearchText(string query)
         {

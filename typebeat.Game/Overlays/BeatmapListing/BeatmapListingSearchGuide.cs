@@ -42,7 +42,7 @@ namespace typebeat.Game.Overlays.BeatmapListing
             (@"bpm:", @"BPM", new[] { @"bpm:120-140" }),
             (@"date:", @"date submitted", new[] { @"date:>2026-01-01" }),
             (@"explicit:", @"explicit content", new[] { @"explicit:no" }),
-            (@"beatmapid:", @"beatmap ID", new[] { @"beatmapid:200" }),
+            (@"id:", @"beatmap ID", new[] { @"id:200" }),
         };
 
         /// <summary>Whether the keywords are shown under the heading.</summary>
