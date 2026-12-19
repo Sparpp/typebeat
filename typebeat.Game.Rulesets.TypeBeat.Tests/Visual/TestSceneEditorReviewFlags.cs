@@ -66,9 +66,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // The first line is the one ReviewTestSetup's flags were placed on: "hello" from 1000 to 1900.
             addLine(beatmap, 0, 1000, 3000, ("hello", 1000, 1900), ("world", 2000, 2900));
             addLine(beatmap, 1, 3000, 5000, ("second", 3000, 3900), ("line", 4000, 4900));
+            // "second" is in two pieces, cut where the game cuts it (nobody moved the cut, so none is stored).
+            subdivide((TypeBeatHitObject)beatmap.HitObjects[^1], 0, 3400);
             addLine(beatmap, 2, 5000, 7000, ("third", 5000, 5900), ("line", 6000, 6900));
-            // The last "line" is in two pieces, cut where the game cuts it (nobody moved the cut, so none is stored).
-            subdivide((TypeBeatHitObject)beatmap.HitObjects[^1], 1, 6400);
 
             ReviewTestSetup.Stamp(beatmap.BeatmapInfo);
 
@@ -879,19 +879,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("placing starts", () => ReviewSession.StartPlacing());
             AddAssert("the line list shows the word cut", () =>
             {
-                shown = TypeBeatEditorOperations.PipeDisplayText(lyricLines()[2]).Split(' ')[1];
-                return shown.Replace("|", string.Empty) == "line" && shown.Contains('|');
+                shown = TypeBeatEditorOperations.PipeDisplayText(lyricLines()[1]).Split(' ')[0];
+                return shown.Replace("|", string.Empty) == "second" && shown.Contains('|');
             });
 
             AddStep("flag that word", () => compose().LineList.PopoverAnchor.Open(
-                ReviewFlagTarget.ForNew(ReviewAnchors.CaptureWord(lyricLines(), 2, 1, ReviewFlagPart.Whole)), rowOf(2)));
+                ReviewFlagTarget.ForNew(ReviewAnchors.CaptureWord(lyricLines(), 1, 0, ReviewFlagPart.Whole)), rowOf(1)));
             AddUntilStep("popover open", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible);
             AddStep("pick subdivisions", () => popover.KindButton(ReviewFlagKind.Subdivisions).TriggerClick());
             AddAssert("the box holds the same cuts", () => popover.DetailBox.Text, () => Is.EqualTo(shown));
             AddAssert("which say nothing until changed", () => popover.BuildFlag(out _) is APIMapReviewFlag f && f.TargetSplit == null && f.TargetCount == null);
 
-            AddStep("take the cut out", () => popover.DetailBox.Text = "line");
-            AddAssert("which asks for the word whole", () => popover.BuildFlag(out _)?.TargetSplit, () => Is.EqualTo("line"));
+            AddStep("take the cut out", () => popover.DetailBox.Text = "second");
+            AddAssert("which asks for the word whole", () => popover.BuildFlag(out _)?.TargetSplit, () => Is.EqualTo("second"));
         }
 
         [Test]
