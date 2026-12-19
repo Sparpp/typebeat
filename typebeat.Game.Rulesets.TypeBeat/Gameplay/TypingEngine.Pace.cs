@@ -91,9 +91,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// the player was doing. Deliberately NOT beatmap milliseconds: <see cref="Update"/> is fed
         /// beatmap times, so each frame is divided by the clock rate that applied over it. Under Half
         /// Time (0.75x) 2000 ms of beatmap time is 2666.67 ms the player really had, and under Double
-        /// Time (1.5x) it is 1333.33 ms. Only <see cref="LiveRollingWpm"/> reads it.
+        /// Time (1.5x) it is 1333.33 ms. Only <see cref="LiveRollingWpm"/> and the HUD counter showing it read it.
         /// </summary>
         private double elapsedRealTimeMs;
+
+        /// <inheritdoc cref="elapsedRealTimeMs"/>
+        public double ElapsedRealTimeMs => elapsedRealTimeMs;
 
         /// <summary>
         /// The usable magnitude of a clock rate for the WPM divisor. A rewinding clock reports a

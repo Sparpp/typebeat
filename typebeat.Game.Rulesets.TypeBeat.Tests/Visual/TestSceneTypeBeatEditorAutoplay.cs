@@ -164,13 +164,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddUntilStep("pp preview uses the expected rate and duration", () =>
                 playfield()!.ChildrenOfType<TypeBeatPpCounter>().Single().DisplayedText == expectedPp);
-            // The readout moves with the song, so it is compared at a moment when the two ways of getting
+            // The measurement moves with the song, so it is compared at a moment when the two ways of getting
             // the rate wrong, leaving the editor tempo out and applying it twice, both read differently.
             AddUntilStep("wpm preview uses the expected rate", () =>
             {
                 string expected = wpmNowAt!(expectedRate);
                 return expected != wpmNowAt(1) && expected != wpmNowAt(expectedRate * expectedRate)
-                                               && playfield()!.ChildrenOfType<TypeBeatWpmCounter>().Single().DisplayedText == expected;
+                                               && playfield()!.ChildrenOfType<TypeBeatWpmCounter>().Single().MeasuredWpm.ToString("0") == expected;
             });
         }
 
