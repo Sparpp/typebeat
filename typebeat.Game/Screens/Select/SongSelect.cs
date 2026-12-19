@@ -236,34 +236,41 @@ namespace typebeat.Game.Screens.Select
                                 },
                                 // The panels are in front of the hand. They never reach down to its cards (see Update), but the band
                                 // of the screen the hand takes input in reaches up beside them.
-                                leftWing = new Container
+                                // Cut off at the top of the screen: the panel hides its top corners above it, where the top bar is open now.
+                                new Container
                                 {
-                                    Name = "Left wing",
-                                    Padding = new MarginPadding
+                                    Name = "Left wing clip",
+                                    RelativeSizeAxes = Axes.Both,
+                                    Masking = true,
+                                    Child = leftWing = new Container
                                     {
-                                        Top = -CORNER_RADIUS_HIDE_OFFSET,
-                                        Left = -CORNER_RADIUS_HIDE_OFFSET,
-                                    },
-                                    Children = new Drawable[]
-                                    {
-                                        new WingInteractionContainer(() => carousel.ScrollToSelection())
+                                        Name = "Left wing",
+                                        Padding = new MarginPadding
                                         {
-                                            RelativeSizeAxes = Axes.Both,
+                                            Top = -CORNER_RADIUS_HIDE_OFFSET,
+                                            Left = -CORNER_RADIUS_HIDE_OFFSET,
                                         },
-                                        leftWingFlow = new FillFlowContainer
+                                        Children = new Drawable[]
                                         {
-                                            RelativeSizeAxes = Axes.Both,
-                                            Spacing = new Vector2(0f, 4f),
-                                            Direction = FillDirection.Vertical,
-                                            Children = new Drawable[]
+                                            new WingInteractionContainer(() => carousel.ScrollToSelection())
                                             {
-                                                titleWedge = new BeatmapTitleWedge
-                                                {
-                                                    TopPadding = TopPadding,
-                                                },
-                                                detailsArea = new BeatmapDetailsArea(),
+                                                RelativeSizeAxes = Axes.Both,
                                             },
-                                        },
+                                            leftWingFlow = new FillFlowContainer
+                                            {
+                                                RelativeSizeAxes = Axes.Both,
+                                                Spacing = new Vector2(0f, 4f),
+                                                Direction = FillDirection.Vertical,
+                                                Children = new Drawable[]
+                                                {
+                                                    titleWedge = new BeatmapTitleWedge
+                                                    {
+                                                        TopPadding = TopPadding,
+                                                    },
+                                                    detailsArea = new BeatmapDetailsArea(),
+                                                },
+                                            },
+                                        }
                                     }
                                 },
                                 centreColumn = new Container
@@ -283,26 +290,33 @@ namespace typebeat.Game.Screens.Select
                                         },
                                     }
                                 },
-                                rightCluster = new FillFlowContainer
+                                // Cut off at the top of the screen, as the left wing is.
+                                new Container
                                 {
-                                    Name = "Right cluster",
-                                    Anchor = Anchor.TopRight,
-                                    Origin = Anchor.TopRight,
-                                    X = -OsuGame.SCREEN_EDGE_MARGIN,
-                                    AutoSizeAxes = Axes.Y,
-                                    Direction = FillDirection.Vertical,
-                                    Children = new Drawable[]
+                                    Name = "Right cluster clip",
+                                    RelativeSizeAxes = Axes.Both,
+                                    Masking = true,
+                                    Child = rightCluster = new FillFlowContainer
                                     {
-                                        FilterControl = new FilterControl(),
-                                        // Where the footer shows this screen's buttons (see FooterButtonsPlaceholder). The space above it
-                                        // leaves room for what the mods button shows above itself.
-                                        footerButtonsPlaceholder = new Container
+                                        Name = "Right cluster",
+                                        Anchor = Anchor.TopRight,
+                                        Origin = Anchor.TopRight,
+                                        X = -OsuGame.SCREEN_EDGE_MARGIN,
+                                        AutoSizeAxes = Axes.Y,
+                                        Direction = FillDirection.Vertical,
+                                        Children = new Drawable[]
                                         {
-                                            RelativeSizeAxes = Axes.X,
-                                            Height = ScreenFooterButton.HEIGHT,
-                                            Margin = new MarginPadding { Top = FooterButtonMods.BAR_HEIGHT + 10 },
+                                            FilterControl = new FilterControl(),
+                                            // Where the footer shows this screen's buttons (see FooterButtonsPlaceholder). The space above it
+                                            // leaves room for what the mods button shows above itself.
+                                            footerButtonsPlaceholder = new Container
+                                            {
+                                                RelativeSizeAxes = Axes.X,
+                                                Height = ScreenFooterButton.HEIGHT,
+                                                Margin = new MarginPadding { Top = FooterButtonMods.BAR_HEIGHT + 10 },
+                                            },
                                         },
-                                    },
+                                    }
                                 },
                             }
                         },

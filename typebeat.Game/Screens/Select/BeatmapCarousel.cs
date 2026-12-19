@@ -58,6 +58,7 @@ namespace typebeat.Game.Screens.Select
         private readonly BeatmapCarouselFilterGrouping grouping;
 
         private readonly HandGroupTabs groupTabs;
+        private readonly Container loadingBand;
 
         /// <summary>
         /// Total number of beatmap difficulties displayed with the filter.
@@ -108,12 +109,11 @@ namespace typebeat.Game.Screens.Select
             });
 
             // Only over the band the hand occupies: the carousel covers the whole screen, and a loading layer blocks input.
-            AddInternal(new Container
+            AddInternal(loadingBand = new Container
             {
                 Anchor = Anchor.BottomLeft,
                 Origin = Anchor.BottomLeft,
                 RelativeSizeAxes = Axes.X,
-                Height = HandGeometry.TOP_FROM_BOTTOM + HandGeometry.INPUT_BAND_ABOVE,
                 Child = loading = new LoadingLayer(),
             });
         }
@@ -983,18 +983,20 @@ namespace typebeat.Game.Screens.Select
         public override bool PropagatePositionalInputSubTree => base.PropagatePositionalInputSubTree && shuffle == null;
 
         /// <summary>
-        /// The band the hand takes input in: from a little above the top of the middle card down to the bottom of the screen.
+        /// The band the hand takes input in: from a little above the highest card down to the bottom of the screen.
         /// </summary>
         protected override bool ReceivesInputAt(Vector2 screenSpacePosition)
         {
             var local = ToLocalSpace(screenSpacePosition);
 
             return local.X >= 0 && local.X <= DrawWidth && local.Y <= DrawHeight
-                   && local.Y >= HandGeometry.MiddleTop(DrawSize) - HandGeometry.INPUT_BAND_ABOVE;
+                   && local.Y >= HandGeometry.BandTop(DrawSize);
         }
 
         protected override void Update()
         {
+            loadingBand.Height = Math.Max(0, DrawHeight - HandGeometry.BandTop(DrawSize));
+
             // Before the carousel creates this frame's cards, so a change applied at once never shows the old view's cards.
             if (shuffle == null)
                 syncShownState();

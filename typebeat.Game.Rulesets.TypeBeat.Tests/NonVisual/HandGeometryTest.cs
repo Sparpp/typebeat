@@ -16,8 +16,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     {
         private static readonly Vector2 screen = new Vector2(1366, 768);
 
+        /// <summary>
+        /// 1 while the pivot is below the hand, -1 while the arc is turned over and it is above (<see cref="HandGeometry.INVERTED"/>).
+        /// Everything here holds either way round.
+        /// </summary>
+        private const float arc_side = HandGeometry.INVERTED ? -1 : 1;
+
         [Test]
-        public void MiddleSlotStandsUprightAtTheTopOfTheArc()
+        public void MiddleSlotStandsUprightAtTheMiddleOfTheArc()
         {
             var middle = HandGeometry.Fan(0, 0, screen);
 
@@ -27,7 +33,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(middle.Position.X, Is.EqualTo(screen.X / 2).Within(0.001f), "horizontally centred");
 
                 foreach (float slot in new[] { -2f, -1f, -0.5f, 0.5f, 1f, 2f })
-                    Assert.That(HandGeometry.Fan(slot, 0, screen).Position.Y, Is.GreaterThan(middle.Position.Y), $"slot {slot} sits lower than the middle");
+                    Assert.That((HandGeometry.Fan(slot, 0, screen).Position.Y - middle.Position.Y) * arc_side, Is.GreaterThan(0), $"slot {slot} sits on the pivot's side of the middle");
             });
         }
 
@@ -44,7 +50,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(screen.X / 2 - left.Position.X, Is.EqualTo(right.Position.X - screen.X / 2).Within(0.001f), "same distance either side of the middle");
                 Assert.That(left.Position.Y, Is.EqualTo(right.Position.Y).Within(0.001f), "same height");
                 Assert.That(left.Rotation, Is.EqualTo(-right.Rotation).Within(0.001f), "opposite tilt");
-                Assert.That(right.Rotation, Is.GreaterThan(0), "a card right of the middle leans right");
+                Assert.That(right.Rotation * arc_side, Is.GreaterThan(0), "a card right of the middle leans away from the middle, or towards it with the arc turned over");
             });
         }
 
@@ -58,7 +64,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 var a = HandGeometry.Fan(slot, 0, screen).Position - pivot;
                 var b = HandGeometry.Fan(slot + 1, 0, screen).Position - pivot;
 
-                double angle = Math.Atan2(b.X, -b.Y) - Math.Atan2(a.X, -a.Y);
+                double angle = Math.Atan2(b.X, -b.Y * arc_side) - Math.Atan2(a.X, -a.Y * arc_side);
 
                 Assert.That(angle * 180 / Math.PI, Is.EqualTo(HandGeometry.STEP_DEGREES).Within(0.001), $"slot {slot} to {slot + 1}");
                 Assert.That(a.Length, Is.EqualTo(HandGeometry.RADIUS).Within(0.01f), "on the arc");
@@ -75,7 +81,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.Multiple(() =>
             {
                 Assert.That(Vector2.Normalize(lifted).X, Is.EqualTo(Vector2.Normalize(resting).X).Within(0.0001f), "same direction from the pivot");
-                Assert.That(lifted.Length - resting.Length, Is.EqualTo(HandGeometry.SELECTED_LIFT).Within(0.01f), "further out by the lift");
+                Assert.That((lifted.Length - resting.Length) * arc_side, Is.EqualTo(HandGeometry.SELECTED_LIFT).Within(0.01f), "along the radius by the lift");
+                Assert.That(lifted.Y, Is.LessThan(resting.Y), "upwards");
             });
         }
     }
