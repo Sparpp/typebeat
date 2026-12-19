@@ -13,30 +13,30 @@ namespace typebeat.Game.Screens.Select
     /// </summary>
     public static class HandGeometry
     {
-        public const float CARD_WIDTH = 278;
-        public const float CARD_HEIGHT = 400;
+        public const float CARD_WIDTH = 215;
+        public const float CARD_HEIGHT = 401;
 
         public const float CORNER_RADIUS = 12;
 
         /// <summary>
         /// The radius of the arc, from its pivot (far below the screen) to the top edge of a card.
         /// </summary>
-        public const float RADIUS = 1200;
+        public const float RADIUS = 1570;
 
         /// <summary>
         /// The angle between two neighbouring cards.
         /// </summary>
-        public const float STEP_DEGREES = 13.5f;
+        public const float STEP_DEGREES = 6.34f;
 
         /// <summary>
         /// How far the top edge of the middle card sits above the bottom edge of the screen.
         /// </summary>
-        public const float TOP_FROM_BOTTOM = 290;
+        public const float TOP_FROM_BOTTOM = 300;
 
         /// <summary>
         /// How much a card's tilt follows the arc: 1 tilts it fully with its angle, 0 keeps every card upright.
         /// </summary>
-        public const float TILT = 1;
+        public const float TILT = 0.8f;
 
         /// <summary>
         /// Radial lift of the hovered card.
@@ -46,7 +46,7 @@ namespace typebeat.Game.Screens.Select
         /// <summary>
         /// Radial lift of the selected card.
         /// </summary>
-        public const float SELECTED_LIFT = 34;
+        public const float SELECTED_LIFT = 50;
 
         /// <summary>
         /// The band of the screen the hand claims for input reaches this far above the top of the middle card.
@@ -56,15 +56,15 @@ namespace typebeat.Game.Screens.Select
         /// <summary>
         /// Length of the whole shuffle (collapse, riffle and deal).
         /// </summary>
-        public const double SHUFFLE_DURATION = 600;
+        public const double SHUFFLE_DURATION = 150;
 
         /// <summary>
         /// Shares of <see cref="SHUFFLE_DURATION"/> taken by gathering the cards, by the riffle, and by the deal.
         /// </summary>
-        public const double COLLAPSE_SHARE = 0.24;
+        public const double COLLAPSE_SHARE = 0.6;
 
-        public const double RIFFLE_SHARE = 0.30;
-        public const double DEAL_SHARE = 0.46;
+        public const double RIFFLE_SHARE = 0.32;
+        public const double DEAL_SHARE = 0.08;
 
         /// <summary>
         /// The number of cards in the stack the shuffle gathers; plain face down cards pad it when fewer are on screen.
@@ -74,7 +74,7 @@ namespace typebeat.Game.Screens.Select
         /// <summary>
         /// How many slots either side of the middle count as on screen, for which items get a card.
         /// </summary>
-        public const float VISIBLE_SLOTS = 5.5f;
+        public const float VISIBLE_SLOTS = 6.5f;
 
         /// <summary>
         /// How far the bottom of the group tabs sits above the top of the selected card, radially.
@@ -121,6 +121,48 @@ namespace typebeat.Game.Screens.Select
         /// The half time with which the strip moves to where it should rest, and with which a card moves to its pose.
         /// </summary>
         public const double SETTLE_HALF_TIME = 70;
+
+        /// <summary>
+        /// The half time with which a card's lift (hover and selected) follows what it should be.
+        /// </summary>
+        public const double LIFT_HALF_TIME = 30;
+
+        /// <summary>
+        /// The half time with which cards gather into the shuffle's stack and riffle.
+        /// </summary>
+        public const double GATHER_HALF_TIME = 90;
+
+        /// <summary>
+        /// The half time with which the hand follows a turn of the mouse wheel or a jump to a card.
+        /// </summary>
+        public const double TURN_HALF_TIME = 65;
+
+        /// <summary>
+        /// The share of the deal over which the cards leave the stack one after another.
+        /// </summary>
+        public const double DEAL_SPREAD = 0.5;
+
+        /// <summary>
+        /// How far apart the two halves of the stack swing in the riffle, and how far each tilts, in degrees.
+        /// </summary>
+        public const float RIFFLE_SPREAD = 0;
+
+        public const float RIFFLE_TILT = 10;
+
+        /// <summary>
+        /// How far below the top of the hand the shuffle's stack sits.
+        /// </summary>
+        public const float STACK_DROP = 26;
+
+        /// <summary>
+        /// How many slots further along the arc a card coming into view starts from.
+        /// </summary>
+        public const float SLIDE_IN_SLOTS = 0.6f;
+
+        /// <summary>
+        /// How long turning a card over takes.
+        /// </summary>
+        public const double FLIP_DURATION = 200;
 
         /// <summary>
         /// The radius of the circle the bottoms of the group tabs sit on.
@@ -181,7 +223,7 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         public static HandPose StackPose(int n, Vector2 screenSize)
             => new HandPose(
-                new Vector2(screenSize.X / 2 + ((n * 37) % 9 - 4), MiddleTop(screenSize) + 26 + ((n * 53) % 7 - 3)),
+                new Vector2(screenSize.X / 2 + ((n * 37) % 9 - 4), MiddleTop(screenSize) + STACK_DROP + ((n * 53) % 7 - 3)),
                 ((n * 29) % 7 - 3) * 0.9f);
 
         /// <summary>
@@ -195,7 +237,7 @@ namespace typebeat.Game.Screens.Select
                 return stacked;
 
             int side = n % 2 == 1 ? 1 : -1;
-            return new HandPose(stacked.Position + new Vector2(side * 92, 8), side * 10);
+            return new HandPose(stacked.Position + new Vector2(side * RIFFLE_SPREAD, 8), side * RIFFLE_TILT);
         }
     }
 

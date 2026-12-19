@@ -72,6 +72,9 @@ namespace typebeat.Game.Screens.Select
             // One notch of the mouse wheel turns the hand by one card.
             Scroll.ScrollDistance = HandGeometry.SlotLength;
 
+            // How quickly the hand follows a wheel turn or a jump: the framework eases by exp(-decay * ms).
+            Scroll.DistanceDecayScroll = Scroll.DistanceDecayJump = Math.Log(2) / HandGeometry.TURN_HALF_TIME;
+
             Filters = new ICarouselFilter[]
             {
                 new BeatmapCarouselFilterMatching(() => Criteria!),
@@ -1124,7 +1127,7 @@ namespace typebeat.Game.Screens.Select
                         .OrderBy(c => GetDistanceFromMiddle(c))
                         .ToList();
 
-            double stagger = deal_duration * 0.6 / Math.Max(1, dealt.Count - 1);
+            double stagger = deal_duration * HandGeometry.DEAL_SPREAD / Math.Max(1, dealt.Count - 1);
 
             for (int n = 0; n < dealt.Count; n++)
                 dealt[n].PrepareDeal(n, n * stagger, HandGeometry.StackPose(n, DrawSize));
@@ -1164,7 +1167,7 @@ namespace typebeat.Game.Screens.Select
                         card.Alpha = 1;
                 }
 
-                card.MoveTowards(stackTarget, 55, elapsed);
+                card.MoveTowards(stackTarget, HandGeometry.GATHER_HALF_TIME, elapsed);
                 SetPanelDepth(card, -100 - z);
                 return;
             }
@@ -1178,7 +1181,7 @@ namespace typebeat.Game.Screens.Select
             if (shuffle?.Phase == ShufflePhase.Deal && card.StackIndex >= 0 && shuffle.Time < card.DealDelay)
             {
                 card.FaceDown = true;
-                card.MoveTowards(HandGeometry.StackPose(card.StackIndex, DrawSize), 55, elapsed);
+                card.MoveTowards(HandGeometry.StackPose(card.StackIndex, DrawSize), HandGeometry.GATHER_HALF_TIME, elapsed);
                 SetPanelDepth(card, -(200 - card.StackIndex));
                 return;
             }
@@ -1193,7 +1196,7 @@ namespace typebeat.Game.Screens.Select
             card.PlaceOnArc(slot,
                 (selected ? HandGeometry.SELECTED_LIFT : 0) + (hovered ? HandGeometry.HOVER_LIFT : 0),
                 selected ? 0 : selectionFocusOffset,
-                shuffle == null ? HandGeometry.SETTLE_HALF_TIME : 55, elapsed, DrawSize);
+                HandGeometry.SETTLE_HALF_TIME, elapsed, DrawSize);
 
             // Front to back: the hovered card, the selected card, then by distance from the middle of the hand.
             SetPanelDepth(card, hovered ? -3000 : selected ? -2000 : -1000 + Math.Abs(slot) * 10);

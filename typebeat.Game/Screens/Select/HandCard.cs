@@ -31,7 +31,7 @@ namespace typebeat.Game.Screens.Select
         /// <summary>
         /// How long turning a card over takes.
         /// </summary>
-        public const double FLIP_DURATION = 110;
+        public const double FLIP_DURATION = HandGeometry.FLIP_DURATION;
 
         public static readonly Color4 SELECTED_COLOUR = Color4Extensions.FromHex(@"4EBFFF");
 
@@ -197,7 +197,7 @@ namespace typebeat.Game.Screens.Select
                 // A card coming into view slides in from a little further out along the arc.
                 Lift = 0;
                 sink = 0;
-                slotOffset = slot < 0 ? -0.6f : 0.6f;
+                slotOffset = slot < 0 ? -HandGeometry.SLIDE_IN_SLOTS : HandGeometry.SLIDE_IN_SLOTS;
                 positionOffset = Vector2.Zero;
                 rotationOffset = 0;
             }
@@ -210,7 +210,7 @@ namespace typebeat.Game.Screens.Select
             }
             else
             {
-                Lift = (float)Interpolation.DampContinuously(Lift, lift, halfTime, elapsed);
+                Lift = (float)Interpolation.DampContinuously(Lift, lift, HandGeometry.LIFT_HALF_TIME, elapsed);
                 sink = (float)Interpolation.DampContinuously(sink, sinkTarget, halfTime, elapsed);
                 slotOffset = (float)Interpolation.DampContinuously(slotOffset, 0, halfTime, elapsed);
                 positionOffset = new Vector2(
