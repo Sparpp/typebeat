@@ -34,7 +34,10 @@ namespace typebeat.Game.Screens.Footer
 
         private readonly ScreenStackTracker screenTracker;
 
-        public ScreenStackFooter(ScreenStack screenStack, ScreenFooter.BackReceptor? backReceptor = null)
+        /// <param name="screenStack">The screen stack whose current screen decides what the footer shows.</param>
+        /// <param name="backReceptor">Receives the back key binding; the footer makes its own when none is given.</param>
+        /// <param name="footerButtonsHost">Where the footer's buttons are shown, at its top centre. Without one they are shown at the top centre of this.</param>
+        public ScreenStackFooter(ScreenStack screenStack, ScreenFooter.BackReceptor? backReceptor = null, Container? footerButtonsHost = null)
         {
             RelativeSizeAxes = Axes.Both;
 
@@ -46,7 +49,7 @@ namespace typebeat.Game.Screens.Footer
                     Origin = Anchor.BottomLeft,
                     Action = () => BackButtonPressed?.Invoke(),
                 },
-                Footer = new ScreenFooter(backReceptor)
+                Footer = new ScreenFooter(backReceptor, footerButtonsHost)
                 {
                     BackButtonPressed = () => BackButtonPressed?.Invoke()
                 }

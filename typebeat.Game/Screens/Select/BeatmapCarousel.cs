@@ -1175,16 +1175,12 @@ namespace typebeat.Game.Screens.Select
             bool hovered = card.IsHovered && shuffle == null && !IsUserDragging;
             bool selected = card.Selected.Value;
 
-            var target = HandGeometry.Fan(slot, (selected ? HandGeometry.SELECTED_LIFT : 0) + (hovered ? HandGeometry.HOVER_LIFT : 0), DrawSize);
-
-            if (!selected)
-                target = target with { Position = target.Position + new Vector2(0, selectionFocusOffset) };
-
-            // A card coming into view slides in from a little further out along the arc.
-            if (!card.PoseInitialised)
-                card.SnapTo(HandGeometry.Fan(slot + (slot < 0 ? -0.6f : 0.6f), 0, DrawSize));
-
-            card.MoveTowards(target, shuffle == null ? HandGeometry.SETTLE_HALF_TIME : 55, elapsed);
+            // The card sits on the arc at its slot every frame (the view itself is what animates); only its lift, its sink
+            // and whatever still separates it from the arc (a card being dealt, or sliding in) are eased.
+            card.PlaceOnArc(slot,
+                (selected ? HandGeometry.SELECTED_LIFT : 0) + (hovered ? HandGeometry.HOVER_LIFT : 0),
+                selected ? 0 : selectionFocusOffset,
+                shuffle == null ? HandGeometry.SETTLE_HALF_TIME : 55, elapsed, DrawSize);
 
             // Front to back: the hovered card, the selected card, then by distance from the middle of the hand.
             SetPanelDepth(card, hovered ? -3000 : selected ? -2000 : -1000 + Math.Abs(slot) * 10);

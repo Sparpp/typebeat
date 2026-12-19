@@ -109,6 +109,85 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the selected mapset's card is in the middle", () => middleMapsetCard() is HandCardMapset card && card.Selected.Value && setOf(card) == target);
         }
 
+        /// <summary>
+        /// While the hand turns, every card stays on the arc: a card that lagged behind would cut across the chord,
+        /// below the arc, and dip.
+        /// </summary>
+        [Test]
+        public void TestCardsStayOnTheArcWhileTurning()
+        {
+            var offArc = new List<string>();
+            float largestMove = 0;
+            double turnStart = 0;
+            Dictionary<HandCard, Vector2> lastPositions = new Dictionary<HandCard, Vector2>();
+
+            AddStep("select a mapset in the middle of the list", () =>
+            {
+                var beatmap = realm.Run(r => r.Find<BeatmapSetInfo>(ourSets[set_count / 2])!.Beatmaps.First().Detach());
+                Beatmap.Value = beatmaps.GetWorkingBeatmap(beatmap);
+            });
+
+            AddUntilStep("its card settles in the middle", () => middleMapsetCard() is HandCardMapset card && card.Selected.Value && setOf(card) == ourSets[set_count / 2]);
+
+            AddStep("move the mouse above the cards", () =>
+                InputManager.MoveMouseTo(carousel.ToScreenSpace(new Vector2(carousel.DrawWidth / 2, HandGeometry.MiddleTop(carousel.DrawSize) - 40))));
+
+            AddUntilStep("at rest every card is on the arc", () => restingCards().All(c => Math.Abs(distanceFromPivot(c) - HandGeometry.RADIUS) < 0.5f));
+
+            AddStep("turn the hand several notches at once", () =>
+            {
+                offArc.Clear();
+                lastPositions.Clear();
+                largestMove = 0;
+                turnStart = Time.Current;
+
+                checkFrame = () =>
+                {
+                    foreach (var card in restingCards())
+                    {
+                        var top = topCentre(card);
+                        float distance = distanceFromPivot(card);
+
+                        if (Math.Abs(distance - HandGeometry.RADIUS) > 0.5f)
+                            offArc.Add($"{Time.Current - turnStart:0}ms: card at {top} is {distance:0.0} from the pivot");
+
+                        if (lastPositions.TryGetValue(card, out var last))
+                            largestMove = Math.Max(largestMove, Vector2.Distance(last, top));
+
+                        lastPositions[card] = top;
+                    }
+                };
+
+                InputManager.ScrollVerticalBy(-4);
+            });
+
+            AddUntilStep("the hand has come to rest", () => Time.Current - turnStart > 1500);
+            AddStep("stop checking", () => checkFrame = null);
+
+            AddAssert("the hand turned", () => largestMove, () => Is.GreaterThan(1));
+            AddAssert("every card stayed on the arc", () => offArc.Count == 0 ? "" : $"{offArc.Count} off: {offArc.First()}", () => Is.Empty);
+        }
+
+        private Action? checkFrame;
+
+        private Vector2 topCentre(HandCard card) => carousel.ToLocalSpace(card.ToScreenSpace(new Vector2(HandGeometry.CARD_WIDTH / 2, 0)));
+
+        private float distanceFromPivot(HandCard card) => Vector2.Distance(topCentre(card), HandGeometry.Pivot(carousel.DrawSize));
+
+        protected override void UpdateAfterChildren()
+        {
+            base.UpdateAfterChildren();
+
+            // After the carousel has laid its cards out for this frame.
+            checkFrame?.Invoke();
+        }
+
+        /// <summary>
+        /// The live mapset cards that are neither hovered nor selected.
+        /// </summary>
+        private IEnumerable<HandCardMapset> restingCards()
+            => liveCards<HandCardMapset>().Where(c => !c.IsHovered && !c.Selected.Value);
+
         private IEnumerable<T> liveCards<T>() where T : HandCard
             => carousel.ChildrenOfType<T>().Where(c => c.Item != null);
 

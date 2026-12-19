@@ -1044,6 +1044,9 @@ namespace typebeat.Game
 
             Container logoContainer;
 
+            // The footer's buttons hang from the top of the screen, in front of the toolbar (see the toolbar's load below).
+            var footerButtonsHost = new PopoverContainer { RelativeSizeAxes = Axes.Both };
+
             AddRange(new Drawable[]
             {
                 ScreenOffsetContainer = new Container
@@ -1073,7 +1076,7 @@ namespace typebeat.Game
                                     // Ensure the footer is displayed above any content and/or overlays.
                                     Depth = -1,
                                     RelativeSizeAxes = Axes.Both,
-                                    Child = screenStackFooter = new ScreenStackFooter(ScreenStack, backReceptor)
+                                    Child = screenStackFooter = new ScreenStackFooter(ScreenStack, backReceptor, footerButtonsHost)
                                     {
                                         BackButtonPressed = handleBackButton
                                     },
@@ -1143,7 +1146,13 @@ namespace typebeat.Game
                     if (menuScreen?.GetChildScreen() != null)
                         menuScreen.MakeCurrent();
                 },
-            }, topMostOverlayContent.Add);
+            }, toolbar =>
+            {
+                topMostOverlayContent.Add(toolbar);
+
+                // Right after the toolbar, so the footer's buttons are drawn and take input in front of it, and behind what loads later (dialogs).
+                topMostOverlayContent.Add(footerButtonsHost);
+            });
 
             onScreenDisplay = new OnScreenDisplay();
 

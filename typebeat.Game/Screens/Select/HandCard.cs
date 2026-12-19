@@ -148,6 +148,33 @@ namespace typebeat.Game.Screens.Select
         private bool dealing;
 
         /// <summary>
+        /// The card's radial lift above the arc (for hover and selection), eased towards where it should be.
+        /// </summary>
+        public float Lift { get; private set; }
+
+        /// <summary>
+        /// Whether the card was last placed on the arc by <see cref="PlaceOnArc"/>.
+        /// </summary>
+        private bool onArc;
+
+        /// <summary>
+        /// How far the card still lies from its pose on the arc, in position and rotation. Decays to zero.
+        /// </summary>
+        private Vector2 positionOffset;
+
+        private float rotationOffset;
+
+        /// <summary>
+        /// How far along the arc, in slots, the card still lies from its slot. Decays to zero.
+        /// </summary>
+        private float slotOffset;
+
+        /// <summary>
+        /// How far below its pose on the arc the card has sunk.
+        /// </summary>
+        private float sink;
+
+        /// <summary>
         /// Places the card at once.
         /// </summary>
         public void SnapTo(HandPose pose)
@@ -155,6 +182,49 @@ namespace typebeat.Game.Screens.Select
             Position = pose.Position;
             Rotation = pose.Rotation;
             PoseInitialised = true;
+            onArc = false;
+        }
+
+        /// <summary>
+        /// Places the card on the arc at <paramref name="slot"/>, exactly, every frame. Only its lift and sink are eased
+        /// (towards <paramref name="lift"/> and <paramref name="sinkTarget"/>), and whatever still separates it from that
+        /// pose (where it came from) decays to nothing, each closing half the distance every <paramref name="halfTime"/> milliseconds.
+        /// </summary>
+        public void PlaceOnArc(float slot, float lift, float sinkTarget, double halfTime, double elapsed, Vector2 screenSize)
+        {
+            if (!PoseInitialised)
+            {
+                // A card coming into view slides in from a little further out along the arc.
+                Lift = 0;
+                sink = 0;
+                slotOffset = slot < 0 ? -0.6f : 0.6f;
+                positionOffset = Vector2.Zero;
+                rotationOffset = 0;
+            }
+            else if (!onArc)
+            {
+                // Coming from somewhere off the arc (the shuffle's stack): it moves from there to the arc.
+                var from = HandGeometry.Fan(slot + slotOffset, Lift, screenSize);
+                positionOffset = Position - new Vector2(0, sink) - from.Position;
+                rotationOffset = Rotation - from.Rotation;
+            }
+            else
+            {
+                Lift = (float)Interpolation.DampContinuously(Lift, lift, halfTime, elapsed);
+                sink = (float)Interpolation.DampContinuously(sink, sinkTarget, halfTime, elapsed);
+                slotOffset = (float)Interpolation.DampContinuously(slotOffset, 0, halfTime, elapsed);
+                positionOffset = new Vector2(
+                    (float)Interpolation.DampContinuously(positionOffset.X, 0, halfTime, elapsed),
+                    (float)Interpolation.DampContinuously(positionOffset.Y, 0, halfTime, elapsed));
+                rotationOffset = (float)Interpolation.DampContinuously(rotationOffset, 0, halfTime, elapsed);
+            }
+
+            var pose = HandGeometry.Fan(slot + slotOffset, Lift, screenSize);
+
+            Position = pose.Position + positionOffset + new Vector2(0, sink);
+            Rotation = pose.Rotation + rotationOffset;
+            PoseInitialised = true;
+            onArc = true;
         }
 
         /// <summary>
@@ -171,6 +241,7 @@ namespace typebeat.Game.Screens.Select
             X = (float)Interpolation.DampContinuously(X, pose.Position.X, halfTime, elapsed);
             Y = (float)Interpolation.DampContinuously(Y, pose.Position.Y, halfTime, elapsed);
             Rotation = (float)Interpolation.DampContinuously(Rotation, pose.Rotation, halfTime, elapsed);
+            onArc = false;
         }
 
         /// <summary>
@@ -246,6 +317,12 @@ namespace typebeat.Game.Screens.Select
             item = null;
 
             PoseInitialised = false;
+            onArc = false;
+            Lift = 0;
+            sink = 0;
+            slotOffset = 0;
+            positionOffset = Vector2.Zero;
+            rotationOffset = 0;
             StackIndex = -1;
             DealDelay = 0;
             dealing = false;
