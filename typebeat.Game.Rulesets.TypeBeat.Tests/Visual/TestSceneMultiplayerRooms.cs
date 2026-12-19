@@ -563,10 +563,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// </summary>
         private void confirmSongSelectWithEnter(Func<Screens.Select.SongSelect?> songSelect)
         {
-            AddStep("go into the selected mapset", () => InputManager.Key(Key.Enter));
-            AddUntilStep("inside it", () => songSelect()?.ChildrenOfType<Screens.Select.BeatmapCarousel>().SingleOrDefault() is Screens.Select.BeatmapCarousel carousel
-                                            && carousel.EnteredBeatmapSet != null && !carousel.IsShuffling);
-            AddStep("confirm", () => InputManager.Key(Key.Enter));
+            // Enter on a mapset of several difficulties goes inside it first; on a mapset of a single map it confirms at once.
+            AddStep("press enter on the selected mapset", () => InputManager.Key(Key.Enter));
+            AddUntilStep("inside it, or confirmed", () => songSelect()?.IsCurrentScreen() != true
+                                                          || (songSelect()!.ChildrenOfType<Screens.Select.BeatmapCarousel>().SingleOrDefault() is Screens.Select.BeatmapCarousel carousel
+                                                              && carousel.EnteredBeatmapSet != null && !carousel.IsShuffling));
+            AddStep("confirm if still choosing", () =>
+            {
+                if (songSelect()?.IsCurrentScreen() == true)
+                    InputManager.Key(Key.Enter);
+            });
         }
 
         private void pressReadyButton()

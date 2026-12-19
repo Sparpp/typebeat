@@ -386,6 +386,13 @@ namespace typebeat.Game.Screens.Select
                         // The first click selects the mapset, a click on the selected one goes inside it.
                         if (CurrentSelection != null && groupedSet.Equals(ExpandedBeatmapSet))
                         {
+                            // A mapset of a single map has no difficulties to deal out: the same click starts the map.
+                            if (CurrentSelection is GroupedBeatmap selectedBeatmap && isSingleMap(groupedSet))
+                            {
+                                RequestPresentBeatmap?.Invoke(selectedBeatmap.Beatmap);
+                                return;
+                            }
+
                             desiredEnteredSet = groupedSet;
                             return;
                         }
@@ -588,6 +595,12 @@ namespace typebeat.Game.Screens.Select
                 ? Array.Empty<(GroupDefinition, int)>()
                 : GetCarouselItems()!.Where(i => i.Model is GroupDefinition).Select(i => ((GroupDefinition)i.Model, i.NestedItemCount)).ToList());
         }
+
+        /// <summary>
+        /// Whether the hand holds only one difficulty of this mapset (it has one, or the filter left one).
+        /// </summary>
+        private bool isSingleMap(GroupedBeatmapSet set)
+            => grouping.SetItems.TryGetValue(set, out var items) && items.Count(i => i.Model is GroupedBeatmap) == 1;
 
         private void selectRecommendedDifficultyForBeatmapSet(GroupedBeatmapSet set)
         {

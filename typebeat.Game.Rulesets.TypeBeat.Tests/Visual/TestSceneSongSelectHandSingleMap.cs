@@ -1,0 +1,132 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.Testing;
+using typebeat.Game.Beatmaps;
+using typebeat.Game.Database;
+using typebeat.Game.Screens.Select;
+using typebeat.Game.Tests.Visual;
+using osuTK;
+using osuTK.Input;
+
+namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
+{
+    /// <summary>
+    /// A mapset of a single map has no difficulties to deal out: the click that would go inside it starts the map instead.
+    /// </summary>
+    [TestFixture]
+    public partial class TestSceneSongSelectHandSingleMap : ScreenTestScene
+    {
+        private const int set_count = 4;
+
+        [Resolved]
+        private RealmAccess realm { get; set; } = null!;
+
+        // OsuGame provides this to song select's carousel; the test browser's game base does not.
+        [Cached(typeof(BeatmapStore))]
+        private readonly RealmDetachedBeatmapStore beatmapStore = new RealmDetachedBeatmapStore();
+
+        private StartRecordingSongSelect songSelect = null!;
+
+        private BeatmapCarousel carousel => songSelect.ChildrenOfType<BeatmapCarousel>().Single();
+
+        private readonly HashSet<Guid> ourSets = new HashSet<Guid>();
+
+        [BackgroundDependencyLoader]
+        private void load() => Add(beatmapStore);
+
+        public override void SetUpSteps()
+        {
+            base.SetUpSteps();
+
+            AddStep("add mapsets of a single map", () =>
+            {
+                if (ourSets.Count > 0)
+                    return;
+
+                realm.Write(r =>
+                {
+                    var ruleset = r.Find<RulesetInfo>("typebeat")!;
+
+                    for (int i = 0; i < set_count; i++)
+                    {
+                        var set = new BeatmapSetInfo();
+
+                        set.Beatmaps.Add(new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata { Title = $"single {i}", Artist = "test" })
+                        {
+                            DifficultyName = "Only",
+                            BeatmapSet = set,
+                        });
+
+                        r.Add(set);
+                        ourSets.Add(set.ID);
+                    }
+                });
+            });
+
+            AddStep("load song select", () => LoadScreen(songSelect = new StartRecordingSongSelect()));
+            AddUntilStep("song select loaded", () => songSelect.IsLoaded);
+            AddUntilStep("hand dealt with a selection", () => carousel.CurrentBeatmap != null && liveCards().Count() == set_count && !carousel.IsShuffling);
+        }
+
+        [Test]
+        public void TestSecondClickStartsTheMap()
+        {
+            Guid target = Guid.Empty;
+
+            AddStep("click an unselected mapset", () =>
+            {
+                var card = liveCards().Where(c => !c.Selected.Value).OrderBy(c => Math.Abs(c.X - carousel.DrawWidth / 2)).First();
+                target = setOf(card);
+                click(card);
+            });
+
+            AddAssert("it is selected", () => carousel.CurrentBeatmap?.BeatmapSet?.ID, () => Is.EqualTo(target));
+            AddWaitStep("give the hand time to react", 10);
+            AddAssert("nothing started yet", () => songSelect.Started, () => Is.Null);
+
+            AddUntilStep("its card settles in the middle", () => middleCard() is HandCardMapset card && setOf(card) == target);
+            AddStep("click it again", () => click(middleCard()!));
+
+            AddUntilStep("its map is started", () => songSelect.Started?.BeatmapSet?.ID == target);
+            AddAssert("without going inside", () => carousel.EnteredBeatmapSet == null && !carousel.IsShuffling);
+            AddAssert("no difficulty cards were dealt", () => carousel.ChildrenOfType<HandCardDifficulty>().Count(c => c.Item != null), () => Is.Zero);
+        }
+
+        [Test]
+        public void TestEnterOnSelectedStartsTheMap()
+        {
+            AddUntilStep("selected card settles in the middle", () => middleCard()?.Selected.Value == true);
+            AddStep("press enter", () => InputManager.Key(Key.Enter));
+            AddUntilStep("the selected map is started", () => songSelect.Started != null && songSelect.Started.Equals(carousel.CurrentBeatmap));
+            AddAssert("without going inside", () => carousel.EnteredBeatmapSet == null && !carousel.IsShuffling);
+        }
+
+        private IEnumerable<HandCardMapset> liveCards() => carousel.ChildrenOfType<HandCardMapset>().Where(c => c.Item != null);
+
+        private HandCardMapset? middleCard() => liveCards().SingleOrDefault(c => Math.Abs(c.X - carousel.DrawWidth / 2) < 2);
+
+        private static Guid setOf(HandCardMapset card) => ((GroupedBeatmapSet)card.Item!.Model).BeatmapSet.ID;
+
+        private void click(HandCard card)
+        {
+            InputManager.MoveMouseTo(card.ToScreenSpace(new Vector2(HandGeometry.CARD_WIDTH / 2, 60)));
+            InputManager.Click(MouseButton.Left);
+        }
+
+        /// <summary>
+        /// Song select that records the map it was asked to start instead of loading gameplay.
+        /// </summary>
+        private partial class StartRecordingSongSelect : SoloSongSelect
+        {
+            public BeatmapInfo? Started { get; private set; }
+
+            protected override void OnStart() => Started = Beatmap.Value.BeatmapInfo;
+        }
+    }
+}
