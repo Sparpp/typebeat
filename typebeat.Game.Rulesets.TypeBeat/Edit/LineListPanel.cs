@@ -258,8 +258,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 float y = i > 0 && row.Y <= 0 ? i * 36 : row.Y;
                 row.DeferGlyphs = children.Count > 48 && row.HitObject != state.ActiveLine.Value
                                   && (y + row.DrawHeight < scroll.Current - 240 || y > scroll.Current + Math.Max(768, scroll.DrawHeight) + 240);
+
+                // Outside the part of the list on screen (a row's height of slack either side), a
+                // settled row may skip its update: see LineRow.UpdateSubTree.
+                row.OffScreen = y + row.DrawHeight < scroll.Current - offscreen_slack || y > scroll.Current + scroll.DrawHeight + offscreen_slack;
             }
         }
+
+        /// <summary>How far past the visible part of the list a row still counts as on screen.</summary>
+        private const float offscreen_slack = 36;
 
         protected override void UpdateAfterChildren()
         {
@@ -461,6 +468,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             private LineTextBox textBox = null!;
             internal bool DeferGlyphs;
             private bool textInitialised;
+
+            /// <summary>Set by the panel each frame: the row lies outside the part of the list on screen.</summary>
+            internal bool OffScreen;
+
+            /// <summary>Whether the row skipped its last update as settled and off screen (for scene tests).</summary>
+            internal bool SkippingUpdates { get; private set; }
+
+            // What the row's update reads, as of its last update, and for how many updates in a row
+            // it has read the same (see UpdateSubTree).
+            private RowInputs updatedInputs;
+            private int settledUpdates;
+
+            // Whether the row or its background was still mid-transform (a flash) when its last
+            // update finished.
+            private bool transformsPending;
+
+            /// <summary>How many updates in a row a row reads the same inputs before it may skip one.</summary>
+            private const int settle_updates = 3;
             private OsuSpriteText originalCaption = null!;
             private bool? renderedOriginalView;
             private string? lyricFontFamily;
@@ -713,9 +738,57 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     textBox.FontFamily = family;
             }
 
+            /// <summary>
+            /// Everything <see cref="Update"/> reads (the line is compared by reference: it is
+            /// immutable, so an edit replaces it), and the width and alpha its layout follows.
+            /// </summary>
+            private readonly record struct RowInputs(
+                int Index, LyricLine? Line, bool ShowOriginal, bool ReadOnly, int ReviewRevision, bool DeferGlyphs, bool SyllableMarkers,
+                bool Active, bool MultiSelected, bool Focused, string Text, string? FontFamily, float Width, float Alpha);
+
+            private RowInputs currentInputs() => new RowInputs(
+                HitObject.LineIndex, HitObject.Line, state.ShowOriginalLyrics.Value, state.ReadOnly.Value, review?.Index.Revision ?? -1, DeferGlyphs,
+                syllableMarkers.Value, state.ActiveLine.Value == HitObject, state.MultiSelectedLines.Contains(HitObject), textBox.HasFocus, textBox.Text,
+                lyricFontFamily, DrawWidth, Alpha);
+
+            /// <summary>
+            /// A row off screen whose inputs have stayed the same for <see cref="settle_updates"/>
+            /// updates has nothing left to do: its strings are built, its glyphs laid out and its box
+            /// fitted, and an update would read the same inputs and write the same values. It skips
+            /// its subtree then, which on a long list is most rows, each a text box of a few dozen
+            /// glyphs. The moment any input changes (an edit, a commit, a selection, a flag, a
+            /// setting, the font, its width) or it comes on screen, it updates again; a focused row,
+            /// or one whose flash has not finished, always does. Its place in the list, its drawing,
+            /// its masking and its input do not depend on its update.
+            /// </summary>
+            public override bool UpdateSubTree()
+            {
+                SkippingUpdates = OffScreen && IsLoaded && settledUpdates >= settle_updates && !transformsPending && !textBox.HasFocus
+                                  && !transformQueued(this) && !transformQueued(background) && currentInputs() == updatedInputs;
+
+                return !SkippingUpdates && base.UpdateSubTree();
+            }
+
+            // With nothing queued the latest end time is the current time, so only a transform still
+            // to finish reads as later.
+            private static bool transformQueued(Drawable drawable) => drawable.LatestTransformEndTime > drawable.Time.Current;
+
+            protected override void UpdateAfterChildren()
+            {
+                base.UpdateAfterChildren();
+
+                // Read once the background has applied its transforms for this frame, which also drops
+                // the finished ones: whatever is still queued has a frame left to draw.
+                transformsPending = transformQueued(this) || transformQueued(background);
+            }
+
             protected override void Update()
             {
                 base.Update();
+
+                var inputs = currentInputs();
+                settledUpdates = inputs == updatedInputs ? settledUpdates + 1 : 0;
+                updatedInputs = inputs;
 
                 if (builtIndex != HitObject.LineIndex)
                 {
