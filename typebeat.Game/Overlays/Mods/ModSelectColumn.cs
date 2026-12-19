@@ -8,6 +8,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using System.Linq;
 using typebeat.Game.Graphics;
@@ -157,7 +158,7 @@ namespace typebeat.Game.Overlays.Mods
                                             },
                                             new Drawable[]
                                             {
-                                                new OsuScrollContainer(Direction.Vertical)
+                                                new StillScrollContainer
                                                 {
                                                     RelativeSizeAxes = Axes.Both,
                                                     ClampExtension = 100,
@@ -216,6 +217,23 @@ namespace typebeat.Game.Overlays.Mods
 
             contentContainer.BorderColour = ColourInfo.GradientVertical(colourProvider.Background4, colourProvider.Background3);
             contentBackground.Colour = colourProvider.Background4;
+        }
+
+        /// <summary>
+        /// Holds a column's items without scrolling them: no column has more items than fit, so the mouse wheel and
+        /// drags over a column are left to the row of columns, which they move sideways.
+        /// </summary>
+        private partial class StillScrollContainer : OsuScrollContainer
+        {
+            public StillScrollContainer()
+                : base(Direction.Vertical)
+            {
+                ScrollbarVisible = false;
+            }
+
+            protected override bool OnScroll(ScrollEvent e) => false;
+
+            protected override bool OnDragStart(DragStartEvent e) => false;
         }
     }
 }
