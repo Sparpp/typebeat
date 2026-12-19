@@ -7,8 +7,10 @@ using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Localisation;
 using typebeat.Game.Configuration;
+using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Localisation;
@@ -29,7 +31,44 @@ namespace typebeat.Game.Screens.Select
             private const float controls_height = 30f;
             private const float spacing = 5f;
 
-            public const float HEIGHT = heading_line_height + controls_height + spacing;
+            /// <summary>
+            /// The height of the bar the heading sits on: the part of the top bar over this panel. Without one (0) the heading
+            /// has a line of its own height and nothing behind it.
+            /// </summary>
+            public float BarHeight
+            {
+                get => barHeight;
+                set
+                {
+                    if (barHeight == value)
+                        return;
+
+                    barHeight = value;
+
+                    if (IsLoaded)
+                        updateBar();
+                }
+            }
+
+            private float barHeight;
+
+            private float headingHeight => barHeight > 0 ? barHeight : heading_line_height;
+
+            /// <summary>
+            /// The height the heading and the controls take.
+            /// </summary>
+            public float TotalHeight => headingHeight + (barHeight > 0 ? spacing : 0) + controls_height + spacing;
+
+            private Container headingLine = null!;
+            private Box bar = null!;
+            private GridContainer controls = null!;
+
+            private void updateBar()
+            {
+                headingLine.Height = headingHeight;
+                bar.Alpha = barHeight > 0 ? 1 : 0;
+                controls.Y = headingHeight + (barHeight > 0 ? spacing : 0);
+            }
 
             private ShearedDropdown<BeatmapLeaderboardScope> scopeDropdown = null!;
             private ShearedDropdown<LeaderboardSortMode> sortDropdown = null!;
@@ -50,25 +89,28 @@ namespace typebeat.Game.Screens.Select
             {
                 InternalChildren = new Drawable[]
                 {
-                    new Container
+                    headingLine = new Container
                     {
                         RelativeSizeAxes = Axes.X,
-                        Height = heading_line_height,
                         Children = new Drawable[]
                         {
+                            // The top bar's own colour.
+                            bar = new Box
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Colour = OsuColour.Gray(0.1f),
+                            },
                             new SectionHeading(SongSelectStrings.Ranking)
                             {
-                                Anchor = Anchor.CentreLeft,
-                                Origin = Anchor.CentreLeft,
-                                Margin = new MarginPadding { Top = 2f },
+                                Anchor = Anchor.Centre,
+                                Origin = Anchor.Centre,
                             },
                         },
                     },
-                    new GridContainer
+                    controls = new GridContainer
                     {
                         RelativeSizeAxes = Axes.X,
                         Height = controls_height,
-                        Y = heading_line_height,
                         RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
                         ColumnDimensions = new[]
                         {
@@ -95,6 +137,8 @@ namespace typebeat.Game.Screens.Select
                         },
                     },
                 };
+
+                updateBar();
 
                 config.BindWith(OsuSetting.BeatmapDetailTab, configDetailTab);
                 config.BindWith(OsuSetting.BeatmapLeaderboardSortMode, configLeaderboardSortMode);

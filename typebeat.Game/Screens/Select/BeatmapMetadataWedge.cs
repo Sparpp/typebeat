@@ -41,15 +41,9 @@ namespace typebeat.Game.Screens.Select
         private MetadataDisplay submitted = null!;
         private MetadataDisplay ranked = null!;
 
-        private Drawable ratingsWedge = null!;
-        private SuccessRateDisplay successRateDisplay = null!;
-        private UserRatingDisplay userRatingDisplay = null!;
-        private RatingSpreadDisplay ratingSpreadDisplay = null!;
-
         private Drawable typingPaceWedge = null!;
         private TypingPaceDisplay typingPaceDisplay = null!;
 
-        public bool RatingsVisible => ratingsWedge.Alpha > 0;
         public bool TypingPaceVisible => typingPaceWedge.Alpha > 0;
 
         protected override bool StartHidden => true;
@@ -189,44 +183,6 @@ namespace typebeat.Game.Screens.Select
                             },
                         },
                     },
-                    ratingsWedge = new Container
-                    {
-                        Alpha = 0f,
-                        CornerRadius = 10,
-                        Masking = true,
-                        RelativeSizeAxes = Axes.X,
-                        AutoSizeAxes = Axes.Y,
-                        Children = new Drawable[]
-                        {
-                            new WedgeBackground(),
-                            new GridContainer
-                            {
-                                RelativeSizeAxes = Axes.X,
-                                AutoSizeAxes = Axes.Y,
-                                RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                                ColumnDimensions = new[]
-                                {
-                                    new Dimension(),
-                                    new Dimension(GridSizeMode.Absolute, 10),
-                                    new Dimension(),
-                                    new Dimension(GridSizeMode.Absolute, 10),
-                                    new Dimension(),
-                                },
-                                Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 40f, Vertical = 16 },
-                                Content = new[]
-                                {
-                                    new[]
-                                    {
-                                        successRateDisplay = new SuccessRateDisplay(),
-                                        Empty(),
-                                        userRatingDisplay = new UserRatingDisplay(),
-                                        Empty(),
-                                        ratingSpreadDisplay = new RatingSpreadDisplay(),
-                                    },
-                                },
-                            },
-                        }
-                    },
                     typingPaceWedge = new Container
                     {
                         Alpha = 0f,
@@ -304,38 +260,21 @@ namespace typebeat.Game.Screens.Select
             // We could consider hiding individual wedges based on zero data in the future.
             // Needs some experimentation on what looks good.
 
-            var beatmapInfo = beatmap.Value.BeatmapInfo;
-            var currentOnlineBeatmap = onlineLookupResult.Value?.Result?.Beatmaps.SingleOrDefault(b => b.OnlineID == beatmapInfo.OnlineID);
-
             bool wedgeVisible = State.Value == Visibility.Visible;
 
-            // The ratings wedge is online data; the typing pace wedge shows the server's figures when
-            // it has them and the local beatmap's otherwise (see TypingPaceSource), so it does not
-            // wait on the lookup and is gated separately. A map with no lyric lines simply drops its
-            // pace section rather than drawing an empty graph.
-            bool showRatings = wedgeVisible && currentOnlineBeatmap != null;
+            // The typing pace wedge shows the server's figures when it has them and the local beatmap's
+            // otherwise (see TypingPaceSource), so it does not wait on the lookup. A map with no lyric
+            // lines simply drops its pace section rather than drawing an empty graph.
             bool showTypingPace = wedgeVisible && typingPaceAvailable;
 
-            bool wasVisible = ratingsWedge.Alpha > 0 || typingPaceWedge.Alpha > 0;
-            bool nowVisible = showRatings || showTypingPace;
+            bool wasVisible = typingPaceWedge.Alpha > 0;
+            bool nowVisible = showTypingPace;
 
             // play the transition sounds only when the wedge block as a whole appears or disappears
             if (nowVisible && !wasVisible)
                 playWedgeAppearSound();
             else if (!nowVisible && wasVisible)
                 playWedgeHideSound();
-
-            if (showRatings)
-            {
-                ratingsWedge.FadeIn(transition_duration, Easing.OutQuint)
-                            .MoveToX(0, transition_duration, Easing.OutQuint);
-            }
-            else
-            {
-                ratingsWedge.Delay(100)
-                            .FadeOut(transition_duration, Easing.OutQuint)
-                            .MoveToX(-50, transition_duration, Easing.OutQuint);
-            }
 
             if (showTypingPace)
             {
@@ -607,20 +546,10 @@ namespace typebeat.Game.Screens.Select
             }
             else
             {
-                var beatmapInfo = beatmap.Value.BeatmapInfo;
-
                 var onlineBeatmapSet = onlineLookupResult.Value.Result;
-                var onlineBeatmap = onlineBeatmapSet.Beatmaps.SingleOrDefault(b => b.OnlineID == beatmapInfo.OnlineID);
 
                 genre.Data = (onlineBeatmapSet.Genre.Name, () => songSelect?.AddToSearch(onlineBeatmapSet.Genre.Name));
                 language.Data = localLanguages() ?? (onlineBeatmapSet.Language.Name, () => songSelect?.AddToSearch(onlineBeatmapSet.Language.Name));
-
-                if (onlineBeatmap != null)
-                {
-                    userRatingDisplay.Data = onlineBeatmapSet.Ratings;
-                    ratingSpreadDisplay.Data = onlineBeatmapSet.Ratings;
-                    successRateDisplay.Data = (onlineBeatmap.PassCount, onlineBeatmap.PlayCount);
-                }
             }
 
             updateUserTags();

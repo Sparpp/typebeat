@@ -492,6 +492,7 @@ namespace typebeat.Game.Screens.Select
             float centreBottom = carousel.GroupTabsShown ? HandGeometry.PanelBottomAboveTabs(handSize) : HandGeometry.PanelBottomAt(0, handSize);
 
             centreColumn.Y = windowTop;
+            rankingArea.TopBarHeight = -windowTop;
             centreColumn.Size = new Vector2(Math.Max(0, gapWidth - wing_spacing * 2), Math.Max(0, centreBottom - windowTop));
 
             rightCluster.Width = Math.Max(0, wingWidth - OsuGame.SCREEN_EDGE_MARGIN);

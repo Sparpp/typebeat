@@ -14,22 +14,27 @@ namespace typebeat.Game.Screens.Select
     {
         private Header header = null!;
         private BeatmapLeaderboardWedge leaderboard = null!;
+        private Container headerContainer = null!;
+        private Container leaderboardContainer = null!;
+
+        /// <summary>
+        /// The height of the part of the top bar over this panel, which the heading sits on (see <see cref="Header.BarHeight"/>).
+        /// </summary>
+        public float TopBarHeight { get; set; }
 
         [BackgroundDependencyLoader]
         private void load()
         {
             InternalChildren = new Drawable[]
             {
-                new Container
+                headerContainer = new Container
                 {
                     RelativeSizeAxes = Axes.X,
-                    Height = Header.HEIGHT,
                     Child = header = new Header { RelativeSizeAxes = Axes.Both },
                 },
-                new Container
+                leaderboardContainer = new Container
                 {
                     RelativeSizeAxes = Axes.Both,
-                    Padding = new MarginPadding { Top = Header.HEIGHT },
                     Depth = 1f,
                     Child = leaderboard = new BeatmapLeaderboardWedge(),
                 },
@@ -45,6 +50,15 @@ namespace typebeat.Game.Screens.Select
             leaderboard.Sorting.BindTarget = header.Sorting;
 
             leaderboard.Show();
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            header.BarHeight = TopBarHeight;
+            headerContainer.Height = header.TotalHeight;
+            leaderboardContainer.Padding = new MarginPadding { Top = header.TotalHeight };
         }
 
         protected override void PopIn()
