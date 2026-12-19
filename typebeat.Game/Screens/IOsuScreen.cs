@@ -32,11 +32,11 @@ namespace typebeat.Game.Screens
         bool AllowUserExit { get; }
 
         /// <summary>
-        /// Whether a footer (and a back button) should be displayed underneath the screen.
+        /// Whether a footer should be displayed underneath the screen.
         /// </summary>
         /// <remarks>
-        /// Temporarily, the footer's own back button is shown regardless of whether <see cref="BackButtonVisibility"/> is set to hidden.
-        /// This will be corrected as the footer becomes used more commonly.
+        /// The footer bar is only shown while the screen provides buttons via <see cref="CreateFooterButtons"/>.
+        /// The legacy back button is never shown on such a screen; the <see cref="GlobalAction.Back"/> action still goes through the footer.
         /// </remarks>
         bool ShowFooter { get; }
 
@@ -78,8 +78,8 @@ namespace typebeat.Game.Screens
         IBindable<OverlayActivation> OverlayActivationMode { get; }
 
         /// <summary>
-        /// Whether the back button should be displayed in this screen.
-        /// Note that this property is ignored when <see cref="ShowFooter"/> is <c>true</c>.
+        /// Whether the legacy back button should be displayed in this screen.
+        /// Note that this property is ignored when <see cref="ShowFooter"/> is <c>true</c>, as the legacy back button is then always hidden.
         /// </summary>
         // todo: make this work with footer.
         IBindable<bool> BackButtonVisibility { get; }

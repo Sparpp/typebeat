@@ -1075,8 +1075,6 @@ namespace typebeat.Game
                                     RelativeSizeAxes = Axes.Both,
                                     Child = screenStackFooter = new ScreenStackFooter(ScreenStack, backReceptor)
                                     {
-                                        // TODO: this is really really weird and should not exist.
-                                        RequestLogoInFront = inFront => ScreenContainer.ChangeChildDepth(logoContainer, inFront ? float.MinValue : 0),
                                         BackButtonPressed = handleBackButton
                                     },
                                 },
@@ -1353,7 +1351,7 @@ namespace typebeat.Game
         {
             // TODO: this is SUPER SUPER bad.
             // It can potentially exit the wrong screen if screens are not loaded yet.
-            // ScreenFooter / ScreenBackButton should be aware of which screen it is currently being handled by.
+            // ScreenFooter should be aware of which screen it is currently handling the back action for.
             if (!(ScreenStack.CurrentScreen is IOsuScreen currentScreen)) return;
 
             if (!((Drawable)currentScreen).IsLoaded || (currentScreen.AllowUserExit && !currentScreen.OnBackButton())) ScreenStack.Exit();

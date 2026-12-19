@@ -12,25 +12,15 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
-using osu.Framework.Threading;
-using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Mods;
-using typebeat.Game.Screens.Menu;
 using osuTK;
 
 namespace typebeat.Game.Screens.Footer
 {
     public partial class ScreenFooter : OverlayContainer
     {
-        public ScreenBackButton BackButton { get; private set; } = null!;
-
-        /// <summary>
-        /// Called when logo tracking begins, intended to bring the type!beat logo to the frontmost visually.
-        /// </summary>
-        public Action<bool>? RequestLogoInFront { private get; init; }
-
         /// <summary>
         /// The back button was pressed.
         /// </summary>
@@ -38,7 +28,6 @@ namespace typebeat.Game.Screens.Footer
 
         public const int HEIGHT = 50;
 
-        private const int padding = 60;
         private const float delay_per_button = 30;
         private const double transition_duration = 500;
 
@@ -52,9 +41,6 @@ namespace typebeat.Game.Screens.Footer
         private FillFlowContainer<ScreenFooterButton> buttonsFlow = null!;
         private Container overlayContentContainer = null!;
         private Container<ScreenFooterButton> hiddenButtonsContainer = null!;
-
-        private LogoTrackingContainer logoTrackingContainer = null!;
-        private IDisposable? logoTracking;
 
         // TODO: This has some weird update logic local in this class, but it only works for overlay containers.
         // This is not what we want. The footer is to be displayed on *screens* with different colour schemes.
@@ -74,7 +60,7 @@ namespace typebeat.Game.Screens.Footer
             if (receptor == null)
                 Add(receptor = new BackReceptor());
 
-            receptor.OnBackPressed = () => BackButton.TriggerClick();
+            receptor.OnBackPressed = TriggerBack;
         }
 
         [BackgroundDependencyLoader]
@@ -90,7 +76,7 @@ namespace typebeat.Game.Screens.Footer
                 new GridContainer
                 {
                     RelativeSizeAxes = Axes.Both,
-                    Padding = new MarginPadding { Left = OsuGame.SCREEN_EDGE_MARGIN + ScreenBackButton.BUTTON_WIDTH + padding },
+                    Padding = new MarginPadding { Left = OsuGame.SCREEN_EDGE_MARGIN },
                     ColumnDimensions = new[]
                     {
                         new Dimension(GridSizeMode.AutoSize),
@@ -119,51 +105,16 @@ namespace typebeat.Game.Screens.Footer
                         },
                     }
                 },
-                BackButton = new ScreenBackButton
-                {
-                    Margin = new MarginPadding { Bottom = OsuGame.SCREEN_EDGE_MARGIN, Left = OsuGame.SCREEN_EDGE_MARGIN },
-                    Anchor = Anchor.BottomLeft,
-                    Origin = Anchor.BottomLeft,
-                    Action = onBackPressed,
-                },
                 hiddenButtonsContainer = new Container<ScreenFooterButton>
                 {
                     Name = "Hidden footer buttons",
-                    Margin = new MarginPadding { Left = OsuGame.SCREEN_EDGE_MARGIN + ScreenBackButton.BUTTON_WIDTH + padding },
+                    Margin = new MarginPadding { Left = OsuGame.SCREEN_EDGE_MARGIN },
                     Y = ScreenFooterButton.CORNER_RADIUS,
                     Anchor = Anchor.BottomLeft,
                     Origin = Anchor.BottomLeft,
                     AutoSizeAxes = Axes.Both,
                 },
-                (logoTrackingContainer = new LogoTrackingContainer
-                {
-                    RelativeSizeAxes = Axes.Both,
-                }).WithChild(logoTrackingContainer.LogoFacade.With(f =>
-                {
-                    f.Anchor = Anchor.BottomRight;
-                    f.Origin = Anchor.Centre;
-                    f.Position = new Vector2(-76, -36);
-                })),
             };
-        }
-
-        private ScheduledDelegate? changeLogoDepthDelegate;
-
-        public void StartTrackingLogo(OsuLogo logo, float duration = 0, Easing easing = Easing.None)
-        {
-            changeLogoDepthDelegate?.Cancel();
-            changeLogoDepthDelegate = null;
-
-            logoTracking = logoTrackingContainer.StartTracking(logo, duration, easing);
-            RequestLogoInFront?.Invoke(true);
-        }
-
-        public void StopTrackingLogo()
-        {
-            logoTracking?.Dispose();
-            logoTracking = null;
-
-            changeLogoDepthDelegate = Scheduler.AddDelayed(() => RequestLogoInFront?.Invoke(false), transition_duration);
         }
 
         protected override void PopIn()
@@ -359,7 +310,11 @@ namespace typebeat.Game.Screens.Footer
             overlay.ToggleVisibility();
         }
 
-        private void onBackPressed()
+        /// <summary>
+        /// Performs a back action, as if the back key binding was pressed: closes the active overlay
+        /// if there is one (unless it handles the press itself), otherwise invokes <see cref="BackButtonPressed"/>.
+        /// </summary>
+        public void TriggerBack()
         {
             if (ActiveOverlay != null)
             {

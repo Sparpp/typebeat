@@ -650,7 +650,7 @@ namespace typebeat.Game.Overlays.Mods
             void hideOverlay()
             {
                 if (footer != null)
-                    footer.BackButton.TriggerClick();
+                    footer.TriggerBack();
                 else
                     Hide();
             }

@@ -47,7 +47,6 @@ using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Footer;
-using typebeat.Game.Screens.Menu;
 using typebeat.Game.Screens.Play;
 using typebeat.Game.Screens.Ranking;
 using typebeat.Game.Skinning;
@@ -75,7 +74,6 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         public const int DIFFICULTY_CALCULATION_DEBOUNCE = 150;
 
-        private const float logo_scale = 0.4f;
         private const double fade_duration = 300;
 
         public const float WEDGE_CONTENT_MARGIN = CORNER_RADIUS_HIDE_OFFSET + OsuGame.SCREEN_EDGE_MARGIN;
@@ -87,11 +85,6 @@ namespace typebeat.Game.Screens.Select
         /// applying looping and preview offsets.
         /// </summary>
         protected bool ControlGlobalMusic { get; init; } = true;
-
-        /// <summary>
-        /// Whether the type!beat logo should be shown at the bottom-right of the screen.
-        /// </summary>
-        protected bool ShowOsuLogo { get; init; } = true;
 
         /// <summary>
         /// Additional padding to be added to the title wedge.
@@ -131,9 +124,6 @@ namespace typebeat.Game.Screens.Select
 
         [Resolved]
         private OsuGameBase? game { get; set; }
-
-        [Resolved]
-        private OsuLogo? logo { get; set; }
 
         [Resolved]
         private BeatmapSetOverlay? beatmapOverlay { get; set; }
@@ -392,15 +382,6 @@ namespace typebeat.Game.Screens.Select
             inputManager = GetContainingInputManager()!;
 
             FilterControl.CriteriaChanged += criteriaChanged;
-
-            modSelectOverlay.State.BindValueChanged(v =>
-            {
-                if (!this.IsCurrentScreen())
-                    return;
-
-                if (ShowOsuLogo)
-                    logo?.FadeTo(v.NewValue == Visibility.Visible ? 0f : 1f, 200, Easing.OutQuint);
-            });
         }
 
         protected override void Update()
@@ -781,56 +762,6 @@ namespace typebeat.Game.Screens.Select
             endLooping();
         }
 
-        protected override void LogoArriving(OsuLogo logo, bool resuming)
-        {
-            base.LogoArriving(logo, resuming);
-
-            if (!ShowOsuLogo)
-                return;
-
-            if (logo.Alpha > 0.8f && resuming)
-                Footer?.StartTrackingLogo(logo, 400, Easing.OutQuint);
-            else
-            {
-                logo.Hide();
-                logo.ScaleTo(0.2f);
-                Footer?.StartTrackingLogo(logo);
-            }
-
-            logo.FadeIn(240, Easing.OutQuint);
-            logo.ScaleTo(logo_scale, 240, Easing.OutQuint);
-
-            logo.Action = () =>
-            {
-                ensureGlobalBeatmapValid();
-                SelectAndRun(Beatmap.Value.BeatmapInfo, OnStart);
-                return false;
-            };
-        }
-
-        protected override void LogoSuspending(OsuLogo logo)
-        {
-            base.LogoSuspending(logo);
-
-            if (!ShowOsuLogo)
-                return;
-
-            Footer?.StopTrackingLogo();
-        }
-
-        protected override void LogoExiting(OsuLogo logo)
-        {
-            base.LogoExiting(logo);
-
-            if (!ShowOsuLogo)
-                return;
-
-            Footer?.StopTrackingLogo();
-
-            logo.ScaleTo(0.2f, 120, Easing.Out);
-            logo.FadeOut(120, Easing.Out);
-        }
-
         private void updateWedgeVisibility()
         {
             // Ensure we don't show an invalid selection before the carousel has finished initially filtering.
@@ -1054,8 +985,7 @@ namespace typebeat.Game.Screens.Select
                 case GlobalAction.Select:
                     // in most circumstances this is handled already by the carousel itself, but there are cases where it will not be.
                     // one of which is filtering out all visible beatmaps and attempting to start gameplay.
-                    // in that case, users still expect a `Select` press to advance to gameplay anyway, using the ambient selected beatmap if there is one,
-                    // which matches the behaviour resulting from clicking the type!beat cookie in that scenario.
+                    // in that case, users still expect a `Select` press to advance to gameplay anyway, using the ambient selected beatmap if there is one.
                     ensureGlobalBeatmapValid();
                     SelectAndRun(Beatmap.Value.BeatmapInfo, OnStart);
                     return true;

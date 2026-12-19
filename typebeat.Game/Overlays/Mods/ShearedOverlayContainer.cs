@@ -110,9 +110,9 @@ namespace typebeat.Game.Overlays.Mods
         public virtual VisibilityContainer? CreateFooterContent() => null;
 
         /// <summary>
-        /// Invoked when the back button in the footer is pressed.
+        /// Invoked when the back action is performed while this overlay is active in the footer.
         /// </summary>
-        /// <returns>Whether the back button should not close the overlay.</returns>
+        /// <returns>Whether the back action should not close the overlay.</returns>
         public virtual bool OnBackButton() => false;
 
         protected override bool OnClick(ClickEvent e)

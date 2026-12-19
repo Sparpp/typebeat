@@ -165,7 +165,7 @@ namespace typebeat.Game.Overlays
                         return true;
 
                     case GlobalAction.Back:
-                        footer.BackButton.TriggerClick();
+                        footer.TriggerBack();
                         return false;
                 }
             }

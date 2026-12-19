@@ -97,9 +97,6 @@ namespace typebeat.Game.Screens.Select
             DebounceDelay = 100;
             DistanceOffscreenToPreload = 100;
 
-            // Account for the type!beat logo being in the way.
-            Scroll.ScrollbarPaddingBottom = 70;
-
             Filters = new ICarouselFilter[]
             {
                 new BeatmapCarouselFilterMatching(() => Criteria!),

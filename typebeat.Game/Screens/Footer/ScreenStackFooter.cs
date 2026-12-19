@@ -13,11 +13,6 @@ namespace typebeat.Game.Screens.Footer
     public partial class ScreenStackFooter : CompositeDrawable
     {
         /// <summary>
-        /// Called when logo tracking begins, intended to bring the type!beat logo to the frontmost visually.
-        /// </summary>
-        public Action<bool>? RequestLogoInFront { private get; init; }
-
-        /// <summary>
         /// The back button was pressed.
         /// </summary>
         public Action? BackButtonPressed { private get; init; }
@@ -53,7 +48,6 @@ namespace typebeat.Game.Screens.Footer
                 },
                 Footer = new ScreenFooter(backReceptor)
                 {
-                    RequestLogoInFront = v => RequestLogoInFront?.Invoke(v),
                     BackButtonPressed = () => BackButtonPressed?.Invoke()
                 }
             };
@@ -99,8 +93,7 @@ namespace typebeat.Game.Screens.Footer
 
             if (osuScreen.ShowFooter)
             {
-                // the legacy back button should never display while the new footer is in use, as it
-                // contains its own local back button.
+                // the legacy back button never displays on screens which use the new footer.
                 ((BindableBool)backButtonVisibility).Value = false;
 
                 Footer.Show();
@@ -122,7 +115,12 @@ namespace typebeat.Game.Screens.Footer
                     osuScreen.LoadComponentsAgainstScreenDependencies(buttons);
 
                     Footer.SetButtons(buttons);
-                    Footer.Show();
+
+                    // a screen without footer buttons gets no footer bar at all.
+                    if (buttons.Count > 0)
+                        Footer.Show();
+                    else
+                        Footer.Hide();
                 }
             }
             else
