@@ -12,6 +12,7 @@ using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Input.Bindings;
@@ -63,6 +64,21 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                 };
             }
 
+            [Resolved]
+            private StraightEdgesContainer? straightEdges { get; set; }
+
+            [BackgroundDependencyLoader]
+            private void load()
+            {
+                if (straightEdges == null)
+                    return;
+
+                Shear = Vector2.Zero;
+
+                // The sideways padding only lined the sheared menu up under the sheared header.
+                Padding = new MarginPadding();
+            }
+
             protected override DrawableDropdownMenuItem CreateDrawableDropdownMenuItem(MenuItem item) => new ShearedMenuItem(item)
             {
                 BackgroundColourHover = HoverColour,
@@ -75,6 +91,16 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                     : base(item)
                 {
                     Foreground.Shear = -OsuGame.SHEAR;
+                }
+
+                [Resolved]
+                private StraightEdgesContainer? straightEdges { get; set; }
+
+                [BackgroundDependencyLoader]
+                private void load()
+                {
+                    if (straightEdges != null)
+                        Foreground.Shear = Vector2.Zero;
                 }
             }
         }
@@ -102,6 +128,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
             private readonly OsuSpriteText valueText;
             private readonly Box labelBox;
             private readonly SpriteIcon chevron;
+            private readonly Container valueContainer;
 
             public Container LabelContainer { get; }
 
@@ -110,6 +137,9 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
 
             [Resolved]
             private OverlayColourProvider colourProvider { get; set; } = null!;
+
+            [Resolved]
+            private StraightEdgesContainer? straightEdges { get; set; }
 
             public ShearedDropdownHeader()
             {
@@ -158,7 +188,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                                         },
                                     },
                                 },
-                                new Container
+                                valueContainer = new Container
                                 {
                                     Anchor = Anchor.CentreLeft,
                                     Origin = Anchor.CentreLeft,
@@ -198,6 +228,13 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
             private void load()
             {
                 labelBox.Colour = colourProvider.Background3;
+
+                if (straightEdges != null)
+                {
+                    Shear = Vector2.Zero;
+                    labelText.Shear = Vector2.Zero;
+                    valueContainer.Shear = Vector2.Zero;
+                }
             }
 
             protected override void LoadComplete()
@@ -272,10 +309,13 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
 
                 private partial class DropdownSearchTextBox : OsuTextBox
                 {
+                    [Resolved]
+                    private StraightEdgesContainer? straightEdges { get; set; }
+
                     [BackgroundDependencyLoader]
                     private void load(OverlayColourProvider? colourProvider)
                     {
-                        TextContainer.Shear = -OsuGame.SHEAR;
+                        TextContainer.Shear = straightEdges != null ? Vector2.Zero : -OsuGame.SHEAR;
                         BackgroundUnfocused = colourProvider?.Background5 ?? new Color4(10, 10, 10, 255);
                         BackgroundFocused = colourProvider?.Background5 ?? new Color4(10, 10, 10, 255);
                     }

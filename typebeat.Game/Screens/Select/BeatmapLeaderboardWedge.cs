@@ -100,7 +100,7 @@ namespace typebeat.Game.Screens.Select
         private const float personal_best_height = 112;
 
         // Blocking mouse down is required to avoid song select's background reveal logic happening while hovering scores.
-        // Our horizontal alignment doesn't really align with the rest of the sheared components (protrudes a touch to the right) which makes
+        // Our horizontal alignment doesn't really align with the rest of the components (protrudes a touch to the right) which makes
         // it complicated to handle this at a higher level.
         public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => scoresScroll.ReceivePositionalInputAt(screenSpacePos);
 
@@ -124,7 +124,6 @@ namespace typebeat.Game.Screens.Select
                     {
                         RelativeSizeAxes = Axes.Both,
                         ScrollbarVisible = false,
-                        Shear = OsuGame.SHEAR,
                         Child = scoresContainer = new Container
                         {
                             RelativeSizeAxes = Axes.X,
@@ -132,16 +131,15 @@ namespace typebeat.Game.Screens.Select
                             Padding = new MarginPadding
                             {
                                 Top = scores_padding_top,
-                                // Left padding offsets the shear to create a visually appealing list display.
+                                // Where the top entry starts. Every entry starts here, one under another.
                                 Left = 80f,
-                                // Bottom padding ensures the last entry's full width is displayed
-                                // (ie it is fully on screen after shear is considered).
+                                // Lets the last entry scroll clear of the personal best display.
                                 Bottom = BeatmapLeaderboardScore.HEIGHT * 3
                             },
                         },
                     },
-                    // Sits outside the sheared scroll so the text itself reads upright; the scores
-                    // below are pushed down by exactly its height while it is showing.
+                    // Sits outside the scroll so it stays in place; the scores below are pushed down
+                    // by exactly its height while it is showing.
                     unrankedNotice = new OsuSpriteText
                     {
                         Anchor = Anchor.TopLeft,
@@ -158,7 +156,6 @@ namespace typebeat.Game.Screens.Select
                         Origin = Anchor.BottomLeft,
                         RelativeSizeAxes = Axes.X,
                         Height = personal_best_height,
-                        Shear = OsuGame.SHEAR,
                         Margin = new MarginPadding
                         {
                             Left = -40f,
@@ -176,13 +173,13 @@ namespace typebeat.Game.Screens.Select
                             // to the main context menu container above.
                             new OsuContextMenuContainer
                             {
-                                Shear = -OsuGame.SHEAR,
                                 RelativeSizeAxes = Axes.Both,
                                 Child = new Container
                                 {
                                     RelativeSizeAxes = Axes.X,
                                     AutoSizeAxes = Axes.Y,
-                                    Padding = new MarginPadding { Top = 5f, Bottom = 5f, Left = 70f, Right = 10f },
+                                    // Left keeps the text and the score where they sat when this display leaned (70 plus its lean over its height).
+                                    Padding = new MarginPadding { Top = 5f, Bottom = 5f, Left = 92f, Right = 10f },
                                     Children = new Drawable[]
                                     {
                                         personalBestText = new OsuSpriteText
@@ -352,7 +349,7 @@ namespace typebeat.Game.Screens.Select
                 else if (api.LocalUserState.Friends.Any(r => r.TargetID == s.UserID) && Scope.Value != BeatmapLeaderboardScope.Friend)
                     highlightType = BeatmapLeaderboardScore.HighlightType.Friend;
 
-                return new BeatmapLeaderboardScore(s)
+                return new BeatmapLeaderboardScore(s, sheared: false)
                 {
                     Rank = i + 1,
                     Highlight = highlightType,
@@ -372,10 +369,6 @@ namespace typebeat.Game.Screens.Select
                 foreach (var d in loadedScores)
                 {
                     d.Y = (BeatmapLeaderboardScore.HEIGHT + SPACING_BETWEEN_SCORES) * i;
-
-                    // This is a bit of a weird one. We're already in a sheared state and don't want top-level
-                    // shear applied, but still need the `BeatmapLeaderboardScore` to be in "sheared" mode (see ctor).
-                    d.Shear = Vector2.Zero;
 
                     scoresContainer.Add(d);
 
@@ -411,7 +404,7 @@ namespace typebeat.Game.Screens.Select
             {
                 personalBestDisplay.MoveToX(0, 600, Easing.OutQuint);
                 personalBestDisplay.FadeIn(600, Easing.OutQuint);
-                personalBestScoreContainer.Child = new BeatmapLeaderboardScore(userScore)
+                personalBestScoreContainer.Child = new BeatmapLeaderboardScore(userScore, sheared: false)
                 {
                     Highlight = BeatmapLeaderboardScore.HighlightType.Own,
                     Rank = userScore.Position,

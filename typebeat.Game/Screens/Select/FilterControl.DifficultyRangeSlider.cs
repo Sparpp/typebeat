@@ -53,7 +53,6 @@ namespace typebeat.Game.Screens.Select
                     {
                         Depth = 1,
                         RelativeSizeAxes = Axes.Both,
-                        Shear = OsuGame.SHEAR,
                         CornerRadius = 5f,
                         Masking = true,
                         ChildrenEnumerable = spectrum.Zip(spectrum.Skip(1))
@@ -77,7 +76,6 @@ namespace typebeat.Game.Screens.Select
                             BorderColour = colourProvider.Highlight1,
                             BorderThickness = 2,
                             Masking = true,
-                            Shear = OsuGame.SHEAR,
                             CornerRadius = 5f,
                             Child = new Box
                             {

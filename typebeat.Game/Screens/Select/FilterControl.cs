@@ -86,7 +86,6 @@ namespace typebeat.Game.Screens.Select
             RelativeSizeAxes = Axes.X;
             AutoSizeAxes = Axes.Y;
 
-            Shear = OsuGame.SHEAR;
             Margin = new MarginPadding { Top = -corner_radius, Right = -40 };
 
             InternalChildren = new Drawable[]
@@ -122,7 +121,6 @@ namespace typebeat.Game.Screens.Select
                                 {
                                     RelativeSizeAxes = Axes.X,
                                     AutoSizeAxes = Axes.Y,
-                                    Shear = -OsuGame.SHEAR,
                                     Child = searchTextBox = new SongSelectSearchTextBox
                                     {
                                         RelativeSizeAxes = Axes.X,
@@ -135,7 +133,6 @@ namespace typebeat.Game.Screens.Select
                                 {
                                     RelativeSizeAxes = Axes.X,
                                     AutoSizeAxes = Axes.Y,
-                                    Shear = -OsuGame.SHEAR,
                                     Child = difficultyRangeSlider = new DifficultyRangeSlider
                                     {
                                         RelativeSizeAxes = Axes.X,
@@ -146,7 +143,6 @@ namespace typebeat.Game.Screens.Select
                                 {
                                     RelativeSizeAxes = Axes.X,
                                     Height = 30,
-                                    Shear = -OsuGame.SHEAR,
                                     RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
                                     ColumnDimensions = new[]
                                     {

@@ -86,6 +86,27 @@ namespace typebeat.Game.Screens.Footer
         }
 
         private readonly Container shearedContent;
+        private readonly Container uprightContent;
+        private readonly Container barContainer;
+
+        private readonly bool straightEdges;
+
+        /// <summary>
+        /// Draws the button as a plain rectangle with straight vertical edges instead of sheared.
+        /// </summary>
+        public bool StraightEdges
+        {
+            get => straightEdges;
+            init
+            {
+                straightEdges = value;
+
+                Vector2 shear = value ? Vector2.Zero : OsuGame.SHEAR;
+                shearedContent.Shear = shear;
+                uprightContent.Shear = -shear;
+                barContainer.Shear = -shear;
+            }
+        }
 
         private readonly SpriteText text;
         private readonly SpriteIcon icon;
@@ -131,7 +152,7 @@ namespace typebeat.Game.Screens.Footer
                             RelativeSizeAxes = Axes.Both
                         },
                         // For elements that should not be sheared.
-                        new Container
+                        uprightContent = new Container
                         {
                             Anchor = Anchor.CentreLeft,
                             Origin = Anchor.CentreLeft,
@@ -160,7 +181,7 @@ namespace typebeat.Game.Screens.Footer
                                 },
                             }
                         },
-                        new Container
+                        barContainer = new Container
                         {
                             Shear = -OsuGame.SHEAR,
                             Anchor = Anchor.BottomCentre,

@@ -9,6 +9,7 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Localisation;
+using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Overlays;
 using typebeat.Game.Resources.Localisation.Web;
@@ -21,7 +22,11 @@ namespace typebeat.Game.Graphics.UserInterface
         private const float corner_radius = 7;
 
         private readonly Box background;
+        private readonly SpriteIcon searchIcon;
         protected readonly InnerSearchTextBox TextBox;
+
+        [Resolved]
+        private StraightEdgesContainer? straightEdges { get; set; }
 
         public Bindable<string> Current
         {
@@ -70,7 +75,7 @@ namespace typebeat.Game.Graphics.UserInterface
                         new Drawable[]
                         {
                             TextBox = CreateInnerTextBox(),
-                            new SpriteIcon
+                            searchIcon = new SpriteIcon
                             {
                                 Icon = FontAwesome.Solid.Search,
                                 Origin = Anchor.Centre,
@@ -93,6 +98,12 @@ namespace typebeat.Game.Graphics.UserInterface
         private void load(OverlayColourProvider colourProvider)
         {
             background.Colour = colourProvider.Background3;
+
+            if (straightEdges != null)
+            {
+                Shear = Vector2.Zero;
+                searchIcon.Shear = Vector2.Zero;
+            }
         }
 
         public override bool HandleNonPositionalInput => TextBox.HandleNonPositionalInput;
@@ -109,6 +120,9 @@ namespace typebeat.Game.Graphics.UserInterface
                 Size = Vector2.One;
             }
 
+            [Resolved]
+            private StraightEdgesContainer? straightEdges { get; set; }
+
             [BackgroundDependencyLoader]
             private void load(OverlayColourProvider colourProvider)
             {
@@ -119,7 +133,7 @@ namespace typebeat.Game.Graphics.UserInterface
                 PlaceholderText = CommonStrings.InputSearch;
 
                 CornerRadius = corner_radius;
-                TextContainer.Shear = -OsuGame.SHEAR;
+                TextContainer.Shear = straightEdges != null ? Vector2.Zero : -OsuGame.SHEAR;
             }
 
             protected override SpriteText CreatePlaceholder() => new SearchPlaceholder();

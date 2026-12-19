@@ -79,8 +79,6 @@ namespace typebeat.Game.Screens.Select
                                         AutoSizeAxes = Axes.X,
                                         Text = UserInterfaceStrings.SelectedMods,
                                         Height = 30f,
-                                        // Eyeballed to make spacing match. Because shear is silly and implemented in different ways between dropdown and button.
-                                        Margin = new MarginPadding { Left = -9.2f },
                                     },
                                     sortDropdown = new ShearedDropdown<LeaderboardSortMode>(BeatmapLeaderboardWedgeStrings.Sort)
                                     {

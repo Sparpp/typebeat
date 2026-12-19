@@ -11,6 +11,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Overlays;
 using osuTK;
@@ -87,10 +88,15 @@ namespace typebeat.Game.Graphics.UserInterface
             this.label = label;
         }
 
+        [Resolved]
+        private StraightEdgesContainer? straightEdges { get; set; }
+
         [BackgroundDependencyLoader]
         private void load(OverlayColourProvider colourProvider)
         {
             Height = ShearedNub.HEIGHT;
+
+            Vector2 shear = straightEdges != null ? Vector2.Zero : OsuGame.SHEAR;
 
             InternalChild = new GridContainer
             {
@@ -110,7 +116,7 @@ namespace typebeat.Game.Graphics.UserInterface
                             RelativeSizeAxes = Axes.Y,
                             Masking = true,
                             CornerRadius = 5f,
-                            Shear = OsuGame.SHEAR,
+                            Shear = shear,
                             Children = new Drawable[]
                             {
                                 new Box
@@ -123,7 +129,7 @@ namespace typebeat.Game.Graphics.UserInterface
                                     Anchor = Anchor.Centre,
                                     Origin = Anchor.Centre,
                                     Text = label,
-                                    Shear = -OsuGame.SHEAR,
+                                    Shear = -shear,
                                     Margin = new MarginPadding { Horizontal = 12, Vertical = 5 },
                                     Font = OsuFont.Style.Body.With(weight: FontWeight.SemiBold),
                                 },

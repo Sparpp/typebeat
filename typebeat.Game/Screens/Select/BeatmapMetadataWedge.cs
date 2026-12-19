@@ -19,7 +19,6 @@ using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;
-using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online;
 using typebeat.Game.Online.API;
@@ -97,10 +96,9 @@ namespace typebeat.Game.Screens.Select
                 AutoSizeAxes = Axes.Y,
                 Direction = FillDirection.Vertical,
                 Spacing = new Vector2(0f, 4f),
-                Shear = OsuGame.SHEAR,
                 Children = new[]
                 {
-                    new ShearAligningWrapper(new Container
+                    new Container
                     {
                         CornerRadius = 10,
                         Masking = true,
@@ -113,7 +111,6 @@ namespace typebeat.Game.Screens.Select
                             {
                                 RelativeSizeAxes = Axes.X,
                                 AutoSizeAxes = Axes.Y,
-                                Shear = -OsuGame.SHEAR,
                                 Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 35, Vertical = 16 },
                                 Children = new Drawable[]
                                 {
@@ -191,8 +188,8 @@ namespace typebeat.Game.Screens.Select
                                 },
                             },
                         },
-                    }),
-                    new ShearAligningWrapper(ratingsWedge = new Container
+                    },
+                    ratingsWedge = new Container
                     {
                         Alpha = 0f,
                         CornerRadius = 10,
@@ -206,7 +203,6 @@ namespace typebeat.Game.Screens.Select
                             {
                                 RelativeSizeAxes = Axes.X,
                                 AutoSizeAxes = Axes.Y,
-                                Shear = -OsuGame.SHEAR,
                                 RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
                                 ColumnDimensions = new[]
                                 {
@@ -230,8 +226,8 @@ namespace typebeat.Game.Screens.Select
                                 },
                             },
                         }
-                    }),
-                    new ShearAligningWrapper(typingPaceWedge = new Container
+                    },
+                    typingPaceWedge = new Container
                     {
                         Alpha = 0f,
                         CornerRadius = 10,
@@ -245,12 +241,11 @@ namespace typebeat.Game.Screens.Select
                             {
                                 RelativeSizeAxes = Axes.X,
                                 AutoSizeAxes = Axes.Y,
-                                Shear = -OsuGame.SHEAR,
                                 Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 40f, Vertical = 16 },
                                 Child = typingPaceDisplay = new TypingPaceDisplay(),
                             },
                         },
-                    }),
+                    },
                 }
             };
 

@@ -79,7 +79,6 @@ namespace typebeat.Game.Screens.Select
             {
                 Masking = true;
                 CornerRadius = 10;
-                Shear = OsuGame.SHEAR;
 
                 InternalChildren = new Drawable[]
                 {
@@ -91,9 +90,8 @@ namespace typebeat.Game.Screens.Select
                         Direction = FillDirection.Vertical,
                         Children = new Drawable[]
                         {
-                            new ShearAligningWrapper(ratingAndNameContainer = new GridContainer
+                            ratingAndNameContainer = new GridContainer
                             {
-                                Shear = -OsuGame.SHEAR,
                                 AlwaysPresent = true,
                                 RelativeSizeAxes = Axes.X,
                                 Height = 20,
@@ -161,10 +159,9 @@ namespace typebeat.Game.Screens.Select
                                         },
                                     }
                                 },
-                            }),
-                            new ShearAligningWrapper(new Container
+                            },
+                            new Container
                             {
-                                Shear = -OsuGame.SHEAR,
                                 RelativeSizeAxes = Axes.X,
                                 Height = 53,
                                 Padding = new MarginPadding { Bottom = border_weight, Right = border_weight },
@@ -174,7 +171,6 @@ namespace typebeat.Game.Screens.Select
                                     AutoSizeAxes = Axes.Y,
                                     Masking = true,
                                     CornerRadius = 10 - border_weight,
-                                    Shear = OsuGame.SHEAR,
                                     Children = new Drawable[]
                                     {
                                         new Box
@@ -187,7 +183,6 @@ namespace typebeat.Game.Screens.Select
                                             RelativeSizeAxes = Axes.X,
                                             AutoSizeAxes = Axes.Y,
                                             Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 20f, Vertical = 7.5f },
-                                            Shear = -OsuGame.SHEAR,
                                             RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
                                             ColumnDimensions = new[]
                                             {
@@ -210,7 +205,7 @@ namespace typebeat.Game.Screens.Select
                                         }
                                     },
                                 }
-                            }),
+                            },
                         }
                     },
                 };

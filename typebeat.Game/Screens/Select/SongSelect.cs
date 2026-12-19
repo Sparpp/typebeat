@@ -174,7 +174,9 @@ namespace typebeat.Game.Screens.Select
             {
                 new ScrollAdjustsVolume(),
                 onlineLookupSource,
-                mainContent = new Container
+                // Every sheared control on this screen is drawn with straight edges. This is done here rather than for the
+                // whole screen, so the mod select overlay (loaded with the screen's dependencies) keeps its shear.
+                mainContent = new StraightEdgesContainer
                 {
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
@@ -208,7 +210,6 @@ namespace typebeat.Game.Screens.Select
                                                 // but more importantly, for input purposes to allow the scroll-to-selection logic to override carousel's
                                                 // screen-wide scroll handling.
                                                 Depth = float.MinValue,
-                                                Shear = OsuGame.SHEAR,
                                                 Padding = new MarginPadding
                                                 {
                                                     Top = -CORNER_RADIUS_HIDE_OFFSET,
@@ -233,11 +234,11 @@ namespace typebeat.Game.Screens.Select
                                                         Direction = FillDirection.Vertical,
                                                         Children = new Drawable[]
                                                         {
-                                                            new ShearAligningWrapper(titleWedge = new BeatmapTitleWedge
+                                                            titleWedge = new BeatmapTitleWedge
                                                             {
                                                                 TopPadding = TopPadding,
-                                                            }),
-                                                            new ShearAligningWrapper(detailsArea = new BeatmapDetailsArea()),
+                                                            },
+                                                            detailsArea = new BeatmapDetailsArea(),
                                                         },
                                                     },
                                                 }
@@ -345,6 +346,7 @@ namespace typebeat.Game.Screens.Select
         {
             new FooterButtonMods(modSelectOverlay)
             {
+                StraightEdges = true,
                 Hotkey = GlobalAction.ToggleModSelection,
                 Mods = Mods,
                 Ruleset = Ruleset,
@@ -358,6 +360,7 @@ namespace typebeat.Game.Screens.Select
             },
             new FooterButtonRandom
             {
+                StraightEdges = true,
                 NextRandom = () =>
                 {
                     if (!carousel.NextRandom())
@@ -371,6 +374,7 @@ namespace typebeat.Game.Screens.Select
             },
             new FooterButtonOptions
             {
+                StraightEdges = true,
                 Hotkey = GlobalAction.ToggleBeatmapOptions,
             }
         };
