@@ -26,9 +26,9 @@ using typebeat.Game.Tests.Visual;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// "Use on game intro" is a per-SET toggle: it is offered when right-clicking the set panel (and the
-    /// standalone panel, which stands for its set when difficulties are not grouped), and no longer on a
-    /// difficulty panel, whose menu is <see cref="SoloSongSelect.GetForwardActions"/>. Ticking it writes
+    /// "Use on game intro" is a per-SET toggle: it is offered when right-clicking the mapset card (and the
+    /// standalone card, which stands for its set when difficulties are not grouped), and no longer on a
+    /// difficulty card, whose menu is <see cref="SoloSongSelect.GetForwardActions"/>. Ticking it writes
     /// <see cref="BeatmapSetInfo.IntroPoolInclusion"/>.
     /// </summary>
     [TestFixture]
@@ -47,9 +47,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private SoloSongSelect songSelect = null!;
         private BeatmapSetInfo beatmapSet = null!;
 
-        private PanelBeatmapSet setPanel = null!;
-        private PanelBeatmap difficultyPanel = null!;
-        private PanelBeatmapStandalone standalonePanel = null!;
+        private HandCardMapset setCard = null!;
+        private HandCardDifficulty difficultyCard = null!;
+        private HandCardStandalone standaloneCard = null!;
 
         [BackgroundDependencyLoader]
         private void load() => Add(beatmapStore);
@@ -78,7 +78,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("load song select", () => LoadScreen(songSelect = new SoloSongSelect()));
             AddUntilStep("song select loaded", () => songSelect.IsLoaded);
 
-            AddStep("add panels", () =>
+            AddStep("add cards", () =>
             {
                 var beatmap = beatmapSet.Beatmaps.First();
 
@@ -98,15 +98,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                         Direction = FillDirection.Vertical,
                         Children = new Drawable[]
                         {
-                            setPanel = new PanelBeatmapSet { Item = new CarouselItem(new GroupedBeatmapSet(null, beatmapSet)) },
-                            difficultyPanel = new PanelBeatmap { Item = new CarouselItem(new GroupedBeatmap(null, beatmap)) },
-                            standalonePanel = new PanelBeatmapStandalone { Item = new CarouselItem(new GroupedBeatmap(null, beatmap)) },
+                            setCard = new HandCardMapset { Item = new CarouselItem(new GroupedBeatmapSet(null, beatmapSet)) },
+                            difficultyCard = new HandCardDifficulty { Item = new CarouselItem(new GroupedBeatmap(null, beatmap)) },
+                            standaloneCard = new HandCardStandalone { Item = new CarouselItem(new GroupedBeatmap(null, beatmap)) },
                         }
                     }
                 });
             });
 
-            AddUntilStep("panels loaded", () => setPanel.IsLoaded && difficultyPanel.IsLoaded && standalonePanel.IsLoaded);
+            AddUntilStep("cards loaded", () => setCard.IsLoaded && difficultyCard.IsLoaded && standaloneCard.IsLoaded);
         }
 
         [Test]
@@ -116,12 +116,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             // No difficulty declares a beatdrop (these have no files at all), so the toggle shows unticked
             // and ticking it opts the whole set in.
-            AddAssert("shown unticked", () => introToggle(setPanel.ContextMenuItems)!.State.Value == false);
-            AddStep("tick it", () => introToggle(setPanel.ContextMenuItems)!.Action.Value?.Invoke());
+            AddAssert("shown unticked", () => introToggle(setCard.ContextMenuItems)!.State.Value == false);
+            AddStep("tick it", () => introToggle(setCard.ContextMenuItems)!.Action.Value?.Invoke());
 
             AddAssert("set opted in", () => realm.Run(r => r.Find<BeatmapSetInfo>(beatmapSet.ID)!.IntroPoolInclusion) == true);
-            AddAssert("reopened menu shows it ticked", () => introToggle(setPanel.ContextMenuItems)!.State.Value);
-            AddAssert("standalone panel agrees", () => introToggle(standalonePanel.ContextMenuItems)!.State.Value);
+            AddAssert("reopened menu shows it ticked", () => introToggle(setCard.ContextMenuItems)!.State.Value);
+            AddAssert("standalone card agrees", () => introToggle(standaloneCard.ContextMenuItems)!.State.Value);
         }
 
         /// <summary>
@@ -139,10 +139,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // not "Not on intro" (which is for sets with an authored beatdrop the user turned off).
             AddUntilStep("set starts under no intro set", () => groupOfSet(), () => Is.EqualTo(BeatmapCarouselFilterGroupingStrings.NoIntroSet.ToString()));
 
-            AddStep("tick it", () => introToggle(setPanel.ContextMenuItems)!.Action.Value?.Invoke());
+            AddStep("tick it", () => introToggle(setCard.ContextMenuItems)!.Action.Value?.Invoke());
             AddUntilStep("set moved to enabled on intro", () => groupOfSet(), () => Is.EqualTo(BeatmapCarouselFilterGroupingStrings.EnabledOnIntro.ToString()));
 
-            AddStep("untick it", () => introToggle(setPanel.ContextMenuItems)!.Action.Value?.Invoke());
+            AddStep("untick it", () => introToggle(setCard.ContextMenuItems)!.Action.Value?.Invoke());
             AddUntilStep("set moved back", () => groupOfSet(), () => Is.EqualTo(BeatmapCarouselFilterGroupingStrings.NoIntroSet.ToString()));
 
             AddStep("restore grouping", () => config.SetValue(OsuSetting.SongSelectGroupMode, GroupMode.None));

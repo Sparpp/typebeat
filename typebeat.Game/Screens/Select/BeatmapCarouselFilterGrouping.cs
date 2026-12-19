@@ -82,8 +82,7 @@ namespace typebeat.Game.Screens.Select
 
                         addItem(groupItem = new CarouselItem(group)
                         {
-                            DrawHeight = PanelGroup.HEIGHT,
-                            DepthLayer = -2,
+                            DrawHeight = HandGeometry.SlotLength,
                         });
                     }
 
@@ -111,8 +110,13 @@ namespace typebeat.Game.Screens.Select
 
                                 addItem(new CarouselItem(groupedBeatmapSet)
                                 {
-                                    DrawHeight = PanelBeatmapSet.HEIGHT,
-                                    DepthLayer = -1
+                                    DrawHeight = HandGeometry.SlotLength,
+                                });
+
+                                // Inside the mapset, its deck sits one slot left of its first difficulty.
+                                addItem(new CarouselItem(new GroupedBeatmapSetDeck(groupedBeatmapSet))
+                                {
+                                    DrawHeight = HandGeometry.SlotLength,
                                 });
                             }
                         }
@@ -124,7 +128,7 @@ namespace typebeat.Game.Screens.Select
 
                         addItem(new CarouselItem(new GroupedBeatmap(group, beatmap))
                         {
-                            DrawHeight = BeatmapSetsGroupedTogether ? PanelBeatmap.HEIGHT : PanelBeatmapStandalone.HEIGHT,
+                            DrawHeight = HandGeometry.SlotLength,
                         });
                         lastBeatmap = beatmap;
                         displayedBeatmapsCount++;
@@ -138,7 +142,9 @@ namespace typebeat.Game.Screens.Select
                         currentGroupItems?.Add(i);
                         currentSetItems?.Add(i);
 
-                        i.IsVisible = i.Model is GroupDefinition || (group == null && (i.Model is GroupedBeatmapSet || !BeatmapSetsGroupedTogether));
+                        // The carousel decides what is shown (see `BeatmapCarousel.applyVisibility`); this is the hand
+                        // at the mapset level when not grouping. Group headers and decks never start out shown.
+                        i.IsVisible = group == null && (i.Model is GroupedBeatmapSet || (i.Model is GroupedBeatmap && !BeatmapSetsGroupedTogether));
                     }
                 }
 

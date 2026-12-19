@@ -11,8 +11,6 @@ using osu.Framework.Bindables;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Shapes;
-using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Localisation;
 using osu.Framework.Threading;
@@ -21,7 +19,6 @@ using typebeat.Game.Beatmaps.Drawables;
 using typebeat.Game.Collections;
 using typebeat.Game.Database;
 using typebeat.Game.Graphics;
-using typebeat.Game.Graphics.Carousel;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Localisation;
@@ -29,35 +26,29 @@ using typebeat.Game.Online.API;
 using typebeat.Game.Overlays;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Screens.Menu;
-using osuTK;
-using osuTK.Graphics;
 using WebCommonStrings = typebeat.Game.Resources.Localisation.Web.CommonStrings;
 
 namespace typebeat.Game.Screens.Select
 {
-    public partial class PanelBeatmapSet : Panel
+    /// <summary>
+    /// A mapset in the hand: its picture, title, artist, status, update button and difficulty spread.
+    /// </summary>
+    public partial class HandCardMapset : HandCard
     {
-        public const float HEIGHT = CarouselItem.DEFAULT_HEIGHT * 1.6f;
-
         /// <summary>
         /// The set's difficulties that pass the carousel's current filter, fed by <see cref="BeatmapCarousel"/> so the
         /// <see cref="SpreadDisplay"/> can draw filtered out difficulties smaller and faded.
         /// </summary>
         public Bindable<HashSet<BeatmapInfo>?> VisibleBeatmaps { get; } = new Bindable<HashSet<BeatmapInfo>?>();
 
-        private Box chevronBackground = null!;
         private PanelSetBackground setBackground = null!;
         private ScheduledDelegate? scheduledBackgroundRetrieval;
 
-        private OsuSpriteText titleText = null!;
-        private OsuSpriteText artistText = null!;
-        private Drawable chevronIcon = null!;
+        private HandCardTitle titleText = null!;
+        private TruncatingSpriteText artistText = null!;
         private PanelUpdateBeatmapButton updateButton = null!;
         private BeatmapSetOnlineStatusPill statusPill = null!;
         private SpreadDisplay spreadDisplay = null!;
-
-        [Resolved]
-        private OverlayColourProvider colourProvider { get; set; } = null!;
 
         [Resolved]
         private BeatmapSetOverlay? beatmapOverlay { get; set; }
@@ -86,62 +77,33 @@ namespace typebeat.Game.Screens.Select
             }
         }
 
-        public PanelBeatmapSet()
-        {
-            PanelXOffset = 20f;
-        }
-
         [BackgroundDependencyLoader]
         private void load()
         {
-            Height = HEIGHT;
-
-            Icon = chevronIcon = new Container
-            {
-                Size = new Vector2(0, 22),
-                Child = new SpriteIcon
-                {
-                    Anchor = Anchor.Centre,
-                    Origin = Anchor.Centre,
-                    Icon = FontAwesome.Solid.ChevronRight,
-                    Size = new Vector2(8),
-                    X = 1f,
-                    Colour = colourProvider.Background5,
-                },
-            };
-
-            Background = chevronBackground = new Box
-            {
-                RelativeSizeAxes = Axes.Both,
-                Colour = Color4.White,
-                Alpha = 0f,
-            };
-
             Content.Children = new Drawable[]
             {
                 setBackground = new PanelSetBackground(),
+                CreateScrim(),
                 new FillFlowContainer
                 {
-                    AutoSizeAxes = Axes.Both,
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
                     Direction = FillDirection.Vertical,
-                    Anchor = Anchor.CentreLeft,
-                    Origin = Anchor.CentreLeft,
-                    Padding = new MarginPadding { Top = 7.5f, Left = 15, Bottom = 13 },
+                    Padding = new MarginPadding { Top = 11, Horizontal = 14 },
                     Children = new Drawable[]
                     {
-                        titleText = new OsuSpriteText
+                        titleText = new HandCardTitle(OsuFont.Style.Heading1.With(typeface: Typeface.TorusAlternate)),
+                        artistText = new TruncatingSpriteText
                         {
-                            Font = OsuFont.Style.Heading1.With(typeface: Typeface.TorusAlternate),
-                        },
-                        artistText = new OsuSpriteText
-                        {
+                            RelativeSizeAxes = Axes.X,
                             Font = OsuFont.Style.Body.With(weight: FontWeight.SemiBold),
+                            Margin = new MarginPadding { Top = 2 },
                         },
                         new FillFlowContainer
                         {
                             Direction = FillDirection.Horizontal,
                             AutoSizeAxes = Axes.Both,
-                            Margin = new MarginPadding { Top = 4f },
+                            Margin = new MarginPadding { Top = 8 },
                             Children = new Drawable[]
                             {
                                 statusPill = new BeatmapSetOnlineStatusPill
@@ -171,30 +133,6 @@ namespace typebeat.Game.Screens.Select
             };
         }
 
-        protected override void LoadComplete()
-        {
-            base.LoadComplete();
-
-            Expanded.BindValueChanged(_ => onExpanded(), true);
-            KeyboardSelected.BindValueChanged(k => KeyboardSelected.Value = k.NewValue, true);
-        }
-
-        private void onExpanded()
-        {
-            if (Expanded.Value)
-            {
-                chevronBackground.FadeIn(DURATION / 2, Easing.OutQuint);
-                chevronIcon.ResizeWidthTo(18, DURATION * 1.5f, Easing.OutElasticQuarter);
-                chevronIcon.FadeTo(1f, DURATION, Easing.OutQuint);
-            }
-            else
-            {
-                chevronBackground.FadeOut(DURATION, Easing.OutQuint);
-                chevronIcon.ResizeWidthTo(0f, DURATION, Easing.OutQuint);
-                chevronIcon.FadeTo(0f, DURATION, Easing.OutQuint);
-            }
-        }
-
         protected override void PrepareForUse()
         {
             base.PrepareForUse();
@@ -202,6 +140,7 @@ namespace typebeat.Game.Screens.Select
             var beatmapSet = groupedBeatmapSet.BeatmapSet;
 
             // Choice of background image matches BSS implementation (always uses the lowest `beatmap_id` from the set).
+            scheduledBackgroundRetrieval?.Cancel();
             scheduledBackgroundRetrieval = Scheduler.AddDelayed(s => setBackground.Beatmap = beatmaps.GetWorkingBeatmap(s.Beatmaps.MinBy(b => b.OnlineID)), beatmapSet, 50);
 
             titleText.Text = new RomanisableString(beatmapSet.Metadata.TitleUnicode, beatmapSet.Metadata.Title);

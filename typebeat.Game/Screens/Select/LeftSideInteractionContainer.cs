@@ -5,6 +5,7 @@ using System;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Input;
 using osu.Framework.Input.Events;
+using osuTK;
 
 namespace typebeat.Game.Screens.Select
 {
@@ -15,13 +16,18 @@ namespace typebeat.Game.Screens.Select
     {
         private readonly Action? resetCarouselPosition;
 
+        private readonly Func<Vector2, bool>? isOverCarousel;
+
         private bool mouseContained;
 
         private InputManager inputManager = null!;
 
-        public LeftSideInteractionContainer(Action resetCarouselPosition)
+        /// <param name="resetCarouselPosition">Run when the mouse comes into the left side.</param>
+        /// <param name="isOverCarousel">Whether a screen space position is over the carousel, which then does not count as the left side.</param>
+        public LeftSideInteractionContainer(Action resetCarouselPosition, Func<Vector2, bool>? isOverCarousel = null)
         {
             this.resetCarouselPosition = resetCarouselPosition;
+            this.isOverCarousel = isOverCarousel;
         }
 
         // we want to block plain scrolls on the left side so that they don't scroll the carousel,
@@ -43,7 +49,9 @@ namespace typebeat.Game.Screens.Select
 
             // We want to trigger an action whenever the cursor is in the left area of song select.
             // Other elements in song select handle input, so rather than using `OnHover` let's check the true mouse position.
-            if (Contains(inputManager.CurrentState.Mouse.Position))
+            var mousePosition = inputManager.CurrentState.Mouse.Position;
+
+            if (Contains(mousePosition) && isOverCarousel?.Invoke(mousePosition) != true)
             {
                 if (!mouseContained)
                 {

@@ -1,0 +1,377 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using osu.Framework.Allocation;
+using osu.Framework.Bindables;
+using osu.Framework.Extensions.Color4Extensions;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Colour;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
+using osu.Framework.Graphics.Effects;
+using osu.Framework.Graphics.Pooling;
+using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.UserInterface;
+using osu.Framework.Input.Events;
+using osu.Framework.Utils;
+using typebeat.Game.Graphics.Carousel;
+using typebeat.Game.Graphics.UserInterface;
+using osuTK;
+using osuTK.Graphics;
+
+namespace typebeat.Game.Screens.Select
+{
+    /// <summary>
+    /// One card of song select's hand. The carousel places it (see <see cref="HandGeometry"/>) by its top centre.
+    /// </summary>
+    public abstract partial class HandCard : PoolableDrawable, ICarouselPanel, IHasContextMenu
+    {
+        protected const double DURATION = 400;
+
+        /// <summary>
+        /// How long turning a card over takes.
+        /// </summary>
+        public const double FLIP_DURATION = 110;
+
+        public static readonly Color4 SELECTED_COLOUR = Color4Extensions.FromHex(@"4EBFFF");
+
+        private readonly Container card;
+        private readonly Container edge;
+        private readonly Drawable back;
+        private readonly Drawable activationFlash;
+
+        /// <summary>
+        /// The face of the card, masked to its rounded shape.
+        /// </summary>
+        protected Container Content { get; }
+
+        /// <summary>
+        /// Drawn behind the card and not masked by it.
+        /// </summary>
+        protected Container Underlay { get; }
+
+        /// <summary>
+        /// Whether the card has a plain face of its own under <see cref="Content"/>.
+        /// </summary>
+        protected virtual bool HasFace => true;
+
+        [Resolved]
+        private BeatmapCarousel? carousel { get; set; }
+
+        protected HandCard()
+        {
+            Size = new Vector2(HandGeometry.CARD_WIDTH, HandGeometry.CARD_HEIGHT);
+            Origin = Anchor.TopCentre;
+
+            // Built here rather than at load, so a card can be put face down on the shuffle's stack before it is loaded.
+            InternalChildren = new Drawable[]
+            {
+                Underlay = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                },
+                card = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Masking = true,
+                    CornerRadius = HandGeometry.CORNER_RADIUS,
+                    Children = new[]
+                    {
+                        new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Colour = Color4Extensions.FromHex(@"1a1f2e"),
+                            Alpha = HasFace ? 1 : 0,
+                        },
+                        Content = new Container
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                        },
+                        activationFlash = new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Colour = Color4.White.Opacity(0.4f),
+                            Blending = BlendingParameters.Additive,
+                            Alpha = 0,
+                        },
+                        back = new HandCardBack
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Alpha = 0,
+                        },
+                    }
+                },
+                edge = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Masking = true,
+                    CornerRadius = HandGeometry.CORNER_RADIUS,
+                    BorderThickness = 2,
+                    BorderColour = Color4.White.Opacity(0.1f),
+                    Child = new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Alpha = 0,
+                        AlwaysPresent = true,
+                    },
+                },
+                new HoverSounds(),
+            };
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            Selected.BindValueChanged(_ => updateState());
+            KeyboardSelected.BindValueChanged(_ => updateState());
+            updateState();
+        }
+
+        #region Pose
+
+        /// <summary>
+        /// Whether the card has been placed at least once since it was taken into use.
+        /// </summary>
+        public bool PoseInitialised { get; private set; }
+
+        /// <summary>
+        /// The card's place in the shuffle's stack, or -1 when it takes no part in one.
+        /// </summary>
+        public int StackIndex { get; set; } = -1;
+
+        /// <summary>
+        /// How long into the deal this card leaves the stack.
+        /// </summary>
+        public double DealDelay { get; set; }
+
+        private bool dealing;
+
+        /// <summary>
+        /// Places the card at once.
+        /// </summary>
+        public void SnapTo(HandPose pose)
+        {
+            Position = pose.Position;
+            Rotation = pose.Rotation;
+            PoseInitialised = true;
+        }
+
+        /// <summary>
+        /// Moves the card towards <paramref name="pose"/>, closing half the distance every <paramref name="halfTime"/> milliseconds.
+        /// </summary>
+        public void MoveTowards(HandPose pose, double halfTime, double elapsed)
+        {
+            if (!PoseInitialised)
+            {
+                SnapTo(pose);
+                return;
+            }
+
+            X = (float)Interpolation.DampContinuously(X, pose.Position.X, halfTime, elapsed);
+            Y = (float)Interpolation.DampContinuously(Y, pose.Position.Y, halfTime, elapsed);
+            Rotation = (float)Interpolation.DampContinuously(Rotation, pose.Rotation, halfTime, elapsed);
+        }
+
+        /// <summary>
+        /// Puts a card that is about to be dealt face down on the stack, fully shown.
+        /// </summary>
+        public void PrepareDeal(int stackIndex, double delay, HandPose stackPose)
+        {
+            dealing = true;
+            StackIndex = stackIndex;
+            DealDelay = delay;
+            SnapTo(stackPose);
+
+            ClearTransforms(false, nameof(Alpha));
+            Alpha = 1;
+            setFaceDown(true, animated: false);
+        }
+
+        #endregion
+
+        #region Face down
+
+        private bool faceDown;
+
+        /// <summary>
+        /// Whether the card shows its back.
+        /// </summary>
+        public bool FaceDown
+        {
+            get => faceDown;
+            set => setFaceDown(value, animated: true);
+        }
+
+        private void setFaceDown(bool value, bool animated)
+        {
+            if (faceDown == value && animated)
+                return;
+
+            faceDown = value;
+
+            back.ClearTransforms();
+            back.FadeTo(value ? 1 : 0, animated ? FLIP_DURATION : 0);
+
+            updateState();
+        }
+
+        #endregion
+
+        protected override void PrepareForUse()
+        {
+            base.PrepareForUse();
+
+            if (dealing)
+            {
+                ClearTransforms(false, nameof(Alpha));
+                Alpha = 1;
+            }
+            else
+            {
+                setFaceDown(false, animated: false);
+                this.FadeIn(DURATION / 2, Easing.OutQuint);
+            }
+
+            updateState();
+        }
+
+        protected override void FreeAfterUse()
+        {
+            base.FreeAfterUse();
+
+            Hide();
+
+            // Important to set this to null to handle reuse scenarios correctly, see `Item` implementation.
+            item = null;
+
+            PoseInitialised = false;
+            StackIndex = -1;
+            DealDelay = 0;
+            dealing = false;
+        }
+
+        protected override bool OnClick(ClickEvent e)
+        {
+            // Item may be set to null before actual `FreeAfterUse`, as the carousel lets the drawable fade away.
+            if (item != null)
+                carousel?.Activate(item);
+
+            return true;
+        }
+
+        protected override bool OnHover(HoverEvent e)
+        {
+            updateState();
+            return true;
+        }
+
+        protected override void OnHoverLost(HoverLostEvent e)
+        {
+            updateState();
+            base.OnHoverLost(e);
+        }
+
+        private void updateState()
+        {
+            if (!IsLoaded)
+                return;
+
+            bool shown = !faceDown;
+            bool selected = shown && Selected.Value;
+
+            Color4 edgeColour;
+
+            if (selected)
+                edgeColour = SELECTED_COLOUR;
+            else if (shown && KeyboardSelected.Value)
+                edgeColour = Color4.White;
+            else if (shown && IsHovered)
+                edgeColour = Color4.White.Opacity(0.55f);
+            else
+                edgeColour = Color4.White.Opacity(0.1f);
+
+            edge.BorderColour = edgeColour;
+
+            card.EdgeEffect = selected
+                ? new EdgeEffectParameters
+                {
+                    Type = EdgeEffectType.Shadow,
+                    Colour = SELECTED_COLOUR.Opacity(0.55f),
+                    Radius = 30,
+                }
+                : new EdgeEffectParameters
+                {
+                    Type = EdgeEffectType.Shadow,
+                    Colour = Color4.Black.Opacity(0.5f),
+                    Radius = 22,
+                    Offset = new Vector2(0, 8),
+                };
+        }
+
+        public abstract MenuItem[]? ContextMenuItems { get; }
+
+        /// <summary>
+        /// A dark wash over the top half of the card, for the text that sits there.
+        /// </summary>
+        protected static Drawable CreateScrim() => new FillFlowContainer
+        {
+            RelativeSizeAxes = Axes.Both,
+            Direction = FillDirection.Vertical,
+            Children = new Drawable[]
+            {
+                new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Height = 0.26f,
+                    Colour = ColourInfo.GradientVertical(scrim_colour.Opacity(0.86f), scrim_colour.Opacity(0.62f)),
+                },
+                new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Height = 0.26f,
+                    Colour = ColourInfo.GradientVertical(scrim_colour.Opacity(0.62f), scrim_colour.Opacity(0)),
+                },
+            }
+        };
+
+        private static readonly Color4 scrim_colour = Color4Extensions.FromHex(@"080a12");
+
+        #region ICarouselPanel
+
+        private CarouselItem? item;
+
+        public CarouselItem? Item
+        {
+            get => item;
+            set
+            {
+                if (ReferenceEquals(item, value))
+                    return;
+
+                // If a new item is set and we already have an item, this is a special case of reuse (see `Carousel.updateDisplayedRange`).
+                // To keep things simple, assume that we need to do a full refresh.
+                if (item != null && value != null)
+                {
+                    item = value;
+                    PrepareForUse();
+                }
+                else
+                    item = value;
+            }
+        }
+
+        public BindableBool Selected { get; } = new BindableBool();
+        public BindableBool Expanded { get; } = new BindableBool();
+        public BindableBool KeyboardSelected { get; } = new BindableBool();
+
+        public double DrawYPosition { get; set; }
+
+        public virtual void Activated()
+        {
+            activationFlash.FadeOutFromOne(1000, Easing.OutQuint);
+        }
+
+        #endregion
+    }
+}

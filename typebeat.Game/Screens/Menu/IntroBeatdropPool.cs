@@ -208,7 +208,7 @@ namespace typebeat.Game.Screens.Menu
         }
 
         /// <summary>
-        /// The "Use on game intro" toggle for a set's panel (<c>PanelBeatmapSet</c>, and <c>PanelBeatmapStandalone</c>,
+        /// The "Use on game intro" toggle for a set's card in song select (<c>HandCardMapset</c>, and <c>HandCardStandalone</c>,
         /// which stands for its set when difficulties are not grouped), wired to <paramref name="beatmaps"/>.
         /// </summary>
         /// <remarks>

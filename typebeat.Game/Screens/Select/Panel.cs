@@ -25,6 +25,10 @@ using osuTK.Graphics;
 
 namespace typebeat.Game.Screens.Select
 {
+    /// <summary>
+    /// The old list panel. Song select now shows cards (<see cref="HandCard"/>); this stays only as the base of the
+    /// group header panels (<see cref="PanelGroup"/> and its kin), which the carousel does not use at present.
+    /// </summary>
     public abstract partial class Panel : PoolableDrawable, ICarouselPanel, IHasContextMenu
     {
         public const float CORNER_RADIUS = 10;
@@ -367,12 +371,7 @@ namespace typebeat.Game.Screens.Select
             float x = PanelXOffset + CORNER_RADIUS;
 
             if (!Expanded.Value && !Selected.Value)
-            {
-                if (this is PanelBeatmap || this is PanelBeatmapStandalone)
-                    x += active_x_offset * 2;
-                else
-                    x += active_x_offset * 4;
-            }
+                x += active_x_offset * 4;
 
             if (!KeyboardSelected.Value)
                 x += active_x_offset;

@@ -192,7 +192,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 songSelect.Mods.Value = new Mod[] { new TypeBeatModNoFail() };
             });
             AddUntilStep("map selected", () => songSelect!.Beatmap.Value.BeatmapInfo.OnlineID == importedBeatmap.OnlineID);
-            AddStep("confirm", () => InputManager.Key(Key.Enter));
+            confirmSongSelectWithEnter(() => songSelect);
             AddUntilStep("back at the room", () => this.ChildrenOfType<MultiplayerMatchSongSelect>().FirstOrDefault() == null);
 
             ClickButtonWhenEnabled<MultiplayerMatchSettingsOverlay.CreateOrUpdateButton>();
@@ -222,7 +222,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the item's map is selected", () => songSelect!.Beatmap.Value.BeatmapInfo.OnlineID == importedBeatmap.OnlineID);
 
             AddStep("require a mod", () => songSelect!.Mods.Value = new Mod[] { new TypeBeatModNoFail() });
-            AddStep("confirm", () => InputManager.Key(Key.Enter));
+            confirmSongSelectWithEnter(() => songSelect);
             AddUntilStep("back at the room", () => this.ChildrenOfType<MultiplayerMatchSongSelect>().FirstOrDefault() == null);
 
             AddUntilStep("the server's current item requires the mod", () => client.ServerRoom?.Playlist.Single().RequiredMods.Select(m => m.Acronym).SequenceEqual(new[] { "NF" }) == true);
@@ -556,6 +556,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             => (string?)typeof(APIRequest).GetProperty("Target", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(request);
 
         private MultiplayerReadyButton readyButton => this.ChildrenOfType<MultiplayerReadyButton>().Single();
+
+        /// <summary>
+        /// Confirms song select's selection from the keyboard. In song select's hand of cards the first Enter goes into
+        /// the selected mapset and the second plays its selected difficulty.
+        /// </summary>
+        private void confirmSongSelectWithEnter(Func<Screens.Select.SongSelect?> songSelect)
+        {
+            AddStep("go into the selected mapset", () => InputManager.Key(Key.Enter));
+            AddUntilStep("inside it", () => songSelect()?.ChildrenOfType<Screens.Select.BeatmapCarousel>().SingleOrDefault() is Screens.Select.BeatmapCarousel carousel
+                                            && carousel.EnteredBeatmapSet != null && !carousel.IsShuffling);
+            AddStep("confirm", () => InputManager.Key(Key.Enter));
+        }
 
         private void pressReadyButton()
         {

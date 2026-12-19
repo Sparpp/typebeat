@@ -161,6 +161,15 @@ namespace typebeat.Game.Screens.Select
         {
             errorSample = audio.Samples.Get(@"UI/generic-error");
 
+            carousel = new BeatmapCarousel
+            {
+                RelativeSizeAxes = Axes.Both,
+                RequestPresentBeatmap = b => SelectAndRun(b, OnStart),
+                RequestSelection = queueBeatmapSelection,
+                RequestRecommendedSelection = requestRecommendedSelection,
+                NewItemsPresented = newItemsPresented,
+            };
+
             AddRangeInternal(new Drawable[]
             {
                 new ScrollAdjustsVolume(),
@@ -212,7 +221,7 @@ namespace typebeat.Game.Screens.Select
                                                         // Pad enough to only reset scroll when well into the left wedge areas.
                                                         Padding = new MarginPadding { Right = 40 },
                                                         RelativeSizeAxes = Axes.Both,
-                                                        Child = new LeftSideInteractionContainer(() => carousel.ScrollToSelection())
+                                                        Child = new LeftSideInteractionContainer(() => carousel.ScrollToSelection(), carousel.IsInInputArea)
                                                         {
                                                             RelativeSizeAxes = Axes.Both,
                                                         },
@@ -256,15 +265,11 @@ namespace typebeat.Game.Screens.Select
                                                         },
                                                         Children = new Drawable[]
                                                         {
-                                                            carousel = new BeatmapCarousel
+                                                            // The hand of cards is its own layer (below); where the list used to be,
+                                                            // the mouse wheel still turns it.
+                                                            new WheelForwarder(carousel)
                                                             {
-                                                                BleedTop = FilterControl.HEIGHT_FROM_SCREEN_TOP + 5,
-                                                                BleedBottom = ScreenFooter.HEIGHT + 5,
                                                                 RelativeSizeAxes = Axes.Both,
-                                                                RequestPresentBeatmap = b => SelectAndRun(b, OnStart),
-                                                                RequestSelection = queueBeatmapSelection,
-                                                                RequestRecommendedSelection = requestRecommendedSelection,
-                                                                NewItemsPresented = newItemsPresented,
                                                             },
                                                             noResultsPlaceholder = new NoResultsPlaceholder
                                                             {
@@ -282,6 +287,14 @@ namespace typebeat.Game.Screens.Select
                                             },
                                         },
                                     }
+                                },
+                                // The hand of cards, in front of the left column (cards draw over the leaderboard) and
+                                // down to the bottom edge of the screen, under the footer.
+                                new Container
+                                {
+                                    RelativeSizeAxes = Axes.Both,
+                                    Padding = new MarginPadding { Bottom = -ScreenFooter.HEIGHT },
+                                    Child = carousel,
                                 },
                             }
                         },
@@ -887,6 +900,23 @@ namespace typebeat.Game.Screens.Select
         }
 
         #endregion
+
+        /// <summary>
+        /// Turns the hand by mouse wheel events over an area the hand does not cover.
+        /// </summary>
+        private partial class WheelForwarder : Drawable
+        {
+            private readonly BeatmapCarousel carousel;
+
+            public WheelForwarder(BeatmapCarousel carousel)
+            {
+                this.carousel = carousel;
+            }
+
+            // Scrolls combined with keyboard modifiers usually mean something else, like adjusting volume.
+            protected override bool OnScroll(ScrollEvent e)
+                => !e.ControlPressed && !e.AltPressed && !e.ShiftPressed && !e.SuperPressed && carousel.ScrollFromElsewhere(e);
+        }
 
         #region Background reveal
 

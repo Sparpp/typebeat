@@ -18,11 +18,11 @@ using osuTK;
 
 namespace typebeat.Game.Screens.Select
 {
-    public partial class PanelBeatmapSet
+    public partial class HandCardMapset
     {
         /// <summary>
         /// The set's difficulty spectrum: one dot per difficulty, ordered by and coloured from star rating, beside the
-        /// status pill. Ported from upstream osu!lazer's <c>PanelBeatmapSet.SpreadDisplay</c>
+        /// status pill. Moved here from the old song select set panel (<c>PanelBeatmapSet</c>) unchanged. Ported from upstream osu!lazer's <c>PanelBeatmapSet.SpreadDisplay</c>
         /// (ppy/osu, osu.Game/Screens/Select/PanelBeatmapSet.SpreadDisplay.cs at 2716707e5c637012715c8a12da2553e292470350),
         /// with two deliberate differences:
         /// <list type="bullet">

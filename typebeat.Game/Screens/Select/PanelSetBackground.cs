@@ -4,7 +4,6 @@
 using System;
 using System.Threading;
 using osu.Framework.Allocation;
-using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.PolygonExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
@@ -14,8 +13,6 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Overlays;
-using osuTK;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Screens.Select
 {
@@ -72,7 +69,7 @@ namespace typebeat.Game.Screens.Select
         public PanelSetBackground()
         {
             RelativeSizeAxes = Axes.Both;
-            CornerRadius = Panel.CORNER_RADIUS;
+            CornerRadius = HandGeometry.CORNER_RADIUS;
             Masking = true;
 
             // Add some level of smoothness around the rounded edges to give more visual polish (make it anti-aliased).
@@ -89,44 +86,14 @@ namespace typebeat.Game.Screens.Select
         [BackgroundDependencyLoader]
         private void load(OverlayColourProvider colourProvider)
         {
+            // The card lays its own scrim over the picture where its text sits.
             InternalChildren = new Drawable[]
             {
                 new Box
                 {
                     Depth = 1,
                     RelativeSizeAxes = Axes.Both,
-                    Colour = ColourInfo.GradientHorizontal(colourProvider.Background3, colourProvider.Background4),
-                },
-                new FillFlowContainer
-                {
-                    Depth = -1,
-                    RelativeSizeAxes = Axes.Both,
-                    Direction = FillDirection.Horizontal,
-                    // This makes the gradient not be perfectly horizontal, but diagonal at a ~40° angle
-                    Shear = new Vector2(0.8f, 0),
-                    Children = new[]
-                    {
-                        // The left half with no gradient applied
-                        new Box
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            Colour = Color4.Black.Opacity(0.5f),
-                            Width = 0.4f,
-                        },
-                        new Box
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            Colour = ColourInfo.GradientHorizontal(Color4.Black.Opacity(0.5f), Color4.Black.Opacity(0.3f)),
-                            Width = 0.2f,
-                        },
-                        new Box
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            Colour = ColourInfo.GradientHorizontal(Color4.Black.Opacity(0.3f), Color4.Black.Opacity(0.2f)),
-                            // Slightly more than 1.0 in total to account for shear.
-                            Width = 0.45f,
-                        },
-                    }
+                    Colour = ColourInfo.GradientVertical(colourProvider.Background3, colourProvider.Background4),
                 },
             };
         }
@@ -147,9 +114,9 @@ namespace typebeat.Game.Screens.Select
                 //   This allows a more seamless experience when a user is scrolling at a moderate speed, as we are loading in backgrounds before they
                 //   enter the visible viewport.
                 // - By using a slightly customised formula to decide when to start the load, we can coerce the loading of backgrounds into an order that
-                //   prioritises panels which are closest to the centre of the screen. Basically, we want to load backgrounds "outwards" from the visual
+                //   prioritises cards which are closest to the middle of the hand. Basically, we want to load backgrounds "outwards" from the visual
                 //   centre to give the user the best experience possible.
-                float timeUpdatingBeforeLoad = Math.Abs(containingSsdq.Centre.Y - ScreenSpaceDrawQuad.Centre.Y) / containingSsdq.Height * 100;
+                float timeUpdatingBeforeLoad = Math.Abs(containingSsdq.Centre.X - ScreenSpaceDrawQuad.Centre.X) / containingSsdq.Width * 100;
 
                 timeSinceUnpool += Time.Elapsed;
 
@@ -188,7 +155,9 @@ namespace typebeat.Game.Screens.Select
             [BackgroundDependencyLoader]
             private void load()
             {
-                Texture = working.GetPanelBackground();
+                // The whole picture rather than the panel texture: that one is cropped to a thin strip for the old
+                // list panels, while a card shows the picture upright.
+                Texture = working.GetBackground();
             }
         }
     }
