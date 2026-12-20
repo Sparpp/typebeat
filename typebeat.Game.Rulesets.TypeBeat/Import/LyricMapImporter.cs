@@ -741,7 +741,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             {
                 string lyricsTemp = Path.Combine(Path.GetTempPath(), "typebeat_align", Guid.NewGuid().ToString("N") + ".txt");
                 Directory.CreateDirectory(Path.GetDirectoryName(lyricsTemp)!);
-                await File.WriteAllTextAsync(lyricsTemp, lyricsContent, token).ConfigureAwait(false);
+                await File.WriteAllTextAsync(lyricsTemp, BackingVocalImport.SeparateBrackets(lyricsContent), token).ConfigureAwait(false);
 
                 try
                 {
@@ -840,7 +840,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// (<see cref="AlignerAnchorMode"/>) and always runs its default (fast) quality tier.
         /// </summary>
         public static RemoteAlignRequest ServerAlignRequest(string audioPath, string lyricsContent, string artist, string title, string? language, AlignerVocalMode vocalMode)
-            => new RemoteAlignRequest(audioPath, lyricsContent, artist, title, AlignerEnvironment.AlignerLyricsLanguage(language) ?? string.Empty,
+            => new RemoteAlignRequest(audioPath, BackingVocalImport.SeparateBrackets(lyricsContent), artist, title, AlignerEnvironment.AlignerLyricsLanguage(language) ?? string.Empty,
                 vocalMode == AlignerVocalMode.Estimated && HasAnyLineStamp(lyricsContent) ? "estimated" : "aligned");
 
         /// <summary>
