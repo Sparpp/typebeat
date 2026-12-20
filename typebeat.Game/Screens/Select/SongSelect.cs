@@ -28,7 +28,6 @@ using osu.Framework.Input.StateChanges;
 using osu.Framework.Logging;
 using osu.Framework.Screens;
 using osu.Framework.Threading;
-using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Collections;
 using typebeat.Game.Configuration;
@@ -134,8 +133,6 @@ namespace typebeat.Game.Screens.Select
         private WingInteractionContainer leftWingInteraction = null!;
         private Container centreColumn = null!;
         private FillFlowContainer rightCluster = null!;
-        private HandArea handArea = null!;
-        private ScreenFooterButton? optionsButton;
         private Container middleArea = null!;
         private Box rightGradientBackground = null!;
         private Container mainContent = null!;
@@ -160,9 +157,6 @@ namespace typebeat.Game.Screens.Select
 
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
-
-        [Resolved]
-        private ManageCollectionsDialog? collectionsDialog { get; set; }
 
         [Resolved]
         private DifficultyRecommender? difficultyRecommender { get; set; }
@@ -256,10 +250,6 @@ namespace typebeat.Game.Screens.Select
                                     RelativeSizeAxes = Axes.Both,
                                     Padding = new MarginPadding { Bottom = -ScreenFooter.HEIGHT },
                                     Child = carousel,
-                                },
-                                handArea = new HandArea(inHandArea)
-                                {
-                                    RelativeSizeAxes = Axes.Both,
                                 },
                                 // The panels are in front of the hand. They never reach down to its cards (see Update), but the band
                                 // of the screen the hand takes input in reaches up beside them.
@@ -388,6 +378,7 @@ namespace typebeat.Game.Screens.Select
             new FooterButtonRandom
             {
                 StraightEdges = true,
+                AtRight = true,
                 NextRandom = () =>
                 {
                     if (!carousel.NextRandom())
@@ -398,11 +389,6 @@ namespace typebeat.Game.Screens.Select
                     if (!carousel.PreviousRandom())
                         errorSample?.Play();
                 }
-            },
-            optionsButton = new FooterButtonOptions
-            {
-                StraightEdges = true,
-                Hotkey = GlobalAction.ToggleBeatmapOptions,
             }
         };
 
@@ -427,76 +413,6 @@ namespace typebeat.Game.Screens.Select
 
             FilterControl.CriteriaChanged += criteriaChanged;
         }
-
-        #region Bringing the footer up
-
-        /// <summary>
-        /// How far below its place the footer waits while it is out of sight. Clears what its buttons show above themselves.
-        /// </summary>
-        private const float footer_hidden_distance = 145;
-
-        private const double footer_half_time = 60;
-
-        private bool footerShown;
-
-        /// <summary>
-        /// How far the footer has come up, from 0 (out of sight below the screen) to 1 (in its place).
-        /// </summary>
-        private float footerProgress;
-
-        public override float FooterLoweredBy => footer_hidden_distance * (1 - footerProgress);
-
-        /// <summary>
-        /// Whether a position is in the area the mouse brings the footer up from: the hand of cards and a little above it.
-        /// </summary>
-        private bool inHandArea(Vector2 screenSpacePosition)
-        {
-            var size = carousel.DrawSize;
-            var position = carousel.ToLocalSpace(screenSpacePosition);
-
-            return position.X >= 0 && position.X <= size.X && position.Y <= size.Y
-                   && position.Y >= HandGeometry.FooterAreaTop(position.X - size.X / 2, size, carousel.ArcInverted);
-        }
-
-        private void updateFooter()
-        {
-            if (this.IsCurrentScreen())
-            {
-                var mouse = inputManager.CurrentState.Mouse;
-
-                // What the footer's buttons have opened needs the footer in its place.
-                if (Footer?.ActiveOverlay != null || optionsButton?.OverlayState.Value == Visibility.Visible)
-                    footerShown = true;
-                // Not in the middle of a drag, or of holding the mouse to see the background. Once up, the footer itself is in
-                // front of the area, so then only the mouse's position counts.
-                else if (!mouse.Buttons.HasAnyButtonPressed)
-                    footerShown = footerShown ? inHandArea(mouse.Position) : handArea.IsHovered && !FilterControl.MenuOpen.Value;
-            }
-
-            float target = footerShown ? 1 : 0;
-            float progress = (float)Interpolation.DampContinuously(footerProgress, target, footer_half_time, Math.Abs(Time.Elapsed));
-
-            footerProgress = Math.Abs(progress - target) < 0.0005f ? target : progress;
-        }
-
-        /// <summary>
-        /// Knows whether the mouse is over the hand's area with nothing in front of it. Takes nothing from what is behind it.
-        /// </summary>
-        private partial class HandArea : Drawable
-        {
-            private readonly Func<Vector2, bool> contains;
-
-            public HandArea(Func<Vector2, bool> contains)
-            {
-                this.contains = contains;
-            }
-
-            public override bool HandlePositionalInput => true;
-
-            public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => contains(screenSpacePos);
-        }
-
-        #endregion
 
         /// <summary>
         /// The share of the screen's width each wing takes, and the most it takes. At 16:9 (1366 wide) a wing is 460 wide,
@@ -524,7 +440,6 @@ namespace typebeat.Game.Screens.Select
         {
             base.Update();
 
-            updateFooter();
             updateLayout();
 
             if (this.IsCurrentScreen())
@@ -1446,8 +1361,6 @@ namespace typebeat.Game.Screens.Select
 
             yield return new OsuMenuItem(CommonStrings.Collections) { Items = collectionItems };
         }
-
-        public void ManageCollections() => collectionsDialog?.Show();
 
         public void Delete(BeatmapSetInfo beatmapSet) => dialogOverlay?.Push(new BeatmapDeleteDialog(beatmapSet));
 

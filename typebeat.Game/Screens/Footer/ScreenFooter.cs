@@ -12,8 +12,6 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
-using osu.Framework.Utils;
-using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Overlays;
@@ -32,9 +30,10 @@ namespace typebeat.Game.Screens.Footer
         public const int HEIGHT = 50;
 
         /// <summary>
-        /// Where the footer buttons start. They keep the place they had beside the back button that used to sit at the left edge.
+        /// Where the overlay-provided content starts when there is no button beside it. It keeps the place it had beside the back
+        /// button that used to sit at the left edge.
         /// </summary>
-        private const float buttons_left_offset = OsuGame.SCREEN_EDGE_MARGIN + 300;
+        private const float overlay_content_left = OsuGame.SCREEN_EDGE_MARGIN + 300;
 
         private const float delay_per_button = 30;
         private const double transition_duration = 500;
@@ -43,18 +42,21 @@ namespace typebeat.Game.Screens.Footer
         // The height being set as it is is required for transition purposes.
         public override bool UpdateSubTreeMasking() => false;
 
-        // The bar takes the input where it is. The current screen may have lowered it out of the footer's own place (see SetButtons).
-        protected override bool BlockPositionalInput => false;
+        // The footer draws nothing of its own unless an overlay's content is shown on it, so what is behind it stays clickable.
+        protected override bool BlockPositionalInput => activeOverlayContent != null;
 
-        protected override bool BlockScrollInput => false;
+        protected override bool BlockScrollInput => activeOverlayContent != null;
 
         private readonly List<OverlayContainer> overlays = new List<OverlayContainer>();
 
-        private Container bar = null!;
         private Box background = null!;
-        private FillFlowContainer<ScreenFooterButton> buttonsFlow = null!;
         private Container overlayContentContainer = null!;
-        private Container<ScreenFooterButton> hiddenButtonsContainer = null!;
+        private ScreenFooterCorner leftCorner = null!;
+        private ScreenFooterCorner rightCorner = null!;
+
+        private IEnumerable<ScreenFooterButton> visibleButtons => leftCorner.VisibleButtons.Concat(rightCorner.VisibleButtons);
+
+        private ScreenFooterCorner cornerOf(ScreenFooterButton button) => button.AtRight ? rightCorner : leftCorner;
 
         // TODO: This has some weird update logic local in this class, but it only works for overlay containers.
         // This is not what we want. The footer is to be displayed on *screens* with different colour schemes.
@@ -80,89 +82,43 @@ namespace typebeat.Game.Screens.Footer
         [BackgroundDependencyLoader]
         private void load()
         {
-            InternalChild = bar = new Container
+            InternalChildren = new Drawable[]
             {
-                RelativeSizeAxes = Axes.Both,
-                Children = new Drawable[]
+                // Only shown behind content an overlay puts here (see RegisterActiveOverlayContainer).
+                background = new Box
                 {
-                    new InputBlockingContainer
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Child = background = new Box
-                        {
-                            Name = "Footer background",
-                            RelativeSizeAxes = Axes.Both,
-                            Colour = colourProvider.Background5
-                        },
-                    },
-                    new GridContainer
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Padding = new MarginPadding { Left = buttons_left_offset },
-                        ColumnDimensions = new[]
-                        {
-                            new Dimension(GridSizeMode.AutoSize),
-                            new Dimension(),
-                        },
-                        Content = new[]
-                        {
-                            new Drawable[]
-                            {
-                                buttonsFlow = new FillFlowContainer<ScreenFooterButton>
-                                {
-                                    Name = "Visible footer buttons",
-                                    Anchor = Anchor.BottomLeft,
-                                    Origin = Anchor.BottomLeft,
-                                    Y = ScreenFooterButton.CORNER_RADIUS,
-                                    Direction = FillDirection.Horizontal,
-                                    Spacing = new Vector2(7, 0),
-                                    AutoSizeAxes = Axes.Both,
-                                },
-                                overlayContentContainer = new Container
-                                {
-                                    Name = "Overlay-provided extra content",
-                                    RelativeSizeAxes = Axes.Both,
-                                    Y = -OsuGame.SCREEN_EDGE_MARGIN,
-                                },
-                            },
-                        }
-                    },
-                    hiddenButtonsContainer = new Container<ScreenFooterButton>
-                    {
-                        Name = "Hidden footer buttons",
-                        Margin = new MarginPadding { Left = buttons_left_offset },
-                        Y = ScreenFooterButton.CORNER_RADIUS,
-                        Anchor = Anchor.BottomLeft,
-                        Origin = Anchor.BottomLeft,
-                        AutoSizeAxes = Axes.Both,
-                    },
+                    Name = "Footer background",
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = colourProvider.Background5,
+                    Alpha = 0,
                 },
+                overlayContentContainer = new Container
+                {
+                    Name = "Overlay-provided extra content",
+                    RelativeSizeAxes = Axes.Both,
+                    Y = -OsuGame.SCREEN_EDGE_MARGIN,
+                },
+                leftCorner = new ScreenFooterCorner(Anchor.BottomLeft),
+                rightCorner = new ScreenFooterCorner(Anchor.BottomRight),
             };
         }
-
-        /// <summary>
-        /// How far below its place the current screen wants the bar, read every frame, if it does.
-        /// </summary>
-        private Func<float>? loweredBy;
-
-        /// <summary>
-        /// What is left of the way between where one screen had the bar and where the next one wants it. Decays to zero.
-        /// </summary>
-        private float remainingMove;
 
         protected override void Update()
         {
             base.Update();
 
-            remainingMove = (float)Interpolation.DampContinuously(remainingMove, 0, 60, Math.Abs(Time.Elapsed));
+            float buttonsWidth = leftCorner.ButtonsWidth;
 
-            // The screen has updated its layout by now (it comes before the footer), so this follows it in the same frame.
-            bar.Y = (loweredBy?.Invoke() ?? 0) + remainingMove;
+            overlayContentContainer.Padding = new MarginPadding
+            {
+                Left = buttonsWidth > 0 ? OsuGame.SCREEN_EDGE_MARGIN + buttonsWidth : overlay_content_left
+            };
         }
 
         protected override void PopIn()
         {
-            buttonsFlow.FadeIn(transition_duration / 4, Easing.OutQuint);
+            leftCorner.FadeIn(transition_duration / 4, Easing.OutQuint);
+            rightCorner.FadeIn(transition_duration / 4, Easing.OutQuint);
 
             this.MoveToY(0, transition_duration, Easing.OutQuint)
                 .FadeIn();
@@ -172,39 +128,29 @@ namespace typebeat.Game.Screens.Footer
         {
             // Really we shouldn't need to do this, but some buttons protrude vertically more than expected
             // (see FooterButtonMods).
-            buttonsFlow.FadeOut(transition_duration, Easing.OutQuint);
+            leftCorner.FadeOut(transition_duration, Easing.OutQuint);
+            rightCorner.FadeOut(transition_duration, Easing.OutQuint);
 
             this.MoveToY(ScreenFooterButton.HEIGHT, transition_duration, Easing.OutQuint)
                 .Then()
                 .FadeOut();
         }
 
-        /// <param name="buttons">The buttons to show.</param>
-        /// <param name="loweredBy">How far below its place the bar sits, for a screen that lowers it (see <see cref="IOsuScreen.FooterLoweredBy"/>).</param>
-        public void SetButtons(IReadOnlyList<ScreenFooterButton> buttons, Func<float>? loweredBy = null)
+        public void SetButtons(IReadOnlyList<ScreenFooterButton> buttons)
         {
-            remainingMove += (this.loweredBy?.Invoke() ?? 0) - (loweredBy?.Invoke() ?? 0);
-            this.loweredBy = loweredBy;
-
             overlays.Clear();
 
             this.HidePopover();
             clearActiveOverlayContainer();
 
-            var oldButtons = buttonsFlow.ToArray();
+            var oldButtons = visibleButtons.ToArray();
 
             for (int i = 0; i < oldButtons.Length; i++)
             {
                 var oldButton = oldButtons[i];
-                oldButton.State.Value = Visibility.Hidden;
 
-                buttonsFlow.Remove(oldButton, false);
-                hiddenButtonsContainer.Add(oldButton);
-
-                if (buttons.Count > 0)
-                    makeButtonDisappearToRight(oldButton, i, oldButtons.Length, true);
-                else
-                    makeButtonDisappearToBottom(oldButton, i, oldButtons.Length, true);
+                cornerOf(oldButton).HideButton(oldButton);
+                oldButton.DisappearToBottom((oldButtons.Length - i) * delay_per_button, true);
             }
 
             for (int i = 0; i < buttons.Count; i++)
@@ -218,18 +164,12 @@ namespace typebeat.Game.Screens.Footer
                 }
 
                 Debug.Assert(!newButton.IsLoaded);
-                buttonsFlow.Add(newButton);
+                cornerOf(newButton).AddButton(newButton);
 
                 int index = i;
 
                 // ensure transforms are added after LoadComplete to not be aborted by the FinishTransforms call.
-                newButton.OnLoadComplete += _ =>
-                {
-                    if (oldButtons.Length > 0)
-                        makeButtonAppearFromLeft(newButton, index, buttons.Count, 240);
-                    else
-                        makeButtonAppearFromBottom(newButton, index);
-                };
+                newButton.OnLoadComplete += _ => newButton.AppearFromBottom((oldButtons.Length > 0 ? 240 : 0) + index * delay_per_button);
             }
         }
 
@@ -251,20 +191,16 @@ namespace typebeat.Game.Screens.Footer
 
             Debug.Assert(temporarilyHiddenButtons.Count == 0);
 
-            var targetButton = buttonsFlow.SingleOrDefault(b => b.Overlay == overlay);
+            var targetButton = visibleButtons.SingleOrDefault(b => b.Overlay == overlay);
 
             temporarilyHiddenButtons.AddRange(targetButton != null
-                ? buttonsFlow.SkipWhile(b => b != targetButton).Skip(1)
-                : buttonsFlow);
+                ? visibleButtons.SkipWhile(b => b != targetButton).Skip(1)
+                : visibleButtons);
 
-            for (int i = temporarilyHiddenButtons.Count - 1; i >= 0; i--)
+            foreach (var button in temporarilyHiddenButtons)
             {
-                var button = temporarilyHiddenButtons[i];
-                button.State.Value = Visibility.Hidden;
-                buttonsFlow.Remove(button, false);
-                hiddenButtonsContainer.Add(button);
-
-                makeButtonDisappearToBottom(button, 0, 0, false);
+                cornerOf(button).HideButton(button);
+                button.DisappearToBottom(0, false);
             }
 
             updateColourScheme(overlay.ColourProvider.Hue);
@@ -281,9 +217,9 @@ namespace typebeat.Game.Screens.Footer
             }
 
             if (temporarilyHiddenButtons.Count > 0)
-                this.Delay(60).Schedule(() => content?.Show());
+                this.Delay(60).Schedule(() => showOverlayContent(content));
             else
-                content?.Show();
+                showOverlayContent(content);
 
             return new InvokeOnDisposal(clearActiveOverlayContainer);
         }
@@ -297,22 +233,19 @@ namespace typebeat.Game.Screens.Footer
 
             activeOverlayContent.Hide();
             activeOverlayContent.Expire();
+            background.FadeOut(content_transition_out_duration, Easing.OutQuint);
 
             double timeUntilRun = activeOverlayContent.LatestTransformEndTime - Time.Current;
 
-            for (int i = 0; i < temporarilyHiddenButtons.Count; i++)
+            foreach (var button in temporarilyHiddenButtons)
             {
-                var button = temporarilyHiddenButtons[i];
-                button.State.Value = Visibility.Visible;
-                hiddenButtonsContainer.Remove(button, false);
+                cornerOf(button).ShowButton(button);
 
                 // temporarily bypass autosize on the X axis to prevent the buttons taking space
                 // immediately upon being moved back to the flow.
                 // this prevents the overlay content jumping to the right during its fade-out.
                 button.BypassAutoSizeAxes = Axes.X;
-                buttonsFlow.Add(button);
-
-                makeButtonAppearFromBottom(button, 0);
+                button.AppearFromBottom(0);
             }
 
             temporarilyHiddenButtons.Clear();
@@ -322,7 +255,7 @@ namespace typebeat.Game.Screens.Footer
             Scheduler.AddDelayed(() =>
             {
                 // overlay content is done displaying, re-enable autosize on all active buttons
-                foreach (var button in buttonsFlow)
+                foreach (var button in visibleButtons)
                     button.BypassAutoSizeAxes = Axes.None;
             }, timeUntilRun);
 
@@ -336,21 +269,29 @@ namespace typebeat.Game.Screens.Footer
 
             background.FadeColour(colourProvider.Background5, 150, Easing.OutQuint);
 
-            foreach (var button in buttonsFlow)
+            foreach (var button in visibleButtons)
                 button.UpdateDisplay();
         }
 
-        private void makeButtonAppearFromLeft(ScreenFooterButton button, int index, int count, float startDelay)
-            => button.AppearFromLeft(startDelay + (count - index) * delay_per_button);
+        /// <summary>
+        /// How long the background takes to come in with an overlay's content, and to leave with it.
+        /// These match the mod select overlay's footer content.
+        /// </summary>
+        private const double content_transition_in_duration = 400;
 
-        private void makeButtonAppearFromBottom(ScreenFooterButton button, int index)
-            => button.AppearFromBottom(index * delay_per_button);
+        private const double content_transition_out_duration = 200;
 
-        private void makeButtonDisappearToRight(ScreenFooterButton button, int index, int count, bool expire)
-            => button.DisappearToRight((count - index) * delay_per_button, expire);
+        private void showOverlayContent(VisibilityContainer? content)
+        {
+            if (content == null)
+                return;
 
-        private void makeButtonDisappearToBottom(ScreenFooterButton button, int index, int count, bool expire)
-            => button.DisappearToBottom((count - index) * delay_per_button, expire);
+            content.Show();
+
+            // The overlay may have been closed again before its content was due to come in.
+            if (content == activeOverlayContent)
+                background.FadeIn(content_transition_in_duration, Easing.OutQuint);
+        }
 
         private void showOverlay(OverlayContainer overlay)
         {

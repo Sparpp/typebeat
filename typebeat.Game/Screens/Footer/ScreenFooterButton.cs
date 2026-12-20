@@ -85,6 +85,11 @@ namespace typebeat.Game.Screens.Footer
             }
         }
 
+        /// <summary>
+        /// Whether the button sits in the bottom right corner of the screen, rather than the bottom left one.
+        /// </summary>
+        public bool AtRight { get; init; }
+
         private readonly Container shearedContent;
         private readonly Container uprightContent;
         private readonly Container barContainer;
@@ -276,16 +281,6 @@ namespace typebeat.Game.Screens.Footer
             glowBox.FadeColour(ColourInfo.GradientVertical(buttonAccentColour.Opacity(0f), buttonAccentColour.Opacity(0.2f)), 150, Easing.OutQuint);
         }
 
-        public void AppearFromLeft(double delay)
-        {
-            Content.FinishTransforms();
-            Content.MoveToX(-300f)
-                   .FadeOut()
-                   .Delay(delay)
-                   .MoveToX(0f, 240, Easing.OutCubic)
-                   .FadeIn(240, Easing.OutCubic);
-        }
-
         public void AppearFromBottom(double delay)
         {
             Content.FinishTransforms();
@@ -294,17 +289,6 @@ namespace typebeat.Game.Screens.Footer
                    .Delay(delay)
                    .MoveToY(0f, 240, Easing.OutCubic)
                    .FadeIn(240, Easing.OutCubic);
-        }
-
-        public void DisappearToRight(double delay, bool expire)
-        {
-            Content.FinishTransforms();
-            Content.Delay(delay)
-                   .FadeOut(240, Easing.InOutCubic)
-                   .MoveToX(300f, 360, Easing.InOutCubic);
-
-            if (expire)
-                this.Delay(Content.LatestTransformEndTime - Time.Current).Expire();
         }
 
         public void DisappearToBottom(double delay, bool expire)

@@ -25,11 +25,6 @@ namespace typebeat.Game.Localisation
         public static LocalisableString Rewind => new TranslatableString(getKey(@"rewind"), @"Rewind");
 
         /// <summary>
-        /// "Options"
-        /// </summary>
-        public static LocalisableString Options => new TranslatableString(getKey(@"options"), @"Options");
-
-        /// <summary>
         /// "Local"
         /// </summary>
         public static LocalisableString LocallyModified => new TranslatableString(getKey(@"locally_modified"), @"Local");
@@ -113,16 +108,6 @@ namespace typebeat.Game.Localisation
         /// "Watch replay"
         /// </summary>
         public static LocalisableString WatchReplay => new TranslatableString(getKey(@"watch_replay"), @"Watch replay");
-
-        /// <summary>
-        /// "For all difficulties"
-        /// </summary>
-        public static LocalisableString ForAllDifficulties => new TranslatableString(getKey(@"for_all_difficulties"), @"For all difficulties");
-
-        /// <summary>
-        /// "For selected difficulty"
-        /// </summary>
-        public static LocalisableString ForSelectedDifficulty => new TranslatableString(getKey(@"for_selected_difficulty"), @"For selected difficulty");
 
         /// <summary>
         /// "Update beatmap with online changes"

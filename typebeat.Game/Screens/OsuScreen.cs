@@ -321,8 +321,6 @@ namespace typebeat.Game.Screens
 
         public virtual IReadOnlyList<ScreenFooterButton> CreateFooterButtons() => Array.Empty<ScreenFooterButton>();
 
-        public virtual float FooterLoweredBy => 0;
-
         public virtual bool OnBackButton() => false;
     }
 }

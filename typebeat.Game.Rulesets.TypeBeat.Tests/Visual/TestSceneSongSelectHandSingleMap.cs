@@ -107,6 +107,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("without going inside", () => carousel.EnteredBeatmapSet == null && !carousel.IsShuffling);
         }
 
+        /// <summary>
+        /// There is no difficulty card to right click for such a map, so its mapset card has what can be done with the map itself.
+        /// </summary>
+        [Test]
+        public void TestRightClickMenuHasTheMapsOwnActions()
+        {
+            AddUntilStep("selected card settles in the middle", () => middleCard()?.Selected.Value == true);
+            AddAssert("everything a difficulty's card has", () =>
+            {
+                var menu = middleCard()!.ContextMenuItems.Select(i => i.Text.Value.ToString()).ToArray();
+                return songSelect.GetForwardActions(carousel.CurrentBeatmap!).Select(i => i.Text.Value.ToString()).Except(menu).ToArray();
+            }, () => Is.Empty);
+            AddAssert("editing is there", () => middleCard()!.ContextMenuItems.Any(i => i.Text.Value.ToString() == "Edit"));
+        }
+
         private IEnumerable<HandCardMapset> liveCards() => carousel.ChildrenOfType<HandCardMapset>().Where(c => c.Item != null);
 
         private HandCardMapset? middleCard() => liveCards().SingleOrDefault(c => Math.Abs(c.X - carousel.DrawWidth / 2) < 2);

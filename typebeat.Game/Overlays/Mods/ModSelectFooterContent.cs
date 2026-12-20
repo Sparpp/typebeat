@@ -13,7 +13,6 @@ using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
-using typebeat.Game.Screens.Footer;
 using osuTK;
 
 namespace typebeat.Game.Overlays.Mods
@@ -42,9 +41,6 @@ namespace typebeat.Game.Overlays.Mods
         /// Whether the ranking information and beatmap attributes displays are stacked vertically due to small space.
         /// </summary>
         public bool DisplaysStackedVertically { get; private set; }
-
-        [Resolved]
-        private ScreenFooter? footer { get; set; }
 
         public ModSelectFooterContent(ModSelectOverlay overlay)
         {
@@ -145,11 +141,6 @@ namespace typebeat.Game.Overlays.Mods
         protected override void Update()
         {
             base.Update();
-
-            // The buttons start at the screen edge margin from the footer's left edge, the place of the back button that used to sit there,
-            // wherever the footer places this content.
-            if (footer != null)
-                buttonFlow.Padding = buttonFlow.Padding with { Left = ToLocalSpace(footer.ToScreenSpace(new Vector2(OsuGame.SCREEN_EDGE_MARGIN, 0))).X };
 
             if (beatmapAttributesDisplay != null)
             {

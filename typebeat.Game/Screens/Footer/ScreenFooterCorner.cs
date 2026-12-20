@@ -1,0 +1,151 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Input;
+using osu.Framework.Utils;
+using osuTK;
+
+namespace typebeat.Game.Screens.Footer
+{
+    /// <summary>
+    /// The footer's buttons in one of the bottom corners of the screen. They sit low, with only their tops in view, and pop up
+    /// while the mouse is near them.
+    /// </summary>
+    public partial class ScreenFooterCorner : CompositeDrawable
+    {
+        /// <summary>
+        /// How much of a button is in view while it sits low: enough for its icon.
+        /// </summary>
+        private const float low_height = 34;
+
+        /// <summary>
+        /// How much of a button is in view while it is up. The rest, its rounded bottom corners, stays out of sight.
+        /// </summary>
+        private const float up_height = ScreenFooterButton.HEIGHT - ScreenFooterButton.CORNER_RADIUS;
+
+        /// <summary>
+        /// How near the mouse has to come to the buttons, to the side of them and above them, for them to pop up.
+        /// </summary>
+        private const float near_distance = 60;
+
+        private const double pop_half_time = 45;
+
+        private readonly Container buttons;
+        private readonly FillFlowContainer<ScreenFooterButton> visibleFlow;
+        private readonly Container<ScreenFooterButton> hiddenContainer;
+        private readonly NearArea nearArea;
+
+        private InputManager inputManager = null!;
+
+        private bool up;
+
+        public ScreenFooterCorner(Anchor corner)
+        {
+            Anchor = corner;
+            Origin = corner;
+            AutoSizeAxes = Axes.Both;
+
+            InternalChildren = new Drawable[]
+            {
+                // Behind the buttons, which take the mouse themselves.
+                nearArea = new NearArea
+                {
+                    Anchor = corner,
+                    Origin = corner,
+                    BypassAutoSizeAxes = Axes.Both,
+                },
+                buttons = new Container
+                {
+                    Anchor = corner,
+                    Origin = corner,
+                    AutoSizeAxes = Axes.Both,
+                    Margin = new MarginPadding { Horizontal = OsuGame.SCREEN_EDGE_MARGIN },
+                    Y = ScreenFooterButton.HEIGHT - low_height,
+                    Children = new Drawable[]
+                    {
+                        visibleFlow = new FillFlowContainer<ScreenFooterButton>
+                        {
+                            Name = "Visible footer buttons",
+                            Anchor = corner,
+                            Origin = corner,
+                            Direction = FillDirection.Horizontal,
+                            Spacing = new Vector2(7, 0),
+                            AutoSizeAxes = Axes.Both,
+                        },
+                        hiddenContainer = new Container<ScreenFooterButton>
+                        {
+                            Name = "Hidden footer buttons",
+                            Anchor = corner,
+                            Origin = corner,
+                            AutoSizeAxes = Axes.Both,
+                        },
+                    }
+                },
+            };
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+            inputManager = GetContainingInputManager()!;
+        }
+
+        public IReadOnlyList<ScreenFooterButton> VisibleButtons => visibleFlow.Children;
+
+        /// <summary>
+        /// The width the visible buttons take.
+        /// </summary>
+        public float ButtonsWidth => visibleFlow.LayoutSize.X;
+
+        public void AddButton(ScreenFooterButton button) => visibleFlow.Add(button);
+
+        /// <summary>
+        /// Takes a visible button out of the row. It stays where it can be seen leaving.
+        /// </summary>
+        public void HideButton(ScreenFooterButton button)
+        {
+            button.State.Value = Visibility.Hidden;
+            visibleFlow.Remove(button, false);
+            hiddenContainer.Add(button);
+        }
+
+        /// <summary>
+        /// Puts a hidden button back, at the end of the row.
+        /// </summary>
+        public void ShowButton(ScreenFooterButton button)
+        {
+            button.State.Value = Visibility.Visible;
+            hiddenContainer.Remove(button, false);
+            visibleFlow.Add(button);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            nearArea.Size = visibleFlow.Count == 0 ? Vector2.Zero : new Vector2(OsuGame.SCREEN_EDGE_MARGIN + ButtonsWidth + near_distance, up_height + near_distance);
+
+            // The button of an open overlay is what closes it, on the bar with the overlay's other controls.
+            if (visibleFlow.Any(b => b.OverlayState.Value == Visibility.Visible))
+                up = true;
+            // Not while something is being dragged past.
+            else if (!inputManager.CurrentState.Mouse.Buttons.HasAnyButtonPressed)
+                up = nearArea.IsHovered || visibleFlow.Any(b => b.IsHovered);
+
+            buttons.Y = (float)Interpolation.DampContinuously(buttons.Y, ScreenFooterButton.HEIGHT - (up ? up_height : low_height), pop_half_time, Math.Abs(Time.Elapsed));
+        }
+
+        /// <summary>
+        /// Knows whether the mouse is in it with nothing in front of it. Takes nothing from what is behind it.
+        /// </summary>
+        private partial class NearArea : Drawable
+        {
+            public override bool HandlePositionalInput => true;
+        }
+    }
+}

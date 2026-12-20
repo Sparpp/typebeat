@@ -103,11 +103,6 @@ namespace typebeat.Game.Screens
         IReadOnlyList<ScreenFooterButton> CreateFooterButtons();
 
         /// <summary>
-        /// How far below its place at the bottom of the screen the footer sits on this screen, read every frame.
-        /// </summary>
-        float FooterLoweredBy { get; }
-
-        /// <summary>
         /// Whether mod track adjustments should be applied on entering this screen.
         /// A <see langword="null"/> value means that the parent screen's value of this setting will be used.
         /// </summary>

@@ -307,6 +307,17 @@ namespace typebeat.Game.Screens.Select
 
                 List<MenuItem> items = new List<MenuItem>();
 
+                // A mapset of a single map is never gone into, so this card is the only one there is for that map.
+                if (songSelect != null && VisibleBeatmaps.Value is { Count: 1 } single)
+                {
+                    items.AddRange(songSelect.GetForwardActions(single.Single()));
+                    items.Add(new OsuMenuItemSpacer());
+                    items.Add(IntroBeatdropPool.CreateSetMenuItem(beatmaps, beatmapSet));
+                    items.Add(new OsuMenuItemSpacer());
+                    addSetManagement();
+                    return items.ToArray();
+                }
+
                 if (!Expanded.Value)
                 {
                     items.Add(new OsuMenuItem(WebCommonStrings.ButtonsExpand.ToSentence(), MenuItemType.Highlighted, () => TriggerClick()));
@@ -340,11 +351,16 @@ namespace typebeat.Game.Screens.Select
 
                 items.Add(new OsuMenuItem(CommonStrings.Collections) { Items = collectionItems });
 
-                if (beatmapSet.Beatmaps.Any(b => b.Hidden))
-                    items.Add(new OsuMenuItem(SongSelectStrings.RestoreAllHidden, MenuItemType.Standard, () => songSelect?.RestoreAllHidden(beatmapSet)));
-
-                items.Add(new OsuMenuItem(CommonStrings.DeleteWithConfirmation, MenuItemType.Destructive, () => songSelect?.Delete(beatmapSet)));
+                addSetManagement();
                 return items.ToArray();
+
+                void addSetManagement()
+                {
+                    if (beatmapSet.Beatmaps.Any(b => b.Hidden))
+                        items.Add(new OsuMenuItem(SongSelectStrings.RestoreAllHidden, MenuItemType.Standard, () => songSelect?.RestoreAllHidden(beatmapSet)));
+
+                    items.Add(new OsuMenuItem(CommonStrings.DeleteWithConfirmation, MenuItemType.Destructive, () => songSelect?.Delete(beatmapSet)));
+                }
             }
         }
 

@@ -105,7 +105,7 @@ namespace typebeat.Game.Screens.Footer
                 else
                 {
                     // ensure the current buttons are immediately disabled on screen change (so they can't be pressed).
-                    Footer.SetButtons([], () => osuScreen.FooterLoweredBy);
+                    Footer.SetButtons([]);
 
                     osuScreen.OnLoadComplete += _ => updateFooterButtons();
                 }
@@ -116,7 +116,7 @@ namespace typebeat.Game.Screens.Footer
 
                     osuScreen.LoadComponentsAgainstScreenDependencies(buttons);
 
-                    Footer.SetButtons(buttons, () => osuScreen.FooterLoweredBy);
+                    Footer.SetButtons(buttons);
                     Footer.Show();
                 }
             }

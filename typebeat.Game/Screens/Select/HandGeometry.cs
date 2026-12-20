@@ -226,22 +226,6 @@ namespace typebeat.Game.Screens.Select
         public static float MiddleTop(Vector2 screenSize) => screenSize.Y - TOP_FROM_BOTTOM;
 
         /// <summary>
-        /// How far above a selected card the mouse brings the footer up from.
-        /// </summary>
-        public const float FOOTER_AREA_ABOVE = 35;
-
-        /// <summary>
-        /// The top of the area the mouse brings the footer up from, at <paramref name="distanceFromCentre"/> from the horizontal
-        /// centre of the screen. It follows the arc, a little above a selected card.
-        /// </summary>
-        public static float FooterAreaTop(float distanceFromCentre, Vector2 screenSize, bool inverted)
-        {
-            float radius = RADIUS + arcSide(inverted) * (SELECTED_LIFT + FOOTER_AREA_ABOVE);
-
-            return Pivot(screenSize, inverted).Y - arcSide(inverted) * MathF.Sqrt(Math.Max(0, radius * radius - distanceFromCentre * distanceFromCentre));
-        }
-
-        /// <summary>
         /// How far each card of a mapset's stack shows past the one in front of it, to the right.
         /// </summary>
         public const float STACK_EDGE = 9;
