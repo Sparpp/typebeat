@@ -8,21 +8,16 @@ namespace typebeat.Game.Screens.Select
 {
     /// <summary>
     /// The shape of song select's hand of cards, in one place so it can be tuned. Every length is in screen units
-    /// (the game's 768 tall space). Cards sit on a big circle whose centre is far below the screen: the middle card
-    /// stands upright at the top of the arc and the others tilt with it.
+    /// (the game's 768 tall space). Cards sit on a big circle and tilt with it, the middle card upright. While the hand shows
+    /// mapsets the arc is inverted: the circle's centre is far above the screen, so the middle card is the lowest. While it shows
+    /// the difficulties of a mapset the centre is far below the screen, and the middle card is the highest.
     /// </summary>
     public static class HandGeometry
     {
         /// <summary>
-        /// EXPERIMENTAL. Turns the arc over: the pivot is above the hand, so the middle card sits lowest and the cards to
-        /// either side rise and lean in towards the middle, where otherwise the middle card sits highest and they fall away.
+        /// 1 while the pivot is below the hand, -1 while it is above it.
         /// </summary>
-        public const bool INVERTED = true;
-
-        /// <summary>
-        /// 1 while the pivot is below the hand, -1 while it is above (see <see cref="INVERTED"/>).
-        /// </summary>
-        private const float arc_side = INVERTED ? -1 : 1;
+        private static float arcSide(bool inverted) => inverted ? -1 : 1;
 
         public const float CARD_WIDTH = 215;
         public const float CARD_HEIGHT = 311;
@@ -178,7 +173,7 @@ namespace typebeat.Game.Screens.Select
         /// <summary>
         /// The radius of the circle the bottoms of the group tabs sit on.
         /// </summary>
-        public static float TabRadius => RADIUS + arc_side * (SELECTED_LIFT + TAB_LIFT);
+        public static float TabRadius(bool inverted) => RADIUS + arcSide(inverted) * (SELECTED_LIFT + TAB_LIFT);
 
         public static float StepRadians => MathF.PI * STEP_DEGREES / 180;
 
@@ -192,15 +187,15 @@ namespace typebeat.Game.Screens.Select
         /// lifted along the radius by <paramref name="lift"/> (always upwards), on a screen of <paramref name="screenSize"/>.
         /// </summary>
         /// <returns>The position of the top centre of the card and its rotation in degrees (clockwise).</returns>
-        public static HandPose Fan(float slot, float lift, Vector2 screenSize)
+        public static HandPose Fan(float slot, float lift, Vector2 screenSize, bool inverted)
         {
             float angle = slot * StepRadians;
-            float radius = RADIUS + arc_side * lift;
-            float pivotY = Pivot(screenSize).Y;
+            float radius = RADIUS + arcSide(inverted) * lift;
+            float pivotY = Pivot(screenSize, inverted).Y;
 
             return new HandPose(
-                new Vector2(screenSize.X / 2 + radius * MathF.Sin(angle), pivotY - arc_side * radius * MathF.Cos(angle)),
-                arc_side * slot * STEP_DEGREES * TILT);
+                new Vector2(screenSize.X / 2 + radius * MathF.Sin(angle), pivotY - arcSide(inverted) * radius * MathF.Cos(angle)),
+                arcSide(inverted) * slot * STEP_DEGREES * TILT);
         }
 
         /// <summary>
@@ -208,21 +203,22 @@ namespace typebeat.Game.Screens.Select
         /// strip (negative to the left), on a screen of <paramref name="screenSize"/>.
         /// </summary>
         /// <returns>The position of the bottom centre of the tab and its rotation in degrees (clockwise).</returns>
-        public static HandPose TabPose(float arc, Vector2 screenSize)
+        public static HandPose TabPose(float arc, Vector2 screenSize, bool inverted)
         {
-            float angle = arc / TabRadius;
-            var pivot = Pivot(screenSize);
+            float radius = TabRadius(inverted);
+            float angle = arc / radius;
+            var pivot = Pivot(screenSize, inverted);
 
             return new HandPose(
-                new Vector2(pivot.X + TabRadius * MathF.Sin(angle), pivot.Y - arc_side * TabRadius * MathF.Cos(angle)),
-                arc_side * angle * 180 / MathF.PI * TILT);
+                new Vector2(pivot.X + radius * MathF.Sin(angle), pivot.Y - arcSide(inverted) * radius * MathF.Cos(angle)),
+                arcSide(inverted) * angle * 180 / MathF.PI * TILT);
         }
 
         /// <summary>
         /// The pivot of the arc: horizontally centred, <see cref="RADIUS"/> below the top of the middle card
-        /// (above it while the arc is <see cref="INVERTED"/>).
+        /// (above it while the arc is inverted).
         /// </summary>
-        public static Vector2 Pivot(Vector2 screenSize) => new Vector2(screenSize.X / 2, MiddleTop(screenSize) + arc_side * RADIUS);
+        public static Vector2 Pivot(Vector2 screenSize, bool inverted) => new Vector2(screenSize.X / 2, MiddleTop(screenSize) + arcSide(inverted) * RADIUS);
 
         /// <summary>
         /// The top edge of the middle card when it is not lifted.
@@ -238,11 +234,11 @@ namespace typebeat.Game.Screens.Select
         /// The top of the area the mouse brings the footer up from, at <paramref name="distanceFromCentre"/> from the horizontal
         /// centre of the screen. It follows the arc, a little above a selected card.
         /// </summary>
-        public static float FooterAreaTop(float distanceFromCentre, Vector2 screenSize)
+        public static float FooterAreaTop(float distanceFromCentre, Vector2 screenSize, bool inverted)
         {
-            float radius = RADIUS + arc_side * (SELECTED_LIFT + FOOTER_AREA_ABOVE);
+            float radius = RADIUS + arcSide(inverted) * (SELECTED_LIFT + FOOTER_AREA_ABOVE);
 
-            return Pivot(screenSize).Y - arc_side * MathF.Sqrt(Math.Max(0, radius * radius - distanceFromCentre * distanceFromCentre));
+            return Pivot(screenSize, inverted).Y - arcSide(inverted) * MathF.Sqrt(Math.Max(0, radius * radius - distanceFromCentre * distanceFromCentre));
         }
 
         /// <summary>
@@ -276,18 +272,18 @@ namespace typebeat.Game.Screens.Select
         /// rest at any point along the arc: this is the highest point of any card's top edge there, wherever the cards are.
         /// </summary>
         /// <returns>The y of that point, or the bottom of the screen where no card can reach.</returns>
-        public static float ReachAt(float distanceFromCentre, float lift, Vector2 screenSize)
+        public static float ReachAt(float distanceFromCentre, float lift, Vector2 screenSize, bool inverted)
         {
             float x = Math.Abs(distanceFromCentre);
-            float pivotY = Pivot(screenSize).Y;
-            float radius = RADIUS + arc_side * lift;
+            float pivotY = Pivot(screenSize, inverted).Y;
+            float radius = RADIUS + arcSide(inverted) * lift;
             float highest = screenSize.Y;
 
             // The hand is symmetric, so one side of it is enough.
             for (float slot = -VISIBLE_SLOTS - 1; slot <= VISIBLE_SLOTS + 1; slot += reach_step_slots)
             {
                 float angle = slot * StepRadians;
-                float tilt = arc_side * angle * TILT;
+                float tilt = arcSide(inverted) * angle * TILT;
 
                 // The top edge runs from the top centre of the card along its tilt, half a card either way.
                 float along = (x - radius * MathF.Sin(angle)) / MathF.Cos(tilt);
@@ -295,26 +291,26 @@ namespace typebeat.Game.Screens.Select
                 if (Math.Abs(along) > CARD_WIDTH / 2)
                     continue;
 
-                highest = Math.Min(highest, pivotY - arc_side * radius * MathF.Cos(angle) + along * MathF.Sin(tilt));
+                highest = Math.Min(highest, pivotY - arcSide(inverted) * radius * MathF.Cos(angle) + along * MathF.Sin(tilt));
             }
 
             return highest;
         }
 
-        private static Vector2 bandTopSize;
+        private static (Vector2, bool) bandTopFor;
         private static float bandTop;
 
         /// <summary>
         /// The top of the band of the screen the hand claims for input: <see cref="INPUT_BAND_ABOVE"/> above the highest point
         /// a card reaches anywhere across a screen of <paramref name="screenSize"/>.
         /// </summary>
-        public static float BandTop(Vector2 screenSize)
+        public static float BandTop(Vector2 screenSize, bool inverted)
         {
-            if (screenSize != bandTopSize)
+            if (bandTopFor != (screenSize, inverted))
             {
                 // The middle card is the highest of the hand, or the cards at the edges of the screen are.
-                bandTop = Math.Min(MiddleTop(screenSize), ReachAt(screenSize.X / 2, 0, screenSize)) - INPUT_BAND_ABOVE;
-                bandTopSize = screenSize;
+                bandTop = Math.Min(MiddleTop(screenSize), ReachAt(screenSize.X / 2, 0, screenSize, inverted)) - INPUT_BAND_ABOVE;
+                bandTopFor = (screenSize, inverted);
             }
 
             return bandTop;
@@ -322,10 +318,11 @@ namespace typebeat.Game.Screens.Select
 
         /// <summary>
         /// The lowest a panel may reach at <paramref name="distanceFromCentre"/> from the horizontal centre of a screen of
-        /// <paramref name="screenSize"/> and still stay clear of the hand, a selected card included.
+        /// <paramref name="screenSize"/> and still stay clear of the hand, a selected card included, whichever
+        /// way the arc is turned: the panels keep their place when it turns over.
         /// </summary>
         public static float PanelBottomAt(float distanceFromCentre, Vector2 screenSize)
-            => ReachAt(distanceFromCentre, SELECTED_LIFT, screenSize) - PANEL_GAP;
+            => Math.Min(ReachAt(distanceFromCentre, SELECTED_LIFT, screenSize, true), ReachAt(distanceFromCentre, SELECTED_LIFT, screenSize, false)) - PANEL_GAP;
 
         /// <summary>
         /// The lowest point a panel over the middle of the hand may reach while the group tabs are shown above it.

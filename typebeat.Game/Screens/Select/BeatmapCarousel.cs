@@ -983,6 +983,12 @@ namespace typebeat.Game.Screens.Select
         public override bool PropagatePositionalInputSubTree => base.PropagatePositionalInputSubTree && shuffle == null;
 
         /// <summary>
+        /// Whether the middle of the hand is its lowest point, as it is for mapsets. Inside a mapset the arc is turned over. It
+        /// changes while the shuffle has the cards gathered, so they are dealt onto the new arc.
+        /// </summary>
+        public bool ArcInverted => EnteredBeatmapSet == null;
+
+        /// <summary>
         /// The band the hand takes input in: from a little above the highest card down to the bottom of the screen.
         /// </summary>
         protected override bool ReceivesInputAt(Vector2 screenSpacePosition)
@@ -990,12 +996,12 @@ namespace typebeat.Game.Screens.Select
             var local = ToLocalSpace(screenSpacePosition);
 
             return local.X >= 0 && local.X <= DrawWidth && local.Y <= DrawHeight
-                   && local.Y >= HandGeometry.BandTop(DrawSize);
+                   && local.Y >= HandGeometry.BandTop(DrawSize, ArcInverted);
         }
 
         protected override void Update()
         {
-            loadingBand.Height = Math.Max(0, DrawHeight - HandGeometry.BandTop(DrawSize));
+            loadingBand.Height = Math.Max(0, DrawHeight - HandGeometry.BandTop(DrawSize, ArcInverted));
 
             // Before the carousel creates this frame's cards, so a change applied at once never shows the old view's cards.
             if (shuffle == null)
@@ -1009,6 +1015,7 @@ namespace typebeat.Game.Screens.Select
             // The tab of the wanted group lights up at once, without waiting for the shuffle; the strip fades away
             // as the cards sink out of view.
             groupTabs.Highlighted = desiredGroup ?? ExpandedGroup;
+            groupTabs.ArcInverted = ArcInverted;
             groupTabs.Alpha = 1 - selectionFocusOffset / (HandGeometry.TOP_FROM_BOTTOM + HandGeometry.CARD_HEIGHT);
 
             if (shuffle != null)
@@ -1212,7 +1219,7 @@ namespace typebeat.Game.Screens.Select
             card.PlaceOnArc(slot,
                 (selected ? HandGeometry.SELECTED_LIFT : 0) + (hovered ? HandGeometry.HOVER_LIFT : 0),
                 selected ? 0 : selectionFocusOffset,
-                HandGeometry.SETTLE_HALF_TIME, elapsed, DrawSize);
+                HandGeometry.SETTLE_HALF_TIME, elapsed, DrawSize, ArcInverted);
 
             // Front to back: the hovered card, the selected card, then by distance from the middle of the hand.
             SetPanelDepth(card, hovered ? -3000 : selected ? -2000 : -1000 + Math.Abs(slot) * 10);

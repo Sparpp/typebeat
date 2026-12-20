@@ -172,7 +172,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private Vector2 topCentre(HandCard card) => carousel.ToLocalSpace(card.ToScreenSpace(new Vector2(HandGeometry.CARD_WIDTH / 2, 0)));
 
-        private float distanceFromPivot(HandCard card) => Vector2.Distance(topCentre(card), HandGeometry.Pivot(carousel.DrawSize));
+        private float distanceFromPivot(HandCard card) => Vector2.Distance(topCentre(card), HandGeometry.Pivot(carousel.DrawSize, carousel.ArcInverted));
 
         protected override void UpdateAfterChildren()
         {

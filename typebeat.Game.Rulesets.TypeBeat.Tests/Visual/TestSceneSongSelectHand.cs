@@ -128,6 +128,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestArcTurnsOverInsideAMapset()
+        {
+            AddUntilStep("mapsets: the cards either side lean in", () => leans().Any() && leans().All(l => l < 0));
+
+            goInsideSelectedMapset();
+            AddUntilStep("difficulties: the cards either side lean out", () => leans().Any() && leans().All(l => l > 0));
+
+            AddStep("press back", () => InputManager.Key(Key.Escape));
+            AddUntilStep("back at the mapset level", () => carousel.EnteredBeatmapSet == null && !carousel.IsShuffling);
+            AddUntilStep("mapsets: the cards either side lean in", () => leans().Any() && leans().All(l => l < 0));
+
+            // Positive for a card that leans away from the middle of the hand.
+            float[] leans() => liveCards<HandCard>().Where(c => Math.Abs(c.X - handMiddle) > 20).Select(c => c.Rotation * Math.Sign(c.X - handMiddle)).ToArray();
+        }
+
+        [Test]
         public void TestEnterOnFreshlySelectedMapsetGoesInside()
         {
             Guid target = Guid.Empty;

@@ -194,7 +194,7 @@ namespace typebeat.Game.Screens.Select
         /// (towards <paramref name="lift"/> and <paramref name="sinkTarget"/>), and whatever still separates it from that
         /// pose (where it came from) decays to nothing, each closing half the distance every <paramref name="halfTime"/> milliseconds.
         /// </summary>
-        public void PlaceOnArc(float slot, float lift, float sinkTarget, double halfTime, double elapsed, Vector2 screenSize)
+        public void PlaceOnArc(float slot, float lift, float sinkTarget, double halfTime, double elapsed, Vector2 screenSize, bool inverted)
         {
             if (!PoseInitialised)
             {
@@ -208,7 +208,7 @@ namespace typebeat.Game.Screens.Select
             else if (!onArc)
             {
                 // Coming from somewhere off the arc (the shuffle's stack): it moves from there to the arc.
-                var from = HandGeometry.Fan(slot + slotOffset, Lift, screenSize);
+                var from = HandGeometry.Fan(slot + slotOffset, Lift, screenSize, inverted);
                 positionOffset = Position - new Vector2(0, sink) - from.Position;
                 rotationOffset = Rotation - from.Rotation;
             }
@@ -223,7 +223,7 @@ namespace typebeat.Game.Screens.Select
                 rotationOffset = (float)Interpolation.DampContinuously(rotationOffset, 0, halfTime, elapsed);
             }
 
-            var pose = HandGeometry.Fan(slot + slotOffset, Lift, screenSize);
+            var pose = HandGeometry.Fan(slot + slotOffset, Lift, screenSize, inverted);
 
             Position = pose.Position + positionOffset + new Vector2(0, sink);
             Rotation = pose.Rotation + rotationOffset;

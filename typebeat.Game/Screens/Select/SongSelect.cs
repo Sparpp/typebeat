@@ -455,7 +455,7 @@ namespace typebeat.Game.Screens.Select
             var position = carousel.ToLocalSpace(screenSpacePosition);
 
             return position.X >= 0 && position.X <= size.X && position.Y <= size.Y
-                   && position.Y >= HandGeometry.FooterAreaTop(position.X - size.X / 2, size);
+                   && position.Y >= HandGeometry.FooterAreaTop(position.X - size.X / 2, size, carousel.ArcInverted);
         }
 
         private void updateFooter()
@@ -518,6 +518,7 @@ namespace typebeat.Game.Screens.Select
 
         private Vector2 lastLayoutSize;
         private float wingBottom;
+        private float centreBottom;
 
         protected override void Update()
         {
@@ -561,6 +562,7 @@ namespace typebeat.Game.Screens.Select
             if (handSize != lastLayoutSize)
             {
                 wingBottom = Math.Max(0, HandGeometry.PanelBottomAt(handSize.X / 2 - wingWidth, handSize));
+                centreBottom = HandGeometry.PanelBottomAt(0, handSize);
                 lastLayoutSize = handSize;
             }
 
@@ -573,9 +575,9 @@ namespace typebeat.Game.Screens.Select
             float gapWidth = Math.Max(0, handSize.X - wingWidth * 2);
 
             // The centre column ends above the highest point of the hand (above the group tabs while they are shown).
-            float centreBottom = carousel.GroupTabsShown ? HandGeometry.PanelBottomAboveTabs(handSize) : HandGeometry.PanelBottomAt(0, handSize);
+            float columnBottom = carousel.GroupTabsShown ? HandGeometry.PanelBottomAboveTabs(handSize) : centreBottom;
 
-            centreColumn.Size = new Vector2(Math.Max(0, gapWidth - wing_spacing * 2), Math.Max(0, centreBottom));
+            centreColumn.Size = new Vector2(Math.Max(0, gapWidth - wing_spacing * 2), Math.Max(0, columnBottom));
 
             rightCluster.Width = Math.Max(0, wingWidth - OsuGame.SCREEN_EDGE_MARGIN);
 
