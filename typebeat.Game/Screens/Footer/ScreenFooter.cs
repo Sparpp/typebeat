@@ -30,10 +30,10 @@ namespace typebeat.Game.Screens.Footer
         public const int HEIGHT = 50;
 
         /// <summary>
-        /// Where the overlay-provided content starts when there is no button beside it. It keeps the place it had beside the back
-        /// button that used to sit at the left edge.
+        /// Where the buttons start, or the overlay-provided content when there are none. The place they had beside the back button that
+        /// used to sit at the left edge.
         /// </summary>
-        private const float overlay_content_left = OsuGame.SCREEN_EDGE_MARGIN + 300;
+        private const float content_left = OsuGame.SCREEN_EDGE_MARGIN + 300;
 
         private const float delay_per_button = 30;
         private const double transition_duration = 500;
@@ -51,9 +51,9 @@ namespace typebeat.Game.Screens.Footer
 
         private Box background = null!;
         private Container overlayContentContainer = null!;
-        private ScreenFooterCorner corner = null!;
+        private ScreenFooterButtonRow buttonRow = null!;
 
-        private IReadOnlyList<ScreenFooterButton> visibleButtons => corner.VisibleButtons;
+        private IReadOnlyList<ScreenFooterButton> visibleButtons => buttonRow.VisibleButtons;
 
         // TODO: This has some weird update logic local in this class, but it only works for overlay containers.
         // This is not what we want. The footer is to be displayed on *screens* with different colour schemes.
@@ -95,7 +95,7 @@ namespace typebeat.Game.Screens.Footer
                     RelativeSizeAxes = Axes.Both,
                     Y = -OsuGame.SCREEN_EDGE_MARGIN,
                 },
-                corner = new ScreenFooterCorner(),
+                buttonRow = new ScreenFooterButtonRow { X = content_left },
             };
         }
 
@@ -103,17 +103,12 @@ namespace typebeat.Game.Screens.Footer
         {
             base.Update();
 
-            float buttonsWidth = corner.ButtonsWidth;
-
-            overlayContentContainer.Padding = new MarginPadding
-            {
-                Left = buttonsWidth > 0 ? buttonsWidth : overlay_content_left
-            };
+            overlayContentContainer.Padding = new MarginPadding { Left = content_left + buttonRow.ButtonsWidth };
         }
 
         protected override void PopIn()
         {
-            corner.FadeIn(transition_duration / 4, Easing.OutQuint);
+            buttonRow.FadeIn(transition_duration / 4, Easing.OutQuint);
 
             this.MoveToY(0, transition_duration, Easing.OutQuint)
                 .FadeIn();
@@ -123,7 +118,7 @@ namespace typebeat.Game.Screens.Footer
         {
             // Really we shouldn't need to do this, but some buttons protrude vertically more than expected
             // (see FooterButtonMods).
-            corner.FadeOut(transition_duration, Easing.OutQuint);
+            buttonRow.FadeOut(transition_duration, Easing.OutQuint);
 
             this.MoveToY(ScreenFooterButton.HEIGHT, transition_duration, Easing.OutQuint)
                 .Then()
@@ -143,7 +138,7 @@ namespace typebeat.Game.Screens.Footer
             {
                 var oldButton = oldButtons[i];
 
-                corner.HideButton(oldButton);
+                buttonRow.HideButton(oldButton);
                 oldButton.DisappearToBottom((oldButtons.Length - i) * delay_per_button, true);
             }
 
@@ -158,7 +153,7 @@ namespace typebeat.Game.Screens.Footer
                 }
 
                 Debug.Assert(!newButton.IsLoaded);
-                corner.AddButton(newButton);
+                buttonRow.AddButton(newButton);
 
                 int index = i;
 
@@ -193,7 +188,7 @@ namespace typebeat.Game.Screens.Footer
 
             foreach (var button in temporarilyHiddenButtons)
             {
-                corner.HideButton(button);
+                buttonRow.HideButton(button);
                 button.DisappearToBottom(0, false);
             }
 
@@ -233,7 +228,7 @@ namespace typebeat.Game.Screens.Footer
 
             foreach (var button in temporarilyHiddenButtons)
             {
-                corner.ShowButton(button);
+                buttonRow.ShowButton(button);
 
                 // temporarily bypass autosize on the X axis to prevent the buttons taking space
                 // immediately upon being moved back to the flow.

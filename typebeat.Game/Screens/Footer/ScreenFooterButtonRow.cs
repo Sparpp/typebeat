@@ -13,10 +13,10 @@ using osuTK;
 namespace typebeat.Game.Screens.Footer
 {
     /// <summary>
-    /// The footer's buttons, in a row from the bottom left corner of the screen. They sit low, with only their tops in view, and pop up
+    /// The footer's buttons, in a row along the bottom edge of the screen. They sit low, with only their tops in view, and pop up
     /// while the mouse is near them.
     /// </summary>
-    public partial class ScreenFooterCorner : CompositeDrawable
+    public partial class ScreenFooterButtonRow : CompositeDrawable
     {
         /// <summary>
         /// How much of a button is in view while it sits low: enough for its icon.
@@ -29,7 +29,7 @@ namespace typebeat.Game.Screens.Footer
         private const float up_height = ScreenFooterButton.HEIGHT - ScreenFooterButton.CORNER_RADIUS;
 
         /// <summary>
-        /// How near the mouse has to come to the buttons, to the side of them and above them, for them to pop up.
+        /// How near the mouse has to come to the buttons, to either side of them and above them, for them to pop up.
         /// </summary>
         private const float near_distance = 60;
 
@@ -44,7 +44,7 @@ namespace typebeat.Game.Screens.Footer
 
         private bool up;
 
-        public ScreenFooterCorner()
+        public ScreenFooterButtonRow()
         {
             Anchor = Anchor.BottomLeft;
             Origin = Anchor.BottomLeft;
@@ -58,6 +58,7 @@ namespace typebeat.Game.Screens.Footer
                     Anchor = Anchor.BottomLeft,
                     Origin = Anchor.BottomLeft,
                     BypassAutoSizeAxes = Axes.Both,
+                    X = -near_distance,
                 },
                 buttons = new Container
                 {
@@ -127,7 +128,7 @@ namespace typebeat.Game.Screens.Footer
         {
             base.Update();
 
-            nearArea.Size = visibleFlow.Count == 0 ? Vector2.Zero : new Vector2(ButtonsWidth + near_distance, up_height + near_distance);
+            nearArea.Size = visibleFlow.Count == 0 ? Vector2.Zero : new Vector2(ButtonsWidth + near_distance * 2, up_height + near_distance);
 
             // The button of an open overlay is what closes it, on the bar with the overlay's other controls.
             if (visibleFlow.Any(b => b.OverlayState.Value == Visibility.Visible))

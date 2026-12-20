@@ -22,8 +22,8 @@ using osuTK.Input;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// Song select's footer buttons as the whole game places them: mods in the bottom left corner of the screen and random beside it,
-    /// low until the mouse comes near.
+    /// Song select's footer buttons as the whole game places them: mods and random beside each other at the bottom, where they were
+    /// next to a back button, low until the mouse comes near.
     /// </summary>
     public partial class TestSceneSongSelectFooterButtons : OsuGameTestScene
     {
@@ -56,17 +56,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestButtonsInTheCornerPopUpWhenTheMouseIsNear()
+        public void TestButtonsPopUpWhenTheMouseIsNear()
         {
             enterSongSelect();
 
             AddAssert("only the two buttons", () => footer.ChildrenOfType<ScreenFooterButton>().Count(), () => Is.EqualTo(2));
-            AddUntilStep("mods at the left edge", () => footer.ToLocalSpace(modsButton.ScreenSpaceDrawQuad.TopLeft).X, () => Is.EqualTo(0).Within(0.5f));
+            AddUntilStep("mods where it was beside the back button", () => footer.ToLocalSpace(modsButton.ScreenSpaceDrawQuad.TopLeft).X, () => Is.EqualTo(312).Within(0.5f));
             AddUntilStep("random right of it, the spacing between them", () => footer.ToLocalSpace(randomButton.ScreenSpaceDrawQuad.TopLeft).X - footer.ToLocalSpace(modsButton.ScreenSpaceDrawQuad.TopRight).X, () => Is.EqualTo(7).Within(0.5f));
             AddAssert("no bar behind them", () => footerBackground.IsPresent, () => Is.False);
             AddUntilStep("both are low, with their tops in view", () => heightInView(modsButton) is > 20 and < 45 && heightInView(randomButton) is > 20 and < 45);
 
-            foreach (var (name, x) in new (string, Func<float>)[] { ("above mods", () => 60), ("right of random", () => footer.ToLocalSpace(randomButton.ScreenSpaceDrawQuad.TopRight).X + 40) })
+            foreach (var (name, x) in new (string, Func<float>)[] { ("left of mods", () => 280), ("above mods", () => 370), ("right of random", () => footer.ToLocalSpace(randomButton.ScreenSpaceDrawQuad.TopRight).X + 40) })
             {
                 moveMouseTo(name, () => new Vector2(x(), 90));
                 AddUntilStep("both pop up", () => heightInView(modsButton) > 60 && heightInView(randomButton) > 60);
@@ -75,11 +75,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 AddUntilStep("both go back", () => heightInView(modsButton) < 45 && heightInView(randomButton) < 45);
             }
 
-            moveMouseTo("to the right corner", () => new Vector2(footer.DrawWidth - 60, 30));
+            moveMouseTo("to the left corner", () => new Vector2(100, 30));
             AddWaitStep("wait", 10);
             AddAssert("both stay low", () => heightInView(modsButton) < 45 && heightInView(randomButton) < 45);
 
-            moveMouseTo("near them again", () => new Vector2(60, 90));
+            moveMouseTo("near them again", () => new Vector2(370, 90));
             AddUntilStep("both pop up", () => heightInView(randomButton), () => Is.GreaterThan(60));
             AddStep("move the mouse onto random", () => InputManager.MoveMouseTo(randomButton));
             AddWaitStep("wait", 10);
