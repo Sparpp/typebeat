@@ -4,15 +4,13 @@
 using System;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
-using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Localisation;
 using typebeat.Game.Configuration;
-using typebeat.Game.Graphics.UserInterface;
-using typebeat.Game.Graphics.UserInterfaceV2;
+using typebeat.Game.Graphics;
+using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Localisation;
-using typebeat.Game.Online.Leaderboards;
+using typebeat.Game.Overlays;
 using typebeat.Game.Screens.Play.Leaderboards;
 using osuTK;
 
@@ -21,7 +19,7 @@ namespace typebeat.Game.Screens.Select
     public partial class BeatmapRankingArea
     {
         /// <summary>
-        /// The heading of the ranking panel, with the leaderboard's controls: the sort and scope dropdowns on a line of their own below it.
+        /// The heading of the ranking panel, with the line below it that says which scores are shown and switches between them.
         /// </summary>
         public partial class Header : CompositeDrawable
         {
@@ -42,7 +40,7 @@ namespace typebeat.Game.Screens.Select
             public float TotalHeight => controlsTop + controls_height + spacing;
 
             private Container headingLine = null!;
-            private GridContainer controlsLine = null!;
+            private FillFlowContainer controlsLine = null!;
 
             protected override void Update()
             {
@@ -52,8 +50,7 @@ namespace typebeat.Game.Screens.Select
                 controlsLine.Y = controlsTop;
             }
 
-            private ShearedDropdown<BeatmapLeaderboardScope> scopeDropdown = null!;
-            private ShearedDropdown<LeaderboardSortMode> sortDropdown = null!;
+            private ScopeDropdown scopeDropdown = null!;
 
             public IBindable<BeatmapLeaderboardScope> Scope => scopeDropdown.Current;
 
@@ -62,12 +59,8 @@ namespace typebeat.Game.Screens.Select
             /// </summary>
             private readonly Bindable<BeatmapDetailTab> configDetailTab = new Bindable<BeatmapDetailTab>();
 
-            public IBindable<LeaderboardSortMode> Sorting => sortDropdown.Current;
-
-            private readonly Bindable<LeaderboardSortMode> configLeaderboardSortMode = new Bindable<LeaderboardSortMode>();
-
             [BackgroundDependencyLoader]
-            private void load(OsuConfigManager config)
+            private void load(OsuConfigManager config, OverlayColourProvider colourProvider)
             {
                 InternalChildren = new Drawable[]
                 {
@@ -81,39 +74,33 @@ namespace typebeat.Game.Screens.Select
                             Origin = Anchor.Centre,
                         },
                     },
-                    controlsLine = new GridContainer
+                    controlsLine = new FillFlowContainer
                     {
                         RelativeSizeAxes = Axes.X,
                         Height = controls_height,
-                        RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                        ColumnDimensions = new[]
+                        Direction = FillDirection.Horizontal,
+                        Padding = new MarginPadding { Left = 10 },
+                        Spacing = new Vector2(4, 0),
+                        Children = new Drawable[]
                         {
-                            new Dimension(),
-                            new Dimension(GridSizeMode.Absolute, spacing),
-                            new Dimension(),
-                        },
-                        Content = new[]
-                        {
-                            new Drawable[]
+                            new OsuSpriteText
                             {
-                                sortDropdown = new ShearedDropdown<LeaderboardSortMode>(BeatmapLeaderboardWedgeStrings.Sort)
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                    Items = Enum.GetValues<LeaderboardSortMode>(),
-                                },
-                                Empty(),
-                                scopeDropdown = new ScopeDropdown
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                    Current = { Value = BeatmapLeaderboardScope.Global },
-                                },
+                                Margin = new MarginPadding { Vertical = ScopeDropdown.TEXT_MARGIN },
+                                Text = BeatmapLeaderboardWedgeStrings.Showing,
+                                Font = OsuFont.Style.Body,
+                                Colour = colourProvider.Content2,
+                            },
+                            scopeDropdown = new ScopeDropdown
+                            {
+                                Width = 120,
+                                Items = Enum.GetValues<BeatmapLeaderboardScope>(),
+                                Current = { Value = BeatmapLeaderboardScope.Global },
                             },
                         },
                     },
                 };
 
                 config.BindWith(OsuSetting.BeatmapDetailTab, configDetailTab);
-                config.BindWith(OsuSetting.BeatmapLeaderboardSortMode, configLeaderboardSortMode);
             }
 
             protected override void LoadComplete()
@@ -124,23 +111,6 @@ namespace typebeat.Game.Screens.Select
 
                 // Details and Ranking are both shown now, so the stored tab only changes when the scope does.
                 scopeDropdown.Current.BindValueChanged(scope => configDetailTab.Value = mapLeaderboardScopeToDetailTab(scope.NewValue));
-
-                scopeDropdown.Current.BindValueChanged(scope =>
-                {
-                    sortDropdown.Current.Disabled = false;
-
-                    if (scope.NewValue == BeatmapLeaderboardScope.Local)
-                    {
-                        sortDropdown.Current.BindTo(configLeaderboardSortMode);
-                    }
-                    else
-                    {
-                        // future implementation when we have web-side support.
-                        sortDropdown.Current.UnbindFrom(configLeaderboardSortMode);
-                        sortDropdown.Current.Value = LeaderboardSortMode.Score;
-                        sortDropdown.Current.Disabled = true;
-                    }
-                }, true);
             }
 
             #region Reading / writing state from / to configuration
@@ -194,17 +164,6 @@ namespace typebeat.Game.Screens.Select
             }
 
             #endregion
-
-            private partial class ScopeDropdown : ShearedDropdown<BeatmapLeaderboardScope>
-            {
-                public ScopeDropdown()
-                    : base(BeatmapLeaderboardWedgeStrings.Scope)
-                {
-                    Items = Enum.GetValues<BeatmapLeaderboardScope>();
-                }
-
-                protected override LocalisableString GenerateItemText(BeatmapLeaderboardScope item) => item.GetLocalisableDescription();
-            }
         }
     }
 }

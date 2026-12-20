@@ -1,28 +1,31 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Testing;
 using typebeat.Game.Graphics.Containers;
-using typebeat.Game.Graphics.UserInterfaceV2;
+using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Online.Leaderboards;
 using typebeat.Game.Overlays;
 using typebeat.Game.Screens.Play.Leaderboards;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Tests.Visual;
+using osuTK.Input;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// The top of song select's ranking panel: the leaderboard's controls start under the heading, and move up when the heading
-    /// is on the game's top bar instead.
+    /// The top of song select's ranking panel: the line that switches scopes sits under the heading, and moves up when the
+    /// heading is on the game's top bar instead.
     /// </summary>
     [TestFixture]
-    public partial class TestSceneSongSelectRankingHeader : OsuTestScene
+    public partial class TestSceneSongSelectRankingHeader : OsuManualInputManagerTestScene
     {
         [Cached]
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Aquamarine);
@@ -56,7 +59,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     State = { Value = Visibility.Visible },
                 },
             });
-            AddUntilStep("loaded", () => area.IsLoaded && area.ChildrenOfType<ShearedDropdown<LeaderboardSortMode>>().Any());
+            AddUntilStep("loaded", () => area.IsLoaded && area.ChildrenOfType<BeatmapRankingArea.ScopeDropdown>().Any());
         }
 
         [TestCase(true)]
@@ -80,10 +83,43 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 () => Is.GreaterThanOrEqualTo(controls().Max(bottomOf)));
         }
 
+        [Test]
+        public void TestClickingTheScopeSwitchesIt()
+        {
+            BeatmapRankingArea.ScopeDropdown dropdown = null!;
+
+            add(false);
+            AddStep("get the dropdown", () => dropdown = area.ChildrenOfType<BeatmapRankingArea.ScopeDropdown>().Single());
+
+            foreach (var scope in new[] { BeatmapLeaderboardScope.Team, BeatmapLeaderboardScope.Global, BeatmapLeaderboardScope.Local })
+            {
+                AddStep("click the word", () =>
+                {
+                    InputManager.MoveMouseTo(header(dropdown));
+                    InputManager.Click(MouseButton.Left);
+                });
+                AddUntilStep("every scope is listed", () => items(dropdown).Length, () => Is.EqualTo(Enum.GetValues<BeatmapLeaderboardScope>().Length));
+                AddUntilStep("the list is open", () => items(dropdown).All(i => i.IsPresent && i.ScreenSpaceDrawQuad.Height > 1) && menuOf(dropdown).Alpha == 1 && menuOf(dropdown).LatestTransformEndTime <= menuOf(dropdown).Time.Current);
+                AddStep($"click {scope}", () =>
+                {
+                    InputManager.MoveMouseTo(items(dropdown)[(int)scope]);
+                    InputManager.Click(MouseButton.Left);
+                });
+                AddUntilStep($"the leaderboard shows {scope}", () => area.ChildrenOfType<BeatmapLeaderboardWedge>().Single().Scope.Value, () => Is.EqualTo(scope));
+                AddAssert("the line says so", () => string.Join(' ', dropdown.Parent!.ChildrenOfType<OsuSpriteText>().Take(2).Select(t => t.Text.ToString())), () => Is.EqualTo($"Showing {scope}..."));
+                AddUntilStep("the list is closed", () => menuOf(dropdown).State, () => Is.EqualTo(MenuState.Closed));
+            }
+        }
+
+        private static Menu menuOf(Drawable dropdown) => dropdown.ChildrenOfType<Menu>().First();
+
+        private static Drawable[] items(Drawable dropdown) => dropdown.ChildrenOfType<Menu.DrawableMenuItem>().Cast<Drawable>().ToArray();
+
         private Drawable heading => area.ChildrenOfType<SectionHeading>().Single().Parent!;
 
-        private Drawable[] controls() => area.ChildrenOfType<ShearedDropdown<LeaderboardSortMode>>().Cast<Drawable>()
-                                             .Concat(area.ChildrenOfType<ShearedDropdown<BeatmapLeaderboardScope>>()).ToArray();
+        private Drawable[] controls() => area.ChildrenOfType<BeatmapRankingArea.ScopeDropdown>().Select(d => (Drawable)header(d)).ToArray();
+
+        private static BeatmapRankingArea.ScopeDropdown.TextHeader header(Drawable dropdown) => dropdown.ChildrenOfType<BeatmapRankingArea.ScopeDropdown.TextHeader>().Single();
 
         private float bottomOf(Drawable drawable) => area.ToLocalSpace(drawable.ScreenSpaceDrawQuad.BottomLeft).Y;
     }

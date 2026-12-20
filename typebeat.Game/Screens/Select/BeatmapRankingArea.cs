@@ -47,7 +47,6 @@ namespace typebeat.Game.Screens.Select
 
             // The header's controls exist once it has loaded, which it has by now.
             leaderboard.Scope.BindTarget = header.Scope;
-            leaderboard.Sorting.BindTarget = header.Sorting;
 
             leaderboard.Show();
         }

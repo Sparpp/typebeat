@@ -81,7 +81,6 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.Skin, SkinInfo.ARGON_SKIN.ToString());
 
             SetDefault(OsuSetting.BeatmapDetailTab, BeatmapDetailTab.Local);
-            SetDefault(OsuSetting.BeatmapLeaderboardSortMode, LeaderboardSortMode.Score);
 
             SetDefault(OsuSetting.SeparateAllDifficulties, false);
             SetDefault(OsuSetting.DisplayStarsMinimum, 0.0, 0, 10, 0.1);
@@ -417,7 +416,6 @@ namespace typebeat.Game.Configuration
         // writes the file without it. Do not reuse the name for something else.
 
         BeatmapDetailTab,
-        BeatmapLeaderboardSortMode,
         Username,
         SavePassword,
         SaveUsername,

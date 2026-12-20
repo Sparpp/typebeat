@@ -10,9 +10,9 @@ namespace typebeat.Game.Localisation
         private const string prefix = @"typebeat.Game.Resources.Localisation.BeatmapLeaderboardWedge";
 
         /// <summary>
-        /// "Scope"
+        /// "Showing"
         /// </summary>
-        public static LocalisableString Scope => new TranslatableString(getKey(@"scope"), @"Scope");
+        public static LocalisableString Showing => new TranslatableString(getKey(@"showing"), @"Showing");
 
         /// <summary>
         /// "Local"
@@ -38,11 +38,6 @@ namespace typebeat.Game.Localisation
         /// "Team"
         /// </summary>
         public static LocalisableString Team => new TranslatableString(getKey(@"team"), @"Team");
-
-        /// <summary>
-        /// "Sort"
-        /// </summary>
-        public static LocalisableString Sort => new TranslatableString(getKey(@"sort"), @"Sort");
 
         /// <summary>
         /// "Score"
