@@ -88,7 +88,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void TheHandReachesTheRowWhereverACardCanBe()
         {
-            float lastCard = HandGeometry.Fan(HandGeometry.VISIBLE_SLOTS + 1, 0, screen).Position.X - screen.X / 2 + HandGeometry.CARD_WIDTH / 2;
+            float lastCard = HandGeometry.Fan(HandGeometry.VisibleSlots(screen.X) + 1, 0, screen).Position.X - screen.X / 2 + HandGeometry.CARD_WIDTH / 2;
 
             Assert.Multiple(() =>
             {
@@ -100,6 +100,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                 Assert.That(HandGeometry.ReachAt(lastCard + 1, 0, screen), Is.EqualTo(screen.Y), "past the last card a card can be");
             });
+        }
+
+        [TestCase(1440)]
+        [TestCase(2730)] // 32:9
+        [TestCase(7200)] // the lowest UI scale, 0.2
+        public void TestThereAreCardsAcrossTheWholeScreen(float width)
+        {
+            var screen = new Vector2(width, 768);
+            float lastCard = HandGeometry.Fan(HandGeometry.VisibleSlots(width), 0, screen).Position.X;
+
+            // The card after it starts where the screen has ended.
+            Assert.That(lastCard + HandGeometry.SLOT_LENGTH - HandGeometry.CARD_WIDTH / 2, Is.GreaterThanOrEqualTo(width));
         }
 
         [Test]

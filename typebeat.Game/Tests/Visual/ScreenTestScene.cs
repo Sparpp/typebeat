@@ -85,7 +85,7 @@ namespace typebeat.Game.Tests.Visual
         {
             base.LoadComplete();
 
-            AddSliderStep("ui scale", 0.8f, 1.6f, 1f, scale => config.SetValue(OsuSetting.UIScale, scale));
+            AddSliderStep("ui scale", 0.2f, 1.6f, 1f, scale => config.SetValue(OsuSetting.UIScale, scale));
         }
 
         protected virtual void BackButtonPressed() => Stack.Exit();

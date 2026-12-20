@@ -78,9 +78,10 @@ namespace typebeat.Game.Screens.Select
         public const int STACK_SIZE = 7;
 
         /// <summary>
-        /// How many slots either side of the middle count as on screen, for which items get a card.
+        /// How many slots either side of the middle count as on screen, for which items get a card: enough to fill a screen
+        /// <paramref name="screenWidth"/> wide, which is much wider than usual at a low UI scale.
         /// </summary>
-        public const float VISIBLE_SLOTS = 6.5f;
+        public static float VisibleSlots(float screenWidth) => Math.Max(6.5f, (screenWidth + CARD_WIDTH) / 2 / SLOT_LENGTH);
 
         /// <summary>
         /// How far the bottom of the group tabs sits above the top of the selected card.
@@ -237,7 +238,7 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         /// <returns>The y of the cards' top edge there, or the bottom of the screen where no card can reach.</returns>
         public static float ReachAt(float distanceFromCentre, float lift, Vector2 screenSize)
-            => Math.Abs(distanceFromCentre) <= (VISIBLE_SLOTS + 1) * SLOT_LENGTH + CARD_WIDTH / 2 ? MiddleTop(screenSize) - lift : screenSize.Y;
+            => Math.Abs(distanceFromCentre) <= (VisibleSlots(screenSize.X) + 1) * SLOT_LENGTH + CARD_WIDTH / 2 ? MiddleTop(screenSize) - lift : screenSize.Y;
 
         /// <summary>
         /// The top of the band of the screen the hand claims for input: <see cref="INPUT_BAND_ABOVE"/> above the top of the cards.

@@ -82,7 +82,6 @@ namespace typebeat.Game.Screens.Select
         public BeatmapCarousel()
         {
             DebounceDelay = 100;
-            DisplayHalfExtent = HandGeometry.VISIBLE_SLOTS * HandGeometry.SLOT_LENGTH;
 
             // One notch of the mouse wheel turns the hand by one card.
             Scroll.ScrollDistance = HandGeometry.SLOT_LENGTH;
@@ -955,6 +954,8 @@ namespace typebeat.Game.Screens.Select
             loadingBand.Height = Math.Max(0, DrawHeight - HandGeometry.BandTop(DrawSize));
 
             // Before the carousel creates this frame's cards, so a change applied at once never shows the old view's cards.
+            DisplayHalfExtent = HandGeometry.VisibleSlots(DrawWidth) * HandGeometry.SLOT_LENGTH;
+
             if (shuffle == null)
                 syncShownState();
 
@@ -1097,7 +1098,7 @@ namespace typebeat.Game.Screens.Select
 
             var dealt = RelayoutImmediately()
                         .OfType<HandCard>()
-                        .Where(c => Math.Abs(GetDistanceFromMiddle(c)) <= HandGeometry.VISIBLE_SLOTS * HandGeometry.SLOT_LENGTH)
+                        .Where(c => Math.Abs(GetDistanceFromMiddle(c)) <= DisplayHalfExtent)
                         .OrderBy(c => GetDistanceFromMiddle(c))
                         .ToList();
 
