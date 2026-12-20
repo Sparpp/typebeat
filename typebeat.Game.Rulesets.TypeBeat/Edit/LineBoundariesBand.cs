@@ -24,7 +24,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     /// Minimal boundaries view: a thin band directly beneath the waveform timeline showing lyric
     /// LINE boundaries (full-height marks + subtle alternating extent shading) and WORD-block
     /// boundaries (shorter, fainter ticks within each line), with where a word ends before a gap in
-    /// blue, its subdivisions and the edges of its rests in red, and its holds as purple bars. No text,
+    /// red, its subdivisions and the edges of its rests in blue, and its holds as purple bars. No text,
     /// no drag handles; the full
     /// interactive word strip lives in <see cref="ActiveLineDetailPanel"/>; this band only keeps
     /// the whole-map structure readable against the audio.
@@ -463,8 +463,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         // As light as the palette's accent (TypeBeatStyle.SungAccent), which the line marks have, and a little more
         // saturated, as these are only a pixel wide.
-        private static readonly Color4 word_end_colour = Color4Extensions.FromHex(@"8ab0ff");
-        private static readonly Color4 subdivision_colour = Color4Extensions.FromHex(@"ff8f98");
+        private static readonly Color4 word_end_colour = Color4Extensions.FromHex(@"ff8f98");
+        private static readonly Color4 subdivision_colour = Color4Extensions.FromHex(@"8ab0ff");
 
         /// <summary>Tick where a word ends, or at something inside it.</summary>
         private partial class WordDetailTick : CompositeDrawable
