@@ -4,7 +4,6 @@
 using System;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
-using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -31,10 +30,12 @@ namespace typebeat.Game.Screens.Select
             private const float spacing = 5f;
 
             /// <summary>
-            /// How far the backdrop reaches above and below the controls, so its rounded corners do not make a pill of it.
-            /// It stays inside the gap above the scores (the leaderboard's own top padding).
+            /// How far the backdrop reaches below the controls (and above them while it cannot reach up to the top bar), so its
+            /// rounded corners do not make a pill of it. It stays inside the gap above the scores (the leaderboard's own top padding).
             /// </summary>
             private const float backdrop_vertical_extent = 4f;
+
+            private const float backdrop_corner_radius = 10f;
 
             /// <summary>
             /// Whether the heading has its line above the controls (see <see cref="BeatmapRankingArea.HeadingShown"/>).
@@ -50,6 +51,7 @@ namespace typebeat.Game.Screens.Select
 
             private Container headingLine = null!;
             private Container controlsLine = null!;
+            private Container backdrop = null!;
 
             protected override void Update()
             {
@@ -57,6 +59,11 @@ namespace typebeat.Game.Screens.Select
 
                 headingLine.Alpha = HeadingShown ? 1 : 0;
                 controlsLine.Y = controlsTop;
+
+                // Without the heading line, the top of this header is the bottom edge of the top bar, so the backdrop hangs from it.
+                float backdropTop = HeadingShown ? controlsTop - backdrop_vertical_extent : 0;
+                backdrop.Y = backdropTop;
+                backdrop.Height = controlsTop + controls_height + backdrop_vertical_extent - backdropTop;
             }
 
             private ScopeDropdown scopeDropdown = null!;
@@ -78,6 +85,26 @@ namespace typebeat.Game.Screens.Select
             {
                 InternalChildren = new Drawable[]
                 {
+                    // Keeps the line readable over a bright background, in the score rows' own grey. Square at the top and rounded
+                    // at the bottom: the outer container cuts off the rounded top of the taller one inside it.
+                    backdrop = new Container
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        Masking = true,
+                        Padding = new MarginPadding { Top = -backdrop_corner_radius },
+                        Child = new Container
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            CornerRadius = backdrop_corner_radius,
+                            Masking = true,
+                            Child = new Box
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Colour = colourProvider.Background3,
+                                Alpha = 0.4f,
+                            },
+                        },
+                    },
                     headingLine = new Container
                     {
                         RelativeSizeAxes = Axes.X,
@@ -94,20 +121,6 @@ namespace typebeat.Game.Screens.Select
                         Height = controls_height,
                         Children = new Drawable[]
                         {
-                            // Keeps the line readable over a bright background.
-                            new Container
-                            {
-                                RelativeSizeAxes = Axes.X,
-                                Height = controls_height + 2 * backdrop_vertical_extent,
-                                Y = -backdrop_vertical_extent,
-                                CornerRadius = 10,
-                                Masking = true,
-                                Child = new Box
-                                {
-                                    RelativeSizeAxes = Axes.Both,
-                                    Colour = colourProvider.Background5.Opacity(0.8f),
-                                },
-                            },
                             new FillFlowContainer
                             {
                                 RelativeSizeAxes = Axes.Both,
