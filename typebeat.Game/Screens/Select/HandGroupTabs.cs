@@ -48,12 +48,23 @@ namespace typebeat.Game.Screens.Select
         public HandGroupTabs()
         {
             RelativeSizeAxes = Axes.Both;
-
-            // Sits in the hand, but is not drawn smaller with it.
-            Scale = new Vector2(1 / HandGeometry.SCALE);
-            Size = new Vector2(HandGeometry.SCALE);
-
             InternalChild = tabs = new Container<HandGroupTab> { RelativeSizeAxes = Axes.Both };
+        }
+
+        private float handScale = 1;
+
+        /// <summary>
+        /// The scale of the hand this sits in. The strip itself is not drawn at it.
+        /// </summary>
+        public float HandScale
+        {
+            get => handScale;
+            set
+            {
+                handScale = value;
+                Scale = new Vector2(1 / value);
+                Size = new Vector2(value);
+            }
         }
 
         /// <summary>
@@ -167,7 +178,7 @@ namespace typebeat.Game.Screens.Select
                 var tab = tabs[i];
                 float distance = centres[i] - current;
 
-                tab.Position = HandGeometry.TabPosition(distance, DrawSize);
+                tab.Position = HandGeometry.TabPosition(distance, DrawSize, HandScale);
 
                 bool withinDistance = Math.Abs(distance) <= HandGeometry.TAB_VISIBLE_DISTANCE;
                 bool withinSpan = tab.X - tab.DrawWidth / 2 >= VisibleSpan.Left && tab.X + tab.DrawWidth / 2 <= VisibleSpan.Right;

@@ -185,8 +185,7 @@ namespace typebeat.Game.Screens.Select
             carousel = new BeatmapCarousel
             {
                 RelativeSizeAxes = Axes.Both,
-                Scale = new Vector2(HandGeometry.SCALE),
-                Size = new Vector2(1 / HandGeometry.SCALE),
+                HandScale = HandGeometry.DEFAULT_SCALE,
                 RequestPresentBeatmap = b => SelectAndRun(b, OnStart),
                 RequestSelection = queueBeatmapSelection,
                 RequestRecommendedSelection = requestRecommendedSelection,
@@ -329,6 +328,12 @@ namespace typebeat.Game.Screens.Select
                 modSpeedHotkeyHandler = new ModSpeedHotkeyHandler()
             });
 
+            skinnableContent.OnComponentsLoaded += _ =>
+            {
+                if (!skinnableContent.Components.OfType<SongSelectHand>().Any())
+                    skinnableContent.Add(new SongSelectHand());
+            };
+
             LoadComponent(modSelectOverlay = CreateModSelectOverlay());
 
             configBackgroundBlur = config.GetBindable<bool>(OsuSetting.SongSelectBackgroundBlur);
@@ -437,7 +442,7 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         private const float no_results_reach = 100;
 
-        private Vector2 lastLayoutSize;
+        private (Vector2, float) lastLayout;
         private float wingBottom;
         private float centreBottom;
 
@@ -483,16 +488,22 @@ namespace typebeat.Game.Screens.Select
 
         private void updateLayout()
         {
-            // The hand fills the space the panels are in (see load), drawn smaller, so its size places them against it.
-            var screenSize = carousel.DrawSize * HandGeometry.SCALE;
+            // The hand stays as it is while the skin's components are still loading.
+            if (skinnableContent.ComponentsLoaded)
+                carousel.HandScale = skinnableContent.Components.OfType<SongSelectHand>().FirstOrDefault()?.HandSize.Value ?? HandGeometry.DEFAULT_SCALE;
+
+            float handScale = carousel.HandScale;
+
+            // The hand fills the space the panels are in (see load) at any scale, so its size places them against it.
+            var screenSize = carousel.DrawSize * handScale;
             float wingWidth = Math.Min(screenSize.X * wing_width_share, max_wing_width);
 
             // Each wing is a plain rectangle, as low as it may reach above the hand at its inner edge and above the buttons over that.
-            if (screenSize != lastLayoutSize)
+            if ((screenSize, handScale) != lastLayout)
             {
-                wingBottom = Math.Max(0, Math.Min(HandGeometry.PanelBottomAt(screenSize.X / 2 - wingWidth, screenSize), HandGeometry.PanelBottomAboveButtons(screenSize)));
-                centreBottom = HandGeometry.PanelBottomAt(0, screenSize);
-                lastLayoutSize = screenSize;
+                wingBottom = Math.Max(0, Math.Min(HandGeometry.PanelBottomAt(screenSize.X / 2 - wingWidth, screenSize, handScale), HandGeometry.PanelBottomAboveButtons(screenSize, handScale)));
+                centreBottom = HandGeometry.PanelBottomAt(0, screenSize, handScale);
+                lastLayout = (screenSize, handScale);
             }
 
             leftWing.Size = new Vector2(wingWidth, wingBottom);
@@ -504,7 +515,7 @@ namespace typebeat.Game.Screens.Select
             float gapWidth = Math.Max(0, screenSize.X - wingWidth * 2);
 
             // The centre column ends above the highest point of the hand (above the group tabs while they are shown).
-            float columnBottom = carousel.GroupTabsShown ? HandGeometry.PanelBottomAboveTabs(screenSize) : centreBottom;
+            float columnBottom = carousel.GroupTabsShown ? HandGeometry.PanelBottomAboveTabs(screenSize, handScale) : centreBottom;
 
             centreColumn.Size = new Vector2(Math.Max(0, gapWidth - wing_spacing * 2), Math.Max(0, columnBottom));
 
@@ -515,9 +526,12 @@ namespace typebeat.Game.Screens.Select
 
             middleArea.X = screenSize.X - wingWidth;
             middleArea.Y = placeholderTop;
-            middleArea.Size = new Vector2(rightCluster.Width, Math.Max(0, HandGeometry.RowTop(screenSize) + no_results_reach - placeholderTop));
+            middleArea.Size = new Vector2(rightCluster.Width, Math.Max(0, HandGeometry.RowTop(screenSize, handScale) + no_results_reach - placeholderTop));
 
             carousel.GroupTabsSpan = (wingWidth, screenSize.X - wingWidth);
+
+            if (Footer != null && this.IsCurrentScreen())
+                Footer.ButtonsFromBottom = HandGeometry.ButtonsFromBottom(handScale);
         }
 
         #region Selection debounce

@@ -1148,7 +1148,11 @@ namespace typebeat.Game.Graphics.Carousel
 
             if (DrawWidth / 2 != viewHalf)
             {
+                // What is in the middle stays there.
+                double middle = ViewMiddle;
                 viewHalf = DrawWidth / 2;
+                Scroll.JumpTo(middle - viewHalf);
+
                 selectionValid.Invalidate();
             }
 

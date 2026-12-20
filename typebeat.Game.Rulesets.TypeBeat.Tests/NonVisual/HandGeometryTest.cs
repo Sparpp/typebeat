@@ -68,16 +68,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
-        [Test]
-        public void TabsLieInARowAboveTheSelectedCard()
+        [TestCase(HandGeometry.DEFAULT_SCALE)]
+        [TestCase(1)]
+        public void TabsLieInARowAboveTheSelectedCard(float handScale)
         {
-            float selectedTop = HandGeometry.Fan(0, HandGeometry.SELECTED_LIFT, screen / HandGeometry.SCALE).Position.Y * HandGeometry.SCALE;
+            float selectedTop = HandGeometry.Fan(0, HandGeometry.SELECTED_LIFT, screen / handScale).Position.Y * handScale;
 
             Assert.Multiple(() =>
             {
                 foreach (float distance in new[] { -400f, -50f, 0f, 120f, 600f })
                 {
-                    var tab = HandGeometry.TabPosition(distance, screen);
+                    var tab = HandGeometry.TabPosition(distance, screen, handScale);
 
                     Assert.That(tab.X, Is.EqualTo(screen.X / 2 + distance).Within(0.001f), $"a tab {distance} from the middle of the strip");
                     Assert.That(tab.Y, Is.EqualTo(selectedTop - HandGeometry.TAB_LIFT).Within(0.001f), $"a tab {distance} from the middle of the strip");

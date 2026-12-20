@@ -17,7 +17,23 @@ namespace typebeat.Game.Screens.Footer
     /// </summary>
     public partial class ScreenFooterButtonRow : CompositeDrawable
     {
-        private const float above_hand_y = -(HandGeometry.TOP_FROM_BOTTOM + HandGeometry.BUTTONS_LIFT) * HandGeometry.SCALE;
+        private float fromBottom = HandGeometry.ButtonsFromBottom(HandGeometry.DEFAULT_SCALE);
+
+        /// <summary>
+        /// How far above the bottom of the screen the buttons are while they are above the hand.
+        /// </summary>
+        public float FromBottom
+        {
+            get => fromBottom;
+            set
+            {
+                // They keep up with the hand.
+                if (!OnBar)
+                    Y += fromBottom - value;
+
+                fromBottom = value;
+            }
+        }
 
         private readonly FillFlowContainer<ScreenFooterButton> visibleFlow;
         private readonly Container<ScreenFooterButton> hiddenContainer;
@@ -37,7 +53,7 @@ namespace typebeat.Game.Screens.Footer
             Anchor = Anchor.BottomLeft;
             Origin = Anchor.BottomLeft;
             AutoSizeAxes = Axes.Both;
-            Y = above_hand_y;
+            Y = -FromBottom;
 
             InternalChildren = new Drawable[]
             {
@@ -93,7 +109,7 @@ namespace typebeat.Game.Screens.Footer
         {
             base.Update();
 
-            Y = (float)Interpolation.DampContinuously(Y, OnBar ? HandGeometry.TAB_HEIGHT / 2 - BarMiddle : above_hand_y, HandGeometry.SETTLE_HALF_TIME, Math.Abs(Time.Elapsed));
+            Y = (float)Interpolation.DampContinuously(Y, OnBar ? HandGeometry.TAB_HEIGHT / 2 - BarMiddle : -FromBottom, HandGeometry.SETTLE_HALF_TIME, Math.Abs(Time.Elapsed));
         }
     }
 }

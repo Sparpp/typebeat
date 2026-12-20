@@ -3,10 +3,12 @@
 
 #nullable enable
 
+using System.Linq;
 using Newtonsoft.Json;
 using NUnit.Framework;
 using osu.Framework.Graphics;
 using typebeat.Game.IO.Serialization;
+using typebeat.Game.Screens.Select;
 using typebeat.Game.Skinning;
 using typebeat.Game.Skinning.Components;
 using osuTK;
@@ -56,6 +58,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(restored.Origin, Is.EqualTo(Anchor.Centre));
             Assert.That(((BoxElement)restored).UsesFixedAnchor, Is.True);
             Assert.That(((BoxElement)restored).CornerRadius.Value, Is.EqualTo(0.4f));
+        }
+
+        /// <summary>
+        /// The size of song select's hand is saved with the skin. The hand itself is not among the components to add: song select has one already.
+        /// </summary>
+        [Test]
+        public void SongSelectHandRoundTrips()
+        {
+            var hand = new SongSelectHand();
+            hand.HandSize.Value = 1.1f;
+
+            string saved = JsonConvert.SerializeObject(new[] { ((Drawable)hand).CreateSerialisedInfo() }, JsonSerializableExtensions.CreateGlobalSettings());
+            var restored = JsonConvert.DeserializeObject<SerialisedDrawableInfo[]>(saved, JsonSerializableExtensions.CreateGlobalSettings())!.Single().CreateInstance();
+
+            Assert.That(restored, Is.InstanceOf<SongSelectHand>());
+            Assert.That(((SongSelectHand)restored).HandSize.Value, Is.EqualTo(1.1f));
+            Assert.That(restored.Scale, Is.EqualTo(new Vector2(1.1f)));
+
+            Assert.That(SerialisedDrawableInfo.GetAllAvailableDrawables(), Does.Not.Contain(typeof(SongSelectHand)));
         }
 
         [Test]

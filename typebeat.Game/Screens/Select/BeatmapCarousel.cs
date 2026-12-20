@@ -69,6 +69,23 @@ namespace typebeat.Game.Screens.Select
         /// The horizontal span, in this carousel's space, the group tabs are drawn in (see <see cref="HandGroupTabs.VisibleSpan"/>).
         /// </summary>
         /// <summary>
+        /// The size the hand is drawn at, compared to what it lies in. It fills that at any scale.
+        /// </summary>
+        public float HandScale
+        {
+            get => groupTabs.HandScale;
+            set
+            {
+                if (HandScale == value)
+                    return;
+
+                Scale = new Vector2(value);
+                Size = new Vector2(1 / value);
+                groupTabs.HandScale = value;
+            }
+        }
+
+        /// <summary>
         /// Whether there are group tabs above the hand.
         /// </summary>
         public bool GroupTabsShown => groupTabs.Tabs.Count > 0;

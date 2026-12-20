@@ -10,16 +10,20 @@ namespace typebeat.Game.Screens.Select
     /// The shape of song select's hand of cards, in one place so it can be tuned. The cards stand upright in a straight row across
     /// the screen, their top edges at the same height but for <see cref="HEIGHT_VARIATION"/>, and a card that is lifted rises straight up.
     ///
-    /// The hand is drawn smaller than the rest of the screen (see <see cref="SCALE"/>). The lengths of the cards and of everything they do
+    /// The hand is drawn at a scale of its own, which a skin can change (see <see cref="SongSelectHand"/>). The lengths of the cards and of everything they do
     /// are in the hand's own units, as is a <c>handSize</c>. Those of what goes around it (the tabs, the buttons and the panels) are in
     /// the units of the screen, as is a <c>screenSize</c>.
     /// </summary>
     public static class HandGeometry
     {
         /// <summary>
-        /// The size of the hand compared to the rest of the screen. The cards and their contents look as they would at this UI scale.
+        /// The size of the hand compared to the rest of the screen, unless the skin has another. The cards and their contents look as they
+        /// would at this UI scale.
         /// </summary>
-        public const float SCALE = 0.75f;
+        public const float DEFAULT_SCALE = 0.75f;
+
+        public const float MIN_SCALE = 0.5f;
+        public const float MAX_SCALE = 1.5f;
 
         public const float CARD_WIDTH = 215;
         public const float CARD_HEIGHT = 311;
@@ -197,8 +201,8 @@ namespace typebeat.Game.Screens.Select
         /// Where the bottom centre of a group tab lies whose middle is <paramref name="distance"/> from the middle of the strip
         /// (negative to the left), on a screen of <paramref name="screenSize"/>: <see cref="TAB_LIFT"/> above the top of a selected card.
         /// </summary>
-        public static Vector2 TabPosition(float distance, Vector2 screenSize)
-            => new Vector2(screenSize.X / 2 + distance, RowTop(screenSize) - SELECTED_LIFT * SCALE - TAB_LIFT);
+        public static Vector2 TabPosition(float distance, Vector2 screenSize, float handScale)
+            => new Vector2(screenSize.X / 2 + distance, RowTop(screenSize, handScale) - SELECTED_LIFT * handScale - TAB_LIFT);
 
         /// <summary>
         /// The top edge of the cards when they are not lifted, the middle card's included.
@@ -208,7 +212,7 @@ namespace typebeat.Game.Screens.Select
         /// <summary>
         /// Where <see cref="MiddleTop"/> is on a screen of <paramref name="screenSize"/>.
         /// </summary>
-        public static float RowTop(Vector2 screenSize) => MiddleTop(screenSize / SCALE) * SCALE;
+        public static float RowTop(Vector2 screenSize, float handScale) => MiddleTop(screenSize / handScale) * handScale;
 
         /// <summary>
         /// How far each card of a mapset's stack shows past the one in front of it, to the right.
@@ -268,20 +272,25 @@ namespace typebeat.Game.Screens.Select
         /// The lowest a panel may reach at <paramref name="distanceFromCentre"/> from the horizontal centre of a screen of
         /// <paramref name="screenSize"/> and still stay clear of the hand, a selected card included.
         /// </summary>
-        public static float PanelBottomAt(float distanceFromCentre, Vector2 screenSize)
-            => ReachAt(distanceFromCentre / SCALE, SELECTED_LIFT, screenSize / SCALE) * SCALE - PANEL_GAP;
+        public static float PanelBottomAt(float distanceFromCentre, Vector2 screenSize, float handScale)
+            => ReachAt(distanceFromCentre / handScale, SELECTED_LIFT, screenSize / handScale) * handScale - PANEL_GAP;
 
         /// <summary>
         /// The lowest point a panel over the middle of the hand may reach while the group tabs are shown above it.
         /// </summary>
-        public static float PanelBottomAboveTabs(Vector2 screenSize)
-            => TabPosition(0, screenSize).Y - TAB_HEIGHT - PANEL_GAP;
+        public static float PanelBottomAboveTabs(Vector2 screenSize, float handScale)
+            => TabPosition(0, screenSize, handScale).Y - TAB_HEIGHT - PANEL_GAP;
+
+        /// <summary>
+        /// How far above the bottom of the screen the bottom of the mods and random buttons is.
+        /// </summary>
+        public static float ButtonsFromBottom(float handScale) => (TOP_FROM_BOTTOM + BUTTONS_LIFT) * handScale;
 
         /// <summary>
         /// The lowest point a panel over the mods button may reach, with the selected mods shown above that.
         /// </summary>
-        public static float PanelBottomAboveButtons(Vector2 screenSize)
-            => RowTop(screenSize) - BUTTONS_LIFT * SCALE - TAB_HEIGHT - FooterButtonMods.DISPLAY_GAP - FooterButtonMods.DISPLAY_HEIGHT - PANEL_GAP;
+        public static float PanelBottomAboveButtons(Vector2 screenSize, float handScale)
+            => screenSize.Y - ButtonsFromBottom(handScale) - TAB_HEIGHT - FooterButtonMods.DISPLAY_GAP - FooterButtonMods.DISPLAY_HEIGHT - PANEL_GAP;
 
         /// <summary>
         /// Where the <paramref name="n"/>th card of the shuffle's stack lies: gathered at the middle of the hand,

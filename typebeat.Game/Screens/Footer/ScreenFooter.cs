@@ -54,6 +54,14 @@ namespace typebeat.Game.Screens.Footer
         private Container overlayContentContainer = null!;
         private ScreenFooterButtonRow buttonRow = null!;
 
+        /// <summary>
+        /// How far above the bottom of the screen the buttons are, while they are not on the bar.
+        /// </summary>
+        public float ButtonsFromBottom
+        {
+            set => buttonRow.FromBottom = value;
+        }
+
         private IReadOnlyList<ScreenFooterButton> visibleButtons => buttonRow.VisibleButtons;
 
         // TODO: This has some weird update logic local in this class, but it only works for overlay containers.

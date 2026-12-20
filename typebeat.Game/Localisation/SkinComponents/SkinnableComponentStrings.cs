@@ -55,6 +55,11 @@ namespace typebeat.Game.Localisation.SkinComponents
         public static LocalisableString TextWeight => new TranslatableString(getKey(@"text_weight"), @"Text weight");
 
         /// <summary>
+        /// "Size"
+        /// </summary>
+        public static LocalisableString Size => new TranslatableString(getKey(@"size"), @"Size");
+
+        /// <summary>
         /// "Use relative size"
         /// </summary>
         public static LocalisableString UseRelativeSize => new TranslatableString(getKey(@"use_relative_size"), @"Use relative size");

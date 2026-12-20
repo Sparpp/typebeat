@@ -73,6 +73,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 () => Is.EqualTo(HandGeometry.TAB_SPACING).Within(0.5f));
             AddAssert("no bar", () => footerBackground.IsPresent, () => Is.False);
 
+            AddStep("make the hand larger", () => Game.ChildrenOfType<SongSelectHand>().Single().HandSize.Value = 1);
+            AddUntilStep("they are above the larger cards", () => carousel.HandScale == 1 && aboveCards(modsButton) && aboveCards(randomButton));
+
             float randomBefore = 0;
 
             AddStep("select a mod", () =>
