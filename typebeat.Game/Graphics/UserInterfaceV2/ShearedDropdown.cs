@@ -39,6 +39,16 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
         }
 
         /// <summary>
+        /// The width of the label at the left of the header.
+        /// </summary>
+        public float LabelWidth => Header is ShearedDropdownHeader header ? header.LabelContainer.DrawWidth : 0;
+
+        /// <summary>
+        /// Shows or hides what is to the right of the label in the header, for when the dropdown is narrowed down to its label.
+        /// </summary>
+        public void ShowValue(bool shown) => (Header as ShearedDropdownHeader)?.ShowValue(shown);
+
+        /// <summary>
         /// Whether the menu is open.
         /// </summary>
         public bool MenuOpen => Menu.State == MenuState.Open;
@@ -270,6 +280,8 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                 // By limiting the width we avoid this box showing up as an outline around the drawables that are on top of it.
                 Background.Padding = new MarginPadding { Left = LabelContainer.DrawWidth - ShearedButton.CORNER_RADIUS };
             }
+
+            public void ShowValue(bool shown) => valueContainer.FadeTo(shown ? 1 : 0, 150, Easing.OutQuint);
 
             protected override bool OnHover(HoverEvent e)
             {

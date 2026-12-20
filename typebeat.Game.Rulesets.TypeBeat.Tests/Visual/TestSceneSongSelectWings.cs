@@ -15,6 +15,7 @@ using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
+using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Screens.Select.Filter;
@@ -115,12 +116,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("one under the other, as wide as each other", () =>
             {
                 before = filterDropdowns().Select(rectOf).ToArray();
-                return before.Length == 3 && before.All(r => Math.Abs(r.Left - before[0].Left) < 0.5f && Math.Abs(r.Width - before[0].Width) < 0.5f)
+                return before.Length == 3 && before.All(r => Math.Abs(r.Right - rectOf(searchBox).Right) < 0.5f && Math.Abs(r.Width - before[0].Width) < 0.5f)
                                           && before[0].Bottom <= before[1].Top && before[1].Bottom <= before[2].Top;
             });
             AddStep("open the first", () =>
             {
-                InputManager.MoveMouseTo(filterDropdowns()[0]);
+                InputManager.MoveMouseTo(filterDropdowns()[0].ScreenSpaceDrawQuad.Centre);
                 InputManager.Click(MouseButton.Left);
             });
             AddUntilStep("its menu is open", () => songSelect.ChildrenOfType<FilterControl>().Single().MenuOpen.Value);
@@ -136,6 +137,56 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the menu is closed", () => songSelect.ChildrenOfType<FilterControl>().Single().MenuOpen.Value, () => Is.False);
 
             ShearedDropdown<SortMode> sort() => songSelect.ChildrenOfType<ShearedDropdown<SortMode>>().Single();
+        }
+
+        [Test]
+        public void TestFilterRowsCollapseToTheirLabels()
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                int row = i;
+                RectangleF before = default;
+
+                AddUntilStep($"row {row} is laid out", () => filterRows().Length == 4 && label(row).DrawWidth > 10 && filterRows()[row].DrawWidth > label(row).DrawWidth * 1.5f);
+                AddStep("click its label", () =>
+                {
+                    before = rectOf(filterRows()[row]);
+                    clickLabel(row);
+                });
+                AddUntilStep("only the label is left, at the right", () => Math.Abs(rectOf(filterRows()[row]).Left - rectOf(label(row)).Left) < 0.5f
+                                                                            && Math.Abs(rectOf(label(row)).Right - before.Right) < 0.5f);
+                AddAssert("no menu opened", () => songSelect.ChildrenOfType<FilterControl>().Single().MenuOpen.Value, () => Is.False);
+                AddAssert("the other rows did not change", () => filterRows().Where((r, index) => index != row).All(r => r.Expanded.Value));
+                AddStep("click the label again", () => clickLabel(row));
+                AddUntilStep("all of it is back", () => Math.Abs(rectOf(filterRows()[row]).Left - before.Left) < 0.5f && Math.Abs(rectOf(filterRows()[row]).Right - before.Right) < 0.5f);
+            }
+        }
+
+        [Test]
+        public void TestCollapsingARowClosesItsMenu()
+        {
+            AddUntilStep("rows are laid out", () => filterRows().Length == 4 && label(1).DrawWidth > 10 && filterRows()[1].DrawWidth > label(1).DrawWidth * 1.5f);
+            AddStep("open sort", () =>
+            {
+                InputManager.MoveMouseTo(filterDropdowns()[0].ScreenSpaceDrawQuad.Centre);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("open", () => songSelect.ChildrenOfType<FilterControl>().Single().MenuOpen.Value);
+            AddStep("click its label", () => clickLabel(1));
+            AddUntilStep("closed", () => songSelect.ChildrenOfType<FilterControl>().Single().MenuOpen.Value, () => Is.False);
+            AddAssert("collapsed", () => filterRows()[1].Expanded.Value, () => Is.False);
+        }
+
+        private Drawable searchBox => songSelect.ChildrenOfType<ShearedSearchTextBox>().Single();
+
+        private FilterControl.CollapsibleRow[] filterRows() => songSelect.ChildrenOfType<FilterControl.CollapsibleRow>().OrderBy(r => rectOf(r).Top).ToArray();
+
+        private Drawable label(int row) => filterRows()[row].ChildrenOfType<FilterControl.CollapsibleRow.LabelButton>().Single();
+
+        private void clickLabel(int row)
+        {
+            InputManager.MoveMouseTo(label(row));
+            InputManager.Click(MouseButton.Left);
         }
 
         private Drawable[] filterDropdowns() => songSelect.ChildrenOfType<FilterControl>().Single().ChildrenOfType<DropdownHeader>().OrderBy(h => rectOf(h).Top).Cast<Drawable>().ToArray();

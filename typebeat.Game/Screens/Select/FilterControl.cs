@@ -45,10 +45,10 @@ namespace typebeat.Game.Screens.Select
         private ShearedDropdown<SortMode> sortDropdown = null!;
         private ShearedDropdown<GroupModeDropdownItem> groupDropdown = null!;
         private CollectionDropdown collectionDropdown = null!;
-        private FillFlowContainer<Drawable> dropdownsFlow = null!;
+        private FillFlowContainer<CollapsibleRow> dropdownsFlow = null!;
+        private CollapsibleRow starRatingRow = null!;
 
         private const float dropdown_spacing = 5;
-        private const float dropdown_height = 30;
 
         private readonly BindableBool menuOpen = new BindableBool();
 
@@ -130,24 +130,18 @@ namespace typebeat.Game.Screens.Select
                                 },
                                 // The star range used to share this row with a "Show converts" toggle, which
                                 // could never change anything in type!beat and was removed (backlog 483).
-                                new Container
+                                starRatingRow = new CollapsibleRow(difficultyRangeSlider = new DifficultyRangeSlider
                                 {
-                                    RelativeSizeAxes = Axes.X,
-                                    AutoSizeAxes = Axes.Y,
-                                    Child = difficultyRangeSlider = new DifficultyRangeSlider
-                                    {
-                                        RelativeSizeAxes = Axes.X,
-                                        MinRange = 0.1f,
-                                    },
-                                },
+                                    MinRange = 0.1f,
+                                }, () => difficultyRangeSlider.LabelWidth, shown => difficultyRangeSlider.ShowSlider(shown)),
                                 // Earlier dropdowns are drawn over later ones, so a menu opening down is not covered by those below.
-                                dropdownsFlow = new ReverseChildIDFillFlowContainer<Drawable>
+                                dropdownsFlow = new ReverseChildIDFillFlowContainer<CollapsibleRow>
                                 {
                                     RelativeSizeAxes = Axes.X,
                                     AutoSizeAxes = Axes.Y,
                                     Direction = FillDirection.Vertical,
                                     Spacing = new Vector2(dropdown_spacing),
-                                    Children = new Drawable[]
+                                    Children = new[]
                                     {
                                         createDropdownRow(sortDropdown = new ShearedDropdown<SortMode>(SongSelectStrings.Sort)
                                         {
@@ -240,19 +234,14 @@ namespace typebeat.Game.Screens.Select
         {
             base.Update();
 
+            starRatingRow.ExpandedWidth = dropdownsFlow.ChildSize.X;
+
             // One under the other, each as wide as two of them side by side would be.
             foreach (var row in dropdownsFlow)
-                row.Width = (dropdownsFlow.ChildSize.X - dropdown_spacing) / 2;
+                row.ExpandedWidth = (dropdownsFlow.ChildSize.X - dropdown_spacing) / 2;
         }
 
-        /// <summary>
-        /// A row as high as the closed dropdown, so an open menu lies over the rows below instead of pushing them down.
-        /// </summary>
-        private static Container createDropdownRow(Drawable dropdown)
-        {
-            dropdown.RelativeSizeAxes = Axes.X;
-            return new Container { Height = dropdown_height, Child = dropdown };
-        }
+        private static CollapsibleRow createDropdownRow<T>(ShearedDropdown<T> dropdown) => new CollapsibleRow(dropdown, () => dropdown.LabelWidth, dropdown.ShowValue);
 
         protected override void Dispose(bool isDisposing)
         {
