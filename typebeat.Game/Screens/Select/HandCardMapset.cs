@@ -38,7 +38,7 @@ namespace typebeat.Game.Screens.Select
     /// <summary>
     /// A mapset in the hand: its picture, title, artist, status, update button and difficulty spread, on a stack of as many cards as it
     /// has difficulties. When the mapset is selected they are spread out in its place (see <see cref="HandCardDifficulty"/>), unless there
-    /// is only one.
+    /// is only one: then this card shows the star rating as the card of a difficulty does.
     /// </summary>
     public partial class HandCardMapset : HandCard
     {
@@ -55,6 +55,10 @@ namespace typebeat.Game.Screens.Select
 
         private PanelSetBackground setBackground = null!;
         private ScheduledDelegate? scheduledBackgroundRetrieval;
+
+        private Box starBand = null!;
+        private Container starRatingContainer = null!;
+        private HandCardStarRating starRating = null!;
 
         private HandCardTitle titleText = null!;
         private TruncatingSpriteText artistText = null!;
@@ -96,14 +100,26 @@ namespace typebeat.Game.Screens.Select
             {
                 setBackground = new PanelSetBackground(),
                 CreateScrim(),
+                starBand = new Box
+                {
+                    RelativeSizeAxes = Axes.X,
+                    Height = STAR_BAND_HEIGHT,
+                    Alpha = 0,
+                },
                 new FillFlowContainer
                 {
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
                     Direction = FillDirection.Vertical,
-                    Padding = new MarginPadding { Top = 11, Horizontal = 14 },
+                    Padding = new MarginPadding { Top = text_top, Horizontal = 14 },
                     Children = new Drawable[]
                     {
+                        starRatingContainer = new Container
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            Alpha = 0,
+                            Child = starRating = new HandCardStarRating { Y = STAR_RATING_TOP - text_top },
+                        },
                         titleText = new HandCardTitle(OsuFont.Style.Heading1.With(typeface: Typeface.TorusAlternate)),
                         artistText = new TruncatingSpriteText
                         {
@@ -148,8 +164,64 @@ namespace typebeat.Game.Screens.Select
         protected override void LoadComplete()
         {
             base.LoadComplete();
-            VisibleBeatmaps.BindValueChanged(beatmaps => updateStack(beatmaps.NewValue?.Count ?? 1), true);
+            VisibleBeatmaps.BindValueChanged(beatmaps =>
+            {
+                updateStack(beatmaps.NewValue?.Count ?? 1);
+                updateStarRating();
+            }, true);
+            Selected.BindValueChanged(_ => updateStarRating(), true);
         }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (Item?.IsVisible != true)
+                starRating.StopCalculating();
+
+            // The text below moves down to make room.
+            starRatingContainer.Height = starRatingShare * (starRating.Y + starRating.DrawHeight + STAR_RATING_SPACING);
+            starRatingContainer.Alpha = starBand.Alpha = starRatingShare;
+            starBand.Colour = starRating.DifficultyColour;
+        }
+
+        #region Star rating
+
+        /// <summary>
+        /// Where the text starts while there is no star rating above it.
+        /// </summary>
+        private const float text_top = 11;
+
+        private const double star_rating_transition_duration = 200;
+
+        /// <summary>
+        /// How far the star rating has come in, from 0 to 1.
+        /// </summary>
+        private float starRatingShare { get; set; }
+
+        /// <summary>
+        /// The map whose star rating the card shows: the only one of the mapset, while that is selected.
+        /// </summary>
+        private BeatmapInfo? ratedBeatmap;
+
+        private void updateStarRating()
+        {
+            // On its way out the card keeps what it shows.
+            if (Item == null)
+                return;
+
+            var beatmap = Selected.Value && VisibleBeatmaps.Value is { Count: 1 } single ? single.Single() : null;
+
+            if (beatmap != null && !beatmap.Equals(ratedBeatmap))
+                starRating.ShowRatingOf(beatmap);
+
+            if ((beatmap == null) != (ratedBeatmap == null))
+                this.TransformTo(nameof(starRatingShare), beatmap == null ? 0f : 1f, star_rating_transition_duration, Easing.OutQuint);
+
+            ratedBeatmap = beatmap;
+        }
+
+        #endregion
 
         #region Stack
 
@@ -286,6 +358,15 @@ namespace typebeat.Game.Screens.Select
             updateButton.BeatmapSet = beatmapSet;
             statusPill.Status = beatmapSet.Status;
             spreadDisplay.BeatmapSet.Value = beatmapSet;
+
+            // The map may be another one, or the same with changes.
+            if (ratedBeatmap != null)
+            {
+                ratedBeatmap = VisibleBeatmaps.Value is { Count: 1 } single ? single.Single() : ratedBeatmap;
+                starRating.ShowRatingOf(ratedBeatmap);
+            }
+
+            updateStarRating();
         }
 
         protected override void FreeAfterUse()
@@ -297,6 +378,12 @@ namespace typebeat.Game.Screens.Select
             setBackground.Beatmap = null;
             updateStackPictures();
             updateButton.BeatmapSet = null;
+
+            ratedBeatmap = null;
+            starRating.ShowRatingOf(null);
+            ClearTransforms(false, nameof(starRatingShare));
+            starRatingShare = 0;
+
             spreadDisplay.BeatmapSet.Value = null;
         }
 

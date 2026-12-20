@@ -107,6 +107,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
+        /// Nor is there one to show the map's star rating, so the mapset card shows it, but only while the mapset is selected.
+        /// </summary>
+        [Test]
+        public void TestSelectedCardShowsTheStarRating()
+        {
+            foreach (string which in new[] { "first", "another" })
+            {
+                AddUntilStep($"only the {which} selected card shows its star rating", () => liveCards().All(c => starRatingShown(c) == c.Selected.Value)
+                                                                                     && liveCards().Count(c => c.Selected.Value) == 1);
+                AddStep("select another", () => carousel.CurrentBeatmap = ((GroupedBeatmapSet)liveCards().First(c => !c.Selected.Value).Item!.Model).BeatmapSet.Beatmaps.Single());
+            }
+
+            AddUntilStep("the one selected last shows it", () => liveCards().All(c => starRatingShown(c) == c.Selected.Value));
+
+            static bool starRatingShown(HandCardMapset card) => card.ChildrenOfType<HandCardStarRating>().Single().Parent!.Alpha > 0.5f;
+        }
+
+        /// <summary>
         /// There is no difficulty card to right click for such a map, so its mapset card has what can be done with the map itself.
         /// </summary>
         [Test]

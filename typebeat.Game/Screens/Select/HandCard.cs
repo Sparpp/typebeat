@@ -39,6 +39,18 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         public const double FLIP_DURATION = HandGeometry.FLIP_DURATION;
 
+        /// <summary>
+        /// The height of the band in the colour of the star rating along the top of a card for one difficulty.
+        /// </summary>
+        protected const float STAR_BAND_HEIGHT = 6;
+
+        /// <summary>
+        /// Where the <see cref="HandCardStarRating"/> of such a card starts, and the space between that and the text below it.
+        /// </summary>
+        protected const float STAR_RATING_TOP = 16;
+
+        protected const float STAR_RATING_SPACING = 8;
+
         private readonly Container edge;
         private readonly Drawable back;
         private readonly Drawable activationFlash;

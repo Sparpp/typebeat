@@ -4,7 +4,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -14,10 +13,8 @@ using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Localisation;
 using osu.Framework.Threading;
 using typebeat.Game.Beatmaps;
-using typebeat.Game.Beatmaps.Drawables;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
-using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays;
 using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Rulesets;
@@ -36,20 +33,12 @@ namespace typebeat.Game.Screens.Select
         private ScheduledDelegate? scheduledBackgroundRetrieval;
 
         private Box band = null!;
-        private StarCounter starCounter = null!;
-        private StarRatingDisplay starRatingDisplay = null!;
-        private PanelLocalRankDisplay localRank = null!;
+        private HandCardStarRating starRating = null!;
         private TruncatingSpriteText difficultyText = null!;
         private TruncatingSpriteText authorText = null!;
 
-        private IBindable<StarDifficulty>? starDifficultyBindable;
-        private CancellationTokenSource? starDifficultyCancellationSource;
-
         [Resolved]
         private BeatmapManager beatmaps { get; set; } = null!;
-
-        [Resolved]
-        private BeatmapDifficultyCache difficultyCache { get; set; } = null!;
 
         [Resolved]
         private IBindable<RulesetInfo> ruleset { get; set; } = null!;
@@ -74,47 +63,22 @@ namespace typebeat.Game.Screens.Select
                 band = new Box
                 {
                     RelativeSizeAxes = Axes.X,
-                    Height = 6,
+                    Height = STAR_BAND_HEIGHT,
                 },
                 new FillFlowContainer
                 {
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
                     Direction = FillDirection.Vertical,
-                    Padding = new MarginPadding { Top = 16, Horizontal = 14 },
+                    Padding = new MarginPadding { Top = STAR_RATING_TOP, Horizontal = 14 },
                     Children = new Drawable[]
                     {
-                        new FillFlowContainer
-                        {
-                            Direction = FillDirection.Horizontal,
-                            Spacing = new Vector2(4),
-                            AutoSizeAxes = Axes.Both,
-                            Children = new Drawable[]
-                            {
-                                localRank = new PanelLocalRankDisplay
-                                {
-                                    Scale = new Vector2(0.8f),
-                                    Origin = Anchor.CentreLeft,
-                                    Anchor = Anchor.CentreLeft,
-                                },
-                                starRatingDisplay = new StarRatingDisplay(default, StarRatingDisplaySize.Small, animated: true)
-                                {
-                                    Origin = Anchor.CentreLeft,
-                                    Anchor = Anchor.CentreLeft,
-                                },
-                                starCounter = new StarCounter
-                                {
-                                    Anchor = Anchor.CentreLeft,
-                                    Origin = Anchor.CentreLeft,
-                                    Scale = new Vector2(0.4f)
-                                }
-                            },
-                        },
+                        starRating = new HandCardStarRating(),
                         difficultyText = new TruncatingSpriteText
                         {
                             RelativeSizeAxes = Axes.X,
                             Font = OsuFont.Style.Heading1,
-                            Margin = new MarginPadding { Top = 8 },
+                            Margin = new MarginPadding { Top = STAR_RATING_SPACING },
                         },
                         authorText = new TruncatingSpriteText
                         {
@@ -143,10 +107,9 @@ namespace typebeat.Game.Screens.Select
             scheduledBackgroundRetrieval?.Cancel();
             scheduledBackgroundRetrieval = Scheduler.AddDelayed(b => background.Beatmap = beatmaps.GetWorkingBeatmap(b), beatmap, 50);
 
-            localRank.Beatmap = beatmap;
             authorText.Text = BeatmapsetsStrings.ShowDetailsMappedBy(beatmap.Metadata.Author.Username);
 
-            computeStarRating();
+            starRating.ShowRatingOf(beatmap);
             updateKeyCount();
         }
 
@@ -157,26 +120,7 @@ namespace typebeat.Game.Screens.Select
             scheduledBackgroundRetrieval?.Cancel();
             scheduledBackgroundRetrieval = null;
             background.Beatmap = null;
-            localRank.Beatmap = null;
-            starDifficultyBindable = null;
-
-            starDifficultyCancellationSource?.Cancel();
-        }
-
-        private void computeStarRating()
-        {
-            starDifficultyCancellationSource?.Cancel();
-            starDifficultyCancellationSource = new CancellationTokenSource();
-
-            if (Item == null)
-                return;
-
-            starDifficultyBindable = difficultyCache.GetBindableDifficulty(beatmap, starDifficultyCancellationSource.Token, SongSelect.DIFFICULTY_CALCULATION_DEBOUNCE);
-            starDifficultyBindable.BindValueChanged(starDifficulty =>
-            {
-                starRatingDisplay.Current.Value = starDifficulty.NewValue;
-                starCounter.Current = (float)starDifficulty.NewValue.Stars;
-            }, true);
+            starRating.ShowRatingOf(null);
         }
 
         protected override void Update()
@@ -184,15 +128,9 @@ namespace typebeat.Game.Screens.Select
             base.Update();
 
             if (Item?.IsVisible != true)
-            {
-                starDifficultyCancellationSource?.Cancel();
-                starDifficultyCancellationSource = null;
-            }
+                starRating.StopCalculating();
 
-            var diffColour = starRatingDisplay.DisplayedDifficultyColour;
-
-            band.Colour = diffColour;
-            starCounter.Colour = diffColour;
+            band.Colour = starRating.DifficultyColour;
         }
 
         /// <summary>
