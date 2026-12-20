@@ -1,0 +1,189 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using NUnit.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.Screens;
+using osu.Framework.Testing;
+using typebeat.Game.Beatmaps;
+using typebeat.Game.Database;
+using typebeat.Game.Graphics.UserInterfaceV2;
+using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Screens;
+using typebeat.Game.Screens.Edit;
+using typebeat.Game.Screens.Edit.Setup;
+using typebeat.Game.Storyboards;
+using typebeat.Game.Tests.Visual;
+
+namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
+{
+    /// <summary>
+    /// Opening another screen on top of the editor (a test play, a submission the website refuses) and coming back must
+    /// leave the editor on the one copy of the set it saves from. With two copies, a setup change made to every difficulty
+    /// went to one and the editor's own save wrote the other's old file hashes back: the other difficulties then opened
+    /// empty, and saving an empty one replaced its real file.
+    /// </summary>
+    public partial class TestSceneEditorReturnSiblingSaves : EditorTestScene
+    {
+        private const double beatdrop = 4321;
+        private const int online_id = 987;
+
+        [Resolved]
+        private BeatmapManager manager { get; set; } = null!;
+
+        [Resolved]
+        private RealmAccess database { get; set; } = null!;
+
+        /// <summary>Every difficulty of the fixture, the opened one first.</summary>
+        private Guid[] ids = Array.Empty<Guid>();
+
+        protected override bool IsolateSavingFromDatabase => false;
+        protected override Ruleset CreateEditorRuleset() => new TypeBeatRuleset();
+
+        /// <summary>Three difficulties whose files all state an intro beatdrop, which an empty map has none of.</summary>
+        protected override WorkingBeatmap CreateWorkingBeatmap(IBeatmap beatmap, Storyboard? storyboard = null)
+        {
+            var ruleset = database.Run(r => r.Find<RulesetInfo>("typebeat")!.Detach());
+            var first = manager.CreateNew(ruleset, API.LocalUser.Value);
+            Guid firstId = first.BeatmapInfo.ID;
+
+            manager.Save(first.BeatmapInfo, new TypeBeatBeatmap { BeatmapInfo = first.BeatmapInfo, IntroBeatdropTime = beatdrop });
+
+            var setOrder = new List<Guid> { firstId };
+
+            for (int i = 0; i < 2; i++)
+                setOrder.Add(manager.CopyExistingDifficulty(reload(firstId).BeatmapSetInfo, reload(firstId)).BeatmapInfo.ID);
+
+            ids = setOrder.ToArray();
+            return reload(firstId);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void SyncingMetadataKeepsEveryDifficulty(bool leaveFirst)
+        {
+            showSetup();
+            if (leaveFirst) leaveAndReturn();
+
+            AddStep("change the title and sync", () => sync("Synced"));
+            assertEveryDifficulty("has its file and the title", b => b.Metadata.Title == "Synced");
+            AddAssert("every file kept its content", () => ids.All(id => reload(id).Beatmap.IntroBeatdropTime == beatdrop));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ChangingTheBackgroundReachesEveryDifficulty(bool leaveFirst)
+        {
+            showSetup();
+            if (leaveFirst) leaveAndReturn();
+
+            AddStep("change the background everywhere", () => withImage(image =>
+                Assert.That(Editor.ChildrenOfType<ResourcesSection>().Single().ChangeBackgroundImage(image, true), Is.True)));
+            assertEveryDifficulty("has its file and the image", b => b.Metadata.BackgroundFile == "bg.png");
+            AddAssert("every file states the image", () => ids.All(id => reload(id).Beatmap.Metadata.BackgroundFile == "bg.png"));
+        }
+
+        [Test]
+        public void TheOnlineIdOfARefusedSubmissionSurvivesTheNextSave()
+        {
+            leaveAndReturn(() => database.Write(r => r.Find<BeatmapInfo>(ids[0])!.BeatmapSet!.OnlineID = online_id));
+
+            AddStep("save", () => Assert.That(Editor.Save(), Is.True));
+            AddAssert("the set kept its online ID", () => row(ids[0], b => b.BeatmapSet!.OnlineID) == online_id);
+        }
+
+        /// <summary>A map broken before the fix: a row with a hash no file of its set has opens empty.</summary>
+        [Test]
+        public void ADifficultyWithoutItsFileCannotReplaceAnother()
+        {
+            int files = 0;
+
+            AddStep("break a difficulty", () => database.Write(r =>
+            {
+                var broken = r.Find<BeatmapInfo>(ids[1])!;
+                broken.Hash = broken.MD5Hash = "0000";
+                files = broken.BeatmapSet!.Files.Count;
+            }));
+
+            AddStep("saving it is refused", () =>
+            {
+                var broken = reload(ids[1]);
+                Assert.That(broken.Beatmap.IntroBeatdropTime, Is.Null, "it did not open empty");
+                Assert.Throws<InvalidOperationException>(() => manager.Save(broken.BeatmapInfo, broken.GetPlayableBeatmap(broken.BeatmapInfo.Ruleset)));
+            });
+
+            AddAssert("its file is untouched", () => row(ids[1], b => b.BeatmapSet!.Files.Count == files
+                                                                         && b.BeatmapSet.Files.Count(f => f.Filename.EndsWith(".osu", StringComparison.Ordinal)) == ids.Length
+                                                                         && b.BeatmapSet.Files.Where(f => f.Filename.EndsWith(".osu", StringComparison.Ordinal)).All(f => fileText(f.File.Hash).Contains("4321"))));
+        }
+
+        private void showSetup()
+        {
+            AddStep("open setup", () => Editor.Mode.Value = EditorScreenMode.SongSetup);
+            AddUntilStep("sections ready", () => Editor.ChildrenOfType<MetadataSection>().Any() && Editor.ChildrenOfType<ResourcesSection>().Any());
+        }
+
+        private void leaveAndReturn(Action? whileAway = null)
+        {
+            TestScreen screen = null!;
+
+            AddStep("open another screen", () => Editor.Push(screen = new TestScreen()));
+            AddUntilStep("it is open", () => screen.IsCurrentScreen());
+            if (whileAway != null) AddStep("change the database", whileAway);
+            AddStep("go back", () => screen.Exit());
+            AddUntilStep("back in the editor", () => Editor.IsCurrentScreen());
+        }
+
+        private void sync(string title)
+        {
+            var section = Editor.ChildrenOfType<MetadataSection>().Single();
+            section.ChildrenOfType<FormTextBox>().Single(b => b.Caption.ToString() == "Title").Current.Value = title;
+
+            // What the confirmation dialog runs.
+            typeof(MetadataSection).GetMethod("syncMetadataToAllOtherDifficulties", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(section, null);
+        }
+
+        private void assertEveryDifficulty(string description, Func<BeatmapInfo, bool> check)
+            => AddAssert($"every difficulty {description}", () => ids.All(id => row(id, b => b.File != null && check(b))));
+
+        // Read on the managed row: a detached set carries no files to resolve against.
+        private T row<T>(Guid id, Func<BeatmapInfo, T> read) => database.Run(r => read(r.Find<BeatmapInfo>(id)!));
+
+        private string fileText(string hash)
+        {
+            using var reader = new StreamReader(LocalStorage.GetStream(Path.Combine("files", hash[..1], hash[..2], hash)));
+            return reader.ReadToEnd();
+        }
+
+        private static void withImage(Action<FileInfo> action)
+        {
+            string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.png");
+            File.WriteAllBytes(path, Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="));
+
+            try
+            {
+                action(new FileInfo(path));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        private WorkingBeatmap reload(Guid id)
+        {
+            var info = database.Run(r => r.Find<BeatmapInfo>(id)!.Detach());
+            ((IWorkingBeatmapCache)manager).Invalidate(info.BeatmapSet!);
+            return manager.GetWorkingBeatmap(info);
+        }
+
+        private partial class TestScreen : OsuScreen
+        {
+        }
+    }
+}
