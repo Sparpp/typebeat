@@ -223,7 +223,7 @@ install_fused_evidence() {
 install_runtime() {
     local rc=0
     if [ "$UPDATING" -eq 1 ]; then
-        echo 'removing the installed ONNX Runtime, if any, so the right build goes in...'
+        echo 'removing the old ONNX Runtime...'
         "$UV" pip uninstall --python "$PY" onnxruntime onnxruntime-webgpu || true
     fi
     echo 'installing ONNX Runtime...'
@@ -254,7 +254,7 @@ install_runtime() {
 fetch_model_files() {
     local rc=0 model_set="$COMPONENT"
     if [ "$COMPONENT" = 'demucs' ] && [ "$RUNTIME_INSTALLED" -eq 1 ]; then
-        echo 'fetching the model files Demucs needs, with its converted network for the graphics card (about 260 MB the first time)...'
+        echo 'fetching the model files Demucs needs (~260 MB)...'
         model_set='demucs-onnx'
     elif [ "$COMPONENT" = 'demucs' ]; then
         echo 'fetching the model files Demucs needs (84 MB the first time)...'

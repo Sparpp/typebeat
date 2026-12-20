@@ -221,7 +221,7 @@ function Install-FusedEvidence {
 $runtimeInstalled = $false
 function Install-Runtime {
     if ($updating) {
-        Write-Output 'removing the installed ONNX Runtime, if any, so the right build goes in...'
+        Write-Output 'removing the old ONNX Runtime...'
         & $uvExe pip uninstall --python $py onnxruntime onnxruntime-webgpu
     }
     Write-Output 'installing ONNX Runtime...'
@@ -245,7 +245,7 @@ function Install-Runtime {
 # full, so a file already in place is kept and a damaged one is replaced. Best effort: one WARNING
 # line on failure, after which the first import that needs a file fetches it itself.
 function Get-ModelFiles {
-    if ($isDemucs -and $runtimeInstalled) { Write-Output 'fetching the model files Demucs needs, with its converted network for the graphics card (about 260 MB the first time)...' }
+    if ($isDemucs -and $runtimeInstalled) { Write-Output 'fetching the model files Demucs needs (~260 MB)...' }
     elseif ($isDemucs) { Write-Output 'fetching the model files Demucs needs (84 MB the first time)...' }
     elseif ($runtimeInstalled) { Write-Output 'fetching the model files the aligner needs, its converted model (about 2.3 GB the first time)...' }
     else { Write-Output 'fetching the model files the aligner needs (about 2.3 GB the first time)...' }

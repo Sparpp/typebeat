@@ -308,13 +308,13 @@ Write-Output "probe survived LASTEXITCODE=$LASTEXITCODE"
         $r.Output -match 'fetching the model files Demucs needs' -and $content -match '(?m)^component=demucs$') (($calls -join "`n") + "`n" + $r.Output)
     Check 'demucs: a processor install adds the WebGPU build alone and fetches the converted network' (
         $pips[1] -match ' "?onnxruntime-webgpu==1\.27\.0; platform_machine == ''AMD64''"?$' -and
-        $r.Output -match 'fetching the model files Demucs needs, with its converted network') (($calls -join "`n") + "`n" + $r.Output)
+        $r.Output -match 'fetching the model files Demucs needs \(~260 MB\)') (($calls -join "`n") + "`n" + $r.Output)
 
     $l = New-Lab 'run-demucs-cuda'
     $r = Invoke-Child (Join-Path $l 'setup.ps1') '-Component demucs -Device cuda' $fakeUv
     $calls = @(if (Test-Path (Join-Path $l 'uv-calls.txt')) { Get-Content (Join-Path $l 'uv-calls.txt') })
     Check 'demucs: an NVIDIA install gets no ONNX Runtime and no converted network' (
-        $r.ExitCode -eq 0 -and -not ($calls -match 'onnxruntime') -and $r.Output -notmatch 'converted network' -and
+        $r.ExitCode -eq 0 -and -not ($calls -match 'onnxruntime') -and $r.Output -notmatch '~260 MB' -and
         $r.Output -match 'fetching the model files Demucs needs') (($calls -join "`n") + "`n" + $r.Output)
     $l = Join-Path $work 'run-demucs'
 

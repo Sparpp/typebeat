@@ -246,12 +246,12 @@ pips="$(printf '%s\n' "$calls" | grep '^pip install' | grep -v 'torch==')"
 check "demucs: --component=demucs installs Demucs alone, none of the aligner's packages" $? "$calls
 $out"
 printf '%s\n' "$pips" | sed -n 2p | grep -qE " onnxruntime-webgpu==1\.27\.0; \(sys_platform == 'darwin' and platform_machine == 'arm64'\) or \(sys_platform == 'linux' and platform_machine == 'x86_64'\)$" \
-    && printf '%s' "$out" | grep -q 'fetching the model files Demucs needs, with its converted network'
+    && printf '%s' "$out" | grep -qF 'fetching the model files Demucs needs (~260 MB)'
 check "demucs: a processor install adds the WebGPU build alone and fetches the converted network" $? "$calls
 $out"
 new_lab run-demucs-cuda
 out="$(PATH="$work/fakeuv:$base_path" bash "$work/run-demucs-cuda/setup.sh" cuda --component=demucs 2>&1)"; rc=$?
-[ $rc -eq 0 ] && ! grep -q onnxruntime "$work/run-demucs-cuda/uv-calls.txt" && ! printf '%s' "$out" | grep -q 'converted network' \
+[ $rc -eq 0 ] && ! grep -q onnxruntime "$work/run-demucs-cuda/uv-calls.txt" && ! printf '%s' "$out" | grep -qF '~260 MB' \
     && printf '%s' "$out" | grep -q 'fetching the model files Demucs needs'
 check "demucs: an NVIDIA install gets no ONNX Runtime and no converted network" $? "$out"
 
