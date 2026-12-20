@@ -35,7 +35,6 @@ namespace typebeat.Game.Screens.Select
 
         public static readonly Color4 SELECTED_COLOUR = Color4Extensions.FromHex(@"4EBFFF");
 
-        private readonly Container card;
         private readonly Container edge;
         private readonly Drawable back;
         private readonly Drawable activationFlash;
@@ -70,11 +69,18 @@ namespace typebeat.Game.Screens.Select
                 {
                     RelativeSizeAxes = Axes.Both,
                 },
-                card = new Container
+                new Container
                 {
                     RelativeSizeAxes = Axes.Both,
                     Masking = true,
                     CornerRadius = HandGeometry.CORNER_RADIUS,
+                    EdgeEffect = new EdgeEffectParameters
+                    {
+                        Type = EdgeEffectType.Shadow,
+                        Colour = Color4.Black.Opacity(0.5f),
+                        Radius = 22,
+                        Offset = new Vector2(0, 8),
+                    },
                     Children = new[]
                     {
                         new Box
@@ -370,21 +376,6 @@ namespace typebeat.Game.Screens.Select
 
             edge.BorderColour = edgeColour;
             UpdateUnderlay(shown, edgeColour);
-
-            card.EdgeEffect = selected
-                ? new EdgeEffectParameters
-                {
-                    Type = EdgeEffectType.Shadow,
-                    Colour = SELECTED_COLOUR.Opacity(0.55f),
-                    Radius = 30,
-                }
-                : new EdgeEffectParameters
-                {
-                    Type = EdgeEffectType.Shadow,
-                    Colour = Color4.Black.Opacity(0.5f),
-                    Radius = 22,
-                    Offset = new Vector2(0, 8),
-                };
         }
 
         /// <summary>
