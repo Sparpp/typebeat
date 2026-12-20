@@ -5,6 +5,7 @@ using System;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Input;
 using osu.Framework.Input.Events;
+using osuTK;
 
 namespace typebeat.Game.Screens.Select
 {
@@ -16,6 +17,11 @@ namespace typebeat.Game.Screens.Select
     internal partial class WingInteractionContainer : Container
     {
         private readonly Action? resetCarouselPosition;
+
+        /// <summary>
+        /// Narrows the area down to where the wing shows something, if set. Takes a position in screen space.
+        /// </summary>
+        public Func<Vector2, bool>? Area { get; init; }
 
         private bool mouseContained;
 
@@ -34,6 +40,8 @@ namespace typebeat.Game.Screens.Select
 
         protected override bool OnMouseDown(MouseDownEvent e) => true;
 
+        public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => base.ReceivePositionalInputAt(screenSpacePos) && Area?.Invoke(screenSpacePos) != false;
+
         protected override void LoadComplete()
         {
             inputManager = GetContainingInputManager()!;
@@ -46,7 +54,7 @@ namespace typebeat.Game.Screens.Select
 
             // We want to trigger an action whenever the cursor is in the wing.
             // Other elements in song select handle input, so rather than using `OnHover` let's check the true mouse position.
-            if (Contains(inputManager.CurrentState.Mouse.Position))
+            if (ReceivePositionalInputAt(inputManager.CurrentState.Mouse.Position))
             {
                 if (!mouseContained)
                 {

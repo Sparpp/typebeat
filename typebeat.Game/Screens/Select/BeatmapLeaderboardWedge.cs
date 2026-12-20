@@ -104,7 +104,24 @@ namespace typebeat.Game.Screens.Select
         private const float personal_best_hidden_x = 100;
 
         // Blocking mouse down is required to avoid song select's background reveal logic happening while hovering scores.
-        public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => scoresScroll.ReceivePositionalInputAt(screenSpacePos);
+        // Only where something is shown, so it does happen in the empty space under a few scores.
+        public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
+        {
+            if (!scoresScroll.ReceivePositionalInputAt(screenSpacePos))
+                return false;
+
+            if (placeholder?.ReceivePositionalInputAt(screenSpacePos) == true)
+                return true;
+
+            if (personalBestDisplay.IsPresent && personalBestDisplay.ReceivePositionalInputAt(screenSpacePos))
+                return true;
+
+            // Scores on their way out no longer count.
+            float y = scoresContainer.ToLocalSpace(screenSpacePos).Y - scoresContainer.Padding.Top;
+            return scoresContainer.Any(s => s.LifetimeEnd == double.MaxValue && y <= s.Y + BeatmapLeaderboardScore.HEIGHT);
+        }
+
+        protected override bool ReceivePositionalInputAtSubTree(Vector2 screenSpacePos) => ReceivePositionalInputAt(screenSpacePos);
 
         protected override bool OnMouseDown(MouseDownEvent e) => true;
 

@@ -20,6 +20,8 @@ using typebeat.Game.Graphics.Cursor;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
+using typebeat.Game.Models;
+using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Footer;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Screens.Select.Filter;
@@ -222,6 +224,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestHoldingUnderAShortLeaderboardShowsTheBackground()
+        {
+            AddStep("add two scores to the selected map", () => realm.Write(r =>
+            {
+                var beatmap = r.Find<BeatmapInfo>(carousel.CurrentBeatmap!.ID)!;
+
+                for (int i = 0; i < 2; i++)
+                    r.Add(new ScoreInfo(beatmap, beatmap.Ruleset, new RealmUser { Username = $"player {i}" }) { TotalScore = 1000 * (i + 1), BeatmapHash = beatmap.Hash });
+            }));
+            AddUntilStep("both are shown", () => scoreRows().Length == 2 && scoreRows().All(r => r.Alpha == 1 && r.X == 0));
+
+            holdAt("under the scores", () => rectOf(scoreRows()[1]).Centre + new Vector2(0, 80), true);
+            holdAt("the bottom of the leaderboard", () => new Vector2(rectOf(ranking).Centre.X, rectOf(ranking).Bottom - 20), true);
+            // Last, as letting go of a score opens it.
+            holdAt("the last score", () => rectOf(scoreRows()[1]).Centre, false);
+        }
+
+        private Drawable[] scoreRows() => ranking.ChildrenOfType<BeatmapLeaderboardScore>().Where(r => r.LifetimeEnd == double.MaxValue).OrderBy(r => rectOf(r).Top).Cast<Drawable>().ToArray();
+
+        [Test]
         public void TestHoldingAControlDoesNotShowTheBackground()
         {
             holdAt("song info", () => rectOf(songInfo).Centre, false);
@@ -308,7 +330,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             Guid middleBefore = Guid.Empty;
 
             AddUntilStep("selected card settles in the middle", () => middleMapsetCard()?.Selected.Value == true);
-            AddStep("move the mouse over the ranking panel", () => InputManager.MoveMouseTo(ranking.ScreenSpaceDrawQuad.Centre));
+            AddStep("move the mouse over the ranking panel's controls", () => InputManager.MoveMouseTo(ranking.ChildrenOfType<BeatmapRankingArea.ScopeDropdown.TextHeader>().Single()));
             AddWaitStep("let the hand settle", 5);
             AddStep("remember the middle card", () => middleBefore = setOf(middleMapsetCard()!));
             AddStep("turn the wheel", () => InputManager.ScrollVerticalBy(towardsANeighbour()));

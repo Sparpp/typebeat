@@ -4,6 +4,7 @@
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osuTK;
 
 namespace typebeat.Game.Screens.Select
 {
@@ -23,9 +24,11 @@ namespace typebeat.Game.Screens.Select
         public bool HeadingShown { get; set; } = true;
 
         /// <summary>
-        /// How far down this shows anything: only the line of controls while the leaderboard is hidden.
+        /// Whether anything is shown at a position: the line of controls, or a part of the leaderboard.
         /// </summary>
-        public float ContentHeight => header.LeaderboardShown.Value ? DrawHeight : header.TotalHeight;
+        public bool ShowsSomethingAt(Vector2 screenSpacePosition)
+            => headerContainer.ReceivePositionalInputAt(screenSpacePosition)
+               || (header.LeaderboardShown.Value && leaderboard.ReceivePositionalInputAt(screenSpacePosition));
 
         [BackgroundDependencyLoader]
         private void load()
