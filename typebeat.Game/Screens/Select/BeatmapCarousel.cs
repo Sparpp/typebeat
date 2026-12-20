@@ -1235,7 +1235,7 @@ namespace typebeat.Game.Screens.Select
             // The card sits in the row at its slot every frame (the view itself is what animates); only its lift, its sink
             // and whatever still separates it from the row (a card being dealt, or sliding in) are eased.
             card.PlaceInRow(slot,
-                (selected ? HandGeometry.SELECTED_LIFT : 0) + (hovered ? HandGeometry.HOVER_LIFT : 0),
+                selected ? HandGeometry.SELECTED_LIFT : hovered ? HandGeometry.HOVER_LIFT : 0,
                 selected ? 0 : selectionFocusOffset,
                 HandGeometry.SETTLE_HALF_TIME, elapsed, DrawSize);
 

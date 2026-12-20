@@ -21,22 +21,22 @@ namespace typebeat.Game.Screens.Select
         /// <summary>
         /// The distance between the middles of two neighbouring cards, which is also the length of one item along the list axis.
         /// </summary>
-        public const float SLOT_LENGTH = 173.18f;
+        public const float SLOT_LENGTH = 198;
 
         /// <summary>
         /// How far the top edges of the cards sit above the bottom edge of the screen.
         /// </summary>
-        public const float TOP_FROM_BOTTOM = 155;
+        public const float TOP_FROM_BOTTOM = 215;
 
         /// <summary>
-        /// How far the hovered card is lifted.
+        /// How far the hovered card is lifted. The selected card keeps its own lift when hovered: the two do not add up.
         /// </summary>
-        public const float HOVER_LIFT = 22;
+        public const float HOVER_LIFT = 34;
 
         /// <summary>
         /// How far the selected card is lifted.
         /// </summary>
-        public const float SELECTED_LIFT = 50;
+        public const float SELECTED_LIFT = 73;
 
         /// <summary>
         /// The band of the screen the hand claims for input reaches this far above the top of the cards.
