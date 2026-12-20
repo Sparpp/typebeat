@@ -1,6 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
+using System.Linq;
 using NUnit.Framework;
 using typebeat.Game.Screens.Select;
 using osuTK;
@@ -98,6 +100,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                 Assert.That(HandGeometry.ReachAt(lastCard + 1, 0, screen), Is.EqualTo(screen.Y), "past the last card a card can be");
             });
+        }
+
+        [Test]
+        public void TestCardsSitALittleAboveAndBelowTheRow()
+        {
+            // Ids like the ones maps get, but the same ones every time.
+            var random = new Random(1);
+            float[] offsets = Enumerable.Range(0, 200).Select(_ =>
+            {
+                byte[] id = new byte[16];
+                random.NextBytes(id);
+                return HandGeometry.HeightOffset(new Guid(id));
+            }).ToArray();
+
+            Assert.That(offsets, Is.All.InRange(-HandGeometry.HEIGHT_VARIATION, HandGeometry.HEIGHT_VARIATION));
+            Assert.That(offsets.Min(), Is.LessThan(0));
+            Assert.That(offsets.Max(), Is.GreaterThan(0));
         }
     }
 }

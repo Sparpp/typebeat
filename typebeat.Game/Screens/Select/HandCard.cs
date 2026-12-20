@@ -163,6 +163,11 @@ namespace typebeat.Game.Screens.Select
         public float Lift { get; private set; }
 
         /// <summary>
+        /// How far above the height of the row the card sits without any lift (see <see cref="HandGeometry.HeightOffset"/>).
+        /// </summary>
+        private float heightOffset;
+
+        /// <summary>
         /// Whether the card was last placed in the row by <see cref="PlaceInRow"/>.
         /// </summary>
         private bool inRow;
@@ -214,7 +219,7 @@ namespace typebeat.Game.Screens.Select
             else if (!inRow)
             {
                 // Coming from somewhere out of the row (the shuffle's stack): it moves from there into the row.
-                var from = HandGeometry.Fan(slot + slotOffset, Lift, screenSize);
+                var from = HandGeometry.Fan(slot + slotOffset, Lift + heightOffset, screenSize);
                 positionOffset = Position - new Vector2(0, sink) - from.Position;
                 rotationOffset = Rotation - from.Rotation;
             }
@@ -229,7 +234,7 @@ namespace typebeat.Game.Screens.Select
                 rotationOffset = (float)Interpolation.DampContinuously(rotationOffset, 0, halfTime, elapsed);
             }
 
-            var pose = HandGeometry.Fan(slot + slotOffset, Lift, screenSize);
+            var pose = HandGeometry.Fan(slot + slotOffset, Lift + heightOffset, screenSize);
 
             Position = pose.Position + positionOffset + new Vector2(0, sink);
             Rotation = pose.Rotation + rotationOffset;
@@ -293,7 +298,8 @@ namespace typebeat.Game.Screens.Select
             // As if it had been in the row all along, so it does not slide in like a card that comes into view.
             PoseInitialised = true;
             inRow = true;
-            Lift = other.Lift;
+            // Their own heights differ a little, which the lift makes up for at first.
+            Lift = other.Lift + other.heightOffset - heightOffset;
             sink = other.sink;
             slotOffset = 0;
             positionOffset = Vector2.Zero;
@@ -545,6 +551,10 @@ namespace typebeat.Game.Screens.Select
                 if (ReferenceEquals(item, value))
                     return;
 
+                // Without an item the card is on its way out, at the height it had.
+                if (value != null)
+                    heightOffset = HandGeometry.HeightOffset(idOf(value.Model));
+
                 // If a new item is set and we already have an item, this is a special case of reuse (see `Carousel.updateDisplayedRange`).
                 // To keep things simple, assume that we need to do a full refresh.
                 if (item != null && value != null)
@@ -556,6 +566,13 @@ namespace typebeat.Game.Screens.Select
                     item = value;
             }
         }
+
+        private static Guid idOf(object model) => model switch
+        {
+            GroupedBeatmapSet set => set.BeatmapSet.ID,
+            GroupedBeatmap beatmap => beatmap.Beatmap.ID,
+            _ => Guid.Empty,
+        };
 
         public BindableBool Selected { get; } = new BindableBool();
         public BindableBool Expanded { get; } = new BindableBool();

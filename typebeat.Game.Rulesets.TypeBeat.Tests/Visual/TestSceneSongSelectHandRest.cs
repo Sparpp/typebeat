@@ -97,8 +97,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// Every resting card stands upright in one straight row at the middle card's height, one slot from the next, and stays in it
-        /// while the hand turns.
+        /// Every resting card stands upright in one straight row, a little above or below the others, one slot from the next, and keeps
+        /// its height while the hand turns.
         /// </summary>
         [Test]
         public void TestCardsStayInTheRowWhileTurning()
@@ -159,9 +159,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private Vector2 topCentre(HandCard card) => carousel.ToLocalSpace(card.ToScreenSpace(new Vector2(HandGeometry.CARD_WIDTH / 2, 0)));
 
         /// <summary>
-        /// Whether the card stands upright with its top edge at the middle card's height.
+        /// Whether the card stands upright with its top edge where it belongs: its own small distance from the height of the row.
         /// </summary>
-        private bool inRow(HandCard card) => Math.Abs(topCentre(card).Y - HandGeometry.MiddleTop(carousel.DrawSize)) < 0.5f && Math.Abs(card.Rotation) < 0.01f;
+        private bool inRow(HandCard card)
+            => Math.Abs(topCentre(card).Y - HandGeometry.MiddleTop(carousel.DrawSize) + HandGeometry.HeightOffset(idOf(card))) < 0.5f && Math.Abs(card.Rotation) < 0.01f;
+
+        private static Guid idOf(HandCard card) => card.Item!.Model is GroupedBeatmapSet set ? set.BeatmapSet.ID : ((GroupedBeatmap)card.Item.Model).Beatmap.ID;
 
         protected override void UpdateAfterChildren()
         {

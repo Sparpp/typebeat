@@ -8,8 +8,8 @@ namespace typebeat.Game.Screens.Select
 {
     /// <summary>
     /// The shape of song select's hand of cards, in one place so it can be tuned. Every length is in screen units
-    /// (the game's 768 tall space). The cards stand upright in a straight row across the screen, every top edge at the
-    /// height of the middle card's, and a card that is lifted rises straight up.
+    /// (the game's 768 tall space). The cards stand upright in a straight row across the screen, their top edges at the same
+    /// height but for <see cref="HEIGHT_VARIATION"/>, and a card that is lifted rises straight up.
     /// </summary>
     public static class HandGeometry
     {
@@ -27,6 +27,22 @@ namespace typebeat.Game.Screens.Select
         /// How far the top edges of the cards sit above the bottom edge of the screen.
         /// </summary>
         public const float TOP_FROM_BOTTOM = 215;
+
+        /// <summary>
+        /// The most a card sits above or below the height of the row, so that the hand looks held rather than lined up.
+        /// </summary>
+        public const float HEIGHT_VARIATION = 4;
+
+        /// <summary>
+        /// How far above the height of the row (below it when negative) the card of the mapset or difficulty with this id sits.
+        /// It looks random, but a card always gets the same, so it keeps its height while the hand turns and whenever it is back.
+        /// </summary>
+        public static float HeightOffset(Guid id)
+        {
+            const int steps = 1000;
+
+            return HEIGHT_VARIATION * (2f * ((uint)id.GetHashCode() % (steps + 1)) / steps - 1);
+        }
 
         /// <summary>
         /// How far the hovered card is lifted. The selected card keeps its own lift when hovered: the two do not add up.
@@ -216,7 +232,8 @@ namespace typebeat.Game.Screens.Select
         /// <summary>
         /// How high the hand's cards reach at <paramref name="distanceFromCentre"/> from the horizontal centre of a screen of
         /// <paramref name="screenSize"/>, with every card lifted by <paramref name="lift"/>. The hand turns, so a card may
-        /// rest anywhere along the row, and the row is straight: wherever a card can be, it reaches the same height.
+        /// rest anywhere along the row, and the row is straight: wherever a card can be, it reaches the same height, give or take
+        /// <see cref="HEIGHT_VARIATION"/>.
         /// </summary>
         /// <returns>The y of the cards' top edge there, or the bottom of the screen where no card can reach.</returns>
         public static float ReachAt(float distanceFromCentre, float lift, Vector2 screenSize)
