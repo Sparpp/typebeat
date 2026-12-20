@@ -192,8 +192,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 InputManager.MoveMouseTo(spreadDifficulties()[0].ToScreenSpace(new Vector2(30, 60)));
                 InputManager.ScrollVerticalBy(-2);
             });
-            AddWaitStep("give it time to turn", 10);
-            AddAssert("it did not", () => handInOrder().Select(c => c.X), () => Is.EqualTo(before).Within(0.5f));
+            AddWaitStep("give it time to turn", 5);
+            AddUntilStep("it goes back if it did", () => handInOrder().Select(c => c.X), () => Is.EqualTo(before).Within(0.5f));
 
             float lastStackWidth() => handInOrder()[^1] is HandCardMapset mapset ? HandGeometry.StackWidth(mapset.StackSize) : 0;
         }

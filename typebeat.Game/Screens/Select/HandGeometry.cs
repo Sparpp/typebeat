@@ -36,6 +36,11 @@ namespace typebeat.Game.Screens.Select
         public const float SLOT_LENGTH = 198;
 
         /// <summary>
+        /// How far the hand can be pulled away from the side of the screen at either end of it, before it goes back.
+        /// </summary>
+        public const float MAX_PULL = SLOT_LENGTH / 2;
+
+        /// <summary>
         /// How far the top edges of the cards sit above the bottom edge of the screen.
         /// </summary>
         public const float TOP_FROM_BOTTOM = 215;

@@ -103,6 +103,9 @@ namespace typebeat.Game.Screens.Select
             // One notch of the mouse wheel turns the hand by one card.
             Scroll.ScrollDistance = HandGeometry.SLOT_LENGTH;
 
+            // At either end the hand can be pulled a little further, and goes back by itself.
+            Scroll.ClampExtension = HandGeometry.MAX_PULL;
+
             // How quickly the hand follows a wheel turn or a jump: the framework eases by exp(-decay * ms).
             Scroll.DistanceDecayScroll = Scroll.DistanceDecayJump = Math.Log(2) / HandGeometry.TURN_HALF_TIME;
 

@@ -373,7 +373,6 @@ namespace typebeat.Game.Graphics.Carousel
                 OnListStart = () => Scheduler.AddOnce(traverseFromKey, new TraversalOperation(TraversalType.Edge, -1)),
                 OnListEnd = () => Scheduler.AddOnce(traverseFromKey, new TraversalOperation(TraversalType.Edge, 1)),
                 InputArea = pos => ReceivesInputAt(pos),
-                ClampUserScroll = value => clampMiddle(value + viewHalf) - viewHalf,
             };
 
             Items.BindCollectionChanged((_, args) =>
@@ -445,7 +444,7 @@ namespace typebeat.Game.Graphics.Carousel
                     }
 
                     log("Updating positions");
-                    updateYPositions(items, viewHalf);
+                    updateYPositions(items, 0);
                 }
                 catch (OperationCanceledException)
                 {
@@ -1013,7 +1012,7 @@ namespace typebeat.Game.Graphics.Carousel
         /// </summary>
         private void refreshAfterSelection()
         {
-            float position = viewHalf;
+            float position = 0;
 
             // Invalidate display range as panel positions and visible status may have changed.
             // Position transfer won't happen unless we invalidate this.
@@ -1055,10 +1054,23 @@ namespace typebeat.Game.Graphics.Carousel
                 }
             }
 
+            listLength = DrawWidth;
+
             if (firstVisible != null && lastVisible != null)
             {
-                listStart = firstVisibleMiddle!.Value - GetPanelExtent(firstVisible).Before;
-                listEnd = lastVisibleMiddle!.Value + GetPanelExtent(lastVisible).After;
+                double start = firstVisibleMiddle!.Value - GetPanelExtent(firstVisible).Before;
+                double length = lastVisibleMiddle!.Value + GetPanelExtent(lastVisible).After - start;
+
+                // The list starts and ends with its panels, so that those are where scrolling ends. One too short to fill the view lies in
+                // the middle of it.
+                double offset = Math.Max(0, (DrawWidth - length) / 2) - start;
+
+                foreach (var item in carouselItems)
+                    item.CarouselYPosition += offset;
+
+                firstVisibleMiddle += offset;
+                lastVisibleMiddle += offset;
+                listLength = Math.Max(DrawWidth, length);
             }
 
             if (currentKeyboardSelection.CarouselItem is CarouselItem currentKeyboardSelectionItem)
@@ -1069,7 +1081,7 @@ namespace typebeat.Game.Graphics.Carousel
 
             // Update the total length of all items (to make the scroll container scrollable through the full length even though
             // most items are not displayed / loaded).
-            Scroll.SetLayoutLength(position + viewHalf);
+            Scroll.SetLayoutLength((float)listLength);
 
             // If a keyboard selection is currently made, we want to keep the view stable around the selection.
             // That means that we should offset the immediate scroll position by any change in position for the selection.
@@ -1137,11 +1149,9 @@ namespace typebeat.Game.Graphics.Carousel
         protected double ViewMiddle => Scroll.Current + viewHalf;
 
         /// <summary>
-        /// Where the first panel starts and the last one ends along the axis, as of the last layout.
+        /// The length of the list along the axis, as of the last layout. At least that of the view.
         /// </summary>
-        private double listStart;
-
-        private double listEnd;
+        private double listLength;
 
         /// <summary>
         /// How far an item's panel reaches from its middle along the axis, towards the start and towards the end of the list.
@@ -1149,19 +1159,10 @@ namespace typebeat.Game.Graphics.Carousel
         protected virtual (float Before, float After) GetPanelExtent(CarouselItem item) => (item.DrawHeight / 2, item.DrawHeight / 2);
 
         /// <summary>
-        /// The nearest position to <paramref name="middle"/> the middle of the view can be at without there being empty space at either end of
-        /// the view. A list too short to fill the view stays in the middle of it.
+        /// The nearest position to <paramref name="middle"/> the middle of the view can rest at without there being empty space at either end
+        /// of the view.
         /// </summary>
-        private double clampMiddle(double middle)
-        {
-            if (firstVisibleMiddle == null)
-                return middle;
-
-            double min = listStart + viewHalf;
-            double max = listEnd - viewHalf;
-
-            return min >= max ? (min + max) / 2 : Math.Clamp(middle, min, max);
-        }
+        private double clampMiddle(double middle) => Math.Clamp(middle, viewHalf, Math.Max(viewHalf, listLength - viewHalf));
 
         /// <summary>
         /// The half time with which a panel follows its item when that moves along the axis.

@@ -46,9 +46,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         public override void SetUpSteps()
         {
-            base.SetUpSteps();
-
             AddStep("stop checking", () => checkFrame = null);
+
+            base.SetUpSteps();
 
             AddStep("add mapsets of two difficulties", () =>
             {
@@ -161,50 +161,50 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// There is never empty space between the hand and either side of the screen, however far the user tries to turn it.
+        /// The hand can be pulled a little past either end of it, and goes back to the edge of the screen by itself.
         /// </summary>
         [TestCase(false)]
         [TestCase(true)]
-        public void TestHandStopsAtTheEdgesOfTheScreen(bool right)
+        public void TestHandGoesBackToTheEdgesOfTheScreen(bool right)
         {
-            var past = new List<float>();
-            double start = 0;
-            float tolerance = 0.5f;
+            float furthest = 0;
 
             AddStep("select a mapset in the middle of the list", () => select(set_count / 2));
             AddUntilStep("its difficulties rest about the middle", () => restsOn(set_count / 2));
-            AddStep("start checking", () => checkFrame = () =>
-            {
-                if (startOfHand() > tolerance || endOfHand() < carousel.DrawWidth - tolerance)
-                    past.Add(right ? endOfHand() : startOfHand());
-            });
+            AddStep("measure the empty space every frame", () => checkFrame = () => furthest = Math.Max(furthest, emptySpace()));
 
             AddStep("move the mouse over the hand", () => InputManager.MoveMouseTo(carousel.ToScreenSpace(new Vector2(carousel.DrawWidth / 2, HandGeometry.MiddleTop(carousel.DrawSize) + 60))));
             AddRepeatStep("turn it far to one side", () => InputManager.ScrollVerticalBy(right ? -5 : 5), 5);
-            stopsThere("the wheel");
+            goesBack("after the wheel", true);
 
             AddStep("take hold of it", () => InputManager.PressButton(MouseButton.Left));
             AddRepeatStep("drag it further", () => InputManager.MoveMouseTo(InputManager.CurrentState.Mouse.Position + new Vector2(right ? -60 : 60, 0)), 5);
-            stopsThere("dragging");
+            AddWaitStep("hold it there", 5);
+            AddAssert("it is still pulled", emptySpace, () => Is.GreaterThan(20));
             AddStep("let go", () => InputManager.ReleaseButton(MouseButton.Left));
-            stopsThere("letting go");
+            goesBack("after dragging", true);
 
-            AddStep("select the mapset at that end", () =>
-            {
-                // Its difficulties come out of the stack towards the edge while the hand turns.
-                tolerance = 5;
-                select(right ? set_count - 1 : 0);
-            });
-            stopsThere("selecting");
-            AddStep("stop checking", () => checkFrame = null);
+            AddStep("select the mapset at that end", () => select(right ? set_count - 1 : 0));
+            goesBack("selecting", false);
+            AddStep("stop measuring", () => checkFrame = null);
 
-            void stopsThere(string what)
+            void goesBack(string what, bool pulled)
             {
-                AddStep("wait", () => start = Time.Current);
-                AddUntilStep("for it to rest", () => Time.Current - start > 600);
-                AddAssert($"{what} left it right at the edge", () => right ? endOfHand() - carousel.DrawWidth : startOfHand(), () => Is.EqualTo(0).Within(0.5f));
-                AddAssert($"{what} never took it past", () => past, () => Is.Empty);
+                AddUntilStep($"{what} it is right at the edge", () => Math.Abs(emptySpace()) < 0.5f && isStill());
+                AddAssert(pulled ? "it went a little past" : "it did not go past", () => furthest, () => pulled ? Is.InRange(20, HandGeometry.MAX_PULL + 1) : Is.LessThan(5));
+                AddStep("measure again", () => furthest = 0);
             }
+
+            float emptySpace() => right ? carousel.DrawWidth - endOfHand() : startOfHand();
+        }
+
+        private float lastStart;
+
+        private bool isStill()
+        {
+            bool still = Math.Abs(startOfHand() - lastStart) < 0.01f;
+            lastStart = startOfHand();
+            return still;
         }
 
         private Action? checkFrame;
