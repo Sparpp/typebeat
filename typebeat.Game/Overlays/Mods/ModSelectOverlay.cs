@@ -125,7 +125,7 @@ namespace typebeat.Game.Overlays.Mods
         public readonly Bindable<RulesetInfo?> Ruleset = new Bindable<RulesetInfo?>();
 
         [Resolved]
-        private ScreenFooter? footer { get; set; }
+        private IScreenFooter? footer { get; set; }
 
         public override bool StraightEdges => true;
 

@@ -7,6 +7,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Screens;
 using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Screens.Select.Legacy;
 
 namespace typebeat.Game.Screens.Footer
 {
@@ -28,6 +29,20 @@ namespace typebeat.Game.Screens.Footer
         public readonly ScreenFooter Footer;
 
         /// <summary>
+        /// The classic song select's footer, shown in place of <see cref="Footer"/> while a screen that uses it
+        /// (<see cref="IClassicFooterScreen"/>) is current.
+        /// </summary>
+        public readonly Select.Legacy.ScreenFooter ClassicFooter;
+
+        /// <summary>Called when the classic footer starts or stops holding the logo, to bring the logo to the front or put it back.</summary>
+        public Action<bool>? RequestLogoInFront
+        {
+            init => ClassicFooter.RequestLogoInFront = value;
+        }
+
+        private readonly ScreenFooter.BackReceptor? backReceptor;
+
+        /// <summary>
         /// Whether the legacy back button is currently displayed.
         /// </summary>
         private readonly IBindable<bool> backButtonVisibility = new BindableBool();
@@ -40,6 +55,8 @@ namespace typebeat.Game.Screens.Footer
         {
             RelativeSizeAxes = Axes.Both;
 
+            this.backReceptor = backReceptor;
+
             InternalChildren = new Drawable[]
             {
                 BackButton = new BackButton(backReceptor)
@@ -51,7 +68,11 @@ namespace typebeat.Game.Screens.Footer
                 Footer = new ScreenFooter(backReceptor)
                 {
                     BackButtonPressed = () => BackButtonPressed?.Invoke()
-                }
+                },
+                ClassicFooter = new Select.Legacy.ScreenFooter
+                {
+                    BackButtonPressed = () => BackButtonPressed?.Invoke()
+                },
             };
 
             screenTracker = new ScreenStackTracker(screenStack);
@@ -84,6 +105,41 @@ namespace typebeat.Game.Screens.Footer
 
         private void bindScreen(IScreen screen)
         {
+            if (screen is OsuScreen { ShowFooter: true } classicScreen and IClassicFooterScreen classic)
+            {
+                ((BindableBool)backButtonVisibility).Value = false;
+
+                Footer.SetButtons([]);
+                Footer.Hide();
+                routeBackKey(ClassicFooter.TriggerBack);
+
+                ClassicFooter.Show();
+
+                if (classicScreen.IsLoaded)
+                    updateClassicButtons();
+                else
+                {
+                    ClassicFooter.SetButtons([]);
+                    classicScreen.OnLoadComplete += _ => updateClassicButtons();
+                }
+
+                void updateClassicButtons()
+                {
+                    var buttons = classic.CreateClassicFooterButtons();
+
+                    classicScreen.LoadComponentsAgainstScreenDependencies(buttons);
+
+                    ClassicFooter.SetButtons(buttons);
+                    ClassicFooter.Show();
+                }
+
+                return;
+            }
+
+            ClassicFooter.SetButtons([]);
+            ClassicFooter.Hide();
+            routeBackKey(Footer.TriggerBack);
+
             if (screen is not OsuScreen osuScreen)
             {
                 ((BindableBool)backButtonVisibility).Value = true;
@@ -127,6 +183,13 @@ namespace typebeat.Game.Screens.Footer
                 Footer.SetButtons([]);
                 Footer.Hide();
             }
+        }
+
+        // The game's one back key receptor goes to whichever footer is shown (the game's footer took it when it was made).
+        private void routeBackKey(Action action)
+        {
+            if (backReceptor != null)
+                backReceptor.OnBackPressed = action;
         }
 
         protected override void Dispose(bool isDisposing)

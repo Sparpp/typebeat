@@ -1,0 +1,92 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System.Linq;
+using NUnit.Framework;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Screens;
+using osu.Framework.Testing;
+using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
+using typebeat.Game.Overlays.Mods;
+using typebeat.Game.Screens.Footer;
+using typebeat.Game.Screens.Menu;
+using typebeat.Game.Screens.Select;
+using typebeat.Game.Tests.Visual;
+using osuTK.Input;
+using Classic = typebeat.Game.Screens.Select.Legacy;
+
+namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
+{
+    /// <summary>
+    /// The experimental classic song select (<see cref="SongSelectChoice"/>): the song select from before the rework, with its list of
+    /// panels and its own footer, back button included, which the overlays it opens use.
+    /// </summary>
+    public partial class TestSceneClassicSongSelect : OsuGameTestScene
+    {
+        private Classic.ScreenFooter classicFooter => Game.ChildrenOfType<Classic.ScreenFooter>().Single();
+
+        private ScreenFooter footer => Game.ChildrenOfType<ScreenFooter>().Single();
+
+        private ModSelectOverlay modOverlay => Game.ChildrenOfType<ModSelectOverlay>().Single();
+
+        [Test]
+        public void TestTheSettingChoosesTheSongSelect()
+        {
+            AddStep("turn it on", () => Game.LocalConfig.SetValue(OsuSetting.ClassicSongSelect, true));
+            AddAssert("the classic one is made", () => SongSelectChoice.Create(Game.LocalConfig), () => Is.InstanceOf<Classic.SoloSongSelect>());
+            AddStep("turn it off", () => Game.LocalConfig.SetValue(OsuSetting.ClassicSongSelect, false));
+            AddAssert("the current one is made", () => SongSelectChoice.Create(Game.LocalConfig), () => Is.InstanceOf<SoloSongSelect>());
+        }
+
+        [Test]
+        public void TestTheClassicSongSelectWithItsFooter()
+        {
+            AddStep("add a mapset", () => Game.Realm.Write(r =>
+            {
+                var ruleset = r.Find<RulesetInfo>("typebeat")!;
+                var set = new BeatmapSetInfo();
+
+                for (int i = 0; i < 2; i++)
+                    set.Beatmaps.Add(new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata { Title = "classic", Artist = "test" }) { DifficultyName = $"{i}", BeatmapSet = set });
+
+                r.Add(set);
+            }));
+
+            PushAndConfirm(() => new Classic.SoloSongSelect());
+
+            AddUntilStep("its list of panels", () => Game.ChildrenOfType<Classic.PanelBeatmapSet>().Any());
+            AddAssert("and no hand of cards", () => !Game.ChildrenOfType<HandCard>().Any());
+            AddUntilStep("the classic footer is up, with its back button and buttons", () => classicFooter.State.Value == Visibility.Visible && classicFooter.BackButton.IsPresent
+                                                                                          && classicFooter.ChildrenOfType<Classic.FooterButtonMods>().SingleOrDefault() is { IsLoaded: true });
+            AddAssert("the game's footer is not", () => footer.State.Value, () => Is.EqualTo(Visibility.Hidden));
+            AddUntilStep("the logo sits in the footer's corner, to start the map", () =>
+            {
+                var logo = Game.ChildrenOfType<OsuLogo>().Single().ScreenSpaceDrawQuad.Centre;
+                var corner = classicFooter.ScreenSpaceDrawQuad.BottomRight;
+                return logo.X > corner.X - 150 && logo.Y > corner.Y - 100;
+            });
+
+            AddStep("click mods", () =>
+            {
+                InputManager.MoveMouseTo(classicFooter.ChildrenOfType<Classic.FooterButtonMods>().Single());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("the mod selection opens", () => modOverlay.State.Value, () => Is.EqualTo(Visibility.Visible));
+            AddAssert("on the classic footer", () => classicFooter.ActiveOverlay == modOverlay && footer.ActiveOverlay == null);
+            AddAssert("the game's footer stays down", () => footer.State.Value, () => Is.EqualTo(Visibility.Hidden));
+
+            AddStep("press escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("the mod selection closes", () => modOverlay.State.Value, () => Is.EqualTo(Visibility.Hidden));
+            AddAssert("song select stays", () => Game.ScreenStack.CurrentScreen, () => Is.InstanceOf<Classic.SoloSongSelect>());
+
+            AddStep("click the back button", () =>
+            {
+                InputManager.MoveMouseTo(classicFooter.BackButton);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("song select is left", () => Game.ScreenStack.CurrentScreen is not Classic.SoloSongSelect);
+            AddUntilStep("and the classic footer goes", () => classicFooter.State.Value, () => Is.EqualTo(Visibility.Hidden));
+        }
+    }
+}

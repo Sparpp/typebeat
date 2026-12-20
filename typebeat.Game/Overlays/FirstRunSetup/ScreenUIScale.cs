@@ -175,6 +175,7 @@ namespace typebeat.Game.Overlays.FirstRunSetup
                                 Position = new Vector2(0.5f),
                             }),
                             (typeof(ScreenFooter), footer = new ScreenFooter()),
+                            (typeof(IScreenFooter), footer),
                         },
                         RelativeSizeAxes = Axes.Both,
                         Children = new Drawable[]

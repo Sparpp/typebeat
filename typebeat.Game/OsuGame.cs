@@ -332,6 +332,7 @@ namespace typebeat.Game
                 overlay.Hide();
 
             ScreenFooter.ActiveOverlay?.Hide();
+            screenStackFooter.ClassicFooter.ActiveOverlay?.Hide();
 
             if (hideToolbar) Toolbar.Hide();
         }
@@ -671,7 +672,7 @@ namespace typebeat.Game
                 }
             }, validScreens: new[]
             {
-                typeof(SongSelect), typeof(IHandlePresentBeatmap)
+                typeof(SongSelect), typeof(Screens.Select.Legacy.SongSelect), typeof(IHandlePresentBeatmap)
             });
         }
 
@@ -722,7 +723,7 @@ namespace typebeat.Game
                     osuScreen.Beatmap.Value = BeatmapManager.GetWorkingBeatmap(beatmap, true);
 
                 screen.Push(new EditorLoader(reviewId, withAnswered));
-            }, validScreens: new[] { typeof(SoloSongSelect) });
+            }, validScreens: SongSelectChoice.SOLO_SCREEN_TYPES);
         }
 
         /// <summary>
@@ -798,7 +799,7 @@ namespace typebeat.Game
             // song select leaderboard).
             IEnumerable<Type> validScreens =
                 Beatmap.Value.BeatmapInfo.Equals(databasedBeatmap) && Ruleset.Value.Equals(databasedScore.ScoreInfo.Ruleset)
-                    ? new[] { typeof(SongSelect) }
+                    ? SongSelectChoice.SCREEN_TYPES
                     : Array.Empty<Type>();
 
             PerformFromScreen(screen =>
@@ -1080,6 +1081,8 @@ namespace typebeat.Game
                                     RelativeSizeAxes = Axes.Both,
                                     Child = screenStackFooter = new ScreenStackFooter(ScreenStack, backReceptor)
                                     {
+                                        // TODO: this is really really weird and should not exist.
+                                        RequestLogoInFront = inFront => ScreenContainer.ChangeChildDepth(logoContainer, inFront ? float.MinValue : 0),
                                         BackButtonPressed = handleBackButton
                                     },
                                 },
@@ -1107,6 +1110,8 @@ namespace typebeat.Game
             Add(new ScrollAdjustsVolume(requireAltPressed: true));
 
             Dependencies.Cache(ScreenFooter);
+            Dependencies.CacheAs<IScreenFooter>(ScreenFooter);
+            Dependencies.Cache(screenStackFooter.ClassicFooter);
 
             ScreenStack.ScreenPushed += screenPushed;
             ScreenStack.ScreenExited += screenExited;

@@ -36,7 +36,7 @@ namespace typebeat.Game.Overlays.Mods
         protected Container Footer { get; private set; } = null!;
 
         [Resolved]
-        private ScreenFooter? footer { get; set; }
+        private IScreenFooter? footer { get; set; }
 
         /// <summary>
         /// A container containing all content, including the header and footer.

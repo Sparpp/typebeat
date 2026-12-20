@@ -712,7 +712,7 @@ namespace typebeat.Game.Screens.Edit.Review
                 if (runner == null)
                     startUpdate();
                 else
-                    runner.PerformFromScreen(_ => startUpdate(), new[] { typeof(SongSelect) });
+                    runner.PerformFromScreen(_ => startUpdate(), SongSelectChoice.SCREEN_TYPES);
             }
 
             void startUpdate()

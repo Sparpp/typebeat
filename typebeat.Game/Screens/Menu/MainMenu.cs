@@ -415,7 +415,10 @@ namespace typebeat.Game.Screens.Menu
         {
         }
 
-        private void loadSongSelect() => this.Push(new SoloSongSelect());
+        [Resolved]
+        private OsuConfigManager gameConfig { get; set; } = null!;
+
+        private void loadSongSelect() => this.Push(SongSelectChoice.Create(gameConfig));
 
         private partial class MobileDisclaimerDialog : PopupDialog
         {

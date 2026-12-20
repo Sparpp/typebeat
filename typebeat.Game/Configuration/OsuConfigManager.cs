@@ -81,6 +81,9 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.Skin, SkinInfo.ARGON_SKIN.ToString());
 
             SetDefault(OsuSetting.BeatmapDetailTab, BeatmapDetailTab.Local);
+            // The classic song select's leaderboard controls (see ClassicSongSelect).
+            SetDefault(OsuSetting.BeatmapLeaderboardSortMode, LeaderboardSortMode.Score);
+            SetDefault(OsuSetting.BeatmapDetailModsFilter, false);
 
             SetDefault(OsuSetting.SeparateAllDifficulties, false);
             SetDefault(OsuSetting.DisplayStarsMinimum, 0.0, 0, 10, 0.1);
@@ -103,6 +106,7 @@ namespace typebeat.Game.Configuration
 
             SetDefault(OsuSetting.SongSelectBackgroundBlur, false);
             SetDefault(OsuSetting.SongSelectMetadataExpanded, true);
+            SetDefault(OsuSetting.ClassicSongSelect, false);
 
             // Online settings
             SetDefault(OsuSetting.Username, string.Empty);
@@ -426,6 +430,8 @@ namespace typebeat.Game.Configuration
         // writes the file without it. Do not reuse the name for something else.
 
         BeatmapDetailTab,
+        BeatmapLeaderboardSortMode,
+        BeatmapDetailModsFilter,
         Username,
         SavePassword,
         SaveUsername,
@@ -561,6 +567,12 @@ namespace typebeat.Game.Configuration
         /// after that it stays as the player last left it.
         /// </summary>
         SongSelectMetadataExpanded,
+
+        /// <summary>
+        /// Whether the game opens the classic song select, as it was before the song select rework, in place of the current one
+        /// (an experimental setting, see <see cref="Screens.Select.SongSelectChoice"/>).
+        /// </summary>
+        ClassicSongSelect,
 
         // NOTE (backlog 483): the legacy osu! settings below were retired after an audit found they did
         // nothing in type!beat or misled the player. Their readers now use what the setting defaulted
