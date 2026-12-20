@@ -131,6 +131,7 @@ namespace typebeat.Game.Overlays.Toolbar
                                             new ToolbarMusicButton(),
                                             new ToolbarBeatmapListingButton(),
                                             new ToolbarSocialButton(),
+                                            new ToolbarClock(),
                                             new ToolbarUserButton(),
                                             new ToolbarNotificationButton(),
                                         }

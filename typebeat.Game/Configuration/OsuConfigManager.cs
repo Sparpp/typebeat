@@ -99,6 +99,8 @@ namespace typebeat.Game.Configuration
 
             SetDefault(OsuSetting.ProfileCoverExpanded, true);
 
+            SetDefault(OsuSetting.ToolbarClockDisplayMode, ToolbarClockDisplayMode.Full);
+
             SetDefault(OsuSetting.SongSelectBackgroundBlur, false);
             SetDefault(OsuSetting.SongSelectMetadataExpanded, true);
 
@@ -436,11 +438,7 @@ namespace typebeat.Game.Configuration
         ModSelectHotkeyStyle,
         ShowFpsDisplay,
         BeatmapListingCardSize,
-
-        // NOTE: ToolbarClockDisplayMode used to sit here, for the toolbar clock that was removed.
-        // A stored "ToolbarClockDisplayMode = ..." line in game.ini is skipped on load and dropped
-        // on the next save, the same as Prefer24HourTime above. Do not reuse the name.
-
+        ToolbarClockDisplayMode,
         SongSelectBackgroundBlur,
         Version,
         ShowFirstRunSetup,
