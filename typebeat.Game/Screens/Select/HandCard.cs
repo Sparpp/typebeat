@@ -33,8 +33,6 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         public const double FLIP_DURATION = HandGeometry.FLIP_DURATION;
 
-        public static readonly Color4 SELECTED_COLOUR = Color4Extensions.FromHex(@"4EBFFF");
-
         private readonly Container edge;
         private readonly Drawable back;
         private readonly Drawable activationFlash;
@@ -361,13 +359,11 @@ namespace typebeat.Game.Screens.Select
                 return;
 
             bool shown = !faceDown;
-            bool selected = shown && Selected.Value;
 
             Color4 edgeColour;
 
-            if (selected)
-                edgeColour = SELECTED_COLOUR;
-            else if (shown && KeyboardSelected.Value)
+            // The selected card is told apart by its lift alone. The keyboard's place is only marked while it is on another card.
+            if (shown && KeyboardSelected.Value && !Selected.Value)
                 edgeColour = Color4.White;
             else if (shown && IsHovered)
                 edgeColour = Color4.White.Opacity(0.55f);

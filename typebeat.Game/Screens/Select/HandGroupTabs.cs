@@ -193,6 +193,7 @@ namespace typebeat.Game.Screens.Select
     {
         private static readonly Color4 background_colour = Color4Extensions.FromHex(@"141824").Opacity(0.86f);
         private static readonly Color4 text_colour = Color4Extensions.FromHex(@"e8eaf2");
+        private static readonly Color4 highlighted_colour = Color4Extensions.FromHex(@"4EBFFF");
         private static readonly Color4 highlighted_text_colour = Color4Extensions.FromHex(@"08121c");
 
         public GroupDefinition Group { get; internal set; }
@@ -307,13 +308,13 @@ namespace typebeat.Game.Screens.Select
 
         private void updateState()
         {
-            background.Colour = Highlighted ? HandCard.SELECTED_COLOUR : background_colour;
+            background.Colour = Highlighted ? highlighted_colour : background_colour;
             text.Colour = Highlighted ? highlighted_text_colour : text_colour;
 
             if (IsHovered)
                 pill.BorderColour = Color4.White.Opacity(0.6f);
             else
-                pill.BorderColour = Highlighted ? HandCard.SELECTED_COLOUR : Color4.White.Opacity(0.16f);
+                pill.BorderColour = Highlighted ? highlighted_colour : Color4.White.Opacity(0.16f);
         }
     }
 }
