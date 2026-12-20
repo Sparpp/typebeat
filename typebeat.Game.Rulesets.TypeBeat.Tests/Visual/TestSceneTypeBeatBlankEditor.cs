@@ -55,7 +55,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             // Every surface that lists lyric content must simply be empty, not absent and not broken.
             AddAssert("line list present with no rows", () =>
-                !Editor.ChildrenOfType<LineListPanel>().Single().ChildrenOfType<OsuTextBox>().Any());
+                !Editor.ChildrenOfType<LineListPanel>().Single().ChildrenOfType<LineListPanel.LineRow>().Any());
             AddAssert("boundaries band present", () => Editor.ChildrenOfType<LineBoundariesBand>().Any());
             AddAssert("word strip present", () => Editor.ChildrenOfType<LyricTimeline>().Any());
             AddAssert("detail panel present", () => Editor.ChildrenOfType<ActiveLineDetailPanel>().Any());
@@ -80,7 +80,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddUntilStep("a first line exists", () => EditorBeatmap.HitObjects.Count == 1);
             AddUntilStep("the line list grew a row", () =>
-                Editor.ChildrenOfType<LineListPanel>().Single().ChildrenOfType<OsuTextBox>().Count() == 1);
+                Editor.ChildrenOfType<LineListPanel>().Single().ChildrenOfType<LineListPanel.LineRow>().Count() == 1);
             AddAssert("it landed at the playhead", () =>
                 TypeBeatEditorOperations.OrderedLines(EditorBeatmap)[0].Line.StartTime == 1500);
 
