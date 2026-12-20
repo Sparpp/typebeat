@@ -51,12 +51,9 @@ namespace typebeat.Game.Screens.Footer
 
         private Box background = null!;
         private Container overlayContentContainer = null!;
-        private ScreenFooterCorner leftCorner = null!;
-        private ScreenFooterCorner rightCorner = null!;
+        private ScreenFooterCorner corner = null!;
 
-        private IEnumerable<ScreenFooterButton> visibleButtons => leftCorner.VisibleButtons.Concat(rightCorner.VisibleButtons);
-
-        private ScreenFooterCorner cornerOf(ScreenFooterButton button) => button.AtRight ? rightCorner : leftCorner;
+        private IReadOnlyList<ScreenFooterButton> visibleButtons => corner.VisibleButtons;
 
         // TODO: This has some weird update logic local in this class, but it only works for overlay containers.
         // This is not what we want. The footer is to be displayed on *screens* with different colour schemes.
@@ -98,8 +95,7 @@ namespace typebeat.Game.Screens.Footer
                     RelativeSizeAxes = Axes.Both,
                     Y = -OsuGame.SCREEN_EDGE_MARGIN,
                 },
-                leftCorner = new ScreenFooterCorner(Anchor.BottomLeft),
-                rightCorner = new ScreenFooterCorner(Anchor.BottomRight),
+                corner = new ScreenFooterCorner(),
             };
         }
 
@@ -107,7 +103,7 @@ namespace typebeat.Game.Screens.Footer
         {
             base.Update();
 
-            float buttonsWidth = leftCorner.ButtonsWidth;
+            float buttonsWidth = corner.ButtonsWidth;
 
             overlayContentContainer.Padding = new MarginPadding
             {
@@ -117,8 +113,7 @@ namespace typebeat.Game.Screens.Footer
 
         protected override void PopIn()
         {
-            leftCorner.FadeIn(transition_duration / 4, Easing.OutQuint);
-            rightCorner.FadeIn(transition_duration / 4, Easing.OutQuint);
+            corner.FadeIn(transition_duration / 4, Easing.OutQuint);
 
             this.MoveToY(0, transition_duration, Easing.OutQuint)
                 .FadeIn();
@@ -128,8 +123,7 @@ namespace typebeat.Game.Screens.Footer
         {
             // Really we shouldn't need to do this, but some buttons protrude vertically more than expected
             // (see FooterButtonMods).
-            leftCorner.FadeOut(transition_duration, Easing.OutQuint);
-            rightCorner.FadeOut(transition_duration, Easing.OutQuint);
+            corner.FadeOut(transition_duration, Easing.OutQuint);
 
             this.MoveToY(ScreenFooterButton.HEIGHT, transition_duration, Easing.OutQuint)
                 .Then()
@@ -149,7 +143,7 @@ namespace typebeat.Game.Screens.Footer
             {
                 var oldButton = oldButtons[i];
 
-                cornerOf(oldButton).HideButton(oldButton);
+                corner.HideButton(oldButton);
                 oldButton.DisappearToBottom((oldButtons.Length - i) * delay_per_button, true);
             }
 
@@ -164,7 +158,7 @@ namespace typebeat.Game.Screens.Footer
                 }
 
                 Debug.Assert(!newButton.IsLoaded);
-                cornerOf(newButton).AddButton(newButton);
+                corner.AddButton(newButton);
 
                 int index = i;
 
@@ -199,7 +193,7 @@ namespace typebeat.Game.Screens.Footer
 
             foreach (var button in temporarilyHiddenButtons)
             {
-                cornerOf(button).HideButton(button);
+                corner.HideButton(button);
                 button.DisappearToBottom(0, false);
             }
 
@@ -239,7 +233,7 @@ namespace typebeat.Game.Screens.Footer
 
             foreach (var button in temporarilyHiddenButtons)
             {
-                cornerOf(button).ShowButton(button);
+                corner.ShowButton(button);
 
                 // temporarily bypass autosize on the X axis to prevent the buttons taking space
                 // immediately upon being moved back to the flow.

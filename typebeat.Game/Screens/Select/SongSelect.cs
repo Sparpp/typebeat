@@ -378,7 +378,6 @@ namespace typebeat.Game.Screens.Select
             new FooterButtonRandom
             {
                 StraightEdges = true,
-                AtRight = true,
                 NextRandom = () =>
                 {
                     if (!carousel.NextRandom())

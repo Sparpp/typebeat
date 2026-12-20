@@ -85,11 +85,6 @@ namespace typebeat.Game.Screens.Footer
             }
         }
 
-        /// <summary>
-        /// Whether the button sits in the bottom right corner of the screen, rather than the bottom left one.
-        /// </summary>
-        public bool AtRight { get; init; }
-
         private readonly Container shearedContent;
         private readonly Container uprightContent;
         private readonly Container barContainer;

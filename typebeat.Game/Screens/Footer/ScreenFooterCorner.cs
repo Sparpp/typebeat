@@ -13,7 +13,7 @@ using osuTK;
 namespace typebeat.Game.Screens.Footer
 {
     /// <summary>
-    /// The footer's buttons right in one of the bottom corners of the screen. They sit low, with only their tops in view, and pop up
+    /// The footer's buttons, in a row from the bottom left corner of the screen. They sit low, with only their tops in view, and pop up
     /// while the mouse is near them.
     /// </summary>
     public partial class ScreenFooterCorner : CompositeDrawable
@@ -44,10 +44,10 @@ namespace typebeat.Game.Screens.Footer
 
         private bool up;
 
-        public ScreenFooterCorner(Anchor corner)
+        public ScreenFooterCorner()
         {
-            Anchor = corner;
-            Origin = corner;
+            Anchor = Anchor.BottomLeft;
+            Origin = Anchor.BottomLeft;
             AutoSizeAxes = Axes.Both;
 
             InternalChildren = new Drawable[]
@@ -55,14 +55,14 @@ namespace typebeat.Game.Screens.Footer
                 // Behind the buttons, which take the mouse themselves.
                 nearArea = new NearArea
                 {
-                    Anchor = corner,
-                    Origin = corner,
+                    Anchor = Anchor.BottomLeft,
+                    Origin = Anchor.BottomLeft,
                     BypassAutoSizeAxes = Axes.Both,
                 },
                 buttons = new Container
                 {
-                    Anchor = corner,
-                    Origin = corner,
+                    Anchor = Anchor.BottomLeft,
+                    Origin = Anchor.BottomLeft,
                     AutoSizeAxes = Axes.Both,
                     Y = ScreenFooterButton.HEIGHT - low_height,
                     Children = new Drawable[]
@@ -70,8 +70,8 @@ namespace typebeat.Game.Screens.Footer
                         visibleFlow = new FillFlowContainer<ScreenFooterButton>
                         {
                             Name = "Visible footer buttons",
-                            Anchor = corner,
-                            Origin = corner,
+                            Anchor = Anchor.BottomLeft,
+                            Origin = Anchor.BottomLeft,
                             Direction = FillDirection.Horizontal,
                             Spacing = new Vector2(7, 0),
                             AutoSizeAxes = Axes.Both,
@@ -79,8 +79,8 @@ namespace typebeat.Game.Screens.Footer
                         hiddenContainer = new Container<ScreenFooterButton>
                         {
                             Name = "Hidden footer buttons",
-                            Anchor = corner,
-                            Origin = corner,
+                            Anchor = Anchor.BottomLeft,
+                            Origin = Anchor.BottomLeft,
                             AutoSizeAxes = Axes.Both,
                         },
                     }
