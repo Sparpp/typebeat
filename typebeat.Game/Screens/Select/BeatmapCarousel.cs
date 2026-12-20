@@ -983,6 +983,17 @@ namespace typebeat.Game.Screens.Select
         public override bool PropagatePositionalInputSubTree => base.PropagatePositionalInputSubTree && shuffle == null;
 
         /// <summary>
+        /// How far the hand is raised, from 0 (at rest) to 1 (see <see cref="HandGeometry"/>).
+        /// </summary>
+        public float Raise
+        {
+            get => raise;
+            set => raise = groupTabs.Raise = value;
+        }
+
+        private float raise;
+
+        /// <summary>
         /// The band the hand takes input in: from a little above the highest card down to the bottom of the screen.
         /// </summary>
         protected override bool ReceivesInputAt(Vector2 screenSpacePosition)
@@ -990,12 +1001,12 @@ namespace typebeat.Game.Screens.Select
             var local = ToLocalSpace(screenSpacePosition);
 
             return local.X >= 0 && local.X <= DrawWidth && local.Y <= DrawHeight
-                   && local.Y >= HandGeometry.BandTop(DrawSize);
+                   && local.Y >= HandGeometry.BandTop(DrawSize, Raise);
         }
 
         protected override void Update()
         {
-            loadingBand.Height = Math.Max(0, DrawHeight - HandGeometry.BandTop(DrawSize));
+            loadingBand.Height = Math.Max(0, DrawHeight - HandGeometry.BandTop(DrawSize, Raise));
 
             // Before the carousel creates this frame's cards, so a change applied at once never shows the old view's cards.
             if (shuffle == null)
@@ -1004,12 +1015,12 @@ namespace typebeat.Game.Screens.Select
             base.Update();
 
             selectionFocusOffset = (float)Interpolation.DampContinuously(selectionFocusOffset,
-                VisuallyFocusSelected ? HandGeometry.TOP_FROM_BOTTOM + HandGeometry.CARD_HEIGHT : 0, 100, Time.Elapsed);
+                VisuallyFocusSelected ? HandGeometry.RAISED_TOP_FROM_BOTTOM + HandGeometry.CARD_HEIGHT : 0, 100, Time.Elapsed);
 
             // The tab of the wanted group lights up at once, without waiting for the shuffle; the strip fades away
             // as the cards sink out of view.
             groupTabs.Highlighted = desiredGroup ?? ExpandedGroup;
-            groupTabs.Alpha = 1 - selectionFocusOffset / (HandGeometry.TOP_FROM_BOTTOM + HandGeometry.CARD_HEIGHT);
+            groupTabs.Alpha = 1 - selectionFocusOffset / (HandGeometry.RAISED_TOP_FROM_BOTTOM + HandGeometry.CARD_HEIGHT);
 
             if (shuffle != null)
                 updateShuffle();
@@ -1066,7 +1077,7 @@ namespace typebeat.Game.Screens.Select
             for (; n < HandGeometry.STACK_SIZE; n++)
             {
                 var filler = new HandCardFiller();
-                filler.PrepareDeal(n, 0, HandGeometry.StackPose(n, DrawSize));
+                filler.PrepareDeal(n, 0, HandGeometry.StackPose(n, DrawSize, Raise));
                 filler.Alpha = 0;
 
                 AddUnmanagedPanel(filler);
@@ -1146,7 +1157,7 @@ namespace typebeat.Game.Screens.Select
             double stagger = deal_duration * HandGeometry.DEAL_SPREAD / Math.Max(1, dealt.Count - 1);
 
             for (int n = 0; n < dealt.Count; n++)
-                dealt[n].PrepareDeal(n, n * stagger, HandGeometry.StackPose(n, DrawSize));
+                dealt[n].PrepareDeal(n, n * stagger, HandGeometry.StackPose(n, DrawSize, Raise));
 
             shuffle.Phase = ShufflePhase.Deal;
             shuffle.Time = 0;
@@ -1167,7 +1178,7 @@ namespace typebeat.Game.Screens.Select
 
                 if (shuffle.Phase == ShufflePhase.Collapse)
                 {
-                    stackTarget = HandGeometry.StackPose(n, DrawSize);
+                    stackTarget = HandGeometry.StackPose(n, DrawSize, Raise);
                     z = n;
 
                     if (card is HandCardFiller)
@@ -1176,7 +1187,7 @@ namespace typebeat.Game.Screens.Select
                 else
                 {
                     bool split = shuffle.Time < riffle_duration * 0.5;
-                    stackTarget = HandGeometry.RifflePose(n, split, DrawSize);
+                    stackTarget = HandGeometry.RifflePose(n, split, DrawSize, Raise);
                     z = split || n % 2 == 1 ? n : HandGeometry.STACK_SIZE - n;
 
                     if (card is HandCardFiller)
@@ -1197,7 +1208,7 @@ namespace typebeat.Game.Screens.Select
             if (shuffle?.Phase == ShufflePhase.Deal && card.StackIndex >= 0 && shuffle.Time < card.DealDelay)
             {
                 card.FaceDown = true;
-                card.MoveTowards(HandGeometry.StackPose(card.StackIndex, DrawSize), HandGeometry.GATHER_HALF_TIME, elapsed);
+                card.MoveTowards(HandGeometry.StackPose(card.StackIndex, DrawSize, Raise), HandGeometry.GATHER_HALF_TIME, elapsed);
                 SetPanelDepth(card, -(200 - card.StackIndex));
                 return;
             }
@@ -1212,7 +1223,7 @@ namespace typebeat.Game.Screens.Select
             card.PlaceOnArc(slot,
                 (selected ? HandGeometry.SELECTED_LIFT : 0) + (hovered ? HandGeometry.HOVER_LIFT : 0),
                 selected ? 0 : selectionFocusOffset,
-                HandGeometry.SETTLE_HALF_TIME, elapsed, DrawSize);
+                HandGeometry.SETTLE_HALF_TIME, elapsed, DrawSize, Raise);
 
             // Front to back: the hovered card, the selected card, then by distance from the middle of the hand.
             SetPanelDepth(card, hovered ? -3000 : selected ? -2000 : -1000 + Math.Abs(slot) * 10);

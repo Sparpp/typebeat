@@ -28,6 +28,7 @@ using osu.Framework.Input.StateChanges;
 using osu.Framework.Logging;
 using osu.Framework.Screens;
 using osu.Framework.Threading;
+using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Collections;
 using typebeat.Game.Configuration;
@@ -133,7 +134,8 @@ namespace typebeat.Game.Screens.Select
         private WingInteractionContainer leftWingInteraction = null!;
         private Container centreColumn = null!;
         private FillFlowContainer rightCluster = null!;
-        private Container footerButtonsPlaceholder = null!;
+        private HandArea handArea = null!;
+        private ScreenFooterButton? optionsButton;
         private Container middleArea = null!;
         private Box rightGradientBackground = null!;
         private Container mainContent = null!;
@@ -255,6 +257,10 @@ namespace typebeat.Game.Screens.Select
                                     Padding = new MarginPadding { Bottom = -ScreenFooter.HEIGHT },
                                     Child = carousel,
                                 },
+                                handArea = new HandArea(inHandArea)
+                                {
+                                    RelativeSizeAxes = Axes.Both,
+                                },
                                 // The panels are in front of the hand. They never reach down to its cards (see Update), but the band
                                 // of the screen the hand takes input in reaches up beside them.
                                 leftWing = new Container
@@ -316,14 +322,6 @@ namespace typebeat.Game.Screens.Select
                                     Children = new Drawable[]
                                     {
                                         FilterControl = new FilterControl(),
-                                        // Where the footer shows this screen's buttons (see FooterButtonsPlaceholder). The space above it
-                                        // leaves room for what the mods button shows above itself.
-                                        footerButtonsPlaceholder = new Container
-                                        {
-                                            RelativeSizeAxes = Axes.X,
-                                            Height = ScreenFooterButton.HEIGHT,
-                                            Margin = new MarginPadding { Top = FooterButtonMods.BAR_HEIGHT + 10 },
-                                        },
                                     },
                                 },
                             }
@@ -401,7 +399,7 @@ namespace typebeat.Game.Screens.Select
                         errorSample?.Play();
                 }
             },
-            new FooterButtonOptions
+            optionsButton = new FooterButtonOptions
             {
                 StraightEdges = true,
                 Hotkey = GlobalAction.ToggleBeatmapOptions,
@@ -428,22 +426,74 @@ namespace typebeat.Game.Screens.Select
             inputManager = GetContainingInputManager()!;
 
             FilterControl.CriteriaChanged += criteriaChanged;
-
-            // The footer's buttons are drawn in front of the screen, right below the filter dropdowns, whose menus open down over
-            // them. They step aside while one is open.
-            FilterControl.MenuOpen.BindValueChanged(open =>
-            {
-                if (!this.IsCurrentScreen())
-                    return;
-
-                if (open.NewValue)
-                    Footer?.Hide();
-                else if (revealBackgroundDelegate == null)
-                    Footer?.Show();
-            });
         }
 
-        public override Drawable FooterButtonsPlaceholder => footerButtonsPlaceholder;
+        #region Raising the hand
+
+        /// <summary>
+        /// Whether the hand is raised, or on its way there.
+        /// </summary>
+        private bool handRaised;
+
+        // The footer hangs from the hand: it comes to its place at the bottom of the screen as the hand rises to its full height.
+        public override float FooterLoweredBy => HandGeometry.RAISED_TOP_FROM_BOTTOM - HandGeometry.TopFromBottom(carousel?.Raise ?? 0);
+
+        /// <summary>
+        /// Whether a position is in the area the mouse raises the hand from. Once raised, the hand stays up in both the area it
+        /// was raised from and the one it has come to fill, so it does not fall back from under the mouse.
+        /// </summary>
+        private bool inHandArea(Vector2 screenSpacePosition)
+        {
+            var size = carousel.DrawSize;
+            var position = carousel.ToLocalSpace(screenSpacePosition);
+
+            if (position.X < 0 || position.X > size.X || position.Y > size.Y)
+                return false;
+
+            float distance = position.X - size.X / 2;
+
+            return position.Y >= HandGeometry.RaiseAreaTop(distance, size, 0)
+                   || (handRaised && position.Y >= HandGeometry.RaiseAreaTop(distance, size, 1));
+        }
+
+        private void updateHandRaise()
+        {
+            if (this.IsCurrentScreen())
+            {
+                var mouse = inputManager.CurrentState.Mouse;
+
+                // What the footer's buttons have opened needs the footer in its place.
+                if (Footer?.ActiveOverlay != null || optionsButton?.OverlayState.Value == Visibility.Visible)
+                    handRaised = true;
+                // Not in the middle of a drag, or of holding the mouse to see the background.
+                else if (!mouse.Buttons.HasAnyButtonPressed)
+                    handRaised = handRaised ? inHandArea(mouse.Position) : handArea.IsHovered && !FilterControl.MenuOpen.Value;
+            }
+
+            float target = handRaised ? 1 : 0;
+            float raise = (float)Interpolation.DampContinuously(carousel.Raise, target, HandGeometry.RAISE_HALF_TIME, Math.Abs(Time.Elapsed));
+
+            carousel.Raise = Math.Abs(raise - target) < 0.0005f ? target : raise;
+        }
+
+        /// <summary>
+        /// Knows whether the mouse is over the hand's area with nothing in front of it. Takes nothing from what is behind it.
+        /// </summary>
+        private partial class HandArea : Drawable
+        {
+            private readonly Func<Vector2, bool> contains;
+
+            public HandArea(Func<Vector2, bool> contains)
+            {
+                this.contains = contains;
+            }
+
+            public override bool HandlePositionalInput => true;
+
+            public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => contains(screenSpacePos);
+        }
+
+        #endregion
 
         /// <summary>
         /// The share of the screen's width each wing takes, and the most it takes. At 16:9 (1366 wide) a wing is 460 wide,
@@ -463,13 +513,15 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         private const float no_results_reach = 100;
 
-        private Vector2 lastLayoutSize;
+        private (Vector2, float) lastLayoutFor;
         private float wingBottom;
+        private float centreBottom;
 
         protected override void Update()
         {
             base.Update();
 
+            updateHandRaise();
             updateLayout();
 
             if (this.IsCurrentScreen())
@@ -504,10 +556,12 @@ namespace typebeat.Game.Screens.Select
             float wingWidth = Math.Min(handSize.X * wing_width_share, max_wing_width);
 
             // Each wing is a plain rectangle, as low as it may reach at its inner edge, where the hand reaches highest under it.
-            if (handSize != lastLayoutSize)
+            // They follow the hand as it rises and goes back.
+            if (lastLayoutFor != (handSize, carousel.Raise))
             {
-                wingBottom = Math.Max(0, HandGeometry.PanelBottomAt(handSize.X / 2 - wingWidth, handSize));
-                lastLayoutSize = handSize;
+                wingBottom = Math.Max(0, HandGeometry.PanelBottomAt(handSize.X / 2 - wingWidth, handSize, carousel.Raise));
+                centreBottom = HandGeometry.PanelBottomAt(0, handSize, carousel.Raise);
+                lastLayoutFor = (handSize, carousel.Raise);
             }
 
             leftWing.Size = new Vector2(wingWidth, wingBottom);
@@ -519,9 +573,9 @@ namespace typebeat.Game.Screens.Select
             float gapWidth = Math.Max(0, handSize.X - wingWidth * 2);
 
             // The centre column ends above the highest point of the hand (above the group tabs while they are shown).
-            float centreBottom = carousel.GroupTabsShown ? HandGeometry.PanelBottomAboveTabs(handSize) : HandGeometry.PanelBottomAt(0, handSize);
+            float columnBottom = carousel.GroupTabsShown ? HandGeometry.PanelBottomAboveTabs(handSize, carousel.Raise) : centreBottom;
 
-            centreColumn.Size = new Vector2(Math.Max(0, gapWidth - wing_spacing * 2), Math.Max(0, centreBottom));
+            centreColumn.Size = new Vector2(Math.Max(0, gapWidth - wing_spacing * 2), Math.Max(0, columnBottom));
 
             rightCluster.Width = Math.Max(0, wingWidth - OsuGame.SCREEN_EDGE_MARGIN);
 
@@ -530,7 +584,7 @@ namespace typebeat.Game.Screens.Select
 
             middleArea.X = handSize.X - wingWidth;
             middleArea.Y = placeholderTop;
-            middleArea.Size = new Vector2(rightCluster.Width, Math.Max(0, HandGeometry.MiddleTop(handSize) + no_results_reach - placeholderTop));
+            middleArea.Size = new Vector2(rightCluster.Width, Math.Max(0, HandGeometry.MiddleTop(handSize, carousel.Raise) + no_results_reach - placeholderTop));
 
             carousel.GroupTabsSpan = (wingWidth, handSize.X - wingWidth);
         }

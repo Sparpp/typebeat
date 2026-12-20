@@ -22,7 +22,6 @@ using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Models;
 using typebeat.Game.Scoring;
-using typebeat.Game.Screens.Footer;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Screens.Select.Filter;
 using typebeat.Game.Tests.Visual;
@@ -203,12 +202,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             holdAt("under the left panels", () => new Vector2(rectOf(songInfo).Centre.X, rectOf(metadata).Bottom + 40), true);
             holdAt("left of the sort row", () => new Vector2(rectOf(searchBox).Left + 40, rectOf(filterRows()[3]).Centre.Y), true);
 
-            AddStep("take the buttons away", () =>
-            {
-                foreach (var button in ScreenFooter.ChildrenOfType<ScreenFooterButton>())
-                    button.Hide();
-            });
-            holdAt("where the buttons were", () => rectOf(songSelect.FooterButtonsPlaceholder).Centre, true);
+            holdAt("under the rows", () => rectOf(filterRows()[3]).Centre + new Vector2(0, 80), true);
 
             AddStep("collapse every row", () =>
             {
@@ -319,7 +313,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     // The hand reaches highest at the edge of the panel nearest the middle of the screen, or at the middle itself under a panel across it.
                     float innerEdgeDistance = rect.Right < middle ? middle - rect.Right : Math.Max(0, rect.Left - middle);
 
-                    return rect.Bottom <= HandGeometry.ReachAt(innerEdgeDistance, 0, carousel.DrawSize);
+                    return rect.Bottom <= HandGeometry.ReachAt(innerEdgeDistance, 0, carousel.DrawSize, carousel.Raise);
                 });
             }
         }

@@ -20,8 +20,8 @@ using osuTK.Input;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// Song select's footer buttons (mods, random, options) as the whole game places them: in a row in the middle of the screen,
-    /// under the search controls.
+    /// Song select's footer (mods, random, options) as the whole game places it: out of sight below the screen, until the mouse
+    /// comes to the hand of cards and the hand rises with it.
     /// </summary>
     public partial class TestSceneSongSelectFooterButtons : OsuGameTestScene
     {
@@ -31,58 +31,104 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private ModSelectOverlay modOverlay => Game.ChildrenOfType<ModSelectOverlay>().Single();
 
-        [Test]
-        public void TestButtonsInARowUnderTheSearchBox()
+        private BeatmapCarousel carousel => Game.ChildrenOfType<BeatmapCarousel>().Single();
+
+        private float screenBottom => Game.ScreenSpaceDrawQuad.BottomLeft.Y;
+
+        private float bottomOf(Drawable drawable) => drawable.ScreenSpaceDrawQuad.BottomLeft.Y;
+
+        private float topOf(Drawable drawable) => drawable.ScreenSpaceDrawQuad.TopLeft.Y;
+
+        private void enterSongSelect()
         {
             PushAndConfirm(() => new SoloSongSelect());
 
-            AddUntilStep("the footer buttons are shown", () => Game.ChildrenOfType<FooterButtonMods>().SingleOrDefault() is { IsLoaded: true, IsPresent: true }
-                                                               && buttonsFlow.Count == 3);
-            AddWaitStep("let the buttons come in", 5);
+            AddStep("move the mouse away from the hand", () => InputManager.MoveMouseTo(Game.ScreenSpaceDrawQuad.Centre - new Vector2(0, Game.ScreenSpaceDrawQuad.Height * 0.1f)));
+            AddUntilStep("the footer buttons are there", () => Game.ChildrenOfType<FooterButtonMods>().SingleOrDefault() is { IsLoaded: true } && buttonsFlow.Count == 3);
+            AddUntilStep("the hand is at rest", () => carousel.Raise == 0);
+        }
 
-            AddAssert("in the right part of the screen", () => buttonsFlow.ScreenSpaceDrawQuad.TopLeft.X, () => Is.GreaterThan(Game.ScreenSpaceDrawQuad.Centre.X));
-            AddAssert("below the search box", () => buttonsFlow.ScreenSpaceDrawQuad.TopLeft.Y, () => Is.GreaterThan(searchBox.ScreenSpaceDrawQuad.BottomLeft.Y));
-            AddAssert("in a row, mods first", () =>
+        private void moveToHand() => AddStep("move the mouse to the hand", () =>
+            InputManager.MoveMouseTo(carousel.ToScreenSpace(new Vector2(carousel.DrawWidth / 2, carousel.DrawHeight - HandGeometry.TOP_FROM_BOTTOM + 20))));
+
+        private void assertFooterInPlace()
+        {
+            AddUntilStep("the bar is at the bottom of the screen", () => Math.Abs(bottomOf(footerBackground) - screenBottom), () => Is.LessThan(1));
+            AddAssert("it is drawn", () => footerBackground.IsPresent && footerBackground.Alpha == 1);
+            AddUntilStep("the buttons are in a row on it, mods first", () =>
             {
                 var buttons = buttonsFlow.Children.ToList();
                 return buttons.Count == 3 && buttons[0] == modsButton
                        && buttons[0].ScreenSpaceDrawQuad.Centre.X < buttons[1].ScreenSpaceDrawQuad.Centre.X
                        && buttons[1].ScreenSpaceDrawQuad.Centre.X < buttons[2].ScreenSpaceDrawQuad.Centre.X
-                       && buttons.All(b => Math.Abs(b.ScreenSpaceDrawQuad.Centre.Y - buttons[0].ScreenSpaceDrawQuad.Centre.Y) < 1);
+                       && buttons.All(b => Math.Abs(topOf(b) - topOf(buttons[0])) < 1 && topOf(b) < topOf(footerBackground));
             });
+        }
 
-            AddStep("click the mods button", () =>
-            {
-                var point = modsButton.ToScreenSpace(new Vector2(modsButton.DrawWidth / 2, 20));
-
-                InputManager.MoveMouseTo(point);
-                InputManager.Click(MouseButton.Left);
-            });
-            AddUntilStep("the mod overlay opens", () => modOverlay.State.Value, () => Is.EqualTo(Visibility.Visible));
-
-            AddStep("click the mods button again", () =>
-            {
-                InputManager.MoveMouseTo(modsButton.ToScreenSpace(new Vector2(modsButton.DrawWidth / 2, 20)));
-                InputManager.Click(MouseButton.Left);
-            });
-            AddUntilStep("the mod overlay closes", () => modOverlay.State.Value, () => Is.EqualTo(Visibility.Hidden));
+        private void assertFooterOutOfSight()
+        {
+            AddUntilStep("the bar is below the screen", () => topOf(footerBackground), () => Is.GreaterThanOrEqualTo(screenBottom));
+            AddUntilStep("so are the buttons", () => buttonsFlow.All(b => topOf(b) >= screenBottom));
         }
 
         [Test]
-        public void TestBottomBarOnlyShownBehindTheModOverlaysContent()
+        public void TestFooterComesUpWithTheHand()
         {
-            PushAndConfirm(() => new SoloSongSelect());
+            enterSongSelect();
+            assertFooterOutOfSight();
 
-            AddUntilStep("the footer buttons are shown", () => Game.ChildrenOfType<FooterButtonMods>().SingleOrDefault() is { IsLoaded: true, IsPresent: true }
-                                                               && buttonsFlow.Count == 3);
-            AddWaitStep("let the buttons come in", 5);
-            AddAssert("no bottom bar", () => footerBackground.IsPresent, () => Is.False);
+            moveToHand();
+            AddUntilStep("the hand rises", () => carousel.Raise == 1);
+            assertFooterInPlace();
 
-            AddStep("open the mod overlay", () => modOverlay.Show());
-            AddUntilStep("the bottom bar is shown", () => footerBackground.IsPresent && footerBackground.Alpha == 1);
+            AddStep("move the mouse to the mods button", () => InputManager.MoveMouseTo(modsButton));
+            AddWaitStep("wait", 10);
+            AddAssert("the hand stays up", () => carousel.Raise, () => Is.EqualTo(1));
 
-            AddStep("close the mod overlay", () => modOverlay.Hide());
-            AddUntilStep("the bottom bar is gone again", () => footerBackground.IsPresent, () => Is.False);
+            AddStep("click it", () => InputManager.Click(MouseButton.Left));
+            AddUntilStep("the mod overlay opens", () => modOverlay.State.Value, () => Is.EqualTo(Visibility.Visible));
+            AddUntilStep("the bar is at the bottom of the screen", () => Math.Abs(bottomOf(footerBackground) - screenBottom), () => Is.LessThan(1));
+
+            AddStep("click it again", () =>
+            {
+                InputManager.MoveMouseTo(modsButton);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("the mod overlay closes", () => modOverlay.State.Value, () => Is.EqualTo(Visibility.Hidden));
+
+            AddStep("move the mouse away", () => InputManager.MoveMouseTo(Game.ScreenSpaceDrawQuad.Centre - new Vector2(0, Game.ScreenSpaceDrawQuad.Height * 0.2f)));
+            AddUntilStep("the hand goes back down", () => carousel.Raise == 0);
+            assertFooterOutOfSight();
+        }
+
+        [Test]
+        public void TestHandDoesNotFallFromUnderTheMouse()
+        {
+            // Right at the top of the area at the side of the screen, where the raised hand is lower than the resting one.
+            enterSongSelect();
+            AddStep("move the mouse just into the area at the right", () =>
+            {
+                float distance = carousel.DrawWidth / 2 - 20;
+                float top = HandGeometry.RaiseAreaTop(distance, carousel.DrawSize, 0);
+                InputManager.MoveMouseTo(carousel.ToScreenSpace(new Vector2(carousel.DrawWidth / 2 + distance, top + 5)));
+            });
+            AddUntilStep("the hand rises", () => carousel.Raise == 1);
+            AddWaitStep("wait", 10);
+            AddAssert("the hand stays up", () => carousel.Raise, () => Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TestFooterComesUpForWhatItsButtonsOpenFromTheKeyboard()
+        {
+            enterSongSelect();
+
+            AddStep("press the mods key", () => InputManager.Key(Key.F1));
+            AddUntilStep("the mod overlay opens", () => modOverlay.State.Value, () => Is.EqualTo(Visibility.Visible));
+            AddUntilStep("the bar is at the bottom of the screen", () => Math.Abs(bottomOf(footerBackground) - screenBottom), () => Is.LessThan(1));
+
+            AddStep("press it again", () => InputManager.Key(Key.F1));
+            AddUntilStep("the mod overlay closes", () => modOverlay.State.Value, () => Is.EqualTo(Visibility.Hidden));
+            assertFooterOutOfSight();
         }
 
         [Test]
@@ -106,8 +152,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private SectionHeading[] barHeadings() => Game.Toolbar.ChildrenOfType<SectionHeading>().ToArray();
 
         private Drawable columnHeading => Game.ChildrenOfType<BeatmapRankingArea>().Single().ChildrenOfType<SectionHeading>().Single().Parent!;
-
-        private ShearedSearchTextBox searchBox => Game.ChildrenOfType<SongSelect>().Single().ChildrenOfType<ShearedSearchTextBox>().Single();
 
         private Box footerBackground => Game.ChildrenOfType<ScreenFooter>().Single().ChildrenOfType<Box>().Single(b => b.Name == "Footer background");
     }

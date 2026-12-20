@@ -129,8 +129,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddUntilStep("its card settles in the middle", () => middleMapsetCard() is HandCardMapset card && card.Selected.Value && setOf(card) == ourSets[set_count / 2]);
 
+            AddStep("move the mouse to the hand", () =>
+                InputManager.MoveMouseTo(carousel.ToScreenSpace(new Vector2(carousel.DrawWidth / 2, HandGeometry.MiddleTop(carousel.DrawSize, 0) - 40))));
+            AddUntilStep("the hand is raised", () => carousel.Raise == 1);
             AddStep("move the mouse above the cards", () =>
-                InputManager.MoveMouseTo(carousel.ToScreenSpace(new Vector2(carousel.DrawWidth / 2, HandGeometry.MiddleTop(carousel.DrawSize) - 40))));
+                InputManager.MoveMouseTo(carousel.ToScreenSpace(new Vector2(carousel.DrawWidth / 2, HandGeometry.MiddleTop(carousel.DrawSize, 1) - 40))));
 
             AddUntilStep("at rest every card is on the arc", () => restingCards().All(c => Math.Abs(distanceFromPivot(c) - HandGeometry.RADIUS) < 0.5f));
 
@@ -172,7 +175,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private Vector2 topCentre(HandCard card) => carousel.ToLocalSpace(card.ToScreenSpace(new Vector2(HandGeometry.CARD_WIDTH / 2, 0)));
 
-        private float distanceFromPivot(HandCard card) => Vector2.Distance(topCentre(card), HandGeometry.Pivot(carousel.DrawSize));
+        private float distanceFromPivot(HandCard card) => Vector2.Distance(topCentre(card), new Vector2(carousel.DrawWidth / 2, HandGeometry.MiddleTop(carousel.DrawSize, 1) + HandGeometry.RADIUS));
 
         protected override void UpdateAfterChildren()
         {
