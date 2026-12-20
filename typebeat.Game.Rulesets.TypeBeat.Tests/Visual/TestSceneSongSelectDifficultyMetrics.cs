@@ -11,6 +11,8 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
+using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Overlays;
 using typebeat.Game.Rulesets.Mods;
@@ -24,11 +26,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     public partial class TestSceneSongSelectDifficultyMetrics : OsuTestScene
     {
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
+
         [Cached]
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Purple);
 
         [Cached(typeof(IBindable<SongSelect.BeatmapSetLookupResult>))]
         private readonly Bindable<SongSelect.BeatmapSetLookupResult> onlineLookupResult = new Bindable<SongSelect.BeatmapSetLookupResult>();
+
+        // The song info panel's width on a 16:9 screen, 1440 units wide: the left wing is 460/1366 of that, and reaches out of the screen at its side.
+        private const float panel_width = (1440 * 460f / 1366 + SongSelect.CORNER_RADIUS_HIDE_OFFSET) * SongSelect.LEFT_PANEL_WIDTH;
 
         private BeatmapTitleWedge.DifficultyDisplay display = null!;
         private BeatmapMetadataWedge metadata = null!;
@@ -63,7 +71,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 Beatmap.Value = CreateWorkingBeatmap(map);
                 Child = new Container
                 {
-                    Width = 700,
+                    Width = panel_width,
                     AutoSizeAxes = Axes.Y,
                     Child = display = new BeatmapTitleWedge.DifficultyDisplay(),
                 };
@@ -72,6 +80,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("Complexity replaces Typability", () => metric("Complexity") != null && metric("Typability") == null);
             AddAssert("Rhythm sits to the right of Complexity", () => metric("Rhythm")!.ScreenSpaceDrawQuad.AABBFloat.Left
                 > metric("Complexity")!.ScreenSpaceDrawQuad.AABBFloat.Left);
+            AddAssert("all five on one line", () => display.ChildrenOfType<BeatmapTitleWedge.StatisticDifficulty>().Select(s => s.Y).ToArray(), () => Is.EqualTo(new float[5]));
             AddStep("remember baseline", () => plain = metric("Rhythm")!.Value.Content!);
             AddStep("enable HR at 1x", () => SelectedMods.Value = new Mod[] { new TypeBeatModHardRock() });
             AddUntilStep("rhythm refreshes for HR", () => metric("Rhythm")!.Value.Content != plain);
@@ -154,6 +163,91 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }
             AddStep("restore no mods", () => SelectedMods.Value = Array.Empty<Mod>());
         }
+
+        [Test]
+        public void TestLanguageIsTheFirstMapperTag()
+        {
+            showTags("map with a language and tags", BeatmapLanguage.Japanese, "edm synth");
+            AddUntilStep("language leads the tags", () => tagItems().SequenceEqual(new[] { "Japanese", "edm", "synth" }));
+            showTags("map without a language", BeatmapLanguage.Unspecified, "edm synth");
+            AddUntilStep("only the tags", () => tagItems().SequenceEqual(new[] { "edm", "synth" }));
+            showTags("map with a language only", BeatmapLanguage.Japanese, string.Empty);
+            AddUntilStep("only the language", () => tagItems().SequenceEqual(new[] { "Japanese" }));
+        }
+
+        [Test]
+        public void TestTagsAndPaceStayDroppedDownAcrossMaps()
+        {
+            float open = 0;
+            AddStep("as on a first visit", () => config.GetBindable<bool>(OsuSetting.SongSelectMetadataExpanded).SetDefault());
+            showTags("map", BeatmapLanguage.Japanese, "edm synth");
+            AddUntilStep("tags loaded", () => tagItems().Length == 3);
+            AddUntilStep("open at first, tags reachable", tagsReachable);
+            AddStep("close", () =>
+            {
+                open = metadata.DrawHeight;
+                metadata.ChildrenOfType<BeatmapMetadataWedge.DropdownButton>().Single().TriggerClick();
+            });
+            AddUntilStep("closed, tags take no clicks", () => metadata.DrawHeight < open && !tagsReachable());
+            AddStep("select another map", () => Beatmap.Value = workingWith(BeatmapLanguage.Unspecified, "jazz"));
+            AddUntilStep("its tags are shown", () => tagItems().SequenceEqual(new[] { "jazz" }));
+            AddAssert("still closed", () => !tagsReachable());
+            AddStep("open", () => metadata.ChildrenOfType<BeatmapMetadataWedge.DropdownButton>().Single().TriggerClick());
+            AddUntilStep("open again", () => metadata.DrawHeight == open && tagsReachable());
+        }
+
+        [Test]
+        public void TestTheDropdownComesBackAsItWasLeft()
+        {
+            AddStep("as on a first visit", () => config.GetBindable<bool>(OsuSetting.SongSelectMetadataExpanded).SetDefault());
+            showTags("map", BeatmapLanguage.Japanese, "edm synth");
+            AddUntilStep("open", tagsReachable);
+            AddStep("close it", () => metadata.ChildrenOfType<BeatmapMetadataWedge.DropdownButton>().Single().TriggerClick());
+            AddUntilStep("closed", () => !tagsReachable());
+            showTags("map again, as on the next visit", BeatmapLanguage.Japanese, "edm synth");
+            AddUntilStep("tags loaded", () => tagItems().Length == 3);
+            AddAssert("still closed", () => !tagsReachable());
+            AddStep("open it", () => metadata.ChildrenOfType<BeatmapMetadataWedge.DropdownButton>().Single().TriggerClick());
+            AddUntilStep("open", tagsReachable);
+            showTags("map once more", BeatmapLanguage.Japanese, "edm synth");
+            AddUntilStep("tags loaded", () => tagItems().Length == 3);
+            AddUntilStep("open as it was left", tagsReachable);
+        }
+
+        // Whether a click on the middle of the first tag would reach it, through every container that clips it.
+        private bool tagsReachable()
+        {
+            Drawable tag = metadata.ChildrenOfType<OsuHoverContainer>().First(c => c.ChildrenOfType<OsuSpriteText>().Any());
+            var centre = tag.ScreenSpaceDrawQuad.Centre;
+
+            for (CompositeDrawable? parent = tag.Parent; parent != null && parent != metadata; parent = parent.Parent)
+            {
+                if (parent is Container { Masking: true } && !parent.ReceivePositionalInputAt(centre))
+                    return false;
+            }
+
+            return true;
+        }
+
+        private void showTags(string description, BeatmapLanguage language, string tags) => AddStep($"show {description}", () =>
+        {
+            SelectedMods.Value = Array.Empty<Mod>();
+            Beatmap.Value = workingWith(language, tags);
+            Child = new Container { Width = 700, AutoSizeAxes = Axes.Y, Child = metadata = new BeatmapMetadataWedge() };
+            metadata.Show();
+        });
+
+        private WorkingBeatmap workingWith(BeatmapLanguage language, string tags)
+        {
+            var map = new TypeBeatBeatmap();
+            map.BeatmapInfo.Ruleset = new TypeBeatRuleset().RulesetInfo;
+            map.Metadata.Language = language;
+            map.Metadata.Tags = tags;
+            return CreateWorkingBeatmap(map);
+        }
+
+        private string[] tagItems() => metadata.ChildrenOfType<OsuHoverContainer>().SelectMany(c => c.ChildrenOfType<OsuSpriteText>())
+            .Select(t => t.Text.ToString()).ToArray();
 
         private string[] paceValues() => metadata.ChildrenOfType<BeatmapMetadataWedge.TypingPaceDisplay>()
             .SelectMany(p => p.ChildrenOfType<OsuSpriteText>()).Select(t => t.Text.ToString()).Where(t => t.EndsWith(" WPM", StringComparison.Ordinal)).ToArray();

@@ -241,8 +241,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// <summary>0..1.</summary>
         public required double Accuracy { get; init; }
 
-        public required double Wpm { get; init; }
-
         /// <summary>
         /// 0..100. DISPLAY ONLY since backlog 251: nothing derives from it (the rank is
         /// <c>TypeBeatScoreProcessor</c>'s accuracy ladder), and it is only rendered where the

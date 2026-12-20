@@ -79,7 +79,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // The curve carries its own copy of the 5 so that it stays mirrorable into the server
             // with no dependencies (see the constant's doc), which means nothing but this stops the
             // copy drifting from the map averages' one. The third copy, TypingEngine's literal in
-            // LiveWpm/LiveRollingWpm, is not reachable from here without standing up a whole run.
+            // LiveRollingWpm, is not reachable from here without standing up a whole run.
             Assert.AreEqual(LyricPaceStatistics.CHARS_PER_WORD, LyricWpmCurve.CHARS_PER_WORD);
 
             // Holds for every map, regardless of word length or eligible window duration.

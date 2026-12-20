@@ -108,6 +108,7 @@ namespace typebeat.Game.Overlays.FirstRunSetup
             public NestedSongSelect()
             {
                 ControlGlobalMusic = false;
+                UsesTopBar = false;
             }
         }
 

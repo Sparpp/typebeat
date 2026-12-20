@@ -48,7 +48,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     /// dragging an edge two TOUCHING words share drags that boundary instead, moving the left
     /// word's end and the right word's start together
     /// (<see cref="TypeBeatEditorOperations.SetSharedUnitBoundary"/>), the word-level echo of the
-    /// line boundary above. Per-line sung-end flags and alternating line bands complete the
+    /// line boundary above. CTRL+SHIFT (or Cmd) there instead takes every word touching on from the
+    /// edge along with it (<see cref="TypeBeatEditorOperations.RippleUnitBoundary"/>). Per-line sung-end flags and alternating line bands complete the
     /// picture. Poll-synced: children are rebuilt only when the line set / text layout changes
     /// and are repositioned in place otherwise, so a block survives its own drag while the
     /// model updates per frame beneath it.
@@ -408,6 +409,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (!state.InteractionPinned && signatureChanged(ordered))
                 rebuild(ordered);
 
+            updateVisibleLines();
+
             for (int i = 0; i < bands.Count; i++)
                 bands[i].UpdateLayout(this);
 
@@ -484,6 +487,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         private void rebuild(IReadOnlyList<TypeBeatHitObject> ordered)
         {
+            mountedLines.Clear();
             displayed.Clear();
             bandLayer.Clear();
             blockLayer.Clear();
@@ -507,27 +511,99 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     hitObject.Line.BackingVocals.Count,
                     hitObject.Line.Units.Select(HeldCharsOf).ToArray()));
 
-                bandLayer.Add(add(bands, new LineBand(this, hitObject, i)));
+                mountedLines.Add(null);
+            }
+        }
+
+        private readonly List<LineVisuals?> mountedLines = new List<LineVisuals?>();
+
+        // Each line contributes to several layers. Remove both the layout list entry and the
+        // drawable when it leaves the viewport, so no disposed handle receives later edits.
+        private sealed class LineVisuals
+        {
+            private readonly List<Action> removals = new List<Action>();
+
+            public void Add<T>(Container layer, List<T> targets, T drawable) where T : Drawable
+            {
+                targets.Add(drawable);
+                layer.Add(drawable);
+                removals.Add(() =>
+                {
+                    targets.Remove(drawable);
+                    layer.Remove(drawable, disposeImmediately: true);
+                });
+            }
+
+            public void Remove()
+            {
+                foreach (var remove in removals)
+                    remove();
+            }
+        }
+
+        private void updateVisibleLines()
+        {
+            for (int i = 0; i < displayed.Count; i++)
+            {
+                var hitObject = displayed[i].hitObject;
+                var line = hitObject.Line;
+                double start = line.StartTime;
+                double end = Math.Max(line.EndTime, line.SingEndTime);
+
+                // Backing vocals and authored word timing may cross either line boundary.
+                for (int j = 0; j < line.BackingVocals.Count; j++)
+                {
+                    start = Math.Min(start, line.BackingVocals[j].StartTime);
+                    end = Math.Max(end, line.BackingVocals[j].EndTime);
+                }
+
+                for (int j = 0; j < line.Units.Count; j++)
+                {
+                    start = Math.Min(start, line.Units[j].StartTime);
+                    end = Math.Max(end, line.Units[j].EndTime);
+                }
+
+                // Use a wider margin for eviction than creation to avoid churn during small pans.
+                bool needed = displayed.Count <= 48 || hitObject == state.ActiveLine.Value || hitObject == draggedBacking.Line
+                              || (end >= windowStart - windowLength * 0.5 && start <= windowStart + windowLength * 1.5);
+
+                if (mountedLines[i] is { } previous)
+                {
+                    if (!needed && !state.InteractionPinned && (end < windowStart - windowLength * 1.25 || start > windowStart + windowLength * 2.25))
+                    {
+                        previous.Remove();
+                        mountedLines[i] = null;
+                    }
+
+                    continue;
+                }
+
+                if (!needed)
+                    continue;
+
+                var visuals = new LineVisuals();
+                mountedLines[i] = visuals;
+                visuals.Add(bandLayer, bands, new LineBand(this, hitObject, i));
 
                 for (int j = 0; j < hitObject.Line.Units.Count; j++)
                 {
-                    blockLayer.Add(add(blocks, new WordBlock(this, hitObject, j)));
+                    visuals.Add(blockLayer, blocks, new WordBlock(this, hitObject, j));
 
                     if (j + 1 < hitObject.Line.Units.Count)
-                        handleLayer.Add(add(joins, new WordJoinTarget(hitObject, j)));
+                        visuals.Add(handleLayer, joins, new WordJoinTarget(hitObject, j));
 
                     // One draggable dotted line per syllable subdivision inside the word; sits above
                     // the word block so it takes the drag before the block's move/resize.
                     for (int k = 0; k < hitObject.Line.Units[j].SyllableBoundaries.Count; k++)
-                        handleLayer.Add(add(syllableHandles, new SyllableHandle(this, hitObject, j, k)));
+                        visuals.Add(handleLayer, syllableHandles, new SyllableHandle(this, hitObject, j, k));
 
                     // One greyed band with two edge handles per authored pause, same layer for the same
                     // reason: a rest is adjusted in place, not as a word move.
                     for (int p = 0; p < hitObject.Line.Units[j].Pauses.Count; p++)
-                        handleLayer.Add(add(pauseRegions, new PauseRegion(this, hitObject, j, p)));
+                        visuals.Add(handleLayer, pauseRegions, new PauseRegion(this, hitObject, j, p));
 
                     foreach (var hold in HeldWord.UsableHolds(hitObject.Line.Units[j]))
-                        handleLayer.Add(add(holdRegions, new HoldRegion(this, hitObject, j, hold.Char, HoldTicks.UsableTicks(hold).Length)));
+                        visuals.Add(handleLayer, holdRegions, new HoldRegion(this, hitObject, j, hold.Char, HoldTicks.UsableTicks(hold).Length));
                 }
 
                 // ONE boundary per line start: dragging it moves this line's start and the
@@ -535,16 +611,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // There is deliberately no sung-end marker: since backlog 246 a line's end_ms is
                 // derived from its last word's end, so the last word BLOCK is that marker.
                 // Full height, through the backing lane too: both tracks share the division.
-                boundaryLayer.Add(add(boundaryHandles, new BoundaryHandle(this, hitObject)));
+                visuals.Add(boundaryLayer, boundaryHandles, new BoundaryHandle(this, hitObject));
 
-                addBackingVocals(hitObject);
+                addBackingVocals(hitObject, visuals);
             }
 
-            static T add<T>(List<T> list, T drawable)
-            {
-                list.Add(drawable);
-                return drawable;
-            }
         }
 
         /// <summary>Window-relative time → local X pixels.</summary>
@@ -559,13 +630,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// otherwise it follows the cursor untouched. The radius is converted through the strip's
         /// CURRENT scale, so the pull covers the same few pixels at every zoom.
         /// </summary>
-        internal double MagnetToCaret(double time)
-        {
-            if (!state.SnapToCaret.Value || DrawWidth <= 0)
-                return time;
+        internal double MagnetToCaret(double time) => CaretMagnet is double caret ? EditorSnapMagnet.Magnet(time, caret, MagnetReachMs) : time;
 
-            return EditorSnapMagnet.Magnet(time, editorClock.CurrentTime, EditorSnapMagnet.RADIUS_PX / DrawWidth * windowLength);
-        }
+        /// <summary>The caret while "snap to caret" is armed, else null: what <see cref="MagnetToCaret"/> pulls a drag onto.</summary>
+        internal double? CaretMagnet => state.SnapToCaret.Value ? editorClock.CurrentTime : null;
+
+        /// <summary><see cref="EditorSnapMagnet.RADIUS_PX"/> in milliseconds at the strip's CURRENT scale, 0 before it has a width.</summary>
+        internal double MagnetReachMs => DrawWidth > 0 ? EditorSnapMagnet.RADIUS_PX / DrawWidth * windowLength : 0;
 
         internal double SnapToGrid(double time) => timingSettings.Snap(time, editorBeatmap.ControlPointInfo, beatDivisor.Value);
 
@@ -942,6 +1013,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // of that boundary, or -1 for an ordinary drag. Decided once at drag start.
             private int sharedBoundaryLeftIndex = -1;
 
+            // Whether that drag is a ripple (Ctrl or Cmd held too): the words touching on from the edge come along.
+            private bool rippleDrag;
+
             // Multi-select drag: captured at drag start so a uniform delta applies to the whole group.
             private bool groupDrag;
             private int[] groupIndices = Array.Empty<int>();
@@ -1234,6 +1308,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // the gesture out from under the mapper's hand. A group drag keeps its own uniform
                 // delta semantics, and Shift on the block BODY is still a plain rigid move.
                 sharedBoundaryLeftIndex = !groupDrag && e.ShiftPressed ? sharedBoundaryAt(grab) : -1;
+                rippleDrag = e.ControlPressed || e.SuperPressed;
 
                 state.BeginInteraction();
                 editorBeatmap.BeginChange();
@@ -1284,8 +1359,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 if (sharedBoundaryLeftIndex >= 0)
                 {
-                    // Shift+edge: the shared boundary itself follows the cursor, retiming both words.
-                    TypeBeatEditorOperations.SetSharedUnitBoundary(editorBeatmap, hitObject, sharedBoundaryLeftIndex, boundaryTime);
+                    // Shift+edge: the shared boundary itself follows the cursor, retiming both words, or with
+                    // Ctrl moving the whole touching run after it.
+                    if (rippleDrag)
+                        TypeBeatEditorOperations.RippleUnitBoundary(editorBeatmap, hitObject, sharedBoundaryLeftIndex, boundaryTime);
+                    else
+                        TypeBeatEditorOperations.SetSharedUnitBoundary(editorBeatmap, hitObject, sharedBoundaryLeftIndex, boundaryTime);
+
                     return;
                 }
 

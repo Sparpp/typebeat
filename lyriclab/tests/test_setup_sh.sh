@@ -164,6 +164,33 @@ FAKE_UV_FAIL_DEPS updating the aligner dependencies failed
 FAKE_UV_FAIL_FUSED installing the fused-evidence packages failed
 EOF2
 
+# cuda: the torch build that covers the RTX 50 series, and an update that replaces torch only when it
+# cannot compute on the card (a python that fails the check stands in for that).
+new_lab run-cuda
+cuda_lab() { PATH="$work/fakeuv:$base_path" bash "$work/run-cuda/setup.sh" cuda "$@" 2>&1; }
+cuda_sentinel="$work/run-cuda/.venv/.typebeat-setup-ok"
+torch_line='--index-url https://download.pytorch.org/whl/cu128 torch==2.7.1 torchaudio==2.7.1'
+out="$(cuda_lab)"; rc=$?
+[ $rc -eq 0 ] && [ "$(grep -cF -- "$torch_line" "$work/run-cuda/uv-calls.txt")" -eq 1 ] \
+    && grep -qx 'torch=2.7.1' "$cuda_sentinel" && grep -qx 'device=cuda' "$cuda_sentinel"
+check "cuda: a full setup installs torch 2.7.1 with CUDA 12.8" $? "$out"
+
+sed 's/torch=2.7.1/torch=2.5.1/' "$cuda_sentinel" > "$work/old-sentinel"; cp "$work/old-sentinel" "$cuda_sentinel"
+rm -f "$work/run-cuda/uv-calls.txt"
+out="$(cuda_lab --update)"; rc=$?
+[ $rc -eq 0 ] && ! grep -q 'torch==' "$work/run-cuda/uv-calls.txt" && cmp -s "$work/old-sentinel" "$cuda_sentinel"
+check "cuda: --update leaves a torch that works on the card alone" $? "$out"
+
+printf '#!/bin/sh\ncase "$*" in *cuda*) exit 1 ;; esac\nexit 0\n' > "$work/run-cuda/.venv/bin/python"
+rm -f "$work/run-cuda/uv-calls.txt"
+out="$(cuda_lab --update)"; rc=$?
+[ $rc -eq 0 ] && [ "$(grep -cF -- "$torch_line" "$work/run-cuda/uv-calls.txt")" -eq 1 ] && grep -qx 'torch=2.7.1' "$cuda_sentinel"
+check "cuda: --update replaces a torch that cannot use the card" $? "$out"
+
+out="$(FAKE_UV_FAIL_TORCH=1 cuda_lab --update)"; rc=$?
+[ $rc -eq 1 ] && printf '%s' "$out" | grep -q '^setup failed: installing torch failed' && [ -f "$cuda_sentinel" ]
+check "cuda: an update whose torch download fails keeps the install" $? "$out"
+
 # The pair is optional in a full setup: when it cannot be installed (no espeakng-loader wheel for the
 # platform) the setup still completes, says so in one WARNING line, and still fetches the model
 # files (none of them needs the pair to download).
@@ -257,8 +284,8 @@ check "uv: every downloadable archive has a pinned sha256" $? "missing:$missing"
 # cancel, and no cleanup runs). Pinned statically: inside .venv, after the last uv/python command,
 # with only the final message after it.
 code="$(grep -vE '^[[:space:]]*(#|$)' "$here/../setup.sh")"
-write="$(printf '%s\n' "$code" | grep -n '> "\$SENTINEL"' | tail -n 1 | cut -d: -f1)"
-last_native="$(printf '%s\n' "$code" | grep -nE '^[[:space:]]*"\$(UV|PY)"' | tail -n 1 | cut -d: -f1)"
+write="$(printf '%s\n' "$code" | grep -nE '^[[:space:]]*write_sentinel$' | tail -n 1 | cut -d: -f1)"
+last_native="$(printf '%s\n' "$code" | grep -nE '^[[:space:]]*("\$(UV|PY)"|(install_torch|install_fused_evidence|fetch_model_files)( |$))' | tail -n 1 | cut -d: -f1)"
 after="$(printf '%s\n' "$code" | sed -n "$((${write:-0} + 1)),\$p")"
 printf '%s\n' "$code" | grep -q "^SENTINEL='\.venv/" && [ -n "$write" ] && [ -n "$last_native" ] \
     && [ "$write" -gt "$last_native" ] && [ "$after" = "echo 'lyriclab environment ready'" ]

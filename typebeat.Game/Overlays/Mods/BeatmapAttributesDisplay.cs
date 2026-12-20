@@ -54,7 +54,7 @@ namespace typebeat.Game.Overlays.Mods
                 {
                     Origin = Anchor.CentreLeft,
                     Anchor = Anchor.CentreLeft,
-                    Shear = -OsuGame.SHEAR,
+                    Shear = -BoxShear,
                 }
             });
 
@@ -142,7 +142,7 @@ namespace typebeat.Game.Overlays.Mods
 
             // if there are not enough attribute displays, make more
             for (int i = RightContent.Count; i < displayAttributes.Count; i++)
-                RightContent.Add(new VerticalAttributeDisplay { Shear = -OsuGame.SHEAR });
+                RightContent.Add(new VerticalAttributeDisplay { Shear = -BoxShear });
 
             // populate all attribute displays that need to be visible...
             for (int i = 0; i < displayAttributes.Count; i++)

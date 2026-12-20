@@ -1,0 +1,103 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using NUnit.Framework;
+using typebeat.Game.Screens.Select;
+using osuTK;
+
+namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
+{
+    /// <summary>
+    /// The pose of a card in song select's hand (<see cref="HandGeometry.Fan"/>): a straight row at the middle card's height.
+    /// </summary>
+    [TestFixture]
+    public class HandGeometryTest
+    {
+        private static readonly Vector2 screen = new Vector2(1366, 768);
+
+        private static readonly float[] slots = { -3f, -2f, -1.5f, -1f, -0.5f, 0f, 0.5f, 1f, 2.5f, 3f };
+
+        [Test]
+        public void EveryCardStandsUprightAtTheMiddleCardsHeight()
+        {
+            var middle = HandGeometry.Fan(0, 0, screen);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(middle.Position.X, Is.EqualTo(screen.X / 2).Within(0.001f), "the middle card is horizontally centred");
+
+                foreach (float slot in slots)
+                {
+                    var pose = HandGeometry.Fan(slot, 0, screen);
+
+                    Assert.That(pose.Position.Y, Is.EqualTo(middle.Position.Y).Within(0.001f), $"slot {slot} is as high as the middle card");
+                    Assert.That(pose.Rotation, Is.Zero, $"slot {slot} is upright");
+                }
+            });
+        }
+
+        [Test]
+        public void NeighbouringCardsAreOneSlotApart()
+        {
+            Assert.Multiple(() =>
+            {
+                foreach (float slot in slots)
+                {
+                    float distance = HandGeometry.Fan(slot + 1, 0, screen).Position.X - HandGeometry.Fan(slot, 0, screen).Position.X;
+                    Assert.That(distance, Is.EqualTo(HandGeometry.SLOT_LENGTH).Within(0.001f), $"slot {slot} to {slot + 1}");
+                }
+            });
+        }
+
+        [Test]
+        public void LiftIsStraightUp()
+        {
+            Assert.Multiple(() =>
+            {
+                foreach (float slot in slots)
+                {
+                    var resting = HandGeometry.Fan(slot, 0, screen);
+                    var lifted = HandGeometry.Fan(slot, HandGeometry.SELECTED_LIFT, screen);
+
+                    Assert.That(lifted.Position.X, Is.EqualTo(resting.Position.X).Within(0.001f), $"slot {slot} does not move sideways");
+                    Assert.That(resting.Position.Y - lifted.Position.Y, Is.EqualTo(HandGeometry.SELECTED_LIFT).Within(0.001f), $"slot {slot} rises by the lift");
+                    Assert.That(lifted.Rotation, Is.Zero, $"slot {slot} stays upright");
+                }
+            });
+        }
+
+        [Test]
+        public void TabsLieInARowAboveTheSelectedCard()
+        {
+            float selectedTop = HandGeometry.Fan(0, HandGeometry.SELECTED_LIFT, screen).Position.Y;
+
+            Assert.Multiple(() =>
+            {
+                foreach (float distance in new[] { -400f, -50f, 0f, 120f, 600f })
+                {
+                    var tab = HandGeometry.TabPosition(distance, screen);
+
+                    Assert.That(tab.X, Is.EqualTo(screen.X / 2 + distance).Within(0.001f), $"a tab {distance} from the middle of the strip");
+                    Assert.That(tab.Y, Is.EqualTo(selectedTop - HandGeometry.TAB_LIFT).Within(0.001f), $"a tab {distance} from the middle of the strip");
+                }
+            });
+        }
+
+        [Test]
+        public void TheHandReachesTheRowWhereverACardCanBe()
+        {
+            float lastCard = HandGeometry.Fan(HandGeometry.VISIBLE_SLOTS + 1, 0, screen).Position.X - screen.X / 2 + HandGeometry.CARD_WIDTH / 2;
+
+            Assert.Multiple(() =>
+            {
+                foreach (float distance in new[] { 0f, 100f, -250f, screen.X / 2, -lastCard, lastCard })
+                {
+                    Assert.That(HandGeometry.ReachAt(distance, 0, screen), Is.EqualTo(HandGeometry.MiddleTop(screen)).Within(0.001f), $"{distance} from the middle");
+                    Assert.That(HandGeometry.ReachAt(distance, HandGeometry.SELECTED_LIFT, screen), Is.EqualTo(HandGeometry.Fan(0, HandGeometry.SELECTED_LIFT, screen).Position.Y).Within(0.001f), $"{distance} from the middle, lifted");
+                }
+
+                Assert.That(HandGeometry.ReachAt(lastCard + 1, 0, screen), Is.EqualTo(screen.Y), "past the last card a card can be");
+            });
+        }
+    }
+}

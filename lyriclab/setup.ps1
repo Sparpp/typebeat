@@ -1,8 +1,10 @@
 # One-time environment setup for the vendored lyriclab aligner (see README.md).
 # Creates .venv beside this script with the pinned dependency set. The game runs this from the
 # "install local auto-aligner" action (settings / first-run setup); it can also be run by hand.
-# torch 2.5.x pinned deliberately (2.6 breaks Demucs checkpoint loading); Python 3.11
-# pinned for wheel coverage.
+# torch is pinned per device: 2.5.1 for the CPU, 2.7.1 for NVIDIA (the CUDA 12.8 build is the one
+# that runs on every card from the GTX 900 series to the RTX 50 series; 2.5.1's CUDA builds stop
+# before the RTX 50 series and torch 2.8's CUDA 12.8 build drops the oldest ones). Both load
+# Demucs's checkpoint. Python 3.11 pinned for wheel coverage.
 #
 # Always uv, never the player's own Python. uv (on PATH, else a pinned copy in .uv\, else that
 # pinned copy downloaded now: a single static binary, ~15 MB, no admin, no PATH changes) fetches a
@@ -41,7 +43,7 @@
 #          editor's vocals waveform and an import's isolated vocals. Both build the same Python and
 #          torch, and each writes the sentinel below for itself.
 # -Device cpu  (default): CPU-only torch wheels (~200 MB download).
-# -Device cuda: CUDA 12.1 torch wheels (~2.5 GB download) - alignment runs on an NVIDIA GPU
+# -Device cuda: CUDA 12.8 torch wheels (~3 GB download) - alignment runs on an NVIDIA GPU
 #               (align_lyrics.py --device cuda). Requires a reasonably recent NVIDIA driver.
 # -PlanOnly: print which uv would be used (or downloaded) and exit without changing anything.
 #            Test seam for tests\test_setup_ps1.ps1. It decides by presence alone; a real run
@@ -52,7 +54,9 @@
 #          script's dependency set in place (the aligner dependencies, then the fused-evidence
 #          pair, then the model files), then exit. The torch line is not re-run and the venv and
 #          sentinel are never removed, so it costs a few small downloads at most, plus any model
-#          file not yet in place (the 1.2 GB letter model on an install that never aligned). This is how the
+#          file not yet in place (the 1.2 GB letter model on an install that never aligned). The one
+#          exception: with -Device cuda, a torch that sees the card and cannot compute on it (one
+#          installed before the pin covered that card) is replaced by the pinned one. This is how the
 #          game's Update button gives an existing install the packages a newer aligner adds. A
 #          failure exits 1 with the usual sentence but leaves the install as it was: the aligner
 #          still runs (version 10 runs its version 9 path without the pair). Without a sentinel,
@@ -99,7 +103,10 @@ $uvVersion = '0.5.14'
 $uvUrl = "https://github.com/astral-sh/uv/releases/download/$uvVersion/uv-x86_64-pc-windows-msvc.zip"
 $uvSha256 = 'ee2468e40320a0a2a36435e66bbd0d861228c4c06767f22d97876528138f4ba0'
 $pythonVersion = '3.11'
-$torchVersion = '2.5.1'
+$torchVersion = if ($Device -eq 'cuda') { '2.7.1' } else { '2.5.1' }
+$torchIndex = if ($Device -eq 'cuda') { 'https://download.pytorch.org/whl/cu128' } else { 'https://download.pytorch.org/whl/cpu' }
+# Exits 0 when torch computes on the card, 3 when it sees no card at all, anything else when it sees one it cannot use.
+$gpuCheck = "import sys, torch; sys.exit(3 if not torch.cuda.is_available() else 0 if float((torch.ones(8, device='cuda') * 2).sum()) == 16 else 1)"
 $sentinel = '.venv\.typebeat-setup-ok'
 # The required packages besides torch for each component, and the aligner's optional fused-evidence
 # pair (see the header). The same lists, spelled the same way, are in setup.sh; the game's tests pin
@@ -171,6 +178,16 @@ function Test-UvPinned([string]$exe) {
     if ($version -eq "uv $uvVersion" -or $version.StartsWith("uv $uvVersion ")) { return $true }
     Write-Host "uv at $exe is not the pinned $uvVersion ($version), using the pinned copy instead"
     return $false
+}
+
+function Install-Torch {
+    Invoke-Native 'installing torch failed' $retryNetwork { & $uvExe pip install --python $py --index-url $torchIndex "torch==$torchVersion" "torchaudio==$torchVersion" }
+}
+
+# The sentinel the game reads as "installed".
+function Write-Sentinel {
+    $stamp = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    [IO.File]::WriteAllText((Join-Path $PSScriptRoot $sentinel), "python=$pythonVersion`ntorch=$torchVersion`ndevice=$Device`ncomponent=$Component`ncreated=$stamp`n")
 }
 
 # The fused-evidence pair. Best effort (see the header): a failure is one WARNING line, and
@@ -283,6 +300,18 @@ Write-Output "using uv at $uvExe"
 # torch included, alone) and the weights, then out. Nothing below this block runs. Unlike a full
 # setup, the update reports the fused-evidence pair failing: installing it is what it is for.
 if ($updating) {
+    if ($Device -eq 'cuda') {
+        Write-Output 'checking that torch can use the GPU...'
+        $step = 'checking the GPU'
+        & $py -W ignore -c $gpuCheck
+        if ($LASTEXITCODE -notin 0, 3) {
+            Write-Output "the installed torch cannot use this GPU, installing torch $torchVersion (~3 GB)..."
+            $step = 'installing torch'
+            $stepAdvice = $retryNetwork
+            Install-Torch
+            Write-Sentinel
+        }
+    }
     Write-Output "updating $deps in the existing environment..."
     $step = "updating $deps"
     $stepAdvice = $retryNetwork
@@ -296,14 +325,12 @@ if ($updating) {
     exit 0
 }
 
-$torchIndex = if ($Device -eq 'cuda') { 'https://download.pytorch.org/whl/cu121' } else { 'https://download.pytorch.org/whl/cpu' }
-
 Write-Output 'creating venv with uv...'
 $step = "creating the Python $pythonVersion environment"
 Invoke-Native "creating the Python $pythonVersion environment failed" $retryNetwork { & $uvExe venv .venv --python $pythonVersion }
 Write-Output "installing torch ($Device) - this is the big download..."
 $step = 'installing torch'
-Invoke-Native 'installing torch failed' $retryNetwork { & $uvExe pip install --python $py --index-url $torchIndex "torch==$torchVersion" "torchaudio==$torchVersion" }
+Install-Torch
 Write-Output $(if ($isDemucs) { 'installing Demucs...' } else { 'installing aligner dependencies...' })
 $step = "installing $deps"
 Invoke-Native "installing $deps failed" $retryNetwork { & $uvExe pip install --python $py $packages }
@@ -323,14 +350,13 @@ Get-ModelFiles
 
 if ($Device -eq 'cuda') {
     Write-Output 'verifying CUDA is usable by torch...'
-    & $py -c "import torch, sys; sys.exit(0 if torch.cuda.is_available() else 1)"
+    & $py -W ignore -c $gpuCheck
     if ($LASTEXITCODE -ne 0) {
-        Write-Output 'WARNING: torch cannot see a CUDA device (driver too old?) - alignment will fall back to CPU'
+        Write-Output 'WARNING: torch cannot use a CUDA device here (driver too old?) - alignment will fall back to CPU'
     }
 }
 
 # LAST act, after every step above checked out: the sentinel the game reads as "installed".
 $step = 'writing the setup sentinel'
-$stamp = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-[IO.File]::WriteAllText((Join-Path $PSScriptRoot $sentinel), "python=$pythonVersion`ntorch=$torchVersion`ndevice=$Device`ncomponent=$Component`ncreated=$stamp`n")
+Write-Sentinel
 Write-Output 'lyriclab environment ready'

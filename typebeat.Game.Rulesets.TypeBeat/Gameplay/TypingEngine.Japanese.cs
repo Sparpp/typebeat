@@ -85,8 +85,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
         private bool UsesJapaneseKeystrokeWpm => JapaneseInputEra2 && JapaneseRomajiInput && UsesJapaneseRomaji;
 
-        private int japaneseWpmInputs;
-
         private int japaneseCompletionLine = -1;
 
         private int japaneseCompletionCaret = -1;
@@ -99,10 +97,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
         private void recordJapaneseInput()
         {
-            if (!UsesJapaneseKeystrokeWpm)
-                return;
-            japaneseWpmInputs++;
-            pushRollingSample();
+            if (UsesJapaneseKeystrokeWpm)
+                pushRollingSample();
         }
 
         private string japanesePending = string.Empty;

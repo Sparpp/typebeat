@@ -52,12 +52,24 @@ namespace typebeat.Game.Beatmaps
         /// </summary>
         private const bool pace_floor_peak = true;
 
+        /// <summary>The characters to a word in every WPM here.</summary>
+        public const double CHARS_PER_WORD = 5;
+
         /// <summary>Apply the same peak presentation floor to local and online beatmap statistics.</summary>
         public static double ApplyPeakFloor(double peak, double average)
             => pace_floor_peak ? Math.Max(peak, average) : peak;
 
         /// <summary>Raw (unnormalised) WPM at evenly spaced points from the map's first to its last typed cell.</summary>
         public required IReadOnlyList<double> WpmCurve { get; init; }
+
+        /// <summary>
+        /// When <see cref="WpmCurve"/> begins: the map's first typed cell, in beatmap time. With <see cref="CurveEndTime"/>
+        /// it says which stretch of the map a point covers. Both are 0 on a profile read from stored figures.
+        /// </summary>
+        public double CurveStartTime { get; init; }
+
+        /// <summary>When <see cref="WpmCurve"/> ends: the map's last typed cell, in beatmap time.</summary>
+        public double CurveEndTime { get; init; }
 
         /// <summary>
         /// Highest WPM over the shortest window meeting the rating's time and character floors,

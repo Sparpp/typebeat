@@ -568,8 +568,8 @@ namespace typebeat.Game.Screens.Edit.Review
             if (session.Mode.Value != ReviewSessionMode.Viewing)
                 return;
 
+            // The tray stays open, so the next review is one click away.
             switchToCompose();
-            this.HidePopover();
         }
 
         #endregion

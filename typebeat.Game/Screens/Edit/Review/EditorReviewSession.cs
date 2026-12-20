@@ -225,6 +225,11 @@ namespace typebeat.Game.Screens.Edit.Review
         /// </summary>
         private bool placeOnNextAttach;
 
+        /// <summary>
+        /// The review to show as soon as a listing is read (<see cref="ShowReview"/>).
+        /// </summary>
+        private (long Id, bool WithAnswered)? reviewToShow;
+
         private bool disposed;
 
         /// <param name="api">The game's API.</param>
@@ -502,6 +507,20 @@ namespace typebeat.Game.Screens.Edit.Review
                     break;
             }
 
+            if (reviewToShow is (long wanted, bool withAnswered))
+            {
+                reviewToShow = null;
+                Select(wanted);
+
+                if (mode.Value == ReviewSessionMode.Viewing && Selected?.Id == wanted)
+                {
+                    if (withAnswered)
+                        ShowAnswered.Value = true;
+
+                    host?.ShowFlags(visibleFlags.Min(f => f.AnchorMs));
+                }
+            }
+
             if (startAfterRefresh)
             {
                 startAfterRefresh = false;
@@ -547,6 +566,21 @@ namespace typebeat.Game.Screens.Edit.Review
                 giveBackHeldEdits(host);
 
             changed();
+        }
+
+        /// <summary>
+        /// Shows one review's flags as picking it does (<see cref="Select"/>), and takes the editor to the first of them. The
+        /// listing is read for it first, since the review may be newer than the one in hand; with no editor yet, the one the
+        /// next editor reads is waited for. A review that is gone by then shows nothing.
+        /// </summary>
+        /// <param name="reviewId">The review to show.</param>
+        /// <param name="withAnswered">Whether to turn <see cref="ShowAnswered"/> on for it. It is left as it is otherwise.</param>
+        public void ShowReview(long reviewId, bool withAnswered = false)
+        {
+            reviewToShow = (reviewId, withAnswered);
+
+            if (host != null)
+                Refresh();
         }
 
         /// <summary>

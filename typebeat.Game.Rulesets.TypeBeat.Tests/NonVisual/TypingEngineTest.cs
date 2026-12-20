@@ -12,6 +12,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using NUnit.Framework;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
@@ -24,6 +25,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     [TestFixture]
     public class TypingEngineTest
     {
+        [Test]
+        public void LiveSyncRecomputesSealedLinesAfterWindowChangesAndRewind()
+        {
+            var engine = new TypingEngine(map(TimingGranularity.Line, abcdLine()));
+            engine.Update(1000);
+            engine.ProcessKey('a', 1400);
+            engine.Update(10000);
+            double original = engine.LiveSyncPercent;
+            Assert.AreEqual(original, engine.LiveSyncPercent);
+            engine.WindowScale = 2;
+            Assert.Greater(engine.LiveSyncPercent, original);
+            engine.WindowScale = 1;
+            Assert.AreEqual(original, engine.LiveSyncPercent);
+            engine.Rebuild(e => e.Update(0));
+            Assert.AreEqual(100, engine.LiveSyncPercent);
+        }
+
         #region Fixture builders
 
         private static TimedUnit unit(string text, double start, double end)
@@ -322,9 +340,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(100.0, results.SyncPercent); // all deltas 0 => q = 1 each
             Assert.AreEqual(5, results.Counts[JudgementType.Great]);
             Assert.AreEqual(0, results.Counts[JudgementType.Miss]);
-            // Active time (accrued only while active AND incomplete): 1000->1500->2000->2500 = 1500 ms.
-            // WPM = (5 correct cells / 5) words / (1500/60000 min) = 1 / 0.025 = 40.
-            Assert.AreEqual(40.0, results.Wpm, 1e-9);
         }
 
         [Test]
@@ -842,214 +857,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void ActiveTimeWpmIgnoresGapsAndPostLineWaits()
-        {
-            // L0 "ab cd" active [1000, 10000) but sung by 3000, finish early, then a long wait.
-            // L1 "ef" [10000, 12000), unit [10000, 11000] => e=10000, f=10500.
-            var engine = new TypingEngine(map(TimingGranularity.Line,
-                line("ab cd", 1000, 10000, 3000, unit("ab", 1000, 2000), unit("cd", 2000, 3000)),
-                line("ef", 10000, 12000, 11000, unit("ef", 10000, 11000))));
-
-            engine.Update(0);    // lead-in: no accrual (no active line)
-            engine.Update(500);  // still lead-in: +0
-            engine.Update(1000); // activation frame: accrual happens BEFORE activation => +0
-
-            engine.ProcessKey('a', 1000);
-            engine.Update(1500); // active & incomplete: +500
-            engine.ProcessKey('b', 1500);
-            engine.Update(2000); // +500
-            engine.ProcessKey(' ', 2000);
-            engine.ProcessKey('c', 2000);
-            engine.Update(2500); // +500
-            engine.ProcessKey('d', 2500); // line complete at t=2500
-
-            engine.Update(9000);  // line complete: +0 (post-line wait ignored)
-            engine.Update(10000); // +0; seal L0, activate L1
-
-            engine.ProcessKey('e', 10000);
-            engine.Update(10500); // active & incomplete: +500
-            engine.ProcessKey('f', 10500); // complete
-
-            engine.Update(12000); // complete: +0; seal L1, finished
-
-            // activeTime = 500+500+500+500 = 2000 ms = 1/30 min.
-            // correct cells = 7 (5 + 2, spaces included) => 7/5 = 1.4 words.
-            // WPM = 1.4 / (1/30) = 42.
-            Assert.AreEqual(42.0, engine.LiveWpm, 1e-9);
-            Assert.AreEqual(42.0, engine.BuildResults().Wpm, 1e-9);
-        }
-
-        /// <summary>
-        /// THE CLOCK INVARIANT (backlog 222), stated as the number a stopwatch would give. The test
-        /// above pins what the clock EXCLUDES (gaps, post-line waits); this one pins what it may never
-        /// exclude: a stretch of real time in which the player was typing. Every accepted keypress has
-        /// to lie inside a clocked interval, or characters land in the WPM numerator over time the
-        /// denominator refused to count and the readout inflates for free.
-        ///
-        /// <para>Driven on the SHIPPED stack rather than the pinned engine every other test in this
-        /// file uses, because the pinned caret has no such stretch to get wrong: it is the flexible
-        /// caret that can be sitting on a line up to <c>FLETCHER_DRAG_GRACE_MS</c> before its cue,
-        /// typing, while the song has not reached it (see <c>FletcherEngineTest</c>'s rush-freedom
-        /// region for the mechanism). The script types continuously with no idle stretch at all, so
-        /// there is nothing legitimate to exclude and the engine's WPM must equal the honest gross
-        /// WPM over the span from the first keystroke to the last.</para>
-        /// </summary>
-        [Test]
-        public void ContinuousTypingAcrossALineBoundaryIsClockedEndToEnd()
-        {
-            // L0 "abcd" [1000, 4000), unit [1000, 3000] => step 500: a=1000, b=1500, c=2000, d=2500.
-            // L1 "efgh" [4000, 8000), unit [4000, 6000] => step 500: e=4000, f=4500, g=5000, h=5500.
-            // L1's activation is clamped to its own start (max(4000, 4000 - CUE_LEAD_MS)), so entry
-            // into it opens at 4000 - FLETCHER_DRAG_GRACE_MS = 2500: exactly where 'd' finishes L0.
-            var engine = new TypingEngine(map(TimingGranularity.Line,
-                line("abcd", 1000, 4000, 3000, unit("abcd", 1000, 3000)),
-                line("efgh", 4000, 8000, 6000, unit("efgh", 4000, 6000))))
-            {
-                FletcherEnabled = true,
-                FlexibleLineSnap = true,
-                BoundedRush = true,
-            };
-
-            Assert.AreEqual(1000, engine.Lines[0].ActivationTime);
-            Assert.AreEqual(4000, engine.Lines[1].ActivationTime);
-
-            // One char every 500 ms from 1000 to 4000, unbroken, with the line change at 2500 (where
-            // 'd' finishes L0 and 'e' opens L1 on the same frame). Every press is at most 3 countable
-            // chars ahead of the playhead, so the rush cap never fires and the run is a clean combo.
-            var script = new (double time, string chars)[]
-            {
-                (1000, "a"), (1500, "b"), (2000, "c"), (2500, "de"), (3000, "f"), (3500, "g"), (4000, "h"),
-            };
-
-            int next = 0;
-
-            for (double t = 500; t <= 4000; t += 100)
-            {
-                engine.Update(t);
-
-                if (next >= script.Length || script[next].time != t)
-                    continue;
-
-                foreach (char c in script[next].chars)
-                    Assert.IsTrue(engine.ProcessKey(c, t), $"press '{c}' at {t}");
-
-                next++;
-            }
-
-            Assert.AreEqual(script.Length, next, "every scripted press landed on a frame");
-            Assert.AreEqual(8, engine.MaxCombo, "no press was ever refused or capped");
-
-            // The stopwatch reading: first keystroke 1000, last 4000, so the player typed 8 characters
-            // in exactly 3000 ms, and gross WPM is (8/5)/(3000/60000) = 1.6 * 20 = 32.
-            const double honest_wpm = 32.0;
-
-            Assert.AreEqual(honest_wpm, engine.LiveWpm, 1e-9);
-            Assert.AreEqual(honest_wpm, engine.BuildResults().Wpm, 1e-9);
-
-            // The rolling readout over the same 3000 ms of clocked time: 8 stamps bound 7 inter-key
-            // gaps, so (7/5)/(3000/60000) = 28.
-            Assert.AreEqual(28.0, engine.LiveRollingWpm, 1e-9);
-
-            // The 1500 ms from 2500 to 4000 is the whole of the head start line 1 grants, and it is
-            // half the run. A clock armed only at the cue would have counted 1500 ms for 8 characters
-            // and reported exactly double the truth.
-            Assert.AreEqual(2 * honest_wpm, (8 / 5.0) / (1500 / 60000.0), 1e-9);
-        }
-
-        /// <summary>
-        /// The exact run of <see cref="ActiveTimeWpmIgnoresGapsAndPostLineWaits"/>, with a clock rate
-        /// supplied for each of its FOUR accruing 500 ms segments: [1000,1500], [1500,2000],
-        /// [2000,2500] and [10000,10500]. Every other frame accrues nothing (lead-in, post-completion
-        /// wait, dead gap), so the rate passed there cannot move the result. 2000 ms of beatmap active
-        /// time throughout, so at rate 1 this still reads 42 WPM.
-        /// </summary>
-        private static TypingEngine wpmRunAtRates(double rate1, double rate2, double rate3, double rate4)
-        {
-            var engine = new TypingEngine(map(TimingGranularity.Line,
-                line("ab cd", 1000, 10000, 3000, unit("ab", 1000, 2000), unit("cd", 2000, 3000)),
-                line("ef", 10000, 12000, 11000, unit("ef", 10000, 11000))));
-
-            engine.Update(0, rate1);
-            engine.Update(500, rate1);
-            engine.Update(1000, rate1);
-
-            engine.ProcessKey('a', 1000);
-            engine.Update(1500, rate1); // segment 1
-            engine.ProcessKey('b', 1500);
-            engine.Update(2000, rate2); // segment 2
-            engine.ProcessKey(' ', 2000);
-            engine.ProcessKey('c', 2000);
-            engine.Update(2500, rate3); // segment 3
-            engine.ProcessKey('d', 2500); // line complete at t=2500
-
-            engine.Update(9000, rate3);  // line complete: no accrual
-            engine.Update(10000, rate3); // no accrual; seal L0, activate L1
-
-            engine.ProcessKey('e', 10000);
-            engine.Update(10500, rate4); // segment 4
-            engine.ProcessKey('f', 10500);
-
-            engine.Update(12000, rate4); // complete: no accrual; seal L1, finished
-
-            return engine;
-        }
-
-        [Test]
-        public void WpmDividesActiveTimeByTheClockRate()
-        {
-            // Rate 1 is the unmodded run, byte for byte: 2000 beatmap ms of active time is 2000 real ms.
-            Assert.AreEqual(42.0, wpmRunAtRates(1, 1, 1, 1).LiveWpm, 1e-9);
-
-            // Half Time: those 2000 beatmap ms took 2000/0.75 = 2666.666... ms in the real world, so the
-            // same 1.4 words read 1.4/(2666.666.../60000) = 31.5, which is 42 * 0.75. Accruing beatmap
-            // milliseconds instead reported 42 and flattered every HT play by exactly 1/0.75.
-            var slow = wpmRunAtRates(0.75, 0.75, 0.75, 0.75);
-            Assert.AreEqual(31.5, slow.LiveWpm, 1e-9);
-            Assert.AreEqual(31.5, slow.BuildResults().Wpm, 1e-9);
-
-            // Double Time: 2000/1.5 = 1333.333... real ms => 1.4/(1333.333.../60000) = 63 = 42 * 1.5.
-            var fast = wpmRunAtRates(1.5, 1.5, 1.5, 1.5);
-            Assert.AreEqual(63.0, fast.LiveWpm, 1e-9);
-            Assert.AreEqual(63.0, fast.BuildResults().Wpm, 1e-9);
-        }
-
-        [Test]
-        public void WpmAccruesAVaryingRatePiecewise()
-        {
-            // The ModWindUp / ModWindDown case, which no single whole-run multiplier can describe.
-            // First two segments at 1.5x (500/1.5 = 333.333... real ms each), last two at 0.5x
-            // (500/0.5 = 1000 each): 333.333... + 333.333... + 1000 + 1000 = 2666.666... real ms, which
-            // happens to be the same total as a flat 0.75x, so this reads 31.5 as well.
-            var engine = wpmRunAtRates(1.5, 1.5, 0.5, 0.5);
-
-            Assert.AreEqual(31.5, engine.LiveWpm, 1e-9);
-            Assert.AreEqual(31.5, engine.BuildResults().Wpm, 1e-9);
-        }
-
-        [Test]
-        public void WpmClockRateIsSanitisedToAUsableMagnitude()
-        {
-            // A stopped clock (0) and a non-finite one carry no speed information at all, so they fall
-            // back to 1x rather than divide by zero (infinite WPM) or write a NaN into the accumulator
-            // that every later readout, this run's results included, would inherit.
-            Assert.AreEqual(42.0, wpmRunAtRates(0, 0, 0, 0).LiveWpm, 1e-9);
-            Assert.AreEqual(42.0, wpmRunAtRates(double.NaN, double.NaN, double.NaN, double.NaN).LiveWpm, 1e-9);
-            Assert.AreEqual(42.0, wpmRunAtRates(double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity).LiveWpm, 1e-9);
-
-            // A rewinding clock reports a NEGATIVE rate, but the sign is a direction and not a speed:
-            // the MAGNITUDE is what the WPM clock divides by. So -1 behaves as 1 ...
-            Assert.AreEqual(42.0, wpmRunAtRates(-1, -1, -1, -1).LiveWpm, 1e-9);
-            // ... and -1.5 behaves as 1.5, not as the blanket 1x fallback: rewinding under Double Time
-            // is still Double Time.
-            Assert.AreEqual(63.0, wpmRunAtRates(-1.5, -1.5, -1.5, -1.5).LiveWpm, 1e-9);
-
-            // One degenerate frame must not contaminate the rest of the run: only its own segment takes
-            // the fallback. 500/1.5 + 500/1 + 500/0.5 + 500/0.5 = 2833.333... real ms.
-            var mixed = wpmRunAtRates(1.5, double.NaN, 0.5, 0.5);
-            Assert.AreEqual(84000.0 / (500 / 1.5 + 500 + 1000 + 1000), mixed.LiveWpm, 1e-9);
-        }
-
-        [Test]
         public void InputInertDuringLeadInGapAndAfterCompletion()
         {
             // L0 "ab" [1000, 2000); L1 "cd" [5000, 6000): a real dead gap [2000, 5000).
@@ -1174,15 +981,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 line("ab", 1000, 3000, 2000, unit("ab", 1000, 2000)),
                 line("cd", 3000, 5000, 4000, unit("cd", 3000, 4000))));
 
-            engine.Update(1000);   // activate L0 (accrual before activation => +0)
-            engine.Update(1100);   // +100 active time
+            engine.Update(1000);   // activate L0
+            engine.Update(1100);
             engine.ProcessKey('a', 1100); // delta +100 => Great. combo 1.
-            engine.Update(1800);   // +700
+            engine.Update(1800);
             engine.ProcessKey('b', 1800); // delta +300 => Ok at its inclusive edge. combo 2.
-            engine.Update(3000);   // line complete => +0; seal L0 (0 missed); activate L1
-            engine.Update(3550);   // +550
+            engine.Update(3000);   // seal L0 (0 missed); activate L1
+            engine.Update(3550);
             engine.ProcessKey('c', 3550); // delta +550 => Meh. combo 3.
-            engine.Update(5200);   // L1 active & incomplete ('d' pending) => +1650; seal L1: 'd' Missed, combo break
+            engine.Update(5200);   // seal L1: 'd' Missed, combo break
 
             Assert.IsTrue(engine.IsFinished);
 
@@ -1198,10 +1005,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             //   q(d) = 0 (Missed)
             // SyncPercent = 100 * (5/6 + 1/2 + 1/12 + 0) / 4 = 100 * (17/12) / 4 = 1700/48 = 35.41666...
             Assert.AreEqual(1700.0 / 48, results.SyncPercent, 1e-9);
-
-            // Active time = 100 + 700 + 550 + 1650 = 3000 ms = 0.05 min.
-            // Correct cells = 3 => 0.6 words => WPM = 0.6 / 0.05 = 12.
-            Assert.AreEqual(12.0, results.Wpm, 1e-9);
 
             // Counts: all 8 keys present, exact values.
             Assert.AreEqual(8, results.Counts.Count);
@@ -1683,241 +1486,195 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// <summary>
         /// 36 letters, no spaces and no punctuation, so press i is simply <c>long_chars[i]</c> with no
         /// auto-skip in between. One unit over [1000, 37000] with k = 36 puts cell i at 1000 + i*1000,
-        /// and the line window runs to 200000 so it never seals mid-test. The line activates at 1000
-        /// (max(StartTime, firstTarget - CUE_LEAD_MS)), and accrual starts the frame after, so through
-        /// every test below activeTime == time - 1000 while the line is active and incomplete.
+        /// and the line window runs to 200000 so it never seals mid-test.
         /// </summary>
         private const string long_chars = "abcdefghijklmnopqrstuvwxyzabcdefghij";
 
         private static LyricBeatmap longMap() => map(TimingGranularity.Line,
             line(long_chars, 1000, 200000, 37000, unit(long_chars, 1000, 37000)));
 
+        /// <summary>
+        /// The presses and readings of <c>RollingWpmReadsTheLastFiveSeconds</c> in typebeat-web's
+        /// WebplayDisplayTest, which holds the browser's copy of this readout to the same numbers.
+        /// </summary>
         [Test]
-        public void RollingWpmFallsBackToWholeRunUntilTwoSpreadPresses()
-        {
-            var engine = new TypingEngine(map(TimingGranularity.Line, abcdLine()));
-
-            engine.Update(0);
-            Assert.AreEqual(0, engine.LiveWpm);
-            Assert.AreEqual(0, engine.LiveRollingWpm); // no presses at all: the whole-run 0
-
-            engine.Update(1000); // activation frame: accrual runs before activation, activeTime = 0
-            Assert.IsTrue(engine.ProcessKey('a', 1000)); // stamp @ 0
-            engine.Update(2000);                         // active & incomplete: activeTime = 1000
-
-            // ONE press: no span to measure, so the readout is the whole-run figure, (1/5)/(1000/60000).
-            Assert.AreEqual(12.0, engine.LiveWpm, 1e-9);
-            Assert.AreEqual(12.0, engine.LiveRollingWpm, 1e-9);
-
-            Assert.IsTrue(engine.ProcessKey('b', 2000)); // stamp @ 1000
-
-            // Two presses 1000 ms apart: the window takes over. n-1 = 1 char over 1000 ms => 12 WPM,
-            // while the whole-run figure counts both chars over the same 1000 ms => 24.
-            Assert.AreEqual(24.0, engine.LiveWpm, 1e-9);
-            Assert.AreEqual(12.0, engine.LiveRollingWpm, 1e-9);
-        }
-
-        [Test]
-        public void RollingWpmFallsBackWhenEveryPressLandsInOneFrame()
-        {
-            var engine = new TypingEngine(map(TimingGranularity.Line, abcdLine()));
-
-            engine.Update(0);
-            engine.Update(1000);
-
-            // Active time only advances in Update, so both presses stamp 0: a zero-span window.
-            Assert.IsTrue(engine.ProcessKey('a', 1000));
-            Assert.IsTrue(engine.ProcessKey('b', 1500));
-
-            engine.Update(2000); // activeTime = 1000
-
-            // Zero span => whole-run fallback, (2/5)/(1000/60000), not a divide by zero.
-            Assert.AreEqual(24.0, engine.LiveWpm, 1e-9);
-            Assert.AreEqual(24.0, engine.LiveRollingWpm, 1e-9);
-        }
-
-        [Test]
-        public void RollingWpmTracksSteadyCadence()
+        public void RollingWpmReadsTheLastFiveSeconds()
         {
             var engine = new TypingEngine(longMap());
+            var readings = new Dictionary<double, double>();
 
             engine.Update(0);
+            Assert.AreEqual(0, engine.LiveRollingWpm);
 
-            // Ten presses one second of active time apart: stamps 0, 1000, ..., 9000.
-            for (int i = 0; i < 10; i++)
+            // 12 presses one per 500 ms (1000..6500), then 24 one per 100 ms (6600..8900), then nothing.
+            var presses = Enumerable.Range(0, 12).Select(i => 1000.0 + i * 500).Concat(Enumerable.Range(0, 24).Select(i => 6600.0 + i * 100)).ToArray();
+            int next = 0;
+
+            for (double t = 100; t <= 14000; t += 100)
             {
-                double t = 1000 + i * 1000;
                 engine.Update(t);
-                Assert.IsTrue(engine.ProcessKey(long_chars[i], t));
+
+                if (next < presses.Length && presses[next] == t)
+                    Assert.IsTrue(engine.ProcessKey(long_chars[next++], t));
+
+                readings[t] = engine.LiveRollingWpm;
             }
 
-            // 1 char/s = 60 chars/min = 12 WPM; the n-1 convention reproduces the cadence exactly:
-            // ((10-1)/5)/(9000/60000) = 1.8/0.15 = 12.
-            Assert.AreEqual(12.0, engine.LiveRollingWpm, 1e-9);
+            Assert.AreEqual(36, next);
 
-            // The whole-run figure divides 10 chars by the same 9000 ms and reads 11% high.
-            Assert.AreEqual(120000.0 / 9000.0, engine.LiveWpm, 1e-9);
+            // The first press divides by 2500 ms, not by the instant since it: (1/5)/(2500/60000).
+            Assert.AreEqual(4.8, readings[1000], 1e-9);
+            // 6 presses in the first 2500 ms.
+            Assert.AreEqual(28.8, readings[3500], 1e-9);
+            // 2 presses a second is 24 WPM once a whole window is behind them.
+            Assert.AreEqual(24.0, readings[6000], 1e-9);
+            // All 24 fast presses and the 6 slow ones after 3900.
+            Assert.AreEqual(72.0, readings[8900], 1e-9);
+            // Then it falls as presses leave: the 19 from 7100 on, and nothing from 13900.
+            Assert.AreEqual(45.6, readings[12000], 1e-9);
+            Assert.AreEqual(2.4, readings[13800], 1e-9);
+            Assert.AreEqual(0, readings[13900]);
+        }
+
+        [Test]
+        public void RollingWpmDoesNotSpikeOnTheFirstPresses()
+        {
+            var engine = new TypingEngine(map(TimingGranularity.Line, abcdLine()));
+
+            engine.Update(1000);
+            Assert.IsTrue(engine.ProcessKey('a', 1000));
+            engine.Update(1001);
+            Assert.IsTrue(engine.ProcessKey('b', 1001));
+
+            // Two presses a millisecond apart are a 12000 WPM gap. They read as two characters in 2500 ms.
+            Assert.AreEqual(9.6, engine.LiveRollingWpm, 1e-9);
         }
 
         [Test]
         public void RollingWpmScalesWithTheClockRateExactlyOnce()
         {
-            var engine = new TypingEngine(longMap());
-
-            engine.Update(0, 0.5);
-
-            // The identical beatmap cadence to RollingWpmTracksSteadyCadence (one press per 1000 beatmap
-            // ms), but at 0.5x every one of those seconds really took two, so the stamps, which are
-            // active REAL time, land at 0, 2000, ..., 18000 rather than 0, 1000, ..., 9000.
-            for (int i = 0; i < 10; i++)
+            double steadyAt(double rate)
             {
-                double t = 1000 + i * 1000;
-                engine.Update(t, 0.5);
-                Assert.IsTrue(engine.ProcessKey(long_chars[i], t));
+                var engine = new TypingEngine(longMap());
+                engine.Update(0, rate);
+
+                for (int i = 0; i < 36; i++)
+                {
+                    engine.Update(1000 + i * 250, rate);
+                    Assert.IsTrue(engine.ProcessKey(long_chars[i], 1000 + i * 250));
+                }
+
+                return engine.LiveRollingWpm;
             }
 
-            // ((10-1)/5)/(18000/60000) = 1.8/0.3 = 6: exactly half the 12 the unmodded run reads, which
-            // is right, half speed means the player really typed half as fast. The correction is applied
-            // ONCE, in the accumulator the stamps come from; scaling the span again here would read 3.
-            Assert.AreEqual(6.0, engine.LiveRollingWpm, 1e-9);
+            // One press per 250 beatmap ms is 4 a second at 1x and really only 2 a second at 0.5x.
+            // Scaling the window as well as the clock would read a quarter instead of a half.
+            Assert.AreEqual(48.0, steadyAt(1), 1e-9);
+            Assert.AreEqual(24.0, steadyAt(0.5), 1e-9);
+        }
 
-            // Whole-run over the same real span: (10/5)/(18000/60000), half of the 1x figure.
-            Assert.AreEqual(120000.0 / 18000.0, engine.LiveWpm, 1e-9);
+        /// <summary>
+        /// Five presses 900 beatmap ms apart, with a clock rate for each of the four gaps between them.
+        /// All five stay inside the window at every rate used here, so the readout is one word over the
+        /// real time the gaps took: 60000 / the sum of 900 / rate.
+        /// </summary>
+        private static double rollingWpmAtRates(double rate1, double rate2, double rate3, double rate4)
+        {
+            var engine = new TypingEngine(longMap());
+            var rates = new[] { rate1, rate1, rate2, rate3, rate4 };
+
+            engine.Update(0, rate1);
+
+            for (int i = 0; i < rates.Length; i++)
+            {
+                engine.Update(1000 + i * 900, rates[i]);
+                Assert.IsTrue(engine.ProcessKey(long_chars[i], 1000 + i * 900));
+            }
+
+            return engine.LiveRollingWpm;
         }
 
         [Test]
-        public void RollingWpmBurstAfterSlowStartExceedsWholeRun()
+        public void RollingWpmTakesAVaryingRatePiecewise()
         {
-            var engine = new TypingEngine(longMap());
-
-            engine.Update(0);
-
-            // Six presses one per 5 s: stamps 0, 5000, ..., 25000.
-            for (int i = 0; i < 6; i++)
-            {
-                double t = 1000 + i * 5000;
-                engine.Update(t);
-                Assert.IsTrue(engine.ProcessKey(long_chars[i], t));
-            }
-
-            // Then 30 presses one per 100 ms: stamps 25100, 25200, ..., 28000. Being exactly a full
-            // window, these evict every slow press.
-            for (int i = 6; i < 36; i++)
-            {
-                double t = 26000 + (i - 5) * 100;
-                engine.Update(t);
-                Assert.IsTrue(engine.ProcessKey(long_chars[i], t));
-            }
-
-            // ((30-1)/5)/(2900/60000) = 5.8/0.0483... = 120: 10 chars/s, the burst and nothing else.
-            Assert.AreEqual(120.0, engine.LiveRollingWpm, 1e-9);
-
-            // Whole-run: 36 chars over 28000 ms of active time = 15.43, dragged down by the slow start.
-            Assert.AreEqual(432000.0 / 28000.0, engine.LiveWpm, 1e-9);
-            Assert.Greater(engine.LiveRollingWpm, engine.LiveWpm);
-
-            // The results screen keeps the whole-run number: the rolling window is display-only.
-            Assert.AreEqual(engine.LiveWpm, engine.BuildResults().Wpm, 1e-9);
+            // The ModWindUp / ModWindDown case, which no single whole-run multiplier can describe.
+            Assert.AreEqual(60000.0 / (4 * 900), rollingWpmAtRates(1, 1, 1, 1), 1e-9);
+            Assert.AreEqual(60000.0 / (2 * 900 / 1.25 + 2 * 900 / 0.75), rollingWpmAtRates(1.25, 1.25, 0.75, 0.75), 1e-9);
         }
 
         [Test]
-        public void RollingWpmWindowCapsAtThirtyPresses()
+        public void RollingWpmClockRateIsSanitisedToAUsableMagnitude()
         {
-            var engine = new TypingEngine(longMap());
+            const double at_rate_one = 60000.0 / (4 * 900);
 
-            engine.Update(0);
-            engine.Update(1000);
-            Assert.IsTrue(engine.ProcessKey(long_chars[0], 1000)); // press 1, stamp @ 0
+            // A stopped clock (0) and a non-finite one carry no speed information at all, so they fall
+            // back to 1x rather than divide by zero or write a NaN into the clock that every later
+            // readout would inherit.
+            Assert.AreEqual(at_rate_one, rollingWpmAtRates(0, 0, 0, 0), 1e-9);
+            Assert.AreEqual(at_rate_one, rollingWpmAtRates(double.NaN, double.NaN, double.NaN, double.NaN), 1e-9);
+            Assert.AreEqual(at_rate_one, rollingWpmAtRates(double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity), 1e-9);
 
-            // Presses 2..30, one per second, starting 30 s of active time after the first:
-            // stamps 30000, 31000, ..., 58000.
-            for (int i = 1; i <= 29; i++)
-            {
-                double t = 31000 + (i - 1) * 1000;
-                engine.Update(t);
-                Assert.IsTrue(engine.ProcessKey(long_chars[i], t));
-            }
+            // A rewinding clock reports a NEGATIVE rate, but the sign is a direction and not a speed, so
+            // -1.25 behaves as 1.25 and not as the blanket 1x fallback.
+            Assert.AreEqual(at_rate_one, rollingWpmAtRates(-1, -1, -1, -1), 1e-9);
+            Assert.AreEqual(1.25 * at_rate_one, rollingWpmAtRates(-1.25, -1.25, -1.25, -1.25), 1e-9);
 
-            // Window exactly full (30): the ancient first press still anchors it.
-            // ((30-1)/5)/(58000/60000) = 5.8/0.9666... = 6.
-            Assert.AreEqual(6.0, engine.LiveRollingWpm, 1e-9);
-
-            engine.Update(60000);
-            Assert.IsTrue(engine.ProcessKey(long_chars[30], 60000)); // press 31, stamp @ 59000
-
-            // The 31st press evicts the oldest, so the window is now 30000..59000:
-            // ((30-1)/5)/(29000/60000) = 12, the true recent cadence. Without the cap it would be
-            // ((31-1)/5)/(59000/60000) = 6.10, still anchored to a press half a minute old.
-            Assert.AreEqual(12.0, engine.LiveRollingWpm, 1e-9);
+            // One degenerate frame takes the fallback for its own segment only.
+            Assert.AreEqual(60000.0 / (900 / 1.25 + 900 + 2 * 900 / 0.75), rollingWpmAtRates(1.25, double.NaN, 0.75, 0.75), 1e-9);
         }
 
         [Test]
-        public void RollingWpmDoesNotDecayAcrossInactiveTime()
+        public void RollingWpmFallsWhileWaitingForTheNextLine()
         {
-            // L0 "abc" [1000, 5000): a = 1000, b = 2000, c = 3000.
-            // L1 "def" [20000, 24000): d = 20000, e = 21000, f = 22000, after a 15 s dead gap.
+            // L0 "abc" [1000, 5000), L1 "def" [20000, 24000), after a 15 s dead gap.
             var engine = new TypingEngine(map(TimingGranularity.Line,
                 line("abc", 1000, 5000, 4000, unit("abc", 1000, 4000)),
                 line("def", 20000, 24000, 23000, unit("def", 20000, 23000))));
 
-            engine.Update(0);
-            engine.Update(1000); // activate L0, activeTime = 0
-            Assert.IsTrue(engine.ProcessKey('a', 1000)); // stamp @ 0
+            engine.Update(1000);
+            Assert.IsTrue(engine.ProcessKey('a', 1000));
             engine.Update(2000);
-            Assert.IsTrue(engine.ProcessKey('b', 2000)); // stamp @ 1000
+            Assert.IsTrue(engine.ProcessKey('b', 2000));
             engine.Update(3000);
-            Assert.IsTrue(engine.ProcessKey('c', 3000)); // stamp @ 2000, L0 complete
+            Assert.IsTrue(engine.ProcessKey('c', 3000)); // L0 complete
 
-            // ((3-1)/5)/(2000/60000) = 12.
-            Assert.AreEqual(12.0, engine.LiveRollingWpm, 1e-9);
+            // 3 characters in the 2500 ms minimum.
+            Assert.AreEqual(14.4, engine.LiveRollingWpm, 1e-9);
 
-            engine.Update(5000);  // L0 was complete: no accrual, then it seals
-            engine.Update(12000); // dead gap: nothing active, no accrual
-            engine.Update(19000);
+            // The line is finished and the next has not come, but the time passes all the same:
+            // 3 characters over 4000 ms, then 'a' and 'b' leave the window, then 'c'.
+            engine.Update(5000);
+            Assert.AreEqual(9.0, engine.LiveRollingWpm, 1e-9);
+            engine.Update(7500);
+            Assert.AreEqual(2.4, engine.LiveRollingWpm, 1e-9);
+            engine.Update(12000);
+            Assert.AreEqual(0, engine.LiveRollingWpm);
 
-            // 16 s of song went by with nothing to type: the readout must not have decayed.
-            Assert.AreEqual(12.0, engine.LiveRollingWpm, 1e-9);
-
-            engine.Update(20000);                        // activate L1; still no accrual this frame
-            Assert.IsTrue(engine.ProcessKey('d', 20000)); // stamp @ 2000: the gap bought no active time
-
-            // ((4-1)/5)/(2000/60000) = 18: typing resumes exactly where it left off.
-            Assert.AreEqual(18.0, engine.LiveRollingWpm, 1e-9);
-
-            engine.Update(21000); // activeTime = 3000
-            Assert.IsTrue(engine.ProcessKey('e', 21000)); // stamp @ 3000
-
-            // ((5-1)/5)/(3000/60000) = 16. On a wall clock the span would be 20000 ms (t=1000 to
-            // t=21000) and this would read 2.4: active time is what keeps the gap out of it.
-            Assert.AreEqual(16.0, engine.LiveRollingWpm, 1e-9);
+            // The next line starts again from nothing rather than from where the last one left off.
+            engine.Update(20000);
+            Assert.IsTrue(engine.ProcessKey('d', 20000));
+            Assert.AreEqual(2.4, engine.LiveRollingWpm, 1e-9);
         }
 
         [Test]
-        public void RollingWpmKeepsHistoryAcrossBackspaceRetype()
+        public void RollingWpmCountsAcceptedPressesOnly()
         {
-            var engine = new TypingEngine(map(TimingGranularity.Line, abcdLine()));
+            var engine = new TypingEngine(map(TimingGranularity.Line, abcdLine())) { AllowWrongInput = true };
 
-            engine.Update(0);
             engine.Update(1000);
-            Assert.IsTrue(engine.ProcessKey('a', 1000)); // stamp @ 0
-            engine.Update(2000);
-            Assert.IsTrue(engine.ProcessKey('b', 2000)); // stamp @ 1000
-            Assert.AreEqual(12.0, engine.LiveRollingWpm, 1e-9);
+            Assert.IsTrue(engine.ProcessKey('a', 1000));
+            Assert.AreEqual(4.8, engine.LiveRollingWpm, 1e-9);
 
-            int combosBeforeRetype = engine.Combo;
+            // A wrong character lands in the cell and counts for nothing.
+            engine.ProcessKey('x', 1000);
+            Assert.AreEqual(CellState.Wrong, engine.Lines[0].Cells[1].State);
+            Assert.AreEqual(4.8, engine.LiveRollingWpm, 1e-9);
 
-            // Backspace does NOT pop: the window is a log of keystrokes, not of cell states.
+            // Erasing takes nothing away, and the right one typed in its place counts.
             Assert.IsTrue(engine.ProcessBackspace());
-            Assert.AreEqual(12.0, engine.LiveRollingWpm, 1e-9);
-
-            engine.Update(2500);                         // activeTime = 1500
-            Assert.IsTrue(engine.ProcessKey('b', 2500)); // scoring-inert retype, but a real keystroke
-
-            // The retype is still inert everywhere it was before, only the keystroke log grew.
-            Assert.AreEqual(combosBeforeRetype, engine.Combo);
-
-            // Stamps 0 / 1000 / 1500 => ((3-1)/5)/(1500/60000) = 16.
-            Assert.AreEqual(16.0, engine.LiveRollingWpm, 1e-9);
+            Assert.AreEqual(4.8, engine.LiveRollingWpm, 1e-9);
+            Assert.IsTrue(engine.ProcessKey('b', 1000));
+            Assert.AreEqual(9.6, engine.LiveRollingWpm, 1e-9);
         }
 
         #endregion

@@ -85,7 +85,33 @@ namespace typebeat.Game.Screens.Footer
             }
         }
 
+        /// <summary>
+        /// Whether the button sits in the bottom right corner of the screen, rather than the bottom left one.
+        /// </summary>
+        public bool AtRight { get; init; }
+
         private readonly Container shearedContent;
+        private readonly Container uprightContent;
+        private readonly Container barContainer;
+
+        private readonly bool straightEdges;
+
+        /// <summary>
+        /// Draws the button as a plain rectangle with straight vertical edges instead of sheared.
+        /// </summary>
+        public bool StraightEdges
+        {
+            get => straightEdges;
+            init
+            {
+                straightEdges = value;
+
+                Vector2 shear = value ? Vector2.Zero : OsuGame.SHEAR;
+                shearedContent.Shear = shear;
+                uprightContent.Shear = -shear;
+                barContainer.Shear = -shear;
+            }
+        }
 
         private readonly SpriteText text;
         private readonly SpriteIcon icon;
@@ -131,7 +157,7 @@ namespace typebeat.Game.Screens.Footer
                             RelativeSizeAxes = Axes.Both
                         },
                         // For elements that should not be sheared.
-                        new Container
+                        uprightContent = new Container
                         {
                             Anchor = Anchor.CentreLeft,
                             Origin = Anchor.CentreLeft,
@@ -160,7 +186,7 @@ namespace typebeat.Game.Screens.Footer
                                 },
                             }
                         },
-                        new Container
+                        barContainer = new Container
                         {
                             Shear = -OsuGame.SHEAR,
                             Anchor = Anchor.BottomCentre,
@@ -255,16 +281,6 @@ namespace typebeat.Game.Screens.Footer
             glowBox.FadeColour(ColourInfo.GradientVertical(buttonAccentColour.Opacity(0f), buttonAccentColour.Opacity(0.2f)), 150, Easing.OutQuint);
         }
 
-        public void AppearFromLeft(double delay)
-        {
-            Content.FinishTransforms();
-            Content.MoveToX(-300f)
-                   .FadeOut()
-                   .Delay(delay)
-                   .MoveToX(0f, 240, Easing.OutCubic)
-                   .FadeIn(240, Easing.OutCubic);
-        }
-
         public void AppearFromBottom(double delay)
         {
             Content.FinishTransforms();
@@ -273,17 +289,6 @@ namespace typebeat.Game.Screens.Footer
                    .Delay(delay)
                    .MoveToY(0f, 240, Easing.OutCubic)
                    .FadeIn(240, Easing.OutCubic);
-        }
-
-        public void DisappearToRight(double delay, bool expire)
-        {
-            Content.FinishTransforms();
-            Content.Delay(delay)
-                   .FadeOut(240, Easing.InOutCubic)
-                   .MoveToX(300f, 360, Easing.InOutCubic);
-
-            if (expire)
-                this.Delay(Content.LatestTransformEndTime - Time.Current).Expire();
         }
 
         public void DisappearToBottom(double delay, bool expire)

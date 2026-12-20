@@ -61,6 +61,11 @@ namespace typebeat.Game.Screens.Edit.Review
         void SwitchWithoutSaving(BeatmapInfo target);
 
         /// <summary>
+        /// Brings up the screen the flags are on, with the playhead at <paramref name="time"/> when there is one.
+        /// </summary>
+        void ShowFlags(double? time);
+
+        /// <summary>
         /// The converter of local changes into review flags of the ruleset the map is edited in
         /// (<see cref="Rulesets.Ruleset.CreateReviewChangeConverter"/>), or null when it has none.
         /// </summary>

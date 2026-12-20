@@ -71,8 +71,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 FirstLineLeadIn = true,
             };
 
-            // The line's own activation is untouched - only the first line's GATE moves - which is
-            // what keeps the WPM clock (armed from ActivationTime) re-deriving a stored run as played.
+            // The line's own activation is untouched - only the first line's GATE moves.
             Assert.Multiple(() =>
             {
                 Assert.That(engine.Lines[0].ActivationTime, Is.EqualTo(1000), "the first line's own activation has not moved");

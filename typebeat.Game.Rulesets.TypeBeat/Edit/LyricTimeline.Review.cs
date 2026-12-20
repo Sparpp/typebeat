@@ -688,13 +688,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     return;
                 }
 
-                double cursor = strip.TimeAt(strip.ToLocalSpace(e.ScreenSpaceMousePosition).X);
-
-                // The same snapping the real gesture uses, and never its clamps: a reviewer may say a word should end
-                // past where its neighbour starts now.
-                double to = pressed.What == PickKind.WordEdge
-                    ? strip.timingSettings.SnapToGrid.Value ? strip.SnapToGrid(cursor) : strip.MagnetToCaret(cursor)
-                    : strip.SnapToGrid(cursor);
+                double to = snapDrag(strip.TimeAt(strip.ToLocalSpace(e.ScreenSpaceMousePosition).X));
 
                 dragTo = to;
 
@@ -718,6 +712,47 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 }
 
                 pressed = default;
+            }
+
+            /// <summary>
+            /// Where a drag placing a flag lands with the cursor at <paramref name="cursor"/>, one rule for every kind (a
+            /// word's edge, a subdivision, a line's start). The start or end of any OTHER word in reach of the magnet takes
+            /// it, the nearest winning, and with the grid on that beats the grid line too: lining up with a real word is
+            /// the point. Otherwise the grid when it is on; when it is off the caret pulls alongside the words. Neither the
+            /// dragged word's own edges nor the time the drag started from pull, so a small nudge is not drawn back to
+            /// where it began. And never the gestures' clamps: a reviewer may say a word should end past where its
+            /// neighbour starts now.
+            /// </summary>
+            private double snapDrag(double cursor)
+            {
+                double reach = strip.MagnetReachMs;
+                double? caught = null;
+
+                for (int i = 0; i < strip.blocks.Count; i++)
+                {
+                    var block = strip.blocks[i];
+                    var units = block.HitObject.Line.Units;
+
+                    if ((block.HitObject == pressed.HitObject && block.Index == pressed.UnitIndex) || block.Index >= units.Count)
+                        continue;
+
+                    considerWordBoundary(units[block.Index].StartTime, ref caught);
+                    considerWordBoundary(units[block.Index].EndTime, ref caught);
+                }
+
+                if (strip.timingSettings.SnapToGrid.Value)
+                    return caught ?? strip.SnapToGrid(cursor);
+
+                if (strip.CaretMagnet is double caret)
+                    EditorSnapMagnet.Consider(cursor, caret, reach, ref caught);
+
+                return caught ?? cursor;
+
+                void considerWordBoundary(double boundary, ref double? nearest)
+                {
+                    if (boundary != dragFrom)
+                        EditorSnapMagnet.Consider(cursor, boundary, reach, ref nearest);
+                }
             }
 
             /// <summary>

@@ -347,6 +347,50 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestEveryDragSnapsOntoThePlayheadAndOtherWordsBoundaries()
+        {
+            Func<Vector2> subdivision = () => strip().SyllableHandleOf(lineAt(0), 0, 0).ScreenSpaceDrawQuad.Centre;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddUntilStep("compose is read-only", () => state().ReadOnly.Value);
+
+            // The playhead is at 3000, in the gap between the lines, with no word boundary within reach of it.
+            dragLandsOn("a subdivision, near the playhead", subdivision, () => at(3000, 0.5f, 5), () => 3000);
+            dragLandsOn("a subdivision, near a word's start on the other line", subdivision, () => at(3600, 0.5f, -5), () => 3600);
+            dragLandsOn("the end of \"hello\", near the start of \"world\"", () => at(1900, 0.5f, -2), () => at(2000, 0.5f, 6), () => 2000);
+            dragLandsOn("the start of \"world\", near the end of \"hello\"", () => at(2000, 0.5f, 2), () => at(1900, 0.5f, -6), () => 1900);
+            dragLandsOn("the second line's start, near the end of \"world\"", () => at(3600, 0.97f), () => at(2900, 0.97f, 6), () => 2900);
+
+            // Far from everything, the cursor's own time.
+            dragLandsOn("a subdivision, far from everything", subdivision, () => at(2450, 0.5f), () => timeAt(at(2450, 0.5f)));
+            dragLandsOn("the end of \"hello\", far from everything", () => at(1900, 0.5f, -2), () => at(2450, 0.5f), () => timeAt(at(2450, 0.5f)));
+
+            // Where the drag began never pulls: not the word's own start, nor the neighbour's end it shares an edge with.
+            dragLandsOn("the start of \"hello\", nudged", () => at(1000, 0.5f, 2), () => at(1000, 0.5f, 5), () => timeAt(at(1000, 0.5f, 5)));
+            dragLandsOn("the end of \"second\", nudged off the edge it shares", () => at(4300, 0.5f, -2), () => at(4300, 0.5f, 5), () => timeAt(at(4300, 0.5f, 5)));
+        }
+
+        /// <summary>
+        /// Grabs <paramref name="what"/> and drags it to <paramref name="to"/> by way of a point well clear of the grab, so
+        /// the drag has begun however near the grab <paramref name="to"/> is, then checks the time it lands on and lets go.
+        /// </summary>
+        private void dragLandsOn(string what, Func<Vector2> from, Func<Vector2> to, Func<double> expected)
+        {
+            AddStep($"grab {what}", () =>
+            {
+                InputManager.MoveMouseTo(from());
+                InputManager.PressButton(MouseButton.Left);
+                InputManager.MoveMouseTo(from() - new Vector2(0, 40));
+            });
+            AddStep("drag", () => InputManager.MoveMouseTo(to()));
+            AddUntilStep("it lands where expected", () => strip().ReviewDragTime, () => Is.EqualTo(expected()).Within(0.01));
+            AddStep("let go", () => InputManager.ReleaseButton(MouseButton.Left));
+            closePopover();
+        }
+
+        private double timeAt(Vector2 screenSpace) => strip().TimeAt(strip().ToLocalSpace(screenSpace).X);
+
+        [Test]
         public void TestAnUnsentFlagSnapsAlongItsWord()
         {
             long key = 0;

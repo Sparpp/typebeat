@@ -67,7 +67,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (!MenuCanEdit || clipboardUnits is not LyricTimingClipboard.UnitTimingsPayload words)
                 return;
 
-            showWordPasteResult(TypeBeatEditorOperations.PasteWordsAtTime(EditorBeatmap, line, time, words));
+            insertUnitRunAt(words, line, time);
         }
 
         /// <summary>The R key: replays the active line.</summary>

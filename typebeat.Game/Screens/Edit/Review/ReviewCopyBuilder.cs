@@ -248,8 +248,7 @@ namespace typebeat.Game.Screens.Edit.Review
             }
             catch (Exception e)
             {
-                beatmap.TargetWpm = StoredBeatmapFacts.UNPROCESSED;
-                beatmap.HasIntroBeatdrop = false;
+                StoredBeatmapFacts.MarkUnprocessed(beatmap);
                 Logger.Log($@"Review copy: failed to compute the stored typing facts of {beatmap}: {e.Message}");
             }
         }

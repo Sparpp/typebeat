@@ -696,8 +696,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// <para>What a refused roll does: the caret PARKS past the last cell of its line, the state
         /// <see cref="FlexibleLineSnap"/> already understands. Keypresses there are inert
         /// (<see cref="ProcessKey"/> answers false on a complete line: no judgement, no typo, no
-        /// combo break, exactly the dead-zone semantics the pinned game has), the WPM clock does not
-        /// run (<see cref="Update"/> accrues only while the line is INCOMPLETE), and
+        /// combo break, exactly the dead-zone semantics the pinned game has), and
         /// <see cref="snapForwardOnLineStart"/> performs the deferred roll the moment the bound
         /// opens. The DRAG side is untouched, and neither the drag cutoff's hand-over nor the seal
         /// loop's ordinary one is refused: those are the SONG arriving, an entry that is late rather

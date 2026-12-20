@@ -19,11 +19,9 @@ using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;
-using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online;
 using typebeat.Game.Online.API;
-using typebeat.Game.Online.Chat;
 using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Utils;
@@ -33,24 +31,28 @@ namespace typebeat.Game.Screens.Select
 {
     public partial class BeatmapMetadataWedge : VisibilityContainer
     {
-        private MetadataDisplay creator = null!;
-        private MetadataDisplay source = null!;
-        private MetadataDisplay genre = null!;
-        private MetadataDisplay language = null!;
+        private const float corner_radius = 10;
+
         private MetadataDisplay userTags = null!;
         private MetadataDisplay mapperTags = null!;
-        private MetadataDisplay submitted = null!;
-        private MetadataDisplay ranked = null!;
 
-        private Drawable ratingsWedge = null!;
-        private SuccessRateDisplay successRateDisplay = null!;
-        private UserRatingDisplay userRatingDisplay = null!;
-        private RatingSpreadDisplay ratingSpreadDisplay = null!;
+        private Container dropdown = null!;
+        private FillFlowContainer dropdownContent = null!;
+
+        /// <summary>
+        /// Whether the tags and the typing pace are dropped down. Kept while the selection changes, and across visits to
+        /// song select and restarts (<see cref="OsuSetting.SongSelectMetadataExpanded"/>, open by default).
+        /// </summary>
+        private readonly BindableBool expanded = new BindableBool();
+
+        /// <summary>
+        /// How far the dropdown is open, from 0 to 1.
+        /// </summary>
+        private float openProgress { get; set; }
 
         private Drawable typingPaceWedge = null!;
         private TypingPaceDisplay typingPaceDisplay = null!;
 
-        public bool RatingsVisible => ratingsWedge.Alpha > 0;
         public bool TypingPaceVisible => typingPaceWedge.Alpha > 0;
 
         protected override bool StartHidden => true;
@@ -74,184 +76,118 @@ namespace typebeat.Game.Screens.Select
         private ModSettingChangeTracker? settingChangeTracker;
 
         [Resolved]
-        private ILinkHandler? linkHandler { get; set; }
-
-        [Resolved]
         private ISongSelect? songSelect { get; set; }
 
         private Sample? wedgeAppearSample;
         private Sample? wedgeHideSample;
 
         [BackgroundDependencyLoader]
-        private void load(AudioManager audio)
+        private void load(AudioManager audio, OsuConfigManager config)
         {
+            config.BindWith(OsuSetting.SongSelectMetadataExpanded, expanded);
+
             RelativeSizeAxes = Axes.X;
             AutoSizeAxes = Axes.Y;
-            Padding = new MarginPadding { Top = 4f };
 
-            Width = 0.9f;
+            // This joins straight onto the panel above: its rounded top corners sit out of sight, above the edge of the scroll
+            // container around this.
+            Padding = new MarginPadding { Top = -corner_radius };
 
-            InternalChild = new FillFlowContainer
+            Width = SongSelect.LEFT_PANEL_WIDTH;
+
+            // One block: the sections join without a gap, and share the rounded corners.
+            InternalChild = new Container
             {
                 RelativeSizeAxes = Axes.X,
                 AutoSizeAxes = Axes.Y,
-                Direction = FillDirection.Vertical,
-                Spacing = new Vector2(0f, 4f),
-                Shear = OsuGame.SHEAR,
-                Children = new[]
+                CornerRadius = corner_radius,
+                Masking = true,
+                Child = new FillFlowContainer
                 {
-                    new ShearAligningWrapper(new Container
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Direction = FillDirection.Vertical,
+                    Children = new Drawable[]
                     {
-                        CornerRadius = 10,
-                        Masking = true,
-                        RelativeSizeAxes = Axes.X,
-                        AutoSizeAxes = Axes.Y,
-                        Children = new Drawable[]
+                        new Container
                         {
-                            new WedgeBackground(),
-                            new Container
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Children = new Drawable[]
+                            {
+                                // Behind the button and not in it: the background takes every click that reaches it.
+                                new WedgeBackground(),
+                                new DropdownButton { Expanded = { BindTarget = expanded } },
+                            },
+                        },
+                        dropdown = new Container
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            Masking = true,
+                            Child = dropdownContent = new FillFlowContainer
                             {
                                 RelativeSizeAxes = Axes.X,
                                 AutoSizeAxes = Axes.Y,
-                                Shear = -OsuGame.SHEAR,
-                                Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 35, Vertical = 16 },
-                                Children = new Drawable[]
+                                Direction = FillDirection.Vertical,
+                                Children = new[]
                                 {
-                                    new FillFlowContainer
+                                    new Container
                                     {
                                         RelativeSizeAxes = Axes.X,
                                         AutoSizeAxes = Axes.Y,
-                                        Direction = FillDirection.Vertical,
-                                        Spacing = new Vector2(0f, 10f),
-                                        AutoSizeDuration = (float)transition_duration / 3,
-                                        AutoSizeEasing = Easing.OutQuint,
                                         Children = new Drawable[]
                                         {
-                                            new GridContainer
+                                            new WedgeBackground(),
+                                            new Container
                                             {
                                                 RelativeSizeAxes = Axes.X,
                                                 AutoSizeAxes = Axes.Y,
-                                                RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                                                ColumnDimensions = new[]
+                                                Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 35, Top = 4, Bottom = 16 },
+                                                Children = new Drawable[]
                                                 {
-                                                    new Dimension(),
-                                                    new Dimension(),
-                                                    new Dimension(),
-                                                },
-                                                Content = new[]
-                                                {
-                                                    new[]
+                                                    new FillFlowContainer
                                                     {
-                                                        new FillFlowContainer
+                                                        RelativeSizeAxes = Axes.X,
+                                                        AutoSizeAxes = Axes.Y,
+                                                        Direction = FillDirection.Vertical,
+                                                        Spacing = new Vector2(0f, 10f),
+                                                        AutoSizeDuration = (float)transition_duration / 3,
+                                                        AutoSizeEasing = Easing.OutQuint,
+                                                        Children = new Drawable[]
                                                         {
-                                                            RelativeSizeAxes = Axes.X,
-                                                            AutoSizeAxes = Axes.Y,
-                                                            Direction = FillDirection.Vertical,
-                                                            Spacing = new Vector2(0f, 10f),
-                                                            Children = new[]
+                                                            userTags = new MetadataDisplay(BeatmapsetsStrings.ShowInfoUserTags)
                                                             {
-                                                                creator = new MetadataDisplay(EditorSetupStrings.Creator),
-                                                                genre = new MetadataDisplay(BeatmapsetsStrings.ShowInfoGenre),
+                                                                Alpha = 0,
                                                             },
-                                                        },
-                                                        new FillFlowContainer
-                                                        {
-                                                            RelativeSizeAxes = Axes.X,
-                                                            AutoSizeAxes = Axes.Y,
-                                                            Direction = FillDirection.Vertical,
-                                                            Spacing = new Vector2(0f, 10f),
-                                                            Children = new[]
-                                                            {
-                                                                source = new MetadataDisplay(BeatmapsetsStrings.ShowInfoSource),
-                                                                language = new MetadataDisplay(BeatmapsetsStrings.ShowInfoLanguage),
-                                                            },
-                                                        },
-                                                        new FillFlowContainer
-                                                        {
-                                                            RelativeSizeAxes = Axes.X,
-                                                            AutoSizeAxes = Axes.Y,
-                                                            Direction = FillDirection.Vertical,
-                                                            Spacing = new Vector2(0f, 10f),
-                                                            Children = new[]
-                                                            {
-                                                                submitted = new MetadataDisplay(SongSelectStrings.Submitted),
-                                                                ranked = new MetadataDisplay(SongSelectStrings.Ranked),
-                                                            },
+                                                            mapperTags = new MetadataDisplay(BeatmapsetsStrings.ShowInfoMapperTags),
                                                         },
                                                     },
                                                 },
                                             },
-                                            userTags = new MetadataDisplay(BeatmapsetsStrings.ShowInfoUserTags)
-                                            {
-                                                Alpha = 0,
-                                            },
-                                            mapperTags = new MetadataDisplay(BeatmapsetsStrings.ShowInfoMapperTags),
                                         },
                                     },
-                                },
-                            },
-                        },
-                    }),
-                    new ShearAligningWrapper(ratingsWedge = new Container
-                    {
-                        Alpha = 0f,
-                        CornerRadius = 10,
-                        Masking = true,
-                        RelativeSizeAxes = Axes.X,
-                        AutoSizeAxes = Axes.Y,
-                        Children = new Drawable[]
-                        {
-                            new WedgeBackground(),
-                            new GridContainer
-                            {
-                                RelativeSizeAxes = Axes.X,
-                                AutoSizeAxes = Axes.Y,
-                                Shear = -OsuGame.SHEAR,
-                                RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                                ColumnDimensions = new[]
-                                {
-                                    new Dimension(),
-                                    new Dimension(GridSizeMode.Absolute, 10),
-                                    new Dimension(),
-                                    new Dimension(GridSizeMode.Absolute, 10),
-                                    new Dimension(),
-                                },
-                                Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 40f, Vertical = 16 },
-                                Content = new[]
-                                {
-                                    new[]
+                                    typingPaceWedge = new Container
                                     {
-                                        successRateDisplay = new SuccessRateDisplay(),
-                                        Empty(),
-                                        userRatingDisplay = new UserRatingDisplay(),
-                                        Empty(),
-                                        ratingSpreadDisplay = new RatingSpreadDisplay(),
+                                        Alpha = 0f,
+                                        RelativeSizeAxes = Axes.X,
+                                        AutoSizeAxes = Axes.Y,
+                                        Children = new Drawable[]
+                                        {
+                                            new WedgeBackground(),
+                                            new Container
+                                            {
+                                                RelativeSizeAxes = Axes.X,
+                                                AutoSizeAxes = Axes.Y,
+                                                Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 40f, Vertical = 16 },
+                                                Child = typingPaceDisplay = new TypingPaceDisplay(),
+                                            },
+                                        },
                                     },
-                                },
-                            },
-                        }
-                    }),
-                    new ShearAligningWrapper(typingPaceWedge = new Container
-                    {
-                        Alpha = 0f,
-                        CornerRadius = 10,
-                        Masking = true,
-                        RelativeSizeAxes = Axes.X,
-                        AutoSizeAxes = Axes.Y,
-                        Children = new Drawable[]
-                        {
-                            new WedgeBackground(),
-                            new Container
-                            {
-                                RelativeSizeAxes = Axes.X,
-                                AutoSizeAxes = Axes.Y,
-                                Shear = -OsuGame.SHEAR,
-                                Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 40f, Vertical = 16 },
-                                Child = typingPaceDisplay = new TypingPaceDisplay(),
+                                }
                             },
                         },
-                    }),
-                }
+                    }
+                },
             };
 
             wedgeAppearSample = audio.Samples.Get(@"SongSelect/metadata-wedge-pop-in");
@@ -261,6 +197,11 @@ namespace typebeat.Game.Screens.Select
         protected override void LoadComplete()
         {
             base.LoadComplete();
+
+            // Entering song select shows the dropdown as it was left, without animating it open.
+            openProgress = expanded.Value ? 1f : 0f;
+            expanded.BindValueChanged(e => this.TransformTo(nameof(openProgress), e.NewValue ? 1f : 0f, transition_duration, Easing.OutQuint));
+
             beatmap.BindValueChanged(_ => Scheduler.AddOnce(updateDisplay));
             onlineLookupResult.BindValueChanged(_ => Scheduler.AddOnce(updateDisplay));
 
@@ -286,6 +227,12 @@ namespace typebeat.Game.Screens.Select
             apiState.BindValueChanged(_ => Scheduler.AddOnce(updateDisplay), true);
         }
 
+        protected override void Update()
+        {
+            base.Update();
+            dropdown.Height = dropdownContent.DrawHeight * openProgress;
+        }
+
         private const double transition_duration = 300;
 
         protected override void PopIn()
@@ -309,37 +256,23 @@ namespace typebeat.Game.Screens.Select
             // We could consider hiding individual wedges based on zero data in the future.
             // Needs some experimentation on what looks good.
 
-            var beatmapInfo = beatmap.Value.BeatmapInfo;
-            var currentOnlineBeatmap = onlineLookupResult.Value?.Result?.Beatmaps.SingleOrDefault(b => b.OnlineID == beatmapInfo.OnlineID);
-
             bool wedgeVisible = State.Value == Visibility.Visible;
 
-            // The ratings wedge is online data; the typing pace wedge shows the server's figures when
-            // it has them and the local beatmap's otherwise (see TypingPaceSource), so it does not
-            // wait on the lookup and is gated separately. A map with no lyric lines simply drops its
-            // pace section rather than drawing an empty graph.
-            bool showRatings = wedgeVisible && currentOnlineBeatmap != null;
+            // The typing pace wedge shows the server's figures when it has them and the local beatmap's
+            // otherwise (see TypingPaceSource), so it does not wait on the lookup. A map with no lyric
+            // lines simply drops its pace section rather than drawing an empty graph.
             bool showTypingPace = wedgeVisible && typingPaceAvailable;
 
-            bool wasVisible = ratingsWedge.Alpha > 0 || typingPaceWedge.Alpha > 0;
-            bool nowVisible = showRatings || showTypingPace;
+            bool wasVisible = typingPaceWedge.Alpha > 0;
+            bool nowVisible = showTypingPace;
 
-            // play the transition sounds only when the wedge block as a whole appears or disappears
-            if (nowVisible && !wasVisible)
-                playWedgeAppearSound();
-            else if (!nowVisible && wasVisible)
-                playWedgeHideSound();
-
-            if (showRatings)
+            // play the transition sounds only when the wedge block as a whole appears or disappears, in sight
+            if (expanded.Value)
             {
-                ratingsWedge.FadeIn(transition_duration, Easing.OutQuint)
-                            .MoveToX(0, transition_duration, Easing.OutQuint);
-            }
-            else
-            {
-                ratingsWedge.Delay(100)
-                            .FadeOut(transition_duration, Easing.OutQuint)
-                            .MoveToX(-50, transition_duration, Easing.OutQuint);
+                if (nowVisible && !wasVisible)
+                    playWedgeAppearSound();
+                else if (!nowVisible && wasVisible)
+                    playWedgeHideSound();
             }
 
             if (showTypingPace)
@@ -389,24 +322,7 @@ namespace typebeat.Game.Screens.Select
 
         private void updateDisplay()
         {
-            var metadata = beatmap.Value.Metadata;
-            var beatmapSetInfo = beatmap.Value.BeatmapSetInfo;
-
-            creator.Data = (metadata.Author.Username, () => linkHandler?.HandleLink(new LinkDetails(LinkAction.OpenUserProfile, metadata.Author)));
-
-            if (!string.IsNullOrEmpty(metadata.Source))
-                source.Data = (metadata.Source, () => songSelect?.AddToSearch(metadata.Source));
-            else
-                source.Data = ("-", null);
-
-            if (!string.IsNullOrEmpty(metadata.Tags))
-                mapperTags.Tags = (metadata.Tags.Split(' '), t => songSelect?.AddToSearch(t));
-            else
-                mapperTags.Tags = (Array.Empty<string>(), _ => { });
-
-            submitted.Date = beatmapSetInfo.DateSubmitted;
-            ranked.Date = beatmapSetInfo.DateRanked;
-
+            updateMapperTags();
             updateTypingPace();
             updateOnlineDisplay();
         }
@@ -577,55 +493,33 @@ namespace typebeat.Game.Screens.Select
         }
 
         /// <summary>
-        /// The selected difficulty's OWN declared languages (backlog 472: every one of them, comma separated), or null
-        /// when its mapper never chose any. Preferred over the online set's language object, which osu-web filled and
-        /// the type!beat server does not: the map's own file is the authority on its languages, and a local map that
-        /// was never submitted has them too. Clicking adds a <c>lang:</c> term for the primary language, which song
-        /// select's filter matches against every map that declares it among its languages.
+        /// Shows the mapper's tags, with the selected difficulty's own declared languages (backlog 472: every one of them,
+        /// comma separated) as the first item when its mapper chose any. Clicking that item adds a <c>lang:</c> term for the
+        /// primary language, which song select's filter matches against every map that declares it among its languages.
         /// </summary>
-        private (LocalisableString value, Action? linkAction)? localLanguages()
+        private void updateMapperTags()
         {
             var metadata = beatmap.Value.Metadata;
-            var languages = metadata.Languages;
+            var items = new List<(LocalisableString text, Action action)>();
 
-            if (languages.Count == 0)
-                return null;
+            if (metadata.Languages.Count > 0)
+            {
+                string term = $"lang:{metadata.Language.ToCanonicalName()}";
+                items.Add((metadata.Languages.ToDisplayText(), () => songSelect?.AddToSearch(term)));
+            }
 
-            string term = $"lang:{metadata.Language.ToCanonicalName()}";
-            return (languages.ToDisplayText(), () => songSelect?.AddToSearch(term));
+            if (!string.IsNullOrEmpty(metadata.Tags))
+                items.AddRange(metadata.Tags.Split(' ').Select(t => ((LocalisableString)t, (Action)(() => songSelect?.AddToSearch(t)))));
+
+            mapperTags.Tags = items.ToArray();
         }
 
         private void updateOnlineDisplay()
         {
             if (onlineLookupResult.Value?.Status != SongSelect.BeatmapSetLookupStatus.Completed)
             {
-                genre.Data = null;
-                language.Data = localLanguages();
                 userTags.Tags = null;
                 return;
-            }
-
-            if (onlineLookupResult.Value.Result == null)
-            {
-                genre.Data = ("-", null);
-                language.Data = localLanguages() ?? ("-", null);
-            }
-            else
-            {
-                var beatmapInfo = beatmap.Value.BeatmapInfo;
-
-                var onlineBeatmapSet = onlineLookupResult.Value.Result;
-                var onlineBeatmap = onlineBeatmapSet.Beatmaps.SingleOrDefault(b => b.OnlineID == beatmapInfo.OnlineID);
-
-                genre.Data = (onlineBeatmapSet.Genre.Name, () => songSelect?.AddToSearch(onlineBeatmapSet.Genre.Name));
-                language.Data = localLanguages() ?? (onlineBeatmapSet.Language.Name, () => songSelect?.AddToSearch(onlineBeatmapSet.Language.Name));
-
-                if (onlineBeatmap != null)
-                {
-                    userRatingDisplay.Data = onlineBeatmapSet.Ratings;
-                    ratingSpreadDisplay.Data = onlineBeatmapSet.Ratings;
-                    successRateDisplay.Data = (onlineBeatmap.PassCount, onlineBeatmap.PlayCount);
-                }
             }
 
             updateUserTags();
@@ -662,7 +556,7 @@ namespace typebeat.Game.Screens.Select
                     }
 
                     userTags.FadeIn(transition_duration, Easing.OutQuint);
-                    userTags.Tags = (tags, tag => songSelect?.AddToSearch($@"tag=""{tag}""!"));
+                    userTags.Tags = tags.Select(tag => ((LocalisableString)tag, (Action)(() => songSelect?.AddToSearch($@"tag=""{tag}""!")))).ToArray();
                 });
             }, token);
         }

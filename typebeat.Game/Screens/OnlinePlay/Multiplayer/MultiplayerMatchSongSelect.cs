@@ -84,6 +84,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
 
             Padding = new MarginPadding { Horizontal = HORIZONTAL_OVERFLOW_PADDING };
             TopPadding = Header.HEIGHT - 10;
+            UsesTopBar = false;
 
             freeModSelect = new FreeModSelectOverlay
             {

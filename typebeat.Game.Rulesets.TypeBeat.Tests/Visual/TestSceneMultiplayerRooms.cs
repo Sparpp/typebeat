@@ -188,7 +188,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 songSelect.Mods.Value = new Mod[] { new TypeBeatModNoFail() };
             });
             AddUntilStep("map selected", () => songSelect!.Beatmap.Value.BeatmapInfo.OnlineID == importedBeatmap.OnlineID);
-            AddStep("confirm", () => InputManager.Key(Key.Enter));
+            confirmSongSelectWithEnter();
             AddUntilStep("back at the room", () => this.ChildrenOfType<MultiplayerMatchSongSelect>().FirstOrDefault() == null);
 
             ClickButtonWhenEnabled<MultiplayerMatchSettingsOverlay.CreateOrUpdateButton>();
@@ -218,7 +218,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the item's map is selected", () => songSelect!.Beatmap.Value.BeatmapInfo.OnlineID == importedBeatmap.OnlineID);
 
             AddStep("require a mod", () => songSelect!.Mods.Value = new Mod[] { new TypeBeatModNoFail() });
-            AddStep("confirm", () => InputManager.Key(Key.Enter));
+            confirmSongSelectWithEnter();
             AddUntilStep("back at the room", () => this.ChildrenOfType<MultiplayerMatchSongSelect>().FirstOrDefault() == null);
 
             AddUntilStep("the server's current item requires the mod", () => client.ServerRoom?.Playlist.Single().RequiredMods.Select(m => m.Acronym).SequenceEqual(new[] { "NF" }) == true);
@@ -552,6 +552,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             => (string?)typeof(APIRequest).GetProperty("Target", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(request);
 
         private MultiplayerReadyButton readyButton => this.ChildrenOfType<MultiplayerReadyButton>().Single();
+
+        /// <summary>
+        /// Confirms song select's selection from the keyboard.
+        /// </summary>
+        private void confirmSongSelectWithEnter() => AddStep("press enter on the selected difficulty", () => InputManager.Key(Key.Enter));
 
         private void pressReadyButton()
         {

@@ -11,6 +11,7 @@ using osu.Framework.Localisation;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Overlays;
+using osuTK;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
@@ -124,6 +125,19 @@ namespace typebeat.Game.Graphics.UserInterface
                     Alpha = 0,
                 },
             };
+        }
+
+        [Resolved]
+        private StraightEdgesContainer? straightEdges { get; set; }
+
+        [BackgroundDependencyLoader]
+        private void load()
+        {
+            if (straightEdges == null)
+                return;
+
+            Shear = Vector2.Zero;
+            ButtonContent.Shear = Vector2.Zero;
         }
 
         protected override HoverSounds CreateHoverSounds(HoverSampleSet sampleSet) => new HoverClickSounds(sampleSet) { Enabled = { BindTarget = Enabled } };

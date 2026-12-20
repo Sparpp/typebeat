@@ -32,6 +32,7 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Collections;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;
+using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Carousel;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Cursor;
@@ -41,13 +42,13 @@ using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Overlays;
+using typebeat.Game.Overlays.Toolbar;
 using typebeat.Game.Overlays.Mods;
 using typebeat.Game.Overlays.Volume;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Footer;
-using typebeat.Game.Screens.Menu;
 using typebeat.Game.Screens.Play;
 using typebeat.Game.Screens.Ranking;
 using typebeat.Game.Skinning;
@@ -75,12 +76,16 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         public const int DIFFICULTY_CALCULATION_DEBOUNCE = 150;
 
-        private const float logo_scale = 0.4f;
         private const double fade_duration = 300;
 
         public const float WEDGE_CONTENT_MARGIN = CORNER_RADIUS_HIDE_OFFSET + OsuGame.SCREEN_EDGE_MARGIN;
         public const float CORNER_RADIUS_HIDE_OFFSET = 20f;
         public const float ENTER_DURATION = 600;
+
+        /// <summary>
+        /// How much of the left wing's width its panels take. The same for all of them, so they read as one block.
+        /// </summary>
+        public const float LEFT_PANEL_WIDTH = 0.9f;
 
         /// <summary>
         /// Whether this song select instance should take control of the global track,
@@ -89,15 +94,23 @@ namespace typebeat.Game.Screens.Select
         protected bool ControlGlobalMusic { get; init; } = true;
 
         /// <summary>
-        /// Whether the type!beat logo should be shown at the bottom-right of the screen.
-        /// </summary>
-        protected bool ShowOsuLogo { get; init; } = true;
-
-        /// <summary>
         /// Additional padding to be added to the title wedge.
         /// Generally set to show external content in this space.
         /// </summary>
         public float TopPadding { get; init; }
+
+        /// <summary>
+        /// Whether the ranking panel's heading goes on the game's top bar while the bar is shown. Off where this screen is shown
+        /// under a header of its own or inside something else.
+        /// </summary>
+        public bool UsesTopBar { get; init; } = true;
+
+        private Toolbar? toolbar => UsesTopBar ? (game as OsuGame)?.Toolbar : null;
+
+        /// <summary>
+        /// The ranking panel's heading on the top bar, there while this is the current screen.
+        /// </summary>
+        private SectionHeading? topBarHeading;
 
         private ModSelectOverlay modSelectOverlay = null!;
         private ModSpeedHotkeyHandler modSpeedHotkeyHandler = null!;
@@ -114,12 +127,16 @@ namespace typebeat.Game.Screens.Select
 
         private BeatmapTitleWedge titleWedge = null!;
         private BeatmapDetailsArea detailsArea = null!;
-        private FillFlowContainer wedgesContainer = null!;
+        private BeatmapRankingArea rankingArea = null!;
+        private Container leftWing = null!;
+        private FillFlowContainer leftWingFlow = null!;
+        private WingInteractionContainer leftWingInteraction = null!;
+        private Container centreColumn = null!;
+        private FillFlowContainer rightCluster = null!;
+        private Container middleArea = null!;
         private Box rightGradientBackground = null!;
         private Container mainContent = null!;
         private SkinnableContainer skinnableContent = null!;
-
-        private GridContainer mainGridContainer = null!;
 
         private NoResultsPlaceholder noResultsPlaceholder = null!;
 
@@ -133,9 +150,6 @@ namespace typebeat.Game.Screens.Select
         private OsuGameBase? game { get; set; }
 
         [Resolved]
-        private OsuLogo? logo { get; set; }
-
-        [Resolved]
         private BeatmapSetOverlay? beatmapOverlay { get; set; }
 
         [Resolved]
@@ -143,9 +157,6 @@ namespace typebeat.Game.Screens.Select
 
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
-
-        [Resolved]
-        private ManageCollectionsDialog? collectionsDialog { get; set; }
 
         [Resolved]
         private DifficultyRecommender? difficultyRecommender { get; set; }
@@ -171,11 +182,22 @@ namespace typebeat.Game.Screens.Select
         {
             errorSample = audio.Samples.Get(@"UI/generic-error");
 
+            carousel = new BeatmapCarousel
+            {
+                RelativeSizeAxes = Axes.Both,
+                RequestPresentBeatmap = b => SelectAndRun(b, OnStart),
+                RequestSelection = queueBeatmapSelection,
+                RequestRecommendedSelection = requestRecommendedSelection,
+                NewItemsPresented = newItemsPresented,
+            };
+
             AddRangeInternal(new Drawable[]
             {
                 new ScrollAdjustsVolume(),
                 onlineLookupSource,
-                mainContent = new Container
+                // Every sheared control on this screen is drawn with straight edges. The mod select overlay (loaded with the
+                // screen's dependencies) straightens its own (see ShearedOverlayContainer.StraightEdges).
+                mainContent = new StraightEdgesContainer
                 {
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
@@ -195,103 +217,102 @@ namespace typebeat.Game.Screens.Select
                                     Width = 0.6f,
                                     Colour = ColourInfo.GradientHorizontal(Color4.Black.Opacity(0.3f), Color4.Black.Opacity(0f)),
                                 },
-                                mainGridContainer = new GridContainer // used for max width implementation
+                                // Over the right half of the screen, as wide as the column that held the beatmap list.
+                                new Container
+                                {
+                                    Anchor = Anchor.TopRight,
+                                    Origin = Anchor.TopRight,
+                                    RelativeSizeAxes = Axes.Both,
+                                    Width = 0.5f,
+                                    Child = rightGradientBackground = new Box
+                                    {
+                                        Anchor = Anchor.TopRight,
+                                        Origin = Anchor.TopRight,
+                                        Colour = ColourInfo.GradientHorizontal(Color4.Black.Opacity(0.0f), Color4.Black.Opacity(0.5f)),
+                                        RelativeSizeAxes = Axes.Both,
+                                    },
+                                },
+                                // Over the empty space between the panels, the mouse wheel still turns the hand.
+                                new WheelForwarder(carousel)
                                 {
                                     RelativeSizeAxes = Axes.Both,
-                                    Content = new[]
+                                },
+                                middleArea = new Container
+                                {
+                                    Child = noResultsPlaceholder = new NoResultsPlaceholder
                                     {
-                                        new[]
+                                        RequestClearFilterText = () => FilterControl.Search(string.Empty)
+                                    },
+                                },
+                                // The hand of cards, down to the bottom edge of the screen, under the footer.
+                                new Container
+                                {
+                                    RelativeSizeAxes = Axes.Both,
+                                    Padding = new MarginPadding { Bottom = -ScreenFooter.HEIGHT },
+                                    Child = carousel,
+                                },
+                                // The panels are in front of the hand. They never reach down to its cards (see Update), but the band
+                                // of the screen the hand takes input in reaches up beside them.
+                                leftWing = new Container
+                                {
+                                    Name = "Left wing",
+                                    Padding = new MarginPadding
+                                    {
+                                        Top = -CORNER_RADIUS_HIDE_OFFSET,
+                                        Left = -CORNER_RADIUS_HIDE_OFFSET,
+                                    },
+                                    Children = new Drawable[]
+                                    {
+                                        leftWingInteraction = new WingInteractionContainer(() => carousel.ScrollToSelection())
                                         {
-                                            new Container
+                                            RelativeSizeAxes = Axes.X,
+                                            Width = LEFT_PANEL_WIDTH,
+                                        },
+                                        leftWingFlow = new FillFlowContainer
+                                        {
+                                            RelativeSizeAxes = Axes.Both,
+                                            Direction = FillDirection.Vertical,
+                                            Children = new Drawable[]
                                             {
-                                                RelativeSizeAxes = Axes.Both,
-                                                // Ensure the left components are on top of the carousel both visually (although they should never overlay)
-                                                // but more importantly, for input purposes to allow the scroll-to-selection logic to override carousel's
-                                                // screen-wide scroll handling.
-                                                Depth = float.MinValue,
-                                                Shear = OsuGame.SHEAR,
-                                                Padding = new MarginPadding
+                                                titleWedge = new BeatmapTitleWedge
                                                 {
-                                                    Top = -CORNER_RADIUS_HIDE_OFFSET,
-                                                    Left = -CORNER_RADIUS_HIDE_OFFSET,
+                                                    TopPadding = TopPadding,
                                                 },
-                                                Children = new Drawable[]
-                                                {
-                                                    new Container
-                                                    {
-                                                        // Pad enough to only reset scroll when well into the left wedge areas.
-                                                        Padding = new MarginPadding { Right = 40 },
-                                                        RelativeSizeAxes = Axes.Both,
-                                                        Child = new LeftSideInteractionContainer(() => carousel.ScrollToSelection())
-                                                        {
-                                                            RelativeSizeAxes = Axes.Both,
-                                                        },
-                                                    },
-                                                    wedgesContainer = new FillFlowContainer
-                                                    {
-                                                        RelativeSizeAxes = Axes.Both,
-                                                        Spacing = new Vector2(0f, 4f),
-                                                        Direction = FillDirection.Vertical,
-                                                        Children = new Drawable[]
-                                                        {
-                                                            new ShearAligningWrapper(titleWedge = new BeatmapTitleWedge
-                                                            {
-                                                                TopPadding = TopPadding,
-                                                            }),
-                                                            new ShearAligningWrapper(detailsArea = new BeatmapDetailsArea()),
-                                                        },
-                                                    },
-                                                }
-                                            },
-                                            Empty(),
-                                            new Container
-                                            {
-                                                RelativeSizeAxes = Axes.Both,
-                                                Children = new Drawable[]
-                                                {
-                                                    rightGradientBackground = new Box
-                                                    {
-                                                        Anchor = Anchor.TopRight,
-                                                        Origin = Anchor.TopRight,
-                                                        Colour = ColourInfo.GradientHorizontal(Color4.Black.Opacity(0.0f), Color4.Black.Opacity(0.5f)),
-                                                        RelativeSizeAxes = Axes.Both,
-                                                    },
-                                                    new Container
-                                                    {
-                                                        RelativeSizeAxes = Axes.Both,
-                                                        Padding = new MarginPadding
-                                                        {
-                                                            Top = FilterControl.HEIGHT_FROM_SCREEN_TOP + 5,
-                                                            Bottom = 5,
-                                                        },
-                                                        Children = new Drawable[]
-                                                        {
-                                                            carousel = new BeatmapCarousel
-                                                            {
-                                                                BleedTop = FilterControl.HEIGHT_FROM_SCREEN_TOP + 5,
-                                                                BleedBottom = ScreenFooter.HEIGHT + 5,
-                                                                RelativeSizeAxes = Axes.Both,
-                                                                RequestPresentBeatmap = b => SelectAndRun(b, OnStart),
-                                                                RequestSelection = queueBeatmapSelection,
-                                                                RequestRecommendedSelection = requestRecommendedSelection,
-                                                                NewItemsPresented = newItemsPresented,
-                                                            },
-                                                            noResultsPlaceholder = new NoResultsPlaceholder
-                                                            {
-                                                                RequestClearFilterText = () => FilterControl.Search(string.Empty)
-                                                            }
-                                                        }
-                                                    },
-                                                    FilterControl = new FilterControl
-                                                    {
-                                                        Anchor = Anchor.TopRight,
-                                                        Origin = Anchor.TopRight,
-                                                        RelativeSizeAxes = Axes.X,
-                                                    },
-                                                }
+                                                detailsArea = new BeatmapDetailsArea(),
                                             },
                                         },
                                     }
+                                },
+                                centreColumn = new Container
+                                {
+                                    Name = "Centre column",
+                                    Anchor = Anchor.TopCentre,
+                                    Origin = Anchor.TopCentre,
+                                    Children = new Drawable[]
+                                    {
+                                        new WingInteractionContainer(() => carousel.ScrollToSelection())
+                                        {
+                                            RelativeSizeAxes = Axes.Both,
+                                            Area = pos => rankingArea.ShowsSomethingAt(pos),
+                                        },
+                                        rankingArea = new BeatmapRankingArea
+                                        {
+                                            RelativeSizeAxes = Axes.Both,
+                                        },
+                                    }
+                                },
+                                rightCluster = new FillFlowContainer
+                                {
+                                    Name = "Right cluster",
+                                    Anchor = Anchor.TopRight,
+                                    Origin = Anchor.TopRight,
+                                    X = -OsuGame.SCREEN_EDGE_MARGIN,
+                                    AutoSizeAxes = Axes.Y,
+                                    Direction = FillDirection.Vertical,
+                                    Children = new Drawable[]
+                                    {
+                                        FilterControl = new FilterControl(),
+                                    },
                                 },
                             }
                         },
@@ -342,6 +363,7 @@ namespace typebeat.Game.Screens.Select
         {
             new FooterButtonMods(modSelectOverlay)
             {
+                StraightEdges = true,
                 Hotkey = GlobalAction.ToggleModSelection,
                 Mods = Mods,
                 Ruleset = Ruleset,
@@ -355,6 +377,8 @@ namespace typebeat.Game.Screens.Select
             },
             new FooterButtonRandom
             {
+                StraightEdges = true,
+                AtRight = true,
                 NextRandom = () =>
                 {
                     if (!carousel.NextRandom())
@@ -365,10 +389,6 @@ namespace typebeat.Game.Screens.Select
                     if (!carousel.PreviousRandom())
                         errorSample?.Play();
                 }
-            },
-            new FooterButtonOptions
-            {
-                Hotkey = GlobalAction.ToggleBeatmapOptions,
             }
         };
 
@@ -392,34 +412,98 @@ namespace typebeat.Game.Screens.Select
             inputManager = GetContainingInputManager()!;
 
             FilterControl.CriteriaChanged += criteriaChanged;
-
-            modSelectOverlay.State.BindValueChanged(v =>
-            {
-                if (!this.IsCurrentScreen())
-                    return;
-
-                if (ShowOsuLogo)
-                    logo?.FadeTo(v.NewValue == Visibility.Visible ? 0f : 1f, 200, Easing.OutQuint);
-            });
         }
+
+        /// <summary>
+        /// The share of the screen's width each wing takes, and the most it takes. At 16:9 (1366 wide) a wing is 460 wide,
+        /// enough for the row of difficulty statistics in the song info to fit on one line.
+        /// </summary>
+        private const float wing_width_share = 460f / 1366;
+
+        private const float max_wing_width = 600;
+
+        /// <summary>
+        /// The space between a wing and what lies between the wings.
+        /// </summary>
+        private const float wing_spacing = 10;
+
+        /// <summary>
+        /// How far below the top of the hand the placeholder shown for a lack of results may reach.
+        /// </summary>
+        private const float no_results_reach = 100;
+
+        private Vector2 lastLayoutSize;
+        private float wingBottom;
+        private float centreBottom;
 
         protected override void Update()
         {
             base.Update();
 
-            detailsArea.Height = wedgesContainer.ChildSize.Y - titleWedge.LayoutSize.Y - 4;
-
-            float widescreenBonusWidth = Math.Max(0, DrawWidth / DrawHeight - 2f);
-
-            mainGridContainer.ColumnDimensions = new[]
-            {
-                new Dimension(GridSizeMode.Relative, 0.5f, maxSize: 700 + widescreenBonusWidth * 100),
-                new Dimension(),
-                new Dimension(GridSizeMode.Relative, 0.5f, minSize: 500, maxSize: 700 + widescreenBonusWidth * 300),
-            };
+            updateLayout();
 
             if (this.IsCurrentScreen())
+            {
+                updateTopBarHeading();
                 updateDebounce();
+            }
+        }
+
+        private void updateTopBarHeading()
+        {
+            // The bar loads on its own, so it may not be there yet when this screen is.
+            if (toolbar?.IsLoaded != true)
+                return;
+
+            if (topBarHeading == null)
+            {
+                toolbar.Add(topBarHeading = new SectionHeading(SongSelectStrings.Leaderboard, colourProvider)
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                });
+            }
+
+            rankingArea.HeadingShown = toolbar.State.Value == Visibility.Hidden;
+        }
+
+        private void updateLayout()
+        {
+            // The panels share the hand's space (see load), so its draw size places them against it.
+            var handSize = carousel.DrawSize;
+            float wingWidth = Math.Min(handSize.X * wing_width_share, max_wing_width);
+
+            // Each wing is a plain rectangle, as low as it may reach above the hand at its inner edge.
+            if (handSize != lastLayoutSize)
+            {
+                wingBottom = Math.Max(0, HandGeometry.PanelBottomAt(handSize.X / 2 - wingWidth, handSize));
+                centreBottom = HandGeometry.PanelBottomAt(0, handSize);
+                lastLayoutSize = handSize;
+            }
+
+            leftWing.Size = new Vector2(wingWidth, wingBottom);
+            detailsArea.Height = Math.Clamp(leftWingFlow.ChildSize.Y - titleWedge.LayoutSize.Y, 0, detailsArea.ContentHeight);
+
+            // Only as far as the panels are seen, so the mouse does the same in the empty space under them as elsewhere.
+            leftWingInteraction.Height = titleWedge.LayoutSize.Y + detailsArea.Height;
+
+            float gapWidth = Math.Max(0, handSize.X - wingWidth * 2);
+
+            // The centre column ends above the highest point of the hand (above the group tabs while they are shown).
+            float columnBottom = carousel.GroupTabsShown ? HandGeometry.PanelBottomAboveTabs(handSize) : centreBottom;
+
+            centreColumn.Size = new Vector2(Math.Max(0, gapWidth - wing_spacing * 2), Math.Max(0, columnBottom));
+
+            rightCluster.Width = Math.Max(0, wingWidth - OsuGame.SCREEN_EDGE_MARGIN);
+
+            // A lack of results leaves the hand empty, so the placeholder may reach down into its space under the buttons.
+            float placeholderTop = rightCluster.LayoutSize.Y;
+
+            middleArea.X = handSize.X - wingWidth;
+            middleArea.Y = placeholderTop;
+            middleArea.Size = new Vector2(rightCluster.Width, Math.Max(0, HandGeometry.MiddleTop(handSize) + no_results_reach - placeholderTop));
+
+            carousel.GroupTabsSpan = (wingWidth, handSize.X - wingWidth);
         }
 
         #region Selection debounce
@@ -689,7 +773,7 @@ namespace typebeat.Game.Screens.Select
 
             ensureGlobalBeatmapValid();
 
-            detailsArea.Refresh();
+            rankingArea.Refresh();
 
             if (ControlGlobalMusic)
             {
@@ -765,6 +849,9 @@ namespace typebeat.Game.Screens.Select
 
         private void onLeavingScreen()
         {
+            topBarHeading?.FadeOut(fade_duration, Easing.OutQuint).Expire();
+            topBarHeading = null;
+
             onlineLookupCancellation?.Cancel();
             onlineLookupSource.InvalidateCache();
             restoreBackground();
@@ -781,56 +868,6 @@ namespace typebeat.Game.Screens.Select
             endLooping();
         }
 
-        protected override void LogoArriving(OsuLogo logo, bool resuming)
-        {
-            base.LogoArriving(logo, resuming);
-
-            if (!ShowOsuLogo)
-                return;
-
-            if (logo.Alpha > 0.8f && resuming)
-                Footer?.StartTrackingLogo(logo, 400, Easing.OutQuint);
-            else
-            {
-                logo.Hide();
-                logo.ScaleTo(0.2f);
-                Footer?.StartTrackingLogo(logo);
-            }
-
-            logo.FadeIn(240, Easing.OutQuint);
-            logo.ScaleTo(logo_scale, 240, Easing.OutQuint);
-
-            logo.Action = () =>
-            {
-                ensureGlobalBeatmapValid();
-                SelectAndRun(Beatmap.Value.BeatmapInfo, OnStart);
-                return false;
-            };
-        }
-
-        protected override void LogoSuspending(OsuLogo logo)
-        {
-            base.LogoSuspending(logo);
-
-            if (!ShowOsuLogo)
-                return;
-
-            Footer?.StopTrackingLogo();
-        }
-
-        protected override void LogoExiting(OsuLogo logo)
-        {
-            base.LogoExiting(logo);
-
-            if (!ShowOsuLogo)
-                return;
-
-            Footer?.StopTrackingLogo();
-
-            logo.ScaleTo(0.2f, 120, Easing.Out);
-            logo.FadeOut(120, Easing.Out);
-        }
-
         private void updateWedgeVisibility()
         {
             // Ensure we don't show an invalid selection before the carousel has finished initially filtering.
@@ -844,12 +881,14 @@ namespace typebeat.Game.Screens.Select
             {
                 titleWedge.Hide();
                 detailsArea.Hide();
+                rankingArea.Hide();
                 FilterControl.Hide();
             }
             else
             {
                 titleWedge.Show();
                 detailsArea.Show();
+                rankingArea.Show();
                 FilterControl.Show();
             }
         }
@@ -957,6 +996,23 @@ namespace typebeat.Game.Screens.Select
 
         #endregion
 
+        /// <summary>
+        /// Turns the hand by mouse wheel events over an area the hand does not cover.
+        /// </summary>
+        private partial class WheelForwarder : Drawable
+        {
+            private readonly BeatmapCarousel carousel;
+
+            public WheelForwarder(BeatmapCarousel carousel)
+            {
+                this.carousel = carousel;
+            }
+
+            // Scrolls combined with keyboard modifiers usually mean something else, like adjusting volume.
+            protected override bool OnScroll(ScrollEvent e)
+                => !e.ControlPressed && !e.AltPressed && !e.ShiftPressed && !e.SuperPressed && carousel.ScrollFromElsewhere(e);
+        }
+
         #region Background reveal
 
         private ScheduledDelegate? revealBackgroundDelegate;
@@ -1054,8 +1110,7 @@ namespace typebeat.Game.Screens.Select
                 case GlobalAction.Select:
                     // in most circumstances this is handled already by the carousel itself, but there are cases where it will not be.
                     // one of which is filtering out all visible beatmaps and attempting to start gameplay.
-                    // in that case, users still expect a `Select` press to advance to gameplay anyway, using the ambient selected beatmap if there is one,
-                    // which matches the behaviour resulting from clicking the type!beat cookie in that scenario.
+                    // in that case, users still expect a `Select` press to advance to gameplay anyway, using the ambient selected beatmap if there is one.
                     ensureGlobalBeatmapValid();
                     SelectAndRun(Beatmap.Value.BeatmapInfo, OnStart);
                     return true;
@@ -1306,8 +1361,6 @@ namespace typebeat.Game.Screens.Select
 
             yield return new OsuMenuItem(CommonStrings.Collections) { Items = collectionItems };
         }
-
-        public void ManageCollections() => collectionsDialog?.Show();
 
         public void Delete(BeatmapSetInfo beatmapSet) => dialogOverlay?.Push(new BeatmapDeleteDialog(beatmapSet));
 

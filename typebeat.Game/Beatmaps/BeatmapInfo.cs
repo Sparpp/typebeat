@@ -107,6 +107,13 @@ namespace typebeat.Game.Beatmaps
         public double TargetWpm { get; set; } = StoredBeatmapFacts.UNPROCESSED;
 
         /// <summary>
+        /// The map's average typing pace in WPM (<see cref="TypingPaceProfile.AverageWpm"/> at rate 1.0 with no mods), stored
+        /// so song select can filter by it. Written with <see cref="TargetWpm"/> and with the same two special values, but
+        /// added later (realm schema 69), so it has a marker of its own.
+        /// </summary>
+        public double AverageWpm { get; set; } = StoredBeatmapFacts.UNPROCESSED;
+
+        /// <summary>
         /// Whether this difficulty's file declares an intro beatdrop (<see cref="IBeatmap.IntroBeatdropTime"/>), stored so
         /// song select can group by intro membership without decoding. Only meaningful once <see cref="TargetWpm"/> is
         /// non-negative (see <see cref="StoredBeatmapFacts.IsProcessed"/>); an unprocessed row reads <c>false</c>.

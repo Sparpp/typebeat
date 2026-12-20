@@ -75,6 +75,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         }
 
         /// <summary>
+        /// Whether the player is offered copying a flag. Not the map's owner: a copied flag is only good for pasting into a
+        /// review, and nobody reviews their own map.
+        /// </summary>
+        public bool CanCopyFlag => session?.IsOwner != true;
+
+        /// <summary>
         /// Whether <paramref name="flag"/>, a sent flag being shown, is one the player may still take back: their own,
         /// in a review of the current version, and not yet answered by the owner.
         /// </summary>

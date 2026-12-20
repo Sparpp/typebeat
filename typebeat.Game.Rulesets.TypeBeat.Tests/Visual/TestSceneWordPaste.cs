@@ -196,6 +196,36 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
+        /// Past the last line (sung to 4600) Paste works with line 0 selected: near it the word joins that line, and far out it
+        /// is a line of its own. Either way the line that took it is shown, with the word selected.
+        /// </summary>
+        [Test]
+        public void TestPastingPastTheLastLine()
+        {
+            int refusals = 0;
+
+            copyTheSourceApple();
+
+            AddStep("watch for refusals", () => state().ActionRefused += () => refusals++);
+            AddStep("move the playhead past the last line", () => EditorClock.Seek(7000));
+            AddAssert("line 0 is still the active one", () => state().ActiveLine.Value == lineAt(0));
+            AddStep("paste", () => screen().Paste());
+
+            AddAssert("the last line took the word", () => lineAt(1).Line.RawText, () => Is.EqualTo("red apple pie apple"));
+            AddAssert("at the playhead", () => lineAt(1).Line.Units[3].StartTime, () => Is.EqualTo(7000).Within(1));
+            AddUntilStep("the last line is shown, the word selected", () => state().ActiveLine.Value == lineAt(1) && state().SelectedUnitIndices.SequenceEqual(new[] { 3 }));
+
+            AddStep("move far past it", () => EditorClock.Seek(30000));
+            AddStep("paste", () => screen().Paste());
+
+            AddAssert("the word is a line of its own", () => TypeBeatEditorOperations.OrderedLines(EditorBeatmap).Select(l => l.Line.RawText),
+                () => Is.EqualTo(new[] { "eat apple now", "red apple pie apple", "apple" }));
+            AddAssert("starting at the playhead", () => lineAt(2).Line.StartTime, () => Is.EqualTo(30000).Within(1));
+            AddUntilStep("that line is shown, the word selected", () => state().ActiveLine.Value == lineAt(2) && state().SelectedUnitIndices.SequenceEqual(new[] { 0 }));
+            AddAssert("nothing was refused", () => refusals == 0);
+        }
+
+        /// <summary>
         /// The reported bug: a word copied and pasted straight back into its OWN line did nothing, because
         /// the copy leaves it selected and the one paste re-timed a selected word (onto its own timing).
         /// Paste now always inserts at the playhead, so the word goes in again; re-timing is Paste timings.

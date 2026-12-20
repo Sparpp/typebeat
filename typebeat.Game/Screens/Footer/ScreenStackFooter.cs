@@ -13,11 +13,6 @@ namespace typebeat.Game.Screens.Footer
     public partial class ScreenStackFooter : CompositeDrawable
     {
         /// <summary>
-        /// Called when logo tracking begins, intended to bring the type!beat logo to the frontmost visually.
-        /// </summary>
-        public Action<bool>? RequestLogoInFront { private get; init; }
-
-        /// <summary>
         /// The back button was pressed.
         /// </summary>
         public Action? BackButtonPressed { private get; init; }
@@ -39,6 +34,8 @@ namespace typebeat.Game.Screens.Footer
 
         private readonly ScreenStackTracker screenTracker;
 
+        /// <param name="screenStack">The screen stack whose current screen decides what the footer shows.</param>
+        /// <param name="backReceptor">Receives the back key binding; the footer makes its own when none is given.</param>
         public ScreenStackFooter(ScreenStack screenStack, ScreenFooter.BackReceptor? backReceptor = null)
         {
             RelativeSizeAxes = Axes.Both;
@@ -53,7 +50,6 @@ namespace typebeat.Game.Screens.Footer
                 },
                 Footer = new ScreenFooter(backReceptor)
                 {
-                    RequestLogoInFront = v => RequestLogoInFront?.Invoke(v),
                     BackButtonPressed = () => BackButtonPressed?.Invoke()
                 }
             };
@@ -99,8 +95,7 @@ namespace typebeat.Game.Screens.Footer
 
             if (osuScreen.ShowFooter)
             {
-                // the legacy back button should never display while the new footer is in use, as it
-                // contains its own local back button.
+                // the legacy back button never displays on screens which use the new footer.
                 ((BindableBool)backButtonVisibility).Value = false;
 
                 Footer.Show();

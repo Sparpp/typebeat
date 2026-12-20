@@ -70,6 +70,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         [Resolved]
         private TypeBeatPlayfield? playfield { get; set; }
 
+        private readonly SteadyWpmReadout readout = new SteadyWpmReadout();
+
+        /// <summary>The measurement behind the shown number, before it is steadied.</summary>
+        internal double MeasuredWpm { get; private set; }
+
         public TypeBeatWpmCounter()
             : base("wpm")
         {
@@ -81,7 +86,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // The engine owns rate handling, including the build-specific editor preview tempo.
             // Applying the editor tempo again here would scale the counter twice.
             if (playfield != null)
-                Text = playfield.Engine.LiveRollingWpm.ToString("0");
+            {
+                MeasuredWpm = playfield.Engine.LiveRollingWpm;
+                Text = readout.Read(MeasuredWpm, playfield.Engine.ElapsedRealTimeMs).ToString("0");
+            }
         }
     }
 

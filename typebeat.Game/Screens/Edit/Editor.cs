@@ -1055,6 +1055,13 @@ namespace typebeat.Game.Screens.Edit
                     DiscardUnsavedChanges();
                     return true;
 
+                case GlobalAction.EditorEditExternally:
+                    if (!RuntimeInfo.IsDesktop)
+                        return false;
+
+                    editExternally();
+                    return true;
+
                 case GlobalAction.EditorSubmitBeatmap:
                     if (api.Endpoints.BeatmapSubmissionServiceUrl == null)
                         return false;
@@ -1795,6 +1802,16 @@ namespace typebeat.Game.Screens.Edit
             saveRelatedMenuItems.AddRange(export.Items);
             yield return export;
 
+            if (RuntimeInfo.IsDesktop)
+            {
+                var externalEdit = new EditorMenuItem(EditorStrings.EditExternally, MenuItemType.Standard, editExternally)
+                {
+                    Hotkey = new Hotkey(GlobalAction.EditorEditExternally)
+                };
+                saveRelatedMenuItems.Add(externalEdit);
+                yield return externalEdit;
+            }
+
             // No legacy-ruleset gate here (unlike lazer): the only ruleset is type!beat and the
             // server accepts exactly its native format.
             if (api.Endpoints.BeatmapSubmissionServiceUrl != null)
@@ -1823,6 +1840,32 @@ namespace typebeat.Game.Screens.Edit
             };
 
             return new EditorMenuItem(CommonStrings.Export) { Items = exportItems };
+        }
+
+        /// <summary>
+        /// Exports the set's files to a folder for other programs to change, and imports them back once the mapper is done
+        /// (<see cref="ExternalEditScreen"/>). Saves first when there is anything to save.
+        /// </summary>
+        private void editExternally()
+        {
+            if (isReviewLocked)
+                return;
+
+            if (HasUnsavedChanges)
+            {
+                dialogOverlay.Push(new SaveRequiredPopupDialog(() => attemptMutationOperation(() =>
+                {
+                    if (!Save())
+                        return false;
+
+                    startEdit();
+                    return true;
+                })));
+            }
+            else
+                startEdit();
+
+            void startEdit() => this.Push(new ExternalEditScreen());
         }
 
         private void submitBeatmap()
@@ -2218,6 +2261,28 @@ namespace typebeat.Game.Screens.Edit
             switchingDifficulty = true;
             loader?.ScheduleSwitchToExistingDifficulty(target, state);
         }
+
+        /// <summary>
+        /// Shows a review of the set being edited, its flags and the first of them, where the editor is.
+        /// </summary>
+        /// <returns>Whether this editor is on that set.</returns>
+        public bool ShowReview(int setId, long reviewId, bool withAnswered = false)
+        {
+            if (Beatmap.Value.BeatmapSetInfo.OnlineID != setId)
+                return false;
+
+            reviewSession.ShowReview(reviewId, withAnswered);
+            return true;
+        }
+
+        // Scheduled for the same reason as a switch: the review may be in hand while this editor is still attaching.
+        void IEditorReviewHost.ShowFlags(double? time) => Schedule(() =>
+        {
+            Mode.Value = EditorScreenMode.Compose;
+
+            if (time is double at)
+                clock.Seek(at);
+        });
 
         IReviewChangeConverter IEditorReviewHost.CreateReviewChangeConverter() => editorRuleset?.CreateReviewChangeConverter();
 

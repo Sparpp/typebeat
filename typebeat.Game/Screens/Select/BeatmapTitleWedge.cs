@@ -31,8 +31,6 @@ namespace typebeat.Game.Screens.Select
 {
     public partial class BeatmapTitleWedge : VisibilityContainer
     {
-        private const float corner_radius = 10;
-
         [Resolved]
         private IBindable<WorkingBeatmap> working { get; set; } = null!;
 
@@ -79,13 +77,14 @@ namespace typebeat.Game.Screens.Select
         {
             RelativeSizeAxes = Axes.X;
             AutoSizeAxes = Axes.Y;
+            Width = SongSelect.LEFT_PANEL_WIDTH;
         }
 
         [BackgroundDependencyLoader]
         private void load()
         {
+            // No rounded corners: its top is out of sight and the details panel joins straight on below.
             Masking = true;
-            CornerRadius = corner_radius;
 
             InternalChildren = new Drawable[]
             {
@@ -103,16 +102,14 @@ namespace typebeat.Game.Screens.Select
                     Spacing = new Vector2(0f, 4f),
                     Children = new Drawable[]
                     {
-                        new ShearAligningWrapper(statusPill = new BeatmapSetOnlineStatusPill
+                        statusPill = new BeatmapSetOnlineStatusPill
                         {
-                            Shear = -OsuGame.SHEAR,
                             ShowUnknownStatus = true,
                             TextSize = OsuFont.Style.Caption1.Size,
                             TextPadding = new MarginPadding { Horizontal = 6, Vertical = 1 },
-                        }),
-                        new ShearAligningWrapper(new Container
+                        },
+                        new Container
                         {
-                            Shear = -OsuGame.SHEAR,
                             RelativeSizeAxes = Axes.X,
                             Height = OsuFont.Style.Title.Size,
                             Margin = new MarginPadding { Bottom = -4f },
@@ -125,10 +122,9 @@ namespace typebeat.Game.Screens.Select
                                     OverflowSpacing = 50,
                                 }
                             }
-                        }),
-                        new ShearAligningWrapper(new Container
+                        },
+                        new Container
                         {
-                            Shear = -OsuGame.SHEAR,
                             RelativeSizeAxes = Axes.X,
                             Height = OsuFont.Style.Heading2.Size,
                             Margin = new MarginPadding { Left = 1f },
@@ -141,14 +137,14 @@ namespace typebeat.Game.Screens.Select
                                     OverflowSpacing = 50,
                                 }
                             }
-                        }),
-                        new ShearAligningWrapper(statisticsFlow = new FillFlowContainer
+                        },
+                        statisticsFlow = new FillFlowContainer
                         {
-                            Shear = -OsuGame.SHEAR,
                             AutoSizeAxes = Axes.X,
                             Height = 30,
                             Direction = FillDirection.Horizontal,
-                            Spacing = new Vector2(2f, 0f),
+                            // As far apart as the pills looked when they leaned (2 plus the lean each one took up in the flow).
+                            Spacing = new Vector2(6f, 0f),
                             Children = new Drawable[]
                             {
                                 playCount = new StatisticPlayCount(background: true, leftPadding: SongSelect.WEDGE_CONTENT_MARGIN, minSize: 50f)
@@ -158,16 +154,15 @@ namespace typebeat.Game.Screens.Select
                                 favouriteButton = new FavouriteButton(),
                                 lengthStatistic = new Statistic(OsuIcon.Clock),
                             },
-                        }),
-                        new ShearAligningWrapper(new Container
+                        },
+                        new Container
                         {
-                            Shear = -OsuGame.SHEAR,
                             RelativeSizeAxes = Axes.X,
                             AutoSizeAxes = Axes.Y,
                             Margin = new MarginPadding { Left = -SongSelect.WEDGE_CONTENT_MARGIN },
                             Padding = new MarginPadding { Right = -SongSelect.WEDGE_CONTENT_MARGIN },
                             Child = new DifficultyDisplay(),
-                        }),
+                        },
                     },
                 }
             };

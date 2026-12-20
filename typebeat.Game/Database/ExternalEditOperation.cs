@@ -41,6 +41,8 @@ namespace typebeat.Game.Database
         /// <remarks>
         /// This will trigger an asynchronous reimport of the model.
         /// Subsequent calls will be a no-op.
+        /// The files at <see cref="MountedPath"/> are deleted once they are imported. When they could not be, they are the only
+        /// copy of the edits, and are left where they are.
         /// </remarks>
         /// <returns>A task which will eventuate in the newly imported model with changes applied.</returns>
         public async Task<Live<TModel>?> Finish()
@@ -52,6 +54,9 @@ namespace typebeat.Game.Database
 
             Live<TModel>? imported = await importer.ImportAsUpdate(new ProgressNotification(), new ImportTask(MountedPath), original)
                                                    .ConfigureAwait(false);
+
+            if (imported == null)
+                return null;
 
             try
             {

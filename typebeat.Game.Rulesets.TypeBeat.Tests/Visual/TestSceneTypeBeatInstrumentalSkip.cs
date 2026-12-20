@@ -12,6 +12,8 @@ using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.UI;
+using typebeat.Game.Replays;
+using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Play;
 using typebeat.Game.Tests.Visual;
 using osuTK.Input;
@@ -193,6 +195,57 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // hands the parked caret over, and line 0 seals at the boundary with nothing missed (it
             // was fully typed).
             AddUntilStep("line 1 becomes active", () => playfield.Engine.ActiveLineIndex == 1);
+        }
+
+        /// <summary>
+        /// A player still typing the line when its vocals are over is offered no skip until they have finished it, nor in the
+        /// moment after: Space is also the key that ends a line, so the press that follows their last letter is not a skip.
+        /// </summary>
+        [Test]
+        public void TestNoSkipUntilTheLineBeforeIsFinished()
+        {
+            AddUntilStep("line 0 active", () => playfield.Engine.ActiveLineIndex == 0);
+            AddStep("type 'a'", () => InputManager.Key(Key.A));
+
+            AddUntilStep("well into the gap, the line unfinished", () => gameplayTime > 4000);
+            AddAssert("no skip is offered", () => !instrumentalOverlay.InSkipPeriod && !instrumentalOverlay.IsButtonVisible);
+
+            AddStep("finish the line and press Space", () =>
+            {
+                InputManager.Key(Key.B);
+                InputManager.Key(Key.Space);
+                InputManager.Key(Key.Space);
+            });
+            AddAssert("the line is finished", () => playfield.Engine.Lines[0].Cells.All(c => c.State == CellState.Correct));
+            AddWaitStep("let a few frames pass", 5);
+            AddAssert("nothing was skipped", () => instrumentalOverlay.SkipCount == 0 && gameplayTime < 10500);
+
+            AddUntilStep("the skip is offered now", () => instrumentalOverlay.InSkipPeriod && instrumentalOverlay.IsButtonVisible);
+            AddStep("press Space", () => InputManager.Key(Key.Space));
+            AddUntilStep("clock seeked past the gap", () => gameplayTime >= 10900);
+            AddAssert("exactly one skip recorded", () => instrumentalOverlay.SkipCount == 1);
+        }
+
+        /// <summary>Going back into a finished line to fix it takes the skip away again until it is finished once more.</summary>
+        [Test]
+        public void TestErasingIntoTheLineTakesTheSkipAway()
+        {
+            finishLineZeroAndWaitForTheSkip();
+
+            AddStep("erase the last letter", () => InputManager.Key(Key.BackSpace));
+            AddUntilStep("the skip is gone", () => !instrumentalOverlay.InSkipPeriod && !instrumentalOverlay.IsButtonVisible);
+            AddStep("type it again", () => InputManager.Key(Key.B));
+            AddUntilStep("and is offered again", () => instrumentalOverlay.InSkipPeriod && instrumentalOverlay.IsButtonVisible);
+            AddAssert("nothing was skipped", () => instrumentalOverlay.SkipCount == 0);
+        }
+
+        /// <summary>Whoever watches a replay is not typing: the break can be skipped though the player it is of left the line unfinished.</summary>
+        [Test]
+        public void TestAReplayOffersTheSkipWhateverWasTyped()
+        {
+            AddStep("play back a run that typed nothing", () => Player.DrawableRuleset.SetReplayScore(new Score { Replay = new Replay() }));
+            AddUntilStep("the skip is offered", () => instrumentalOverlay.InSkipPeriod);
+            AddAssert("on an unfinished line", () => playfield.Engine.Lines[0].Cells[0].State != CellState.Correct);
         }
 
         /// <summary>

@@ -4,7 +4,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Text;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
@@ -24,6 +23,7 @@ using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Edit.Review;
@@ -41,7 +41,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
     /// answered: <see cref="LyricReviewState.CanWithdraw"/>): the same again, with Save, Withdraw and Copy. Its place
     /// never changes, so only the kinds its place takes are offered and the whole set switch is not;</item>
     /// <item>the owner, while they may answer the review: its description, Fixed, Won't fix with a reason, and Reopen
-    /// once answered, and Copy;</item>
+    /// once answered;</item>
     /// <item>anyone else, and the player's own flag once it can no longer be changed: the description and Copy.</item>
     /// </list>
     /// It holds a <see cref="ReviewFlagTarget"/>, never the mark it was opened from, and closes itself when its flag
@@ -49,7 +49,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
     ///
     /// <para>
     /// Copy puts the flag's kind, severity and detail on the editor's clipboard (<see cref="ReviewFlagClipboard"/>), as
-    /// the editor's copy key does while the popover is open; the editor's paste key pastes it into a new flag as Paste
+    /// the editor's copy key does while the popover is open (never for the map's owner, who reviews nothing to paste it into,
+    /// see <see cref="LyricReviewState.CanCopyFlag"/>); the editor's paste key pastes it into a new flag as Paste
     /// does (<see cref="PasteFlag"/>). A focused text box keeps both keys for its text. Enter in the detail box saves as Save
     /// (or Add) does.
     /// </para>
@@ -621,7 +622,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         /// <summary>
         /// Puts the copied flag on what is being flagged (a new flag only), carrying everything that fits here: its kind
         /// (a kind not offered here falls back to the kind this spot starts on), must fix or suggestion, and its detail
-        /// where this spot takes that detail (a split only onto a word it is a split of). When everything carried fits,
+        /// where this spot takes that detail (a split only onto a word it is a split of), a time it should be at keeping its
+        /// distance from the flagged spot as Paste flags does (<see cref="ReviewFlagClipboard.TargetAt"/>). When everything carried fits,
         /// the flag is added as Add would; otherwise what fits is filled in and the popover stays open to be finished.
         /// </summary>
         public void PasteFlag()
@@ -629,8 +631,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             if (!CanPaste)
                 return;
 
-            var copied = copiedFlag!.ToFlag();
             var place = anchor!;
+            var copied = copiedFlag!.ToFlag();
+            copied.TargetMs = copiedFlag.TargetMsAt(place.AnchorMs);
             var copiedKind = ReviewFlags.KindOf(copied);
             var copiedSeverity = ReviewFlags.SeverityOf(copied);
 
@@ -736,8 +739,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         }
 
         /// <summary>
-        /// The word's split as it is now (its letters with <c>|</c> at each cut), found where the flag points today;
-        /// the snapshotted word when it can't be found.
+        /// The word's split as it is now (its letters with <c>|</c> at each cut, the ones the editor shows whether they were
+        /// authored or follow from how many pieces it has), found where the flag points today; the snapshotted word when it
+        /// can't be found.
         /// </summary>
         private string currentSplit(APIMapReviewFlag place, long key)
         {
@@ -761,17 +765,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             if (unit.Text != word)
                 return word;
 
-            var split = new StringBuilder(word);
-
-            for (int i = unit.SyllableSplits.Count - 1; i >= 0; i--)
-            {
-                int at = unit.SyllableSplits[i];
-
-                if (at > 0 && at < word.Length)
-                    split.Insert(at, MapReviewWire.SPLIT_CUT);
-            }
-
-            return split.ToString();
+            return string.Join(MapReviewWire.SPLIT_CUT, SyllableSegments.SegmentTexts(word, SyllableSegments.SplitsFor(unit)));
         }
 
         /// <summary>
@@ -870,6 +864,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             WithdrawButton.Alpha = own ? 1 : 0;
             FixedButton.Alpha = ReasonBox.Alpha = WontFixButton.Alpha = answering && !resolved ? 1 : 0;
             ReopenButton.Alpha = answering && resolved ? 1 : 0;
+            CopyButton.Alpha = review.CanCopyFlag ? 1 : 0;
         }
 
         private void resolveWontFix()
@@ -971,8 +966,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
         public bool OnPressed(KeyBindingPressEvent<PlatformAction> e)
         {
-            // The editor's copy key copies the flag open here, ahead of the lyric copy.
-            if (e.Action != PlatformAction.Copy || e.Repeat || State.Value != Visibility.Visible || textBoxFocused)
+            // The editor's copy key copies the flag open here, ahead of the lyric copy. For the map's owner it stays the
+            // lyric copy.
+            if (e.Action != PlatformAction.Copy || e.Repeat || State.Value != Visibility.Visible || textBoxFocused || !review.CanCopyFlag)
                 return false;
 
             CopyFlag();

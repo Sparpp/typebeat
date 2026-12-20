@@ -55,6 +55,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             [JsonProperty("text", NullValueHandling = NullValueHandling.Ignore)]
             public string? Text;
 
+            /// <summary>Where the flagged spot was, which a time it should be at is measured from; null when unknown (a copy made before it was kept).</summary>
+            [JsonProperty("anchor_ms", NullValueHandling = NullValueHandling.Ignore)]
+            public double? AnchorMs;
+
             /// <summary>The copied flag's kind, severity and detail, as a flag with no place.</summary>
             public APIMapReviewFlag ToFlag() => new APIMapReviewFlag
             {
@@ -65,6 +69,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 TargetSplit = TargetSplit,
                 Text = Text,
             };
+
+            /// <summary>The time it should be at, for the flag put down on a spot at <paramref name="anchorMs"/> (<see cref="TargetAt"/>).</summary>
+            public double? TargetMsAt(double? anchorMs) => TargetAt(TargetMs, Text, AnchorMs, anchorMs);
+        }
+
+        /// <summary>
+        /// A copied time it should be at, for the flag put down on a spot at <paramref name="toAnchorMs"/>: it keeps its
+        /// distance from the flagged spot, so it points at the same place in the new word as it did in the old one, unless
+        /// it was written in a comment, which is carried as written, as is a time whose spots are not both known. Carried
+        /// as written, a time copied from one word and pasted onto another still pointed into the first, and the pasted
+        /// flag's "should be at" line was drawn there instead of by the flag.
+        /// </summary>
+        public static double? TargetAt(double? targetMs, string? text, double? fromAnchorMs, double? toAnchorMs)
+        {
+            if (targetMs is not double target)
+                return null;
+
+            return text == null && fromAnchorMs is double from && toAnchorMs is double to ? target - from + to : target;
         }
 
         /// <summary>Several copied flags, each with its place among the copied words.</summary>
@@ -186,8 +208,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 if (copied.TargetSplit is string split && ReviewFlagDetail.IsSplitOf(split, unit.Text))
                     flag.TargetSplit = split;
 
-                if (copied.TargetMs is double target)
-                    flag.TargetMs = copied.Text == null && AnchorMs is double from && flag.AnchorMs is double to ? target - from + to : target;
+                if (copied.TargetMs != null)
+                    flag.TargetMs = TargetAt(copied.TargetMs, copied.Text, AnchorMs, flag.AnchorMs);
 
                 if (ReviewFlagDetail.Refusal(flag) == null)
                     return flag;
@@ -222,6 +244,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 TargetCount = flag.TargetCount,
                 TargetSplit = flag.TargetSplit,
                 Text = flag.Text,
+                AnchorMs = flag.AnchorMs,
             });
         }
 
@@ -250,6 +273,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                         TargetCount = first.TargetCount,
                         TargetSplit = first.TargetSplit,
                         Text = first.Text,
+                        AnchorMs = flags[0].AnchorMs,
                     };
 
                 default:

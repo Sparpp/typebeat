@@ -83,7 +83,6 @@ namespace typebeat.Game.Screens.Select
         private const float grade_width = 35;
         private const float username_min_width = 120;
         private const float statistics_regular_min_width = 165;
-        private const float statistics_compact_min_width = 90;
         private const float rank_label_width = 40;
 
         private const int corner_radius = 10;
@@ -111,7 +110,6 @@ namespace typebeat.Game.Screens.Select
         private FillFlowContainer statisticsContainer = null!;
         private Container highlightGradient = null!;
         private Container rankLabelStandalone = null!;
-        private Container rankLabelOverlay = null!;
 
         private readonly bool sheared;
 
@@ -232,39 +230,17 @@ namespace typebeat.Game.Screens.Select
                                                 AutoSizeAxes = Axes.Both,
                                                 CornerRadius = corner_radius,
                                                 Masking = true,
-                                                Children = new Drawable[]
+                                                Child = new AvatarWithFlag(new DelayedLoadWrapper(innerAvatar = new ClickableAvatar(Score.User)
                                                 {
-                                                    new AvatarWithFlag(new DelayedLoadWrapper(innerAvatar = new ClickableAvatar(Score.User)
-                                                    {
-                                                        Anchor = Anchor.Centre,
-                                                        Origin = Anchor.Centre,
-                                                        Scale = new Vector2(1.1f),
-                                                        Shear = sheared ? -OsuGame.SHEAR : Vector2.Zero,
-                                                        RelativeSizeAxes = Axes.Both,
-                                                    }), Score.User.CountryCode)
-                                                    {
-                                                        Size = new Vector2(HEIGHT),
-                                                    }.With(a => a.Badge.Shear = sheared ? -OsuGame.SHEAR : Vector2.Zero),
-                                                    rankLabelOverlay = new Container
-                                                    {
-                                                        RelativeSizeAxes = Axes.Both,
-                                                        Alpha = 0,
-                                                        Children = new Drawable[]
-                                                        {
-                                                            new Box
-                                                            {
-                                                                RelativeSizeAxes = Axes.Both,
-                                                                Colour = Colour4.Black.Opacity(0.5f),
-                                                            },
-                                                            new RankLabel(Rank, sheared, false)
-                                                            {
-                                                                AutoSizeAxes = Axes.Both,
-                                                                Anchor = Anchor.Centre,
-                                                                Origin = Anchor.Centre,
-                                                            },
-                                                        }
-                                                    }
-                                                },
+                                                    Anchor = Anchor.Centre,
+                                                    Origin = Anchor.Centre,
+                                                    Scale = new Vector2(1.1f),
+                                                    Shear = sheared ? -OsuGame.SHEAR : Vector2.Zero,
+                                                    RelativeSizeAxes = Axes.Both,
+                                                }), Score.User.CountryCode)
+                                                {
+                                                    Size = new Vector2(HEIGHT),
+                                                }.With(a => a.Badge.Shear = sheared ? -OsuGame.SHEAR : Vector2.Zero),
                                             },
                                             new FillFlowContainer
                                             {
@@ -530,11 +506,6 @@ namespace typebeat.Game.Screens.Select
             background.FadeColour(IsHovered ? backgroundColour.Lighten(0.2f) : backgroundColour, transition_duration, Easing.OutQuint);
             totalScoreBackground.FadeColour(IsHovered ? lightenedGradient : totalScoreBackgroundGradient, transition_duration, Easing.OutQuint);
             highlightGradient.FadeColour(getHighlightColour(Highlight, IsHovered ? 0.2f : 0), transition_duration, Easing.OutQuint);
-
-            if (IsHovered && currentMode != DisplayMode.Full)
-                rankLabelOverlay.FadeIn(transition_duration, Easing.OutQuint);
-            else
-                rankLabelOverlay.FadeOut(transition_duration, Easing.OutQuint);
         }
 
         private DisplayMode? currentMode;
@@ -558,42 +529,28 @@ namespace typebeat.Game.Screens.Select
         private void updateDisplayMode(DisplayMode mode)
         {
             double duration = currentMode == null ? 0 : transition_duration;
-            if (mode >= DisplayMode.Full)
-                rankLabelStandalone.FadeIn(duration, Easing.OutQuint).ResizeWidthTo(rank_label_width, duration, Easing.OutQuint);
-            else
-                rankLabelStandalone.FadeOut(duration, Easing.OutQuint).ResizeWidthTo(0, duration, Easing.OutQuint);
 
-            if (mode >= DisplayMode.Regular)
+            statisticsContainer.FadeIn(duration, Easing.OutQuint);
+
+            // Nothing is hidden for want of width: below the width for a line of statistics, they stack one above the other.
+            if (mode == DisplayMode.Regular)
             {
-                statisticsContainer.FadeIn(duration, Easing.OutQuint).MoveToX(0, duration, Easing.OutQuint);
                 statisticsContainer.Direction = FillDirection.Horizontal;
                 statisticsContainer.ScaleTo(1, duration, Easing.OutQuint);
             }
-            else if (mode >= DisplayMode.Compact)
+            else
             {
-                statisticsContainer.FadeIn(duration, Easing.OutQuint).MoveToX(0, duration, Easing.OutQuint);
                 statisticsContainer.Direction = FillDirection.Vertical;
                 statisticsContainer.ScaleTo(0.8f, duration, Easing.OutQuint);
             }
-            else
-                statisticsContainer.FadeOut(duration, Easing.OutQuint).MoveToX(statisticsContainer.DrawWidth, duration, Easing.OutQuint);
 
             currentMode = mode;
         }
 
         private DisplayMode getCurrentDisplayMode()
-        {
-            if (DrawWidth >= username_min_width + statistics_regular_min_width + expanded_right_content_width + rank_label_width)
-                return DisplayMode.Full;
-
-            if (DrawWidth >= username_min_width + statistics_regular_min_width + expanded_right_content_width)
-                return DisplayMode.Regular;
-
-            if (DrawWidth >= username_min_width + statistics_compact_min_width + expanded_right_content_width)
-                return DisplayMode.Compact;
-
-            return DisplayMode.Minimal;
-        }
+            => DrawWidth >= username_min_width + statistics_regular_min_width + expanded_right_content_width + rank_label_width
+                ? DisplayMode.Regular
+                : DisplayMode.Compact;
 
         ITooltip<ScoreInfo> IHasCustomTooltip<ScoreInfo>.GetCustomTooltip() => new LeaderboardScoreTooltip(colourProvider);
 
@@ -719,10 +676,15 @@ namespace typebeat.Game.Screens.Select
 
         private enum DisplayMode
         {
-            Minimal,
+            /// <summary>
+            /// The statistics one above the other, smaller.
+            /// </summary>
             Compact,
+
+            /// <summary>
+            /// The statistics side by side.
+            /// </summary>
             Regular,
-            Full
         }
 
         private partial class DateLabel : DrawableDate

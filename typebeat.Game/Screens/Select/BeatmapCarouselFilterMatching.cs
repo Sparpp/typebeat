@@ -78,6 +78,11 @@ namespace typebeat.Game.Screens.Select
             match &= !criteria.CircleSize.HasFilter || criteria.CircleSize.IsInRange(beatmap.Difficulty.CircleSize);
             match &= !criteria.OverallDifficulty.HasFilter || criteria.OverallDifficulty.IsInRange(beatmap.Difficulty.OverallDifficulty);
             match &= !criteria.Length.HasFilter || criteria.Length.IsInRange(beatmap.Length);
+            match &= !criteria.BPM.HasFilter || criteria.BPM.IsInRange(beatmap.BPM);
+            // A pace that is not measured yet is not a pace of 0: such a map matches no pace filter, as on the website.
+            match &= !criteria.TargetWpm.HasFilter || (beatmap.TargetWpm >= 0 && criteria.TargetWpm.IsInRange(beatmap.TargetWpm));
+            match &= !criteria.AverageWpm.HasFilter || (beatmap.AverageWpm >= 0 && criteria.AverageWpm.IsInRange(beatmap.AverageWpm));
+            match &= !criteria.AverageCpm.HasFilter || (beatmap.AverageWpm >= 0 && criteria.AverageCpm.IsInRange(beatmap.AverageWpm * TypingPaceProfile.CHARS_PER_WORD));
             match &= !criteria.LastPlayed.HasFilter || criteria.LastPlayed.IsInRange(beatmap.LastPlayed ?? DateTimeOffset.MinValue);
             match &= !criteria.DateRanked.HasFilter || (beatmap.BeatmapSet?.DateRanked != null && criteria.DateRanked.IsInRange(beatmap.BeatmapSet.DateRanked.Value));
             match &= !criteria.DateSubmitted.HasFilter || (beatmap.BeatmapSet?.DateSubmitted != null && criteria.DateSubmitted.IsInRange(beatmap.BeatmapSet.DateSubmitted.Value));
@@ -107,39 +112,15 @@ namespace typebeat.Game.Screens.Select
 
             match &= !criteria.DifficultyName.HasFilter || criteria.DifficultyName.Matches(beatmap.DifficultyName);
             match &= !criteria.Source.HasFilter || criteria.Source.Matches(beatmap.Metadata.Source);
+            match &= !criteria.Tags.HasFilter || criteria.Tags.Matches(beatmap.Metadata.Tags);
 
             // Each lang: term must name one of the map's languages (backlog 472: a map matches a language if ANY of
             // its languages is that one), so two terms find the maps that declare both. Same rule as the website's
             // language: operator (typebeat-web Search/BeatmapSearchSql.cs).
-            if (criteria.Languages.Count > 0)
+            if (criteria.Languages.Count > 0 || criteria.ExcludedLanguages.Count > 0)
             {
                 var languages = beatmap.Metadata.Languages;
-                match &= criteria.Languages.All(languages.Contains);
-            }
-
-            if (criteria.UserTags.Any())
-            {
-                foreach (var tagFilter in criteria.UserTags)
-                {
-                    if (tagFilter.ExcludeTerm)
-                    {
-                        // if `ExcludeTerm` is true, `Matches()` will return true if a user tag *doesn't match* the excluded term.
-                        // thus, every user tag must pass this filter.
-                        foreach (string tag in beatmap.Metadata.UserTags)
-                            match &= tagFilter.Matches(tag);
-                    }
-                    else
-                    {
-                        // if `ExcludeTerm` is false, `Matches()` will return true if a user tag *matches* the expected term.
-                        // the expected behaviour is that a beatmap should be displayed if at least one of the user tags passes the filter.
-                        bool anyTagMatched = false;
-
-                        foreach (string tag in beatmap.Metadata.UserTags)
-                            anyTagMatched |= tagFilter.Matches(tag);
-
-                        match &= anyTagMatched;
-                    }
-                }
+                match &= criteria.Languages.All(languages.Contains) && !criteria.ExcludedLanguages.Any(languages.Contains);
             }
 
             match &= !criteria.UserStarDifficulty.HasFilter || criteria.UserStarDifficulty.IsInRange(beatmap.StarRating);
@@ -156,7 +137,22 @@ namespace typebeat.Game.Screens.Select
             if (match && criteria.BeatmapSetId != null)
                 match &= criteria.BeatmapSetId == beatmap.BeatmapSet?.OnlineID;
 
-            return match;
+            if (match && criteria.OnlineSetID.HasFilter)
+            {
+                // A map that is not online has no ID to be above or below another, but it is not the one excluded either.
+                int id = beatmap.BeatmapSet?.OnlineID ?? -1;
+                match &= (id > 0 || criteria.OnlineSetID.InvertRange) && criteria.OnlineSetID.IsInRange(id);
+            }
+
+            if (!match) return false;
+
+            foreach (var term in criteria.Terms)
+            {
+                if (!CheckCriteriaMatch(beatmap, term))
+                    return false;
+            }
+
+            return true;
         }
     }
 }

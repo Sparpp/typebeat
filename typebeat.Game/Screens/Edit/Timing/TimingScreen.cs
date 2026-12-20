@@ -6,9 +6,15 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using osu.Framework.Allocation;
+using osu.Framework.Audio;
+using osu.Framework.Audio.Sample;
+using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.UserInterface;
+using osu.Framework.Input.Events;
 using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
@@ -17,6 +23,7 @@ using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Overlays;
 using typebeat.Game.Screens.Edit.Compose.Components.Timeline;
 using osuTK;
+using osuTK.Input;
 
 namespace typebeat.Game.Screens.Edit.Timing
 {
@@ -95,7 +102,7 @@ namespace typebeat.Game.Screens.Edit.Timing
                                     button("Offset −1 ms", () => adjust(offset, -1)), button("Offset +1 ms", () => adjust(offset, 1))),
                                 bpm,
                                 row(button("BPM −0.1", () => adjust(bpm, -0.1)), button("BPM +0.1", () => adjust(bpm, 0.1)),
-                                    button("Tap BPM", tap), button("Reset taps", () => taps.Clear())),
+                                    new TapBpmButton(this) { Text = "Tap BPM", Width = 180, Height = 32 }, button("Reset taps", () => taps.Clear())),
                                 meter,
                                 row(button("Apply", apply), button("Add at playhead", add), button("Delete section", delete)),
                                 status,
@@ -202,7 +209,7 @@ namespace typebeat.Game.Screens.Edit.Timing
             if (taps.Count > 16)
                 taps.RemoveAt(0);
             if (taps.Count > 1)
-                bpm.Current.Value = (60000 * (taps.Count - 1) / (now - taps[0])).ToString("0.######", CultureInfo.InvariantCulture);
+                bpm.Current.Value = (60000 * (taps.Count - 1) / (now - taps[0]) / clock.PlaybackRate.Value).ToString("0.######", CultureInfo.InvariantCulture);
         }
 
         private static RoundedButton button(string text, Action action) => new RoundedButton { Text = text, Width = 180, Height = 32, Action = action };
@@ -211,6 +218,77 @@ namespace typebeat.Game.Screens.Edit.Timing
             RelativeSizeAxes = Axes.X, AutoSizeAxes = Axes.Y, Direction = FillDirection.Full,
             Spacing = new Vector2(8), Children = children,
         };
+
+        private partial class TapBpmButton : RoundedButton, IHasPopover
+        {
+            private readonly TimingScreen screen;
+
+            public TapBpmButton(TimingScreen screen)
+            {
+                this.screen = screen;
+                Action = this.ShowPopover;
+            }
+
+            public Popover GetPopover() => new TapBpmPopover(screen);
+        }
+
+        /// <summary>
+        /// The tap session: the song plays while it is open and Space taps a beat, with the editor's word tick. It holds
+        /// focus, which wins Space from the editor's play/pause; Escape closes it, as it does any popover.
+        /// </summary>
+        private partial class TapBpmPopover : OsuPopover
+        {
+            private readonly TimingScreen screen;
+            private Sample? tick;
+
+            public TapBpmPopover(TimingScreen screen)
+            {
+                this.screen = screen;
+            }
+
+            [BackgroundDependencyLoader]
+            private void load(AudioManager audio)
+            {
+                tick = audio.Samples.Get(@"UI/metronome-tick");
+
+                Child = new OsuTextFlowContainer(t => t.Font = OsuFont.Default.With(size: 14))
+                {
+                    Width = 300,
+                    AutoSizeAxes = Axes.Y,
+                    Text = "The song is playing. Tap Space on every beat to set the BPM.\n\nPress Esc to stop.",
+                };
+            }
+
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+
+                State.BindValueChanged(s =>
+                {
+                    if (s.NewValue == Visibility.Visible)
+                    {
+                        screen.taps.Clear();
+                        screen.clock.Start();
+                    }
+                    else
+                        screen.clock.Stop();
+                }, true);
+            }
+
+            protected override bool OnKeyDown(KeyDownEvent e)
+            {
+                if (e.Key != Key.Space)
+                    return base.OnKeyDown(e);
+
+                if (!e.Repeat)
+                {
+                    screen.tap();
+                    tick?.Play();
+                }
+
+                return true;
+            }
+        }
 
         private partial class PointDropdown : FormDropdown<TimingControlPoint?>
         {

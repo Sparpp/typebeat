@@ -12,16 +12,18 @@ using osu.Framework.IO.Stores;
 namespace typebeat.Game.Audio
 {
     /// <summary>
-    /// The resource store behind the game's ONE gained-audio track store: every request is a beatmap
-    /// file plus the gain to apply to it, and the answer is a <see cref="ScaledAudioStream"/> over that
-    /// file (see <see cref="ScaledAudio"/> for what the gain does to it).
+    /// The resource store behind the beatmap track store: the beatmap files, where a request may also
+    /// name a gain to apply to the file (see <see cref="Key"/>). A plain path answers the file itself;
+    /// one with a gain answers a <see cref="ScaledAudioStream"/> over it (see <see cref="ScaledAudio"/>
+    /// for what the gain does to it).
     ///
     /// <para>WHY THE GAIN IS IN THE NAME. <c>AudioManager.GetTrackStore(store)</c> registers the store it
     /// builds in the audio manager's global collection, which only ever releases it on disposal, so a
-    /// store built per track load roots itself and everything it holds forever. There is therefore
-    /// exactly one of these for the lifetime of the beatmap cache, and since <c>ITrackStore.Get</c> takes
-    /// nothing but a name, the gain travels in the name (see <see cref="Key"/>). The store itself is
-    /// STATELESS: it caches no audio, holds no track, and a request decodes nothing by itself.</para>
+    /// store built per track load roots itself and everything it holds forever. A second store just for
+    /// gained tracks is no better: what is done to the beatmap track store (a song preview silences the
+    /// music through it) would not reach them. So every map's music comes from one store, and since
+    /// <c>ITrackStore.Get</c> takes nothing but a name, the gain travels in the name. The store itself
+    /// is STATELESS: it caches no audio, holds no track, and a request decodes nothing by itself.</para>
     /// </summary>
     internal sealed class ScaledAudioStore : IResourceStore<byte[]>
     {
@@ -48,6 +50,9 @@ namespace typebeat.Game.Audio
 
         public Stream? GetStream(string name)
         {
+            if (name?.Contains(separator) != true)
+                return files.GetStream(name);
+
             if (!tryParse(name, out string path, out double gain))
                 return null;
 
@@ -79,11 +84,8 @@ namespace typebeat.Game.Audio
 
         public Task<byte[]> GetAsync(string name, CancellationToken cancellationToken = default) => Task.Run(() => Get(name), cancellationToken);
 
-        /// <summary>
-        /// Nothing to enumerate: a request is a file AND a gain, and the gains a set of maps asks for are
-        /// not this store's to know.
-        /// </summary>
-        public IEnumerable<string> GetAvailableResources() => Array.Empty<string>();
+        /// <summary>The files themselves: the gains a set of maps asks for are not this store's to know.</summary>
+        public IEnumerable<string> GetAvailableResources() => files.GetAvailableResources();
 
         /// <summary>
         /// Nothing to release: the file store is owned by the beatmap cache, and the streams handed out

@@ -49,13 +49,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             return from + (float)fraction * (PositionOf(line.EndTime) - from);
         }
 
-        private void addBackingLineBounds(TypeBeatHitObject hitObject)
+        private void addBackingLineBounds(TypeBeatHitObject hitObject, LineVisuals visuals)
         {
             if (hitObject.Line.BackingVocals.Count == 0)
                 return;
 
-            backingAnchorLayer.Add(addTo(backingLineBounds, new BackingLineBound(hitObject, end: false)));
-            backingAnchorLayer.Add(addTo(backingLineBounds, new BackingLineBound(hitObject, end: true)));
+            visuals.Add(backingAnchorLayer, backingLineBounds, new BackingLineBound(hitObject, end: false));
+            visuals.Add(backingAnchorLayer, backingLineBounds, new BackingLineBound(hitObject, end: true));
         }
 
         /// <summary>The fractions of the stage (and so of a line's band) the line's lyric starts and ends at in gameplay, or null until it is measured.</summary>

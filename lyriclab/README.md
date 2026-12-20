@@ -449,9 +449,16 @@ uv pip install --python .venv\Scripts\python.exe demucs==4.0.1
 uv pip install --python .venv\Scripts\python.exe phonemizer espeakng-loader
 ```
 
-(torch 2.5.x pinned deliberately: 2.6 flips `torch.load(weights_only=True)`
-which breaks Demucs checkpoint loading. Python 3.11 pinned for wheel
-coverage.)
+(On an NVIDIA card: `--index-url https://download.pytorch.org/whl/cu128` with
+torch and torchaudio 2.7.1, which is what the game installs there. That build
+covers every card from the GTX 900 series to the RTX 50 series, and loads the
+Demucs checkpoint; torch 2.6's `weights_only` change does not reach the way
+Demucs 4.0.1 fetches it. The CPU install stays on 2.5.1. Python 3.11 pinned for
+wheel coverage.)
+
+A stage that fails on the GPU for any reason (a card this torch does not
+support, too little memory, a driver fault) is run again on the CPU, with one
+log line saying so: `on_gpu_or_cpu`.
 
 `setup.ps1` / `setup.sh` do the same (the fused-evidence pair best effort, by
 its own call, then the model files through `ensure_model_files`) and, as their
@@ -461,7 +468,8 @@ as "Repair" in the game's settings, and Repair keeps it (writing the sentinel)
 if its packages import, or rebuilds it if they do not. The pair is not part of
 that import check, so a platform without an `espeakng-loader` wheel still
 installs. `setup.ps1 -Update` / `setup.sh --update` bring a completed install
-up to the script's package set in place (torch untouched, nothing removed)
+up to the script's package set in place (nothing removed; torch is replaced
+only when it sees the NVIDIA card and cannot compute on it)
 and fetch any model file not yet in place; the game's Update button runs it
 after copying newer scripts.
 

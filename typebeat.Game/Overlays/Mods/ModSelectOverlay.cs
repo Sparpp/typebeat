@@ -127,6 +127,8 @@ namespace typebeat.Game.Overlays.Mods
         [Resolved]
         private ScreenFooter? footer { get; set; }
 
+        public override bool StraightEdges => true;
+
         public ModSelectOverlay(OverlayColourScheme colourScheme = OverlayColourScheme.Green)
             : base(colourScheme)
         {
@@ -170,7 +172,8 @@ namespace typebeat.Game.Overlays.Mods
                                         Anchor = Anchor.BottomLeft,
                                         Origin = Anchor.BottomLeft,
                                         Direction = FillDirection.Horizontal,
-                                        Shear = OsuGame.SHEAR,
+                                        // Straightened about the same bottom left origin, so each column's bottom edge keeps its place.
+                                        Shear = StraightEdges ? Vector2.Zero : OsuGame.SHEAR,
                                         RelativeSizeAxes = Axes.Y,
                                         AutoSizeAxes = Axes.X,
                                         Margin = new MarginPadding { Horizontal = 70 },
@@ -650,7 +653,7 @@ namespace typebeat.Game.Overlays.Mods
             void hideOverlay()
             {
                 if (footer != null)
-                    footer.BackButton.TriggerClick();
+                    footer.TriggerBack();
                 else
                     Hide();
             }
@@ -743,7 +746,7 @@ namespace typebeat.Game.Overlays.Mods
                     // DrawWidth/DrawPosition do not include shear effects, and we want to know the full extents of the columns post-shear,
                     // so we have to manually compensate.
                     var topLeft = column.ToSpaceOfOtherDrawable(Vector2.Zero, ScrollContent);
-                    var bottomRight = column.ToSpaceOfOtherDrawable(new Vector2(column.DrawWidth - column.DrawHeight * OsuGame.SHEAR.X, 0), ScrollContent);
+                    var bottomRight = column.ToSpaceOfOtherDrawable(new Vector2(column.DrawWidth - column.DrawHeight * Child.Shear.X, 0), ScrollContent);
 
                     bool isCurrentlyVisible = Precision.AlmostBigger(topLeft.X, leftVisibleBound)
                                               && Precision.DefinitelyBigger(rightVisibleBound, bottomRight.X);

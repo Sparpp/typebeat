@@ -1376,6 +1376,117 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void RippleTrimCutsTheWordAndPullsTheRestOfTheLineIn()
+        {
+            var editorBeatmap = createThreeWordBeatmap();
+            var line = lineAt(editorBeatmap, 0); // alpha [1000, 2000], beta [2100, 3000], gamma [3100, 4500]
+            var next = lineAt(editorBeatmap, 1).Line;
+
+            int changes = 0;
+            editorBeatmap.TransactionEnded += () => changes++;
+
+            Assert.That(TypeBeatEditorOperations.RippleTrimWord(editorBeatmap, line, 0, 1600), Is.True);
+
+            Assert.That(changes, Is.EqualTo(1), "one undo step");
+            assertWords(line, ("alpha", 1000, 1600, TimingSource.Explicit), ("beta", 1700, 2600, TimingSource.Explicit), ("gamma", 2700, 4100, TimingSource.Explicit));
+            Assert.That(line.Line.EndTime, Is.EqualTo(5000), "the line keeps its own bounds");
+            Assert.That(line.Line.SingEndTime, Is.EqualTo(4100), "the sung end follows the last word");
+            Assert.That(lineAt(editorBeatmap, 1).Line, Is.SameAs(next), "the next line is untouched");
+
+            assertReloadStable(editorBeatmap);
+        }
+
+        [Test]
+        public void RippleTrimKeepsTouchingWordsTouchingAndCarriesTheirSubdivisions()
+        {
+            var editorBeatmap = createTouchingBeatmap(alphaSyllables: new[] { 1200.0, 1700.0 }, betaSyllables: new[] { 2400.0 });
+            var line = lineAt(editorBeatmap, 0); // alpha [1000, 2000] touches beta [2000, 2800]
+
+            // A playhead between milliseconds, where adding a delta back on could leave the two a hair apart.
+            const double cut = 1500.1;
+            Assert.That(TypeBeatEditorOperations.RippleTrimWord(editorBeatmap, line, 0, cut), Is.True);
+
+            var alpha = line.Line.Units[0];
+            var beta = line.Line.Units[1];
+            Assert.That(alpha.EndTime, Is.EqualTo(cut));
+            Assert.That(beta.StartTime, Is.EqualTo(cut));
+            Assert.That(beta.EndTime, Is.EqualTo(2300.1).Within(1e-6));
+            Assert.That(alpha.SyllableBoundaries, Is.EqualTo(new[] { 1200.0 }), "what the cut took is gone");
+            Assert.That(beta.SyllableBoundaries.Single(), Is.EqualTo(1900.1).Within(1e-6), "the moved word keeps its shape");
+        }
+
+        /// <summary>
+        /// "one two three" touch, "four" stands after a gap and "five" touches it. The edge between one and two takes two
+        /// and three along, up to four and no further, and down to one's shortest length.
+        /// </summary>
+        [TestCase(1500.1, 1500.1)]
+        [TestCase(1250, 1250)]
+        [TestCase(9000, 1700)]
+        [TestCase(0, 1005)]
+        public void RippleDragMovesTheTouchingRunUpToTheNextWord(double target, double expected)
+        {
+            var editorBeatmap = createLocalEditBeatmap("one two three four five", 1000, 3500, (1000, 1400), (1400, 1900), (1900, 2300), (2600, 3000), (3000, 3500));
+            var line = lineAt(editorBeatmap, 0);
+
+            int changes = 0;
+            editorBeatmap.TransactionEnded += () => changes++;
+
+            TypeBeatEditorOperations.RippleUnitBoundary(editorBeatmap, line, 0, target);
+
+            var units = line.Line.Units;
+            Assert.That(changes, Is.EqualTo(1), "one undo step");
+            Assert.That((units[0].StartTime, units[0].EndTime), Is.EqualTo((1000d, expected)));
+            Assert.That(units[1].StartTime, Is.EqualTo(expected), "still touching");
+            Assert.That(units[1].EndTime, Is.EqualTo(expected + 500).Within(1e-6));
+            Assert.That(units[2].StartTime, Is.EqualTo(units[1].EndTime), "still touching");
+            Assert.That(units[2].EndTime, Is.EqualTo(expected + 900).Within(1e-6));
+            Assert.That(units.Skip(3).Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (2600d, 3000d), (3000d, 3500d) }), "past the gap nothing moves");
+        }
+
+        /// <summary>A run that reaches the line's last word stops at the next line, and the sung end goes with it.</summary>
+        [Test]
+        public void RippleDragStopsAtTheEndOfTheLine()
+        {
+            var editorBeatmap = createTouchingBeatmap();
+            var line = lineAt(editorBeatmap, 0); // alpha [1000, 2000], beta [2000, 2800], line end 3000
+
+            TypeBeatEditorOperations.RippleUnitBoundary(editorBeatmap, line, 0, 2900);
+
+            assertWords(line, ("alpha", 1000, 2200, TimingSource.Explicit), ("beta", 2200, 3000, TimingSource.Explicit));
+            Assert.That(line.Line.SingEndTime, Is.EqualTo(3000));
+            assertReloadStable(editorBeatmap);
+        }
+
+        [Test]
+        public void RippleDragIgnoresWordsThatDoNotTouch()
+        {
+            var editorBeatmap = createThreeWordBeatmap();
+            var line = lineAt(editorBeatmap, 0);
+            var before = line.Line;
+
+            foreach (int left in new[] { -1, 0, 1, 2, 7 })
+                TypeBeatEditorOperations.RippleUnitBoundary(editorBeatmap, line, left, 2500);
+
+            Assert.That(line.Line, Is.SameAs(before));
+        }
+
+        /// <summary>At or before its start, too close after it, or at or past its end: there is nothing to cut.</summary>
+        [TestCase(900)]
+        [TestCase(1000)]
+        [TestCase(1004)]
+        [TestCase(2000)]
+        [TestCase(2050)]
+        public void RippleTrimOutsideTheWordIsRefused(double time)
+        {
+            var editorBeatmap = createThreeWordBeatmap();
+            var line = lineAt(editorBeatmap, 0);
+            var before = line.Line;
+
+            Assert.That(TypeBeatEditorOperations.RippleTrimWord(editorBeatmap, line, 0, time), Is.False);
+            Assert.That(line.Line, Is.SameAs(before));
+        }
+
+        [Test]
         public void SharedUnitBoundaryClampsToBothMinSpans()
         {
             var editorBeatmap = createTouchingBeatmap();
@@ -2269,6 +2380,61 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 ("the", 2500, 2700, explicit_timing), ("walrus", 2750, 3900, explicit_timing));
             Assert.That(lineAt(editorBeatmap, 0).Line.SingEndTime, Is.EqualTo(3900), "the sung end came back with it");
             Assert.That(changeHandler.CanUndo.Value, Is.False, "and that was the only step");
+        }
+
+        /// <summary>
+        /// A divider times the piece on its right, so retyping the other pieces of a word leaves it where it
+        /// was, whether or not the number of pieces changed with them. "fortold" is [1000,2000] and "me"
+        /// [2500,3000].
+        /// </summary>
+        [TestCase("for|told me", "4|told me", new[] { 1200d }, TestName = "RetypedWordKeepsTheCutOfAnUnchangedPiece(first piece)")]
+        [TestCase("for|to|ld me", "4|to|ld me", new[] { 1200d, 1600d }, TestName = "RetypedWordKeepsTheCutOfAnUnchangedPiece(first of three)")]
+        [TestCase("for|to|ld me", "4|told me", new[] { 1200d }, TestName = "RetypedWordKeepsTheCutOfAnUnchangedPiece(a cut taken out)")]
+        [TestCase("for|told me", "4|to|ld me", new[] { 1200d, 1600d }, TestName = "RetypedWordKeepsTheCutOfAnUnchangedPiece(a cut put in)")]
+        [TestCase("for|to|ld me", "to|ld me", new[] { 1600d }, TestName = "RetypedWordKeepsTheCutOfAnUnchangedPiece(first piece typed out)")]
+        [TestCase("for|told me", "4|told it me", new[] { 1200d }, TestName = "RetypedWordKeepsTheCutOfAnUnchangedPiece(a word added)")]
+        public void RetypedWordKeepsTheCutOfAnUnchangedPiece(string before, string after, double[] expected)
+        {
+            var editorBeatmap = createLocalEditBeatmap(before.Replace("|", string.Empty), 1000, 3000, (1000, 2000), (2500, 3000));
+            subdivide(editorBeatmap, 0, 0, before.StartsWith("for|to|ld", StringComparison.Ordinal) ? new[] { 1200d, 1600d } : new[] { 1200d },
+                before.StartsWith("for|to|ld", StringComparison.Ordinal) ? new[] { 3, 5 } : new[] { 3 });
+            var line = lineAt(editorBeatmap, 0);
+
+            Assert.That(TypeBeatEditorOperations.PipeDisplayText(line.Line), Is.EqualTo(before));
+            Assert.That(TypeBeatEditorOperations.SetLineText(editorBeatmap, line, after), Is.True);
+
+            Assert.That(TypeBeatEditorOperations.PipeDisplayText(line.Line), Is.EqualTo(after));
+            Assert.That(line.Line.Units[0].SyllableBoundaries, Is.EqualTo(expected).Within(1e-6));
+            assertReloadStable(editorBeatmap);
+        }
+
+        /// <summary>A rest prints the same pipe and starts the same piece, so it stays with it too.</summary>
+        [Test]
+        public void RetypedWordKeepsTheRestBeforeAnUnchangedPiece()
+        {
+            var editorBeatmap = createLocalEditBeatmap("fortold me", 1000, 3000, (1000, 2000), (2500, 3000));
+            subdivide(editorBeatmap, 0, 0, rests: new[] { new WordPause(1200, 1600, 3) });
+            var line = lineAt(editorBeatmap, 0);
+
+            TypeBeatEditorOperations.SetLineText(editorBeatmap, line, "4|told me");
+
+            Assert.That(line.Line.Units[0].Pauses, Is.EqualTo(new[] { new WordPause(1200, 1600, 1) }));
+            Assert.That(line.Line.Units[0].SyllableBoundaries, Is.Empty);
+            assertReloadStable(editorBeatmap);
+        }
+
+        /// <summary>Two words written as one, the first respelled: the second still starts when it was sung.</summary>
+        [Test]
+        public void WordsJoinedByACutKeepTheStartOfTheSecond()
+        {
+            var editorBeatmap = createLocalEditBeatmap("for told me", 1000, 3000, (1000, 1200), (1200, 2000), (2500, 3000));
+            var line = lineAt(editorBeatmap, 0);
+
+            TypeBeatEditorOperations.SetLineText(editorBeatmap, line, "4|told me");
+
+            assertWords(line, ("4told", 1000, 2000, explicit_timing), ("me", 2500, 3000, explicit_timing));
+            Assert.That(line.Line.Units[0].SyllableBoundaries, Is.EqualTo(new[] { 1200d }).Within(1e-6));
+            assertReloadStable(editorBeatmap);
         }
 
         #endregion

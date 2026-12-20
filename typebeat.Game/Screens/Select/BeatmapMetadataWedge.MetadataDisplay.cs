@@ -7,7 +7,6 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Localisation;
 using typebeat.Game.Graphics;
-using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays;
@@ -20,50 +19,22 @@ namespace typebeat.Game.Screens.Select
         public partial class MetadataDisplay : FillFlowContainer
         {
             private readonly OsuSpriteText labelText;
-            private readonly OsuSpriteText contentText;
-            private readonly OsuSpriteText contentLinkText;
-            private readonly OsuHoverContainer contentLink;
-            private readonly DrawableDate contentDate;
             private readonly TagsLine contentTags;
             private readonly LoadingSpinner contentLoading;
 
-            private (LocalisableString value, Action? linkAction)? data;
-
-            public (LocalisableString value, Action? linkAction)? Data
-            {
-                get => data;
-                set
-                {
-                    data = value;
-
-                    if (value?.linkAction != null)
-                        setLink(value.Value.value, value.Value.linkAction);
-                    else if (value.HasValue)
-                        setText(value.Value.value);
-                    else
-                        setLoading();
-                }
-            }
-
-            public DateTimeOffset? Date
+            /// <summary>
+            /// The items to show and what clicking each one does, or null while they are still loading.
+            /// </summary>
+            public (LocalisableString text, Action action)[]? Tags
             {
                 set
                 {
-                    if (value != null)
-                        setDate(value.Value);
-                    else
-                        setText("-");
-                }
-            }
+                    contentTags.Tags = value ?? [];
 
-            public (string[] tags, Action<string> searchAction)? Tags
-            {
-                set
-                {
-                    if (value != null)
-                        setTags(value.Value.tags, value.Value.searchAction);
+                    if (value == null)
+                        contentLoading.Show();
                     else
-                        setLoading();
+                        contentLoading.Hide();
                 }
             }
 
@@ -87,20 +58,6 @@ namespace typebeat.Game.Screens.Select
                         Height = OsuFont.Style.Caption1.Size,
                         Children = new Drawable[]
                         {
-                            contentText = new TruncatingSpriteText
-                            {
-                                RelativeSizeAxes = Axes.X,
-                                Font = OsuFont.Style.Caption1,
-                            },
-                            contentLink = new OsuHoverContainer
-                            {
-                                AutoSizeAxes = Axes.Both,
-                                Child = contentLinkText = new TruncatingSpriteText
-                                {
-                                    Font = OsuFont.Style.Caption1,
-                                },
-                            },
-                            contentDate = new DrawableDate(default, OsuFont.Style.Caption1.Size, false),
                             contentTags = new TagsLine(),
                             contentLoading = new LoadingSpinner
                             {
@@ -119,61 +76,6 @@ namespace typebeat.Game.Screens.Select
             private void load(OverlayColourProvider colourProvider)
             {
                 labelText.Colour = colourProvider.Content1;
-                contentText.Colour = colourProvider.Content2;
-                contentLink.IdleColour = colourProvider.Light2;
-            }
-
-            protected override void Update()
-            {
-                base.Update();
-                contentLinkText.MaxWidth = ChildSize.X;
-            }
-
-            private void clear()
-            {
-                contentText.Text = string.Empty;
-                contentLinkText.Text = string.Empty;
-                contentDate.Hide();
-                contentTags.Tags = Array.Empty<string>();
-                contentLoading.Hide();
-            }
-
-            private void setText(LocalisableString text)
-            {
-                clear();
-
-                contentText.Text = text;
-            }
-
-            private void setLink(LocalisableString text, Action action)
-            {
-                clear();
-
-                contentLinkText.Text = text;
-                contentLink.Action = action;
-            }
-
-            private void setDate(DateTimeOffset date)
-            {
-                clear();
-
-                contentDate.Show();
-                contentDate.Date = date;
-            }
-
-            private void setTags(string[] tags, Action<string> searchAction)
-            {
-                clear();
-
-                contentTags.PerformSearch = searchAction;
-                contentTags.Tags = tags;
-            }
-
-            private void setLoading()
-            {
-                clear();
-
-                contentLoading.Show();
             }
         }
     }

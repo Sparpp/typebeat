@@ -178,12 +178,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(engine.Lines[0].Cells[1].State, Is.EqualTo(wordSkip ? CellState.Abandoned : CellState.Untyped));
             ReplayEngineFeed.RebuildTo(engine, frames, 2800);
             var cells = engine.Lines[0].Cells.Select(c => (c.State, c.TypedChar, c.JudgedDelta)).ToArray();
-            double wpm = engine.LiveWpm;
+            double wpm = engine.LiveRollingWpm;
             ReplayEngineFeed.RebuildTo(engine, frames, 1150);
             Assert.That(engine.JapanesePending, Is.EqualTo("t"));
             ReplayEngineFeed.RebuildTo(engine, frames, 2800);
             Assert.That(engine.Lines[0].Cells.Select(c => (c.State, c.TypedChar, c.JudgedDelta)), Is.EqualTo(cells));
-            Assert.That(engine.LiveWpm, Is.EqualTo(wpm));
+            Assert.That(engine.LiveRollingWpm, Is.EqualTo(wpm));
         }
 
         private static TypingEngine create(string original, string romaji, bool literate = false, string captionSpace = " ", bool wordOriginals = true)

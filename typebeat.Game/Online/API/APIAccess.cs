@@ -63,6 +63,11 @@ namespace typebeat.Game.Online.API
         /// </summary>
         public string ClientInstance { get; }
 
+        /// <summary>
+        /// This computer's id, empty if it has none (<see cref="DeviceIdentifier"/>).
+        /// </summary>
+        public string ClientDevice { get; } = DeviceIdentifier.Current;
+
         public Exception LastLoginError { get; private set; }
 
         public string ProvidedUsername { get; private set; }

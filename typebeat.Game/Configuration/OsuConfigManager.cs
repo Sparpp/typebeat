@@ -81,8 +81,6 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.Skin, SkinInfo.ARGON_SKIN.ToString());
 
             SetDefault(OsuSetting.BeatmapDetailTab, BeatmapDetailTab.Local);
-            SetDefault(OsuSetting.BeatmapLeaderboardSortMode, LeaderboardSortMode.Score);
-            SetDefault(OsuSetting.BeatmapDetailModsFilter, false);
 
             SetDefault(OsuSetting.SeparateAllDifficulties, false);
             SetDefault(OsuSetting.DisplayStarsMinimum, 0.0, 0, 10, 0.1);
@@ -101,9 +99,8 @@ namespace typebeat.Game.Configuration
 
             SetDefault(OsuSetting.ProfileCoverExpanded, true);
 
-            SetDefault(OsuSetting.ToolbarClockDisplayMode, ToolbarClockDisplayMode.Full);
-
             SetDefault(OsuSetting.SongSelectBackgroundBlur, false);
+            SetDefault(OsuSetting.SongSelectMetadataExpanded, true);
 
             // Online settings
             SetDefault(OsuSetting.Username, string.Empty);
@@ -420,8 +417,6 @@ namespace typebeat.Game.Configuration
         // writes the file without it. Do not reuse the name for something else.
 
         BeatmapDetailTab,
-        BeatmapLeaderboardSortMode,
-        BeatmapDetailModsFilter,
         Username,
         SavePassword,
         SaveUsername,
@@ -434,7 +429,11 @@ namespace typebeat.Game.Configuration
         ModSelectHotkeyStyle,
         ShowFpsDisplay,
         BeatmapListingCardSize,
-        ToolbarClockDisplayMode,
+
+        // NOTE: ToolbarClockDisplayMode used to sit here, for the toolbar clock that was removed.
+        // A stored "ToolbarClockDisplayMode = ..." line in game.ini is skipped on load and dropped
+        // on the next save, the same as Prefer24HourTime above. Do not reuse the name.
+
         SongSelectBackgroundBlur,
         Version,
         ShowFirstRunSetup,
@@ -542,6 +541,12 @@ namespace typebeat.Game.Configuration
         /// (<see cref="OsuConfigManager.SeedHitsoundVolume"/>). Bookkeeping, not a setting: no control shows it.
         /// </summary>
         HitsoundVolumeSeeded,
+
+        /// <summary>
+        /// Whether song select's left panel has its dropdown (mapper tags and typing pace) open. Open on a first visit;
+        /// after that it stays as the player last left it.
+        /// </summary>
+        SongSelectMetadataExpanded,
 
         // NOTE (backlog 483): the legacy osu! settings below were retired after an audit found they did
         // nothing in type!beat or misled the player. Their readers now use what the setting defaulted

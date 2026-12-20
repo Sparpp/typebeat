@@ -2298,6 +2298,40 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
+        /// <summary>
+        /// A process the GPU driver killed (an access violation, an abort) is run again without the GPU. The
+        /// script's own failures are not: it has already tried the CPU by then.
+        /// </summary>
+        [TestCase(-1073741819, true, 2)]
+        [TestCase(3, true, 2)]
+        [TestCase(139, true, 2)]
+        [TestCase(0, true, 1)]
+        [TestCase(1, true, 1)]
+        [TestCase(2, true, 1)]
+        [TestCase(ImportProcessRunner.CANCELLED_EXIT_CODE, true, 1)]
+        [TestCase(-1073741819, false, 1)]
+        public async Task AProcessThatDiesOnTheGpuIsRunAgainOnTheCpu(int firstExit, bool gpu, int expectedRuns)
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo();
+
+            foreach (string arg in gpu ? new[] { "align_lyrics.py", "a.mp3", "--device", "cuda", "--anchors", "ref" } : new[] { "align_lyrics.py", "a.mp3", "--anchors", "ref" })
+                psi.ArgumentList.Add(arg);
+
+            var runs = new List<string>();
+
+            var result = await LyricMapImporter.RunAlignerProcessAsync(psi, _ => { }, CancellationToken.None, (p, _, _) =>
+            {
+                runs.Add(string.Join(' ', p.ArgumentList));
+                return Task.FromResult((runs.Count == 1 ? firstExit : 0, string.Empty));
+            }).ConfigureAwait(false);
+
+            Assert.That(runs, Has.Count.EqualTo(expectedRuns));
+            Assert.That(result.ExitCode, Is.EqualTo(expectedRuns == 2 ? 0 : firstExit));
+
+            if (expectedRuns == 2)
+                Assert.That(runs[1], Is.EqualTo("align_lyrics.py a.mp3 --anchors ref"));
+        }
+
         [Test]
         public void SeparateOnlyArgumentsCarryTheGpuDevice()
         {

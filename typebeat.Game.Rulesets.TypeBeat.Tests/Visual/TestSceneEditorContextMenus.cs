@@ -9,6 +9,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.UserInterface;
+using osu.Framework.Input;
 using osu.Framework.Platform;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
@@ -145,6 +146,63 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestRippleTrimCutsTheWordUnderThePlayheadFromTheKeyAndTheMenu()
+        {
+            // Line 1: red [3000, 3400], apple [3400, 4000], pie [4000, 4600].
+            seekInto(1, 3200);
+            AddStep("select pie, which the playhead is not in", () => state().SelectUnit(2));
+            AddStep("press W", () => InputManager.Key(Key.W));
+            AddAssert("nothing was cut", () => timesOf(1), () => Is.EqualTo(new[] { 3000d, 3400, 3400, 4000, 4000, 4600 }));
+
+            AddStep("select red", () => state().SelectUnit(0));
+            AddStep("press W", () => InputManager.Key(Key.W));
+            AddAssert("red ends at the playhead, the rest followed", () => timesOf(1), () => Is.EqualTo(new[] { 3000d, 3200, 3200, 3800, 3800, 4400 }));
+            AddAssert("the selection moved on to apple", () => state().SelectedUnitIndices.SequenceEqual(new[] { 1 }));
+
+            seekInto(1, 3500);
+            AddStep("select nothing", () => state().ClearUnitSelection());
+            AddStep("press W", () => InputManager.Key(Key.W));
+            AddAssert("the word under the playhead was cut", () => timesOf(1), () => Is.EqualTo(new[] { 3000d, 3200, 3200, 3500, 3500, 4100 }));
+            AddAssert("still nothing selected", () => state().SelectedUnitIndices.Count == 0);
+
+            seekInto(1, 3900);
+            AddStep("click into the line's lyric box", () =>
+            {
+                InputManager.MoveMouseTo(lyricBox());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("focused", () => lyricBox().HasFocus);
+            AddStep("type a W", () => InputManager.Key(Key.W));
+            AddAssert("typing cuts nothing", () => timesOf(1), () => Is.EqualTo(new[] { 3000d, 3200, 3200, 3500, 3500, 4100 }));
+            AddStep("leave the box", () => ((IFocusManager)InputManager).ChangeFocus(null));
+
+            showOnStrip(3500);
+            rightClick("right-click red", () => strip().WordBlockOf(lineAt(1), 0).ScreenSpaceDrawQuad.Centre);
+            AddUntilStep("greyed, as the playhead is not in red", () => menuOpen() && item("Ripple trim").Action.Disabled);
+            AddStep("close the menu", () => contextMenu().Close());
+            rightClick("right-click pie", () => strip().WordBlockOf(lineAt(1), 2).ScreenSpaceDrawQuad.Centre);
+            clickItem("Ripple trim");
+            AddAssert("pie was cut", () => timesOf(1), () => Is.EqualTo(new[] { 3000d, 3200, 3200, 3500, 3500, 3900 }));
+
+            AddStep("undo", () => Editor.Undo());
+            AddUntilStep("pie is back", () => timesOf(1).Last(), () => Is.EqualTo(4100));
+        }
+
+        private void seekInto(int line, double time)
+        {
+            AddStep($"select line {line} and seek to {time}", () =>
+            {
+                state().SelectLine(lineAt(line));
+                EditorClock.Seek(time);
+            });
+            AddUntilStep("there", () => !EditorClock.IsSeeking && EditorClock.CurrentTime == time && state().ActiveLine.Value == lineAt(line));
+        }
+
+        private OsuTextBox lyricBox() => rowOf(1).ChildrenOfType<OsuTextBox>().First();
+
+        private double[] timesOf(int line) => lineAt(line).Line.Units.SelectMany(u => new[] { u.StartTime, u.EndTime }).ToArray();
+
+        [Test]
         public void TestMoveToBackingTrackAndBackKeepsTheWordWhereItIsSung()
         {
             AddStep("select line 1", () => state().SelectLine(lineAt(1)));
@@ -243,6 +301,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestPasteWordsHereWorksPastTheLastLine()
+        {
+            AddStep("copy line 0's hello", () =>
+            {
+                state().SelectLine(lineAt(0));
+                compose().ApplySelection();
+                state().SelectUnit(0);
+                compose().Copy();
+            });
+            showOnStrip(8000);
+
+            rightClick("right-click past the last line", () => at(8000));
+            clickItem("Paste words here");
+
+            AddUntilStep("the last line took hello", () => lineAt(2).Line.RawText, () => Is.EqualTo("third line hello"));
+            AddAssert("at the time right-clicked", () => lineAt(2).Line.Units[2].StartTime, () => Is.EqualTo(8000).Within(2));
+            AddUntilStep("it is the line shown, with hello selected", () => state().ActiveLine.Value == lineAt(2) && state().SelectedUnitIndices.SequenceEqual(new[] { 2 }));
+        }
+
+        [Test]
         public void TestUnderReviewTheMenusOfferNoEdits()
         {
             AddStep("have a sent flag of their own", () =>
@@ -289,6 +367,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             rightClick("right-click it again", () => strip().ReviewPinFor(9100)!.ScreenSpaceDrawQuad.Centre);
             clickItem("Withdraw");
             AddUntilStep("withdrawn", () => server.RequestsOf<WithdrawMapReviewFlagRequest>().Count(), () => Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TestTheOwnerHasNoMenuOnAFlag()
+        {
+            AddStep("be the owner", () =>
+            {
+                server.List = ReviewTestSetup.OwnerList();
+                ReviewSession.Refresh();
+            });
+            AddUntilStep("read as the owner", () => ReviewSession.IsOwner && ReviewSession.FetchState.Value == ReviewFetchState.Loaded);
+            AddStep("view the first review", () => ReviewSession.Select(501));
+            showOnStrip(2000);
+
+            AddUntilStep("its flag is on the strip", () => strip().ReviewPinFor(9001) is Drawable pin && pin.IsPresent);
+            rightClick("right-click it", () => strip().ReviewPinFor(9001)!.ScreenSpaceDrawQuad.Centre);
+            AddWaitStep("give a menu time to open", 3);
+            AddAssert("no menu", () => !menuOpen());
         }
 
         [Test]

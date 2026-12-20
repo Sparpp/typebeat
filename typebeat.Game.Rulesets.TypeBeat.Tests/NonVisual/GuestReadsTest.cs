@@ -181,6 +181,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                         Assert.That(Guid.TryParseExact(api.ClientInstance, "N", out _), Is.True, "a fresh install creates its id");
                         Assert.That(server.ClientInstance, Is.EqualTo(api.ClientInstance), "and sends it");
                         Assert.That(config.Get<string>(OsuSetting.ClientInstance), Is.EqualTo(api.ClientInstance), "and keeps it");
+                        Assert.That(server.ClientDevice ?? string.Empty, Is.EqualTo(api.ClientDevice), "the computer's id goes with it, when there is one");
                     });
                 }
                 finally
@@ -225,6 +226,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             private readonly ConcurrentQueue<string> paths = new ConcurrentQueue<string>();
             private volatile bool sawAuthorization;
             private volatile string? clientInstance;
+            private volatile string? clientDevice;
             private volatile bool disposed;
 
             public string Root { get; }
@@ -234,6 +236,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             public bool SawAuthorization => sawAuthorization;
 
             public string? ClientInstance => clientInstance;
+
+            public string? ClientDevice => clientDevice;
 
             public StubServer()
             {
@@ -281,6 +285,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                                 sawAuthorization = true;
                             else if (header.StartsWith("x-client-instance:", StringComparison.OrdinalIgnoreCase))
                                 clientInstance = header["x-client-instance:".Length..].Trim();
+                            else if (header.StartsWith("x-client-device:", StringComparison.OrdinalIgnoreCase))
+                                clientDevice = header["x-client-device:".Length..].Trim();
                         }
 
                         byte[] body = Encoding.UTF8.GetBytes(@"{""ends_at"":""2030-01-01T00:00:00+00:00"",""backgrounds"":[]}");

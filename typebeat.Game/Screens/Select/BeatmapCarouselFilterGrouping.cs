@@ -82,8 +82,7 @@ namespace typebeat.Game.Screens.Select
 
                         addItem(groupItem = new CarouselItem(group)
                         {
-                            DrawHeight = PanelGroup.HEIGHT,
-                            DepthLayer = -2,
+                            DrawHeight = HandGeometry.SLOT_LENGTH,
                         });
                     }
 
@@ -111,8 +110,7 @@ namespace typebeat.Game.Screens.Select
 
                                 addItem(new CarouselItem(groupedBeatmapSet)
                                 {
-                                    DrawHeight = PanelBeatmapSet.HEIGHT,
-                                    DepthLayer = -1
+                                    DrawHeight = HandGeometry.SLOT_LENGTH,
                                 });
                             }
                         }
@@ -124,7 +122,7 @@ namespace typebeat.Game.Screens.Select
 
                         addItem(new CarouselItem(new GroupedBeatmap(group, beatmap))
                         {
-                            DrawHeight = BeatmapSetsGroupedTogether ? PanelBeatmap.HEIGHT : PanelBeatmapStandalone.HEIGHT,
+                            DrawHeight = HandGeometry.SLOT_LENGTH,
                         });
                         lastBeatmap = beatmap;
                         displayedBeatmapsCount++;
@@ -138,7 +136,9 @@ namespace typebeat.Game.Screens.Select
                         currentGroupItems?.Add(i);
                         currentSetItems?.Add(i);
 
-                        i.IsVisible = i.Model is GroupDefinition || (group == null && (i.Model is GroupedBeatmapSet || !BeatmapSetsGroupedTogether));
+                        // The carousel decides what is shown (see `BeatmapCarousel.applyVisibility`); this is the hand with no
+                        // mapset selected and without groups. Group headers never get a card.
+                        i.IsVisible = group == null && (i.Model is GroupedBeatmapSet || (i.Model is GroupedBeatmap && !BeatmapSetsGroupedTogether));
                     }
                 }
 

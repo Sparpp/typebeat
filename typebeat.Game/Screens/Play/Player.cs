@@ -568,7 +568,7 @@ namespace typebeat.Game.Screens.Play
                 double anchor = section.SkipTargetTime + MasterGameplayClockContainer.MINIMUM_SKIP_TIME;
                 double skipTarget = section.SkipTargetTime;
 
-                var overlay = new SkipOverlay(anchor, skipStartTime: section.GapStartTime)
+                var overlay = new SkipOverlay(anchor, section.GapStartTime, section.PreviousContentFinished)
                 {
                     RequestSkip = () => PerformSkipTo(skipTarget),
                 };

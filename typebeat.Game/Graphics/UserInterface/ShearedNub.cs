@@ -11,6 +11,8 @@ using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
+using typebeat.Game.Graphics.Containers;
+using typebeat.Game.Overlays;
 using osuTK;
 using osuTK.Graphics;
 using typebeat.Game.Overlays;
@@ -72,9 +74,18 @@ namespace typebeat.Game.Graphics.UserInterface
             };
         }
 
+        [Resolved]
+        private StraightEdgesContainer? straightEdges { get; set; }
+
         [BackgroundDependencyLoader(true)]
         private void load(OverlayColourProvider? colourProvider, OsuColour colours)
         {
+            if (straightEdges != null)
+            {
+                shadow.Shear = Vector2.Zero;
+                main.Shear = Vector2.Zero;
+            }
+
             AccentColour = colourProvider?.Highlight1 ?? colours.Pink;
             GlowingAccentColour = colourProvider?.Highlight1.Lighten(0.4f) ?? colours.PinkLighter;
             GlowColour = colourProvider?.Highlight1 ?? colours.PinkLighter;

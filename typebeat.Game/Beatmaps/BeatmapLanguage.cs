@@ -120,6 +120,9 @@ namespace typebeat.Game.Beatmaps
 
         Arabic = 35,
 
+        /// <summary>Taiwanese Hokkien (Taigi), whether written in Han characters or romanised (Tâi-lô, Pe̍h-ōe-jī).</summary>
+        Taiwanese = 36,
+
         /// <summary>The song has no sung words (the map types something else, e.g. onomatopoeia).</summary>
         [LocalisableDescription(typeof(BeatmapsStrings), nameof(BeatmapsStrings.LanguageInstrumental))]
         Instrumental = 12,

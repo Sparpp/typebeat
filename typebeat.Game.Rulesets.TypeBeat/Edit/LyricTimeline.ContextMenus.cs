@@ -69,6 +69,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             bool editable = compose.MenuCanEdit;
 
+            // Past either end of the map there is no line under the cursor, and the active one stands in, as it does for Paste.
+            var pasteLine = line ?? state.ActiveLine.Value;
+
             return new MenuItem[]
             {
                 // The "add line" button's, at the time right-clicked (snapped as a click there seeks).
@@ -78,10 +81,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         compose.DetailPanel.AddLineAt(time);
                 }),
                 // The word paste, into the line right-clicked at the time right-clicked: what a click there and Paste do.
-                Item("Paste words here", editable && line != null && state.ActiveLine.Value == line && compose.ClipboardHoldsWords, () =>
+                Item("Paste words here", editable && pasteLine != null && state.ActiveLine.Value == pasteLine && compose.ClipboardHoldsWords, () =>
                 {
-                    if (line != null && state.ActiveLine.Value == line)
-                        compose.PasteWordsAt(line, time);
+                    if (pasteLine != null && state.ActiveLine.Value == pasteLine)
+                        compose.PasteWordsAt(pasteLine, time);
                 }),
             };
         }
@@ -179,6 +182,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 Item("Subdivide", editable && actions.Subdivide, onThisLine(panel.SubdivideSelectedWords), Shortcut(InputKey.D)),
                 Item("Unsubdivide", editable && actions.Unsubdivide && panel.HasSubdivisionToRemove(), onThisLine(panel.UnsubdivideSelectedWords)),
                 Item("Insert pause", editable && actions.InsertPause, onThisLine(panel.InsertPauseOnSelectedWords), Shortcut(InputKey.P)),
+                Item("Ripple trim", editable && !backing && panel.RippleTrimTarget() >= 0, onThisLine(panel.RippleTrim), Shortcut(InputKey.W)),
                 Item("Freestyle", editable && actions.Freestyle, onThisLine(panel.ConvertSelectedWordsToFreestyle)),
                 Item("Quantize", editable && !backing && words > 0, onThisLine(panel.QuantizeSelectedWords), Shortcut(InputKey.Q)),
                 Separator(),
@@ -295,12 +299,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             /// <summary>
             /// A flag's menu: the popover's Copy and Withdraw, Withdraw greyed wherever the popover would not offer it (a
-            /// flag that is not the player's own sent one, or no longer open, or while another write is under way).
+            /// flag that is not the player's own sent one, or no longer open, or while another write is under way). The map's
+            /// owner can do neither, so they get no menu.
             /// </summary>
             private MenuItem[]? flagMenu(long key)
             {
                 if (review?.Find(key) is not APIMapReviewFlag flag)
                     return null;
+
+                if (!review.CanCopyFlag)
+                    return Array.Empty<MenuItem>();
 
                 return new MenuItem[]
                 {

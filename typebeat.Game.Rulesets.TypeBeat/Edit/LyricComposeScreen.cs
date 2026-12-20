@@ -666,12 +666,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>
         /// The WORD paste (Paste): the copied words are INSERTED into the active line at the playhead
         /// (backlog 344, <see cref="TypeBeatEditorOperations.PasteWordsAtTime"/>), whatever word is
-        /// selected, so a word copied and pasted straight back into its own line goes in again.
+        /// selected, so a word copied and pasted straight back into its own line goes in again. With the
+        /// playhead past either end of the map they extend it
+        /// (<see cref="TypeBeatEditorOperations.PasteWordsAnywhere"/>).
         /// </summary>
         private void insertUnitRun(LyricTimingClipboard.UnitTimingsPayload run)
         {
             if (state.ActiveLine.Value is TypeBeatHitObject line)
-                showWordPasteResult(TypeBeatEditorOperations.PasteWordsAtTime(EditorBeatmap, line, editorClock.CurrentTime, run));
+                insertUnitRunAt(run, line, editorClock.CurrentTime);
+        }
+
+        private void insertUnitRunAt(LyricTimingClipboard.UnitTimingsPayload run, TypeBeatHitObject line, double time)
+        {
+            var (result, pastedOnto) = TypeBeatEditorOperations.PasteWordsAnywhere(EditorBeatmap, line, time, run);
+
+            // Another line than the active one took the words: it is the one to show, and only once it is active do its
+            // words take the selection.
+            if (result.Landed && pastedOnto != state.ActiveLine.Value)
+            {
+                state.SelectedLine.Value = pastedOnto;
+                updateActiveLine();
+
+                if (state.ActiveLine.Value != pastedOnto)
+                    return;
+            }
+
+            showWordPasteResult(result);
         }
 
         /// <summary>
@@ -931,6 +951,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (state.InteractionPinned)
                 return;
 
+            presentRequestedLine();
+
             var ordered = EditorLineSnapshot.For(EditorBeatmap).Lines;
 
             // Undo/redo replaces every hit object instance: re-bind a stale selection by index.
@@ -975,6 +997,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     lineList.ScrollToActive();
                 }
             }
+        }
+
+        /// <summary>
+        /// Another editor screen asks for a line by selecting it in the beatmap (the setup screen's WPM chart does), which
+        /// works whether or not this screen was loaded by then. It is gone to as a click on its row goes to it, and the
+        /// request is spent: the selection here is <see cref="LyricEditState"/>'s own.
+        /// </summary>
+        private void presentRequestedLine()
+        {
+            if (EditorBeatmap.SelectedHitObjects.Count == 0)
+                return;
+
+            var requested = EditorBeatmap.SelectedHitObjects.OfType<TypeBeatHitObject>().FirstOrDefault();
+            EditorBeatmap.SelectedHitObjects.Clear();
+
+            // A tap pass holds the surface on the section it is recording.
+            if (requested == null || tapOverlay.Active)
+                return;
+
+            state.SelectLine(requested);
+            editorClock.SeekSmoothlyTo(requested.Line.StartTime);
         }
 
         protected override bool OnKeyDown(KeyDownEvent e)
@@ -1042,6 +1085,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 case Key.P when line != null && state.SelectedUnitsInOrder(line.Line.Units.Count).Length > 0
                                 && GetContainingInputManager()?.FocusedDrawable is not TextBox:
                     detailPanel.InsertPauseOnSelectedWords();
+                    return true;
+
+                case Key.W when line != null && GetContainingInputManager()?.FocusedDrawable is not TextBox:
+                    detailPanel.RippleTrim();
                     return true;
 
                 case Key.Escape when state.SelectedLine.Value != null || state.MultiSelectedLines.Count > 0:

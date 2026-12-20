@@ -704,6 +704,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 RefreshCell(i);
 
             SetSungPosition(0);
+
+            // A row built while Flashlight already hides it was told so before it had a rail to hide.
+            if (flashlightEnabled && flashlightHidden)
+            {
+                foreach (var track in sweepTracks)
+                    track.Alpha = 0;
+
+                foreach (var blend in sweepBlends)
+                    blend.Alpha = 0;
+
+                sweepFill.Alpha = sweepGlow.Alpha = 0;
+            }
         }
 
         /// <summary>

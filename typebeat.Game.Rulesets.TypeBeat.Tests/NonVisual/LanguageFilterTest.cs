@@ -8,9 +8,9 @@ using typebeat.Game.Screens.Select;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
     /// <summary>
-    /// Song select's <c>lang:</c>, read as the website's search box reads it: equality only, a language's name or
-    /// one of the site's aliases, any case. Anything else stays search text, and a map with no language set never
-    /// matches. WireCompat's <c>SearchOperatorParityTest</c> holds the two parsers against each other on every alias.
+    /// Song select's <c>lang:</c>, read as the website's search box reads it: equality and inequality only, a language's
+    /// name or one of the site's aliases, any case. Anything else stays search text, and a map with no language set is in
+    /// none. WireCompat's <c>SearchOperatorParityTest</c> holds the two parsers against each other on every alias.
     /// </summary>
     [TestFixture]
     public class LanguageFilterTest
@@ -30,7 +30,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(matches(criteria, language), Is.EqualTo(language == expected), $"{query} on {language}");
         }
 
-        [TestCase("lang!=japanese")]
+        [TestCase("lang!=japanese", BeatmapLanguage.Japanese)]
+        [TestCase("language!:EN", BeatmapLanguage.English)]
+        public void ExcludesExactlyThatLanguage(string query, BeatmapLanguage excluded)
+        {
+            var criteria = parse(query);
+
+            Assert.That(criteria.SearchText?.Trim(), Is.Null.Or.Empty, $"the game did not parse {query}");
+
+            foreach (var language in System.Enum.GetValues<BeatmapLanguage>())
+                Assert.That(matches(criteria, language), Is.EqualTo(language != excluded), $"{query} on {language}");
+        }
+
+        [TestCase("lang>japanese")]
+        [TestCase("lang!=klingon")]
         [TestCase("lang:klingon")]
         [TestCase("lang:unspecified")]
         [TestCase("lang:")]
@@ -40,7 +53,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var criteria = parse(query);
 
             Assert.That(criteria.SearchText.Trim(), Is.EqualTo(query));
-            Assert.That(criteria.Languages, Is.Empty);
+            Assert.That(criteria.Terms, Is.Empty);
         }
 
         [Test]

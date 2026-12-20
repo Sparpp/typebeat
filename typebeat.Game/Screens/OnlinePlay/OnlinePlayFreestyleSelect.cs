@@ -36,6 +36,7 @@ namespace typebeat.Game.Screens.OnlinePlay
 
             Padding = new MarginPadding { Horizontal = HORIZONTAL_OVERFLOW_PADDING };
             TopPadding = Header.HEIGHT - 10;
+            UsesTopBar = false;
         }
 
         [BackgroundDependencyLoader]

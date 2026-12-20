@@ -66,11 +66,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // The first line is the one ReviewTestSetup's flags were placed on: "hello" from 1000 to 1900.
             addLine(beatmap, 0, 1000, 3000, ("hello", 1000, 1900), ("world", 2000, 2900));
             addLine(beatmap, 1, 3000, 5000, ("second", 3000, 3900), ("line", 4000, 4900));
+            // "second" is in two pieces, cut where the game cuts it (nobody moved the cut, so none is stored).
+            subdivide((TypeBeatHitObject)beatmap.HitObjects[^1], 0, 3400);
             addLine(beatmap, 2, 5000, 7000, ("third", 5000, 5900), ("line", 6000, 6900));
 
             ReviewTestSetup.Stamp(beatmap.BeatmapInfo);
 
             return beatmap;
+        }
+
+        private static void subdivide(TypeBeatHitObject hitObject, int unitIndex, double time)
+        {
+            var line = hitObject.Line;
+            var units = line.Units.ToArray();
+            var unit = units[unitIndex];
+
+            units[unitIndex] = new TimedUnit
+            {
+                Text = unit.Text, StartTime = unit.StartTime, EndTime = unit.EndTime, Source = unit.Source, Confidence = unit.Confidence,
+                SyllableBoundaries = new[] { time },
+            };
+
+            hitObject.Line = new LyricLine
+            {
+                RawText = line.RawText, StartTime = line.StartTime, EndTime = line.EndTime, SingEndTime = line.SingEndTime, Units = units,
+            };
         }
 
         private static void addLine(Beatmap beatmap, int index, double start, double end, params (string Text, double Start, double End)[] words)
@@ -372,6 +392,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the flag opens", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible);
             AddAssert("the row was neither selected nor sought", () => state().SelectedLine.Value == null && EditorClock.CurrentTime == clockBefore);
             AddUntilStep("it offers Fixed and Won't fix", () => popover.FixedButton.IsPresent && popover.WontFixButton.IsPresent && !popover.ReopenButton.IsPresent);
+
+            // The owner has no review to paste a flag into, so the copy key keeps copying lyrics.
+            AddAssert("but not Copy", () => !popover.CopyButton.IsPresent);
+            AddStep("press the copy key", () => pressControl(Key.C));
+            AddAssert("a line was copied, not the flag", () => ReviewFlagClipboard.TryParse(Editor.Clipboard.Content.Value) == null
+                                                               && LyricTimingClipboard.TryParse(Editor.Clipboard.Content.Value).lines != null);
+            AddAssert("the flag is still open", () => popover.State.Value, () => Is.EqualTo(Visibility.Visible));
 
             AddStep("fixed", () => popover.FixedButton.TriggerClick());
             AddUntilStep("sent as fixed", () => server.RequestsOf<ResolveMapReviewFlagRequest>().LastOrDefault()?.Status, () => Is.EqualTo(MapReviewWire.STATUS_FIXED));
@@ -698,6 +725,45 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// Keeps an unsent "li|ne" split suggestion on the second line's "line", opens it and copies it, with Copy or with
         /// the copy key, then closes it.
         /// </summary>
+        /// <summary>
+        /// A time it should be at, pasted onto another word, keeps its distance from the flagged spot: copied off a word
+        /// starting at 4000 with 4100, it reads 6100 on a word starting at 6000. Pasted as written it pointed back into the
+        /// first word, and the pasted flag's "should be at" line was drawn there, nowhere near the flag.
+        /// </summary>
+        [Test]
+        public void TestAPastedTimeKeepsItsDistanceFromTheFlaggedSpot()
+        {
+            long key = 0;
+            ReviewFlagPopover popover = null!;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddStep("keep an unsent too early on the start of the second line's \"line\", should be at 4100", () =>
+            {
+                var draft = ReviewAnchors.CaptureWord(lyricLines(), 1, 1, ReviewFlagPart.Start);
+                draft.Kind = MapReviewWire.KIND_EARLY;
+                draft.Severity = MapReviewWire.SEVERITY_MUST_FIX;
+                draft.TargetMs = 4100;
+                key = ReviewSession.AddDraft(draft);
+            });
+            AddStep("open it", () => compose().LineList.PopoverAnchor.Open(ReviewFlagTarget.ForFlag(key), rowOf(1)));
+            AddUntilStep("open for editing", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                   && popover.IsEditor && !popover.Target.IsNew);
+            AddStep("copy it", () => popover.CopyButton.TriggerClick());
+            AddStep("close it", () => popover.Hide());
+
+            AddStep("flag the start of the third line's \"line\"", () => compose().LineList.PopoverAnchor.Open(
+                ReviewFlagTarget.ForNew(ReviewAnchors.CaptureWord(lyricLines(), 2, 1, ReviewFlagPart.Start)), rowOf(2)));
+            AddUntilStep("popover open", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                               && popover.Target.IsNew);
+            AddStep("paste", () => popover.PasteButton.TriggerClick());
+
+            AddUntilStep("it is added at once", () => ReviewSession.UnsentCount, () => Is.EqualTo(2));
+            AddAssert("should be at 100 ms after its own start", () => ReviewSession.VisibleFlags.Single(f => f.IsDraft && f.LineIndex == 2).TargetMs, () => Is.EqualTo(6100));
+            AddAssert("the flag it was copied from keeps its time", () => ReviewSession.VisibleFlags.Single(f => f.IsDraft && f.LineIndex == 1).TargetMs, () => Is.EqualTo(4100));
+
+            removeUnsentFlags();
+        }
+
         private void copySplitFlagFromSecondLine(bool withKey = false)
         {
             long key = 0;
@@ -809,6 +875,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("which is", () => popover.BuildFlag(out _)?.TargetSplit, () => Is.EqualTo("hel|lo"));
             AddStep("say how many pieces instead", () => popover.DetailBox.Text = "3");
             AddAssert("which is a count, not a split", () => popover.BuildFlag(out _) is APIMapReviewFlag f && f.TargetCount == 3 && f.TargetSplit == null);
+        }
+
+        [Test]
+        public void TestASubdivisionFlagStartsFromTheWordsSubdivisions()
+        {
+            ReviewFlagPopover popover = null!;
+            string shown = string.Empty;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddAssert("the line list shows the word cut", () =>
+            {
+                shown = TypeBeatEditorOperations.PipeDisplayText(lyricLines()[1]).Split(' ')[0];
+                return shown.Replace("|", string.Empty) == "second" && shown.Contains('|');
+            });
+
+            AddStep("flag that word", () => compose().LineList.PopoverAnchor.Open(
+                ReviewFlagTarget.ForNew(ReviewAnchors.CaptureWord(lyricLines(), 1, 0, ReviewFlagPart.Whole)), rowOf(1)));
+            AddUntilStep("popover open", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible);
+            AddStep("pick subdivisions", () => popover.KindButton(ReviewFlagKind.Subdivisions).TriggerClick());
+            AddAssert("the box holds the same cuts", () => popover.DetailBox.Text, () => Is.EqualTo(shown));
+            AddAssert("which say nothing until changed", () => popover.BuildFlag(out _) is APIMapReviewFlag f && f.TargetSplit == null && f.TargetCount == null);
+
+            AddStep("take the cut out", () => popover.DetailBox.Text = "second");
+            AddAssert("which asks for the word whole", () => popover.BuildFlag(out _)?.TargetSplit, () => Is.EqualTo("second"));
         }
 
         [Test]

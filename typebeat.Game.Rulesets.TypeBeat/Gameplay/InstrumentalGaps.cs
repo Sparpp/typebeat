@@ -29,6 +29,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
     /// </summary>
     public readonly struct InstrumentalGap
     {
+        /// <summary>The line the gap follows.</summary>
+        public readonly int LineIndex;
+
         /// <summary>When the skip period opens: the earlier line's vocals have ended (plus a short
         /// settle so the overlay doesn't pop over the final word being typed).</summary>
         public readonly double GapStartTime;
@@ -41,8 +44,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
         public double Duration => ActivationTime - GapStartTime;
 
-        public InstrumentalGap(double gapStartTime, double activationTime, double skipTarget)
+        public InstrumentalGap(int lineIndex, double gapStartTime, double activationTime, double skipTarget)
         {
+            LineIndex = lineIndex;
             GapStartTime = gapStartTime;
             ActivationTime = activationTime;
             SkipTarget = skipTarget;
@@ -63,8 +67,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// <summary>
         /// How long after the previous line's last sung moment the skip period opens. Covers a
         /// normally lagging finish of the final word so the overlay does not flash in over live
-        /// typing. (Space cannot be stolen from typing regardless: the playfield only lets keys
-        /// fall through to the overlay once the line is complete. This is purely visual timing.)
+        /// typing. A player who finishes the line later than that is offered the skip later still
+        /// (<c>DrawableTypeBeatRuleset.InstrumentalSkipSections</c>).
         /// </summary>
         public const double GAP_START_SETTLE_MS = 1_000;
 
@@ -130,7 +134,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 double skipTarget = activation - SKIP_LEAD_MS;
 
                 if (skipTarget - gapStart >= MIN_SKIP_WINDOW_MS)
-                    gaps.Add(new InstrumentalGap(gapStart, activation, skipTarget));
+                    gaps.Add(new InstrumentalGap(i, gapStart, activation, skipTarget));
             }
 
             return gaps;

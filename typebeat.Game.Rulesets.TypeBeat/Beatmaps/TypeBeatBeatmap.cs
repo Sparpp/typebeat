@@ -65,6 +65,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 // The curve is recomputed at the playback rate because its minimum window is in
                 // seconds. Target WPM is likewise recomputed by LyricPaceStatistics.Compute.
                 WpmCurve = curve.Curve,
+                CurveStartTime = curve.StartTime,
+                CurveEndTime = curve.EndTime,
                 PeakWpm = TypingPaceProfile.ApplyPeakFloor(curve.PeakWpm, pace.AverageWpm),
                 TargetWpm = pace.TargetWpm,
                 AverageWpm = pace.AverageWpm,

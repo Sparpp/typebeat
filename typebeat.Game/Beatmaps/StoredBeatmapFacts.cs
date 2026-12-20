@@ -8,21 +8,23 @@ using typebeat.Game.Rulesets.Mods;
 namespace typebeat.Game.Beatmaps
 {
     /// <summary>
-    /// Two facts about a difficulty that live in its FILE but are stored on its realm row
-    /// (<see cref="BeatmapInfo.TargetWpm"/> and <see cref="BeatmapInfo.HasIntroBeatdrop"/>, realm schema 59), so song
-    /// select can group the whole library by them without decoding a single map.
+    /// Facts about a difficulty that live in its FILE but are stored on its realm row
+    /// (<see cref="BeatmapInfo.TargetWpm"/> and <see cref="BeatmapInfo.HasIntroBeatdrop"/>, realm schema 59, and
+    /// <see cref="BeatmapInfo.AverageWpm"/>, schema 69), so song select can group and filter the whole library by them
+    /// without decoding a single map.
     /// </summary>
     /// <remarks>
     /// <para>
     /// WRITTEN wherever the map is decoded anyway: at import and on every editor save (both go through
     /// <see cref="BeatmapUpdater.Process"/>, beside the star rating), and by the background pass that fills missing
     /// star ratings (<c>BackgroundDataStoreProcessor</c>), which is also what backfills a library that predates
-    /// schema 59.
+    /// schema 59 or 69.
     /// </para>
     /// <para>
     /// THE UNPROCESSED MARKER is <see cref="BeatmapInfo.TargetWpm"/> &lt; 0 (<see cref="UNPROCESSED"/>), and it gates
-    /// BOTH fields: a bool has no sentinel, so <see cref="BeatmapInfo.HasIntroBeatdrop"/> is only trusted on a row
-    /// whose WPM is non-negative. The two are always written together, and a processed map with nothing typeable
+    /// it and the beatdrop: a bool has no sentinel, so <see cref="BeatmapInfo.HasIntroBeatdrop"/> is only trusted on a row
+    /// whose WPM is non-negative. <see cref="BeatmapInfo.AverageWpm"/> is its own marker, so a row from before schema 69
+    /// keeps the other two while it waits for its average. All are always written together, and a processed map with nothing typeable
     /// stores 0 rather than -1, so a genuinely paceless map is not re-queued on every startup. A map whose pace
     /// cannot be computed at all (its conversion throws) keeps -1 and is retried, exactly like a star rating that
     /// failed to calculate. Readers that can afford a decode (the context menu toggle, the intro) fall back to one
@@ -51,25 +53,34 @@ namespace typebeat.Game.Beatmaps
         public static bool IsProcessed(BeatmapInfo beatmap) => beatmap.TargetWpm >= 0;
 
         /// <summary>
-        /// Computes both facts from a decoded map: the target WPM at rate 1.0 with no mods, and whether it declares
-        /// an intro beatdrop. Throws if the map cannot be converted; the caller decides what a failure means.
+        /// Computes the facts from a decoded map: the target and average WPM at rate 1.0 with no mods, and whether it
+        /// declares an intro beatdrop. Throws if the map cannot be converted; the caller decides what a failure means.
         /// </summary>
-        public static (double TargetWpm, bool HasIntroBeatdrop) Compute(IWorkingBeatmap working)
+        public static (double TargetWpm, double AverageWpm, bool HasIntroBeatdrop) Compute(IWorkingBeatmap working)
         {
             bool hasIntroBeatdrop = working.Beatmap.IntroBeatdropTime != null;
 
             var playable = working.GetPlayableBeatmap(working.BeatmapInfo.Ruleset, Array.Empty<Mod>()) as IHasTypingPace;
-            double targetWpm = playable?.GetTypingPace()?.TargetWpm ?? 0;
+            var pace = playable?.GetTypingPace();
+
+            return (storable(pace?.TargetWpm), storable(pace?.AverageWpm), hasIntroBeatdrop);
 
             // Never let a degenerate figure read as the unprocessed marker (or poison a bucket).
-            if (double.IsNaN(targetWpm) || double.IsInfinity(targetWpm) || targetWpm < 0)
-                targetWpm = 0;
-
-            return (targetWpm, hasIntroBeatdrop);
+            static double storable(double? wpm) => wpm is double value && double.IsFinite(value) && value > 0 ? value : 0;
         }
 
         /// <summary>
-        /// Writes both facts onto <paramref name="beatmap"/> (a live realm row inside a write, or a detached copy),
+        /// Marks <paramref name="beatmap"/>'s facts as not computed, for the background pass to fill in.
+        /// </summary>
+        public static void MarkUnprocessed(BeatmapInfo beatmap)
+        {
+            beatmap.TargetWpm = UNPROCESSED;
+            beatmap.AverageWpm = UNPROCESSED;
+            beatmap.HasIntroBeatdrop = false;
+        }
+
+        /// <summary>
+        /// Writes the facts onto <paramref name="beatmap"/> (a live realm row inside a write, or a detached copy),
         /// after stamping the file's own metadata onto it (<see cref="StampFileMetadata"/>). The stamp goes first so
         /// that a map whose facts fail to compute still gets its declared language.
         /// </summary>
@@ -77,10 +88,7 @@ namespace typebeat.Game.Beatmaps
         {
             StampFileMetadata(beatmap.Metadata, working.Beatmap.Metadata);
 
-            var (targetWpm, hasIntroBeatdrop) = Compute(working);
-
-            beatmap.TargetWpm = targetWpm;
-            beatmap.HasIntroBeatdrop = hasIntroBeatdrop;
+            (beatmap.TargetWpm, beatmap.AverageWpm, beatmap.HasIntroBeatdrop) = Compute(working);
         }
 
         /// <summary>
