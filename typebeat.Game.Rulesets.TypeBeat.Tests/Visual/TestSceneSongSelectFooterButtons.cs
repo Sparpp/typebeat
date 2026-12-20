@@ -59,8 +59,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             enterSongSelect();
 
             AddAssert("only the two buttons", () => footer.ChildrenOfType<ScreenFooterButton>().Count(), () => Is.EqualTo(2));
-            AddUntilStep("mods at the left edge", () => footer.ToLocalSpace(modsButton.ScreenSpaceDrawQuad.TopLeft).X, () => Is.InRange(0, 20));
-            AddUntilStep("random at the right edge", () => footer.DrawWidth - footer.ToLocalSpace(randomButton.ScreenSpaceDrawQuad.TopRight).X, () => Is.InRange(0, 20));
+            AddUntilStep("mods at the left edge", () => footer.ToLocalSpace(modsButton.ScreenSpaceDrawQuad.TopLeft).X, () => Is.EqualTo(0).Within(0.5f));
+            AddUntilStep("random at the right edge", () => footer.DrawWidth - footer.ToLocalSpace(randomButton.ScreenSpaceDrawQuad.TopRight).X, () => Is.EqualTo(0).Within(0.5f));
             AddAssert("no bar behind them", () => footerBackground.IsPresent, () => Is.False);
             AddUntilStep("both are low, with their tops in view", () => heightInView(modsButton) is > 20 and < 45 && heightInView(randomButton) is > 20 and < 45);
 

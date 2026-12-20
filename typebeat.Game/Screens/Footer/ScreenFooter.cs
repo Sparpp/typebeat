@@ -111,7 +111,7 @@ namespace typebeat.Game.Screens.Footer
 
             overlayContentContainer.Padding = new MarginPadding
             {
-                Left = buttonsWidth > 0 ? OsuGame.SCREEN_EDGE_MARGIN + buttonsWidth : overlay_content_left
+                Left = buttonsWidth > 0 ? buttonsWidth : overlay_content_left
             };
         }
 

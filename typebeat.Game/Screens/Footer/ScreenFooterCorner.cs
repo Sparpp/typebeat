@@ -13,7 +13,7 @@ using osuTK;
 namespace typebeat.Game.Screens.Footer
 {
     /// <summary>
-    /// The footer's buttons in one of the bottom corners of the screen. They sit low, with only their tops in view, and pop up
+    /// The footer's buttons right in one of the bottom corners of the screen. They sit low, with only their tops in view, and pop up
     /// while the mouse is near them.
     /// </summary>
     public partial class ScreenFooterCorner : CompositeDrawable
@@ -64,7 +64,6 @@ namespace typebeat.Game.Screens.Footer
                     Anchor = corner,
                     Origin = corner,
                     AutoSizeAxes = Axes.Both,
-                    Margin = new MarginPadding { Horizontal = OsuGame.SCREEN_EDGE_MARGIN },
                     Y = ScreenFooterButton.HEIGHT - low_height,
                     Children = new Drawable[]
                     {
@@ -128,7 +127,7 @@ namespace typebeat.Game.Screens.Footer
         {
             base.Update();
 
-            nearArea.Size = visibleFlow.Count == 0 ? Vector2.Zero : new Vector2(OsuGame.SCREEN_EDGE_MARGIN + ButtonsWidth + near_distance, up_height + near_distance);
+            nearArea.Size = visibleFlow.Count == 0 ? Vector2.Zero : new Vector2(ButtonsWidth + near_distance, up_height + near_distance);
 
             // The button of an open overlay is what closes it, on the bar with the overlay's other controls.
             if (visibleFlow.Any(b => b.OverlayState.Value == Visibility.Visible))
