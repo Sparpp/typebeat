@@ -80,6 +80,17 @@ namespace typebeat.Game.Screens.Edit.Compose.Components.Timeline
         private float defaultTimelineZoom;
 
         /// <summary>
+        /// The zoom, as a multiple of <see cref="defaultTimelineZoom"/>. The mapper's own (<see cref="OsuSetting.EditorTimelineZoom"/>),
+        /// so it is the same on every map and every screen with a timeline.
+        /// </summary>
+        private Bindable<float> zoomScale = null!;
+
+        /// <summary>
+        /// The <see cref="zoomScale"/> this timeline last took up or set.
+        /// </summary>
+        private float appliedZoomScale;
+
+        /// <summary>
         /// The waveform as the map will SOUND (see <see cref="updateWaveformGain"/>): the same peaks,
         /// scaled by the map's own gain. It is clipped, which is the point rather than a detail - a peak
         /// the amplifier pushes past full scale is drawn flat against the edge instead of running off the
@@ -206,6 +217,7 @@ namespace typebeat.Game.Screens.Edit.Compose.Components.Timeline
 
             waveformOpacity = config.GetBindable<float>(OsuSetting.EditorWaveformOpacity);
             controlPointsVisible = config.GetBindable<bool>(OsuSetting.EditorTimelineShowTimingChanges);
+            zoomScale = config.GetBindable<float>(OsuSetting.EditorTimelineZoom);
 
             editorClock.TrackChanged += updateWaveform;
 
@@ -213,8 +225,6 @@ namespace typebeat.Game.Screens.Edit.Compose.Components.Timeline
             // source moves, never the track or the editor clock.
             timingSettings.VocalsWaveform.BindValueChanged(_ => updateWaveform());
             updateWaveform();
-
-            Zoom = (float)(defaultTimelineZoom * editorBeatmap.TimelineZoom);
         }
 
         private void updateWaveform()
@@ -296,20 +306,22 @@ namespace typebeat.Game.Screens.Edit.Compose.Components.Timeline
             // which the mapper moves from the setup screen, so the timeline follows the bar live.
             updateWaveformGain();
 
-            if (editorClock.TrackLength != trackLengthForZoom)
+            // Polled, as a timeline on a hidden screen must not move until it is shown again.
+            if (editorClock.TrackLength != trackLengthForZoom || zoomScale.Value != appliedZoomScale)
             {
                 defaultTimelineZoom = getZoomLevelForVisibleMilliseconds(6000);
 
                 float minimumZoom = getZoomLevelForVisibleMilliseconds(10000);
                 float maximumZoom = getZoomLevelForVisibleMilliseconds(500);
 
-                float initialZoom = (float)Math.Clamp(defaultTimelineZoom * (editorBeatmap.TimelineZoom == 0 ? 1 : editorBeatmap.TimelineZoom), minimumZoom, maximumZoom);
+                float initialZoom = Math.Clamp(defaultTimelineZoom * zoomScale.Value, minimumZoom, maximumZoom);
 
                 SetupZoom(initialZoom, minimumZoom, maximumZoom);
 
                 float getZoomLevelForVisibleMilliseconds(double milliseconds) => Math.Max(1, (float)(editorClock.TrackLength / milliseconds));
 
                 trackLengthForZoom = editorClock.TrackLength;
+                appliedZoomScale = zoomScale.Value;
             }
         }
 
@@ -325,7 +337,8 @@ namespace typebeat.Game.Screens.Edit.Compose.Components.Timeline
         protected override void OnZoomChanged()
         {
             base.OnZoomChanged();
-            editorBeatmap.TimelineZoom = Zoom / defaultTimelineZoom;
+            zoomScale.Value = Zoom / defaultTimelineZoom;
+            appliedZoomScale = zoomScale.Value;
         }
 
         protected override void UpdateAfterChildren()

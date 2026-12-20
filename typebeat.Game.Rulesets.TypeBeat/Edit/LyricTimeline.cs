@@ -17,6 +17,7 @@ using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Graphics.Cursor;
 using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Graphics.Sprites;
@@ -35,8 +36,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     /// <summary>
     /// The fine-timing surface as a continuous timeline: every line's word blocks laid out along
     /// song time, hosted as a full-width strip directly beneath the waveform timeline so the two
-    /// read as one surface. The strip owns its view window (initial zoom snapshotted from the
-    /// waveform timeline): the wheel zooms it anchored at the time under the cursor, dragging
+    /// read as one surface. The strip owns its view window (its zoom is the mapper's own, kept
+    /// for every map in <see cref="OsuSetting.EditorLyricStripRange"/>): the wheel zooms it anchored at the time under the cursor, dragging
     /// empty space pans it, as do <see cref="GlobalAction.EditorScrollLeft"/> and
     /// <see cref="GlobalAction.EditorScrollRight"/> (Shift with the wheel by default) and a
     /// horizontal wheel, and it re-centres on the playhead whenever playback starts.
@@ -102,6 +103,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private readonly ResizeCursorContainer resizeCursor;
 
         private double windowStart, windowLength = 1;
+
+        /// <summary>How much of the song the strip shows across its width, in milliseconds.</summary>
+        internal double VisibleRange => windowLength;
         private readonly EditorLyricFontResolutionCache lyricFontResolution = new EditorLyricFontResolutionCache();
         private string? lyricFontFamily;
 
@@ -112,7 +116,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private double viewStart;
         private bool following = true;
         private bool wasRunning;
-        private bool zoomInitialised;
+        private Bindable<double> savedWindowLength = null!;
 
         // A pending one-shot view pan (LyricEditState.RequestViewSnap): applied in Update, once the
         // window length is known, so a request arriving before the strip has sized itself still
@@ -351,6 +355,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         internal float PromotionPreviewAlpha
             => handleLayer.OfType<SyllableHandle>().Select(handle => handle.PromotionBandAlpha).DefaultIfEmpty(0).Max();
 
+        [BackgroundDependencyLoader]
+        private void load(OsuConfigManager config)
+        {
+            savedWindowLength = config.GetBindable<double>(OsuSetting.EditorLyricStripRange);
+            windowLength = savedWindowLength.Value;
+        }
+
         protected override void LoadComplete()
         {
             base.LoadComplete();
@@ -375,16 +386,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             lyricFontFamily = lyricFontResolution.ResolveForEditor(lyricFontConfig, lyricFontManager);
 
-            // The view is owned locally; the strip no longer drives (or reads, beyond the initial
-            // zoom snapshot) the shared waveform timeline, so neither panning nor zooming seeks the
-            // clock. A rising edge of playback re-arms follow so the view snaps back to the playhead
+            // The view is owned locally; the strip neither drives nor reads the shared waveform
+            // timeline, so neither panning nor zooming seeks the clock. A rising edge of playback re-arms follow so the view snaps back to the playhead
             // and tracks it each frame; a manual pan/seek has cleared `following`.
-            if (!zoomInitialised)
-            {
-                windowLength = Math.Clamp(timeline.VisibleRange, min_window_ms, max_window_ms);
-                zoomInitialised = true;
-            }
-
             if (editorClock.IsRunning && !wasRunning)
                 following = true;
             wasRunning = editorClock.IsRunning;
@@ -666,6 +670,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             double cursorTime = TimeAt(cursorX); // uses the pre-zoom window
 
             windowLength = Math.Clamp(windowLength * Math.Pow(zoom_step, -e.ScrollDelta.Y), min_window_ms, max_window_ms);
+            savedWindowLength.Value = windowLength;
 
             // Keep the time under the cursor fixed. While following, Update re-centres on the
             // playhead each frame instead (zoom pivots on the playhead during playback).

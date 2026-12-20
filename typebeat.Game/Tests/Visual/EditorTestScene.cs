@@ -77,6 +77,10 @@ namespace typebeat.Game.Tests.Visual
             {
                 foreach (var setting in new[] { OsuSetting.EditorShowGrid, OsuSetting.EditorSnapToGrid, OsuSetting.EditorSnapToCaret, OsuSetting.EditorMetronome })
                     config.GetBindable<bool>(setting).SetDefault();
+
+                // As are the two zooms.
+                config.GetBindable<float>(OsuSetting.EditorTimelineZoom).SetDefault();
+                config.GetBindable<double>(OsuSetting.EditorLyricStripRange).SetDefault();
             });
 
             AddStep("load editor", LoadEditor);
