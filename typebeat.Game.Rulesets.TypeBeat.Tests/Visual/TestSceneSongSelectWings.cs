@@ -15,6 +15,7 @@ using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
+using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Screens.Select;
@@ -119,24 +120,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 return before.Length == 3 && before.All(r => Math.Abs(r.Right - rectOf(searchBox).Right) < 0.5f && Math.Abs(r.Width - before[0].Width) < 0.5f)
                                           && before[0].Bottom <= before[1].Top && before[1].Bottom <= before[2].Top;
             });
-            AddStep("open the first", () =>
-            {
-                InputManager.MoveMouseTo(filterDropdowns()[0].ScreenSpaceDrawQuad.Centre);
-                InputManager.Click(MouseButton.Left);
-            });
-            AddUntilStep("its menu is open", () => songSelect.ChildrenOfType<FilterControl>().Single().MenuOpen.Value);
-            AddWaitStep("let it open", 10);
-            AddAssert("the others stay where they are", () => filterDropdowns().Skip(1).Select(rectOf).Select(r => r.Top), () => Is.EqualTo(before.Skip(1).Select(r => r.Top)).Within(0.5f));
+            AddAssert("collection, group, sort", () => filterDropdowns()[0].FindClosestParent<CollectionDropdown>() != null
+                                                       && filterDropdowns()[2].FindClosestParent<ShearedDropdown<SortMode>>() != null);
 
-            AddStep("pick an item that lies over them", () =>
-            {
-                InputManager.MoveMouseTo(sort().ChildrenOfType<Menu.DrawableMenuItem>().Where(i => i.Item.Text.Value.ToString() == "Title").Single());
-                InputManager.Click(MouseButton.Left);
-            });
-            AddUntilStep("it is picked", () => sort().Current.Value, () => Is.EqualTo(SortMode.Title));
-            AddUntilStep("the menu is closed", () => songSelect.ChildrenOfType<FilterControl>().Single().MenuOpen.Value, () => Is.False);
+            pickGroup("Artist");
+            pickGroup("None");
 
-            ShearedDropdown<SortMode> sort() => songSelect.ChildrenOfType<ShearedDropdown<SortMode>>().Single();
+            void pickGroup(string name)
+            {
+                AddStep("open the middle one", () =>
+                {
+                    InputManager.MoveMouseTo(filterDropdowns()[1].ScreenSpaceDrawQuad.Centre);
+                    InputManager.Click(MouseButton.Left);
+                });
+                AddUntilStep("its menu is open", () => songSelect.ChildrenOfType<FilterControl>().Single().MenuOpen.Value);
+                AddWaitStep("let it open", 10);
+                AddAssert("no row moved", () => filterDropdowns().Select(d => rectOf(d).Top), () => Is.EqualTo(before.Select(r => r.Top)).Within(0.5f));
+                AddStep($"pick {name}, over the row below", () =>
+                {
+                    InputManager.MoveMouseTo(filterRows()[2].ChildrenOfType<Menu.DrawableMenuItem>().Single(i => i.Item.Text.Value.ToString() == name));
+                    InputManager.Click(MouseButton.Left);
+                });
+                AddUntilStep("it is picked", () => filterDropdowns()[1].ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString() == name));
+                AddUntilStep("the menu is closed", () => songSelect.ChildrenOfType<FilterControl>().Single().MenuOpen.Value, () => Is.False);
+            }
         }
 
         [Test]
@@ -166,7 +173,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         public void TestCollapsingARowClosesItsMenu()
         {
             AddUntilStep("rows are laid out", () => filterRows().Length == 4 && label(1).DrawWidth > 10 && filterRows()[1].DrawWidth > label(1).DrawWidth * 1.5f);
-            AddStep("open sort", () =>
+            AddStep("open collection", () =>
             {
                 InputManager.MoveMouseTo(filterDropdowns()[0].ScreenSpaceDrawQuad.Centre);
                 InputManager.Click(MouseButton.Left);

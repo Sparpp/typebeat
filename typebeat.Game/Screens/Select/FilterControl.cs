@@ -143,12 +143,12 @@ namespace typebeat.Game.Screens.Select
                                     Spacing = new Vector2(dropdown_spacing),
                                     Children = new[]
                                     {
+                                        createDropdownRow(collectionDropdown = new CollectionDropdown()),
+                                        createDropdownRow(groupDropdown = new GroupModeDropdown(SongSelectStrings.Group)),
                                         createDropdownRow(sortDropdown = new ShearedDropdown<SortMode>(SongSelectStrings.Sort)
                                         {
                                             Items = Enum.GetValues<SortMode>().Where(mode => mode != SortMode.BPM),
                                         }),
-                                        createDropdownRow(groupDropdown = new GroupModeDropdown(SongSelectStrings.Group)),
-                                        createDropdownRow(collectionDropdown = new CollectionDropdown()),
                                     },
                                 },
                             },
