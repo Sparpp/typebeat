@@ -46,6 +46,68 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("removed line disappears from the band", () => band.DrawnElementCount == expectedCount);
         }
 
+        /// <summary>
+        /// The band under the waveform shows where words end before a gap, what is inside them, and their holds, and keeps up with edits.
+        /// </summary>
+        [Test]
+        public void TestLineBoundaryBandShowsWhatIsInTheWords()
+        {
+            LineBoundariesBand band = null!;
+
+            AddUntilStep("line boundary band loaded", () =>
+            {
+                band = Editor.ChildrenOfType<LineBoundariesBand>().SingleOrDefault()!;
+                return band?.IsLoaded == true && band.DrawnElementCount > 0;
+            });
+
+            AddStep("a gap after the first word, none after the second", () => setUnits(
+                unit("one", 1000, 1400),
+                unit("two", 1600, 2000),
+                unit("three", 2000, 2400)));
+            AddStep("pause there", () =>
+            {
+                EditorClock.Stop();
+                EditorClock.Seek(2000);
+            });
+            AddUntilStep("the end of the first and of the last word are shown", () => inFirstLine(band.DrawnTimes(LineBoundariesBand.WordDetail.End)), () => Is.EqualTo(new[] { 1400d, 2400d }).Within(1));
+            AddAssert("nothing is shown inside them", () => band.DrawnHolds.Length == 0 && inFirstLine(band.DrawnTimes(LineBoundariesBand.WordDetail.Subdivision)).Length == 0);
+
+            AddStep("subdivide one, rest in another, hold in the third", () => setUnits(
+                unit("one", 1000, 1400, boundaries: new[] { 1150d, 1300d }),
+                unit("two", 1600, 2000, pauses: new[] { new WordPause(1700, 1800, 1) }),
+                unit("three", 2000, 2400, holds: new[] { new WordHold(2, 2100, 2350) })));
+            AddUntilStep("the subdivisions are shown", () => inFirstLine(band.DrawnTimes(LineBoundariesBand.WordDetail.Subdivision)), () => Is.EqualTo(new[] { 1150d, 1300d }).Within(1));
+            AddUntilStep("so are the start and the end of the rest", () => band.DrawnTimes(LineBoundariesBand.WordDetail.PauseStart).Concat(band.DrawnTimes(LineBoundariesBand.WordDetail.PauseEnd)), () => Is.EqualTo(new[] { 1700d, 1800d }).Within(1));
+            AddUntilStep("and the hold", () => band.DrawnHolds.SelectMany(h => new[] { h.Start, h.End }), () => Is.EqualTo(new[] { 2100d, 2350d }).Within(2));
+
+            static double[] inFirstLine(double[] times) => times.Where(t => t < 2900).ToArray();
+
+            static TimedUnit unit(string text, double start, double end, double[]? boundaries = null, WordPause[]? pauses = null, WordHold[]? holds = null) => new TimedUnit
+            {
+                Text = text,
+                StartTime = start,
+                EndTime = end,
+                SyllableBoundaries = boundaries ?? System.Array.Empty<double>(),
+                Pauses = pauses ?? System.Array.Empty<WordPause>(),
+                Objects = new WordObjects { Holds = holds ?? System.Array.Empty<WordHold>() },
+            };
+
+            void setUnits(params TimedUnit[] units)
+            {
+                var line = lineAt(0);
+
+                line.Line = new LyricLine
+                {
+                    RawText = string.Join(' ', units.Select(u => u.Text)),
+                    StartTime = line.Line.StartTime,
+                    EndTime = line.Line.EndTime,
+                    SingEndTime = units[^1].EndTime,
+                    Units = units,
+                };
+                EditorBeatmap.Update(line);
+            }
+        }
+
         [Test]
         public void TestMovingSubdivisionsBetweenWordsRebuildsAllHandles()
         {

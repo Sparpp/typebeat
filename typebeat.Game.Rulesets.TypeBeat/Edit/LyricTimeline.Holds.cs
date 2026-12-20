@@ -45,7 +45,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         internal static bool SameHeldChars(TimedUnit unit, int[] chars) => HeldCharsOf(unit).AsSpan().SequenceEqual(chars);
 
         /// <summary>The index in the word's holds of the one on <paramref name="holdChar"/>, or -1. Allocation-free.</summary>
-        private static int holdIndexOf(TypeBeatHitObject hitObject, int unitIndex, int holdChar)
+        internal static int HoldIndexOf(TypeBeatHitObject hitObject, int unitIndex, int holdChar)
         {
             var units = hitObject.Line.Units;
 
@@ -114,7 +114,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             public void UpdateLayout(LyricTimeline parent)
             {
-                int holdIndex = holdIndexOf(hitObject, unitIndex, holdChar);
+                int holdIndex = HoldIndexOf(hitObject, unitIndex, holdChar);
 
                 // Gone before the next rebuild, or out of the tap pass's scope.
                 if (holdIndex < 0 || state.HiddenByTapScope(hitObject, unitIndex))
@@ -191,7 +191,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
 
             /// <summary>The hold's index in the word's holds right now, or -1 when it is gone.</summary>
-            protected int HoldIndex => holdIndexOf(HitObject, UnitIndex, holdChar);
+            protected int HoldIndex => HoldIndexOf(HitObject, UnitIndex, holdChar);
 
             protected abstract void SetHovered(bool hovered);
 

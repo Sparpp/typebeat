@@ -10,7 +10,9 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
+using osuTK.Graphics;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Edit;
@@ -21,13 +23,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     /// <summary>
     /// Minimal boundaries view: a thin band directly beneath the waveform timeline showing lyric
     /// LINE boundaries (full-height marks + subtle alternating extent shading) and WORD-block
-    /// boundaries (shorter, fainter ticks within each line). No text, no drag handles; the full
+    /// boundaries (shorter, fainter ticks within each line), with where a word ends before a gap in
+    /// blue, its subdivisions and the edges of its rests in red, and its holds as purple bars. No text,
+    /// no drag handles; the full
     /// interactive word strip lives in <see cref="ActiveLineDetailPanel"/>; this band only keeps
     /// the whole-map structure readable against the audio.
     ///
     /// The visible window is mirrored from the waveform timeline per-frame (one window, two
     /// viewports), so the band's marks always line up with the waveform above. Poll-synced:
-    /// children are rebuilt only when the line set / unit counts change identity and are retimed
+    /// children are rebuilt only when the line set or what a line's words hold changes and are retimed
     /// in place otherwise, so undo storms (which replace every hit object instance) just work.
     ///
     /// Affordances (matching the old per-line overview bars): click a line's extent to select it
@@ -63,8 +67,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         private double windowStart, windowLength = 1;
 
-        // Rebuild signature: line identities + unit counts (positions are re-polled per frame).
-        private readonly List<(TypeBeatHitObject hitObject, int unitCount)> displayed = new List<(TypeBeatHitObject, int)>();
+        // Rebuild signature: line identities + what their words hold (positions are re-polled per frame). A
+        // LyricLine is immutable, so while the reference is unchanged there is nothing to compare.
+        private readonly List<(TypeBeatHitObject hitObject, LyricLine line, int[] contents)> displayed = new List<(TypeBeatHitObject, LyricLine, int[])>();
 
         // The idle editor re-polls every child each frame, so nothing on that path may allocate: the
         // sort is cached (and the signature walk skipped while its Version is unchanged), and each
@@ -74,6 +79,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private readonly List<LineShade> shades = new List<LineShade>();
         private readonly List<LineMark> marks = new List<LineMark>();
         private readonly List<WordTick> ticks = new List<WordTick>();
+        private readonly List<WordDetailTick> detailTicks = new List<WordDetailTick>();
+        private readonly List<HoldBar> holdBars = new List<HoldBar>();
 
         private readonly Func<double, float> positionOf;
 
@@ -141,6 +148,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             for (int i = 0; i < ticks.Count; i++)
                 ticks[i].UpdateLayout(this);
 
+            for (int i = 0; i < detailTicks.Count; i++)
+                detailTicks[i].UpdateLayout(this);
+
+            for (int i = 0; i < holdBars.Count; i++)
+                holdBars[i].UpdateLayout(this);
+
             // Ghost markers of a live tap-timing pass (nothing committed yet).
             ghostLayer.UpdateGhosts(state.TapSession?.Taps, positionOf);
             ghostLayer.UpdateHold(state.TapHoldStart, editorClock.CurrentTime, positionOf);
@@ -156,11 +169,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             for (int i = 0; i < ordered.Count; i++)
             {
-                if (ordered[i] != displayed[i].hitObject || ordered[i].Line.Units.Count != displayed[i].unitCount)
+                if (ordered[i] != displayed[i].hitObject)
                     return true;
+
+                var line = ordered[i].Line;
+
+                if (ReferenceEquals(line, displayed[i].line))
+                    continue;
+
+                if (!contentsOf(line).AsSpan().SequenceEqual(displayed[i].contents))
+                    return true;
+
+                displayed[i] = (ordered[i], line, displayed[i].contents);
             }
 
             return false;
+        }
+
+        /// <summary>How many subdivisions and rests each word has, and which characters are held.</summary>
+        private static int[] contentsOf(LyricLine line)
+        {
+            var contents = new List<int>();
+
+            foreach (var unit in line.Units)
+            {
+                int[] heldChars = LyricTimeline.HeldCharsOf(unit);
+
+                contents.Add(unit.SyllableBoundaries.Count);
+                contents.Add(unit.Pauses.Count);
+                contents.Add(heldChars.Length);
+                contents.AddRange(heldChars);
+            }
+
+            return contents.ToArray();
         }
 
         private void rebuild(IReadOnlyList<TypeBeatHitObject> ordered)
@@ -171,20 +212,45 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             shades.Clear();
             marks.Clear();
             ticks.Clear();
+            detailTicks.Clear();
+            holdBars.Clear();
 
             for (int i = 0; i < ordered.Count; i++)
             {
                 var hitObject = ordered[i];
-                displayed.Add((hitObject, hitObject.Line.Units.Count));
+                displayed.Add((hitObject, hitObject.Line, contentsOf(hitObject.Line)));
 
                 var shade = new LineShade(hitObject, i);
                 shades.Add(shade);
                 shadeLayer.Add(shade);
 
+                for (int j = 0; j < hitObject.Line.Units.Count; j++)
+                {
+                    foreach (var hold in HeldWord.UsableHolds(hitObject.Line.Units[j]))
+                    {
+                        var bar = new HoldBar(hitObject, j, hold.Char);
+                        holdBars.Add(bar);
+                        markLayer.Add(bar);
+                    }
+                }
+
                 // Fainter/shorter word ticks first, then the line mark on top so a word start that
                 // coincides with the line start simply disappears under the prominent mark.
                 for (int j = 0; j < hitObject.Line.Units.Count; j++)
                 {
+                    var unit = hitObject.Line.Units[j];
+
+                    addDetail(hitObject, j, WordDetail.End, 0);
+
+                    for (int k = 0; k < unit.SyllableBoundaries.Count; k++)
+                        addDetail(hitObject, j, WordDetail.Subdivision, k);
+
+                    for (int k = 0; k < unit.Pauses.Count; k++)
+                    {
+                        addDetail(hitObject, j, WordDetail.PauseStart, k);
+                        addDetail(hitObject, j, WordDetail.PauseEnd, k);
+                    }
+
                     var tick = new WordTick(hitObject, j);
                     ticks.Add(tick);
                     markLayer.Add(tick);
@@ -196,8 +262,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
         }
 
+        private void addDetail(TypeBeatHitObject hitObject, int unitIndex, WordDetail detail, int index)
+        {
+            var tick = new WordDetailTick(hitObject, unitIndex, detail, index);
+            detailTicks.Add(tick);
+            markLayer.Add(tick);
+        }
+
         /// <summary>How many shades, line marks and word ticks the band currently draws (a test hook).</summary>
         public int DrawnElementCount => shades.Count + marks.Count + ticks.Count;
+
+        /// <summary>The times the band currently shows a kind of word detail at, in order (a test hook).</summary>
+        internal double[] DrawnTimes(WordDetail detail)
+            => detailTicks.Where(t => t.Detail == detail && t.Alpha > 0).Select(t => TimeAt(t.X)).Order().ToArray();
+
+        /// <summary>The spans of the holds the band currently shows, in order (a test hook).</summary>
+        internal (double Start, double End)[] DrawnHolds
+            => holdBars.Where(b => b.Alpha > 0).Select(b => (TimeAt(b.X), TimeAt(b.X + b.Width))).Order().ToArray();
 
         /// <summary>Window-relative time → local X pixels.</summary>
         public float PositionOf(double time) => (float)((time - windowStart) / windowLength * DrawWidth);
@@ -368,6 +449,148 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 if (Alpha > 0)
                     X = parent.PositionOf(time);
+            }
+        }
+
+        /// <summary>What a <see cref="WordDetailTick"/> marks.</summary>
+        internal enum WordDetail
+        {
+            End,
+            Subdivision,
+            PauseStart,
+            PauseEnd,
+        }
+
+        // As light as the palette's accent (TypeBeatStyle.SungAccent), which the line marks have, and a little more
+        // saturated, as these are only a pixel wide.
+        private static readonly Color4 word_end_colour = Color4Extensions.FromHex(@"8ab0ff");
+        private static readonly Color4 subdivision_colour = Color4Extensions.FromHex(@"ff8f98");
+
+        /// <summary>Tick where a word ends, or at something inside it.</summary>
+        private partial class WordDetailTick : CompositeDrawable
+        {
+            public readonly WordDetail Detail;
+
+            private readonly TypeBeatHitObject hitObject;
+            private readonly int unitIndex;
+            private readonly int index;
+
+            [Resolved]
+            private LyricEditState state { get; set; } = null!;
+
+            public WordDetailTick(TypeBeatHitObject hitObject, int unitIndex, WordDetail detail, int index)
+            {
+                this.hitObject = hitObject;
+                this.unitIndex = unitIndex;
+                this.index = index;
+                Detail = detail;
+
+                Anchor = Anchor.CentreLeft;
+                Origin = Anchor.Centre;
+                RelativeSizeAxes = Axes.Y;
+                // As tall as the tick of a word's start, and shorter inside the word.
+                Height = detail == WordDetail.End ? 0.5f : 0.35f;
+                Width = 1;
+
+                InternalChild = new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = detail == WordDetail.End ? word_end_colour : subdivision_colour,
+                    Alpha = 0.9f,
+                };
+            }
+
+            public void UpdateLayout(LineBoundariesBand parent)
+            {
+                if (timeNow() is not double time || state.HiddenByTapScope(hitObject, unitIndex)
+                                                 || time < parent.windowStart || time > parent.windowStart + parent.windowLength)
+                {
+                    Alpha = 0;
+                    return;
+                }
+
+                Alpha = 1;
+                X = parent.PositionOf(time);
+            }
+
+            /// <summary>The time marked, or null where there is nothing to mark (any more, until the next rebuild).</summary>
+            private double? timeNow()
+            {
+                var units = hitObject.Line.Units;
+
+                if (unitIndex >= units.Count)
+                    return null;
+
+                var unit = units[unitIndex];
+
+                switch (Detail)
+                {
+                    // Where the next word starts right away, its own tick shows that.
+                    case WordDetail.End:
+                        return unitIndex + 1 < units.Count && units[unitIndex + 1].StartTime - unit.EndTime < 1 ? null : unit.EndTime;
+
+                    case WordDetail.Subdivision:
+                        return index < unit.SyllableBoundaries.Count ? unit.SyllableBoundaries[index] : null;
+
+                    case WordDetail.PauseStart:
+                        return index < unit.Pauses.Count ? unit.Pauses[index].StartTime : null;
+
+                    default:
+                        return index < unit.Pauses.Count ? unit.Pauses[index].EndTime : null;
+                }
+            }
+        }
+
+        /// <summary>Bar over the time a character is held, in the colour holds have on the word strip.</summary>
+        private partial class HoldBar : CompositeDrawable
+        {
+            private readonly TypeBeatHitObject hitObject;
+            private readonly int unitIndex;
+            private readonly int holdChar;
+
+            [Resolved]
+            private LyricEditState state { get; set; } = null!;
+
+            public HoldBar(TypeBeatHitObject hitObject, int unitIndex, int holdChar)
+            {
+                this.hitObject = hitObject;
+                this.unitIndex = unitIndex;
+                this.holdChar = holdChar;
+
+                Anchor = Anchor.CentreLeft;
+                Origin = Anchor.CentreLeft;
+                RelativeSizeAxes = Axes.Y;
+                Height = 0.35f;
+
+                InternalChild = new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = TypeBeatStyle.HoldChar,
+                    Alpha = 0.55f,
+                };
+            }
+
+            public void UpdateLayout(LineBoundariesBand parent)
+            {
+                int holdIndex = LyricTimeline.HoldIndexOf(hitObject, unitIndex, holdChar);
+
+                if (holdIndex < 0 || state.HiddenByTapScope(hitObject, unitIndex))
+                {
+                    Alpha = 0;
+                    return;
+                }
+
+                var hold = hitObject.Line.Units[unitIndex].Objects.Holds[holdIndex];
+
+                if (hold.EndTime < parent.windowStart || hold.StartTime > parent.windowStart + parent.windowLength)
+                {
+                    Alpha = 0;
+                    return;
+                }
+
+                Alpha = 1;
+                X = parent.PositionOf(hold.StartTime);
+                Width = Math.Max(2, parent.PositionOf(hold.EndTime) - X);
             }
         }
     }
