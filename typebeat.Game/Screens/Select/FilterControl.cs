@@ -34,8 +34,6 @@ namespace typebeat.Game.Screens.Select
 {
     public sealed partial class FilterControl : OverlayContainer
     {
-        private const float corner_radius = 10;
-
         // Laid out even while hidden, so what song select places under it (the footer's buttons) keeps its place. Hidden, it
         // takes no input, as when it was not present.
         public override bool PropagatePositionalInputSubTree => base.PropagatePositionalInputSubTree && State.Value == Visibility.Visible;
@@ -106,28 +104,14 @@ namespace typebeat.Game.Screens.Select
             AutoSizeAxes = Axes.Y;
             AlwaysPresent = true;
 
-            // Up past the top of the screen, so only its corners at the bottom are seen.
-            Margin = new MarginPadding { Top = -corner_radius };
-
             InternalChildren = new Drawable[]
             {
-                new Container
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    CornerRadius = corner_radius,
-                    Masking = true,
-                    Child = new WedgeBackground
-                    {
-                        Anchor = Anchor.TopRight,
-                        Scale = new Vector2(-1, 1),
-                    }
-                },
                 new ReverseChildIDFillFlowContainer<Drawable>
                 {
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
                     Direction = FillDirection.Vertical,
-                    Padding = new MarginPadding { Top = corner_radius + 5, Bottom = 2, Horizontal = 2f },
+                    Padding = new MarginPadding { Top = 5, Bottom = 2, Horizontal = 2f },
                     Children = new Drawable[]
                     {
                         new ReverseChildIDFillFlowContainer<Drawable>
