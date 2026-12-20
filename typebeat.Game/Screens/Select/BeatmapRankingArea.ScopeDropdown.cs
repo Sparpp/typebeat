@@ -86,9 +86,9 @@ namespace typebeat.Game.Screens.Select
 
                 protected override void OnHoverLost(HoverLostEvent e) => text.FadeColour(colourProvider.Light2, 500, Easing.OutQuint);
 
-                protected override DropdownSearchBar CreateSearchBar() => new SearchBar();
+                protected override DropdownSearchBar CreateSearchBar() => new ScopeSearchBar();
 
-                private partial class SearchBar : DropdownSearchBar
+                private partial class ScopeSearchBar : DropdownSearchBar
                 {
                     protected override void PopIn() => this.FadeIn();
 
