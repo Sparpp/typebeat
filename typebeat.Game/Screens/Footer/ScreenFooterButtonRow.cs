@@ -13,20 +13,26 @@ using osuTK;
 namespace typebeat.Game.Screens.Footer
 {
     /// <summary>
-    /// The footer's buttons, in a row along the bottom edge of the screen. They sit low, with only their tops in view, and pop up
-    /// while the mouse is near them.
+    /// The footer's buttons, in a row turned a quarter turn clockwise, so it runs down the left edge of the screen with the buttons'
+    /// tops facing out of it (the first button at the top; the buttons keep their icon and text upright themselves). They sit in,
+    /// with only their tops in view, and pop out while the mouse is near them. The row's origin, its bottom left before the turn, is
+    /// the top of the column.
     /// </summary>
     public partial class ScreenFooterButtonRow : CompositeDrawable
     {
         /// <summary>
-        /// How much of a button is in view while it sits low: enough for its icon.
+        /// How much of a button is in view while it sits in: enough for its icon.
         /// </summary>
-        private const float low_height = 34;
+        public const float LOW_DEPTH = 34;
 
         /// <summary>
-        /// How much of a button is in view while it is up. The rest, its rounded bottom corners, stays out of sight.
+        /// How much of a button is in view while it is out. The rest, its rounded bottom corners, stays out of sight.
         /// </summary>
-        private const float up_height = ScreenFooterButton.HEIGHT - ScreenFooterButton.CORNER_RADIUS;
+        public const float UP_DEPTH = ScreenFooterButton.HEIGHT - ScreenFooterButton.CORNER_RADIUS;
+
+        private const float low_height = LOW_DEPTH;
+
+        private const float up_height = UP_DEPTH;
 
         /// <summary>
         /// How near the mouse has to come to the buttons, to either side of them and above them, for them to pop up.
@@ -34,6 +40,11 @@ namespace typebeat.Game.Screens.Footer
         private const float near_distance = 60;
 
         private const double pop_half_time = 45;
+
+        /// <summary>
+        /// The space between two buttons.
+        /// </summary>
+        public const float SPACING = 7;
 
         private readonly Container buttons;
         private readonly FillFlowContainer<ScreenFooterButton> visibleFlow;
@@ -49,6 +60,7 @@ namespace typebeat.Game.Screens.Footer
             Anchor = Anchor.BottomLeft;
             Origin = Anchor.BottomLeft;
             AutoSizeAxes = Axes.Both;
+            Rotation = 90;
 
             InternalChildren = new Drawable[]
             {
@@ -74,7 +86,7 @@ namespace typebeat.Game.Screens.Footer
                             Anchor = Anchor.BottomLeft,
                             Origin = Anchor.BottomLeft,
                             Direction = FillDirection.Horizontal,
-                            Spacing = new Vector2(7, 0),
+                            Spacing = new Vector2(SPACING, 0),
                             AutoSizeAxes = Axes.Both,
                         },
                         hiddenContainer = new Container<ScreenFooterButton>
@@ -138,6 +150,13 @@ namespace typebeat.Game.Screens.Footer
                 up = nearArea.IsHovered || visibleFlow.Any(b => b.IsHovered);
 
             buttons.Y = (float)Interpolation.DampContinuously(buttons.Y, ScreenFooterButton.HEIGHT - (up ? up_height : low_height), pop_half_time, Math.Abs(Time.Elapsed));
+
+            float shown = ScreenFooterButton.HEIGHT - buttons.Y;
+
+            foreach (var button in visibleFlow)
+                button.ShownDepth = shown;
+            foreach (var button in hiddenContainer)
+                button.ShownDepth = shown;
         }
 
         /// <summary>

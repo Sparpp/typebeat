@@ -98,7 +98,7 @@ namespace typebeat.Game.Screens.Footer
                     RelativeSizeAxes = Axes.Both,
                     Y = -OsuGame.SCREEN_EDGE_MARGIN,
                 },
-                buttonRow = new ScreenFooterButtonRow { X = content_left },
+                buttonRow = new ScreenFooterButtonRow(),
             };
         }
 
@@ -107,6 +107,12 @@ namespace typebeat.Game.Screens.Footer
             base.Update();
 
             overlayContentContainer.Padding = new MarginPadding { Left = content_left + buttonRow.ButtonsWidth };
+
+            // The column of buttons down the left edge, in the middle of the screen's height. Counted from every button the screen gave,
+            // those an overlay hides for a while included, so it stays put while one is open.
+            int count = visibleButtons.Count + temporarilyHiddenButtons.Count;
+            float length = count * ScreenFooterButton.BUTTON_WIDTH + Math.Max(0, count - 1) * ScreenFooterButtonRow.SPACING;
+            buttonRow.Y = -((Parent?.DrawHeight ?? DrawHeight) + length) / 2;
         }
 
         protected override void PopIn()

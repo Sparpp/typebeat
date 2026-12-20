@@ -101,11 +101,14 @@ namespace typebeat.Game.Screens.Select
             AddRange(new[]
             {
                 unrankedBadge = new UnrankedBadge(shear),
+                // Above the button before the footer turns it (see ScreenFooterButtonRow): upright again, so out from the button's top,
+                // level with its top edge.
                 modDisplayBar = new InputBlockingContainer
                 {
                     Y = -5f,
                     Depth = float.MaxValue,
-                    Origin = Anchor.BottomLeft,
+                    Origin = Anchor.TopLeft,
+                    Rotation = -90,
                     Shear = shear,
                     CornerRadius = CORNER_RADIUS,
                     Size = new Vector2(BUTTON_WIDTH, BAR_HEIGHT),
@@ -228,29 +231,17 @@ namespace typebeat.Game.Screens.Select
 
                 unrankedBadge.MoveToY(20, duration, easing);
                 unrankedBadge.FadeOut(duration, easing);
-
-                // add delay to let unranked indicator hide first before resizing the button back to its original width.
-                this.Delay(duration).ResizeWidthTo(BUTTON_WIDTH, duration, easing);
             }
             else
             {
                 bool earnsPerformancePoints = Ruleset.Value?.CreateInstance().ModsEarnPerformancePoints(Mods.Value, beatmap.Value.BeatmapInfo)
                                               ?? Mods.Value.All(m => m.IsRankedFor(beatmap.Value.BeatmapInfo));
 
+                // The badge is under the bar, beside the column, so the button no longer widens to make room for it in the row.
                 if (!earnsPerformancePoints)
-                {
-                    unrankedBadge.MoveToX(0, duration, easing);
                     unrankedBadge.FadeIn(duration, easing);
-
-                    this.ResizeWidthTo(BUTTON_WIDTH + 5 + unrankedBadge.DrawWidth, duration, easing);
-                }
                 else
-                {
-                    unrankedBadge.MoveToX(-unrankedBadge.DrawWidth, duration, easing);
                     unrankedBadge.FadeOut(duration, easing);
-
-                    this.ResizeWidthTo(BUTTON_WIDTH, duration, easing);
-                }
 
                 modDisplayBar.MoveToY(-5, duration, Easing.OutQuint);
                 unrankedBadge.MoveToY(-5, duration, easing);
@@ -408,10 +399,12 @@ namespace typebeat.Game.Screens.Select
 
             public UnrankedBadge(Vector2 shear)
             {
-                Margin = new MarginPadding { Left = BUTTON_WIDTH + 5f };
+                // Under the selected-mods bar, upright like it (see the bar).
+                Margin = new MarginPadding { Left = BAR_HEIGHT + 5f };
                 Y = -5f;
                 Depth = float.MaxValue;
-                Origin = Anchor.BottomLeft;
+                Origin = Anchor.TopLeft;
+                Rotation = -90;
                 Shear = shear;
                 CornerRadius = CORNER_RADIUS;
                 AutoSizeAxes = Axes.X;

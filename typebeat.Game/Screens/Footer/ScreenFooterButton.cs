@@ -29,7 +29,7 @@ namespace typebeat.Game.Screens.Footer
         public const int CORNER_RADIUS = 10;
 
         public const int HEIGHT = 75;
-        protected const int BUTTON_WIDTH = 116;
+        public const int BUTTON_WIDTH = 116;
 
         /// <summary>
         /// If this footer button controls the visibility of an overlay, it will be bound to this bindable.
@@ -87,7 +87,16 @@ namespace typebeat.Game.Screens.Footer
 
         private readonly Container shearedContent;
         private readonly Container uprightContent;
+        private readonly Container sideways;
+        private readonly FillFlowContainer sidewaysContent;
         private readonly Container barContainer;
+
+        /// <summary>
+        /// How much of the button is out of the screen edge, from its top: the row it is in sets this as it pops out and back
+        /// (see <see cref="ScreenFooterButtonRow"/>). The icon and text sit in the middle of that part, and the text shows only as the
+        /// button comes out.
+        /// </summary>
+        public float ShownDepth { get; set; } = ScreenFooterButtonRow.UP_DEPTH;
 
         private readonly bool straightEdges;
 
@@ -158,28 +167,45 @@ namespace typebeat.Game.Screens.Footer
                             Origin = Anchor.CentreLeft,
                             Shear = -OsuGame.SHEAR,
                             RelativeSizeAxes = Axes.Both,
-                            Children = new Drawable[]
+                            // The row turns the buttons a quarter turn clockwise, so their tops face out of the left edge of the screen. This
+                            // turns the icon and text back upright, over the button as it is seen there: as tall as the button is wide, its top
+                            // at the right.
+                            Child = sideways = new Container
                             {
-                                TextContainer = new Container
+                                Anchor = Anchor.Centre,
+                                Origin = Anchor.Centre,
+                                Rotation = -90,
+                                Child = sidewaysContent = new FillFlowContainer
                                 {
-                                    Anchor = Anchor.TopCentre,
-                                    Origin = Anchor.TopCentre,
-                                    Y = 35,
+                                    Anchor = Anchor.CentreRight,
+                                    Origin = Anchor.Centre,
                                     AutoSizeAxes = Axes.Both,
-                                    Child = text = new OsuSpriteText
+                                    Direction = FillDirection.Vertical,
+                                    Spacing = new Vector2(0, 4),
+                                    Children = new Drawable[]
                                     {
-                                        Font = OsuFont.TorusAlternate.With(size: 16),
-                                        AlwaysPresent = true
+                                        icon = new SpriteIcon
+                                        {
+                                            Size = new Vector2(16),
+                                            Anchor = Anchor.TopCentre,
+                                            Origin = Anchor.TopCentre
+                                        },
+                                        TextContainer = new Container
+                                        {
+                                            Anchor = Anchor.TopCentre,
+                                            Origin = Anchor.TopCentre,
+                                            AutoSizeAxes = Axes.Both,
+                                            // Its place is kept while it is hidden, so the icon does not move when it shows.
+                                            AlwaysPresent = true,
+                                            Child = text = new OsuSpriteText
+                                            {
+                                                Font = OsuFont.TorusAlternate.With(size: 16),
+                                                AlwaysPresent = true
+                                            }
+                                        },
                                     }
                                 },
-                                icon = new SpriteIcon
-                                {
-                                    Y = 10,
-                                    Size = new Vector2(16),
-                                    Anchor = Anchor.TopCentre,
-                                    Origin = Anchor.TopCentre
-                                },
-                            }
+                            },
                         },
                         barContainer = new Container
                         {
@@ -218,6 +244,16 @@ namespace typebeat.Game.Screens.Footer
             Enabled.BindValueChanged(_ => UpdateDisplay(), true);
 
             FinishTransforms(true);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            sideways.Size = new Vector2(uprightContent.DrawHeight, uprightContent.DrawWidth);
+            sidewaysContent.X = -ShownDepth / 2;
+            // Only the icon fits in what is out while the button sits low; the text comes in as it pops out.
+            TextContainer.Alpha = Math.Clamp((ShownDepth - ScreenFooterButtonRow.LOW_DEPTH) / (ScreenFooterButtonRow.UP_DEPTH - ScreenFooterButtonRow.LOW_DEPTH), 0, 1);
         }
 
         // account for shear and buttons temporarily hidden with DisappearToBottom.

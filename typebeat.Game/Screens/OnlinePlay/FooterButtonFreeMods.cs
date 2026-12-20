@@ -62,7 +62,9 @@ namespace typebeat.Game.Screens.OnlinePlay
             {
                 Y = -5f,
                 Depth = float.MaxValue,
-                Origin = Anchor.BottomLeft,
+                // Upright beside the button the footer turns (see FooterButtonMods' bar).
+                Origin = Anchor.TopLeft,
+                Rotation = -90,
                 Shear = OsuGame.SHEAR,
                 CornerRadius = CORNER_RADIUS,
                 Size = new Vector2(BUTTON_WIDTH, FooterButtonMods.BAR_HEIGHT),
