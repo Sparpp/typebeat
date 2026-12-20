@@ -48,7 +48,7 @@ namespace typebeat.Game.Screens.Select
             // The header's controls exist once it has loaded, which it has by now.
             leaderboard.Scope.BindTarget = header.Scope;
 
-            leaderboard.Show();
+            header.LeaderboardShown.BindValueChanged(shown => leaderboard.State.Value = shown.NewValue ? Visibility.Visible : Visibility.Hidden, true);
         }
 
         protected override void Update()

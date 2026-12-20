@@ -19,7 +19,8 @@ namespace typebeat.Game.Screens.Select
     public partial class BeatmapRankingArea
     {
         /// <summary>
-        /// The heading of the ranking panel, with the line below it that says which scores are shown and switches between them.
+        /// The heading of the ranking panel, with the line below it that says which scores are shown, switches between
+        /// them and hides them.
         /// </summary>
         public partial class Header : CompositeDrawable
         {
@@ -40,7 +41,7 @@ namespace typebeat.Game.Screens.Select
             public float TotalHeight => controlsTop + controls_height + spacing;
 
             private Container headingLine = null!;
-            private FillFlowContainer controlsLine = null!;
+            private Container controlsLine = null!;
 
             protected override void Update()
             {
@@ -53,6 +54,11 @@ namespace typebeat.Game.Screens.Select
             private ScopeDropdown scopeDropdown = null!;
 
             public IBindable<BeatmapLeaderboardScope> Scope => scopeDropdown.Current;
+
+            /// <summary>
+            /// Whether the leaderboard is shown. Kept while the selection changes.
+            /// </summary>
+            public readonly BindableBool LeaderboardShown = new BindableBool(true);
 
             /// <summary>
             /// The stored detail tab, which also carries the leaderboard scope last chosen.
@@ -74,27 +80,42 @@ namespace typebeat.Game.Screens.Select
                             Origin = Anchor.Centre,
                         },
                     },
-                    controlsLine = new FillFlowContainer
+                    controlsLine = new Container
                     {
                         RelativeSizeAxes = Axes.X,
                         Height = controls_height,
-                        Direction = FillDirection.Horizontal,
-                        Padding = new MarginPadding { Left = 10 },
-                        Spacing = new Vector2(4, 0),
                         Children = new Drawable[]
                         {
-                            new OsuSpriteText
+                            new FillFlowContainer
                             {
-                                Margin = new MarginPadding { Vertical = ScopeDropdown.TEXT_MARGIN },
-                                Text = BeatmapLeaderboardWedgeStrings.Showing,
-                                Font = OsuFont.Style.Body,
-                                Colour = colourProvider.Content2,
+                                RelativeSizeAxes = Axes.Both,
+                                Direction = FillDirection.Horizontal,
+                                Padding = new MarginPadding { Left = 10 },
+                                Spacing = new Vector2(4, 0),
+                                Children = new Drawable[]
+                                {
+                                    new OsuSpriteText
+                                    {
+                                        Margin = new MarginPadding { Vertical = ScopeDropdown.TEXT_MARGIN },
+                                        Text = BeatmapLeaderboardWedgeStrings.Showing,
+                                        Font = OsuFont.Style.Body,
+                                        Colour = colourProvider.Content2,
+                                    },
+                                    scopeDropdown = new ScopeDropdown
+                                    {
+                                        Width = 120,
+                                        Items = Enum.GetValues<BeatmapLeaderboardScope>(),
+                                        Current = { Value = BeatmapLeaderboardScope.Global },
+                                    },
+                                },
                             },
-                            scopeDropdown = new ScopeDropdown
+                            new VisibilityButton
                             {
-                                Width = 120,
-                                Items = Enum.GetValues<BeatmapLeaderboardScope>(),
-                                Current = { Value = BeatmapLeaderboardScope.Global },
+                                Anchor = Anchor.TopRight,
+                                Origin = Anchor.TopRight,
+                                Size = new Vector2(controls_height),
+                                X = -10,
+                                Shown = { BindTarget = LeaderboardShown },
                             },
                         },
                     },

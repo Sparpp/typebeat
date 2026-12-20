@@ -7,6 +7,7 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Testing;
 using typebeat.Game.Graphics.Containers;
@@ -109,6 +110,36 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 AddAssert("the line says so", () => string.Join(' ', dropdown.Parent!.ChildrenOfType<OsuSpriteText>().Take(2).Select(t => t.Text.ToString())), () => Is.EqualTo($"Showing {scope}..."));
                 AddUntilStep("the list is closed", () => menuOf(dropdown).State, () => Is.EqualTo(MenuState.Closed));
             }
+        }
+
+        [Test]
+        public void TestClickingTheEyeHidesAndShowsTheLeaderboard()
+        {
+            add(false);
+            AddUntilStep("leaderboard shown", () => leaderboard.IsPresent);
+            AddAssert("open eye", () => eye.Icon.Equals(FontAwesome.Solid.Eye));
+
+            AddStep("click the eye", clickEye);
+            AddUntilStep("leaderboard hidden", () => leaderboard.IsPresent, () => Is.False);
+            AddAssert("crossed out eye", () => eye.Icon.Equals(FontAwesome.Solid.EyeSlash));
+
+            AddStep("select another map", () => Beatmap.Value = CreateWorkingBeatmap(new TypeBeatRuleset().RulesetInfo));
+            AddWaitStep("a few frames", 5);
+            AddAssert("still hidden", () => leaderboard.IsPresent, () => Is.False);
+
+            AddStep("click the eye again", clickEye);
+            AddUntilStep("leaderboard shown", () => leaderboard.IsPresent && leaderboard.Alpha == 1);
+            AddAssert("open eye", () => eye.Icon.Equals(FontAwesome.Solid.Eye));
+        }
+
+        private BeatmapLeaderboardWedge leaderboard => area.ChildrenOfType<BeatmapLeaderboardWedge>().Single();
+
+        private SpriteIcon eye => area.ChildrenOfType<BeatmapRankingArea.VisibilityButton>().Single().ChildrenOfType<SpriteIcon>().Single();
+
+        private void clickEye()
+        {
+            InputManager.MoveMouseTo(eye);
+            InputManager.Click(MouseButton.Left);
         }
 
         private static Menu menuOf(Drawable dropdown) => dropdown.ChildrenOfType<Menu>().First();
