@@ -178,7 +178,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 },
                 new FormButton
                 {
-                    Caption = "Auto-time the lyrics to this song's audio",
+                    Caption = "Run the auto aligner on this map's lyrics+audio",
                     ButtonText = "Generate timing",
                     Action = runImport,
                 },

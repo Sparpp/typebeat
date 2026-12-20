@@ -386,6 +386,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(line.BackingVocals[0].StartTime, Is.GreaterThan(1000).And.LessThan(3000));
         }
 
+        [TestCase("baby(baby) come", "baby (baby) come")]
+        [TestCase("(Ooh-ooh), hold me", "(Ooh-ooh,) hold me")]
+        [TestCase("I know (I know!).\r\n(oh)(oh)", "I know (I know!)\r\n(oh) (oh)")]
+        [TestCase("[00:01.00](oh) never (never) ever", "[00:01.00](oh) never (never) ever")]
+        [TestCase("夢を見て(いたい)空", "夢を見て(いたい)空")]
+        [TestCase("hello [x2] there", "hello [x2] there")]
+        public void TheAlignerIsGivenEveryRoundBracketAsItsOwnWords(string lyrics, string expected)
+            => Assert.That(BackingVocalImport.SeparateBrackets(lyrics), Is.EqualTo(expected));
+
         [Test]
         public void AWholeLineTimingJsonBackingVocalJoinsTheLineBeingSung()
         {

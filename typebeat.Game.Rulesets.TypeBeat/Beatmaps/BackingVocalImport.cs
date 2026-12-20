@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using osu.Framework.Logging;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
@@ -39,6 +40,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
     /// </summary>
     public static class BackingVocalImport
     {
+        // A closing bracket and the punctuation written after it, with the mark (if any) already before it.
+        private static readonly Regex punctuation_after_bracket = new Regex(@"([,.!?;:])?\)([,.!?;:]+)(?=\s|$)", RegexOptions.Compiled | RegexOptions.Multiline);
+
+        // A bracket touching a word that is not Chinese, Japanese or Korean: those write no spaces at all.
+        private const string spaced_script = @"\u0021-\u0027\u002A-\u005A\u005C\u005E-\u1FFF\u2010-\u2027";
+        private static readonly Regex bracket_after_word = new Regex($@"(?<=[{spaced_script}])\(", RegexOptions.Compiled);
+        private static readonly Regex word_after_bracket = new Regex($@"\)(?=[({spaced_script}])", RegexOptions.Compiled);
+
+        /// <summary>
+        /// Makes every round bracket of a lyrics document its own words before the aligner reads it, which times
+        /// whitespace-separated words: "baby(baby) come" becomes "baby (baby) come" and "(ooh), hold me" becomes
+        /// "(ooh,) hold me". Otherwise one word holds both typed and backing text, and <see cref="FromTimingJson"/>
+        /// can only estimate where its halves are sung. The typed lyric keeps its words either way.
+        /// </summary>
+        public static string SeparateBrackets(string lyrics)
+        {
+            if (string.IsNullOrEmpty(lyrics) || !lyrics.Contains('('))
+                return lyrics;
+
+            lyrics = punctuation_after_bracket.Replace(lyrics, m => (m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value) + ")");
+            lyrics = bracket_after_word.Replace(lyrics, " (");
+            return word_after_bracket.Replace(lyrics, ") ");
+        }
+
         public static string FromTimingJson(string timingJson)
         {
             if (string.IsNullOrEmpty(timingJson))
