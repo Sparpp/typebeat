@@ -33,7 +33,7 @@ namespace typebeat.Game.Screens.Select
             /// only: the backdrop and the scores below keep their places. Only under the top bar; with its own heading line the
             /// row keeps clear of the heading.
             /// </summary>
-            private const float controls_offset = -2f;
+            private const float controls_offset = -3f;
             private const float spacing = 5f;
 
             /// <summary>
