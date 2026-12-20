@@ -9,22 +9,23 @@ namespace typebeat.Game.Beatmaps
 {
     /// <summary>
     /// Facts about a difficulty that live in its FILE but are stored on its realm row
-    /// (<see cref="BeatmapInfo.TargetWpm"/> and <see cref="BeatmapInfo.HasIntroBeatdrop"/>, realm schema 59, and
-    /// <see cref="BeatmapInfo.AverageWpm"/>, schema 69), so song select can group and filter the whole library by them
-    /// without decoding a single map.
+    /// (<see cref="BeatmapInfo.TargetWpm"/> and <see cref="BeatmapInfo.HasIntroBeatdrop"/>, realm schema 59,
+    /// <see cref="BeatmapInfo.AverageWpm"/>, schema 69, and <see cref="BeatmapInfo.FreestylePercentage"/>, schema 70), so
+    /// song select can group and filter the whole library by them without decoding a single map.
     /// </summary>
     /// <remarks>
     /// <para>
     /// WRITTEN wherever the map is decoded anyway: at import and on every editor save (both go through
     /// <see cref="BeatmapUpdater.Process"/>, beside the star rating), and by the background pass that fills missing
     /// star ratings (<c>BackgroundDataStoreProcessor</c>), which is also what backfills a library that predates
-    /// schema 59 or 69.
+    /// schema 59, 69 or 70.
     /// </para>
     /// <para>
     /// THE UNPROCESSED MARKER is <see cref="BeatmapInfo.TargetWpm"/> &lt; 0 (<see cref="UNPROCESSED"/>), and it gates
     /// it and the beatdrop: a bool has no sentinel, so <see cref="BeatmapInfo.HasIntroBeatdrop"/> is only trusted on a row
-    /// whose WPM is non-negative. <see cref="BeatmapInfo.AverageWpm"/> is its own marker, so a row from before schema 69
-    /// keeps the other two while it waits for its average. All are always written together, and a processed map with nothing typeable
+    /// whose WPM is non-negative. <see cref="BeatmapInfo.AverageWpm"/> and <see cref="BeatmapInfo.FreestylePercentage"/> are
+    /// their own markers, so a row from before schema 69 or 70
+    /// keeps the others while it waits for them. All are always written together, and a processed map with nothing typeable
     /// stores 0 rather than -1, so a genuinely paceless map is not re-queued on every startup. A map whose pace
     /// cannot be computed at all (its conversion throws) keeps -1 and is retried, exactly like a star rating that
     /// failed to calculate. Readers that can afford a decode (the context menu toggle, the intro) fall back to one
@@ -37,7 +38,7 @@ namespace typebeat.Game.Beatmaps
     /// <see cref="BeatmapMetadata.LyricFont"/>, <see cref="BeatmapMetadata.LyricFontFile"/>) were for a while never
     /// copied onto the realm row at import, so every library installed before realm schema 60 holds the defaults
     /// for maps whose files state otherwise. Schema 60 marks every row unprocessed, and the pass that re-derives the
-    /// two facts above heals the metadata from the same decode.
+    /// facts above heals the metadata from the same decode.
     /// </para>
     /// </remarks>
     public static class StoredBeatmapFacts
@@ -53,20 +54,21 @@ namespace typebeat.Game.Beatmaps
         public static bool IsProcessed(BeatmapInfo beatmap) => beatmap.TargetWpm >= 0;
 
         /// <summary>
-        /// Computes the facts from a decoded map: the target and average WPM at rate 1.0 with no mods, and whether it
-        /// declares an intro beatdrop. Throws if the map cannot be converted; the caller decides what a failure means.
+        /// Computes the facts from a decoded map: the target and average WPM at rate 1.0 with no mods, how much of it is
+        /// freestyle, and whether it declares an intro beatdrop. Throws if the map cannot be converted; the caller decides what
+        /// a failure means.
         /// </summary>
-        public static (double TargetWpm, double AverageWpm, bool HasIntroBeatdrop) Compute(IWorkingBeatmap working)
+        public static (double TargetWpm, double AverageWpm, double FreestylePercentage, bool HasIntroBeatdrop) Compute(IWorkingBeatmap working)
         {
             bool hasIntroBeatdrop = working.Beatmap.IntroBeatdropTime != null;
 
             var playable = working.GetPlayableBeatmap(working.BeatmapInfo.Ruleset, Array.Empty<Mod>()) as IHasTypingPace;
             var pace = playable?.GetTypingPace();
 
-            return (storable(pace?.TargetWpm), storable(pace?.AverageWpm), hasIntroBeatdrop);
+            return (storable(pace?.TargetWpm), storable(pace?.AverageWpm), storable(playable?.GetFreestylePercentage()), hasIntroBeatdrop);
 
             // Never let a degenerate figure read as the unprocessed marker (or poison a bucket).
-            static double storable(double? wpm) => wpm is double value && double.IsFinite(value) && value > 0 ? value : 0;
+            static double storable(double? figure) => figure is double value && double.IsFinite(value) && value > 0 ? value : 0;
         }
 
         /// <summary>
@@ -76,6 +78,7 @@ namespace typebeat.Game.Beatmaps
         {
             beatmap.TargetWpm = UNPROCESSED;
             beatmap.AverageWpm = UNPROCESSED;
+            beatmap.FreestylePercentage = UNPROCESSED;
             beatmap.HasIntroBeatdrop = false;
         }
 
@@ -88,7 +91,7 @@ namespace typebeat.Game.Beatmaps
         {
             StampFileMetadata(beatmap.Metadata, working.Beatmap.Metadata);
 
-            (beatmap.TargetWpm, beatmap.AverageWpm, beatmap.HasIntroBeatdrop) = Compute(working);
+            (beatmap.TargetWpm, beatmap.AverageWpm, beatmap.FreestylePercentage, beatmap.HasIntroBeatdrop) = Compute(working);
         }
 
         /// <summary>

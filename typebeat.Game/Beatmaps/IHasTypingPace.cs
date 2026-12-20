@@ -32,6 +32,12 @@ namespace typebeat.Game.Beatmaps
         /// because its window is re-expressed at a fixed reading duration.
         /// </param>
         TypingPaceProfile? GetTypingPace(double rate = 1);
+
+        /// <summary>
+        /// How much of what this beatmap asks to be typed is freestyle, in percent: its freestyle characters out of those and
+        /// its letters and digits, spaces left out. 0 for a beatmap with nothing to type.
+        /// </summary>
+        double GetFreestylePercentage();
     }
 
     /// <summary>

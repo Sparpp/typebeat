@@ -44,6 +44,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             {
                 Assert.That(beatmap.TargetWpm, Is.EqualTo(-1));
                 Assert.That(beatmap.AverageWpm, Is.EqualTo(-1));
+                Assert.That(beatmap.FreestylePercentage, Is.EqualTo(-1));
                 Assert.That(beatmap.HasIntroBeatdrop, Is.False);
                 Assert.That(StoredBeatmapFacts.IsProcessed(beatmap), Is.False);
             });
@@ -51,10 +52,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         /// <param name="fromSchema">The schema the realm was last written with.</param>
         /// <param name="expectedTarget">The target WPM after the upgrade, stored as 120 before it. Only the upgrades to schema 59
-        /// and 60 take it away; a newer realm keeps it and waits for its average alone.</param>
-        [TestCase(58, StoredBeatmapFacts.UNPROCESSED)]
-        [TestCase(68, 120)]
-        public void AnUpgradeMarksWhatARowHasNoFigureForYet(int fromSchema, double expectedTarget)
+        /// and 60 take it away; a newer realm keeps it and waits for what came later.</param>
+        /// <param name="expectedAverage">The same for the average WPM, stored as 90 and taken away by every upgrade up to schema 69.</param>
+        [TestCase(58, StoredBeatmapFacts.UNPROCESSED, StoredBeatmapFacts.UNPROCESSED)]
+        [TestCase(68, 120, StoredBeatmapFacts.UNPROCESSED)]
+        [TestCase(69, 120, 90)]
+        public void AnUpgradeMarksWhatARowHasNoFigureForYet(int fromSchema, double expectedTarget, double expectedAverage)
         {
             using var context = new SynchronousRealmTestContext();
             string directory = Path.Combine(Path.GetTempPath(), "typebeat-facts-migration-" + Guid.NewGuid().ToString("N"));
@@ -74,7 +77,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                         // What realm hands a column that did not exist in the file: the type's own default,
                         // which for a double is 0 and would read as "processed, nothing typeable".
-                        var beatmap = new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata()) { BeatmapSet = set, TargetWpm = 120, AverageWpm = 0 };
+                        var beatmap = new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata()) { BeatmapSet = set, TargetWpm = 120, AverageWpm = 90, FreestylePercentage = 0 };
                         set.Beatmaps.Add(beatmap);
 
                         realm.Add(set);
@@ -84,16 +87,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                 using (var access = new RealmAccess(storage, filename))
                 {
-                    var (target, average, beatdrop) = access.Run(r =>
+                    var (target, average, freestyle, beatdrop) = access.Run(r =>
                     {
                         var b = r.Find<BeatmapInfo>(id)!;
-                        return (b.TargetWpm, b.AverageWpm, b.HasIntroBeatdrop);
+                        return (b.TargetWpm, b.AverageWpm, b.FreestylePercentage, b.HasIntroBeatdrop);
                     });
 
                     Assert.Multiple(() =>
                     {
                         Assert.That(target, Is.EqualTo(expectedTarget));
-                        Assert.That(average, Is.EqualTo(StoredBeatmapFacts.UNPROCESSED), "the migration marks the row for the background pass");
+                        Assert.That(average, Is.EqualTo(expectedAverage));
+                        Assert.That(freestyle, Is.EqualTo(StoredBeatmapFacts.UNPROCESSED), "the migration marks the row for the background pass");
                         Assert.That(beatdrop, Is.False);
                     });
                 }
@@ -112,6 +116,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         // ---- computation ----
+
+        [TestCase(0, "hello there")]
+        [TestCase(100, "&&&&& &&&&&")]
+        [TestCase(100, "&&&&&")]
+        [TestCase(25, "ab, && c-d 12")]
+        [TestCase(50, "&&&&&", "words")]
+        [TestCase(0)]
+        public void FreestyleIsItsShareOfTheCharactersTyped(double expected, params string[] lines)
+            => Assert.That(TypeBeatBeatmap.FreestylePercentageOf(lines.Select(l => new LyricLine { RawText = l, StartTime = 0, EndTime = 1000, SingEndTime = 1000, Units = Array.Empty<TimedUnit>() })), Is.EqualTo(expected));
 
         [Test]
         public void ComputeReadsTheHeadlineTargetAndTheBeatdrop()

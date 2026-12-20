@@ -529,6 +529,8 @@ namespace typebeat.Game.Screens.Select
                             oldBeatmap.TargetWpm.Equals(newBeatmap.TargetWpm) &&
                             // the "wpm" and "cpm" search filters, backfilled the same way after schema 69
                             oldBeatmap.AverageWpm.Equals(newBeatmap.AverageWpm) &&
+                            // the "freestyle" search filter, likewise after schema 70
+                            oldBeatmap.FreestylePercentage.Equals(newBeatmap.FreestylePercentage) &&
                             // "Group by enabled on intro": the stored beatdrop, and the set's own override, which the
                             // "Use on game intro" toggle writes and which must move the set the moment it is toggled
                             oldBeatmap.HasIntroBeatdrop == newBeatmap.HasIntroBeatdrop &&

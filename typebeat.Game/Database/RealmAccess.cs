@@ -174,8 +174,10 @@ namespace typebeat.Game.Database
         ///                    as "not yet processed" (-1) on every existing row, as 59 did for TargetWpm.
         ///                    BackgroundDataStoreProcessor backfills it. TargetWpm is left alone, so grouping and
         ///                    sorting by WPM keep working meanwhile. See StoredBeatmapFacts.
+        /// 70   2026-12-20    Added FreestylePercentage to BeatmapInfo (song select's "freestyle" search filter), filled in
+        ///                    the same way.
         /// </summary>
-        private const int schema_version = 69;
+        private const int schema_version = 70;
 
         /// <summary>
         /// Lock object which is held during <see cref="BlockAllOperations"/> sections, blocking realm retrieval during blocking periods.
@@ -1573,6 +1575,17 @@ namespace typebeat.Game.Database
 
                     foreach (var beatmap in realm.All<BeatmapInfo>())
                         beatmap.AverageWpm = StoredBeatmapFacts.UNPROCESSED;
+
+                    break;
+                }
+
+                case 70:
+                {
+                    // As case 69: 0 would read as "processed, no freestyle".
+                    Realm realm = migration.NewRealm;
+
+                    foreach (var beatmap in realm.All<BeatmapInfo>())
+                        beatmap.FreestylePercentage = StoredBeatmapFacts.UNPROCESSED;
 
                     break;
                 }

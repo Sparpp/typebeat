@@ -38,6 +38,7 @@ namespace typebeat.Game.Overlays.BeatmapListing
             (@"target:", @"target WPM", new[] { @"target:>120" }),
             (@"wpm:", @"average WPM", new[] { @"wpm:>120" }),
             (@"cpm:", @"average characters per minute", new[] { @"cpm:>600" }),
+            (@"freestyle:", @"freestyle percentage", new[] { @"freestyle:>50" }),
             (@"length:", @"length", new[] { @"length:>1:30" }),
             (@"bpm:", @"BPM", new[] { @"bpm:120-140" }),
             (@"date:", @"date submitted", new[] { @"date:>2026-01-01" }),

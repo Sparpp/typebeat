@@ -114,6 +114,13 @@ namespace typebeat.Game.Beatmaps
         public double AverageWpm { get; set; } = StoredBeatmapFacts.UNPROCESSED;
 
         /// <summary>
+        /// How much of what the map asks to be typed is freestyle, in percent (<see cref="IHasTypingPace.GetFreestylePercentage"/>),
+        /// stored so song select can filter by it. Written with <see cref="TargetWpm"/>, but added later (realm schema 70), so it
+        /// has a marker of its own.
+        /// </summary>
+        public double FreestylePercentage { get; set; } = StoredBeatmapFacts.UNPROCESSED;
+
+        /// <summary>
         /// Whether this difficulty's file declares an intro beatdrop (<see cref="IBeatmap.IntroBeatdropTime"/>), stored so
         /// song select can group by intro membership without decoding. Only meaningful once <see cref="TargetWpm"/> is
         /// non-negative (see <see cref="StoredBeatmapFacts.IsProcessed"/>); an unprocessed row reads <c>false</c>.

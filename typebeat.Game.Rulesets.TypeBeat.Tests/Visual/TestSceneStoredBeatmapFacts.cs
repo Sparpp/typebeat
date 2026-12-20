@@ -96,13 +96,41 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 var b = r.Find<BeatmapInfo>(plainId)!;
                 measured = b.AverageWpm;
                 b.AverageWpm = StoredBeatmapFacts.UNPROCESSED;
+                b.FreestylePercentage = StoredBeatmapFacts.UNPROCESSED;
             }));
 
             AddStep("run the background pass", () => Add(processor = new TestProcessor()));
             AddUntilStep("it is back", () => average(plainId), () => Is.EqualTo(measured).Within(1e-9));
+            AddAssert("so is the freestyle", () => freestyle(plainId), () => Is.Zero);
 
             // Let the whole pass finish here rather than leave it running into whichever scene runs next.
             AddUntilStep("pass finished", () => processor.Finished);
+        }
+
+        [Test]
+        public void SaveKeepsUpWithTheFreestyle()
+        {
+            AddStep("save a map without any", () => plainId = save(map(null)));
+            AddAssert("save stored none", () => freestyle(plainId), () => Is.Zero);
+
+            AddStep("make its first word freestyle", () =>
+            {
+                var content = map(null);
+                var line = content.HitObjects[0].Line;
+
+                content.HitObjects[0].Line = new LyricLine
+                {
+                    RawText = "&&&&& flame flame flame",
+                    StartTime = line.StartTime,
+                    EndTime = line.EndTime,
+                    SingEndTime = line.SingEndTime,
+                    Units = line.Units.Select((u, i) => new TimedUnit { Text = i == 0 ? "&&&&&" : u.Text, StartTime = u.StartTime, EndTime = u.EndTime, Source = u.Source }).ToList(),
+                };
+
+                content.BeatmapInfo = realm.Run(r => r.Find<BeatmapInfo>(plainId)!.Detach());
+                beatmaps.Save(content.BeatmapInfo, content);
+            });
+            AddAssert("save stored one word in 48", () => freestyle(plainId), () => Is.EqualTo(100.0 / 48).Within(1e-9));
         }
 
         private partial class TestProcessor : BackgroundDataStoreProcessor
@@ -128,6 +156,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             return working.BeatmapInfo.ID;
         }
+
+        private double freestyle(Guid id) => realm.Run(r => r.Find<BeatmapInfo>(id)!.FreestylePercentage);
 
         private double average(Guid id) => realm.Run(r => r.Find<BeatmapInfo>(id)!.AverageWpm);
 

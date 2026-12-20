@@ -21,11 +21,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// <summary>"plain" is a local map whose pace is not measured yet; the others are online.</summary>
         private static readonly BeatmapInfo[] library =
         {
-            map("rapper", id: 100, tags: "rap hip hop", stars: 3.5, target: 119.6, average: 80, bpm: 90, seconds: 60, submitted: 2025, BeatmapLanguage.English),
-            map("trapper", id: 200, tags: "trap edm", stars: 4, target: 120.4, average: 100.2, bpm: 120, seconds: 90, submitted: 2026, BeatmapLanguage.Japanese),
-            map("popper", id: 300, tags: "pop", stars: 5, target: 150, average: 120, bpm: 140, seconds: 120, submitted: 2026, BeatmapLanguage.English, BeatmapLanguage.Japanese),
-            map("rocker", id: 400, tags: "", stars: 6.25, target: 200, average: 160, bpm: 180, seconds: 240, submitted: 2027),
-            map("plain", id: -1, tags: "rap", stars: 1, target: -1, average: -1, bpm: 100, seconds: 30, submitted: null),
+            map("rapper", id: 100, tags: "rap hip hop", stars: 3.5, target: 119.6, average: 80, freestyle: 0, bpm: 90, seconds: 60, submitted: 2025, BeatmapLanguage.English),
+            map("trapper", id: 200, tags: "trap edm", stars: 4, target: 120.4, average: 100.2, freestyle: 0.4, bpm: 120, seconds: 90, submitted: 2026, BeatmapLanguage.Japanese),
+            map("popper", id: 300, tags: "pop", stars: 5, target: 150, average: 120, freestyle: 50.4, bpm: 140, seconds: 120, submitted: 2026, BeatmapLanguage.English, BeatmapLanguage.Japanese),
+            map("rocker", id: 400, tags: "", stars: 6.25, target: 200, average: 160, freestyle: 100, bpm: 180, seconds: 240, submitted: 2027),
+            map("plain", id: -1, tags: "rap", stars: 1, target: -1, average: -1, freestyle: -1, bpm: 100, seconds: 30, submitted: null),
         };
 
         // The mapper's tags, whole words in quotes.
@@ -46,6 +46,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("cpm=501", "trapper")]
         [TestCase("cpm>600", "rocker")]
         [TestCase("target=120.4", "")]
+        // Freestyle: = is the whole number too, but none and all of the map are exact.
+        [TestCase("fs=0", "rapper")]
+        [TestCase("fs!=0", "trapper popper rocker")]
+        [TestCase("fs>0", "trapper popper rocker")]
+        [TestCase("freestyle:<1", "rapper trapper")]
+        [TestCase("freestyle=50", "popper")]
+        [TestCase("freestyle:>=50", "popper rocker")]
+        [TestCase("fs:0-50", "rapper trapper")]
+        [TestCase("fs=100", "rocker")]
+        [TestCase("fs!=100", "rapper trapper popper")]
         // The other numbers, in every form.
         [TestCase("star:4-6", "trapper popper")]
         [TestCase("star:4..6", "trapper popper")]
@@ -100,6 +110,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("stars!=4-6")]
         [TestCase("stars=>4")]
         [TestCase("wpm:fast")]
+        [TestCase("fs:most")]
         [TestCase("wpm:>")]
         [TestCase("id:x")]
         [TestCase("ratio:4-6")]
@@ -127,7 +138,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             return criteria;
         }
 
-        private static BeatmapInfo map(string title, int id, string tags, double stars, double target, double average, double bpm, double seconds, int? submitted, params BeatmapLanguage[] languages)
+        private static BeatmapInfo map(string title, int id, string tags, double stars, double target, double average, double freestyle, double bpm, double seconds, int? submitted, params BeatmapLanguage[] languages)
         {
             IReadOnlyList<BeatmapLanguage> declared = languages;
 
@@ -136,6 +147,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 StarRating = stars,
                 TargetWpm = target,
                 AverageWpm = average,
+                FreestylePercentage = freestyle,
                 BPM = bpm,
                 Length = seconds * 1000,
                 BeatmapSet = new BeatmapSetInfo

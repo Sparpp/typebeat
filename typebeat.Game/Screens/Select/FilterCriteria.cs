@@ -43,6 +43,9 @@ namespace typebeat.Game.Screens.Select
         /// <summary>Over <see cref="BeatmapInfo.AverageWpm"/> in characters (<see cref="TypingPaceProfile.CHARS_PER_WORD"/>).</summary>
         public OptionalRange<double> AverageCpm;
 
+        /// <summary>Over <see cref="BeatmapInfo.FreestylePercentage"/>.</summary>
+        public OptionalRange<double> Freestyle;
+
         /// <summary>Over the online ID of the map's set.</summary>
         public OptionalRange<int> OnlineSetID;
 

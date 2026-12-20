@@ -115,6 +115,10 @@ namespace typebeat.Game.Screens.Select
                 case "cpm":
                     return tryUpdatePaceRange(ref criteria.AverageCpm, op, value);
 
+                case "freestyle":
+                case "fs":
+                    return tryUpdateFreestyleRange(ref criteria.Freestyle, op, value);
+
                 case "id":
                     return TryUpdateCriteriaRange(ref criteria.OnlineSetID, op, value, tryParseInt);
 
@@ -674,6 +678,15 @@ namespace typebeat.Game.Screens.Select
             range.InvertRange = op == Operator.NotEqual;
             return true;
         }
+
+        /// <summary>
+        /// A percentage, where an equality is on the whole number as a pace's is, but for none and all of the map: those are exact,
+        /// so that <c>fs=0</c> leaves out a map with a single freestyle character.
+        /// </summary>
+        private static bool tryUpdateFreestyleRange(ref FilterCriteria.OptionalRange<double> range, Operator op, string val)
+            => op is Operator.Equal or Operator.NotEqual && tryParseDoubleWithPoint(val, out double value) && value is 0 or 100
+                ? TryUpdateCriteriaRange(ref range, op, val, 0)
+                : tryUpdatePaceRange(ref range, op, val);
 
         private static bool tryUpdateLengthRange(FilterCriteria criteria, Operator op, string val)
         {

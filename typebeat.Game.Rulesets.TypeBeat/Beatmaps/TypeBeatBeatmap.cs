@@ -73,6 +73,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             };
         }
 
+        public double GetFreestylePercentage() => FreestylePercentageOf(HitObjects.Select(h => h.Line));
+
+        /// <summary>
+        /// <see cref="GetFreestylePercentage"/> over <paramref name="lines"/>, read off what is typed without mods. The website works
+        /// the same figure out from the lyrics it stores (typebeat-web's 079_freestyle_percentage.sql), so its search finds the same maps.
+        /// </summary>
+        public static double FreestylePercentageOf(IEnumerable<LyricLine> lines)
+        {
+            int freestyle = 0;
+            int others = 0;
+
+            foreach (char c in lines.SelectMany(l => Typeability.ToDefaultStream(l.RawText)))
+            {
+                if (Typeability.IsFreestyle(c))
+                    freestyle++;
+                else if (c != ' ' && Typeability.IsTypeable(c))
+                    others++;
+            }
+
+            return freestyle == 0 ? 0 : 100.0 * freestyle / (freestyle + others);
+        }
+
         private IReadOnlyList<LyricLine> paceLinesFor(IReadOnlyList<LyricLine> lines, bool literate)
         {
             var polyglot = HitObjects.FirstOrDefault(h => h.Polyglot);

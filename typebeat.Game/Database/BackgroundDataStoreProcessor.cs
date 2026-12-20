@@ -230,8 +230,9 @@ namespace typebeat.Game.Database
         }
 
         /// <summary>
-        /// Fills <see cref="BeatmapInfo.TargetWpm"/>, <see cref="BeatmapInfo.AverageWpm"/> and <see cref="BeatmapInfo.HasIntroBeatdrop"/>
-        /// on every row still marked unprocessed (see <see cref="StoredBeatmapFacts"/>): a library that predates realm schema 59, 60 or 69, or a
+        /// Fills <see cref="BeatmapInfo.TargetWpm"/>, <see cref="BeatmapInfo.AverageWpm"/>, <see cref="BeatmapInfo.FreestylePercentage"/> and
+        /// <see cref="BeatmapInfo.HasIntroBeatdrop"/> on every row still marked unprocessed (see <see cref="StoredBeatmapFacts"/>): a library that
+        /// predates realm schema 59, 60, 69 or 70, or a
         /// map whose facts failed to compute last time. Also heals the row's file-backed metadata from the same decode
         /// (<see cref="StoredBeatmapFacts.StampFileMetadata"/>). Strictly local, like the star rating pass above.
         /// </summary>
@@ -243,7 +244,7 @@ namespace typebeat.Game.Database
 
             realmAccess.Run(r =>
             {
-                foreach (var b in r.All<BeatmapInfo>().Where(b => (b.TargetWpm < 0 || b.AverageWpm < 0) && b.BeatmapSet != null))
+                foreach (var b in r.All<BeatmapInfo>().Where(b => (b.TargetWpm < 0 || b.AverageWpm < 0 || b.FreestylePercentage < 0) && b.BeatmapSet != null))
                     beatmapIds.Add(b.ID);
             });
 
@@ -290,11 +291,11 @@ namespace typebeat.Game.Database
                             // The same decode heals the metadata an older import never copied (realm schema 60).
                             metadataChanged = StoredBeatmapFacts.StampFileMetadata(liveBeatmapInfo.Metadata, fileMetadata);
 
-                            // A row only missing the average (realm schema 69) has been through here, and been looked up, before.
+                            // A row only missing the average or the freestyle (realm schema 69 and 70) has been through here, and been looked up, before.
                             if (!StoredBeatmapFacts.IsProcessed(liveBeatmapInfo) && NeedsOnlineLanguage(liveBeatmapInfo))
                                 liveBeatmapInfo.LastOnlineUpdate = null;
 
-                            (liveBeatmapInfo.TargetWpm, liveBeatmapInfo.AverageWpm, liveBeatmapInfo.HasIntroBeatdrop) = facts;
+                            (liveBeatmapInfo.TargetWpm, liveBeatmapInfo.AverageWpm, liveBeatmapInfo.FreestylePercentage, liveBeatmapInfo.HasIntroBeatdrop) = facts;
                         }
                     });
 

@@ -83,6 +83,7 @@ namespace typebeat.Game.Screens.Select
             match &= !criteria.TargetWpm.HasFilter || (beatmap.TargetWpm >= 0 && criteria.TargetWpm.IsInRange(beatmap.TargetWpm));
             match &= !criteria.AverageWpm.HasFilter || (beatmap.AverageWpm >= 0 && criteria.AverageWpm.IsInRange(beatmap.AverageWpm));
             match &= !criteria.AverageCpm.HasFilter || (beatmap.AverageWpm >= 0 && criteria.AverageCpm.IsInRange(beatmap.AverageWpm * TypingPaceProfile.CHARS_PER_WORD));
+            match &= !criteria.Freestyle.HasFilter || (beatmap.FreestylePercentage >= 0 && criteria.Freestyle.IsInRange(beatmap.FreestylePercentage));
             match &= !criteria.LastPlayed.HasFilter || criteria.LastPlayed.IsInRange(beatmap.LastPlayed ?? DateTimeOffset.MinValue);
             match &= !criteria.DateRanked.HasFilter || (beatmap.BeatmapSet?.DateRanked != null && criteria.DateRanked.IsInRange(beatmap.BeatmapSet.DateRanked.Value));
             match &= !criteria.DateSubmitted.HasFilter || (beatmap.BeatmapSet?.DateSubmitted != null && criteria.DateSubmitted.IsInRange(beatmap.BeatmapSet.DateSubmitted.Value));
