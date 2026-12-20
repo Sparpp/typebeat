@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics.Containers;
@@ -42,21 +43,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestTheClassicSongSelectWithItsFooter()
         {
-            AddStep("add a mapset", () => Game.Realm.Write(r =>
+            AddStep("add mapsets", () => Game.Realm.Write(r =>
             {
                 var ruleset = r.Find<RulesetInfo>("typebeat")!;
-                var set = new BeatmapSetInfo();
 
-                for (int i = 0; i < 2; i++)
-                    set.Beatmaps.Add(new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata { Title = "classic", Artist = "test" }) { DifficultyName = $"{i}", BeatmapSet = set });
+                for (int m = 0; m < 6; m++)
+                {
+                    var set = new BeatmapSetInfo();
 
-                r.Add(set);
+                    for (int i = 0; i < 2; i++)
+                        set.Beatmaps.Add(new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata { Title = $"classic {m}", Artist = "test" }) { DifficultyName = $"{i}", BeatmapSet = set });
+
+                    r.Add(set);
+                }
             }));
 
             PushAndConfirm(() => new Classic.SoloSongSelect());
 
             AddUntilStep("its list of panels", () => Game.ChildrenOfType<Classic.PanelBeatmapSet>().Any());
             AddAssert("and no hand of cards", () => !Game.ChildrenOfType<HandCard>().Any());
+            AddUntilStep("the rows packed one under the other, the selected map's mapset row on screen", () =>
+            {
+                var rows = Game.ChildrenOfType<Classic.Panel>().Where(p => p.IsPresent).OrderBy(p => p.ScreenSpaceDrawQuad.TopLeft.Y).ToArray();
+                int selected = Array.FindIndex(rows, p => p is Classic.PanelBeatmap && p.Selected.Value);
+                var header = selected > 0 ? rows.Take(selected).LastOrDefault(p => p is Classic.PanelBeatmapSet) : null;
+
+                return header != null && header.ScreenSpaceDrawQuad.TopLeft.Y >= Game.ScreenSpaceDrawQuad.TopLeft.Y
+                       && rows.Zip(rows.Skip(1)).All(pair => pair.Second.ScreenSpaceDrawQuad.TopLeft.Y - pair.First.ScreenSpaceDrawQuad.BottomLeft.Y < 20);
+            });
             AddUntilStep("the classic footer is up, with its back button and buttons", () => classicFooter.State.Value == Visibility.Visible && classicFooter.BackButton.IsPresent
                                                                                           && classicFooter.ChildrenOfType<Classic.FooterButtonMods>().SingleOrDefault() is { IsLoaded: true });
             AddAssert("the game's footer is not", () => footer.State.Value, () => Is.EqualTo(Visibility.Hidden));
@@ -74,6 +88,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddUntilStep("the mod selection opens", () => modOverlay.State.Value, () => Is.EqualTo(Visibility.Visible));
             AddAssert("on the classic footer", () => classicFooter.ActiveOverlay == modOverlay && footer.ActiveOverlay == null);
+            AddAssert("sheared, as it was", () => modOverlay.StraightEdges, () => Is.False);
             AddAssert("the game's footer stays down", () => footer.State.Value, () => Is.EqualTo(Visibility.Hidden));
 
             AddStep("press escape", () => InputManager.Key(Key.Escape));

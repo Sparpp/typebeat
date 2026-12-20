@@ -323,6 +323,7 @@ namespace typebeat.Game.Screens.Select.Legacy
         protected virtual ModSelectOverlay CreateModSelectOverlay() => new UserModSelectOverlay
         {
             ShowPresets = true,
+            ClassicLook = true,
         };
 
         private void requestRecommendedSelection(IEnumerable<GroupedBeatmap> groupedBeatmaps)
