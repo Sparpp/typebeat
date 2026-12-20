@@ -304,18 +304,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         public void TestPanelsStayAboveTheHand()
         {
             foreach (var (name, panel) in new (string, Func<Drawable>)[] { ("song info", () => songInfo), ("details", () => details), ("ranking", () => ranking) })
-            {
-                AddAssert($"{name} ends above the top of the hand at its inner edge", () =>
-                {
-                    var rect = rectOf(panel());
-                    float middle = carousel.DrawWidth / 2;
-
-                    // The hand reaches highest at the edge of the panel nearest the middle of the screen, or at the middle itself under a panel across it.
-                    float innerEdgeDistance = rect.Right < middle ? middle - rect.Right : Math.Max(0, rect.Left - middle);
-
-                    return rect.Bottom <= HandGeometry.ReachAt(innerEdgeDistance, 0, carousel.DrawSize);
-                });
-            }
+                AddAssert($"{name} ends above the row of cards", () => rectOf(panel()).Bottom, () => Is.LessThanOrEqualTo(HandGeometry.MiddleTop(carousel.DrawSize)));
         }
 
         [Test]

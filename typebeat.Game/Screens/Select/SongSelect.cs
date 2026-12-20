@@ -473,7 +473,7 @@ namespace typebeat.Game.Screens.Select
             var handSize = carousel.DrawSize;
             float wingWidth = Math.Min(handSize.X * wing_width_share, max_wing_width);
 
-            // Each wing is a plain rectangle, as low as it may reach at its inner edge, where the hand reaches highest under it.
+            // Each wing is a plain rectangle, as low as it may reach above the hand at its inner edge.
             if (handSize != lastLayoutSize)
             {
                 wingBottom = Math.Max(0, HandGeometry.PanelBottomAt(handSize.X / 2 - wingWidth, handSize));

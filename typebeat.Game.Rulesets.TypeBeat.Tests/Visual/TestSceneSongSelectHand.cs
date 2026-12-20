@@ -117,7 +117,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 AddStep($"select difficulty {selected}", () => carousel.CurrentBeatmap = beatmapOf(spreadDifficulties()[selected]));
                 waitForHand();
 
-                AddAssert("every card is one slot from the next", () => handInOrder().SkipLast(1).Select(distanceToNext), () => Is.All.EqualTo(HandGeometry.SlotLength).Within(1));
+                AddAssert("every card is one slot from the next", () => handInOrder().SkipLast(1).Select(distanceToNext), () => Is.All.EqualTo(HandGeometry.SLOT_LENGTH).Within(1));
             }
         }
 
@@ -129,15 +129,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         public void TestClickingADifficultySelectsItAndAgainStartsIt(int from, int to)
         {
             BeatmapInfo target = null!;
-            // The tilt follows the place on the arc, however far the card is lifted.
-            float tiltBefore = 0;
+            float xBefore = 0;
 
             AddStep($"select difficulty {from}", () => carousel.CurrentBeatmap = beatmapOf(spreadDifficulties()[from]));
             waitForHand();
 
             AddStep($"click difficulty {to}", () =>
             {
-                tiltBefore = spreadDifficulties()[0].Rotation;
+                xBefore = spreadDifficulties()[0].X;
                 target = beatmapOf(spreadDifficulties()[to]);
                 clickAt(spreadDifficulties()[to], HandGeometry.CARD_WIDTH / 2);
             });
@@ -145,7 +144,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("it is not started", () => songSelect.Started, () => Is.Null);
 
             waitForHand();
-            AddAssert("the hand did not turn", () => spreadDifficulties()[0].Rotation, () => Is.EqualTo(tiltBefore).Within(0.01f));
+            AddAssert("the hand did not turn", () => spreadDifficulties()[0].X, () => Is.EqualTo(xBefore).Within(0.01f));
             AddAssert("the mouse is still on it", () => spreadDifficulties()[to].IsHovered);
 
             AddStep("click again", () => InputManager.Click(MouseButton.Left));
@@ -265,14 +264,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private static BeatmapInfo beatmapOf(HandCard card) => ((GroupedBeatmap)card.Item!.Model).Beatmap;
 
         /// <summary>
-        /// How far along the arc the next card to the right is, from the middle of one to the middle of the other.
+        /// How far along the row the next card to the right is, from the middle of one to the middle of the other.
         /// </summary>
         private float distanceToNext(HandCard card)
         {
             var cards = handInOrder();
-            float turn = cards[Array.IndexOf(cards, card) + 1].Rotation - card.Rotation;
-
-            return Math.Abs(turn) / HandGeometry.TILT * MathF.PI / 180 * HandGeometry.RADIUS;
+            return cards[Array.IndexOf(cards, card) + 1].X - card.X;
         }
 
         private void waitForHand()

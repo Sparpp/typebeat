@@ -82,7 +82,7 @@ namespace typebeat.Game.Screens.Select
 
                         addItem(groupItem = new CarouselItem(group)
                         {
-                            DrawHeight = HandGeometry.SlotLength,
+                            DrawHeight = HandGeometry.SLOT_LENGTH,
                         });
                     }
 
@@ -110,7 +110,7 @@ namespace typebeat.Game.Screens.Select
 
                                 addItem(new CarouselItem(groupedBeatmapSet)
                                 {
-                                    DrawHeight = HandGeometry.SlotLength,
+                                    DrawHeight = HandGeometry.SLOT_LENGTH,
                                 });
                             }
                         }
@@ -122,7 +122,7 @@ namespace typebeat.Game.Screens.Select
 
                         addItem(new CarouselItem(new GroupedBeatmap(group, beatmap))
                         {
-                            DrawHeight = HandGeometry.SlotLength,
+                            DrawHeight = HandGeometry.SLOT_LENGTH,
                         });
                         lastBeatmap = beatmap;
                         displayedBeatmapsCount++;

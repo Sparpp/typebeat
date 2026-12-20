@@ -158,29 +158,29 @@ namespace typebeat.Game.Screens.Select
         private bool dealing;
 
         /// <summary>
-        /// The card's radial lift above the arc (for hover and selection), eased towards where it should be.
+        /// How far the card is lifted above the row (for hover and selection), eased towards where it should be.
         /// </summary>
         public float Lift { get; private set; }
 
         /// <summary>
-        /// Whether the card was last placed on the arc by <see cref="PlaceOnArc"/>.
+        /// Whether the card was last placed in the row by <see cref="PlaceInRow"/>.
         /// </summary>
-        private bool onArc;
+        private bool inRow;
 
         /// <summary>
-        /// How far the card still lies from its pose on the arc, in position and rotation. Decays to zero.
+        /// How far the card still lies from its pose in the row, in position and rotation. Decays to zero.
         /// </summary>
         private Vector2 positionOffset;
 
         private float rotationOffset;
 
         /// <summary>
-        /// How far along the arc, in slots, the card still lies from its slot. Decays to zero.
+        /// How far along the row, in slots, the card still lies from its slot. Decays to zero.
         /// </summary>
         private float slotOffset;
 
         /// <summary>
-        /// How far below its pose on the arc the card has sunk.
+        /// How far below its pose in the row the card has sunk.
         /// </summary>
         private float sink;
 
@@ -192,28 +192,28 @@ namespace typebeat.Game.Screens.Select
             Position = pose.Position;
             Rotation = pose.Rotation;
             PoseInitialised = true;
-            onArc = false;
+            inRow = false;
         }
 
         /// <summary>
-        /// Places the card on the arc at <paramref name="slot"/>, exactly, every frame. Only its lift and sink are eased
+        /// Places the card in the row at <paramref name="slot"/>, exactly, every frame. Only its lift and sink are eased
         /// (towards <paramref name="lift"/> and <paramref name="sinkTarget"/>), and whatever still separates it from that
         /// pose (where it came from) decays to nothing, each closing half the distance every <paramref name="halfTime"/> milliseconds.
         /// </summary>
-        public void PlaceOnArc(float slot, float lift, float sinkTarget, double halfTime, double elapsed, Vector2 screenSize)
+        public void PlaceInRow(float slot, float lift, float sinkTarget, double halfTime, double elapsed, Vector2 screenSize)
         {
             if (!PoseInitialised)
             {
-                // A card coming into view slides in from a little further out along the arc.
+                // A card coming into view slides in from a little further out along the row.
                 Lift = 0;
                 sink = 0;
                 slotOffset = slot < 0 ? -HandGeometry.SLIDE_IN_SLOTS : HandGeometry.SLIDE_IN_SLOTS;
                 positionOffset = Vector2.Zero;
                 rotationOffset = 0;
             }
-            else if (!onArc)
+            else if (!inRow)
             {
-                // Coming from somewhere off the arc (the shuffle's stack): it moves from there to the arc.
+                // Coming from somewhere out of the row (the shuffle's stack): it moves from there into the row.
                 var from = HandGeometry.Fan(slot + slotOffset, Lift, screenSize);
                 positionOffset = Position - new Vector2(0, sink) - from.Position;
                 rotationOffset = Rotation - from.Rotation;
@@ -234,7 +234,7 @@ namespace typebeat.Game.Screens.Select
             Position = pose.Position + positionOffset + new Vector2(0, sink);
             Rotation = pose.Rotation + rotationOffset;
             PoseInitialised = true;
-            onArc = true;
+            inRow = true;
         }
 
         /// <summary>
@@ -251,7 +251,7 @@ namespace typebeat.Game.Screens.Select
             X = (float)Interpolation.DampContinuously(X, pose.Position.X, halfTime, elapsed);
             Y = (float)Interpolation.DampContinuously(Y, pose.Position.Y, halfTime, elapsed);
             Rotation = (float)Interpolation.DampContinuously(Rotation, pose.Rotation, halfTime, elapsed);
-            onArc = false;
+            inRow = false;
         }
 
         /// <summary>
@@ -282,7 +282,7 @@ namespace typebeat.Game.Screens.Select
 
         /// <summary>
         /// Starts the card off as <paramref name="other"/> is, for when it takes its place in the hand: as far lifted, and with the same
-        /// picture if it is to show that one. Where along the arc it starts is up to the carousel.
+        /// picture if it is to show that one. Where along the row it starts is up to the carousel.
         /// </summary>
         /// <param name="other">The card this one takes the place of.</param>
         /// <param name="atOnce">Whether it is there at once, rather than fading in.</param>
@@ -290,9 +290,9 @@ namespace typebeat.Game.Screens.Select
         {
             appearAtOnce = atOnce;
 
-            // As if it had been on the arc all along, so it does not slide in like a card that comes into view.
+            // As if it had been in the row all along, so it does not slide in like a card that comes into view.
             PoseInitialised = true;
-            onArc = true;
+            inRow = true;
             Lift = other.Lift;
             sink = other.sink;
             slotOffset = 0;
@@ -309,7 +309,7 @@ namespace typebeat.Game.Screens.Select
         public CarouselItem? LeavingTo { get; private set; }
 
         /// <summary>
-        /// How far along the arc from the middle of <see cref="LeavingTo"/> the card ends up.
+        /// How far along the row from the middle of <see cref="LeavingTo"/> the card ends up.
         /// </summary>
         public float LeavingOffset { get; private set; }
 
@@ -407,7 +407,7 @@ namespace typebeat.Game.Screens.Select
             item = null;
 
             PoseInitialised = false;
-            onArc = false;
+            inRow = false;
             Lift = 0;
             sink = 0;
             slotOffset = 0;

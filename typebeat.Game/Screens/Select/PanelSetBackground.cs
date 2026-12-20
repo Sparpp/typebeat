@@ -89,8 +89,14 @@ namespace typebeat.Game.Screens.Select
         {
             Beatmap = other.Beatmap;
 
-            if (sprite == null)
-                shownBy = other;
+            if (sprite != null)
+                return;
+
+            shownBy = other;
+
+            // Now rather than at the next update, which for a card that has already updated this frame comes only after the frame is drawn.
+            if (IsLoaded && (other.sprite ?? other.shownBy?.sprite) != null)
+                loadContentIfRequired();
         }
 
         private static string? getBackgroundFileHash(WorkingBeatmap? working)

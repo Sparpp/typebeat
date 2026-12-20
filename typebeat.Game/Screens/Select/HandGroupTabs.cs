@@ -20,7 +20,7 @@ using osuTK.Input;
 namespace typebeat.Game.Screens.Select
 {
     /// <summary>
-    /// The strip of group tabs along the arc just above song select's hand, one tab per group in the list's order.
+    /// The strip of group tabs in a row just above song select's hand, one tab per group in the list's order.
     /// It rests with the highlighted tab in the middle; the mouse wheel over a tab moves it along.
     /// </summary>
     public partial class HandGroupTabs : CompositeDrawable
@@ -163,19 +163,14 @@ namespace typebeat.Game.Screens.Select
             for (int i = 0; i < tabs.Count; i++)
             {
                 var tab = tabs[i];
-                var pose = HandGeometry.TabPose(centres[i] - current, DrawSize);
+                float distance = centres[i] - current;
 
-                tab.Position = pose.Position;
-                tab.Rotation = pose.Rotation;
+                tab.Position = HandGeometry.TabPosition(distance, DrawSize);
 
-                // How far the tilted tab reaches either side of its bottom centre.
-                float rotation = MathHelper.DegreesToRadians(pose.Rotation);
-                float halfExtent = tab.DrawWidth / 2 * MathF.Abs(MathF.Cos(rotation)) + tab.DrawHeight * MathF.Abs(MathF.Sin(rotation));
+                bool withinDistance = Math.Abs(distance) <= HandGeometry.TAB_VISIBLE_DISTANCE;
+                bool withinSpan = tab.X - tab.DrawWidth / 2 >= VisibleSpan.Left && tab.X + tab.DrawWidth / 2 <= VisibleSpan.Right;
 
-                bool withinAngle = Math.Abs((centres[i] - current) / HandGeometry.TabRadius * 180 / MathF.PI) <= HandGeometry.TAB_VISIBLE_DEGREES;
-                bool withinSpan = pose.Position.X - halfExtent >= VisibleSpan.Left && pose.Position.X + halfExtent <= VisibleSpan.Right;
-
-                tab.Alpha = withinAngle && withinSpan ? 1 : 0;
+                tab.Alpha = withinDistance && withinSpan ? 1 : 0;
             }
         }
 

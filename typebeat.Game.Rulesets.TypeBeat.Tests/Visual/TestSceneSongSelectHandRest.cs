@@ -97,13 +97,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// While the hand turns, every card stays on the arc: a card that lagged behind would cut across the chord,
-        /// below the arc, and dip.
+        /// Every resting card stands upright in one straight row at the middle card's height, one slot from the next, and stays in it
+        /// while the hand turns.
         /// </summary>
         [Test]
-        public void TestCardsStayOnTheArcWhileTurning()
+        public void TestCardsStayInTheRowWhileTurning()
         {
-            var offArc = new List<string>();
+            var offRow = new List<string>();
             float largestMove = 0;
             double turnStart = 0;
             Dictionary<HandCard, Vector2> lastPositions = new Dictionary<HandCard, Vector2>();
@@ -114,11 +114,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("move the mouse above the cards", () =>
                 InputManager.MoveMouseTo(carousel.ToScreenSpace(new Vector2(carousel.DrawWidth / 2, HandGeometry.MiddleTop(carousel.DrawSize) - 40))));
 
-            AddUntilStep("at rest every card is on the arc", () => restingCards().All(c => Math.Abs(distanceFromPivot(c) - HandGeometry.RADIUS) < 0.5f));
+            AddUntilStep("at rest every card is in the row", () => restingCards().All(inRow));
+            AddAssert("at rest neighbouring cards are one slot apart", () =>
+            {
+                var xs = liveCards<HandCard>().Select(c => topCentre(c).X).OrderBy(x => x).ToArray();
+                return xs.Zip(xs.Skip(1), (a, b) => b - a);
+            }, () => Is.All.EqualTo(HandGeometry.SLOT_LENGTH).Within(0.5f));
 
             AddStep("turn the hand several notches at once", () =>
             {
-                offArc.Clear();
+                offRow.Clear();
                 lastPositions.Clear();
                 largestMove = 0;
                 turnStart = Time.Current;
@@ -128,10 +133,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     foreach (var card in restingCards())
                     {
                         var top = topCentre(card);
-                        float distance = distanceFromPivot(card);
 
-                        if (Math.Abs(distance - HandGeometry.RADIUS) > 0.5f)
-                            offArc.Add($"{Time.Current - turnStart:0}ms: card at {top} is {distance:0.0} from the pivot");
+                        if (!inRow(card))
+                            offRow.Add($"{Time.Current - turnStart:0}ms: card at {top} turned {card.Rotation:0.00}");
 
                         if (lastPositions.TryGetValue(card, out var last))
                             largestMove = Math.Max(largestMove, Vector2.Distance(last, top));
@@ -147,14 +151,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("stop checking", () => checkFrame = null);
 
             AddAssert("the hand turned", () => largestMove, () => Is.GreaterThan(1));
-            AddAssert("every card stayed on the arc", () => offArc.Count == 0 ? "" : $"{offArc.Count} off: {offArc.First()}", () => Is.Empty);
+            AddAssert("every card stayed in the row", () => offRow.Count == 0 ? "" : $"{offRow.Count} off: {offRow.First()}", () => Is.Empty);
         }
 
         private Action? checkFrame;
 
         private Vector2 topCentre(HandCard card) => carousel.ToLocalSpace(card.ToScreenSpace(new Vector2(HandGeometry.CARD_WIDTH / 2, 0)));
 
-        private float distanceFromPivot(HandCard card) => Vector2.Distance(topCentre(card), HandGeometry.Pivot(carousel.DrawSize));
+        /// <summary>
+        /// Whether the card stands upright with its top edge at the middle card's height.
+        /// </summary>
+        private bool inRow(HandCard card) => Math.Abs(topCentre(card).Y - HandGeometry.MiddleTop(carousel.DrawSize)) < 0.5f && Math.Abs(card.Rotation) < 0.01f;
 
         protected override void UpdateAfterChildren()
         {

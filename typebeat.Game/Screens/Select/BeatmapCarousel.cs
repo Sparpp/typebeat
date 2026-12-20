@@ -82,10 +82,10 @@ namespace typebeat.Game.Screens.Select
         public BeatmapCarousel()
         {
             DebounceDelay = 100;
-            DisplayHalfExtent = HandGeometry.VISIBLE_SLOTS * HandGeometry.SlotLength;
+            DisplayHalfExtent = HandGeometry.VISIBLE_SLOTS * HandGeometry.SLOT_LENGTH;
 
             // One notch of the mouse wheel turns the hand by one card.
-            Scroll.ScrollDistance = HandGeometry.SlotLength;
+            Scroll.ScrollDistance = HandGeometry.SLOT_LENGTH;
 
             // How quickly the hand follows a wheel turn or a jump: the framework eases by exp(-decay * ms).
             Scroll.DistanceDecayScroll = Scroll.DistanceDecayJump = Math.Log(2) / HandGeometry.TURN_HALF_TIME;
@@ -1097,7 +1097,7 @@ namespace typebeat.Game.Screens.Select
 
             var dealt = RelayoutImmediately()
                         .OfType<HandCard>()
-                        .Where(c => Math.Abs(GetDistanceFromMiddle(c)) <= HandGeometry.VISIBLE_SLOTS * HandGeometry.SlotLength)
+                        .Where(c => Math.Abs(GetDistanceFromMiddle(c)) <= HandGeometry.VISIBLE_SLOTS * HandGeometry.SLOT_LENGTH)
                         .OrderBy(c => GetDistanceFromMiddle(c))
                         .ToList();
 
@@ -1217,7 +1217,7 @@ namespace typebeat.Game.Screens.Select
                 return;
             }
 
-            float slot = (float)(GetDistanceFromMiddle(card) / HandGeometry.SlotLength);
+            float slot = (float)(GetDistanceFromMiddle(card) / HandGeometry.SLOT_LENGTH);
 
             if (shuffle?.Phase == ShufflePhase.Deal && card.StackIndex >= 0 && shuffle.Time < card.DealDelay)
             {
@@ -1232,9 +1232,9 @@ namespace typebeat.Game.Screens.Select
             bool hovered = card.IsHovered && shuffle == null && !IsUserDragging;
             bool selected = card.Selected.Value;
 
-            // The card sits on the arc at its slot every frame (the view itself is what animates); only its lift, its sink
-            // and whatever still separates it from the arc (a card being dealt, or sliding in) are eased.
-            card.PlaceOnArc(slot,
+            // The card sits in the row at its slot every frame (the view itself is what animates); only its lift, its sink
+            // and whatever still separates it from the row (a card being dealt, or sliding in) are eased.
+            card.PlaceInRow(slot,
                 (selected ? HandGeometry.SELECTED_LIFT : 0) + (hovered ? HandGeometry.HOVER_LIFT : 0),
                 selected ? 0 : selectionFocusOffset,
                 HandGeometry.SETTLE_HALF_TIME, elapsed, DrawSize);
@@ -1252,14 +1252,14 @@ namespace typebeat.Game.Screens.Select
         {
             card.LeavingMiddle = Interpolation.DampContinuously(card.LeavingMiddle, middleOf(destination) + card.LeavingOffset, MOVE_HALF_TIME, Time.Elapsed);
 
-            float slot = (float)((card.LeavingMiddle - ViewMiddle) / HandGeometry.SlotLength);
+            float slot = (float)((card.LeavingMiddle - ViewMiddle) / HandGeometry.SLOT_LENGTH);
 
-            card.PlaceOnArc(slot,
+            card.PlaceInRow(slot,
                 destination == CurrentSelectionItem ? HandGeometry.SELECTED_LIFT : 0,
                 selectionFocusOffset,
                 HandGeometry.SETTLE_HALF_TIME, Time.Elapsed, DrawSize);
 
-            float depth = depthAt((float)((middleOf(destination) - ViewMiddle) / HandGeometry.SlotLength));
+            float depth = depthAt((float)((middleOf(destination) - ViewMiddle) / HandGeometry.SLOT_LENGTH));
 
             if (card is HandCardMapset && spreadItems.Contains(destination))
                 // A stack, in front of the difficulties coming out of it, the hovered one included.
@@ -1678,7 +1678,7 @@ namespace typebeat.Game.Screens.Select
             return false;
         }
 
-        private double visiblePanelCountBetweenItems(CarouselItem item1, CarouselItem item2) => Math.Ceiling(Math.Abs(item1.CarouselYPosition - item2.CarouselYPosition) / HandGeometry.SlotLength);
+        private double visiblePanelCountBetweenItems(CarouselItem item1, CarouselItem item2) => Math.Ceiling(Math.Abs(item1.CarouselYPosition - item2.CarouselYPosition) / HandGeometry.SLOT_LENGTH);
 
         private void playSpinSample(double distance)
         {
