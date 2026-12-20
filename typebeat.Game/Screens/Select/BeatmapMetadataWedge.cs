@@ -86,11 +86,11 @@ namespace typebeat.Game.Screens.Select
             RelativeSizeAxes = Axes.X;
             AutoSizeAxes = Axes.Y;
 
-            // The panel above is wider, so this one joins straight onto it: its rounded top corners sit out of sight, above the
-            // edge of the scroll container around this.
+            // This joins straight onto the panel above: its rounded top corners sit out of sight, above the edge of the scroll
+            // container around this.
             Padding = new MarginPadding { Top = -corner_radius };
 
-            Width = 0.9f;
+            Width = SongSelect.LEFT_PANEL_WIDTH;
 
             // One block: the sections join without a gap, and share the rounded corners.
             InternalChild = new Container

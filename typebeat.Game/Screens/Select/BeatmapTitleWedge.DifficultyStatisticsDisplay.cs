@@ -51,21 +51,19 @@ namespace typebeat.Game.Screens.Select
                 }
             }
 
-            /// <param name="autoSize">Whether this is as wide as its statistics in a line. Otherwise, given less width than that line
-            /// takes, its statistics wrap onto further lines.</param>
-            public DifficultyStatisticsDisplay(bool autoSize = false)
+            /// <summary>
+            /// Given less width than a line of its statistics takes, they wrap onto further lines.
+            /// </summary>
+            public DifficultyStatisticsDisplay()
             {
-                if (autoSize)
-                    AutoSizeAxes = Axes.Both;
-                else
-                    AutoSizeAxes = Axes.Y;
+                AutoSizeAxes = Axes.Y;
 
                 InternalChild = statisticsFlow = new FillFlowContainer<StatisticDifficulty>
                 {
-                    RelativeSizeAxes = autoSize ? Axes.None : Axes.X,
-                    AutoSizeAxes = autoSize ? Axes.Both : Axes.Y,
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
                     Spacing = new Vector2(8f, 4f),
-                    Direction = autoSize ? FillDirection.Horizontal : FillDirection.Full,
+                    Direction = FillDirection.Full,
                     AlwaysPresent = true,
                 };
             }

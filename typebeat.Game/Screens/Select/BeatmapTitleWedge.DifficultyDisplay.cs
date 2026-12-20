@@ -33,8 +33,6 @@ namespace typebeat.Game.Screens.Select
     {
         public partial class DifficultyDisplay : CompositeDrawable
         {
-            private const float border_weight = 2;
-
             [Resolved]
             private IBindable<WorkingBeatmap> beatmap { get; set; } = null!;
 
@@ -71,9 +69,8 @@ namespace typebeat.Game.Screens.Select
             private const float statistics_row_height = 53;
 
             private Container statisticsRow = null!;
-            private Container statisticsBox = null!;
+            private Container statisticsContent = null!;
             private DifficultyStatisticsDisplay countStatisticsDisplay = null!;
-            private DifficultyStatisticsDisplay difficultyStatisticsDisplay = null!;
 
             private CancellationTokenSource? cancellationSource;
 
@@ -86,9 +83,6 @@ namespace typebeat.Game.Screens.Select
             [BackgroundDependencyLoader]
             private void load(OverlayColourProvider colourProvider)
             {
-                Masking = true;
-                CornerRadius = 10;
-
                 InternalChildren = new Drawable[]
                 {
                     new WedgeBackground(),
@@ -173,47 +167,24 @@ namespace typebeat.Game.Screens.Select
                             {
                                 RelativeSizeAxes = Axes.X,
                                 Height = statistics_row_height,
-                                Padding = new MarginPadding { Bottom = border_weight, Right = border_weight },
-                                Child = statisticsBox = new Container
+                                Children = new Drawable[]
                                 {
-                                    RelativeSizeAxes = Axes.X,
-                                    AutoSizeAxes = Axes.Y,
-                                    Masking = true,
-                                    CornerRadius = 10 - border_weight,
-                                    Children = new Drawable[]
+                                    new Box
                                     {
-                                        new Box
-                                        {
-                                            RelativeSizeAxes = Axes.Both,
-                                            Colour = colourProvider.Background5.Opacity(0.8f),
-                                        },
-                                        new GridContainer
+                                        RelativeSizeAxes = Axes.Both,
+                                        Colour = colourProvider.Background5.Opacity(0.8f),
+                                    },
+                                    statisticsContent = new Container
+                                    {
+                                        RelativeSizeAxes = Axes.X,
+                                        AutoSizeAxes = Axes.Y,
+                                        Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 10, Vertical = 7.5f },
+                                        Child = countStatisticsDisplay = new DifficultyStatisticsDisplay
                                         {
                                             RelativeSizeAxes = Axes.X,
-                                            AutoSizeAxes = Axes.Y,
-                                            Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 20f, Vertical = 7.5f },
-                                            RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                                            ColumnDimensions = new[]
-                                            {
-                                                new Dimension(),
-                                                new Dimension(GridSizeMode.Absolute, 30),
-                                                new Dimension(GridSizeMode.AutoSize),
-                                            },
-                                            Content = new[]
-                                            {
-                                                new[]
-                                                {
-                                                    countStatisticsDisplay = new DifficultyStatisticsDisplay
-                                                    {
-                                                        RelativeSizeAxes = Axes.X,
-                                                    },
-                                                    Empty(),
-                                                    difficultyStatisticsDisplay = new DifficultyStatisticsDisplay(autoSize: true),
-                                                }
-                                            },
-                                        }
+                                        },
                                     },
-                                }
+                                },
                             },
                         }
                     },
@@ -250,7 +221,6 @@ namespace typebeat.Game.Screens.Select
                         Scheduler.AddOnce(updateDisplay);
                     else
                     {
-                        updateDifficultyStatistics();
                         reapplyCountStatistics();
                     }
 
@@ -259,7 +229,6 @@ namespace typebeat.Game.Screens.Select
                         settingChangeTracker = new ModSettingChangeTracker(m.NewValue);
                         settingChangeTracker.SettingChanged += _ =>
                         {
-                            updateDifficultyStatistics();
                             reapplyCountStatistics();
                         };
                     }
@@ -292,7 +261,6 @@ namespace typebeat.Game.Screens.Select
                 starRatingDisplay.Current = (Bindable<StarDifficulty>)difficultyCache.GetBindableDifficulty(beatmap.Value.BeatmapInfo, cancellationSource.Token, SongSelect.DIFFICULTY_CALCULATION_DEBOUNCE);
 
                 updateCountStatistics(cancellationSource.Token);
-                updateDifficultyStatistics();
             }
 
             /// <summary>
@@ -405,27 +373,13 @@ namespace typebeat.Game.Screens.Select
             private IReadOnlyList<Mod> appliedStatisticsMods = Array.Empty<Mod>();
             private int statisticsDisplayVersion;
 
-            private void updateDifficultyStatistics() => Scheduler.AddOnce(() =>
-            {
-                if (beatmap.IsDefault || ruleset.Value == null)
-                {
-                    difficultyStatisticsDisplay.Statistics = Array.Empty<StatisticDifficulty.Data>();
-                    return;
-                }
-
-                Ruleset rulesetInstance = ruleset.Value.CreateInstance();
-
-                var displayAttributes = rulesetInstance.GetBeatmapAttributesForDisplay(beatmap.Value.BeatmapInfo, mods.Value).ToList();
-                difficultyStatisticsDisplay.Statistics = displayAttributes.Select(a => new StatisticDifficulty.Data(a)).ToList();
-            });
-
             protected override void Update()
             {
                 base.Update();
 
                 difficultyText.MaxWidth = Math.Max(nameLine.DrawWidth - mappedByText.DrawWidth - mapperText.DrawWidth - 20, 0);
 
-                statisticsRow.Height = Math.Max(statistics_row_height, statisticsBox.LayoutSize.Y + border_weight);
+                statisticsRow.Height = Math.Max(statistics_row_height, statisticsContent.LayoutSize.Y);
 
                 // Use difficulty colour until it gets too dark to be visible against dark backgrounds.
                 Color4 col = starRatingDisplay.DisplayedStars.Value >= OsuColour.STAR_DIFFICULTY_DEFINED_COLOUR_CUTOFF ? starRatingDisplay.DisplayedDifficultyTextColour : starRatingDisplay.DisplayedDifficultyColour;
@@ -433,7 +387,6 @@ namespace typebeat.Game.Screens.Select
                 difficultyText.Colour = col;
                 mappedByText.Colour = col;
                 countStatisticsDisplay.AccentColour = col;
-                difficultyStatisticsDisplay.AccentColour = col;
             }
 
             private partial class MapperLinkContainer : OsuHoverContainer

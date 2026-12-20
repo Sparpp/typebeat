@@ -32,8 +32,6 @@ namespace typebeat.Game.Screens.Select
 {
     public partial class BeatmapTitleWedge : VisibilityContainer
     {
-        private const float corner_radius = 10;
-
         [Resolved]
         private IBindable<WorkingBeatmap> working { get; set; } = null!;
 
@@ -80,13 +78,14 @@ namespace typebeat.Game.Screens.Select
         {
             RelativeSizeAxes = Axes.X;
             AutoSizeAxes = Axes.Y;
+            Width = SongSelect.LEFT_PANEL_WIDTH;
         }
 
         [BackgroundDependencyLoader]
         private void load()
         {
+            // No rounded corners: its top is out of sight and the details panel joins straight on below.
             Masking = true;
-            CornerRadius = corner_radius;
 
             InternalChildren = new Drawable[]
             {
