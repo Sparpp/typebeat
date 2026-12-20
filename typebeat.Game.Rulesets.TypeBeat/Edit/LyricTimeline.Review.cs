@@ -7,6 +7,7 @@ using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
@@ -39,6 +40,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         /// <summary>The time a drag being placed as a flag is at, or null when none is under way (test support).</summary>
         internal double? ReviewDragTime => reviewLayer.DragTime;
+
+        /// <summary>The top of the main track's word blocks, in screen space (test support).</summary>
+        internal float ReviewWordBlocksTop => reviewLayer.ToScreenSpace(new Vector2(0, reviewLayer.WordBlocksTop)).Y;
 
         /// <summary>Subdivision <paramref name="boundaryIndex"/> of word <paramref name="unitIndex"/> on <paramref name="hitObject"/>'s line (test support).</summary>
         internal Drawable SyllableHandleOf(TypeBeatHitObject hitObject, int unitIndex, int boundaryIndex)
@@ -81,12 +85,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // The top of the main track's word blocks, which sit at 55% of the main track, centred on the strip. The
             // flags stand on it, in the room the backing lane leaves above them.
             private const float pin_y = 0.5f - MAIN_TRACK_HEIGHT * 0.55f / 2;
-
-            // Where the popover for a new word flag hangs from: under the word blocks, which end at 0.72 of the strip.
-            private const float new_flag_y = 0.81f;
-
-            // At the foot of the strip, on the line boundary: where a new lines flag's popover hangs from.
-            private const float line_mark_y = 0.95f;
 
             // A flag icon, and the room between flags stacked on one spot.
             private const float flag_size = 14;
@@ -137,7 +135,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             // For a popover opened on something new, the time it hangs from.
             private double? openedAt;
-            private float openedAtY;
 
             // For a popover opened on an existing flag, the pin or mark it hangs from.
             private Pin? followed;
@@ -165,8 +162,37 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         Alpha = 0,
                     },
                     pinContainer = new Container<Pin> { RelativeSizeAxes = Axes.Both },
-                    PopoverAnchor = new ReviewPopoverAnchor(),
+                    // Every popover opens upward, so it never covers the word blocks it is about (see popoverDrop).
+                    PopoverAnchor = new ReviewPopoverAnchor { AllowedSides = new[] { Anchor.TopCentre } },
                 };
+            }
+
+            /// <summary>The top of the main track's word blocks, in this layer's space: the flags stand on it.</summary>
+            internal float WordBlocksTop => pin_y * DrawHeight;
+
+            /// <summary>Where a popover on <paramref name="near"/> hangs from: straight above it, at <see cref="popoverDrop"/>.</summary>
+            private Vector2 above(Drawable near) => new Vector2(ToLocalSpace(near.ScreenSpaceDrawQuad.Centre).X, popoverDrop());
+
+            /// <summary>
+            /// How far below the strip's top a popover hangs from, opening upward from there. Nothing when the room above the
+            /// strip holds it. When it does not (the rows above the strip are only so tall), as far down as it has to, into the
+            /// strip's band above the word blocks, but never past the blocks' top: a popover that did not fit above its point
+            /// would be put over it, blocks and all.
+            /// </summary>
+            private float popoverDrop()
+            {
+                if (PopoverAnchor.Popover is not ReviewFlagPopover popover || popover.FindClosestParent<PopoverContainer>() is not PopoverContainer container
+                    || container.DrawHeight <= 0 || DrawHeight <= 0)
+                    return 0;
+
+                var area = container.ScreenSpaceDrawQuad.AABBFloat;
+                var layer = ScreenSpaceDrawQuad.AABBFloat;
+
+                // In screen space: the popover's full height as the container measures it, the room above the strip.
+                float needed = popover.FullHeight * area.Height / container.DrawHeight + 1;
+                float shortBy = needed - (layer.Top - area.Top);
+
+                return Math.Clamp(shortBy * DrawHeight / layer.Height, 0, WordBlocksTop);
             }
 
             /// <summary>Whether the map is under review: every press on the strip is the layer's.</summary>
@@ -403,7 +429,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             {
                 openedAt = null;
                 followed = pin as Pin;
-                PopoverAnchor.Open(ReviewFlagTarget.ForFlag(pin.Key), pin);
+                PopoverAnchor.Open(ReviewFlagTarget.ForFlag(pin.Key), above(pin));
             }
 
             /// <summary>
@@ -588,7 +614,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 if (target.IsNew)
                 {
                     if (openedAt is double time)
-                        PopoverAnchor.Position = new Vector2(Math.Clamp(strip.PositionOf(time), 0, DrawWidth), openedAtY * DrawHeight);
+                        PopoverAnchor.Position = new Vector2(Math.Clamp(strip.PositionOf(time), 0, DrawWidth), popoverDrop());
 
                     return;
                 }
@@ -599,7 +625,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     followed = shownPin(target.Key);
 
                 if (followed != null)
-                    PopoverAnchor.MoveNextTo(followed);
+                    PopoverAnchor.Position = above(followed);
                 else
                     PopoverAnchor.X = Math.Clamp(PopoverAnchor.X, 0, DrawWidth);
             }
@@ -934,8 +960,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     : ReviewFlagTarget.ForNew(anchor);
 
                 openedAt = at;
-                openedAtY = pick.What == PickKind.LineStart ? line_mark_y : new_flag_y;
-                PopoverAnchor.Open(target, new Vector2(strip.PositionOf(at), openedAtY * DrawHeight));
+                PopoverAnchor.Open(target, new Vector2(strip.PositionOf(at), 0));
             }
 
             private enum PickKind

@@ -24,6 +24,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         /// <summary>What the popover was last opened on.</summary>
         public ReviewFlagTarget? Target { get; private set; }
 
+        /// <summary>Which sides of the point the popover may open on, or null for any (the popover's own choice).</summary>
+        public Anchor[]? AllowedSides { get; init; }
+
         private ReviewFlagPopover? popover;
 
         public ReviewPopoverAnchor()
@@ -77,6 +80,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 this.HidePopover();
         }
 
-        public Popover? GetPopover() => Target == null ? null : popover = new ReviewFlagPopover(Target);
+        public Popover? GetPopover()
+        {
+            if (Target == null)
+                return null;
+
+            popover = new ReviewFlagPopover(Target);
+
+            if (AllowedSides != null)
+                popover.AllowableAnchors = AllowedSides;
+
+            return popover;
+        }
     }
 }

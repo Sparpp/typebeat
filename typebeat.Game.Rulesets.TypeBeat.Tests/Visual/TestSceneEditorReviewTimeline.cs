@@ -217,6 +217,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the ghost goes with the drag", () => strip().ReviewDragTime, () => Is.Null);
 
             AddUntilStep("the popover opens on the word's end", () => (popover = strip().ReviewPopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible);
+            AddUntilStep("above the strip, clear of the word blocks", () => opensAboveTheStrip(popover));
             AddAssert("with the dragged time and too early suggested", () =>
                 popover.Target.IsNew && popover.Target.Anchor!.Part == MapReviewWire.PART_END
                                      && popover.Target.DraggedTime == dragged && popover.Kind.Value == ReviewFlagKind.Early);
@@ -242,6 +243,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddUntilStep("the pin opens that flag, not a new one", () => strip().ReviewPopoverAnchor.Popover is ReviewFlagPopover open && open.State.Value == Visibility.Visible
                                                                          && !open.Target.IsNew && open.Target.Key == ReviewSession.VisibleFlags.Single().Key);
+            AddUntilStep("above the strip too, its pin uncovered", () => opensAboveTheStrip(strip().ReviewPopoverAnchor.Popover!));
         }
 
         [Test]
@@ -801,6 +803,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private LyricEditState state() => compose().EditState;
 
         private LyricTimeline strip() => Editor.ChildrenOfType<LyricTimeline>().Single();
+
+        /// <summary>Whether <paramref name="popover"/> is shown above the word blocks, opening upward over the strip's top.</summary>
+        private bool opensAboveTheStrip(ReviewFlagPopover popover)
+        {
+            var shown = popover.ScreenBounds;
+            var area = strip().ScreenSpaceDrawQuad.AABBFloat;
+            TestContext.Progress.WriteLine($"POPOVER {shown} STRIP {area} BLOCKS {strip().ReviewWordBlocksTop}");
+            return shown.Height > 50 && shown.Top < area.Top && shown.Bottom <= strip().ReviewWordBlocksTop + 1
+                   && shown.Left < area.Right && shown.Right > area.Left;
+        }
 
         private TypeBeatHitObject lineAt(int index) => TypeBeatEditorOperations.OrderedLines(EditorBeatmap)[index];
 

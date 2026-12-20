@@ -8,6 +8,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.UserInterface;
@@ -58,6 +59,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
     public partial class ReviewFlagPopover : OsuPopover, IKeyBindingHandler<PlatformAction>
     {
         private const float width = 320;
+
+        /// <summary>
+        /// The popover's full height, its body and arrow, wherever it opens: what a host fitting it somewhere measures. The
+        /// popover itself is no help there, as its parts hang off it.
+        /// </summary>
+        public float FullHeight => Body.Parent?.DrawHeight ?? 0;
+
+        /// <summary>Where the popover's body and arrow are on screen (test support).</summary>
+        internal RectangleF ScreenBounds => (Body.Parent ?? Body).ScreenSpaceDrawQuad.AABBFloat;
 
         public ReviewFlagTarget Target { get; }
 
