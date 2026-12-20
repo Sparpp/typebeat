@@ -71,6 +71,7 @@ namespace typebeat.Game.Overlays.Settings.Sections.Input
                         GlobalAction.EditorDiscardUnsavedChanges,
                         GlobalAction.EditorPaste,
                         GlobalAction.EditorPasteTimings,
+                        GlobalAction.EditorFind,
                         GlobalAction.EditorTogglePause,
                         GlobalAction.EditorPlayFromStart,
                         GlobalAction.EditorSeekBackwards,

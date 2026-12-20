@@ -147,6 +147,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         state.ShowOriginalLyrics.Toggle();
                     },
                 },
+                Search = new LyricSearchBar
+                {
+                    Anchor = Anchor.TopRight,
+                    Origin = Anchor.TopRight,
+                    X = -search_right_inset,
+                    OpenRequested = OpenSearch,
+                    Next = () => stepSearch(1),
+                    Previous = () => stepSearch(-1),
+                    ReplaceOne = replaceCurrentMatch,
+                    ReplaceAll = replaceAllMatches,
+                },
                 PopoverAnchor = new ReviewPopoverAnchor(),
             };
 
@@ -201,7 +212,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 lyricViewButton.Enabled.Value = canShowOriginal;
 
-                listArea.Padding = new MarginPadding { Top = canAddOriginal ? 36 : 0 };
+                headerHeight = canAddOriginal ? 36 : 0;
                 lyricViewButton.Alpha = canAddOriginal ? 1 : 0;
                 lastCheckedLanguage = language;
                 lastCheckedRevision = snapshot.Revision;
@@ -212,6 +223,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (lyricViewButton.Text != buttonText)
                 lyricViewButton.Text = buttonText;
 
+            updateSearch(snapshot);
+
             if (!sameAsDisplayed(current))
             {
                 displayed.Clear();
@@ -221,6 +234,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 foreach (var hitObject in current)
                     rows.Add(new LineRow(hitObject, syllableMarkers, lyricFontFamily) { FlagClicked = openFlag });
+
+                highlightMatches();
             }
 
             // A tap-timing pass shows only the section it is recording. Alpha 0 makes a row
@@ -633,6 +648,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 textBox.OnCommit += (_, _) => commitText();
             }
 
+            /// <summary>Marks the characters a search found in the text the row shows, the <paramref name="current"/> match in a stronger colour.</summary>
+            internal void SetSearchMatches(IReadOnlyList<(int Start, int Length)> matches, int current) => textBox.SetSearchMatches(matches, current);
+
+            /// <summary>The boxes drawn behind the matches of a search, in order (for scene tests).</summary>
+            internal IEnumerable<Drawable> VisibleSearchMatches => textBox.VisibleSearchMatches;
+
+            /// <summary>The lyric text selected in the row's box while it is being edited, without its marks.</summary>
+            internal string SelectedText => textBox.HasFocus ? LyricTextSearch.ShownTextOf(textBox.SelectedText) : string.Empty;
+
             private void commitText()
             {
                 if (!editorBeatmap.HitObjects.Contains(HitObject))
@@ -650,27 +674,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 if (state.ShowOriginalLyrics.Value)
                 {
-                    if (!TypeBeatEditorOperations.SetLineOriginal(editorBeatmap, HitObject, textBox.Text))
+                    if (!TypeBeatEditorOperations.SetLineBoxText(editorBeatmap, HitObject, textBox.Text, original: true))
                         background.FlashColour(TypeBeatStyle.ErrorChar, 400, Easing.OutQuint);
                     textBox.Text = committedText();
                     return;
                 }
 
-                // The row shows the line's BACKING VOCALS in round brackets after its text (backlog 445),
-                // so a trailing bracketed group is edited back into them rather than into the lyric.
-                string lineText = TypeBeatEditorOperations.PipeDisplayText(HitObject.Line, TypeBeatEditorOperations.OriginalSubdivisionLanguage(editorBeatmap, HitObject.Line));
-                var (main, backing) = TypeBeatEditorOperations.SplitBackingSuffix(textBox.Text, lineText, HitObject.Line.BackingVocals.Count > 0);
-
-                editorBeatmap.BeginChange();
-                bool committed = main == lineText || TypeBeatEditorOperations.SetLineText(editorBeatmap, HitObject, main,
-                    () => background.FlashColour(TypeBeatStyle.ErrorChar, 400, Easing.OutQuint));
-
-                if (committed && backing != null)
-                    TypeBeatEditorOperations.SetBackingVocalText(editorBeatmap, HitObject, backing);
-
-                editorBeatmap.EndChange();
-
-                if (!committed)
+                if (!TypeBeatEditorOperations.SetLineBoxText(editorBeatmap, HitObject, textBox.Text, original: false,
+                        () => background.FlashColour(TypeBeatStyle.ErrorChar, 400, Easing.OutQuint)))
                 {
                     // Normalized to empty; refuse and flash (delete the line instead). The pipe form
                     // while the box still has focus; at rest, Update puts the rest view back.
@@ -679,11 +690,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 }
             }
 
-            private string committedText() => state.ShowOriginalLyrics.Value
-                ? TypeBeatEditorOperations.OriginalPipeDisplayText(HitObject.Line, TypeBeatEditorOperations.OriginalSubdivisionLanguage(editorBeatmap, HitObject.Line))
-                    ?? TypeBeatEditorOperations.PipeDisplayText(HitObject.Line, TypeBeatEditorOperations.OriginalSubdivisionLanguage(editorBeatmap, HitObject.Line))
-                : TypeBeatEditorOperations.PipeDisplayText(HitObject.Line, TypeBeatEditorOperations.OriginalSubdivisionLanguage(editorBeatmap, HitObject.Line))
-                  + TypeBeatEditorOperations.BackingSuffix(HitObject.Line);
+            private string committedText() => TypeBeatEditorOperations.LineBoxText(editorBeatmap, HitObject.Line, state.ShowOriginalLyrics.Value);
 
             /// <summary>Commits a focused edit before the view button changes the row's text.</summary>
             public void CommitPendingText()
@@ -957,6 +964,61 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 public IEnumerable<Drawable> VisibleRestMarkers => restMarkers.Where(m => m.Alpha > 0);
 
+                private static readonly Color4 match_colour = new Color4(234, 92, 0, 110);
+                private static readonly Color4 current_match_colour = new Color4(190, 120, 0, 255);
+
+                private readonly List<Box> matchBoxes = new List<Box>();
+                private IReadOnlyList<(int Start, int Length)> searchMatches = Array.Empty<(int, int)>();
+                private int currentSearchMatch = -1;
+
+                public IEnumerable<Drawable> VisibleSearchMatches => matchBoxes.Where(b => b.Alpha > 0);
+
+                /// <summary>The characters of the rest text a search found, drawn behind the text while it is not being edited.</summary>
+                public void SetSearchMatches(IReadOnlyList<(int Start, int Length)> matches, int current)
+                {
+                    searchMatches = matches;
+                    currentSearchMatch = current;
+
+                    while (matchBoxes.Count < matches.Count)
+                    {
+                        var box = new Box
+                        {
+                            Depth = 1,
+                            BypassAutoSizeAxes = Axes.Both,
+                            Alpha = 0,
+                        };
+
+                        matchBoxes.Add(box);
+                        TextContainer.Add(box);
+                    }
+                }
+
+                private void updateMatchBoxes()
+                {
+                    var flow = TextFlow;
+                    var characters = flow.Children;
+                    bool shown = !HasFocus && characters.Count == Text.Length;
+
+                    for (int i = 0; i < matchBoxes.Count; i++)
+                    {
+                        var box = matchBoxes[i];
+
+                        if (!shown || i >= searchMatches.Count || searchMatches[i].Start + searchMatches[i].Length > characters.Count)
+                        {
+                            box.Alpha = 0;
+                            continue;
+                        }
+
+                        var first = characters[searchMatches[i].Start];
+                        var last = characters[searchMatches[i].Start + searchMatches[i].Length - 1];
+
+                        box.Position = new Vector2(flow.DrawPosition.X + first.DrawPosition.X, flow.DrawPosition.Y);
+                        box.Size = new Vector2(last.DrawPosition.X + last.DrawWidth - first.DrawPosition.X, flow.DrawHeight);
+                        box.Colour = i == currentSearchMatch ? current_match_colour : match_colour;
+                        box.Alpha = 1;
+                    }
+                }
+
                 public Drawable CharacterDrawable(int index) => TextFlow.Children[index];
 
                 public FillFlowContainer TextFlowDrawable => TextFlow;
@@ -976,6 +1038,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 protected override void UpdateAfterChildren()
                 {
                     base.UpdateAfterChildren();
+
+                    if (matchBoxes.Count > 0)
+                        updateMatchBoxes();
 
                     // Colour held letters and their hold marks ('=' and its tick stars).
                     // The mark mask is re-read only when the text changes.

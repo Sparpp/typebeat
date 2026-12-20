@@ -181,9 +181,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             return lines;
         }
 
-        /// <summary>The paste key while a review is placed: Paste flags (the editor would refuse its own paste then).</summary>
+        /// <summary>
+        /// The find key, and the paste key while a review is placed: Paste flags (the editor would refuse its own paste then).
+        /// </summary>
         public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
         {
+            if (e.Action == GlobalAction.EditorFind)
+                return !e.Repeat && openSearch();
+
             if (e.Action != GlobalAction.EditorPaste || !PlacingFlags || GetContainingInputManager()?.FocusedDrawable is TextBox)
                 return false;
 

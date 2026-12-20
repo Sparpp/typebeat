@@ -323,6 +323,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
         }
 
+        /// <summary>Opens the line list's find and replace, unless a tap pass holds the keyboard.</summary>
+        private bool openSearch()
+        {
+            if (!tapOverlay.IsLoaded || tapOverlay.Active)
+                return false;
+
+            lineListSidebar.Expanded.Value = true;
+            lineList.OpenSearch();
+            return true;
+        }
+
         /// <summary>
         /// Fired once the restored state has been applied. With a photograph in hand this pans the
         /// fine-timing strip to the earliest place the two states disagree, which is the edit being

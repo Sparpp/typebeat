@@ -230,6 +230,11 @@ namespace typebeat.Game.Localisation
         public static LocalisableString EditorScrollRight => new TranslatableString(getKey(@"editor_scroll_right"), @"Scroll right");
 
         /// <summary>
+        /// "Find"
+        /// </summary>
+        public static LocalisableString EditorFind => new TranslatableString(getKey(@"editor_find"), @"Find");
+
+        /// <summary>
         /// "Cycle grid spacing"
         /// </summary>
         public static LocalisableString EditorCycleGridSpacing => new TranslatableString(getKey(@"editor_cycle_grid_spacing"), @"Cycle grid spacing");
