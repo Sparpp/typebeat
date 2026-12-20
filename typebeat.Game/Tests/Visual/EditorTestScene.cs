@@ -75,7 +75,7 @@ namespace typebeat.Game.Tests.Visual
             // test that turns one on would otherwise hand it to every test after it.
             AddStep("reset the timing toggles", () =>
             {
-                foreach (var setting in new[] { OsuSetting.EditorShowGrid, OsuSetting.EditorSnapToGrid, OsuSetting.EditorSnapToCaret, OsuSetting.EditorMetronome })
+                foreach (var setting in new[] { OsuSetting.EditorShowGrid, OsuSetting.EditorSnapToGrid, OsuSetting.EditorSnapToCaret, OsuSetting.EditorMetronome, OsuSetting.EditorFreestylePerSyllable })
                     config.GetBindable<bool>(setting).SetDefault();
 
                 // As are the two zooms.

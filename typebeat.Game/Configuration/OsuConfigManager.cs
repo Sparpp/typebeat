@@ -249,6 +249,9 @@ namespace typebeat.Game.Configuration
             // Likewise the editor's two zooms: how much of a song a mapper likes to see at once, whatever the song.
             SetDefault(OsuSetting.EditorTimelineZoom, 1f, 0.6f, 12f);
             SetDefault(OsuSetting.EditorLyricStripRange, 6000d, 400, 120000);
+
+            // And what the Freestyle button makes of a word.
+            SetDefault(OsuSetting.EditorFreestylePerSyllable, false);
         }
 
         /// <summary>
@@ -526,6 +529,9 @@ namespace typebeat.Game.Configuration
 
         /// <summary>How much of the song the editor's lyric strip shows across its width, in milliseconds.</summary>
         EditorLyricStripRange,
+
+        /// <summary>Whether the editor's Freestyle button leaves one character per syllable, rather than one for each the word is typed with.</summary>
+        EditorFreestylePerSyllable,
 
         /// <summary>
         /// The solid colour gameplay fills the screen with when there is no background image or video to

@@ -1502,6 +1502,64 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             InputManager.Click(MouseButton.Left);
         }
 
+        /// <summary>
+        /// The gear on the freestyle button changes what the button makes of a word, and neither presses the button nor
+        /// needs a word selected.
+        /// </summary>
+        [Test]
+        public void TestFreestyleGearPicksOneCharacterPerSyllable()
+        {
+            string before = null!;
+
+            AddUntilStep("freestyle button present", () => Editor.ChildrenOfType<LyricComposeScreen>().Any() && panelButton("freestyle").DrawWidth > 0);
+            AddStep("select line 1", () => clickRow(0));
+            AddUntilStep("line 1 active", () => state().ActiveLine.Value == lineAt(0));
+            AddStep("write two words", () => TypeBeatEditorOperations.SetLineText(EditorBeatmap, lineAt(0), "hey you"));
+            AddAssert("two words", () => lineAt(0).Line.Units.Count, () => Is.EqualTo(2));
+            AddStep("photograph the sheet", () => before = snapshot());
+            AddAssert("nothing to convert", () => panelButton("freestyle").Enabled.Value, () => Is.False);
+
+            AddStep("click the gear", () =>
+            {
+                InputManager.MoveMouseTo(Editor.ChildrenOfType<ActiveLineDetailPanel.FreestyleSettingsButton>().Single());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("its option is shown", () => option()?.IsPresent == true);
+            AddUntilStep("above the button and on screen", () =>
+            {
+                var shown = option()!.ScreenSpaceDrawQuad.AABBFloat;
+                var screen = Editor.ScreenSpaceDrawQuad.AABBFloat;
+                return shown.Bottom < panelButton("freestyle").ScreenSpaceDrawQuad.AABBFloat.Top && shown.Left >= screen.Left && shown.Right <= screen.Right;
+            });
+            AddAssert("off until picked", () => option()!.Current.Value, () => Is.False);
+            AddStep("pick one character per syllable", () =>
+            {
+                InputManager.MoveMouseTo(option()!);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddAssert("picked", () => option()!.Current.Value);
+            AddStep("close it", () => InputManager.Key(Key.Escape));
+            AddUntilStep("closed", () => option() == null);
+            AddAssert("nothing was edited", () => snapshot(), () => Is.EqualTo(before));
+
+            AddStep("select the word", () => state().SelectUnit(0));
+            AddUntilStep("freestyle enabled", () => panelButton("freestyle").Enabled.Value);
+            AddStep("click the gear with a word selected", () =>
+            {
+                InputManager.MoveMouseTo(Editor.ChildrenOfType<ActiveLineDetailPanel.FreestyleSettingsButton>().Single());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("its option is shown", () => option()?.IsPresent == true);
+            AddAssert("the word was not converted", () => snapshot(), () => Is.EqualTo(before));
+            AddStep("close it", () => InputManager.Key(Key.Escape));
+            AddUntilStep("closed", () => option() == null);
+
+            AddStep("click freestyle", () => clickPanelButton("freestyle"));
+            AddAssert("one character is left", () => lineAt(0).Line.RawText, () => Is.EqualTo("& you"));
+
+            FormCheckBox? option() => this.ChildrenOfType<FormCheckBox>().SingleOrDefault(c => c.Caption == "One character per syllable");
+        }
+
         [Test]
         public void TestZoomDoesNotMovePlayhead()
         {

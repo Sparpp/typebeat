@@ -174,11 +174,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         /// <summary>
         /// Turns each of the <paramref name="selected"/> words into FREESTYLE characters
-        /// (<see cref="Typeability.FREESTYLE_MARKER"/>), as many as the word is typed with, in one undo
-        /// step. The words keep their spans, subdivisions, rests and holds, and a word's original is
-        /// dropped with its spelling. Returns false when nothing changed.
+        /// (<see cref="Typeability.FREESTYLE_MARKER"/>), as many as the word is typed with, or one for each
+        /// of its syllables with <paramref name="perSyllable"/>, in one undo step. The words keep their spans,
+        /// subdivisions, rests and holds, and a word's original is dropped with its spelling. Returns false when
+        /// nothing changed.
         /// </summary>
-        public static bool ConvertWordsToFreestyle(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, IEnumerable<int> selected)
+        public static bool ConvertWordsToFreestyle(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, IEnumerable<int> selected, bool perSyllable = false)
         {
             var line = hitObject.Line;
 
@@ -195,7 +196,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 if (entries[i].Unit is not TimedUnit unit)
                     continue;
 
-                if (targets.Contains(unitIndex++) && asFreestyle(unit) is var freestyle && freestyle.Text != unit.Text)
+                if (targets.Contains(unitIndex++) && asFreestyle(unit, perSyllable) is var freestyle && freestyle.Text != unit.Text)
                 {
                     entries[i] = (freestyle, null);
                     changed = true;
@@ -215,8 +216,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// Every cut is an index into the spelling, so each moves with its letter, and a derived subdivision
         /// is stored as an authored one: the syllabifier cannot read the new spelling. A word with nothing
         /// to type comes back as it is.
+        ///
+        /// <para>With <paramref name="perSyllable"/> each stretch between two cuts (a subdivision or a rest) is ONE
+        /// character, due when the stretch starts. A hold in it is then held from that start to its own end.</para>
         /// </summary>
-        private static TimedUnit asFreestyle(TimedUnit unit)
+        private static TimedUnit asFreestyle(TimedUnit unit, bool perSyllable)
         {
             if (!unit.Text.Any(Typeability.IsCell))
                 return unit;
@@ -233,7 +237,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 int from = cuts.Where(c => c <= i).DefaultIfEmpty(0).Last();
                 int to = cuts.Where(c => c > i).DefaultIfEmpty(unit.Text.Length).First();
 
-                if (Typeability.IsCell(unit.Text[i]))
+                if (perSyllable && unit.Text[from..to].Any(Typeability.IsCell))
+                {
+                    moved[i] = i == from ? text.Length : moved[from];
+
+                    if (i == from)
+                        text.Append(Typeability.FREESTYLE_MARKER);
+                }
+                else if (Typeability.IsCell(unit.Text[i]))
                     text.Append(Typeability.FREESTYLE_MARKER);
                 else if (unit.Text[i] == Typeability.WORD_BREAK || !unit.Text[from..to].Any(Typeability.IsCell))
                     text.Append(unit.Text[i]);
@@ -241,7 +252,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             moved[^1] = text.Length;
 
-            return new TimedUnit
+            var freestyle = new TimedUnit
             {
                 Text = text.ToString(),
                 StartTime = unit.StartTime,
@@ -251,11 +262,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 SyllableBoundaries = unit.SyllableBoundaries,
                 SyllableSplits = splits.Select(s => moved[s]).ToArray(),
                 Pauses = unit.Pauses.Select(p => p with { SplitChar = moved[Math.Clamp(p.SplitChar, 0, unit.Text.Length)] }).ToArray(),
-                Objects = unit.Objects with
-                {
-                    Holds = HeldWord.UsableHolds(unit).Select(h => h with { Char = moved[h.Char] }).ToArray(),
-                },
             };
+
+            var holds = HeldWord.UsableHolds(unit).Select(h => h with { Char = moved[h.Char] });
+
+            if (perSyllable)
+                holds = holds.GroupBy(h => h.Char).Select(g => new WordHold(g.Key, HeldWord.LetterDueAt(freestyle, g.Key), g.Max(h => h.EndTime)));
+
+            return freestyle.WithObjects(unit.Objects with { Holds = holds.ToArray() });
         }
 
         private static bool tryMergeWords(LyricLine line, int leftIndex, typebeat.Game.Beatmaps.BeatmapLanguage language, out LyricLine mergedLine)

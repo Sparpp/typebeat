@@ -5,10 +5,17 @@ using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
+using osu.Framework.Graphics.UserInterface;
+using osu.Framework.Input.Events;
+using typebeat.Game.Configuration;
+using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterfaceV2;
@@ -76,6 +83,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         [Resolved]
         private EditorClock editorClock { get; set; } = null!;
+
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
 
         private FreestyleTextFlow header = null!;
         private IBindable<Colour4?> freestyleColour = null!;
@@ -221,7 +231,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                                 // edit, so it lives beside the subdivision buttons that it is clamped
                                 // and dragged like. Also gated on a word being selected (backlog 390).
                                 insertPauseButton = actionButton("insert pause (P)", InsertPauseOnSelectedWords, inertWhenDisabled: true),
-                                freestyleButton = actionButton("freestyle", ConvertSelectedWordsToFreestyle, inertWhenDisabled: true),
+                                new Container
+                                {
+                                    AutoSizeAxes = Axes.Both,
+                                    Children = new Drawable[]
+                                    {
+                                        freestyleButton = actionButton("freestyle", ConvertSelectedWordsToFreestyle, inertWhenDisabled: true),
+                                        new FreestyleSettingsButton
+                                        {
+                                            Anchor = Anchor.TopRight,
+                                            Origin = Anchor.TopRight,
+                                        },
+                                    },
+                                },
                             }))),
                         },
                     },
@@ -313,6 +335,63 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
                 => Enabled.Value && base.ReceivePositionalInputAt(screenSpacePos);
+        }
+
+        /// <summary>The gear on the freestyle button: what the button makes of a word.</summary>
+        internal partial class FreestyleSettingsButton : OsuClickableContainer, IHasPopover
+        {
+            private SpriteIcon icon = null!;
+
+            [BackgroundDependencyLoader]
+            private void load()
+            {
+                Size = new Vector2(20, 16);
+                Action = this.ShowPopover;
+
+                Add(icon = new SpriteIcon
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    Size = new Vector2(10),
+                    Icon = FontAwesome.Solid.Cog,
+                    Alpha = 0.7f,
+                });
+            }
+
+            protected override bool OnHover(HoverEvent e)
+            {
+                icon.FadeIn(100);
+                return base.OnHover(e);
+            }
+
+            protected override void OnHoverLost(HoverLostEvent e)
+            {
+                icon.FadeTo(0.7f, 100);
+                base.OnHoverLost(e);
+            }
+
+            public Popover GetPopover() => new SettingsPopover();
+
+            private partial class SettingsPopover : OsuPopover
+            {
+                [BackgroundDependencyLoader]
+                private void load(OsuConfigManager config)
+                {
+                    // Above, clear of the button it is about.
+                    AllowableAnchors = new[] { Anchor.TopCentre };
+
+                    Child = new Container
+                    {
+                        Width = 260,
+                        AutoSizeAxes = Axes.Y,
+                        Child = new FormCheckBox
+                        {
+                            Caption = "One character per syllable",
+                            Current = config.GetBindable<bool>(OsuSetting.EditorFreestylePerSyllable),
+                        },
+                    };
+                }
+            }
         }
 
         /// <summary>
@@ -818,7 +897,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         internal void ConvertSelectedWordsToFreestyle()
         {
             if (state.ActiveLine.Value is TypeBeatHitObject line)
-                TypeBeatEditorOperations.ConvertWordsToFreestyle(editorBeatmap, line, selectedWords(line));
+                TypeBeatEditorOperations.ConvertWordsToFreestyle(editorBeatmap, line, selectedWords(line), config.Get<bool>(OsuSetting.EditorFreestylePerSyllable));
         }
 
         /// <summary>"merge next (M)": the active line takes in the one after it.</summary>
