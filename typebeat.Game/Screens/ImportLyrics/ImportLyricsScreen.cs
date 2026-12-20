@@ -5,17 +5,22 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.UserInterface;
+using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Framework.Logging;
+using osu.Framework.Platform;
 using osu.Framework.Screens;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics;
@@ -31,11 +36,11 @@ using osuTK.Graphics;
 namespace typebeat.Game.Screens.ImportLyrics
 {
     /// <summary>
-    /// The in-app "import a song" flow: drop an audio file and a lyrics file, confirm artist/title,
+    /// The in-app "import a song" flow: drop or choose an audio file and a lyrics file, confirm artist/title,
     /// choose the song's languages (one or more, picked as in the editor's song setup),
     /// and the ruleset's <see cref="ILyricMapImporter"/> aligns + packages an .osz which is then
     /// imported. Files arrive via <see cref="AddFiles"/> (routed by <see cref="LyricImportManager"/>
-    /// from global file drops). Esc cancels an in-flight import, killing the aligner process tree.
+    /// from global file drops), or from clicking a slot. Esc cancels an in-flight import, killing the aligner process tree.
     ///
     /// <para>The LYRICS slot is optional. With audio alone the import skips the aligner and produces
     /// a BLANK map (audio + metadata, no lyric lines) whose words and timing are then authored in
@@ -116,6 +121,9 @@ namespace typebeat.Game.Screens.ImportLyrics
         [Resolved]
         private OsuGameBase game { get; set; } = null!;
 
+        [Resolved]
+        private GameHost host { get; set; } = null!;
+
         [Resolved(CanBeNull = true)]
         private ILyricMapImporter? importer { get; set; }
 
@@ -158,6 +166,9 @@ namespace typebeat.Game.Screens.ImportLyrics
         private bool importing;
         private bool exitConfirmed;
 
+        /// <summary>Set while a slot's system file dialog is open, so a second click does not open another.</summary>
+        private bool choosingFile;
+
         /// <summary>The stored "use server aligner" choice; null when the build has nowhere to keep it.</summary>
         private Bindable<bool>? serverAlignerPreference;
 
@@ -187,100 +198,110 @@ namespace typebeat.Game.Screens.ImportLyrics
         [BackgroundDependencyLoader]
         private void load()
         {
-            InternalChild = contentContainer = new Container
+            InternalChild = new PopoverContainer
             {
-                Masking = true,
-                CornerRadius = 10,
                 RelativeSizeAxes = Axes.Both,
-                Anchor = Anchor.Centre,
-                Origin = Anchor.Centre,
-                Size = new Vector2(0.7f, 0.85f),
-                Children = new Drawable[]
+                Child = contentContainer = new Container
                 {
-                    new Box
+                    Masking = true,
+                    CornerRadius = 10,
+                    RelativeSizeAxes = Axes.Both,
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    Size = new Vector2(0.7f, 0.85f),
+                    Children = new Drawable[]
                     {
-                        RelativeSizeAxes = Axes.Both,
-                        Colour = colourProvider.Background4,
-                    },
-                    new OsuScrollContainer
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Padding = new MarginPadding { Horizontal = 50, Vertical = 40 },
-                        Child = new FillFlowContainer
+                        new Box
                         {
-                            RelativeSizeAxes = Axes.X,
-                            AutoSizeAxes = Axes.Y,
-                            Direction = FillDirection.Vertical,
-                            Spacing = new Vector2(0, 16),
-                            Children = new Drawable[]
+                            RelativeSizeAxes = Axes.Both,
+                            Colour = colourProvider.Background4,
+                        },
+                        new OsuScrollContainer
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Padding = new MarginPadding { Horizontal = 50, Vertical = 40 },
+                            Child = new FillFlowContainer
                             {
-                                new OsuSpriteText
+                                RelativeSizeAxes = Axes.X,
+                                AutoSizeAxes = Axes.Y,
+                                Direction = FillDirection.Vertical,
+                                Spacing = new Vector2(0, 16),
+                                Children = new Drawable[]
                                 {
-                                    Text = "import a song",
-                                    Font = OsuFont.TorusAlternate.With(size: 32, weight: FontWeight.SemiBold),
-                                },
-                                new OsuSpriteText
-                                {
-                                    Text = "drop an audio file (.mp3/.ogg/.wav) or video (.mp4, needs ffmpeg) in the game window, "
-                                           + "plus a lyrics file (.txt/.lrc/.elrc/.ttml)",
-                                    Colour = colourProvider.Content2,
-                                    Font = OsuFont.Default.With(size: 16),
-                                },
-                                audioSlot = new FileSlot("audio", "drop .mp3 / .ogg / .wav / .mp4"),
-                                lyricsSlot = new FileSlot("lyrics (optional)", "drop .txt / .lrc / .elrc / .ttml"),
-                                artistBox = new LabelledTextBox { Label = "artist" },
-                                titleBox = new LabelledTextBox { Label = "title" },
-                                // The editor's song setup picker (backlog 472), rules and all (backlog 562): a SET of
-                                // languages, toggled one click at a time with the menu left open, Unspecified as the
-                                // empty selection rather than an item, and Instrumental excluding every language and
-                                // vice versa (BeatmapLanguageExtensions.Toggle). The import needs at least one.
-                                languageDropdown = new FormMultiEnumDropdown<BeatmapLanguage>
-                                {
-                                    Caption = "language",
-                                    Items = BeatmapLanguageExtensions.DisplayOrder,
-                                    EmptyText = BeatmapLanguage.Unspecified.GetLocalisableDescription(),
-                                    SelectionText = languages => languages.ToDisplayText(),
-                                    ToggleRule = BeatmapLanguageExtensions.Toggle,
-                                },
-                                automaticAlignmentCheckbox = new TooltipCheckbox
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                    LabelText = "automatic alignment",
-                                    Current = { Value = false },
-                                },
-                                serverAlignerCheckbox = new TooltipCheckbox
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                    LabelText = SERVER_ALIGNER_LABEL,
-                                    Current = { Value = false },
-                                },
-                                estimatedVocalsCheckbox = new OsuCheckbox
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                    LabelText = ESTIMATED_VOCALS_LABEL,
-                                    Current = { Value = false },
-                                },
-                                isolateVocalsCheckbox = new TooltipCheckbox
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                    LabelText = ISOLATE_VOCALS_LABEL,
-                                    Current = { Value = true },
-                                },
-                                importButton = new RoundedButton
-                                {
-                                    Text = "import",
-                                    RelativeSizeAxes = Axes.X,
-                                    Height = 50,
-                                    Action = startImport,
-                                    Enabled = { Value = false },
-                                },
-                                statusText = new OsuSpriteText
-                                {
-                                    Text = importer == null ? "lyric import is unavailable in this build" : string.Empty,
-                                    Colour = colourProvider.Content2,
-                                    Font = OsuFont.Default.With(size: 15),
-                                },
-                                progressDisplay = new ImportProgressDisplay { Alpha = 0 },
+                                    new OsuSpriteText
+                                    {
+                                        Text = "import a song",
+                                        Font = OsuFont.TorusAlternate.With(size: 32, weight: FontWeight.SemiBold),
+                                    },
+                                    new OsuSpriteText
+                                    {
+                                        Text = "drop an audio file (.mp3/.ogg/.wav) or video (.mp4, needs ffmpeg) in the game window, "
+                                               + "plus a lyrics file (.txt/.lrc/.elrc/.ttml)",
+                                        Colour = colourProvider.Content2,
+                                        Font = OsuFont.Default.With(size: 16),
+                                    },
+                                    audioSlot = new FileSlot("audio", "drop .mp3 / .ogg / .wav / .mp4", LyricImportExtensions.AUDIO.Concat(LyricImportExtensions.VIDEO).ToArray())
+                                    {
+                                        Action = () => chooseFile(audioSlot, "audio"),
+                                    },
+                                    lyricsSlot = new FileSlot("lyrics (optional)", "drop .txt / .lrc / .elrc / .ttml", LyricImportExtensions.LYRICS)
+                                    {
+                                        Action = () => chooseFile(lyricsSlot, "lyrics"),
+                                    },
+                                    artistBox = new LabelledTextBox { Label = "artist" },
+                                    titleBox = new LabelledTextBox { Label = "title" },
+                                    // The editor's song setup picker (backlog 472), rules and all (backlog 562): a SET of
+                                    // languages, toggled one click at a time with the menu left open, Unspecified as the
+                                    // empty selection rather than an item, and Instrumental excluding every language and
+                                    // vice versa (BeatmapLanguageExtensions.Toggle). The import needs at least one.
+                                    languageDropdown = new FormMultiEnumDropdown<BeatmapLanguage>
+                                    {
+                                        Caption = "language",
+                                        Items = BeatmapLanguageExtensions.DisplayOrder,
+                                        EmptyText = BeatmapLanguage.Unspecified.GetLocalisableDescription(),
+                                        SelectionText = languages => languages.ToDisplayText(),
+                                        ToggleRule = BeatmapLanguageExtensions.Toggle,
+                                    },
+                                    automaticAlignmentCheckbox = new TooltipCheckbox
+                                    {
+                                        RelativeSizeAxes = Axes.X,
+                                        LabelText = "automatic alignment",
+                                        Current = { Value = false },
+                                    },
+                                    serverAlignerCheckbox = new TooltipCheckbox
+                                    {
+                                        RelativeSizeAxes = Axes.X,
+                                        LabelText = SERVER_ALIGNER_LABEL,
+                                        Current = { Value = false },
+                                    },
+                                    estimatedVocalsCheckbox = new OsuCheckbox
+                                    {
+                                        RelativeSizeAxes = Axes.X,
+                                        LabelText = ESTIMATED_VOCALS_LABEL,
+                                        Current = { Value = false },
+                                    },
+                                    isolateVocalsCheckbox = new TooltipCheckbox
+                                    {
+                                        RelativeSizeAxes = Axes.X,
+                                        LabelText = ISOLATE_VOCALS_LABEL,
+                                        Current = { Value = true },
+                                    },
+                                    importButton = new RoundedButton
+                                    {
+                                        Text = "import",
+                                        RelativeSizeAxes = Axes.X,
+                                        Height = 50,
+                                        Action = startImport,
+                                        Enabled = { Value = false },
+                                    },
+                                    statusText = new OsuSpriteText
+                                    {
+                                        Text = importer == null ? "lyric import is unavailable in this build" : string.Empty,
+                                        Colour = colourProvider.Content2,
+                                        Font = OsuFont.Default.With(size: 15),
+                                    },
+                                    progressDisplay = new ImportProgressDisplay { Alpha = 0 },
+                                }
                             }
                         }
                     }
@@ -520,6 +541,35 @@ namespace typebeat.Game.Screens.ImportLyrics
             updateImportButton();
         }
 
+        /// <summary>
+        /// Lets the player pick the file of a clicked slot, in the system's file dialog, or in the game's own file browser
+        /// where there is none. What they pick is taken as if they had dropped it.
+        /// </summary>
+        private void chooseFile(FileSlot slot, string kind)
+        {
+            if (choosingFile)
+                return;
+
+            choosingFile = OpenSystemFileDialog(kind, slot.Extensions, path => Schedule(() =>
+            {
+                choosingFile = false;
+
+                if (path != null)
+                    AddFiles(new[] { path });
+            }), () => Schedule(() =>
+            {
+                choosingFile = false;
+                slot.BrowseInGame(path => AddFiles(new[] { path }));
+            }));
+
+            if (!choosingFile)
+                slot.BrowseInGame(path => AddFiles(new[] { path }));
+        }
+
+        /// <summary>As <see cref="IO.SystemFileDialog.Open"/>, replaceable by tests.</summary>
+        protected virtual bool OpenSystemFileDialog(string filterName, string[] extensions, Action<string?> closed, Action failed)
+            => IO.SystemFileDialog.Open(host, filterName, extensions, closed, failed);
+
         private void setAudio(string path)
         {
             audioPath = path;
@@ -748,21 +798,31 @@ namespace typebeat.Game.Screens.ImportLyrics
             public LocalisableString TooltipText { get; set; }
         }
 
-        /// <summary>A labelled drop target that shows the currently assigned filename.</summary>
-        private partial class FileSlot : Container
+        /// <summary>A labelled drop target that shows the currently assigned filename, and is clicked to choose one.</summary>
+        private partial class FileSlot : OsuClickableContainer, IHasPopover
         {
+            /// <summary>The extensions of the files that go in this slot.</summary>
+            public readonly string[] Extensions;
+
             private readonly string label;
             private readonly string placeholder;
 
+            private Box background = null!;
             private OsuSpriteText fileText = null!;
+
+            private Action<string>? browsed;
+
+            /// <summary>What the open file browser picks into. Held here because the browser's own binding to it is weak.</summary>
+            private Bindable<System.IO.FileInfo?>? browsedFile;
 
             [Resolved]
             private OverlayColourProvider colours { get; set; } = null!;
 
-            public FileSlot(string label, string placeholder)
+            public FileSlot(string label, string placeholder, string[] extensions)
             {
                 this.label = label;
                 this.placeholder = placeholder;
+                Extensions = extensions;
             }
 
             [BackgroundDependencyLoader]
@@ -775,7 +835,7 @@ namespace typebeat.Game.Screens.ImportLyrics
 
                 Children = new Drawable[]
                 {
-                    new Box
+                    background = new Box
                     {
                         RelativeSizeAxes = Axes.Both,
                         Colour = colours.Background5,
@@ -811,6 +871,41 @@ namespace typebeat.Game.Screens.ImportLyrics
             {
                 fileText.Text = fileName;
                 fileText.Colour = Color4.White;
+            }
+
+            protected override bool OnHover(HoverEvent e)
+            {
+                // The hovered look of the form controls.
+                background.FadeColour(ColourInfo.GradientVertical(colours.Background5, colours.Dark4), 250, Easing.OutQuint);
+                return base.OnHover(e);
+            }
+
+            protected override void OnHoverLost(HoverLostEvent e)
+            {
+                background.FadeColour(colours.Background5, 250, Easing.OutQuint);
+                base.OnHoverLost(e);
+            }
+
+            /// <summary>Opens the game's own file browser on this slot, which calls <paramref name="chosen"/> with the file picked in it.</summary>
+            public void BrowseInGame(Action<string> chosen)
+            {
+                browsed = chosen;
+                this.ShowPopover();
+            }
+
+            public Popover GetPopover()
+            {
+                browsedFile = new Bindable<System.IO.FileInfo?>();
+                browsedFile.BindValueChanged(f =>
+                {
+                    if (f.NewValue == null)
+                        return;
+
+                    this.HidePopover();
+                    browsed?.Invoke(f.NewValue.FullName);
+                });
+
+                return new FormFileSelector.FileChooserPopover(Extensions, browsedFile, null, false);
             }
         }
     }
