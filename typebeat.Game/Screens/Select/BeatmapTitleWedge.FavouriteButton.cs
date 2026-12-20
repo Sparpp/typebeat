@@ -67,7 +67,6 @@ namespace typebeat.Game.Screens.Select
             {
                 Masking = true;
                 CornerRadius = 5;
-                Shear = OsuGame.SHEAR;
 
                 AddRange(new Drawable[]
                 {
@@ -84,7 +83,6 @@ namespace typebeat.Game.Screens.Select
                         Direction = FillDirection.Horizontal,
                         Margin = new MarginPadding { Left = 10, Right = 10, Vertical = 5f },
                         Spacing = new Vector2(4f, 0f),
-                        Shear = -OsuGame.SHEAR,
                         Children = new Drawable[]
                         {
                             icon = new HeartIcon

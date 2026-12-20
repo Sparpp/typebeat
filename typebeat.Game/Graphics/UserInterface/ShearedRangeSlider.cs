@@ -11,6 +11,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Overlays;
 using osuTK;
@@ -66,7 +67,19 @@ namespace typebeat.Game.Graphics.UserInterface
 
         private float minRange = 0.1f;
 
+        private Container labelContainer = null!;
+
         protected Container SliderContainer { get; private set; } = null!;
+
+        /// <summary>
+        /// The width of the label at the left of the slider.
+        /// </summary>
+        public float LabelWidth => labelContainer.DrawWidth;
+
+        /// <summary>
+        /// Shows or hides the slider beside the label, for when this is narrowed down to its label.
+        /// </summary>
+        public void ShowSlider(bool shown) => SliderContainer.FadeTo(shown ? 1 : 0, 150, Easing.OutQuint);
 
         protected BoundSliderBar LowerBoundSlider { get; private set; } = null!;
         protected BoundSliderBar UpperBoundSlider { get; private set; } = null!;
@@ -87,10 +100,15 @@ namespace typebeat.Game.Graphics.UserInterface
             this.label = label;
         }
 
+        [Resolved]
+        private StraightEdgesContainer? straightEdges { get; set; }
+
         [BackgroundDependencyLoader]
         private void load(OverlayColourProvider colourProvider)
         {
             Height = ShearedNub.HEIGHT;
+
+            Vector2 shear = straightEdges != null ? Vector2.Zero : OsuGame.SHEAR;
 
             InternalChild = new GridContainer
             {
@@ -104,13 +122,13 @@ namespace typebeat.Game.Graphics.UserInterface
                 {
                     new[]
                     {
-                        new Container
+                        labelContainer = new Container
                         {
                             AutoSizeAxes = Axes.X,
                             RelativeSizeAxes = Axes.Y,
                             Masking = true,
                             CornerRadius = 5f,
-                            Shear = OsuGame.SHEAR,
+                            Shear = shear,
                             Children = new Drawable[]
                             {
                                 new Box
@@ -123,7 +141,7 @@ namespace typebeat.Game.Graphics.UserInterface
                                     Anchor = Anchor.Centre,
                                     Origin = Anchor.Centre,
                                     Text = label,
-                                    Shear = -OsuGame.SHEAR,
+                                    Shear = -shear,
                                     Margin = new MarginPadding { Horizontal = 12, Vertical = 5 },
                                     Font = OsuFont.Style.Body.With(weight: FontWeight.SemiBold),
                                 },

@@ -96,15 +96,17 @@ namespace typebeat.Game.Screens.Select
             Icon = FontAwesome.Solid.ExchangeAlt;
             AccentColour = colours.Lime1;
 
+            Vector2 shear = StraightEdges ? Vector2.Zero : OsuGame.SHEAR;
+
             AddRange(new[]
             {
-                unrankedBadge = new UnrankedBadge(),
+                unrankedBadge = new UnrankedBadge(shear),
                 modDisplayBar = new InputBlockingContainer
                 {
                     Y = -5f,
                     Depth = float.MaxValue,
                     Origin = Anchor.BottomLeft,
-                    Shear = OsuGame.SHEAR,
+                    Shear = shear,
                     CornerRadius = CORNER_RADIUS,
                     Size = new Vector2(BUTTON_WIDTH, BAR_HEIGHT),
                     Masking = true,
@@ -134,7 +136,7 @@ namespace typebeat.Game.Screens.Select
                             {
                                 Anchor = Anchor.Centre,
                                 Origin = Anchor.Centre,
-                                Shear = -OsuGame.SHEAR,
+                                Shear = -shear,
                                 UseFullGlyphHeight = false,
                                 Font = OsuFont.Torus.With(size: 14f, weight: FontWeight.Bold)
                             }
@@ -156,12 +158,16 @@ namespace typebeat.Game.Screens.Select
                                 {
                                     Anchor = Anchor.Centre,
                                     Origin = Anchor.Centre,
-                                    Shear = -OsuGame.SHEAR,
+                                    Shear = -shear,
                                     Scale = new Vector2(0.5f),
                                     Current = { BindTarget = Mods },
                                     ExpansionMode = ExpansionMode.AlwaysContracted,
                                 },
-                                overflowModCountDisplay = new ModCountText { Mods = { BindTarget = Mods }, },
+                                overflowModCountDisplay = new ModCountText
+                                {
+                                    Mods = { BindTarget = Mods },
+                                    StraightEdges = StraightEdges,
+                                },
                             }
                         },
                     }
@@ -299,6 +305,11 @@ namespace typebeat.Game.Screens.Select
 
             private OsuSpriteText text = null!;
 
+            /// <summary>
+            /// Whether the button this sits in is drawn with straight edges (see <see cref="ScreenFooterButton.StraightEdges"/>), so the text needs no counter-shear.
+            /// </summary>
+            public bool StraightEdges { get; init; }
+
             [Resolved]
             private OverlayColourProvider colourProvider { get; set; } = null!;
 
@@ -321,7 +332,7 @@ namespace typebeat.Game.Screens.Select
                         Anchor = Anchor.Centre,
                         Origin = Anchor.Centre,
                         Font = OsuFont.Torus.With(size: 14f, weight: FontWeight.Bold),
-                        Shear = -OsuGame.SHEAR,
+                        Shear = StraightEdges ? Vector2.Zero : -OsuGame.SHEAR,
                     }
                 };
 
@@ -395,13 +406,13 @@ namespace typebeat.Game.Screens.Select
         {
             public LocalisableString TooltipText { get; }
 
-            public UnrankedBadge()
+            public UnrankedBadge(Vector2 shear)
             {
                 Margin = new MarginPadding { Left = BUTTON_WIDTH + 5f };
                 Y = -5f;
                 Depth = float.MaxValue;
                 Origin = Anchor.BottomLeft;
-                Shear = OsuGame.SHEAR;
+                Shear = shear;
                 CornerRadius = CORNER_RADIUS;
                 AutoSizeAxes = Axes.X;
                 Height = BAR_HEIGHT;
@@ -425,7 +436,7 @@ namespace typebeat.Game.Screens.Select
                     {
                         Anchor = Anchor.Centre,
                         Origin = Anchor.Centre,
-                        Shear = -OsuGame.SHEAR,
+                        Shear = -Shear,
                         Text = ModSelectOverlayStrings.Unranked.ToUpper(),
                         Margin = new MarginPadding { Horizontal = 15 },
                         UseFullGlyphHeight = false,

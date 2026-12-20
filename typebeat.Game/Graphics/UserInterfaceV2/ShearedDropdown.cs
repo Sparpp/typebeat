@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Diagnostics;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
@@ -12,6 +13,7 @@ using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Input.Bindings;
@@ -34,6 +36,30 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                 osuHeader.Dropdown = this;
                 osuHeader.LeftSideLabel = label;
             }
+        }
+
+        /// <summary>
+        /// The width of the label at the left of the header.
+        /// </summary>
+        public float LabelWidth => Header is ShearedDropdownHeader header ? header.LabelContainer.DrawWidth : 0;
+
+        /// <summary>
+        /// Shows or hides what is to the right of the label in the header, for when the dropdown is narrowed down to its label.
+        /// </summary>
+        public void ShowValue(bool shown) => (Header as ShearedDropdownHeader)?.ShowValue(shown);
+
+        /// <summary>
+        /// Whether the menu is open.
+        /// </summary>
+        public bool MenuOpen => Menu.State == MenuState.Open;
+
+        /// <summary>
+        /// The menu opened or closed.
+        /// </summary>
+        public event Action<MenuState> MenuStateChanged
+        {
+            add => Menu.StateChanged += value;
+            remove => Menu.StateChanged -= value;
         }
 
         public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
@@ -63,6 +89,21 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                 };
             }
 
+            [Resolved]
+            private StraightEdgesContainer? straightEdges { get; set; }
+
+            [BackgroundDependencyLoader]
+            private void load()
+            {
+                if (straightEdges == null)
+                    return;
+
+                Shear = Vector2.Zero;
+
+                // The sideways padding only lined the sheared menu up under the sheared header.
+                Padding = new MarginPadding();
+            }
+
             protected override DrawableDropdownMenuItem CreateDrawableDropdownMenuItem(MenuItem item) => new ShearedMenuItem(item)
             {
                 BackgroundColourHover = HoverColour,
@@ -75,6 +116,16 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                     : base(item)
                 {
                     Foreground.Shear = -OsuGame.SHEAR;
+                }
+
+                [Resolved]
+                private StraightEdgesContainer? straightEdges { get; set; }
+
+                [BackgroundDependencyLoader]
+                private void load()
+                {
+                    if (straightEdges != null)
+                        Foreground.Shear = Vector2.Zero;
                 }
             }
         }
@@ -102,6 +153,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
             private readonly OsuSpriteText valueText;
             private readonly Box labelBox;
             private readonly SpriteIcon chevron;
+            private readonly Container valueContainer;
 
             public Container LabelContainer { get; }
 
@@ -110,6 +162,9 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
 
             [Resolved]
             private OverlayColourProvider colourProvider { get; set; } = null!;
+
+            [Resolved]
+            private StraightEdgesContainer? straightEdges { get; set; }
 
             public ShearedDropdownHeader()
             {
@@ -158,7 +213,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                                         },
                                     },
                                 },
-                                new Container
+                                valueContainer = new Container
                                 {
                                     Anchor = Anchor.CentreLeft,
                                     Origin = Anchor.CentreLeft,
@@ -198,6 +253,13 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
             private void load()
             {
                 labelBox.Colour = colourProvider.Background3;
+
+                if (straightEdges != null)
+                {
+                    Shear = Vector2.Zero;
+                    labelText.Shear = Vector2.Zero;
+                    valueContainer.Shear = Vector2.Zero;
+                }
             }
 
             protected override void LoadComplete()
@@ -218,6 +280,8 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                 // By limiting the width we avoid this box showing up as an outline around the drawables that are on top of it.
                 Background.Padding = new MarginPadding { Left = LabelContainer.DrawWidth - ShearedButton.CORNER_RADIUS };
             }
+
+            public void ShowValue(bool shown) => valueContainer.FadeTo(shown ? 1 : 0, 150, Easing.OutQuint);
 
             protected override bool OnHover(HoverEvent e)
             {
@@ -272,10 +336,13 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
 
                 private partial class DropdownSearchTextBox : OsuTextBox
                 {
+                    [Resolved]
+                    private StraightEdgesContainer? straightEdges { get; set; }
+
                     [BackgroundDependencyLoader]
                     private void load(OverlayColourProvider? colourProvider)
                     {
-                        TextContainer.Shear = -OsuGame.SHEAR;
+                        TextContainer.Shear = straightEdges != null ? Vector2.Zero : -OsuGame.SHEAR;
                         BackgroundUnfocused = colourProvider?.Background5 ?? new Color4(10, 10, 10, 255);
                         BackgroundFocused = colourProvider?.Background5 ?? new Color4(10, 10, 10, 255);
                     }

@@ -2,7 +2,6 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using System.Diagnostics;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
@@ -29,8 +28,9 @@ namespace typebeat.Game.Graphics.Carousel
     public abstract partial class Carousel<T> where T : notnull
     {
         /// <summary>
-        /// Implementation of scroll container which handles very large vertical lists by internally using <c>double</c> precision
-        /// for pre-display Y values.
+        /// Implementation of scroll container which handles very large lists by internally using <c>double</c> precision
+        /// for pre-display positions. It scrolls horizontally and leaves placing the panels to the carousel
+        /// (see <see cref="UpdatePanelLayout"/>), so the list axis can be drawn as any shape.
         /// </summary>
         protected partial class ScrollContainer : UserTrackingScrollContainer, IKeyBindingHandler<GlobalAction>, IKeyBindingHandler<PlatformAction>
         {
@@ -39,26 +39,68 @@ namespace typebeat.Game.Graphics.Carousel
             public Action? OnListStart { get; init; }
             public Action? OnListEnd { get; init; }
 
+            /// <summary>
+            /// Where the scroll container takes positional input. Panels are not limited by this.
+            /// </summary>
+            public Func<Vector2, bool>? InputArea { get; init; }
+
             public readonly Container Panels;
 
-            public void SetLayoutHeight(float height) => Panels.Height = height;
+            public void SetLayoutLength(float length) => Panels.Width = length;
 
-            protected override ScrollbarContainer CreateScrollbar(Direction direction) => new ScrollBar();
+            protected override ScrollbarContainer CreateScrollbar(Direction direction) => new ScrollBar(direction);
+
+            public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => InputArea?.Invoke(screenSpacePos) ?? true;
 
             /// <summary>
-            /// Allow handling right click scroll outside of the carousel's display area.
+            /// Whether the user is currently dragging the list around.
             /// </summary>
-            public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => true;
+            public bool IsUserDragging => IsDragging;
+
+            /// <summary>
+            /// The time of the last scroll the user made (wheel, drag or the end of a drag's fling).
+            /// </summary>
+            public double LastUserScrollTime { get; private set; } = double.MinValue;
 
             public ScrollContainer()
+                : base(Direction.Horizontal)
             {
+                ScrollbarVisible = false;
+
                 // Managing our own custom layout within ScrollContent causes feedback with public ScrollContainer calculations,
                 // so we must maintain one level of separation from ScrollContent.
                 base.Add(Panels = new Container
                 {
                     Name = "Layout content",
-                    RelativeSizeAxes = Axes.X,
+                    RelativeSizeAxes = Axes.Y,
                 });
+            }
+
+            protected override void OnUserScroll(double value, bool animated = true, double? distanceDecay = null)
+            {
+                LastUserScrollTime = Time.Current;
+                base.OnUserScroll(value, animated, distanceDecay);
+            }
+
+            /// <summary>
+            /// Moves the view to rest at <paramref name="value"/> after the user turned it, without claiming the move as
+            /// the carousel's own (unlike <see cref="UserTrackingScrollContainer{T}.ScrollTo"/>, which clears <see cref="UserTrackingScrollContainer{T}.UserScrolling"/>).
+            /// </summary>
+            public void SettleTo(double value) => ((ScrollContainer<Drawable>)this).ScrollTo(value);
+
+            /// <summary>
+            /// Moves the view to <paramref name="value"/> at once, even in the frame the length of the list changed.
+            /// A plain <c>ScrollTo</c> clamps to the scrollable extent, which only catches up with a new length after the
+            /// next layout pass, so a jump made right after a much shorter list grew back would stop short.
+            /// </summary>
+            public void JumpTo(double value)
+            {
+                ScrollTo(value, animated: false);
+
+                double remaining = value - Current;
+
+                if (remaining != 0)
+                    base.OffsetScrollPosition(remaining);
             }
 
             public override void OffsetScrollPosition(double offset)
@@ -93,12 +135,8 @@ namespace typebeat.Game.Graphics.Carousel
 
             protected override void ApplyCurrentToContent()
             {
-                Debug.Assert(ScrollDirection == Direction.Vertical);
-
-                double scrollableExtent = -Current + ScrollableExtent * ScrollContent.RelativeAnchorPosition.Y;
-
-                foreach (var d in Panels)
-                    d.Y = (float)(((ICarouselPanel)d).DrawYPosition + scrollableExtent);
+                // Panels are placed by the carousel from their position along the axis and the current scroll position,
+                // see `Carousel.UpdatePanelLayout`.
             }
 
             #region Scrollbar padding
@@ -248,8 +286,8 @@ namespace typebeat.Game.Graphics.Carousel
 
                 private const float expanded_size_ratio = 2;
 
-                public ScrollBar()
-                    : base(Direction.Vertical)
+                public ScrollBar(Direction direction)
+                    : base(direction)
                 {
                     Blending = BlendingParameters.Additive;
 

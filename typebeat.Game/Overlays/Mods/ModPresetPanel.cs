@@ -17,6 +17,7 @@ using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Rulesets.Mods;
+using osuTK;
 
 namespace typebeat.Game.Overlays.Mods
 {
@@ -59,7 +60,7 @@ namespace typebeat.Game.Overlays.Mods
                 {
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
-                    Shear = -OsuGame.SHEAR,
+                    Shear = StraightEdges ? Vector2.Zero : -OsuGame.SHEAR,
                     Text = Index.Value.ToString(),
                     Font = OsuFont.Style.Heading2,
                     Alpha = 0,

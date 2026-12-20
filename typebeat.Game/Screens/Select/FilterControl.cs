@@ -18,6 +18,7 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Collections;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;
+using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
@@ -34,15 +35,34 @@ namespace typebeat.Game.Screens.Select
 {
     public sealed partial class FilterControl : OverlayContainer
     {
-        // taken from draw visualiser. used for carousel alignment purposes.
-        public const float HEIGHT_FROM_SCREEN_TOP = 141 - corner_radius;
+        // Laid out even while hidden, so what song select places under it (the footer's buttons) keeps its place. Hidden, it
+        // takes no input, as when it was not present.
+        public override bool PropagatePositionalInputSubTree => base.PropagatePositionalInputSubTree && State.Value == Visibility.Visible;
 
-        private const float corner_radius = 10;
+        public override bool PropagateNonPositionalInputSubTree => base.PropagateNonPositionalInputSubTree && State.Value == Visibility.Visible;
+
+        // The controls take the mouse themselves (see ControlArea), so the space around them does what empty space elsewhere on
+        // the screen does.
+        protected override bool BlockPositionalInput => false;
+
+        protected override bool BlockScrollInput => false;
 
         private SongSelectSearchTextBox searchTextBox = null!;
         private DifficultyRangeSlider difficultyRangeSlider = null!;
         private ShearedDropdown<SortMode> sortDropdown = null!;
         private ShearedDropdown<GroupModeDropdownItem> groupDropdown = null!;
+        private CollectionDropdown collectionDropdown = null!;
+        private FillFlowContainer<CollapsibleRow> dropdownsFlow = null!;
+        private CollapsibleRow starRatingRow = null!;
+
+        private const float dropdown_spacing = 5;
+
+        private readonly BindableBool menuOpen = new BindableBool();
+
+        /// <summary>
+        /// Whether the menu of one of the dropdowns is open.
+        /// </summary>
+        public IBindable<bool> MenuOpen => menuOpen;
         private readonly Bindable<string> configCollectionFilter = new Bindable<string>();
         private BindableBool separateAllDifficulties = null!;
 
@@ -85,29 +105,16 @@ namespace typebeat.Game.Screens.Select
 
             RelativeSizeAxes = Axes.X;
             AutoSizeAxes = Axes.Y;
-
-            Shear = OsuGame.SHEAR;
-            Margin = new MarginPadding { Top = -corner_radius, Right = -40 };
+            AlwaysPresent = true;
 
             InternalChildren = new Drawable[]
             {
-                new Container
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    CornerRadius = corner_radius,
-                    Masking = true,
-                    Child = new WedgeBackground
-                    {
-                        Anchor = Anchor.TopRight,
-                        Scale = new Vector2(-1, 1),
-                    }
-                },
                 new ReverseChildIDFillFlowContainer<Drawable>
                 {
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
                     Direction = FillDirection.Vertical,
-                    Padding = new MarginPadding { Top = corner_radius + 5, Bottom = 2, Right = 40f, Left = 2f },
+                    Padding = new MarginPadding { Top = 5, Bottom = 2, Horizontal = 2f },
                     Children = new Drawable[]
                     {
                         new ReverseChildIDFillFlowContainer<Drawable>
@@ -118,11 +125,10 @@ namespace typebeat.Game.Screens.Select
                             Spacing = new Vector2(0f, 5f),
                             Children = new Drawable[]
                             {
-                                new Container
+                                new ControlArea
                                 {
                                     RelativeSizeAxes = Axes.X,
                                     AutoSizeAxes = Axes.Y,
-                                    Shear = -OsuGame.SHEAR,
                                     Child = searchTextBox = new SongSelectSearchTextBox
                                     {
                                         RelativeSizeAxes = Axes.X,
@@ -131,53 +137,26 @@ namespace typebeat.Game.Screens.Select
                                 },
                                 // The star range used to share this row with a "Show converts" toggle, which
                                 // could never change anything in type!beat and was removed (backlog 483).
-                                new Container
+                                starRatingRow = new CollapsibleRow(difficultyRangeSlider = new DifficultyRangeSlider
+                                {
+                                    MinRange = 0.1f,
+                                }, () => difficultyRangeSlider.LabelWidth, shown => difficultyRangeSlider.ShowSlider(shown)),
+                                // Earlier dropdowns are drawn over later ones, so a menu opening down is not covered by those below.
+                                dropdownsFlow = new ReverseChildIDFillFlowContainer<CollapsibleRow>
                                 {
                                     RelativeSizeAxes = Axes.X,
                                     AutoSizeAxes = Axes.Y,
-                                    Shear = -OsuGame.SHEAR,
-                                    Child = difficultyRangeSlider = new DifficultyRangeSlider
+                                    Direction = FillDirection.Vertical,
+                                    Spacing = new Vector2(dropdown_spacing),
+                                    Children = new[]
                                     {
-                                        RelativeSizeAxes = Axes.X,
-                                        MinRange = 0.1f,
-                                    },
-                                },
-                                new GridContainer
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                    Height = 30,
-                                    Shear = -OsuGame.SHEAR,
-                                    RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
-                                    ColumnDimensions = new[]
-                                    {
-                                        new Dimension(maxSize: 180),
-                                        new Dimension(GridSizeMode.Absolute, 5),
-                                        new Dimension(maxSize: 180),
-                                        new Dimension(GridSizeMode.Absolute, 5),
-                                        new Dimension(),
-                                        new Dimension(GridSizeMode.AutoSize),
-                                    },
-                                    Content = new[]
-                                    {
-                                        new[]
+                                        createDropdownRow(collectionDropdown = new CollectionDropdown()),
+                                        createDropdownRow(groupDropdown = new GroupModeDropdown(SongSelectStrings.Group)),
+                                        createDropdownRow(sortDropdown = new ShearedDropdown<SortMode>(SongSelectStrings.Sort)
                                         {
-                                            sortDropdown = new ShearedDropdown<SortMode>(SongSelectStrings.Sort)
-                                            {
-                                                RelativeSizeAxes = Axes.X,
-                                                Items = Enum.GetValues<SortMode>().Where(mode => mode != SortMode.BPM),
-                                            },
-                                            Empty(),
-                                            groupDropdown = new GroupModeDropdown(SongSelectStrings.Group)
-                                            {
-                                                RelativeSizeAxes = Axes.X,
-                                            },
-                                            Empty(),
-                                            new CollectionDropdown
-                                            {
-                                                RelativeSizeAxes = Axes.X,
-                                            },
-                                        }
-                                    }
+                                            Items = Enum.GetValues<SortMode>().Where(mode => mode != SortMode.BPM),
+                                        }),
+                                    },
                                 },
                             },
                         },
@@ -249,8 +228,27 @@ namespace typebeat.Game.Screens.Select
             localUser.BindValueChanged(_ => updateCriteria());
             localUserFavouriteBeatmapSets.BindCollectionChanged((_, _) => updateCriteria());
 
+            sortDropdown.MenuStateChanged += _ => updateMenuOpen();
+            groupDropdown.MenuStateChanged += _ => updateMenuOpen();
+            collectionDropdown.MenuStateChanged += _ => updateMenuOpen();
+
             updateCriteria();
         }
+
+        private void updateMenuOpen() => menuOpen.Value = sortDropdown.MenuOpen || groupDropdown.MenuOpen || collectionDropdown.MenuOpen;
+
+        protected override void Update()
+        {
+            base.Update();
+
+            starRatingRow.ExpandedWidth = dropdownsFlow.ChildSize.X;
+
+            // One under the other, each as wide as two of them side by side would be.
+            foreach (var row in dropdownsFlow)
+                row.ExpandedWidth = (dropdownsFlow.ChildSize.X - dropdown_spacing) / 2;
+        }
+
+        private static CollapsibleRow createDropdownRow<T>(ShearedDropdown<T> dropdown) => new CollapsibleRow(dropdown, () => dropdown.LabelWidth, dropdown.ShowValue);
 
         protected override void Dispose(bool isDisposing)
         {
@@ -339,6 +337,15 @@ namespace typebeat.Game.Screens.Select
         {
             this.MoveToX(150, SongSelect.ENTER_DURATION, Easing.OutQuint)
                 .FadeOut(SongSelect.ENTER_DURATION / 3, Easing.In);
+        }
+
+        /// <summary>
+        /// Keeps the mouse that reaches one of the controls from what is behind it.
+        /// </summary>
+        public partial class ControlArea : InputBlockingContainer
+        {
+            // Scrolls combined with keyboard modifiers usually mean something else, like adjusting volume.
+            protected override bool OnScroll(ScrollEvent e) => !e.ControlPressed && !e.AltPressed && !e.ShiftPressed && !e.SuperPressed;
         }
 
         internal partial class SongSelectSearchTextBox : ShearedFilterTextBox

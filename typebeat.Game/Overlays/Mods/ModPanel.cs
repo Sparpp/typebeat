@@ -25,6 +25,8 @@ namespace typebeat.Game.Overlays.Mods
 
         private readonly ModState modState;
 
+        private readonly ModSwitchSmall modSwitch;
+
         /// <summary>The state this panel shows.</summary>
         protected ModState State => modState;
 
@@ -35,7 +37,7 @@ namespace typebeat.Game.Overlays.Mods
             Title = Mod.Name;
             Description = Mod.Description;
 
-            SwitchContainer.Child = new ModSwitchSmall(Mod)
+            SwitchContainer.Child = modSwitch = new ModSwitchSmall(Mod)
             {
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
@@ -54,6 +56,9 @@ namespace typebeat.Game.Overlays.Mods
         private void load(OsuColour colours)
         {
             AccentColour = colours.ForModType(Mod.Type);
+
+            if (StraightEdges)
+                modSwitch.Shear = Vector2.Zero;
         }
 
         protected override void LoadComplete()

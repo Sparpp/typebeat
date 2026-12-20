@@ -81,8 +81,6 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.Skin, SkinInfo.ARGON_SKIN.ToString());
 
             SetDefault(OsuSetting.BeatmapDetailTab, BeatmapDetailTab.Local);
-            SetDefault(OsuSetting.BeatmapLeaderboardSortMode, LeaderboardSortMode.Score);
-            SetDefault(OsuSetting.BeatmapDetailModsFilter, false);
 
             SetDefault(OsuSetting.SeparateAllDifficulties, false);
             SetDefault(OsuSetting.DisplayStarsMinimum, 0.0, 0, 10, 0.1);
@@ -100,8 +98,6 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.BeatmapListingCardSize, BeatmapCardSize.Normal);
 
             SetDefault(OsuSetting.ProfileCoverExpanded, true);
-
-            SetDefault(OsuSetting.ToolbarClockDisplayMode, ToolbarClockDisplayMode.Full);
 
             SetDefault(OsuSetting.SongSelectBackgroundBlur, false);
 
@@ -420,8 +416,6 @@ namespace typebeat.Game.Configuration
         // writes the file without it. Do not reuse the name for something else.
 
         BeatmapDetailTab,
-        BeatmapLeaderboardSortMode,
-        BeatmapDetailModsFilter,
         Username,
         SavePassword,
         SaveUsername,
@@ -434,7 +428,11 @@ namespace typebeat.Game.Configuration
         ModSelectHotkeyStyle,
         ShowFpsDisplay,
         BeatmapListingCardSize,
-        ToolbarClockDisplayMode,
+
+        // NOTE: ToolbarClockDisplayMode used to sit here, for the toolbar clock that was removed.
+        // A stored "ToolbarClockDisplayMode = ..." line in game.ini is skipped on load and dropped
+        // on the next save, the same as Prefer24HourTime above. Do not reuse the name.
+
         SongSelectBackgroundBlur,
         Version,
         ShowFirstRunSetup,

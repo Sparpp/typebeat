@@ -14,7 +14,6 @@ using osu.Framework.Audio.Sample;
 using osu.Framework.Bindables;
 using osu.Framework.Caching;
 using osu.Framework.Development;
-using osu.Framework.Extensions.PolygonExtensions;
 using osu.Framework.Extensions.TypeExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -32,9 +31,13 @@ using osuTK.Input;
 namespace typebeat.Game.Graphics.Carousel
 {
     /// <summary>
-    /// A highly efficient vertical list display that is used primarily for the song select screen,
-    /// but flexible enough to be used for other use cases.
+    /// A highly efficient list display, used for song select's hand of cards.
     /// </summary>
+    /// <remarks>
+    /// Items are laid out along one axis (historically vertical, hence <see cref="CarouselItem.CarouselYPosition"/>),
+    /// which is scrolled horizontally. How a panel is drawn from its position along that axis is left to the implementation
+    /// (see <see cref="UpdatePanelLayout"/>): song select bends the axis into an arc.
+    /// </remarks>
     public abstract partial class Carousel<T> : CompositeDrawable, IKeyBindingHandler<GlobalAction>
         where T : notnull
     {
@@ -46,17 +49,13 @@ namespace typebeat.Game.Graphics.Carousel
         public Action<IEnumerable<CarouselItem>>? NewItemsPresented { private get; init; }
 
         /// <summary>
-        /// Height of the area above the carousel that should be treated as visible due to transparency of elements in front of it.
+        /// How far along the axis, either side of the middle of the view, items count as on screen.
+        /// When <see langword="null"/>, half the width of the carousel.
         /// </summary>
-        public float BleedTop { get; set; }
+        public float? DisplayHalfExtent { get; set; }
 
         /// <summary>
-        /// Height of the area below the carousel that should be treated as visible due to transparency of elements in front of it.
-        /// </summary>
-        public float BleedBottom { get; set; }
-
-        /// <summary>
-        /// The number of pixels outside the carousel's vertical bounds to manifest drawables.
+        /// The distance along the axis beyond the on screen range to manifest drawables.
         /// This allows preloading content before it scrolls into view.
         /// </summary>
         public float DistanceOffscreenToPreload { get; set; }
@@ -174,9 +173,26 @@ namespace typebeat.Game.Graphics.Carousel
         }
 
         /// <summary>
-        /// Returns the vertical spacing between two given carousel items. Negative value can be used to create an overlapping effect.
+        /// Returns the spacing along the axis between two given carousel items. Negative value can be used to create an overlapping effect.
         /// </summary>
         protected virtual float GetSpacingBetweenPanels(CarouselItem top, CarouselItem bottom) => 0f;
+
+        /// <summary>
+        /// Whether the screen space position falls inside the area the carousel claims for its own input.
+        /// </summary>
+        public bool IsInInputArea(Vector2 screenSpacePosition) => Scroll.ReceivePositionalInputAt(screenSpacePosition);
+
+        /// <summary>
+        /// Turn the carousel by a mouse wheel event which arrived elsewhere.
+        /// </summary>
+        /// <returns>Whether the event was handled.</returns>
+        public bool ScrollFromElsewhere(ScrollEvent e)
+        {
+            if (BlocksInput)
+                return true;
+
+            return Scroll.TriggerEvent(e);
+        }
 
         #endregion
 
@@ -305,6 +321,41 @@ namespace typebeat.Game.Graphics.Carousel
         /// <param name="item">The carousel item which was activated.</param>
         protected virtual void HandleItemActivated(CarouselItem item) { }
 
+        /// <summary>
+        /// While <see langword="true"/>, selection traversal and activation from the keyboard are swallowed without effect.
+        /// </summary>
+        protected virtual bool BlocksInput => false;
+
+        /// <summary>
+        /// Called once per frame for every displayed panel (including ones which are fading away, whose
+        /// <see cref="ICarouselPanel.Item"/> is <see langword="null"/>), after the scroll position for the frame is known.
+        /// Places the panel on screen and decides its depth.
+        /// </summary>
+        protected abstract void UpdatePanelLayout(Drawable panel);
+
+        /// <summary>
+        /// Given the indices in <see cref="GetCarouselItems"/> of the first and the last item on screen, returns those of the first and last
+        /// to have a panel. For items that should have theirs as soon as others do.
+        /// </summary>
+        protected virtual (int First, int Last) ExtendDisplayRange(int first, int last) => (first, last);
+
+        /// <summary>
+        /// Called after the panels on display changed, before any of them is drawn in its new place. An implementation may give panels
+        /// other starting positions here (<see cref="ICarouselPanel.DrawYPosition"/>), or another way out than fading where they are.
+        /// </summary>
+        /// <param name="added">The panels now displayed which were not before.</param>
+        /// <param name="removed">The panels on their way out, with the items they were for.</param>
+        protected virtual void HandlePanelsChanged(IReadOnlyList<Drawable> added, IReadOnlyList<(Drawable Panel, CarouselItem Item)> removed)
+        {
+        }
+
+        /// <summary>
+        /// Once the user stops turning the carousel, where along the axis the middle of the view should come to rest.
+        /// </summary>
+        /// <param name="targetMiddle">Where the middle of the view is currently heading.</param>
+        /// <returns>The resting position, or <see langword="null"/> to leave the view where it is heading.</returns>
+        protected virtual double? GetSettleTarget(double targetMiddle) => null;
+
         #endregion
 
         #region Initialisation
@@ -321,6 +372,7 @@ namespace typebeat.Game.Graphics.Carousel
                 OnPageDown = () => Scheduler.AddOnce(traverseFromKey, new TraversalOperation(TraversalType.Page, 1)),
                 OnListStart = () => Scheduler.AddOnce(traverseFromKey, new TraversalOperation(TraversalType.Edge, -1)),
                 OnListEnd = () => Scheduler.AddOnce(traverseFromKey, new TraversalOperation(TraversalType.Edge, 1)),
+                InputArea = pos => ReceivesInputAt(pos),
             };
 
             Items.BindCollectionChanged((_, args) =>
@@ -335,6 +387,12 @@ namespace typebeat.Game.Graphics.Carousel
         {
             loadSamples(audio);
         }
+
+        /// <summary>
+        /// Where the carousel itself (rather than its panels) takes positional input, for turning it by wheel or drag.
+        /// Panels always receive input over their own area.
+        /// </summary>
+        protected virtual bool ReceivesInputAt(Vector2 screenSpacePosition) => true;
 
         #endregion
 
@@ -385,8 +443,8 @@ namespace typebeat.Game.Graphics.Carousel
                         items = await filter.Run(items, cts.Token).ConfigureAwait(false);
                     }
 
-                    log("Updating Y positions");
-                    updateYPositions(items, visibleHalfHeight);
+                    log("Updating positions");
+                    updateYPositions(items, viewHalf);
                 }
                 catch (OperationCanceledException)
                 {
@@ -467,7 +525,7 @@ namespace typebeat.Game.Graphics.Carousel
                 // matching with exact modifier consideration (so Ctrl+Enter would be ignored).
                 case Key.Enter:
                 case Key.KeypadEnter:
-                    return activateSelection();
+                    return BlocksInput || activateSelection();
             }
 
             return base.OnKeyDown(e);
@@ -475,6 +533,9 @@ namespace typebeat.Game.Graphics.Carousel
 
         public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
         {
+            if (BlocksInput && carousel_actions.Contains(e.Action))
+                return true;
+
             switch (e.Action)
             {
                 case GlobalAction.Select:
@@ -543,8 +604,23 @@ namespace typebeat.Game.Graphics.Carousel
             return false;
         }
 
+        private static readonly HashSet<GlobalAction> carousel_actions = new HashSet<GlobalAction>
+        {
+            GlobalAction.Select,
+            GlobalAction.SelectPrevious,
+            GlobalAction.SelectNext,
+            GlobalAction.ActivatePreviousSet,
+            GlobalAction.ActivateNextSet,
+            GlobalAction.ExpandPreviousGroup,
+            GlobalAction.ExpandNextGroup,
+            GlobalAction.ToggleCurrentGroup,
+        };
+
         private void traverseFromKey(TraversalOperation traversal)
         {
+            if (BlocksInput)
+                return;
+
             switch (traversal.Type)
             {
                 case TraversalType.Keyboard:
@@ -729,7 +805,8 @@ namespace typebeat.Game.Graphics.Carousel
             // set selection, first transfer the keyboard selection to actual selection.
             //
             // It is assumed that selecting a set will immediately change selection to one of its children.
-            if (currentKeyboardSelection.CarouselItem != null && currentSelection.CarouselItem != currentKeyboardSelection.CarouselItem)
+            if (currentKeyboardSelection.CarouselItem != null && currentSelection.CarouselItem != currentKeyboardSelection.CarouselItem
+                && CheckValidForSetSelection(currentKeyboardSelection.CarouselItem))
             {
                 Activate(currentKeyboardSelection.CarouselItem);
                 return;
@@ -831,6 +908,11 @@ namespace typebeat.Game.Graphics.Carousel
         protected CarouselItem? CurrentSelectionItem => currentSelection.CarouselItem;
 
         /// <summary>
+        /// The <see cref="CarouselItem"/> keyboard selection is on, if any.
+        /// </summary>
+        protected CarouselItem? CurrentKeyboardSelectionItem => currentKeyboardSelection.CarouselItem;
+
+        /// <summary>
         /// The index in <see cref="GetCarouselItems"/> of the current selection, if available.
         /// </summary>
         protected int? CurrentSelectionIndex => currentSelection.Index;
@@ -850,11 +932,87 @@ namespace typebeat.Game.Graphics.Carousel
         }
 
         /// <summary>
+        /// The position along the axis of the middle of the first visible item and of the last one, as of the last layout.
+        /// </summary>
+        private double? firstVisibleMiddle;
+
+        private double? lastVisibleMiddle;
+
+        /// <summary>
+        /// The middle of the visible item whose middle is nearest to <paramref name="position"/> along the axis, if there is any.
+        /// </summary>
+        protected double? GetNearestVisibleMiddle(double position)
+        {
+            if (carouselItems == null || firstVisibleMiddle is not double first || lastVisibleMiddle is not double last)
+                return null;
+
+            if (position <= first)
+                return first;
+
+            if (position >= last)
+                return last;
+
+            carouselBoundsItem.CarouselYPosition = position;
+            int start = carouselItems.BinarySearch(carouselBoundsItem);
+            if (start < 0) start = ~start;
+
+            double before = first;
+            double after = last;
+
+            // There is a visible item on either side, so these stop at the nearest ones.
+            for (int i = Math.Min(start, carouselItems.Count - 1); i >= 0; i--)
+            {
+                if (!carouselItems[i].IsVisible)
+                    continue;
+
+                double middle = middleOf(carouselItems[i]);
+
+                if (middle <= position)
+                {
+                    before = middle;
+                    break;
+                }
+
+                after = Math.Min(after, middle);
+            }
+
+            for (int i = start; i < carouselItems.Count; i++)
+            {
+                if (!carouselItems[i].IsVisible)
+                    continue;
+
+                double middle = middleOf(carouselItems[i]);
+
+                if (middle > position)
+                {
+                    after = Math.Min(after, middle);
+                    break;
+                }
+
+                before = Math.Max(before, middle);
+            }
+
+            return position - before <= after - position ? before : after;
+
+            static double middleOf(CarouselItem item) => item.CarouselYPosition + item.DrawHeight / 2;
+        }
+
+        /// <summary>
+        /// Moves keyboard selection back onto the current selection.
+        /// </summary>
+        protected void ResetKeyboardSelection() => setKeyboardSelection(currentSelection.Model);
+
+        /// <summary>
+        /// Call after the visibility of items changed outside of a selection change, so positions are recomputed.
+        /// </summary>
+        protected void InvalidateLayout() => selectionValid.Invalidate();
+
+        /// <summary>
         /// Call after a selection of items change to re-attach <see cref="CarouselItem"/>s to current <see cref="Selection"/>s.
         /// </summary>
         private void refreshAfterSelection()
         {
-            float yPos = visibleHalfHeight;
+            float position = viewHalf;
 
             // Invalidate display range as panel positions and visible status may have changed.
             // Position transfer won't happen unless we invalidate this.
@@ -874,15 +1032,24 @@ namespace typebeat.Game.Graphics.Carousel
             CarouselItem? lastVisible = null;
             int count = carouselItems.Count;
 
+            firstVisibleMiddle = lastVisibleMiddle = null;
+
             // We are performing two important operations here:
-            // - Update all Y positions. After a selection occurs, panels may have changed visibility state and therefore Y positions.
+            // - Update all positions. After a selection occurs, panels may have changed visibility state and therefore positions.
             // - Link selected models to CarouselItems. If a selection changed, this is where we find the relevant CarouselItems for further use.
             FindCarouselItemsForSelection(ref currentKeyboardSelection, ref currentSelection, carouselItems);
 
             for (int i = 0; i < count; i++)
             {
                 var item = carouselItems[i];
-                updateItemYPosition(item, ref lastVisible, ref yPos);
+                updateItemYPosition(item, ref lastVisible, ref position);
+
+                if (item.IsVisible)
+                {
+                    double middle = item.CarouselYPosition + item.DrawHeight / 2;
+                    firstVisibleMiddle ??= middle;
+                    lastVisibleMiddle = middle;
+                }
             }
 
             if (currentKeyboardSelection.CarouselItem is CarouselItem currentKeyboardSelectionItem)
@@ -891,12 +1058,12 @@ namespace typebeat.Game.Graphics.Carousel
             if (currentSelection.CarouselItem is CarouselItem currentSelectionItem)
                 currentSelection = currentSelection with { YPosition = currentSelectionItem.CarouselYPosition + currentSelectionItem.DrawHeight / 2 };
 
-            // Update the total height of all items (to make the scroll container scrollable through the full height even though
+            // Update the total length of all items (to make the scroll container scrollable through the full length even though
             // most items are not displayed / loaded).
-            Scroll.SetLayoutHeight(yPos + visibleHalfHeight);
+            Scroll.SetLayoutLength(position + viewHalf);
 
             // If a keyboard selection is currently made, we want to keep the view stable around the selection.
-            // That means that we should offset the immediate scroll position by any change in Y position for the selection.
+            // That means that we should offset the immediate scroll position by any change in position for the selection.
             if (prevKeyboard.YPosition != null && currentKeyboardSelection.YPosition != null && currentKeyboardSelection.YPosition != prevKeyboard.YPosition)
                 Scroll.OffsetScrollPosition((float)(currentKeyboardSelection.YPosition!.Value - prevKeyboard.YPosition.Value));
         }
@@ -910,10 +1077,9 @@ namespace typebeat.Game.Graphics.Carousel
                 bool isKeyboardSelection = CheckModelEquality(item.Model, keyboardSelection.Model!);
                 bool isSelection = CheckModelEquality(item.Model, selection.Model!);
 
-                // while we don't know the Y position of the item yet, as it's about to be updated,
-                // consumers (specifically `BeatmapCarousel.GetSpacingBetweenPanels()`) benefit from `CurrentSelectionItem` already pointing
-                // at the correct item to avoid redundant local equality checks.
-                // the Y positions will be filled in after they're computed.
+                // while we don't know the position of the item yet, as it's about to be updated,
+                // consumers benefit from `CurrentSelectionItem` already pointing at the correct item to avoid redundant local equality checks.
+                // the positions will be filled in after they're computed.
                 if (isKeyboardSelection)
                     keyboardSelection = new Selection(keyboardSelection.Model, item, null, i);
 
@@ -931,35 +1097,67 @@ namespace typebeat.Game.Graphics.Carousel
         private readonly CarouselItem carouselBoundsItem = new CarouselItem(new object());
 
         /// <summary>
-        /// The position of the lower visible bound with respect to the current scroll position.
+        /// The position of the far visible bound along the axis.
         /// </summary>
         private float visibleBottomBound;
 
         /// <summary>
-        /// The position of the upper visible bound with respect to the current scroll position.
+        /// The position of the near visible bound along the axis.
         /// </summary>
         private float visibleUpperBound;
 
         /// <summary>
-        /// Half the height of the visible content.
+        /// Half the width of the view. The list is padded by this much at either end, so that the first and last items
+        /// can reach the middle of the view.
         /// </summary>
-        private float visibleHalfHeight;
+        private float viewHalf;
 
         /// <summary>
         /// Whether existing panels can be re-used in the next filter.
         /// </summary>
         private readonly Cached filterReusesPanels = new Cached();
 
+        /// <summary>
+        /// While <see langword="true"/>, panels are neither created nor retired as the view moves; the ones already displayed stay.
+        /// </summary>
+        protected bool DisplaySuspended { get; set; }
+
+        /// <summary>
+        /// Where the middle of the view currently is along the axis.
+        /// </summary>
+        protected double ViewMiddle => Scroll.Current + viewHalf;
+
+        /// <summary>
+        /// The half time with which a panel follows its item when that moves along the axis.
+        /// </summary>
+        protected const double MOVE_HALF_TIME = 50;
+
+        /// <summary>
+        /// Whether the user is currently dragging the carousel around.
+        /// </summary>
+        protected bool IsUserDragging => Scroll.IsUserDragging;
+
+        /// <summary>
+        /// The signed distance along the axis from the middle of the view to the middle of a displayed panel.
+        /// </summary>
+        protected double GetDistanceFromMiddle(ICarouselPanel panel) => panel.DrawYPosition + (panel.Item?.DrawHeight ?? 0) / 2 - ViewMiddle;
+
         protected override void Update()
         {
             base.Update();
 
+            if (DrawWidth / 2 != viewHalf)
+            {
+                viewHalf = DrawWidth / 2;
+                selectionValid.Invalidate();
+            }
+
             if (carouselItems == null)
                 return;
 
-            visibleBottomBound = (float)(Scroll.Current + DrawHeight + BleedBottom);
-            visibleUpperBound = (float)(Scroll.Current - BleedTop);
-            visibleHalfHeight = (DrawHeight + BleedBottom + BleedTop) / 2;
+            float displayHalf = DisplayHalfExtent ?? viewHalf;
+            visibleUpperBound = (float)(Scroll.Current + viewHalf - displayHalf);
+            visibleBottomBound = (float)(Scroll.Current + viewHalf + displayHalf);
 
             if (!selectionValid.IsValid)
             {
@@ -971,15 +1169,16 @@ namespace typebeat.Game.Graphics.Carousel
                 selectionValid.Validate();
             }
 
-            var range = getDisplayRange();
-
-            if (range != displayedRange)
+            if (!DisplaySuspended)
             {
-                displayedRange = range;
-                updateDisplayedRange(range);
-            }
+                var range = getDisplayRange();
 
-            double selectedYPos = currentSelection.CarouselItem?.CarouselYPosition ?? 0;
+                if (range != displayedRange)
+                {
+                    displayedRange = range;
+                    updateDisplayedRange(range);
+                }
+            }
 
             foreach (var panel in Scroll.Panels)
             {
@@ -989,13 +1188,8 @@ namespace typebeat.Game.Graphics.Carousel
                 if (c.Item == null)
                     continue;
 
-                float normalisedDepth = (float)(Math.Abs(selectedYPos - c.Item.CarouselYPosition) / DrawHeight);
-                Scroll.Panels.ChangeChildDepth(panel, c.Item.DepthLayer + normalisedDepth);
-
                 if (c.DrawYPosition != c.Item.CarouselYPosition)
-                    c.DrawYPosition = Interpolation.DampContinuously(c.DrawYPosition, c.Item.CarouselYPosition, 50, Time.Elapsed);
-
-                panel.X = GetPanelXOffset(panel);
+                    c.DrawYPosition = Interpolation.DampContinuously(c.DrawYPosition, c.Item.CarouselYPosition, MOVE_HALF_TIME, Time.Elapsed);
 
                 c.Selected.Value = currentSelection?.CarouselItem != null && CheckModelEquality(c.Item, currentSelection.CarouselItem);
                 c.KeyboardSelected.Value = c.Item == currentKeyboardSelection?.CarouselItem;
@@ -1013,39 +1207,93 @@ namespace typebeat.Game.Graphics.Carousel
             if (scrollToSelection != PendingScrollOperation.None)
             {
                 if (GetScrollTarget() is double scrollTarget)
-                    Scroll.ScrollTo(scrollTarget - visibleHalfHeight + BleedTop, animated: scrollToSelection == PendingScrollOperation.Standard);
+                    Scroll.ScrollTo(scrollTarget - viewHalf, animated: scrollToSelection == PendingScrollOperation.Standard);
 
                 scrollToSelection = PendingScrollOperation.None;
             }
+
+            if (Scroll.UserScrolling && !Scroll.IsUserDragging && Time.Current - Scroll.LastUserScrollTime > settle_delay
+                && GetSettleTarget(Scroll.Target + viewHalf) is double settle
+                && Math.Abs(settle - (Scroll.Target + viewHalf)) > 0.5)
+            {
+                Scroll.SettleTo(settle - viewHalf);
+            }
+
+            // A snapshot, as laying a panel out may change its depth (and so its place amongst the panels).
+            panelsBuffer.Clear();
+            panelsBuffer.AddRange(Scroll.Panels);
+
+            foreach (var panel in panelsBuffer)
+                UpdatePanelLayout(panel);
+
+            panelsBuffer.Clear();
         }
 
+        private readonly List<Drawable> panelsBuffer = new List<Drawable>();
+
         /// <summary>
-        /// Returns the Y position to scroll to in order to show the most relevant carousel item(s).
+        /// How long after the last user scroll the view may settle.
+        /// </summary>
+        private const double settle_delay = 140;
+
+        /// <summary>
+        /// Returns the position along the axis that the middle of the view should move to in order to show the most relevant carousel item(s).
         /// </summary>
         protected virtual double? GetScrollTarget() => currentKeyboardSelection.YPosition;
 
-        protected virtual float GetPanelXOffset(Drawable panel)
+        /// <summary>
+        /// Immediately applies any pending change in item visibility: every displayed panel is retired at once (no fade),
+        /// positions are recomputed, the view jumps to <see cref="GetScrollTarget"/>, and panels are created for what is now on screen.
+        /// </summary>
+        /// <returns>The panels created, in order along the axis.</returns>
+        protected IReadOnlyList<Drawable> RelayoutImmediately()
         {
-            Vector2 posInScroll = Scroll.ToLocalSpace(panel.ScreenSpaceDrawQuad.Centre);
-            float dist = Math.Abs(1f - (posInScroll.Y + BleedTop) / visibleHalfHeight);
+            foreach (var panel in Scroll.Panels.ToArray())
+            {
+                if (((ICarouselPanel)panel).Item != null)
+                    expirePanel(panel, immediately: true);
+            }
 
-            return offsetX(dist, visibleHalfHeight);
+            if (carouselItems == null)
+                return Array.Empty<Drawable>();
+
+            viewHalf = DrawWidth / 2;
+
+            refreshAfterSelection();
+            selectionValid.Validate();
+
+            if (GetScrollTarget() is double scrollTarget)
+                Scroll.JumpTo(scrollTarget - viewHalf);
+
+            scrollToSelection = PendingScrollOperation.None;
+
+            float displayHalf = DisplayHalfExtent ?? viewHalf;
+            visibleUpperBound = (float)(Scroll.Current + viewHalf - displayHalf);
+            visibleBottomBound = (float)(Scroll.Current + viewHalf + displayHalf);
+
+            var range = getDisplayRange();
+            displayedRange = range;
+            var added = updateDisplayedRange(range);
+
+            foreach (var panel in added.OfType<ICarouselPanel>())
+                panel.DrawYPosition = panel.Item!.CarouselYPosition;
+
+            return added;
         }
 
         /// <summary>
-        /// Computes the x-offset of currently visible items. Makes the carousel appear round.
+        /// Adds a drawable which is not backed by an item (for instance a decoration used during an animation) amongst the panels.
+        /// It is ignored by the carousel's bookkeeping; the caller is responsible for removing it.
         /// </summary>
-        /// <param name="dist">
-        /// Vertical distance from the center of the carousel container
-        /// ranging from -1 to 1.
-        /// </param>
-        /// <param name="halfHeight">Half the height of the carousel container.</param>
-        private static float offsetX(float dist, float halfHeight)
+        protected void AddUnmanagedPanel(Drawable drawable) => Scroll.Add(drawable);
+
+        /// <summary>
+        /// Changes the depth of a displayed panel amongst the others.
+        /// </summary>
+        protected void SetPanelDepth(Drawable panel, float depth)
         {
-            // The radius of the circle the carousel moves on.
-            const float circle_radius = 3;
-            float discriminant = MathF.Max(0, circle_radius * circle_radius - dist * dist);
-            return (circle_radius - MathF.Sqrt(discriminant)) * halfHeight;
+            if (panel.Depth != depth)
+                Scroll.Panels.ChangeChildDepth(panel, depth);
         }
 
         private DisplayRange getDisplayRange()
@@ -1067,10 +1315,12 @@ namespace typebeat.Game.Graphics.Carousel
             firstIndex = Math.Max(0, firstIndex - 1);
             lastIndex = Math.Max(0, lastIndex - 1);
 
+            (firstIndex, lastIndex) = ExtendDisplayRange(firstIndex, lastIndex);
+
             return new DisplayRange(firstIndex, lastIndex);
         }
 
-        private void updateDisplayedRange(DisplayRange range)
+        private List<Drawable> updateDisplayedRange(DisplayRange range)
         {
             Debug.Assert(carouselItems != null);
 
@@ -1079,6 +1329,8 @@ namespace typebeat.Game.Graphics.Carousel
                 : carouselItems.GetRange(range.First, range.Last - range.First + 1);
 
             toDisplay.RemoveAll(i => !i.IsVisible);
+
+            var removed = new List<(Drawable, CarouselItem)>();
 
             // Iterate over all panels which are already displayed and figure which need to be displayed / removed.
             foreach (var panel in Scroll.Panels)
@@ -1101,8 +1353,11 @@ namespace typebeat.Game.Graphics.Carousel
                 }
 
                 // If the new display range doesn't contain the panel, it's no longer required for display.
+                removed.Add((panel, carouselPanel.Item!));
                 expirePanel(panel);
             }
+
+            var added = new List<Drawable>();
 
             // Add any new items which need to be displayed and haven't yet.
             foreach (var item in toDisplay)
@@ -1116,43 +1371,52 @@ namespace typebeat.Game.Graphics.Carousel
                 carouselPanel.DrawYPosition = item.CarouselYPosition;
 
                 Scroll.Add(drawable);
+                added.Add(drawable);
             }
 
-            if (toDisplay.Any())
+            if (added.Count > 0)
             {
-                // To make transitions of items appearing in the flow look good, do a pass and make sure newly added items spawn from
-                // just beneath the *current interpolated position* of the previous panel.
+                // The panels displayed before may still be on their way to where they belong. New ones join them on that way, as far
+                // from their own place as the one beside them is from its, so that the row moves as one.
                 var orderedPanels = Scroll.Panels
-                                          .Where(p => Scroll.ScreenSpaceDrawQuad.Intersects(p.ScreenSpaceDrawQuad))
                                           .OfType<ICarouselPanel>()
                                           .Where(p => p.Item != null)
                                           .OrderBy(p => p.Item!.CarouselYPosition)
                                           .ToList();
 
-                for (int i = 0; i < orderedPanels.Count; i++)
-                {
-                    var panel = orderedPanels[i];
+                var newPanels = added.Cast<ICarouselPanel>().ToHashSet();
 
-                    if (toDisplay.Contains(panel.Item!))
-                    {
-                        // Don't apply to the last because animating the tail of the list looks bad.
-                        // It's usually off-screen anyway.
-                        if (i > 0 && i < orderedPanels.Count - 1)
-                            panel.DrawYPosition = orderedPanels[i - 1].DrawYPosition;
-                    }
+                double displacement = orderedPanels.Where(p => !newPanels.Contains(p)).Select(p => p.DrawYPosition - p.Item!.CarouselYPosition).FirstOrDefault();
+
+                foreach (var panel in orderedPanels)
+                {
+                    if (newPanels.Contains(panel))
+                        panel.DrawYPosition = panel.Item!.CarouselYPosition + displacement;
+                    else
+                        displacement = panel.DrawYPosition - panel.Item!.CarouselYPosition;
                 }
             }
+
+            if (added.Count > 0 || removed.Count > 0)
+                HandlePanelsChanged(added, removed);
+
+            return added;
         }
 
-        private void expirePanel(Drawable panel)
+        private void expirePanel(Drawable panel, bool immediately = false)
         {
             var carouselPanel = (ICarouselPanel)panel;
 
             // expired panels should have a depth behind all other panels to make the transition not look weird.
             Scroll.Panels.ChangeChildDepth(panel, panel.Depth + 1024);
 
-            panel.FadeOut(150, Easing.OutQuint);
-            panel.MoveToX(panel.X + 100, 200, Easing.Out);
+            if (immediately)
+            {
+                panel.ClearTransforms();
+                panel.Alpha = 0;
+            }
+            else
+                panel.FadeOut(150, Easing.OutQuint);
 
             panel.Expire();
 
@@ -1164,7 +1428,7 @@ namespace typebeat.Game.Graphics.Carousel
 
         protected override bool OnInvalidate(Invalidation invalidation, InvalidationSource source)
         {
-            // handles the vertical size of the carousel changing (ie. on window resize when aspect ratio has changed).
+            // handles the size of the carousel changing (ie. on window resize when aspect ratio has changed).
             if (invalidation.HasFlag(Invalidation.DrawSize))
                 selectionValid.Invalidate();
 

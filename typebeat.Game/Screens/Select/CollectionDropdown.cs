@@ -200,7 +200,6 @@ namespace typebeat.Game.Screens.Select
                 {
                     Anchor = Anchor.CentreRight,
                     Origin = Anchor.CentreRight,
-                    Shear = -OsuGame.SHEAR,
                     X = -OsuScrollContainer.SCROLL_BAR_WIDTH,
                     Scale = new Vector2(0.65f),
                     Action = addOrRemove,

@@ -15,6 +15,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Layout;
+using osu.Framework.Localisation;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
@@ -31,12 +32,12 @@ namespace typebeat.Game.Screens.Select
         {
             private readonly LayoutValue drawSizeLayout = new LayoutValue(Invalidation.DrawSize);
 
-            private string[] tags = Array.Empty<string>();
+            private (LocalisableString text, Action action)[] tags = [];
 
             private TagsOverflowButton? overflowButton;
             private readonly Bindable<int> tagsShownCount = new Bindable<int>();
 
-            public string[] Tags
+            public (LocalisableString text, Action action)[] Tags
             {
                 get => tags;
                 set
@@ -45,8 +46,6 @@ namespace typebeat.Game.Screens.Select
                     updateTags();
                 }
             }
-
-            public Action<string>? PerformSearch { get; set; }
 
             [Resolved]
             private OverlayColourProvider colourProvider { get; set; } = null!;
@@ -112,13 +111,13 @@ namespace typebeat.Game.Screens.Select
                 ChildrenEnumerable = tags.Select(t => new OsuHoverContainer
                 {
                     AutoSizeAxes = Axes.Both,
-                    Action = () => PerformSearch?.Invoke(t),
+                    Action = t.action,
                     IdleColour = colourProvider.Light2,
                     AlwaysPresent = true,
                     Alpha = 0f,
                     Child = new OsuSpriteText
                     {
-                        Text = t,
+                        Text = t.text,
                         Font = OsuFont.Style.Caption1,
                     },
                 });
@@ -126,7 +125,6 @@ namespace typebeat.Game.Screens.Select
                 Add(overflowButton = new TagsOverflowButton(tags)
                 {
                     Alpha = 0f,
-                    PerformSearch = s => PerformSearch?.Invoke(s),
                     TagsShownCount = { BindTarget = tagsShownCount },
                 });
 
@@ -135,7 +133,7 @@ namespace typebeat.Game.Screens.Select
 
             private partial class TagsOverflowButton : CompositeDrawable, IHasPopover, IHasLineBaseHeight
             {
-                private readonly string[] tags;
+                private readonly (LocalisableString text, Action action)[] tags;
 
                 private Box box = null!;
                 private OsuSpriteText text = null!;
@@ -145,11 +143,9 @@ namespace typebeat.Game.Screens.Select
 
                 public float LineBaseHeight => text.LineBaseHeight;
 
-                public Action<string>? PerformSearch { get; init; }
-
                 public readonly Bindable<int> TagsShownCount = new Bindable<int>();
 
-                public TagsOverflowButton(string[] tags)
+                public TagsOverflowButton((LocalisableString text, Action action)[] tags)
                 {
                     this.tags = tags;
                 }
@@ -200,7 +196,7 @@ namespace typebeat.Game.Screens.Select
                     return true;
                 }
 
-                public Popover GetPopover() => new TagsOverflowPopover(tags, PerformSearch)
+                public Popover GetPopover() => new TagsOverflowPopover(tags)
                 {
                     TagsShownCount = { BindTarget = TagsShownCount },
                 };
@@ -210,15 +206,13 @@ namespace typebeat.Game.Screens.Select
             {
                 public readonly Bindable<int> TagsShownCount = new Bindable<int>();
 
-                private readonly string[] tags;
-                private readonly Action<string>? performSearch;
+                private readonly (LocalisableString text, Action action)[] tags;
 
                 private LinkFlowContainer textFlow = null!;
 
-                public TagsOverflowPopover(string[] tags, Action<string>? performSearchAction)
+                public TagsOverflowPopover((LocalisableString text, Action action)[] tags)
                 {
                     this.tags = tags;
-                    performSearch = performSearchAction;
                 }
 
                 [BackgroundDependencyLoader]
@@ -239,8 +233,7 @@ namespace typebeat.Game.Screens.Select
 
                     for (int i = TagsShownCount.Value; i < tags.Length; i++)
                     {
-                        string tag = tags[i];
-                        textFlow.AddLink(tag, () => performSearch?.Invoke(tag));
+                        textFlow.AddLink(tags[i].text, tags[i].action);
                         textFlow.AddText(" ");
                     }
                 }

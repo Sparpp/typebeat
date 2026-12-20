@@ -68,7 +68,7 @@ namespace typebeat.Game.Beatmaps
         /// "yes if ANY of its difficulties declares an intro beatdrop", see <see cref="IBeatmap.IntroBeatdropTime"/>).
         /// <c>null</c> means no override: follow the beatdrops. <c>false</c> keeps a beatdrop-carrying set out
         /// of the pool without touching any authored timestamp; <c>true</c> opts a set with no beatdrop in.
-        /// Decided by the "Use on game intro" song select context menu toggle on the set panel and read by
+        /// Decided by the "Use on game intro" song select context menu toggle on the mapset card and read by
         /// <see cref="Screens.Menu.IntroBeatdropPool"/>.
         /// </summary>
         /// <remarks>
@@ -136,7 +136,7 @@ namespace typebeat.Game.Beatmaps
         /// DETACHED sets, and the detach mapper strips <see cref="Files"/> for weight (see
         /// <c>RealmObjectExtensions.beatmap_set_mapper</c>), so <see cref="SetFileManifest.Of(IHasRealmFiles)"/> sees
         /// no file at all on the very object <see cref="Screens.Select.PanelUpdateBeatmapButton"/> reads. The live
-        /// file list is only correct on the managed set the importer holds, which the panel never sees.
+        /// file list is only correct on the managed set the importer holds, which the song select card never sees.
         /// </para>
         /// <para>
         /// Recorded by <see cref="RecordLocalFileManifest()"/> at import and on the changed update branch, and

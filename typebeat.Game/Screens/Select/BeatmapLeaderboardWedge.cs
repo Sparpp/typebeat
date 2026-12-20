@@ -45,10 +45,6 @@ namespace typebeat.Game.Screens.Select
 
         public IBindable<BeatmapLeaderboardScope> Scope { get; } = new Bindable<BeatmapLeaderboardScope>();
 
-        public IBindable<LeaderboardSortMode> Sorting { get; } = new Bindable<LeaderboardSortMode>();
-
-        public IBindable<bool> FilterBySelectedMods { get; } = new BindableBool();
-
         [Resolved]
         private LeaderboardManager leaderboardManager { get; set; } = null!;
 
@@ -97,12 +93,35 @@ namespace typebeat.Game.Screens.Select
 
         private readonly IBindable<LeaderboardScores?> fetchedScores = new Bindable<LeaderboardScores?>();
 
-        private const float personal_best_height = 112;
+        /// <summary>
+        /// Room for the text and the score under it, with 5 to spare above and below.
+        /// </summary>
+        private const float personal_best_height = 80;
+
+        /// <summary>
+        /// Where the personal best display slides out to, to the right, while it is hidden.
+        /// </summary>
+        private const float personal_best_hidden_x = 100;
 
         // Blocking mouse down is required to avoid song select's background reveal logic happening while hovering scores.
-        // Our horizontal alignment doesn't really align with the rest of the sheared components (protrudes a touch to the right) which makes
-        // it complicated to handle this at a higher level.
-        public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => scoresScroll.ReceivePositionalInputAt(screenSpacePos);
+        // Only where something is shown, so it does happen in the empty space under a few scores.
+        public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
+        {
+            if (!scoresScroll.ReceivePositionalInputAt(screenSpacePos))
+                return false;
+
+            if (placeholder?.ReceivePositionalInputAt(screenSpacePos) == true)
+                return true;
+
+            if (personalBestDisplay.IsPresent && personalBestDisplay.ReceivePositionalInputAt(screenSpacePos))
+                return true;
+
+            // Scores on their way out no longer count.
+            float y = scoresContainer.ToLocalSpace(screenSpacePos).Y - scoresContainer.Padding.Top;
+            return scoresContainer.Any(s => s.LifetimeEnd == double.MaxValue && y <= s.Y + BeatmapLeaderboardScore.HEIGHT);
+        }
+
+        protected override bool ReceivePositionalInputAtSubTree(Vector2 screenSpacePos) => ReceivePositionalInputAt(screenSpacePos);
 
         protected override bool OnMouseDown(MouseDownEvent e) => true;
 
@@ -124,7 +143,6 @@ namespace typebeat.Game.Screens.Select
                     {
                         RelativeSizeAxes = Axes.Both,
                         ScrollbarVisible = false,
-                        Shear = OsuGame.SHEAR,
                         Child = scoresContainer = new Container
                         {
                             RelativeSizeAxes = Axes.X,
@@ -132,74 +150,69 @@ namespace typebeat.Game.Screens.Select
                             Padding = new MarginPadding
                             {
                                 Top = scores_padding_top,
-                                // Left padding offsets the shear to create a visually appealing list display.
-                                Left = 80f,
-                                // Bottom padding ensures the last entry's full width is displayed
-                                // (ie it is fully on screen after shear is considered).
+                                // Lets the last entry scroll clear of the personal best display.
                                 Bottom = BeatmapLeaderboardScore.HEIGHT * 3
                             },
                         },
                     },
-                    // Sits outside the sheared scroll so the text itself reads upright; the scores
-                    // below are pushed down by exactly its height while it is showing.
+                    // Sits outside the scroll so it stays in place; the scores below are pushed down
+                    // by exactly its height while it is showing.
                     unrankedNotice = new OsuSpriteText
                     {
                         Anchor = Anchor.TopLeft,
                         Origin = Anchor.TopLeft,
-                        Margin = new MarginPadding { Left = 90f, Top = 6f },
+                        Margin = new MarginPadding { Left = 10f, Top = 6f },
                         Colour = colours.Orange1,
                         Font = OsuFont.Style.Caption1.With(weight: FontWeight.SemiBold),
                         Text = BeatmapLeaderboardWedgeStrings.UnrankedBoard,
                         Alpha = 0f,
                     },
-                    personalBestDisplay = new Container
+                    new Container
                     {
-                        Anchor = Anchor.BottomLeft,
-                        Origin = Anchor.BottomLeft,
-                        RelativeSizeAxes = Axes.X,
-                        Height = personal_best_height,
-                        Shear = OsuGame.SHEAR,
-                        Margin = new MarginPadding
+                        RelativeSizeAxes = Axes.Both,
+                        Child = personalBestDisplay = new Container
                         {
-                            Left = -40f,
-                        },
-                        CornerRadius = 10f,
-                        Masking = true,
-                        // push the personal best 1px down to hide masking issues
-                        Y = 1f,
-                        X = -100f,
-                        Alpha = 0f,
-                        Children = new Drawable[]
-                        {
-                            new WedgeBackground(),
-                            // Required because wedge background blocks input from passing through
-                            // to the main context menu container above.
-                            new OsuContextMenuContainer
+                            Anchor = Anchor.BottomLeft,
+                            Origin = Anchor.BottomLeft,
+                            RelativeSizeAxes = Axes.X,
+                            Height = personal_best_height,
+                            CornerRadius = 10f,
+                            Masking = true,
+                            // push the personal best 1px down to hide masking issues
+                            Y = 1f,
+                            X = personal_best_hidden_x,
+                            Alpha = 0f,
+                            Children = new Drawable[]
                             {
-                                Shear = -OsuGame.SHEAR,
-                                RelativeSizeAxes = Axes.Both,
-                                Child = new Container
+                                new WedgeBackground(),
+                                // Required because wedge background blocks input from passing through
+                                // to the main context menu container above.
+                                new OsuContextMenuContainer
                                 {
-                                    RelativeSizeAxes = Axes.X,
-                                    AutoSizeAxes = Axes.Y,
-                                    Padding = new MarginPadding { Top = 5f, Bottom = 5f, Left = 70f, Right = 10f },
-                                    Children = new Drawable[]
+                                    RelativeSizeAxes = Axes.Both,
+                                    Child = new Container
                                     {
-                                        personalBestText = new OsuSpriteText
+                                        RelativeSizeAxes = Axes.X,
+                                        AutoSizeAxes = Axes.Y,
+                                        Padding = new MarginPadding { Top = 5f, Bottom = 5f, Horizontal = 10f },
+                                        Children = new Drawable[]
                                         {
-                                            Colour = colourProvider.Content2,
-                                            Font = OsuFont.Style.Caption1.With(weight: FontWeight.SemiBold),
-                                        },
-                                        personalBestScoreContainer = new Container<BeatmapLeaderboardScore>
-                                        {
-                                            RelativeSizeAxes = Axes.X,
-                                            AutoSizeAxes = Axes.Y,
-                                            Margin = new MarginPadding { Top = 20f },
-                                        },
-                                    }
-                                },
-                            }
-                        },
+                                            personalBestText = new OsuSpriteText
+                                            {
+                                                Colour = colourProvider.Content2,
+                                                Font = OsuFont.Style.Caption1.With(weight: FontWeight.SemiBold),
+                                            },
+                                            personalBestScoreContainer = new Container<BeatmapLeaderboardScore>
+                                            {
+                                                RelativeSizeAxes = Axes.X,
+                                                AutoSizeAxes = Axes.Y,
+                                                Margin = new MarginPadding { Top = 20f },
+                                            },
+                                        }
+                                    },
+                                }
+                            },
+                        }
                     },
                     placeholderContainer = new Container<Placeholder>
                     {
@@ -219,11 +232,8 @@ namespace typebeat.Game.Screens.Select
             base.LoadComplete();
 
             Scope.BindValueChanged(_ => RefetchScores());
-            Sorting.BindValueChanged(_ => RefetchScores());
-            FilterBySelectedMods.BindValueChanged(_ => RefetchScores());
             beatmap.BindValueChanged(_ => RefetchScores());
             ruleset.BindValueChanged(_ => RefetchScores());
-            mods.BindValueChanged(_ => refetchScoresFromMods());
 
             RefetchScores();
         }
@@ -236,12 +246,6 @@ namespace typebeat.Game.Screens.Select
         protected override void PopOut()
         {
             this.FadeOut(300, Easing.OutQuint);
-        }
-
-        private void refetchScoresFromMods()
-        {
-            if (FilterBySelectedMods.Value)
-                RefetchScores();
         }
 
         private bool initialFetchComplete;
@@ -268,12 +272,11 @@ namespace typebeat.Game.Screens.Select
             {
                 var fetchBeatmapInfo = beatmap.Value.BeatmapInfo;
                 var fetchRuleset = ruleset.Value ?? fetchBeatmapInfo.Ruleset;
-                var fetchSorting = fetchScope == BeatmapLeaderboardScope.Local ? Sorting.Value : LeaderboardSortMode.Score;
 
                 // For now, we forcefully refresh to keep things simple.
                 // In the future, removing this requirement may be deemed useful, but will need ample testing of edge case scenarios
                 // (like returning from gameplay after setting a new score, returning to song select after main menu).
-                leaderboardManager.FetchWithCriteria(new LeaderboardCriteria(fetchBeatmapInfo, fetchRuleset, fetchScope, FilterBySelectedMods.Value ? mods.Value.ToArray() : null, fetchSorting),
+                leaderboardManager.FetchWithCriteria(new LeaderboardCriteria(fetchBeatmapInfo, fetchRuleset, fetchScope, null),
                     forceRefresh: true);
 
                 if (!initialFetchComplete)
@@ -352,7 +355,7 @@ namespace typebeat.Game.Screens.Select
                 else if (api.LocalUserState.Friends.Any(r => r.TargetID == s.UserID) && Scope.Value != BeatmapLeaderboardScope.Friend)
                     highlightType = BeatmapLeaderboardScore.HighlightType.Friend;
 
-                return new BeatmapLeaderboardScore(s)
+                return new BeatmapLeaderboardScore(s, sheared: false)
                 {
                     Rank = i + 1,
                     Highlight = highlightType,
@@ -373,10 +376,6 @@ namespace typebeat.Game.Screens.Select
                 {
                     d.Y = (BeatmapLeaderboardScore.HEIGHT + SPACING_BETWEEN_SCORES) * i;
 
-                    // This is a bit of a weird one. We're already in a sheared state and don't want top-level
-                    // shear applied, but still need the `BeatmapLeaderboardScore` to be in "sheared" mode (see ctor).
-                    d.Shear = Vector2.Zero;
-
                     scoresContainer.Add(d);
 
                     d.FadeOut()
@@ -394,7 +393,8 @@ namespace typebeat.Game.Screens.Select
                             var chan = swishSample?.GetChannel();
                             if (chan == null) return;
 
-                            chan.Balance.Value = -OsuGameBase.SFX_STEREO_STRENGTH / 2;
+                            // From the right, where the leaderboard is.
+                            chan.Balance.Value = OsuGameBase.SFX_STEREO_STRENGTH / 2;
                             chan.Frequency.Value = 0.98f + RNG.NextDouble(0.04f);
                             chan.Play();
                         }, delay);
@@ -411,7 +411,7 @@ namespace typebeat.Game.Screens.Select
             {
                 personalBestDisplay.MoveToX(0, 600, Easing.OutQuint);
                 personalBestDisplay.FadeIn(600, Easing.OutQuint);
-                personalBestScoreContainer.Child = new BeatmapLeaderboardScore(userScore)
+                personalBestScoreContainer.Child = new BeatmapLeaderboardScore(userScore, sheared: false)
                 {
                     Highlight = BeatmapLeaderboardScore.HighlightType.Own,
                     Rank = userScore.Position,
@@ -449,7 +449,7 @@ namespace typebeat.Game.Screens.Select
                     delay += 20;
             }
 
-            personalBestDisplay.MoveToX(-100, 300, Easing.OutQuint);
+            personalBestDisplay.MoveToX(personal_best_hidden_x, 300, Easing.OutQuint);
             personalBestDisplay.FadeOut(300, Easing.OutQuint);
             scoresScroll.TransformTo(nameof(scoresScroll.Padding), new MarginPadding(), 300, Easing.OutQuint);
 

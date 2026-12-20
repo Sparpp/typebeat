@@ -8,11 +8,12 @@ using System.Linq;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
-using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Localisation;
 using osu.Framework.Threading;
@@ -21,7 +22,6 @@ using typebeat.Game.Beatmaps.Drawables;
 using typebeat.Game.Collections;
 using typebeat.Game.Database;
 using typebeat.Game.Graphics;
-using typebeat.Game.Graphics.Carousel;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Localisation;
@@ -35,29 +35,32 @@ using WebCommonStrings = typebeat.Game.Resources.Localisation.Web.CommonStrings;
 
 namespace typebeat.Game.Screens.Select
 {
-    public partial class PanelBeatmapSet : Panel
+    /// <summary>
+    /// A mapset in the hand: its picture, title, artist, status, update button and difficulty spread, on a stack of as many cards as it
+    /// has difficulties. When the mapset is selected they are spread out in its place (see <see cref="HandCardDifficulty"/>), unless there
+    /// is only one.
+    /// </summary>
+    public partial class HandCardMapset : HandCard
     {
-        public const float HEIGHT = CarouselItem.DEFAULT_HEIGHT * 1.6f;
-
         /// <summary>
         /// The set's difficulties that pass the carousel's current filter, fed by <see cref="BeatmapCarousel"/> so the
         /// <see cref="SpreadDisplay"/> can draw filtered out difficulties smaller and faded.
         /// </summary>
         public Bindable<HashSet<BeatmapInfo>?> VisibleBeatmaps { get; } = new Bindable<HashSet<BeatmapInfo>?>();
 
-        private Box chevronBackground = null!;
+        /// <summary>
+        /// How many cards the mapset's stack has: one for each of its difficulties in the hand, this card being the front one.
+        /// </summary>
+        public int StackSize { get; private set; } = 1;
+
         private PanelSetBackground setBackground = null!;
         private ScheduledDelegate? scheduledBackgroundRetrieval;
 
-        private OsuSpriteText titleText = null!;
-        private OsuSpriteText artistText = null!;
-        private Drawable chevronIcon = null!;
+        private HandCardTitle titleText = null!;
+        private TruncatingSpriteText artistText = null!;
         private PanelUpdateBeatmapButton updateButton = null!;
         private BeatmapSetOnlineStatusPill statusPill = null!;
         private SpreadDisplay spreadDisplay = null!;
-
-        [Resolved]
-        private OverlayColourProvider colourProvider { get; set; } = null!;
 
         [Resolved]
         private BeatmapSetOverlay? beatmapOverlay { get; set; }
@@ -86,62 +89,33 @@ namespace typebeat.Game.Screens.Select
             }
         }
 
-        public PanelBeatmapSet()
-        {
-            PanelXOffset = 20f;
-        }
-
         [BackgroundDependencyLoader]
         private void load()
         {
-            Height = HEIGHT;
-
-            Icon = chevronIcon = new Container
-            {
-                Size = new Vector2(0, 22),
-                Child = new SpriteIcon
-                {
-                    Anchor = Anchor.Centre,
-                    Origin = Anchor.Centre,
-                    Icon = FontAwesome.Solid.ChevronRight,
-                    Size = new Vector2(8),
-                    X = 1f,
-                    Colour = colourProvider.Background5,
-                },
-            };
-
-            Background = chevronBackground = new Box
-            {
-                RelativeSizeAxes = Axes.Both,
-                Colour = Color4.White,
-                Alpha = 0f,
-            };
-
             Content.Children = new Drawable[]
             {
                 setBackground = new PanelSetBackground(),
+                CreateScrim(),
                 new FillFlowContainer
                 {
-                    AutoSizeAxes = Axes.Both,
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
                     Direction = FillDirection.Vertical,
-                    Anchor = Anchor.CentreLeft,
-                    Origin = Anchor.CentreLeft,
-                    Padding = new MarginPadding { Top = 7.5f, Left = 15, Bottom = 13 },
+                    Padding = new MarginPadding { Top = 11, Horizontal = 14 },
                     Children = new Drawable[]
                     {
-                        titleText = new OsuSpriteText
+                        titleText = new HandCardTitle(OsuFont.Style.Heading1.With(typeface: Typeface.TorusAlternate)),
+                        artistText = new TruncatingSpriteText
                         {
-                            Font = OsuFont.Style.Heading1.With(typeface: Typeface.TorusAlternate),
-                        },
-                        artistText = new OsuSpriteText
-                        {
+                            RelativeSizeAxes = Axes.X,
                             Font = OsuFont.Style.Body.With(weight: FontWeight.SemiBold),
+                            Margin = new MarginPadding { Top = 2 },
                         },
                         new FillFlowContainer
                         {
                             Direction = FillDirection.Horizontal,
                             AutoSizeAxes = Axes.Both,
-                            Margin = new MarginPadding { Top = 4f },
+                            Margin = new MarginPadding { Top = 8 },
                             Children = new Drawable[]
                             {
                                 statusPill = new BeatmapSetOnlineStatusPill
@@ -174,26 +148,124 @@ namespace typebeat.Game.Screens.Select
         protected override void LoadComplete()
         {
             base.LoadComplete();
-
-            Expanded.BindValueChanged(_ => onExpanded(), true);
-            KeyboardSelected.BindValueChanged(k => KeyboardSelected.Value = k.NewValue, true);
+            VisibleBeatmaps.BindValueChanged(beatmaps => updateStack(beatmaps.NewValue?.Count ?? 1), true);
         }
 
-        private void onExpanded()
+        #region Stack
+
+        private void updateStack(int cards)
         {
-            if (Expanded.Value)
+            if (cards == StackSize)
+                return;
+
+            StackSize = cards;
+            Underlay.Clear();
+
+            // The card at the back is the furthest to the right.
+            for (int i = cards - 1; i > 0; i--)
+                Underlay.Add(new StackedCard { X = HandGeometry.StackOffset(i, cards) });
+
+            updateStackPictures();
+            updateStackEdges();
+        }
+
+        public override PanelSetBackground Picture => setBackground;
+
+        public override void TakePlaceOf(HandCard other, bool atOnce)
+        {
+            base.TakePlaceOf(other, atOnce);
+            updateStackPictures();
+        }
+
+        /// <summary>
+        /// The cards behind show the same picture as the front one.
+        /// </summary>
+        private void updateStackPictures()
+        {
+            foreach (var card in Underlay.OfType<StackedCard>())
+                card.Background.ShowSameAs(setBackground);
+        }
+
+        private Color4 stackEdgeColour = Color4.White;
+
+        protected override void UpdateUnderlay(bool faceUp, Color4 edgeColour)
+        {
+            // Face down the card is one of the shuffle's, which have no stack of their own.
+            Underlay.Alpha = faceUp ? 1 : 0;
+
+            // The edges are all there is to tell these cards apart, so they stay clear where the front card's own edge is faint.
+            stackEdgeColour = edgeColour.A < 0.45f ? Color4.White.Opacity(0.45f) : edgeColour;
+            updateStackEdges();
+        }
+
+        private void updateStackEdges()
+        {
+            foreach (var card in Underlay.OfType<StackedCard>())
+                card.Edge.BorderColour = stackEdgeColour;
+        }
+
+        /// <summary>
+        /// A card behind the front one, of which only the right edge is seen.
+        /// </summary>
+        private partial class StackedCard : CompositeDrawable
+        {
+            public readonly PanelSetBackground Background;
+            public readonly Container Edge;
+
+            public StackedCard()
             {
-                chevronBackground.FadeIn(DURATION / 2, Easing.OutQuint);
-                chevronIcon.ResizeWidthTo(18, DURATION * 1.5f, Easing.OutElasticQuarter);
-                chevronIcon.FadeTo(1f, DURATION, Easing.OutQuint);
-            }
-            else
-            {
-                chevronBackground.FadeOut(DURATION, Easing.OutQuint);
-                chevronIcon.ResizeWidthTo(0f, DURATION, Easing.OutQuint);
-                chevronIcon.FadeTo(0f, DURATION, Easing.OutQuint);
+                RelativeSizeAxes = Axes.Both;
+
+                InternalChildren = new Drawable[]
+                {
+                    new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Masking = true,
+                        CornerRadius = HandGeometry.CORNER_RADIUS,
+                        EdgeEffect = new EdgeEffectParameters
+                        {
+                            Type = EdgeEffectType.Shadow,
+                            Colour = Color4.Black.Opacity(0.4f),
+                            Radius = 5,
+                        },
+                        Children = new[]
+                        {
+                            Background = new PanelSetBackground(),
+                            CreateScrim(),
+                        },
+                    },
+                    // Apart from the picture, which has a mask of its own that a border around it would not show through.
+                    Edge = new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Masking = true,
+                        CornerRadius = HandGeometry.CORNER_RADIUS,
+                        BorderThickness = 2,
+                        Child = new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Alpha = 0,
+                            AlwaysPresent = true,
+                        },
+                    },
+                };
             }
         }
+
+        // The edges are a part of the card.
+        public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
+        {
+            if (FaceDown)
+                return base.ReceivePositionalInputAt(screenSpacePos);
+
+            var position = ToLocalSpace(screenSpacePos);
+
+            return position.X >= 0 && position.X <= DrawWidth + HandGeometry.StackWidth(StackSize)
+                                   && position.Y >= 0 && position.Y <= DrawHeight;
+        }
+
+        #endregion
 
         protected override void PrepareForUse()
         {
@@ -202,7 +274,12 @@ namespace typebeat.Game.Screens.Select
             var beatmapSet = groupedBeatmapSet.BeatmapSet;
 
             // Choice of background image matches BSS implementation (always uses the lowest `beatmap_id` from the set).
-            scheduledBackgroundRetrieval = Scheduler.AddDelayed(s => setBackground.Beatmap = beatmaps.GetWorkingBeatmap(s.Beatmaps.MinBy(b => b.OnlineID)), beatmapSet, 50);
+            scheduledBackgroundRetrieval?.Cancel();
+            scheduledBackgroundRetrieval = Scheduler.AddDelayed(s =>
+            {
+                setBackground.Beatmap = beatmaps.GetWorkingBeatmap(s.Beatmaps.MinBy(b => b.OnlineID));
+                updateStackPictures();
+            }, beatmapSet, 50);
 
             titleText.Text = new RomanisableString(beatmapSet.Metadata.TitleUnicode, beatmapSet.Metadata.Title);
             artistText.Text = new RomanisableString(beatmapSet.Metadata.ArtistUnicode, beatmapSet.Metadata.Artist);
@@ -218,6 +295,7 @@ namespace typebeat.Game.Screens.Select
             scheduledBackgroundRetrieval?.Cancel();
             scheduledBackgroundRetrieval = null;
             setBackground.Beatmap = null;
+            updateStackPictures();
             updateButton.BeatmapSet = null;
             spreadDisplay.BeatmapSet.Value = null;
         }
@@ -236,6 +314,10 @@ namespace typebeat.Game.Screens.Select
                     return Array.Empty<MenuItem>();
 
                 var beatmapSet = groupedBeatmapSet.BeatmapSet;
+
+                // A mapset of a single map does not spread out when selected, so this card is the only one there is for that map.
+                if (VisibleBeatmaps.Value is { Count: 1 } single)
+                    return CreateDifficultyMenu(single.Single(), songSelect, beatmaps);
 
                 List<MenuItem> items = new List<MenuItem>();
 
@@ -272,10 +354,7 @@ namespace typebeat.Game.Screens.Select
 
                 items.Add(new OsuMenuItem(CommonStrings.Collections) { Items = collectionItems });
 
-                if (beatmapSet.Beatmaps.Any(b => b.Hidden))
-                    items.Add(new OsuMenuItem(SongSelectStrings.RestoreAllHidden, MenuItemType.Standard, () => songSelect?.RestoreAllHidden(beatmapSet)));
-
-                items.Add(new OsuMenuItem(CommonStrings.DeleteWithConfirmation, MenuItemType.Destructive, () => songSelect?.Delete(beatmapSet)));
+                items.AddRange(CreateMapsetManagementItems(beatmapSet, songSelect));
                 return items.ToArray();
             }
         }
