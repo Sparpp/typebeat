@@ -16,6 +16,7 @@ using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;
+using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Cursor;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
@@ -234,6 +235,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             holdAt("the bottom of the leaderboard", () => new Vector2(rectOf(ranking).Centre.X, rectOf(ranking).Bottom - 20), true);
             // Last, as letting go of a score opens it.
             holdAt("the last score", () => rectOf(scoreRows()[1]).Centre, false);
+        }
+
+        [Test]
+        public void TestScoresFadeOutWhereTheListIsCutOff()
+        {
+            AddStep("add thirty scores to the selected map", () => realm.Write(r =>
+            {
+                var beatmap = r.Find<BeatmapInfo>(carousel.CurrentBeatmap!.ID)!;
+
+                for (int i = 0; i < 30; i++)
+                    r.Add(new ScoreInfo(beatmap, beatmap.Ruleset, new RealmUser { Username = $"player {i}" }) { TotalScore = 1000 * (i + 1), BeatmapHash = beatmap.Hash });
+            }));
+            AddUntilStep("they are shown", () => scoreRows().Length >= 30 && scoreRows().All(r => r.Alpha == 1 && r.X == 0));
+
+            AddAssert("the first is not faded", () => opacityAt(scoreRows()[0], rectOf(scoreRows()[0]).Bottom), () => Is.EqualTo(1));
+            AddAssert("the one cut off is gone right at the cut", () => opacityAt(cutOffRow(), rectOf(ranking).Bottom), () => Is.LessThan(0.05f));
+
+            AddStep("scroll to the end", () => ranking.ChildrenOfType<BeatmapLeaderboardWedge>().Single().ChildrenOfType<OsuScrollContainer>().First().ScrollToEnd(false));
+            AddUntilStep("the last is not faded", () => opacityAt(scoreRows()[^1], rectOf(scoreRows()[^1]).Bottom), () => Is.EqualTo(1));
+
+            Drawable cutOffRow() => scoreRows().First(r => rectOf(r).Bottom > rectOf(ranking).Bottom);
+
+            float opacityAt(Drawable row, float y)
+            {
+                var rect = rectOf(row);
+                float top = row.Colour.TopLeft.Linear.A;
+                return top + (row.Colour.BottomLeft.Linear.A - top) * (y - rect.Top) / rect.Height;
+            }
         }
 
         private Drawable[] scoreRows() => ranking.ChildrenOfType<BeatmapLeaderboardScore>().Where(r => r.LifetimeEnd == double.MaxValue).OrderBy(r => rectOf(r).Top).Cast<Drawable>().ToArray();

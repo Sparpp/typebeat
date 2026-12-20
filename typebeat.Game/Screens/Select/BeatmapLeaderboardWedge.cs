@@ -459,13 +459,25 @@ namespace typebeat.Game.Screens.Select
 
         #region Fade handling
 
+        /// <summary>
+        /// The length over which scores fade out towards the bottom of the list, where the rest of them are cut off.
+        /// </summary>
+        private const float bottom_fade_length = BeatmapLeaderboardScore.HEIGHT / 2f;
+
         protected override void UpdateAfterChildren()
         {
             base.UpdateAfterChildren();
 
             const int height = BeatmapLeaderboardScore.HEIGHT;
 
-            float fadeBottom = (float)(scoresScroll.Current + scoresScroll.DrawHeight);
+            // The list ends at the personal best display while that is shown.
+            float viewBottom = (float)(scoresScroll.Current + scoresScroll.ChildSize.Y);
+            float fadeBottom = viewBottom - bottom_fade_length;
+
+            // Nothing fades when the last score is all in view, and it comes in gradually as that leaves it.
+            float lastBottom = scoresContainer.Count == 0 ? 0 : scoresContainer.Max(c => c.Y) + scoresContainer.Padding.Top + height;
+            float bottomFadeStrength = Math.Clamp((lastBottom - viewBottom) / bottom_fade_length, 0, 1);
+
             float fadeTop = (float)(scoresScroll.Current);
 
             fadeTop += (float)Math.Min(height, Math.Log10(Math.Max(fadeTop, 0) + 1) * height);
@@ -475,7 +487,7 @@ namespace typebeat.Game.Screens.Select
                 float topY = c.ToSpaceOfOtherDrawable(Vector2.Zero, scoresContainer).Y;
                 float bottomY = topY + height;
 
-                bool requireBottomFade = bottomY >= fadeBottom;
+                bool requireBottomFade = bottomFadeStrength > 0 && bottomY >= fadeBottom;
                 bool requireTopFade = topY < fadeTop;
 
                 if (!requireBottomFade && !requireTopFade)
@@ -484,7 +496,7 @@ namespace typebeat.Game.Screens.Select
                     continue;
                 }
 
-                if (topY > fadeBottom + height || bottomY < fadeTop - height)
+                if (topY > viewBottom || bottomY < fadeTop - height)
                 {
                     c.Colour = Color4.Transparent;
                     continue;
@@ -493,8 +505,8 @@ namespace typebeat.Game.Screens.Select
                 if (requireBottomFade)
                 {
                     c.Colour = ColourInfo.GradientVertical(
-                        Color4.White.Opacity(Math.Min(1 - (topY - fadeBottom) / height, 1)),
-                        Color4.White.Opacity(Math.Min(1 - (bottomY - fadeBottom) / height, 1)));
+                        Color4.White.Opacity(bottomFadeAt(topY)),
+                        Color4.White.Opacity(bottomFadeAt(bottomY)));
                 }
                 else
                 {
@@ -505,6 +517,9 @@ namespace typebeat.Game.Screens.Select
                         Color4.White.Opacity(Math.Min(1 - (fadeTop - bottomY) / height, 1)));
                 }
             }
+
+            // Goes below zero past the bottom of the list, so that a score cut off there reaches zero right at it.
+            float bottomFadeAt(float y) => Math.Min(1 - bottomFadeStrength * (y - fadeBottom) / bottom_fade_length, 1);
         }
 
         #endregion
