@@ -27,8 +27,8 @@ using osuTK;
 namespace typebeat.Game.Screens.Select
 {
     /// <summary>
-    /// A difficulty in the hand while inside its mapset: star rating, difficulty name, mapper and local rank,
-    /// with a band in the star colour along the top.
+    /// A difficulty of the selected mapset, which has its difficulties spread out in the hand: star rating, difficulty name, mapper and
+    /// local rank, with a band in the star colour along the top.
     /// </summary>
     public partial class HandCardDifficulty : HandCard
     {
@@ -61,6 +61,8 @@ namespace typebeat.Game.Screens.Select
         private ISongSelect? songSelect { get; set; }
 
         private BeatmapInfo beatmap => ((GroupedBeatmap)Item!.Model).Beatmap;
+
+        public override PanelSetBackground Picture => background;
 
         [BackgroundDependencyLoader]
         private void load(OverlayColourProvider colourProvider)
@@ -214,20 +216,7 @@ namespace typebeat.Game.Screens.Select
                 difficultyText.Text = beatmap.DifficultyName;
         }
 
-        public override MenuItem[] ContextMenuItems
-        {
-            get
-            {
-                if (Item == null)
-                    return Array.Empty<MenuItem>();
-
-                List<MenuItem> items = new List<MenuItem>();
-
-                if (songSelect != null)
-                    items.AddRange(songSelect.GetForwardActions(beatmap));
-
-                return items.ToArray();
-            }
-        }
+        // The stack its mapset has in the hand otherwise is gone while this card is there.
+        public override MenuItem[] ContextMenuItems => Item == null ? Array.Empty<MenuItem>() : CreateDifficultyMenu(beatmap, songSelect, beatmaps);
     }
 }

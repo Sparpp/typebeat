@@ -17,7 +17,7 @@ using osuTK.Input;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// A mapset of a single map has no difficulties to deal out: the click that would go inside it starts the map instead.
+    /// A mapset of a single map has no difficulties to spread out: it stays one card when selected, and the next click on it starts the map.
     /// </summary>
     [TestFixture]
     public partial class TestSceneSongSelectHandSingleMap : ScreenTestScene
@@ -94,8 +94,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("click it again", () => click(middleCard()!));
 
             AddUntilStep("its map is started", () => songSelect.Started?.BeatmapSet?.ID == target);
-            AddAssert("without going inside", () => carousel.EnteredBeatmapSet == null && !carousel.IsShuffling);
-            AddAssert("no difficulty cards were dealt", () => carousel.ChildrenOfType<HandCardDifficulty>().Count(c => c.Item != null), () => Is.Zero);
+            AddAssert("no difficulties were spread out", () => carousel.ChildrenOfType<HandCardDifficulty>().Count(c => c.Item != null), () => Is.Zero);
         }
 
         [Test]
@@ -104,7 +103,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("selected card settles in the middle", () => middleCard()?.Selected.Value == true);
             AddStep("press enter", () => InputManager.Key(Key.Enter));
             AddUntilStep("the selected map is started", () => songSelect.Started != null && songSelect.Started.Equals(carousel.CurrentBeatmap));
-            AddAssert("without going inside", () => carousel.EnteredBeatmapSet == null && !carousel.IsShuffling);
+            AddAssert("no difficulties were spread out", () => carousel.SpreadBeatmapSet, () => Is.Null);
         }
 
         /// <summary>

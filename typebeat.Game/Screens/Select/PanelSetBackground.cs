@@ -56,11 +56,41 @@ namespace typebeat.Game.Screens.Select
                 loadCancellation?.Cancel();
                 loadCancellation = null;
 
-                sprite?.Expire();
+                previousSprite?.Expire();
+                previousSprite = null;
+
+                // A picture that is replaced by another stays until that one is there.
+                if (value != null)
+                    previousSprite = sprite;
+                else
+                    sprite?.Expire();
+
                 sprite = null;
+                shownBy = null;
 
                 timeSinceUnpool = 0;
             }
+        }
+
+        /// <summary>
+        /// The picture before the current one, while that is not there yet.
+        /// </summary>
+        private Sprite? previousSprite;
+
+        /// <summary>
+        /// Where the picture can be found already loaded.
+        /// </summary>
+        private PanelSetBackground? shownBy;
+
+        /// <summary>
+        /// Shows the picture of another card, at once if that has it on display.
+        /// </summary>
+        public void ShowSameAs(PanelSetBackground other)
+        {
+            Beatmap = other.Beatmap;
+
+            if (sprite == null)
+                shownBy = other;
         }
 
         private static string? getBackgroundFileHash(WorkingBeatmap? working)
@@ -104,6 +134,21 @@ namespace typebeat.Game.Screens.Select
             if (loadCancellation != null || working == null)
                 return;
 
+            // The other card may itself only just have taken over from a third.
+            var loaded = shownBy?.sprite ?? shownBy?.shownBy?.sprite;
+            shownBy = null;
+
+            if (loaded != null)
+            {
+                // It is in memory while the other card shows it, so there is nothing to wait for.
+                loadCancellation = new CancellationTokenSource();
+
+                var picture = createPicture(working);
+                LoadComponent(picture);
+                show(picture, loaded.Alpha);
+                return;
+            }
+
             if (beatmapCarousel != null)
             {
                 Quad containingSsdq = beatmapCarousel.ScreenSpaceDrawQuad;
@@ -127,18 +172,28 @@ namespace typebeat.Game.Screens.Select
 
             loadCancellation = new CancellationTokenSource();
 
-            LoadComponentAsync(new PanelBeatmapBackground(working)
-            {
-                RelativeSizeAxes = Axes.Both,
-                Anchor = Anchor.Centre,
-                Origin = Anchor.Centre,
-                FillMode = FillMode.Fill,
-            }, s =>
-            {
-                AddInternal(sprite = s);
-                bool spriteOnScreen = beatmapCarousel?.ScreenSpaceDrawQuad.Intersects(sprite.ScreenSpaceDrawQuad) != false;
-                sprite.FadeInFromZero(spriteOnScreen ? 400 : 0, Easing.OutQuint);
-            }, loadCancellation.Token);
+            LoadComponentAsync(createPicture(working), s => show(s, 0), loadCancellation.Token);
+        }
+
+        private static PanelBeatmapBackground createPicture(WorkingBeatmap working) => new PanelBeatmapBackground(working)
+        {
+            RelativeSizeAxes = Axes.Both,
+            Anchor = Anchor.Centre,
+            Origin = Anchor.Centre,
+            FillMode = FillMode.Fill,
+        };
+
+        private void show(Sprite picture, float initialAlpha)
+        {
+            AddInternal(sprite = picture);
+            bool spriteOnScreen = beatmapCarousel?.ScreenSpaceDrawQuad.Intersects(sprite.ScreenSpaceDrawQuad) != false;
+            double fadeDuration = spriteOnScreen ? 400 : 0;
+
+            sprite.Alpha = initialAlpha;
+            sprite.FadeIn(fadeDuration, Easing.OutQuint);
+
+            previousSprite?.Delay(fadeDuration).Expire();
+            previousSprite = null;
         }
 
         public partial class PanelBeatmapBackground : Sprite

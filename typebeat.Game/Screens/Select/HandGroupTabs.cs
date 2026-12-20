@@ -48,16 +48,6 @@ namespace typebeat.Game.Screens.Select
 
         private GroupDefinition? highlighted;
 
-        /// <summary>
-        /// Which way the hand's arc is turned (see <see cref="HandGeometry"/>). The strip eases over to it.
-        /// </summary>
-        public bool ArcInverted { get; set; } = true;
-
-        /// <summary>
-        /// How far the strip is turned to the inverted arc, from 0 to 1.
-        /// </summary>
-        private float inversion = 1;
-
         public HandGroupTabs()
         {
             RelativeSizeAxes = Axes.Both;
@@ -170,14 +160,10 @@ namespace typebeat.Game.Screens.Select
 
             current = (float)Interpolation.DampContinuously(current, target, HandGeometry.SETTLE_HALF_TIME, Time.Elapsed);
 
-            inversion = (float)Interpolation.DampContinuously(inversion, ArcInverted ? 1 : 0, HandGeometry.SETTLE_HALF_TIME, Time.Elapsed);
-
             for (int i = 0; i < tabs.Count; i++)
             {
                 var tab = tabs[i];
-                var upright = HandGeometry.TabPose(centres[i] - current, DrawSize, false);
-                var inverted = HandGeometry.TabPose(centres[i] - current, DrawSize, true);
-                var pose = new HandPose(Vector2.Lerp(upright.Position, inverted.Position, inversion), upright.Rotation + (inverted.Rotation - upright.Rotation) * inversion);
+                var pose = HandGeometry.TabPose(centres[i] - current, DrawSize);
 
                 tab.Position = pose.Position;
                 tab.Rotation = pose.Rotation;
@@ -186,7 +172,7 @@ namespace typebeat.Game.Screens.Select
                 float rotation = MathHelper.DegreesToRadians(pose.Rotation);
                 float halfExtent = tab.DrawWidth / 2 * MathF.Abs(MathF.Cos(rotation)) + tab.DrawHeight * MathF.Abs(MathF.Sin(rotation));
 
-                bool withinAngle = Math.Abs((centres[i] - current) / HandGeometry.TabRadius(ArcInverted) * 180 / MathF.PI) <= HandGeometry.TAB_VISIBLE_DEGREES;
+                bool withinAngle = Math.Abs((centres[i] - current) / HandGeometry.TabRadius * 180 / MathF.PI) <= HandGeometry.TAB_VISIBLE_DEGREES;
                 bool withinSpan = pose.Position.X - halfExtent >= VisibleSpan.Left && pose.Position.X + halfExtent <= VisibleSpan.Right;
 
                 tab.Alpha = withinAngle && withinSpan ? 1 : 0;

@@ -313,7 +313,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     // The hand reaches highest at the edge of the panel nearest the middle of the screen, or at the middle itself under a panel across it.
                     float innerEdgeDistance = rect.Right < middle ? middle - rect.Right : Math.Max(0, rect.Left - middle);
 
-                    return rect.Bottom <= HandGeometry.ReachAt(innerEdgeDistance, 0, carousel.DrawSize, carousel.ArcInverted);
+                    return rect.Bottom <= HandGeometry.ReachAt(innerEdgeDistance, 0, carousel.DrawSize);
                 });
             }
         }

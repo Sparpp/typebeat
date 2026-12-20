@@ -1,6 +1,9 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
@@ -14,8 +17,11 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Utils;
+using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics.Carousel;
 using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Localisation;
+using typebeat.Game.Screens.Menu;
 using osuTK;
 using osuTK.Graphics;
 
@@ -194,7 +200,7 @@ namespace typebeat.Game.Screens.Select
         /// (towards <paramref name="lift"/> and <paramref name="sinkTarget"/>), and whatever still separates it from that
         /// pose (where it came from) decays to nothing, each closing half the distance every <paramref name="halfTime"/> milliseconds.
         /// </summary>
-        public void PlaceOnArc(float slot, float lift, float sinkTarget, double halfTime, double elapsed, Vector2 screenSize, bool inverted)
+        public void PlaceOnArc(float slot, float lift, float sinkTarget, double halfTime, double elapsed, Vector2 screenSize)
         {
             if (!PoseInitialised)
             {
@@ -208,7 +214,7 @@ namespace typebeat.Game.Screens.Select
             else if (!onArc)
             {
                 // Coming from somewhere off the arc (the shuffle's stack): it moves from there to the arc.
-                var from = HandGeometry.Fan(slot + slotOffset, Lift, screenSize, inverted);
+                var from = HandGeometry.Fan(slot + slotOffset, Lift, screenSize);
                 positionOffset = Position - new Vector2(0, sink) - from.Position;
                 rotationOffset = Rotation - from.Rotation;
             }
@@ -223,7 +229,7 @@ namespace typebeat.Game.Screens.Select
                 rotationOffset = (float)Interpolation.DampContinuously(rotationOffset, 0, halfTime, elapsed);
             }
 
-            var pose = HandGeometry.Fan(slot + slotOffset, Lift, screenSize, inverted);
+            var pose = HandGeometry.Fan(slot + slotOffset, Lift, screenSize);
 
             Position = pose.Position + positionOffset + new Vector2(0, sink);
             Rotation = pose.Rotation + rotationOffset;
@@ -265,6 +271,85 @@ namespace typebeat.Game.Screens.Select
 
         #endregion
 
+        #region Taking another card's place
+
+        /// <summary>
+        /// The picture on the card's face, if it has one.
+        /// </summary>
+        public virtual PanelSetBackground? Picture => null;
+
+        private bool appearAtOnce;
+
+        /// <summary>
+        /// Starts the card off as <paramref name="other"/> is, for when it takes its place in the hand: as far lifted, and with the same
+        /// picture if it is to show that one. Where along the arc it starts is up to the carousel.
+        /// </summary>
+        /// <param name="other">The card this one takes the place of.</param>
+        /// <param name="atOnce">Whether it is there at once, rather than fading in.</param>
+        public virtual void TakePlaceOf(HandCard other, bool atOnce)
+        {
+            appearAtOnce = atOnce;
+
+            // As if it had been on the arc all along, so it does not slide in like a card that comes into view.
+            PoseInitialised = true;
+            onArc = true;
+            Lift = other.Lift;
+            sink = other.sink;
+            slotOffset = 0;
+            positionOffset = Vector2.Zero;
+            rotationOffset = 0;
+
+            if (other.Picture is PanelSetBackground picture)
+                Picture?.ShowSameAs(picture);
+        }
+
+        /// <summary>
+        /// The item whose place the card moves to while it fades away, or <see langword="null"/> when it just fades where it is.
+        /// </summary>
+        public CarouselItem? LeavingTo { get; private set; }
+
+        /// <summary>
+        /// How far along the arc from the middle of <see cref="LeavingTo"/> the card ends up.
+        /// </summary>
+        public float LeavingOffset { get; private set; }
+
+        /// <summary>
+        /// The middle of the card along the carousel's axis while it leaves. It has no item by then to tell how long it is, so this is
+        /// also its <see cref="DrawYPosition"/>.
+        /// </summary>
+        public double LeavingMiddle
+        {
+            get => DrawYPosition;
+            set => DrawYPosition = value;
+        }
+
+        /// <summary>
+        /// Sends a card that is on its way out to the place of another.
+        /// </summary>
+        public void Leave(double middle, CarouselItem to, float offset)
+        {
+            LeavingTo = to;
+            LeavingOffset = offset;
+            LeavingMiddle = middle;
+        }
+
+        /// <summary>
+        /// Keeps a card that is on its way out in view for a while before it fades away.
+        /// </summary>
+        public void StayBeforeLeaving(double stay, double fade)
+        {
+            ClearTransforms(false, nameof(Alpha));
+
+            Alpha = 1;
+            this.Delay(stay).FadeOut(fade);
+            Expire();
+        }
+
+        // On its way out a card is no longer a part of the hand, and may be in front of one that is.
+        public override bool PropagatePositionalInputSubTree => base.PropagatePositionalInputSubTree && item != null;
+
+        #endregion
+
         #region Face down
 
         private bool faceDown;
@@ -297,16 +382,17 @@ namespace typebeat.Game.Screens.Select
         {
             base.PrepareForUse();
 
-            if (dealing)
+            // A card about to be dealt is face down already (see `PrepareDeal`).
+            if (!dealing)
+                setFaceDown(false, animated: false);
+
+            if (dealing || appearAtOnce)
             {
                 ClearTransforms(false, nameof(Alpha));
                 Alpha = 1;
             }
             else
-            {
-                setFaceDown(false, animated: false);
                 this.FadeIn(DURATION / 2, Easing.OutQuint);
-            }
 
             updateState();
         }
@@ -330,6 +416,9 @@ namespace typebeat.Game.Screens.Select
             StackIndex = -1;
             DealDelay = 0;
             dealing = false;
+            appearAtOnce = false;
+            LeavingTo = null;
+            LeavingOffset = 0;
         }
 
         protected override bool OnClick(ClickEvent e)
@@ -384,6 +473,39 @@ namespace typebeat.Game.Screens.Select
         }
 
         public abstract MenuItem[]? ContextMenuItems { get; }
+
+        /// <summary>
+        /// The menu of a card for one difficulty whose mapset has no card of its own in the hand: what can be done with the difficulty,
+        /// then with the mapset.
+        /// </summary>
+        protected static MenuItem[] CreateDifficultyMenu(BeatmapInfo beatmap, ISongSelect? songSelect, BeatmapManager beatmaps)
+        {
+            if (songSelect == null)
+                return Array.Empty<MenuItem>();
+
+            List<MenuItem> items = new List<MenuItem>(songSelect.GetForwardActions(beatmap));
+
+            if (beatmap.BeatmapSet is BeatmapSetInfo beatmapSet)
+            {
+                items.Add(new OsuMenuItemSpacer());
+                items.Add(IntroBeatdropPool.CreateSetMenuItem(beatmaps, beatmapSet));
+                items.Add(new OsuMenuItemSpacer());
+                items.AddRange(CreateMapsetManagementItems(beatmapSet, songSelect));
+            }
+
+            return items.ToArray();
+        }
+
+        /// <summary>
+        /// The last items of a mapset's menu.
+        /// </summary>
+        protected static IEnumerable<MenuItem> CreateMapsetManagementItems(BeatmapSetInfo beatmapSet, ISongSelect? songSelect)
+        {
+            if (beatmapSet.Beatmaps.Any(b => b.Hidden))
+                yield return new OsuMenuItem(SongSelectStrings.RestoreAllHidden, MenuItemType.Standard, () => songSelect?.RestoreAllHidden(beatmapSet));
+
+            yield return new OsuMenuItem(CommonStrings.DeleteWithConfirmation, MenuItemType.Destructive, () => songSelect?.Delete(beatmapSet));
+        }
 
         /// <summary>
         /// A dark wash over the top half of the card, for the text that sits there.

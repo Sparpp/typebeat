@@ -65,11 +65,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     {
                         var set = new BeatmapSetInfo();
 
-                        set.Beatmaps.Add(new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata { Title = $"tabs {artist}", Artist = artist })
+                        foreach (string name in new[] { "Normal", "Hard" })
                         {
-                            DifficultyName = "Normal",
-                            BeatmapSet = set,
-                        });
+                            set.Beatmaps.Add(new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata { Title = $"tabs {artist}", Artist = artist })
+                            {
+                                DifficultyName = name,
+                                BeatmapSet = set,
+                            });
+                        }
 
                         r.Add(set);
                         ourSets.Add(set.ID);
@@ -80,7 +83,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("group by artist", () => config.SetValue(OsuSetting.SongSelectGroupMode, GroupMode.Artist));
             AddStep("load song select", () => LoadScreen(songSelect = new SoloSongSelect()));
             AddUntilStep("song select loaded", () => songSelect.IsLoaded);
-            AddUntilStep("hand dealt with a grouped selection", () => carousel.CurrentGroupedBeatmap?.Group != null && liveMapsetCards().Any() && !carousel.IsShuffling);
+            AddUntilStep("hand dealt with a grouped selection", () => carousel.CurrentGroupedBeatmap?.Group != null && spreadDifficulties().Any() && !carousel.IsShuffling);
         }
 
         public override void TearDownSteps()
@@ -127,6 +130,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the hand holds exactly that group's mapsets", () => liveMapsetCards().Select(c => ((GroupedBeatmapSet)c.Item!.Model).BeatmapSet.ID),
                 () => Is.EquivalentTo(setsInGroup(target)));
             AddAssert("the selection did not change", () => carousel.CurrentBeatmap, () => Is.EqualTo(selected));
+            AddAssert("its difficulties are not in this group", () => spreadDifficulties(), () => Is.Empty);
+
+            AddStep("click its group's tab", () =>
+            {
+                InputManager.MoveMouseTo(tabs().Single(t => t.Group.Equals(carousel.CurrentGroupedBeatmap!.Group)).ScreenSpaceDrawQuad.Centre);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("they are spread out again", () => !carousel.IsShuffling && spreadDifficulties().Count() == 2
+                                                                                  && spreadDifficulties().Any(c => ((GroupedBeatmap)c.Item!.Model).Beatmap.Equals(selected) && c.Selected.Value));
         }
 
         [Test]
@@ -146,6 +158,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             => carousel.GetCarouselItems()!.Select(i => i.Model).OfType<GroupedBeatmapSet>().Where(s => group.Equals(s.Group)).Select(s => s.BeatmapSet.ID);
 
         private IEnumerable<HandCardMapset> liveMapsetCards() => carousel.ChildrenOfType<HandCardMapset>().Where(c => c.Item != null);
+
+        private IEnumerable<HandCardDifficulty> spreadDifficulties() => carousel.ChildrenOfType<HandCardDifficulty>().Where(c => c.Item != null);
 
         private static GroupDefinition? groupOf(HandCardMapset card) => ((GroupedBeatmapSet)card.Item!.Model).Group;
     }

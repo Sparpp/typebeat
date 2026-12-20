@@ -83,30 +83,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// Inside a mapset the list is only a few cards long. Coming back out, the hand must rest on the selected mapset
-        /// wherever that is in the full list, not as far along as the short list reached.
+        /// The list is a little longer where a mapset is spread out, and which one that is changes with the selection. The hand must come to
+        /// rest on the new one wherever it is.
         /// </summary>
         [Test]
-        public void TestComingOutRestsOnSelectedMapset()
+        public void TestRestsOnTheSelectedMapsetAnywhereInTheList()
         {
-            Guid target = Guid.Empty;
-
-            AddStep("select a mapset far along the list", () =>
+            foreach (int index in new[] { set_count - 2, 1, set_count - 1, 0, set_count / 2 })
             {
-                target = ourSets[set_count - 2];
-                var beatmap = realm.Run(r => r.Find<BeatmapSetInfo>(target)!.Beatmaps.First().Detach());
-                Beatmap.Value = beatmaps.GetWorkingBeatmap(beatmap);
-            });
-
-            AddUntilStep("its card settles in the middle, selected", () => middleMapsetCard() is HandCardMapset card && card.Selected.Value && setOf(card) == target);
-
-            AddStep("click it to go inside", () => click(middleMapsetCard()!));
-            AddUntilStep("inside once the shuffle ends", () => carousel.EnteredBeatmapSet?.BeatmapSet.ID == target && !carousel.IsShuffling);
-
-            AddStep("press back", () => InputManager.Key(Key.Escape));
-            AddUntilStep("back at the mapset level", () => carousel.EnteredBeatmapSet == null && !carousel.IsShuffling);
-
-            AddUntilStep("the selected mapset's card is in the middle", () => middleMapsetCard() is HandCardMapset card && card.Selected.Value && setOf(card) == target);
+                AddStep($"select mapset {index}", () => select(index));
+                AddUntilStep("its difficulties rest about the middle", () => restsOn(index));
+            }
         }
 
         /// <summary>
@@ -121,13 +108,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             double turnStart = 0;
             Dictionary<HandCard, Vector2> lastPositions = new Dictionary<HandCard, Vector2>();
 
-            AddStep("select a mapset in the middle of the list", () =>
-            {
-                var beatmap = realm.Run(r => r.Find<BeatmapSetInfo>(ourSets[set_count / 2])!.Beatmaps.First().Detach());
-                Beatmap.Value = beatmaps.GetWorkingBeatmap(beatmap);
-            });
-
-            AddUntilStep("its card settles in the middle", () => middleMapsetCard() is HandCardMapset card && card.Selected.Value && setOf(card) == ourSets[set_count / 2]);
+            AddStep("select a mapset in the middle of the list", () => select(set_count / 2));
+            AddUntilStep("its difficulties rest about the middle", () => restsOn(set_count / 2));
 
             AddStep("move the mouse above the cards", () =>
                 InputManager.MoveMouseTo(carousel.ToScreenSpace(new Vector2(carousel.DrawWidth / 2, HandGeometry.MiddleTop(carousel.DrawSize) - 40))));
@@ -172,7 +154,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private Vector2 topCentre(HandCard card) => carousel.ToLocalSpace(card.ToScreenSpace(new Vector2(HandGeometry.CARD_WIDTH / 2, 0)));
 
-        private float distanceFromPivot(HandCard card) => Vector2.Distance(topCentre(card), HandGeometry.Pivot(carousel.DrawSize, carousel.ArcInverted));
+        private float distanceFromPivot(HandCard card) => Vector2.Distance(topCentre(card), HandGeometry.Pivot(carousel.DrawSize));
 
         protected override void UpdateAfterChildren()
         {
@@ -182,24 +164,40 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             checkFrame?.Invoke();
         }
 
+        private void select(int index)
+        {
+            var beatmap = realm.Run(r => r.Find<BeatmapSetInfo>(ourSets[index])!.Beatmaps.First().Detach());
+            Beatmap.Value = beatmaps.GetWorkingBeatmap(beatmap);
+        }
+
         /// <summary>
-        /// The live mapset cards that are neither hovered nor selected.
+        /// Whether the difficulties of a mapset are spread out with the middle of the hand amongst them, and have come to rest there.
         /// </summary>
-        private IEnumerable<HandCardMapset> restingCards()
-            => liveCards<HandCardMapset>().Where(c => !c.IsHovered && !c.Selected.Value);
+        private bool restsOn(int index)
+        {
+            var cards = liveCards<HandCardDifficulty>().OrderBy(c => c.X).ToArray();
+
+            if (cards.Length != 2 || cards.Any(c => ((GroupedBeatmap)c.Item!.Model).Beatmap.BeatmapSet!.ID != ourSets[index]))
+                return false;
+
+            float left = cards[0].X - carousel.DrawWidth / 2;
+            float right = cards[1].X - carousel.DrawWidth / 2;
+
+            bool still = Math.Abs(left - lastLeft) < 0.01f;
+            lastLeft = left;
+
+            return still && left < 0 && right > 0 && Math.Abs(left + right) < HandGeometry.CARD_WIDTH / 2;
+        }
+
+        private float lastLeft;
+
+        /// <summary>
+        /// The live cards that are neither hovered nor selected.
+        /// </summary>
+        private IEnumerable<HandCard> restingCards()
+            => liveCards<HandCard>().Where(c => !c.IsHovered && !c.Selected.Value);
 
         private IEnumerable<T> liveCards<T>() where T : HandCard
             => carousel.ChildrenOfType<T>().Where(c => c.Item != null);
-
-        private HandCardMapset? middleMapsetCard()
-            => liveCards<HandCardMapset>().SingleOrDefault(c => Math.Abs(c.X - carousel.DrawWidth / 2) < 2);
-
-        private static Guid setOf(HandCardMapset card) => ((GroupedBeatmapSet)card.Item!.Model).BeatmapSet.ID;
-
-        private void click(HandCard card)
-        {
-            InputManager.MoveMouseTo(card.ToScreenSpace(new Vector2(HandGeometry.CARD_WIDTH / 2, 60)));
-            InputManager.Click(MouseButton.Left);
-        }
     }
 }

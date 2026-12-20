@@ -112,12 +112,6 @@ namespace typebeat.Game.Screens.Select
                                 {
                                     DrawHeight = HandGeometry.SlotLength,
                                 });
-
-                                // Inside the mapset, its deck sits one slot left of its first difficulty.
-                                addItem(new CarouselItem(new GroupedBeatmapSetDeck(groupedBeatmapSet))
-                                {
-                                    DrawHeight = HandGeometry.SlotLength,
-                                });
                             }
                         }
                         else
@@ -142,8 +136,8 @@ namespace typebeat.Game.Screens.Select
                         currentGroupItems?.Add(i);
                         currentSetItems?.Add(i);
 
-                        // The carousel decides what is shown (see `BeatmapCarousel.applyVisibility`); this is the hand
-                        // at the mapset level when not grouping. Group headers and decks never start out shown.
+                        // The carousel decides what is shown (see `BeatmapCarousel.applyVisibility`); this is the hand with no
+                        // mapset selected and without groups. Group headers never get a card.
                         i.IsVisible = group == null && (i.Model is GroupedBeatmapSet || (i.Model is GroupedBeatmap && !BeatmapSetsGroupedTogether));
                     }
                 }

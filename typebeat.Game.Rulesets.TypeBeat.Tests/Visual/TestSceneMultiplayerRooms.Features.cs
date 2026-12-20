@@ -134,7 +134,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                                                        && songSelect.IsCurrentScreen() && !songSelect.IsFiltering);
             AddStep("pick the map", () => songSelect!.Beatmap.Value = beatmaps.GetWorkingBeatmap(importedBeatmap));
             AddUntilStep("map selected", () => songSelect!.Beatmap.Value.BeatmapInfo.OnlineID == importedBeatmap.OnlineID);
-            confirmSongSelectWithEnter(() => songSelect);
+            confirmSongSelectWithEnter();
             AddUntilStep("back at the room", () => this.ChildrenOfType<MultiplayerMatchSongSelect>().FirstOrDefault() == null);
 
             AddUntilStep("the queue holds three items, one of them the host's", () => client.ServerRoom?.Playlist.Count == 3
@@ -164,7 +164,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("require no fail", () => songSelect!.Mods.Value = new Mod[] { new TypeBeatModNoFail() });
             AddStep("allow flashlight as a free mod", () => this.ChildrenOfType<FreeModSelectOverlay>().Single().SelectedMods.Value = new Mod[] { new TypeBeatModFlashlight() });
-            confirmSongSelectWithEnter(() => songSelect);
+            confirmSongSelectWithEnter();
             AddUntilStep("back at the room", () => this.ChildrenOfType<MultiplayerMatchSongSelect>().FirstOrDefault() == null);
 
             AddUntilStep("the item requires no fail and allows flashlight", () => client.ServerRoom?.Playlist.Single() is MultiplayerPlaylistItem item
@@ -212,7 +212,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                                                        && styleSelect.IsCurrentScreen() && !styleSelect.IsFiltering);
             AddStep("pick the other difficulty", () => styleSelect!.Beatmap.Value = beatmaps.GetWorkingBeatmap(difficulties[1]));
             AddUntilStep("difficulty selected", () => styleSelect!.Beatmap.Value.BeatmapInfo.OnlineID == difficulties[1].OnlineID);
-            confirmSongSelectWithEnter(() => styleSelect);
+            confirmSongSelectWithEnter();
             AddUntilStep("back at the room", () => this.ChildrenOfType<MultiplayerMatchFreestyleSelect>().FirstOrDefault()?.IsCurrentScreen() != true
                                                    && this.ChildrenOfType<MultiplayerMatchSubScreen>().Single().IsCurrentScreen());
 

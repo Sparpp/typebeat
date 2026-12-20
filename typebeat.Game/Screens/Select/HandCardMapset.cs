@@ -36,7 +36,9 @@ using WebCommonStrings = typebeat.Game.Resources.Localisation.Web.CommonStrings;
 namespace typebeat.Game.Screens.Select
 {
     /// <summary>
-    /// A mapset in the hand: its picture, title, artist, status, update button and difficulty spread.
+    /// A mapset in the hand: its picture, title, artist, status, update button and difficulty spread, on a stack of as many cards as it
+    /// has difficulties. When the mapset is selected they are spread out in its place (see <see cref="HandCardDifficulty"/>), unless there
+    /// is only one.
     /// </summary>
     public partial class HandCardMapset : HandCard
     {
@@ -161,10 +163,18 @@ namespace typebeat.Game.Screens.Select
 
             // The card at the back is the furthest to the right.
             for (int i = cards - 1; i > 0; i--)
-                Underlay.Add(new StackedCard { X = HandGeometry.StackWidth(cards) * i / (cards - 1) });
+                Underlay.Add(new StackedCard { X = HandGeometry.StackOffset(i, cards) });
 
             updateStackPictures();
             updateStackEdges();
+        }
+
+        public override PanelSetBackground Picture => setBackground;
+
+        public override void TakePlaceOf(HandCard other, bool atOnce)
+        {
+            base.TakePlaceOf(other, atOnce);
+            updateStackPictures();
         }
 
         /// <summary>
@@ -173,7 +183,7 @@ namespace typebeat.Game.Screens.Select
         private void updateStackPictures()
         {
             foreach (var card in Underlay.OfType<StackedCard>())
-                card.Background.Beatmap = setBackground.Beatmap;
+                card.Background.ShowSameAs(setBackground);
         }
 
         private Color4 stackEdgeColour = Color4.White;
@@ -305,18 +315,11 @@ namespace typebeat.Game.Screens.Select
 
                 var beatmapSet = groupedBeatmapSet.BeatmapSet;
 
-                List<MenuItem> items = new List<MenuItem>();
+                // A mapset of a single map does not spread out when selected, so this card is the only one there is for that map.
+                if (VisibleBeatmaps.Value is { Count: 1 } single)
+                    return CreateDifficultyMenu(single.Single(), songSelect, beatmaps);
 
-                // A mapset of a single map is never gone into, so this card is the only one there is for that map.
-                if (songSelect != null && VisibleBeatmaps.Value is { Count: 1 } single)
-                {
-                    items.AddRange(songSelect.GetForwardActions(single.Single()));
-                    items.Add(new OsuMenuItemSpacer());
-                    items.Add(IntroBeatdropPool.CreateSetMenuItem(beatmaps, beatmapSet));
-                    items.Add(new OsuMenuItemSpacer());
-                    addSetManagement();
-                    return items.ToArray();
-                }
+                List<MenuItem> items = new List<MenuItem>();
 
                 if (!Expanded.Value)
                 {
@@ -351,16 +354,8 @@ namespace typebeat.Game.Screens.Select
 
                 items.Add(new OsuMenuItem(CommonStrings.Collections) { Items = collectionItems });
 
-                addSetManagement();
+                items.AddRange(CreateMapsetManagementItems(beatmapSet, songSelect));
                 return items.ToArray();
-
-                void addSetManagement()
-                {
-                    if (beatmapSet.Beatmaps.Any(b => b.Hidden))
-                        items.Add(new OsuMenuItem(SongSelectStrings.RestoreAllHidden, MenuItemType.Standard, () => songSelect?.RestoreAllHidden(beatmapSet)));
-
-                    items.Add(new OsuMenuItem(CommonStrings.DeleteWithConfirmation, MenuItemType.Destructive, () => songSelect?.Delete(beatmapSet)));
-                }
             }
         }
 

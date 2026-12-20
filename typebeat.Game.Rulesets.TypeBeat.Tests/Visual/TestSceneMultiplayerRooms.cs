@@ -192,7 +192,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 songSelect.Mods.Value = new Mod[] { new TypeBeatModNoFail() };
             });
             AddUntilStep("map selected", () => songSelect!.Beatmap.Value.BeatmapInfo.OnlineID == importedBeatmap.OnlineID);
-            confirmSongSelectWithEnter(() => songSelect);
+            confirmSongSelectWithEnter();
             AddUntilStep("back at the room", () => this.ChildrenOfType<MultiplayerMatchSongSelect>().FirstOrDefault() == null);
 
             ClickButtonWhenEnabled<MultiplayerMatchSettingsOverlay.CreateOrUpdateButton>();
@@ -222,7 +222,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the item's map is selected", () => songSelect!.Beatmap.Value.BeatmapInfo.OnlineID == importedBeatmap.OnlineID);
 
             AddStep("require a mod", () => songSelect!.Mods.Value = new Mod[] { new TypeBeatModNoFail() });
-            confirmSongSelectWithEnter(() => songSelect);
+            confirmSongSelectWithEnter();
             AddUntilStep("back at the room", () => this.ChildrenOfType<MultiplayerMatchSongSelect>().FirstOrDefault() == null);
 
             AddUntilStep("the server's current item requires the mod", () => client.ServerRoom?.Playlist.Single().RequiredMods.Select(m => m.Acronym).SequenceEqual(new[] { "NF" }) == true);
@@ -558,22 +558,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private MultiplayerReadyButton readyButton => this.ChildrenOfType<MultiplayerReadyButton>().Single();
 
         /// <summary>
-        /// Confirms song select's selection from the keyboard. In song select's hand of cards the first Enter goes into
-        /// the selected mapset and the second plays its selected difficulty.
+        /// Confirms song select's selection from the keyboard.
         /// </summary>
-        private void confirmSongSelectWithEnter(Func<Screens.Select.SongSelect?> songSelect)
-        {
-            // Enter on a mapset of several difficulties goes inside it first; on a mapset of a single map it confirms at once.
-            AddStep("press enter on the selected mapset", () => InputManager.Key(Key.Enter));
-            AddUntilStep("inside it, or confirmed", () => songSelect()?.IsCurrentScreen() != true
-                                                          || (songSelect()!.ChildrenOfType<Screens.Select.BeatmapCarousel>().SingleOrDefault() is Screens.Select.BeatmapCarousel carousel
-                                                              && carousel.EnteredBeatmapSet != null && !carousel.IsShuffling));
-            AddStep("confirm if still choosing", () =>
-            {
-                if (songSelect()?.IsCurrentScreen() == true)
-                    InputManager.Key(Key.Enter);
-            });
-        }
+        private void confirmSongSelectWithEnter() => AddStep("press enter on the selected difficulty", () => InputManager.Key(Key.Enter));
 
         private void pressReadyButton()
         {
