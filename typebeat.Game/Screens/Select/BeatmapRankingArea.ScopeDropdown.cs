@@ -25,7 +25,7 @@ namespace typebeat.Game.Screens.Select
             /// <summary>
             /// The space above and below the word, which takes clicks too.
             /// </summary>
-            public const float TEXT_MARGIN = 7;
+            public const float TEXT_MARGIN = 3;
 
             protected override LocalisableString GenerateItemText(BeatmapLeaderboardScope item) => item.GetLocalisableDescription();
 

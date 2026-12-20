@@ -25,7 +25,7 @@ namespace typebeat.Game.Screens.Select
         public partial class Header : CompositeDrawable
         {
             private const float heading_line_height = 35f;
-            private const float controls_height = 30f;
+            private const float controls_height = 22f;
             private const float spacing = 5f;
 
             /// <summary>
@@ -38,7 +38,7 @@ namespace typebeat.Game.Screens.Select
             /// <summary>
             /// The height the heading and the controls take.
             /// </summary>
-            public float TotalHeight => controlsTop + controls_height + spacing;
+            public float TotalHeight => controlsTop + controls_height;
 
             private Container headingLine = null!;
             private Container controlsLine = null!;
@@ -113,7 +113,7 @@ namespace typebeat.Game.Screens.Select
                             {
                                 Anchor = Anchor.TopRight,
                                 Origin = Anchor.TopRight,
-                                Size = new Vector2(controls_height),
+                                Size = new Vector2(30, controls_height),
                                 X = -10,
                                 Shown = { BindTarget = LeaderboardShown },
                             },
