@@ -366,16 +366,11 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         protected abstract void OnStart();
 
-        /// <summary>
-        /// See <see cref="FooterButtonMods.NextHasDisplay"/>.
-        /// </summary>
-        protected virtual bool ModsButtonNextHasDisplay => false;
-
         public override IReadOnlyList<ScreenFooterButton> CreateFooterButtons() => new ScreenFooterButton[]
         {
             new FooterButtonMods(modSelectOverlay)
             {
-                NextHasDisplay = ModsButtonNextHasDisplay,
+                StraightEdges = true,
                 Hotkey = GlobalAction.ToggleModSelection,
                 Mods = Mods,
                 Ruleset = Ruleset,
@@ -389,6 +384,7 @@ namespace typebeat.Game.Screens.Select
             },
             new FooterButtonRandom
             {
+                StraightEdges = true,
                 NextRandom = () =>
                 {
                     if (!carousel.NextRandom())
@@ -498,10 +494,10 @@ namespace typebeat.Game.Screens.Select
             var screenSize = carousel.DrawSize * handScale;
             float wingWidth = Math.Min(screenSize.X * wing_width_share, max_wing_width);
 
-            // Each wing is a plain rectangle, as low as it may reach above the hand at its inner edge and above the buttons over that.
+            // Each wing is a plain rectangle, as low as it may reach above the hand at its inner edge.
             if ((screenSize, handScale) != lastLayout)
             {
-                wingBottom = Math.Max(0, Math.Min(HandGeometry.PanelBottomAt(screenSize.X / 2 - wingWidth, screenSize, handScale), HandGeometry.PanelBottomAboveButtons(screenSize, handScale)));
+                wingBottom = Math.Max(0, HandGeometry.PanelBottomAt(screenSize.X / 2 - wingWidth, screenSize, handScale));
                 centreBottom = HandGeometry.PanelBottomAt(0, screenSize, handScale);
                 lastLayout = (screenSize, handScale);
             }
@@ -529,9 +525,6 @@ namespace typebeat.Game.Screens.Select
             middleArea.Size = new Vector2(rightCluster.Width, Math.Max(0, HandGeometry.RowTop(screenSize, handScale) + no_results_reach - placeholderTop));
 
             carousel.GroupTabsSpan = (wingWidth, screenSize.X - wingWidth);
-
-            if (Footer != null && this.IsCurrentScreen())
-                Footer.ButtonsFromBottom = HandGeometry.ButtonsFromBottom(handScale);
         }
 
         #region Selection debounce

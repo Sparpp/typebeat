@@ -3,77 +3,96 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Input;
 using osu.Framework.Utils;
-using typebeat.Game.Screens.Select;
 using osuTK;
 
 namespace typebeat.Game.Screens.Footer
 {
     /// <summary>
-    /// The footer's buttons, in a row above song select's hand of cards. While an overlay's content is on the footer's bar, they come
-    /// down to it: the button of the overlay is what closes it.
+    /// The footer's buttons, in a row along the bottom edge of the screen. They sit low, with only their tops in view, and pop up
+    /// while the mouse is near them.
     /// </summary>
     public partial class ScreenFooterButtonRow : CompositeDrawable
     {
-        private float fromBottom = HandGeometry.ButtonsFromBottom(HandGeometry.DEFAULT_SCALE);
+        /// <summary>
+        /// How much of a button is in view while it sits low: enough for its icon.
+        /// </summary>
+        private const float low_height = 34;
 
         /// <summary>
-        /// How far above the bottom of the screen the buttons are while they are above the hand.
+        /// How much of a button is in view while it is up. The rest, its rounded bottom corners, stays out of sight.
         /// </summary>
-        public float FromBottom
-        {
-            get => fromBottom;
-            set
-            {
-                // They keep up with the hand.
-                if (!OnBar)
-                    Y += fromBottom - value;
+        private const float up_height = ScreenFooterButton.HEIGHT - ScreenFooterButton.CORNER_RADIUS;
 
-                fromBottom = value;
-            }
-        }
+        /// <summary>
+        /// How near the mouse has to come to the buttons, to either side of them and above them, for them to pop up.
+        /// </summary>
+        private const float near_distance = 60;
 
+        private const double pop_half_time = 45;
+
+        private readonly Container buttons;
         private readonly FillFlowContainer<ScreenFooterButton> visibleFlow;
         private readonly Container<ScreenFooterButton> hiddenContainer;
+        private readonly NearArea nearArea;
 
-        /// <summary>
-        /// Whether the buttons belong on the footer's bar.
-        /// </summary>
-        public bool OnBar { get; set; }
+        private InputManager inputManager = null!;
 
-        /// <summary>
-        /// How far above the bottom of the screen the middle of the buttons is on the bar.
-        /// </summary>
-        public float BarMiddle { get; init; }
+        private bool up;
 
         public ScreenFooterButtonRow()
         {
             Anchor = Anchor.BottomLeft;
             Origin = Anchor.BottomLeft;
             AutoSizeAxes = Axes.Both;
-            Y = -FromBottom;
 
             InternalChildren = new Drawable[]
             {
-                visibleFlow = new FillFlowContainer<ScreenFooterButton>
+                // Behind the buttons, which take the mouse themselves.
+                nearArea = new NearArea
                 {
-                    Name = "Visible footer buttons",
                     Anchor = Anchor.BottomLeft,
                     Origin = Anchor.BottomLeft,
-                    Direction = FillDirection.Horizontal,
-                    Spacing = new Vector2(HandGeometry.TAB_SPACING, 0),
-                    AutoSizeAxes = Axes.Both,
+                    BypassAutoSizeAxes = Axes.Both,
+                    X = -near_distance,
                 },
-                hiddenContainer = new Container<ScreenFooterButton>
+                buttons = new Container
                 {
-                    Name = "Hidden footer buttons",
                     Anchor = Anchor.BottomLeft,
                     Origin = Anchor.BottomLeft,
                     AutoSizeAxes = Axes.Both,
+                    Y = ScreenFooterButton.HEIGHT - low_height,
+                    Children = new Drawable[]
+                    {
+                        visibleFlow = new FillFlowContainer<ScreenFooterButton>
+                        {
+                            Name = "Visible footer buttons",
+                            Anchor = Anchor.BottomLeft,
+                            Origin = Anchor.BottomLeft,
+                            Direction = FillDirection.Horizontal,
+                            Spacing = new Vector2(7, 0),
+                            AutoSizeAxes = Axes.Both,
+                        },
+                        hiddenContainer = new Container<ScreenFooterButton>
+                        {
+                            Name = "Hidden footer buttons",
+                            Anchor = Anchor.BottomLeft,
+                            Origin = Anchor.BottomLeft,
+                            AutoSizeAxes = Axes.Both,
+                        },
+                    }
                 },
             };
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+            inputManager = GetContainingInputManager()!;
         }
 
         public IReadOnlyList<ScreenFooterButton> VisibleButtons => visibleFlow.Children;
@@ -109,7 +128,24 @@ namespace typebeat.Game.Screens.Footer
         {
             base.Update();
 
-            Y = (float)Interpolation.DampContinuously(Y, OnBar ? HandGeometry.TAB_HEIGHT / 2 - BarMiddle : -FromBottom, HandGeometry.SETTLE_HALF_TIME, Math.Abs(Time.Elapsed));
+            nearArea.Size = visibleFlow.Count == 0 ? Vector2.Zero : new Vector2(ButtonsWidth + near_distance * 2, up_height + near_distance);
+
+            // The button of an open overlay is what closes it, on the bar with the overlay's other controls.
+            if (visibleFlow.Any(b => b.OverlayState.Value == Visibility.Visible))
+                up = true;
+            // Not while something is being dragged past.
+            else if (!inputManager.CurrentState.Mouse.Buttons.HasAnyButtonPressed)
+                up = nearArea.IsHovered || visibleFlow.Any(b => b.IsHovered);
+
+            buttons.Y = (float)Interpolation.DampContinuously(buttons.Y, ScreenFooterButton.HEIGHT - (up ? up_height : low_height), pop_half_time, Math.Abs(Time.Elapsed));
+        }
+
+        /// <summary>
+        /// Knows whether the mouse is in it with nothing in front of it. Takes nothing from what is behind it.
+        /// </summary>
+        private partial class NearArea : Drawable
+        {
+            public override bool HandlePositionalInput => true;
         }
     }
 }

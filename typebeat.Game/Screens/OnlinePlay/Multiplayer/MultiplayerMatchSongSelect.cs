@@ -295,8 +295,6 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             IsValidMod = isValidRequiredMod,
         };
 
-        protected override bool ModsButtonNextHasDisplay => true;
-
         public override IReadOnlyList<ScreenFooterButton> CreateFooterButtons()
         {
             var buttons = base.CreateFooterButtons().ToList();

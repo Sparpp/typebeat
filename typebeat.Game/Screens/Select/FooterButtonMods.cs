@@ -15,7 +15,6 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
-using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Graphics;
@@ -39,21 +38,7 @@ namespace typebeat.Game.Screens.Select
     {
         public Action? RequestDeselectAllMods { get; init; }
 
-        /// <summary>
-        /// The size of the display of the selected mods above the button, and the space between that and the button.
-        /// </summary>
-        public const float DISPLAY_WIDTH = 116;
-
-        public const float DISPLAY_HEIGHT = 30;
-        public const float DISPLAY_GAP = 5;
-
-        public const float CORNER_RADIUS = 10;
-
-        /// <summary>
-        /// Whether the button after this one has something above it too, so that it has to keep clear of the selected mods, which are
-        /// wider than this button.
-        /// </summary>
-        public bool NextHasDisplay { get; init; }
+        public const float BAR_HEIGHT = 30f;
 
         private const float mod_display_portion = 0.65f;
 
@@ -111,17 +96,19 @@ namespace typebeat.Game.Screens.Select
             Icon = FontAwesome.Solid.ExchangeAlt;
             AccentColour = colours.Lime1;
 
+            Vector2 shear = StraightEdges ? Vector2.Zero : OsuGame.SHEAR;
+
             AddRange(new[]
             {
-                unrankedBadge = new UnrankedBadge(),
+                unrankedBadge = new UnrankedBadge(shear),
                 modDisplayBar = new InputBlockingContainer
                 {
-                    Y = -DISPLAY_GAP,
+                    Y = -5f,
                     Depth = float.MaxValue,
                     Origin = Anchor.BottomLeft,
-                    BypassAutoSizeAxes = Axes.Both,
+                    Shear = shear,
                     CornerRadius = CORNER_RADIUS,
-                    Size = new Vector2(DISPLAY_WIDTH, DISPLAY_HEIGHT),
+                    Size = new Vector2(BUTTON_WIDTH, BAR_HEIGHT),
                     Masking = true,
                     EdgeEffect = new EdgeEffectParameters
                     {
@@ -149,6 +136,7 @@ namespace typebeat.Game.Screens.Select
                             {
                                 Anchor = Anchor.Centre,
                                 Origin = Anchor.Centre,
+                                Shear = -shear,
                                 UseFullGlyphHeight = false,
                                 Font = OsuFont.Torus.With(size: 14f, weight: FontWeight.Bold)
                             }
@@ -170,13 +158,15 @@ namespace typebeat.Game.Screens.Select
                                 {
                                     Anchor = Anchor.Centre,
                                     Origin = Anchor.Centre,
-                                        Scale = new Vector2(0.5f),
+                                    Shear = -shear,
+                                    Scale = new Vector2(0.5f),
                                     Current = { BindTarget = Mods },
                                     ExpansionMode = ExpansionMode.AlwaysContracted,
                                 },
                                 overflowModCountDisplay = new ModCountText
                                 {
                                     Mods = { BindTarget = Mods },
+                                    StraightEdges = StraightEdges,
                                 },
                             }
                         },
@@ -224,8 +214,6 @@ namespace typebeat.Game.Screens.Select
             return base.OnMouseDown(e);
         }
 
-        private bool unranked;
-
         private const double duration = 240;
         private const Easing easing = Easing.OutQuint;
 
@@ -233,33 +221,39 @@ namespace typebeat.Game.Screens.Select
         {
             if (Mods.Value.Count == 0)
             {
-                modDisplayBar.MoveToY(0, duration, easing);
+                modDisplayBar.MoveToY(20, duration, easing);
                 modDisplayBar.FadeOut(duration, easing);
                 modDisplay.FadeOut(duration, easing);
                 overflowModCountDisplay.FadeOut(duration, easing);
 
-                unrankedBadge.MoveToY(0, duration, easing);
+                unrankedBadge.MoveToY(20, duration, easing);
                 unrankedBadge.FadeOut(duration, easing);
-                unranked = false;
+
+                // add delay to let unranked indicator hide first before resizing the button back to its original width.
+                this.Delay(duration).ResizeWidthTo(BUTTON_WIDTH, duration, easing);
             }
             else
             {
-                unranked = !(Ruleset.Value?.CreateInstance().ModsEarnPerformancePoints(Mods.Value, beatmap.Value.BeatmapInfo)
-                                              ?? Mods.Value.All(m => m.IsRankedFor(beatmap.Value.BeatmapInfo)));
+                bool earnsPerformancePoints = Ruleset.Value?.CreateInstance().ModsEarnPerformancePoints(Mods.Value, beatmap.Value.BeatmapInfo)
+                                              ?? Mods.Value.All(m => m.IsRankedFor(beatmap.Value.BeatmapInfo));
 
-                if (unranked)
+                if (!earnsPerformancePoints)
                 {
                     unrankedBadge.MoveToX(0, duration, easing);
                     unrankedBadge.FadeIn(duration, easing);
+
+                    this.ResizeWidthTo(BUTTON_WIDTH + 5 + unrankedBadge.DrawWidth, duration, easing);
                 }
                 else
                 {
                     unrankedBadge.MoveToX(-unrankedBadge.DrawWidth, duration, easing);
                     unrankedBadge.FadeOut(duration, easing);
+
+                    this.ResizeWidthTo(BUTTON_WIDTH, duration, easing);
                 }
 
-                modDisplayBar.MoveToY(-DISPLAY_GAP, duration, easing);
-                unrankedBadge.MoveToY(-DISPLAY_GAP, duration, easing);
+                modDisplayBar.MoveToY(-5, duration, Easing.OutQuint);
+                unrankedBadge.MoveToY(-5, duration, easing);
                 modDisplayBar.FadeIn(duration, easing);
                 modDisplay.FadeIn(duration, easing);
             }
@@ -279,18 +273,6 @@ namespace typebeat.Game.Screens.Select
         protected override void Update()
         {
             base.Update();
-
-            // The same goes for the controls of the mod overlay beside the button. Those do not move when the first mod is selected.
-            bool overlayShown = OverlayState.Value == Visibility.Visible;
-            float widthToKeep = 0;
-
-            if (overlayShown || (NextHasDisplay && Mods.Value.Count > 0))
-                widthToKeep = DISPLAY_WIDTH + (unranked ? DISPLAY_GAP + unrankedBadge.DrawWidth : 0);
-
-            Margin = new MarginPadding
-            {
-                Right = (float)Interpolation.DampContinuously(Margin.Right, Math.Max(0, widthToKeep - DrawWidth), HandGeometry.SETTLE_HALF_TIME, Math.Abs(Time.Elapsed))
-            };
 
             if (Mods.Value.Count == 0)
                 return;
@@ -323,6 +305,11 @@ namespace typebeat.Game.Screens.Select
 
             private OsuSpriteText text = null!;
 
+            /// <summary>
+            /// Whether the button this sits in is drawn with straight edges (see <see cref="ScreenFooterButton.StraightEdges"/>), so the text needs no counter-shear.
+            /// </summary>
+            public bool StraightEdges { get; init; }
+
             [Resolved]
             private OverlayColourProvider colourProvider { get; set; } = null!;
 
@@ -345,6 +332,7 @@ namespace typebeat.Game.Screens.Select
                         Anchor = Anchor.Centre,
                         Origin = Anchor.Centre,
                         Font = OsuFont.Torus.With(size: 14f, weight: FontWeight.Bold),
+                        Shear = StraightEdges ? Vector2.Zero : -OsuGame.SHEAR,
                     }
                 };
 
@@ -418,16 +406,16 @@ namespace typebeat.Game.Screens.Select
         {
             public LocalisableString TooltipText { get; }
 
-            public UnrankedBadge()
+            public UnrankedBadge(Vector2 shear)
             {
-                Margin = new MarginPadding { Left = DISPLAY_WIDTH + DISPLAY_GAP };
-                Y = -DISPLAY_GAP;
+                Margin = new MarginPadding { Left = BUTTON_WIDTH + 5f };
+                Y = -5f;
                 Depth = float.MaxValue;
                 Origin = Anchor.BottomLeft;
-                BypassAutoSizeAxes = Axes.Both;
+                Shear = shear;
                 CornerRadius = CORNER_RADIUS;
                 AutoSizeAxes = Axes.X;
-                Height = DISPLAY_HEIGHT;
+                Height = BAR_HEIGHT;
                 Masking = true;
                 BorderColour = Color4.White;
                 BorderThickness = 2f;
@@ -448,6 +436,7 @@ namespace typebeat.Game.Screens.Select
                     {
                         Anchor = Anchor.Centre,
                         Origin = Anchor.Centre,
+                        Shear = -Shear,
                         Text = ModSelectOverlayStrings.Unranked.ToUpper(),
                         Margin = new MarginPadding { Horizontal = 15 },
                         UseFullGlyphHeight = false,
