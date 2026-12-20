@@ -630,7 +630,12 @@ namespace typebeat.Game.Beatmaps
                 beatmapInfo.Status = substantive ? BeatmapOnlineStatus.LocallyModified : previousBeatmapStatus;
 
                 // ensure that two difficulties from the set don't point at the same beatmap file.
-                if (setInfo.Beatmaps.Any(b => b.ID != beatmapInfo.ID && string.Equals(b.Path, targetFilename, StringComparison.OrdinalIgnoreCase)))
+                // Checked on the stored files too: a difficulty that lost track of its file opens empty, and saving it under the
+                // name that file still has would replace the map with nothing.
+                var occupied = r.Find<BeatmapSetInfo>(setInfo.ID)?.GetFile(targetFilename);
+
+                if (setInfo.Beatmaps.Any(b => b.ID != beatmapInfo.ID && string.Equals(b.Path, targetFilename, StringComparison.OrdinalIgnoreCase))
+                    || (occupied != null && occupied.Filename != existingFileInfo?.Filename))
                     throw new InvalidOperationException($"{setInfo.GetDisplayString()} already has a difficulty with the name of '{beatmapInfo.DifficultyName}'.");
 
                 if (existingFileInfo != null)

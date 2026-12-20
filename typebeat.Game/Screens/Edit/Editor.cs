@@ -1141,9 +1141,15 @@ namespace typebeat.Game.Screens.Edit
             setUpTrack(seekToStart: true);
         }
 
+        /// <summary>The working beatmap this editor works on, put aside while another screen is open on top of it.</summary>
+        private WorkingBeatmap suspendedBeatmap;
+
         public override void OnResuming(ScreenTransitionEvent e)
         {
             base.OnResuming(e);
+
+            // Before `setUpTrack()`, for the same reason `resetTrack()` comes before `refetchBeatmap()` when suspending.
+            restoreSuspendedBeatmap();
             setUpTrack();
         }
 
@@ -1211,7 +1217,35 @@ namespace typebeat.Game.Screens.Edit
             // `resetTrack()` MUST happen before `refetchBeatmap()`, because along other things, `refetchBeatmap()` causes a global working beatmap change,
             // which would cause `EditorClock` to reload the track and automatically reapply adjustments to it if not preceded by `resetTrack()`.
             resetTrack();
+            suspendedBeatmap = Beatmap.Value;
             refetchBeatmap();
+        }
+
+        /// <summary>
+        /// Goes back to the working beatmap this editor was on before another screen opened on top of it.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="refetchBeatmap"/> gives that other screen a fresh copy of the set. This editor still saves from its
+        /// own copy, so a change made to the fresh one (the setup screen writes the other difficulties through the working
+        /// beatmap) would be lost, and the next save would write the other difficulties' old file hashes back, which leaves
+        /// them unable to find their files.
+        /// </remarks>
+        private void restoreSuspendedBeatmap()
+        {
+            var own = suspendedBeatmap;
+            suspendedBeatmap = null;
+
+            if (own == null || !own.BeatmapInfo.Equals(Beatmap.Value.BeatmapInfo))
+                return;
+
+            // A first submission stores the set's new online ID before the upload, and keeps it when the upload is refused.
+            // Without it here the next save would write the missing ID back, and the next submission would make a second set.
+            int onlineId = realm.Run(r => r.Find<BeatmapSetInfo>(own.BeatmapSetInfo.ID)?.OnlineID ?? -1);
+
+            if (onlineId > 0)
+                own.BeatmapSetInfo.OnlineID = onlineId;
+
+            Beatmap.Value = own;
         }
 
         private void refetchBeatmap()
