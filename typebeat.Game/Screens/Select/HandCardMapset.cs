@@ -161,29 +161,19 @@ namespace typebeat.Game.Screens.Select
 
             // The card at the back is the furthest to the right.
             for (int i = cards - 1; i > 0; i--)
-            {
-                Underlay.Add(new Container
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    X = HandGeometry.StackWidth(cards) * i / (cards - 1),
-                    Masking = true,
-                    CornerRadius = HandGeometry.CORNER_RADIUS,
-                    BorderThickness = 2,
-                    EdgeEffect = new EdgeEffectParameters
-                    {
-                        Type = EdgeEffectType.Shadow,
-                        Colour = Color4.Black.Opacity(0.4f),
-                        Radius = 5,
-                    },
-                    Child = new Box
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Colour = Color4Extensions.FromHex(@"2a3145"),
-                    },
-                });
-            }
+                Underlay.Add(new StackedCard { X = HandGeometry.StackWidth(cards) * i / (cards - 1) });
 
+            updateStackPictures();
             updateStackEdges();
+        }
+
+        /// <summary>
+        /// The cards behind show the same picture as the front one.
+        /// </summary>
+        private void updateStackPictures()
+        {
+            foreach (var card in Underlay.OfType<StackedCard>())
+                card.Background.Beatmap = setBackground.Beatmap;
         }
 
         private Color4 stackEdgeColour = Color4.White;
@@ -193,15 +183,64 @@ namespace typebeat.Game.Screens.Select
             // Face down the card is one of the shuffle's, which have no stack of their own.
             Underlay.Alpha = faceUp ? 1 : 0;
 
-            // The edges are all there is to see of these cards, so they stay clear where the front card's own edge is faint.
+            // The edges are all there is to tell these cards apart, so they stay clear where the front card's own edge is faint.
             stackEdgeColour = edgeColour.A < 0.45f ? Color4.White.Opacity(0.45f) : edgeColour;
             updateStackEdges();
         }
 
         private void updateStackEdges()
         {
-            foreach (var card in Underlay.OfType<Container>())
-                card.BorderColour = stackEdgeColour;
+            foreach (var card in Underlay.OfType<StackedCard>())
+                card.Edge.BorderColour = stackEdgeColour;
+        }
+
+        /// <summary>
+        /// A card behind the front one, of which only the right edge is seen.
+        /// </summary>
+        private partial class StackedCard : CompositeDrawable
+        {
+            public readonly PanelSetBackground Background;
+            public readonly Container Edge;
+
+            public StackedCard()
+            {
+                RelativeSizeAxes = Axes.Both;
+
+                InternalChildren = new Drawable[]
+                {
+                    new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Masking = true,
+                        CornerRadius = HandGeometry.CORNER_RADIUS,
+                        EdgeEffect = new EdgeEffectParameters
+                        {
+                            Type = EdgeEffectType.Shadow,
+                            Colour = Color4.Black.Opacity(0.4f),
+                            Radius = 5,
+                        },
+                        Children = new[]
+                        {
+                            Background = new PanelSetBackground(),
+                            CreateScrim(),
+                        },
+                    },
+                    // Apart from the picture, which has a mask of its own that a border around it would not show through.
+                    Edge = new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Masking = true,
+                        CornerRadius = HandGeometry.CORNER_RADIUS,
+                        BorderThickness = 2,
+                        Child = new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Alpha = 0,
+                            AlwaysPresent = true,
+                        },
+                    },
+                };
+            }
         }
 
         // The edges are a part of the card.
@@ -226,7 +265,11 @@ namespace typebeat.Game.Screens.Select
 
             // Choice of background image matches BSS implementation (always uses the lowest `beatmap_id` from the set).
             scheduledBackgroundRetrieval?.Cancel();
-            scheduledBackgroundRetrieval = Scheduler.AddDelayed(s => setBackground.Beatmap = beatmaps.GetWorkingBeatmap(s.Beatmaps.MinBy(b => b.OnlineID)), beatmapSet, 50);
+            scheduledBackgroundRetrieval = Scheduler.AddDelayed(s =>
+            {
+                setBackground.Beatmap = beatmaps.GetWorkingBeatmap(s.Beatmaps.MinBy(b => b.OnlineID));
+                updateStackPictures();
+            }, beatmapSet, 50);
 
             titleText.Text = new RomanisableString(beatmapSet.Metadata.TitleUnicode, beatmapSet.Metadata.Title);
             artistText.Text = new RomanisableString(beatmapSet.Metadata.ArtistUnicode, beatmapSet.Metadata.Artist);
@@ -242,6 +285,7 @@ namespace typebeat.Game.Screens.Select
             scheduledBackgroundRetrieval?.Cancel();
             scheduledBackgroundRetrieval = null;
             setBackground.Beatmap = null;
+            updateStackPictures();
             updateButton.BeatmapSet = null;
             spreadDisplay.BeatmapSet.Value = null;
         }

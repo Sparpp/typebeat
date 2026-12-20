@@ -9,6 +9,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
+using typebeat.Game.Models;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Tests.Visual;
 using osuTK;
@@ -16,8 +17,7 @@ using osuTK;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// Mapsets of several difficulties in song select's hand: each is a stack of as many cards, and the stacks make room for
-    /// their edges to be seen.
+    /// Mapsets of several difficulties in song select's hand: each is a stack of as many cards.
     /// </summary>
     [TestFixture]
     public partial class TestSceneSongSelectHandStacks : ScreenTestScene
@@ -60,9 +60,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     {
                         var set = new BeatmapSetInfo();
 
+                        // Only named: there is no such file in storage, so no picture comes of it, but the cards are told which to show.
+                        set.Files.Add(new RealmNamedFileUsage(new RealmFile { Hash = $"{ourSets.Count:x64}" }, "background.jpg"));
+
                         for (int i = 0; i < count; i++)
                         {
-                            set.Beatmaps.Add(new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata { Title = $"stack {ourSets.Count}", Artist = "test" })
+                            set.Beatmaps.Add(new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata { Title = $"stack {ourSets.Count}", Artist = "test", BackgroundFile = "background.jpg" })
                             {
                                 DifficultyName = $"{i}",
                                 BeatmapSet = set,
@@ -82,39 +85,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("its card settles in the middle", () => middleCard() is HandCardMapset card && card.Selected.Value && countOf(card) == 12);
         }
 
-        [TestCase(false)]
-        [TestCase(true)]
-        public void TestStacksShowTheirEdges(bool raised)
+        [Test]
+        public void TestAsManyCardsInAStackAsDifficulties()
         {
-            if (raised)
+            AddAssert("stack sizes", () => cards().Select(c => c.StackSize), () => Is.EqualTo(cards().Select(countOf)));
+            AddUntilStep("every card of the stack has the front card's picture", () =>
             {
-                AddStep("move the mouse to the hand", () => InputManager.MoveMouseTo(carousel.ToScreenSpace(new Vector2(20, carousel.DrawHeight - 5))));
-                AddUntilStep("the hand is raised", () => carousel.Raise == 1);
-            }
-            else
-                AddStep("move the mouse away", () => InputManager.MoveMouseTo(carousel.ToScreenSpace(new Vector2(carousel.DrawWidth / 2, 5))));
-
-            AddUntilStep("the hand is still", () => cards().All(c => !c.IsHovered) && carousel.Raise == (raised ? 1 : 0));
-            AddWaitStep("let it settle", 10);
-
-            AddAssert("as many cards in each stack as difficulties", () => cards().Select(c => c.StackSize), () => Is.EqualTo(cards().Select(countOf)));
-            AddAssert("no stack is covered, and other cards overlap as usual", () =>
-            {
-                var row = cards();
-                var wrong = new List<string>();
-
-                for (int i = 0; i < row.Length - 1; i++)
-                {
-                    // Along the arc, from the middle of one card's top edge to the next one's.
-                    double step = HandGeometry.RADIUS * (row[i + 1].Rotation - row[i].Rotation) / HandGeometry.TILT * Math.PI / 180 * (raised ? 1 : -1);
-                    double expected = row[i].StackSize > 1 ? HandGeometry.CARD_WIDTH + HandGeometry.StackWidth(row[i].StackSize) : HandGeometry.SlotLength;
-
-                    if (Math.Abs(step - expected) > 1)
-                        wrong.Add($"{row[i].StackSize} cards: {step:0.0} instead of {expected:0.0}");
-                }
-
-                return string.Join(", ", wrong);
-            }, () => Is.Empty);
+                var pictures = middleCard()!.ChildrenOfType<PanelSetBackground>().ToArray();
+                return pictures.Length == 12 && pictures.All(p => p.Beatmap != null && p.Beatmap == pictures[0].Beatmap);
+            });
         }
 
         [Test]
@@ -122,25 +101,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             AddStep("move the mouse to the last edge", () => InputManager.MoveMouseTo(middleCard()!.ToScreenSpace(new Vector2(HandGeometry.CARD_WIDTH + HandGeometry.StackWidth(12) - 3, 60))));
             AddUntilStep("the card is hovered", () => middleCard()?.IsHovered == true);
-        }
-
-        [Test]
-        public void TestOneNotchIsOneCardPastAStack()
-        {
-            Guid[] order = Array.Empty<Guid>();
-            int from = 0;
-
-            AddStep("remember the order", () =>
-            {
-                order = cards().Select(setOf).ToArray();
-                from = Array.IndexOf(order, setOf(middleCard()!));
-            });
-            AddStep("move the mouse to the hand", () => InputManager.MoveMouseTo(carousel.ToScreenSpace(new Vector2(20, carousel.DrawHeight - 5))));
-
-            AddStep("one notch towards the longer side", () => InputManager.ScrollVerticalBy(from < order.Length - 1 ? -1 : 1));
-            AddUntilStep("the next card is in the middle", () => middleCard() is HandCardMapset card && setOf(card) == order[from < order.Length - 1 ? from + 1 : from - 1]);
-            AddWaitStep("let it settle", 10);
-            AddAssert("and stays there", () => middleCard() is HandCardMapset card && setOf(card) == order[from < order.Length - 1 ? from + 1 : from - 1]);
         }
 
         private void select(int count)

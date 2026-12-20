@@ -21,7 +21,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
     /// Song select's footer (mods, random, options) as the whole game places it: out of sight below the screen, until the mouse
-    /// comes to the hand of cards and the hand rises with it.
+    /// comes to the hand of cards.
     /// </summary>
     public partial class TestSceneSongSelectFooterButtons : OsuGameTestScene
     {
@@ -45,7 +45,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("move the mouse away from the hand", () => InputManager.MoveMouseTo(Game.ScreenSpaceDrawQuad.Centre - new Vector2(0, Game.ScreenSpaceDrawQuad.Height * 0.1f)));
             AddUntilStep("the footer buttons are there", () => Game.ChildrenOfType<FooterButtonMods>().SingleOrDefault() is { IsLoaded: true } && buttonsFlow.Count == 3);
-            AddUntilStep("the hand is at rest", () => carousel.Raise == 0);
         }
 
         private void moveToHand() => AddStep("move the mouse to the hand", () =>
@@ -72,18 +71,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestFooterComesUpWithTheHand()
+        public void TestFooterComesUpWhileTheMouseIsOnTheHand()
         {
             enterSongSelect();
             assertFooterOutOfSight();
 
             moveToHand();
-            AddUntilStep("the hand rises", () => carousel.Raise == 1);
             assertFooterInPlace();
 
             AddStep("move the mouse to the mods button", () => InputManager.MoveMouseTo(modsButton));
             AddWaitStep("wait", 10);
-            AddAssert("the hand stays up", () => carousel.Raise, () => Is.EqualTo(1));
+            assertFooterInPlace();
 
             AddStep("click it", () => InputManager.Click(MouseButton.Left));
             AddUntilStep("the mod overlay opens", () => modOverlay.State.Value, () => Is.EqualTo(Visibility.Visible));
@@ -97,24 +95,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the mod overlay closes", () => modOverlay.State.Value, () => Is.EqualTo(Visibility.Hidden));
 
             AddStep("move the mouse away", () => InputManager.MoveMouseTo(Game.ScreenSpaceDrawQuad.Centre - new Vector2(0, Game.ScreenSpaceDrawQuad.Height * 0.2f)));
-            AddUntilStep("the hand goes back down", () => carousel.Raise == 0);
             assertFooterOutOfSight();
-        }
-
-        [Test]
-        public void TestHandDoesNotFallFromUnderTheMouse()
-        {
-            // Right at the top of the area at the side of the screen, where the raised hand is lower than the resting one.
-            enterSongSelect();
-            AddStep("move the mouse just into the area at the right", () =>
-            {
-                float distance = carousel.DrawWidth / 2 - 20;
-                float top = HandGeometry.RaiseAreaTop(distance, carousel.DrawSize, 0);
-                InputManager.MoveMouseTo(carousel.ToScreenSpace(new Vector2(carousel.DrawWidth / 2 + distance, top + 5)));
-            });
-            AddUntilStep("the hand rises", () => carousel.Raise == 1);
-            AddWaitStep("wait", 10);
-            AddAssert("the hand stays up", () => carousel.Raise, () => Is.EqualTo(1));
         }
 
         [Test]
