@@ -5,7 +5,6 @@ using System;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using typebeat.Game.Graphics.Containers;
@@ -18,7 +17,7 @@ namespace typebeat.Game.Screens.Select
         /// One of the controls that start with a label, against the right side. Clicking the label narrows the control down to
         /// the label, which goes to the right, and back.
         /// </summary>
-        public partial class CollapsibleRow : CompositeDrawable
+        public partial class CollapsibleRow : ControlArea
         {
             // As high as a closed dropdown, so an open menu lies over the rows below instead of pushing them down.
             private const float height = 30;

@@ -14,10 +14,13 @@ using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Database;
+using typebeat.Game.Graphics.Cursor;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
+using typebeat.Game.Screens.Footer;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Screens.Select.Filter;
 using typebeat.Game.Tests.Visual;
@@ -36,6 +39,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         [Resolved]
         private RealmAccess realm { get; set; } = null!;
+
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
 
         // OsuGame provides this to song select's carousel; the test browser's game base does not.
         [Cached(typeof(BeatmapStore))]
@@ -86,6 +92,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 });
             });
 
+            AddStep("no star filter left from an earlier test", () =>
+            {
+                config.GetBindable<double>(OsuSetting.DisplayStarsMinimum).SetDefault();
+                config.GetBindable<double>(OsuSetting.DisplayStarsMaximum).SetDefault();
+            });
             AddStep("load song select", () => LoadScreen(songSelect = new SoloSongSelect()));
             AddUntilStep("song select loaded", () => songSelect.IsLoaded);
             AddUntilStep("hand dealt with a selection", () => carousel.CurrentBeatmap != null && liveMapsetCards().Count() == set_count && !carousel.IsShuffling);
@@ -182,6 +193,81 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("click its label", () => clickLabel(1));
             AddUntilStep("closed", () => songSelect.ChildrenOfType<FilterControl>().Single().MenuOpen.Value, () => Is.False);
             AddAssert("collapsed", () => filterRows()[1].Expanded.Value, () => Is.False);
+        }
+
+        [Test]
+        public void TestHoldingEmptySpaceShowsTheBackground()
+        {
+            holdAt("under the left panels", () => new Vector2(rectOf(songInfo).Centre.X, rectOf(metadata).Bottom + 40), true);
+            holdAt("left of the sort row", () => new Vector2(rectOf(searchBox).Left + 40, rectOf(filterRows()[3]).Centre.Y), true);
+
+            AddStep("take the buttons away", () =>
+            {
+                foreach (var button in ScreenFooter.ChildrenOfType<ScreenFooterButton>())
+                    button.Hide();
+            });
+            holdAt("where the buttons were", () => rectOf(songSelect.FooterButtonsPlaceholder).Centre, true);
+
+            AddStep("collapse every row", () =>
+            {
+                foreach (var row in filterRows())
+                    row.Expanded.Value = false;
+            });
+            AddUntilStep("collapsed", () => filterRows().All(r => r.DrawWidth < 150));
+            holdAt("left of the collapsed rows", () => new Vector2(rectOf(searchBox).Left + 40, rectOf(filterRows()[1]).Centre.Y), true);
+
+            AddStep("hide the leaderboard", () => ranking.ChildrenOfType<BeatmapRankingArea.VisibilityButton>().Single().TriggerClick());
+            AddUntilStep("hidden", () => ranking.ChildrenOfType<BeatmapLeaderboardWedge>().Single().IsPresent, () => Is.False);
+            holdAt("where the leaderboard was", () => rectOf(ranking).Centre, true);
+        }
+
+        [Test]
+        public void TestHoldingAControlDoesNotShowTheBackground()
+        {
+            holdAt("song info", () => rectOf(songInfo).Centre, false);
+            holdAt("details strip", () => rectOf(dropdownButton).Centre, false);
+            holdAt("search box", () => rectOf(searchBox).Centre, false);
+
+            for (int i = 0; i < 4; i++)
+            {
+                int row = i;
+                holdAt($"label of row {row}", () => rectOf(label(row)).Centre, false);
+                AddStep("expand every row", () =>
+                {
+                    foreach (var r in filterRows())
+                        r.Expanded.Value = true;
+                });
+                AddUntilStep("expanded", () => filterRows().All(r => r.DrawWidth > 150));
+                holdAt($"the rest of row {row}", () => rectOf(filterRows()[row]).Centre, false);
+            }
+
+            AddUntilStep("the sort menu is open", () => songSelect.ChildrenOfType<FilterControl>().Single().MenuOpen.Value);
+            AddWaitStep("let it open", 10);
+            holdAt("an item of the open menu", () => rectOf(filterRows()[3].ChildrenOfType<Menu.DrawableMenuItem>().First()).Centre, false);
+            holdAt("leaderboard", () => rectOf(ranking).Centre, false);
+        }
+
+        private void holdAt(string description, Func<Vector2> position, bool showsBackground)
+        {
+            double start = 0;
+
+            AddStep($"hold the mouse on {description}", () =>
+            {
+                InputManager.MoveMouseTo(carousel.ToScreenSpace(position()));
+                InputManager.PressButton(MouseButton.Left);
+                start = Time.Current;
+            });
+
+            if (showsBackground)
+                AddUntilStep("background shown", () => ((IProvideCursor)songSelect).ProvidingUserCursor);
+            else
+            {
+                AddUntilStep("wait", () => Time.Current - start > 400);
+                AddAssert("background not shown", () => ((IProvideCursor)songSelect).ProvidingUserCursor, () => Is.False);
+            }
+
+            AddStep("let go", () => InputManager.ReleaseButton(MouseButton.Left));
+            AddUntilStep("panels are back", () => ((IProvideCursor)songSelect).ProvidingUserCursor, () => Is.False);
         }
 
         private Drawable searchBox => songSelect.ChildrenOfType<ShearedSearchTextBox>().Single();

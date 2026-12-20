@@ -18,6 +18,7 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Collections;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;
+using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
@@ -39,6 +40,12 @@ namespace typebeat.Game.Screens.Select
         public override bool PropagatePositionalInputSubTree => base.PropagatePositionalInputSubTree && State.Value == Visibility.Visible;
 
         public override bool PropagateNonPositionalInputSubTree => base.PropagateNonPositionalInputSubTree && State.Value == Visibility.Visible;
+
+        // The controls take the mouse themselves (see ControlArea), so the space around them does what empty space elsewhere on
+        // the screen does.
+        protected override bool BlockPositionalInput => false;
+
+        protected override bool BlockScrollInput => false;
 
         private SongSelectSearchTextBox searchTextBox = null!;
         private DifficultyRangeSlider difficultyRangeSlider = null!;
@@ -118,7 +125,7 @@ namespace typebeat.Game.Screens.Select
                             Spacing = new Vector2(0f, 5f),
                             Children = new Drawable[]
                             {
-                                new Container
+                                new ControlArea
                                 {
                                     RelativeSizeAxes = Axes.X,
                                     AutoSizeAxes = Axes.Y,
@@ -330,6 +337,15 @@ namespace typebeat.Game.Screens.Select
         {
             this.MoveToX(150, SongSelect.ENTER_DURATION, Easing.OutQuint)
                 .FadeOut(SongSelect.ENTER_DURATION / 3, Easing.In);
+        }
+
+        /// <summary>
+        /// Keeps the mouse that reaches one of the controls from what is behind it.
+        /// </summary>
+        public partial class ControlArea : InputBlockingContainer
+        {
+            // Scrolls combined with keyboard modifiers usually mean something else, like adjusting volume.
+            protected override bool OnScroll(ScrollEvent e) => !e.ControlPressed && !e.AltPressed && !e.ShiftPressed && !e.SuperPressed;
         }
 
         internal partial class SongSelectSearchTextBox : ShearedFilterTextBox

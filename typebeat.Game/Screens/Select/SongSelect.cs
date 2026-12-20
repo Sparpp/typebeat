@@ -130,6 +130,8 @@ namespace typebeat.Game.Screens.Select
         private BeatmapRankingArea rankingArea = null!;
         private Container leftWing = null!;
         private FillFlowContainer leftWingFlow = null!;
+        private WingInteractionContainer leftWingInteraction = null!;
+        private WingInteractionContainer centreInteraction = null!;
         private Container centreColumn = null!;
         private FillFlowContainer rightCluster = null!;
         private Container footerButtonsPlaceholder = null!;
@@ -266,9 +268,10 @@ namespace typebeat.Game.Screens.Select
                                     },
                                     Children = new Drawable[]
                                     {
-                                        new WingInteractionContainer(() => carousel.ScrollToSelection())
+                                        leftWingInteraction = new WingInteractionContainer(() => carousel.ScrollToSelection())
                                         {
-                                            RelativeSizeAxes = Axes.Both,
+                                            RelativeSizeAxes = Axes.X,
+                                            Width = LEFT_PANEL_WIDTH,
                                         },
                                         leftWingFlow = new FillFlowContainer
                                         {
@@ -292,9 +295,9 @@ namespace typebeat.Game.Screens.Select
                                     Origin = Anchor.TopCentre,
                                     Children = new Drawable[]
                                     {
-                                        new WingInteractionContainer(() => carousel.ScrollToSelection())
+                                        centreInteraction = new WingInteractionContainer(() => carousel.ScrollToSelection())
                                         {
-                                            RelativeSizeAxes = Axes.Both,
+                                            RelativeSizeAxes = Axes.X,
                                         },
                                         rankingArea = new BeatmapRankingArea
                                         {
@@ -508,7 +511,10 @@ namespace typebeat.Game.Screens.Select
             }
 
             leftWing.Size = new Vector2(wingWidth, wingBottom);
-            detailsArea.Height = Math.Max(0, leftWingFlow.ChildSize.Y - titleWedge.LayoutSize.Y);
+            detailsArea.Height = Math.Clamp(leftWingFlow.ChildSize.Y - titleWedge.LayoutSize.Y, 0, detailsArea.ContentHeight);
+
+            // Only as far as the panels are seen, so the mouse does the same in the empty space under them as elsewhere.
+            leftWingInteraction.Height = titleWedge.LayoutSize.Y + detailsArea.Height;
 
             float gapWidth = Math.Max(0, handSize.X - wingWidth * 2);
 
@@ -516,6 +522,7 @@ namespace typebeat.Game.Screens.Select
             float centreBottom = carousel.GroupTabsShown ? HandGeometry.PanelBottomAboveTabs(handSize) : HandGeometry.PanelBottomAt(0, handSize);
 
             centreColumn.Size = new Vector2(Math.Max(0, gapWidth - wing_spacing * 2), Math.Max(0, centreBottom));
+            centreInteraction.Height = rankingArea.ContentHeight;
 
             rightCluster.Width = Math.Max(0, wingWidth - OsuGame.SCREEN_EDGE_MARGIN);
 

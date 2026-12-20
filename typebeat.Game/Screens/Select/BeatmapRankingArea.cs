@@ -22,6 +22,11 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         public bool HeadingShown { get; set; } = true;
 
+        /// <summary>
+        /// How far down this shows anything: only the line of controls while the leaderboard is hidden.
+        /// </summary>
+        public float ContentHeight => header.LeaderboardShown.Value ? DrawHeight : header.TotalHeight;
+
         [BackgroundDependencyLoader]
         private void load()
         {

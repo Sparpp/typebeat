@@ -16,6 +16,11 @@ namespace typebeat.Game.Screens.Select
     {
         private BeatmapMetadataWedge metadataWedge = null!;
 
+        /// <summary>
+        /// The height the details take when none of them need scrolling to.
+        /// </summary>
+        public float ContentHeight => metadataWedge.DrawHeight;
+
         public BeatmapDetailsArea()
         {
             RelativeSizeAxes = Axes.X;
