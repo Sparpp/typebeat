@@ -83,26 +83,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void FetchedUnrankedBoardIsDisplayedAndFlagged()
+        public void FetchedScoresAreDisplayed()
         {
-            var fetched = LeaderboardScores.Success([new ScoreInfo { TotalScore = 500_000 }], scoresRequested: 50, totalScores: 1, userScore: null, unrankedBoard: true);
+            var fetched = LeaderboardScores.Success([new ScoreInfo { TotalScore = 500_000 }], scoresRequested: 50, totalScores: 1, userScore: null);
 
-            Assert.Multiple(() =>
-            {
-                Assert.That(LeaderboardStateResolver.Resolve(fetched), Is.EqualTo(LeaderboardState.Success), "an unranked map's fetched rows are shown, not suppressed");
-                Assert.That(fetched.UnrankedBoard, Is.True, "and are cued as unranked");
-            });
+            Assert.That(LeaderboardStateResolver.Resolve(fetched), Is.EqualTo(LeaderboardState.Success));
         }
 
         /// <summary>
         /// The old-server degradation path: a server that predates unranked boards answers an
         /// unranked map with an empty (but successful) collection. That must land on the no-scores
-        /// placeholder, and it must NOT still claim to be an unranked board full of rows.
+        /// placeholder.
         /// </summary>
         [Test]
         public void EmptyBoardReadsAsNoScores()
         {
-            var empty = LeaderboardScores.Success([], scoresRequested: 50, totalScores: 0, userScore: null, unrankedBoard: true);
+            var empty = LeaderboardScores.Success([], scoresRequested: 50, totalScores: 0, userScore: null);
 
             Assert.That(LeaderboardStateResolver.Resolve(empty), Is.EqualTo(LeaderboardState.NoScores));
         }

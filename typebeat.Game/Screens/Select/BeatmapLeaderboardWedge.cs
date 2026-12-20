@@ -78,15 +78,6 @@ namespace typebeat.Game.Screens.Select
         private OsuSpriteText personalBestText = null!;
         private LoadingLayer loading = null!;
 
-        /// <summary>
-        /// The cue that the board on show is a map's UNRANKED board (published but not ranked, so
-        /// nothing set on it counts). Hidden for ranked boards and for local scores.
-        /// </summary>
-        private OsuSpriteText unrankedNotice = null!;
-
-        private bool unrankedNoticeVisible;
-
-        private const float unranked_notice_height = 22f;
         private const float scores_padding_top = SongSelect.PANEL_TOP_GAP;
 
         private CancellationTokenSource? cancellationTokenSource;
@@ -130,7 +121,7 @@ namespace typebeat.Game.Screens.Select
         private readonly List<ScheduledDelegate> scoreSfxDelegates = new List<ScheduledDelegate>();
 
         [BackgroundDependencyLoader]
-        private void load(AudioManager audio, OsuColour colours)
+        private void load(AudioManager audio)
         {
             RelativeSizeAxes = Axes.Both;
 
@@ -154,18 +145,6 @@ namespace typebeat.Game.Screens.Select
                                 Bottom = BeatmapLeaderboardScore.HEIGHT * 3
                             },
                         },
-                    },
-                    // Sits outside the scroll so it stays in place; the scores below are pushed down
-                    // by exactly its height while it is showing.
-                    unrankedNotice = new OsuSpriteText
-                    {
-                        Anchor = Anchor.TopLeft,
-                        Origin = Anchor.TopLeft,
-                        Margin = new MarginPadding { Left = 10f, Top = 6f },
-                        Colour = colours.Orange1,
-                        Font = OsuFont.Style.Caption1.With(weight: FontWeight.SemiBold),
-                        Text = BeatmapLeaderboardWedgeStrings.UnrankedBoard,
-                        Alpha = 0f,
                     },
                     new Container
                     {
@@ -255,7 +234,6 @@ namespace typebeat.Game.Screens.Select
         public void RefetchScores()
         {
             SetScores(Array.Empty<ScoreInfo>());
-            setUnrankedNoticeVisible(false);
 
             if (beatmap.IsDefault)
             {
@@ -303,10 +281,6 @@ namespace typebeat.Game.Screens.Select
             if (leaderboardManager.CurrentCriteria?.Beatmap?.Equals(beatmap.Value.BeatmapInfo) != true)
                 return;
 
-            // An unranked map's board is shown like any other, just cued. The cue rides on the
-            // fetch result rather than on the beatmap so it can never disagree with the rows below.
-            setUnrankedNoticeVisible(scores.UnrankedBoard && scores.FailState == null);
-
             // A completed fetch always resolves to a rendered board or a placeholder, never back to
             // the loading layer: a failure (or an empty board from a server that serves none for
             // this map) reads as "no scores", it does not spin.
@@ -316,20 +290,6 @@ namespace typebeat.Game.Screens.Select
                 SetScores(scores.TopScores, scores.UserScore, scores.TotalScores);
             else
                 SetState(state);
-        }
-
-        private void setUnrankedNoticeVisible(bool visible)
-        {
-            if (unrankedNoticeVisible == visible)
-                return;
-
-            unrankedNoticeVisible = visible;
-
-            unrankedNotice.FadeTo(visible ? 1 : 0, 300, Easing.OutQuint);
-
-            var padding = scoresContainer.Padding;
-            padding.Top = visible ? scores_padding_top + unranked_notice_height : scores_padding_top;
-            scoresContainer.Padding = padding;
         }
 
         protected void SetScores(IEnumerable<ScoreInfo> scores, ScoreInfo? userScore = null, int? totalCount = null)
