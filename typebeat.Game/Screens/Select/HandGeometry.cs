@@ -250,23 +250,10 @@ namespace typebeat.Game.Screens.Select
         public static float StackOffset(int index, int cards) => cards < 2 ? 0 : StackWidth(cards) * index / (cards - 1);
 
         /// <summary>
-        /// The distance along the arc between two neighbouring difficulties of the selected mapset, which lie closer together
-        /// than mapsets do. Enough of each shows, at its left, for its rank and star rating.
+        /// How far along the arc from the middle of the hand a selected difficulty may rest on a screen <paramref name="screenWidth"/> wide:
+        /// it is all on screen there, and so is most of the card after it.
         /// </summary>
-        public const float DIFFICULTY_STEP = 96;
-
-        /// <summary>
-        /// The space the difficulties of a mapset leave at either side of the screen, from the middle of the first and of the last one, for
-        /// the rest of those two and for the mapsets beside them. When there are more than fit, they lie closer together still.
-        /// </summary>
-        public const float DIFFICULTIES_SIDE_SPACE = 270;
-
-        /// <summary>
-        /// The distance along the arc between two neighbouring difficulties of a mapset with <paramref name="difficulties"/> of them, on a
-        /// screen <paramref name="screenWidth"/> wide.
-        /// </summary>
-        public static float DifficultyStep(int difficulties, float screenWidth)
-            => Math.Min(DIFFICULTY_STEP, Math.Max(CARD_WIDTH, screenWidth - DIFFICULTIES_SIDE_SPACE * 2) / Math.Max(1, difficulties - 1));
+        public static float SelectedDifficultyReach(float screenWidth) => Math.Max(0, screenWidth / 2 - SlotLength * 1.5f);
 
         /// <summary>
         /// How long the difficulties of a mapset stay in view while they gather into its stack, and how long they then take to fade away

@@ -806,25 +806,7 @@ namespace typebeat.Game.Screens.Select
 
                 foreach (var item in spreadItems)
                     item.IsVisible = true;
-
-                updateDifficultyStep();
             }
-
-            InvalidateLayout();
-        }
-
-        /// <summary>
-        /// How close together the difficulties lie depends on how many have to fit in how much room.
-        /// </summary>
-        private void updateDifficultyStep()
-        {
-            float step = HandGeometry.DifficultyStep(spreadItems.Count, DrawWidth);
-
-            if (spreadItems[0].DrawHeight == step)
-                return;
-
-            foreach (var item in spreadItems)
-                item.DrawHeight = step;
 
             InvalidateLayout();
         }
@@ -838,41 +820,17 @@ namespace typebeat.Game.Screens.Select
             return (Math.Min(first, spreadIndices.First), Math.Max(last, spreadIndices.Last));
         }
 
-        /// <summary>
-        /// Mapsets keep their usual distance to the difficulties spread out beside them, and the selected difficulty has room for all of it
-        /// to be seen before the next one starts.
-        /// </summary>
-        protected override float GetSpacingBetweenPanels(CarouselItem top, CarouselItem bottom)
-        {
-            bool afterDifficulty = isSpreadOut(top);
-            bool beforeDifficulty = isSpreadOut(bottom);
-
-            if (afterDifficulty && beforeDifficulty)
-                return CheckModelEquality(top.Model, CurrentSelection) ? HandGeometry.CARD_WIDTH - top.DrawHeight : 0;
-
-            if (afterDifficulty)
-                return (HandGeometry.SlotLength - top.DrawHeight) / 2;
-
-            if (beforeDifficulty)
-                return (HandGeometry.SlotLength - bottom.DrawHeight) / 2;
-
-            return 0;
-
-            bool isSpreadOut(CarouselItem item) => grouping.BeatmapSetsGroupedTogether && item.Model is GroupedBeatmap;
-        }
-
         protected override double? GetScrollTarget()
         {
-            // The difficulties rest in the middle together, in the same place whichever of them is selected. So selecting one leaves it
-            // under the mouse, for the next click to start it.
+            // The difficulties rest with the middle one of them in the middle, in the same place whichever is selected. So selecting one
+            // leaves it under the mouse, for the next click to start it. When there are more than fit on screen, the hand turns just as
+            // far as it takes to show the selected one.
             if (spreadItems.Count > 0 && CurrentKeyboardSelectionItem is CarouselItem keyboardItem && spreadItems.Contains(keyboardItem))
             {
-                float step = spreadItems[0].DrawHeight;
+                double selectedMiddle = middleOf(keyboardItem);
+                float reach = HandGeometry.SelectedDifficultyReach(DrawWidth);
 
-                // The room after the selected one is there unless it is the last. Half of it keeps them about centred either way.
-                float width = step * (spreadItems.Count - 1) + (HandGeometry.CARD_WIDTH - step) / 2;
-
-                return middleOf(spreadItems[0]) + width / 2;
+                return Math.Clamp((middleOf(spreadItems[0]) + middleOf(spreadItems[^1])) / 2, selectedMiddle - reach, selectedMiddle + reach);
             }
 
             double? target = base.GetScrollTarget();
@@ -999,9 +957,6 @@ namespace typebeat.Game.Screens.Select
             // Before the carousel creates this frame's cards, so a change applied at once never shows the old view's cards.
             if (shuffle == null)
                 syncShownState();
-
-            if (spreadItems.Count > 0)
-                updateDifficultyStep();
 
             base.Update();
 
@@ -1217,20 +1172,6 @@ namespace typebeat.Game.Screens.Select
             }
         }
 
-        /// <summary>
-        /// How many slots the spread out difficulties are from the middle of the view: none while the middle is amongst them.
-        /// </summary>
-        private float spreadDistance
-        {
-            get
-            {
-                double left = middleOf(spreadItems[0]) - ViewMiddle;
-                double right = middleOf(spreadItems[^1]) - ViewMiddle;
-
-                return (float)(Math.Max(0, Math.Max(left, -right)) / HandGeometry.SlotLength);
-            }
-        }
-
         protected override void UpdatePanelLayout(Drawable panel)
         {
             var card = (HandCard)panel;
@@ -1298,17 +1239,6 @@ namespace typebeat.Game.Screens.Select
                 selected ? 0 : selectionFocusOffset,
                 HandGeometry.SETTLE_HALF_TIME, elapsed, DrawSize);
 
-            int spreadIndex = spreadItems.IndexOf(card.Item);
-
-            if (spreadIndex >= 0)
-            {
-                // Like a hand of playing cards, each difficulty lies over the one to its left, so the left edge of every one of them shows,
-                // where its rank and star rating are. That holds for the hovered one too, or it would cover the next one and keep the
-                // mouse from ever getting there.
-                SetPanelDepth(card, depthAt(spreadDistance) - spreadIndex * 0.01f);
-                return;
-            }
-
             // Front to back: the hovered card, the selected card, then by distance from the middle of the hand.
             SetPanelDepth(card, hovered ? -3000 : selected ? -2000 : depthAt(slot));
         }
@@ -1332,8 +1262,8 @@ namespace typebeat.Game.Screens.Select
             float depth = depthAt((float)((middleOf(destination) - ViewMiddle) / HandGeometry.SlotLength));
 
             if (card is HandCardMapset && spreadItems.Contains(destination))
-                // A stack, in front of the difficulties coming out of it.
-                depth = depthAt(spreadDistance) - 2;
+                // A stack, in front of the difficulties coming out of it, the hovered one included.
+                depth = -3001;
             else
                 // Mostly difficulties, behind the stack they go into, in the order they lay in.
                 depth += 2 - card.LeavingOffset * 0.01f;

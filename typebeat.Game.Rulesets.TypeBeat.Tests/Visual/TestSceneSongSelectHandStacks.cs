@@ -120,7 +120,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// However many difficulties there are, the left edge of every one shows and takes the mouse.
+        /// More difficulties than fit on screen: the hand turns to show the selected one.
         /// </summary>
         [Test]
         public void TestEveryDifficultyCanBeReached()
@@ -128,14 +128,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("select the mapset of many difficulties", () => select(large));
             AddUntilStep("they are spread out, and come to rest", () => spread().Length == difficulties[large] && isStill());
 
-            AddAssert("all of them are on screen", () => spread().All(c => c.X - HandGeometry.CARD_WIDTH / 2 > 0 && c.X + HandGeometry.CARD_WIDTH / 2 < carousel.DrawWidth));
-
             for (int i = 0; i < difficulties[large]; i++)
             {
                 int index = i;
 
-                AddStep($"move the mouse to the edge of difficulty {index}", () => InputManager.MoveMouseTo(spread()[index].ToScreenSpace(new Vector2(20, 60))));
-                AddUntilStep("it is hovered", () => spread()[index].IsHovered);
+                AddStep($"select difficulty {index}", () => carousel.CurrentBeatmap = ((GroupedBeatmap)spread()[index].Item!.Model).Beatmap);
+                AddUntilStep("it is selected", () => spread()[index].Selected.Value);
+                AddUntilStep("all of it is on screen", () => spread()[index].X, () => Is.InRange(HandGeometry.CARD_WIDTH / 2, carousel.DrawWidth - HandGeometry.CARD_WIDTH / 2));
             }
         }
 

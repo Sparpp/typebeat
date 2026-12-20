@@ -110,26 +110,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestDifficultiesLieCloserTogetherThanMapsets()
+        public void TestDifficultiesLieAsFarApartAsMapsets()
         {
-            AddStep("select the first difficulty", () => carousel.CurrentBeatmap = beatmapOf(spreadDifficulties()[0]));
-            waitForHand();
-
-            AddAssert("the selected one is clear of the next", () => distanceToNext(spreadDifficulties()[0]), () => Is.EqualTo(HandGeometry.CARD_WIDTH).Within(1));
-
-            AddStep("select the last difficulty", () => carousel.CurrentBeatmap = beatmapOf(spreadDifficulties()[^1]));
-            waitForHand();
-
-            AddAssert("others are close together", () => distanceToNext(spreadDifficulties()[0]), () => Is.EqualTo(HandGeometry.DIFFICULTY_STEP).Within(1));
-            AddAssert("which is closer than mapsets are", () => HandGeometry.DIFFICULTY_STEP, () => Is.LessThan(HandGeometry.SlotLength * 0.75f));
-
-            AddAssert("mapsets keep their distance, to each other and to the difficulties", () =>
+            foreach (int selected in new[] { 0, 1 })
             {
-                var cards = handInOrder();
-                return Enumerable.Range(0, cards.Length - 1)
-                                 .Where(i => cards[i] is HandCardMapset || cards[i + 1] is HandCardMapset)
-                                 .All(i => Math.Abs(distanceToNext(cards[i]) - HandGeometry.SlotLength) < 1);
-            });
+                AddStep($"select difficulty {selected}", () => carousel.CurrentBeatmap = beatmapOf(spreadDifficulties()[selected]));
+                waitForHand();
+
+                AddAssert("every card is one slot from the next", () => handInOrder().SkipLast(1).Select(distanceToNext), () => Is.All.EqualTo(HandGeometry.SlotLength).Within(1));
+            }
         }
 
         /// <summary>
@@ -146,11 +135,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep($"select difficulty {from}", () => carousel.CurrentBeatmap = beatmapOf(spreadDifficulties()[from]));
             waitForHand();
 
-            AddStep($"click the edge of difficulty {to}", () =>
+            AddStep($"click difficulty {to}", () =>
             {
                 tiltBefore = spreadDifficulties()[0].Rotation;
                 target = beatmapOf(spreadDifficulties()[to]);
-                clickAt(spreadDifficulties()[to], 30);
+                clickAt(spreadDifficulties()[to], HandGeometry.CARD_WIDTH / 2);
             });
             AddAssert("it is selected", () => carousel.CurrentBeatmap, () => Is.EqualTo(target));
             AddAssert("it is not started", () => songSelect.Started, () => Is.Null);
