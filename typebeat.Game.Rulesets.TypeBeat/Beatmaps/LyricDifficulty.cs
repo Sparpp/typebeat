@@ -68,11 +68,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// </summary>
         private const double freestyle_cost_weight = 0.25;
 
-        /// <summary>
-        /// What one hold's RELEASE is worth, as a fraction of an ordinary cell: a keypress with a real
-        /// deadline and no letter to find, which is how freestyle is priced too.
-        /// </summary>
-        private const double hold_release_weight = 0.5;
+        /// <summary>The beat a hold reads when the caller gives no timing: the 120 BPM row LyricOsuFormat writes for a map without authored timing.</summary>
+        private const double default_beat_length_ms = 500;
 
         private const double density_epsilon = 1e-9;
 
@@ -108,13 +105,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             public readonly bool Scored;
             public readonly double ExtraInputs;
 
-            /// <summary>The word's hold releases in real time, ascending, or null when it has none. Each is a press of its own.</summary>
-            public readonly double[]? Releases;
+            /// <summary>The word's hold repeats in real time, ascending, or null when it has none. Each is a press of its own.</summary>
+            public readonly double[]? Repeats;
 
             public double End => Start + Span;
 
             public Word(double start, double span, double cells, int lineIndex, string token, double[]? groups, double z, bool scored, double[]? groupEnds = null, double extraInputs = 0,
-                        double[]? releases = null)
+                        double[]? repeats = null)
             {
                 Start = start;
                 Span = span;
@@ -126,7 +123,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 Z = z;
                 Scored = scored;
                 ExtraInputs = extraInputs;
-                Releases = releases;
+                Repeats = repeats;
             }
         }
 
@@ -287,9 +284,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// Stars for the given lyric lines, under a clock <paramref name="rate"/> (1 = no mod) and
         /// the cell stream <paramref name="literate"/> selects (false = the default stripped,
         /// lower-case stream; true = the authored chars, marks included, i.e. the Literate mod).
+        /// <paramref name="beatLengthAt"/> is the map's beat length at a beatmap time, which paces its holds.
         /// </summary>
-        public static double Compute(IEnumerable<LyricLine> lines, double rate = 1, bool literate = false, EnduranceAxis enduranceAxis = Live, JudgementArm judgementArm = JudgementArm.None)
-            => ComputeDetail(lines, rate, literate, enduranceAxis, judgementArm).Stars;
+        public static double Compute(IEnumerable<LyricLine> lines, double rate = 1, bool literate = false, EnduranceAxis enduranceAxis = Live, JudgementArm judgementArm = JudgementArm.None,
+                                     Func<double, double>? beatLengthAt = null)
+            => ComputeDetail(lines, rate, literate, enduranceAxis, judgementArm, beatLengthAt).Stars;
 
         /// <summary>
         /// The full rating: the stars plus the difficult-character count, the Target WPM readout and
@@ -298,8 +297,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// <para><paramref name="enduranceAxis"/> names the reading, and the chunked endurance axis
         /// is the only one there is (see <see cref="EnduranceAxis"/>).</para>
         /// </summary>
-        public static ModelResult ComputeDetail(IEnumerable<LyricLine> lines, double rate = 1, bool literate = false, EnduranceAxis enduranceAxis = Live, JudgementArm judgementArm = JudgementArm.None)
-            => ComputeDetail(lines, rate, literate, enduranceAxis, judgementArm, ShippedScores);
+        public static ModelResult ComputeDetail(IEnumerable<LyricLine> lines, double rate = 1, bool literate = false, EnduranceAxis enduranceAxis = Live, JudgementArm judgementArm = JudgementArm.None,
+                                                Func<double, double>? beatLengthAt = null)
+            => ComputeDetail(lines, rate, literate, enduranceAxis, judgementArm, ShippedScores, beatLengthAt);
 
         /// <summary>
         /// As above, with the per-line SCORE SOURCE chosen by the caller. The shipped source is
@@ -307,7 +307,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// before typability existed passes <see cref="NoScores"/>, exactly as the chunked axis's
         /// own fixture does through <see cref="RateChunked"/>.
         /// </summary>
-        internal static ModelResult ComputeDetail(IEnumerable<LyricLine> lines, double rate, bool literate, EnduranceAxis enduranceAxis, JudgementArm judgementArm, LyricScoreSource scores)
+        internal static ModelResult ComputeDetail(IEnumerable<LyricLine> lines, double rate, bool literate, EnduranceAxis enduranceAxis, JudgementArm judgementArm, LyricScoreSource scores,
+                                                  Func<double, double>? beatLengthAt = null)
         {
             var lineList = lines as IReadOnlyList<LyricLine> ?? lines.ToList();
 
@@ -323,7 +324,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 },
             };
 
-            return ComputeChunked(lineList, rate, literate, scores, armSettings);
+            return ComputeChunked(lineList, rate, literate, scores, armSettings, beatLengthAt);
         }
 
         /// <summary>
@@ -343,13 +344,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// milliseconds and the window lengths are real durations, so a faster clock can name a
         /// different window. Display only: nothing in the rating reads it.</para>
         /// </summary>
-        public static double TargetWpm(IEnumerable<LyricLine> lines, double rate = 1, bool literate = false)
+        public static double TargetWpm(IEnumerable<LyricLine> lines, double rate = 1, bool literate = false, Func<double, double>? beatLengthAt = null)
         {
             var lineList = lines as IReadOnlyList<LyricLine> ?? lines.ToList();
             ChunkedEndurance.Settings settings = ChunkedEndurance.Live;
 
             // No typability reaches the figure, so no line is scored for it.
-            List<Word>? words = SortedWords(lineList, rate, literate, NoScores, settings.span_ms, out double t0, out double t1);
+            List<Word>? words = SortedWords(lineList, rate, literate, NoScores, settings.span_ms, beatLengthAt, out double t0, out double t1);
 
             if (words == null)
                 return 0;
@@ -464,10 +465,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         }
 
         /// <summary>
-        /// The keypresses a word asks for: <see cref="TypeableCellCount"/> plus one per hold release.
+        /// A hold read as the stylised spelling it replaces: its key pressed again every half beat after its start,
+        /// at the beat in effect there, until it ends. Beatmap time.
+        /// </summary>
+        internal static IEnumerable<double> HoldRepeats(WordHold hold, Func<double, double>? beatLengthAt)
+        {
+            double step = (beatLengthAt?.Invoke(hold.StartTime) ?? default_beat_length_ms) / 2;
+
+            if (!(step > 0))
+                yield break;
+
+            for (int k = 1; hold.StartTime + k * step < hold.EndTime; k++)
+                yield return hold.StartTime + k * step;
+        }
+
+        /// <summary>
+        /// The keypresses a word asks for: <see cref="TypeableCellCount"/> plus one per hold repeat.
         /// </summary>
         internal static double PressCount(Word word, bool literate)
-            => TypeableCellCount(word.Token, literate) + (word.Releases?.Length ?? 0);
+            => TypeableCellCount(word.Token, literate) + (word.Repeats?.Length ?? 0);
 
         /// <summary>
         /// The CHARACTER boundaries a map's timing actually has: every keypress's own point target on
@@ -538,7 +554,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// when there is nothing to rate (no typeable word, or a rate that is not a clock). Shared by
         /// the rating and the Target WPM scan so the two lay out one timeline.
         /// </summary>
-        private static List<Word>? SortedWords(IReadOnlyList<LyricLine> lines, double rate, bool literate, LyricScoreSource scores, double spanFloorMs, out double t0, out double t1)
+        private static List<Word>? SortedWords(IReadOnlyList<LyricLine> lines, double rate, bool literate, LyricScoreSource scores, double spanFloorMs, Func<double, double>? beatLengthAt,
+                                               out double t0, out double t1)
         {
             t0 = 0;
             t1 = 0;
@@ -546,7 +563,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             if (rate <= 0)
                 return null;
 
-            var words = BuildWords(lines, rate, literate, scores, spanFloorMs);
+            var words = BuildWords(lines, rate, literate, scores, spanFloorMs, beatLengthAt);
 
             if (words.Count == 0)
                 return null;
@@ -580,9 +597,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             bool literate,
             LyricScoreSource scores,
             ChunkedEndurance.Settings settings,
-            bool decideRuns = true)
+            bool decideRuns = true,
+            Func<double, double>? beatLengthAt = null)
         {
-            List<Word>? words = SortedWords(lines, rate, literate, scores, settings.span_ms, out double t0, out double t1);
+            List<Word>? words = SortedWords(lines, rate, literate, scores, settings.span_ms, beatLengthAt, out double t0, out double t1);
 
             if (words == null)
                 return new ChunkedRating(ChunkedEndurance.EmptyReport(settings), 0, 0, 0, 0, false, 0);
@@ -649,7 +667,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             if (decideRuns && modShapedPlay && settings.chunk_merge_mode is ChunkedEndurance.merge_runs or ChunkedEndurance.merge_runs_gated)
             {
                 ChunkedEndurance.Settings baseSettings = settings with { complexity_mod = ChunkedEndurance.mod_none };
-                ChunkedRating baseRating = RateChunked(lines, rate, literate: false, scores, baseSettings, decideRuns: false);
+                ChunkedRating baseRating = RateChunked(lines, rate, literate: false, scores, baseSettings, decideRuns: false, beatLengthAt);
 
                 baseRuns = baseRating.Report.RunSpans;
             }
@@ -678,9 +696,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             double rate,
             bool literate,
             LyricScoreSource scores,
-            ChunkedEndurance.Settings settings)
+            ChunkedEndurance.Settings settings,
+            Func<double, double>? beatLengthAt)
         {
-            ChunkedRating rating = RateChunked(lines, rate, literate, scores, settings);
+            ChunkedRating rating = RateChunked(lines, rate, literate, scores, settings, beatLengthAt: beatLengthAt);
 
             return new ModelResult
             {
@@ -713,7 +732,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// axis's fixture was emitted with no scores at all) and the floor on a word's sung span,
         /// which is a dial of the axis that reads it rather than a property of the map.
         /// </summary>
-        internal static List<Word> BuildWords(IReadOnlyList<LyricLine> lines, double rate, bool literate, LyricScoreSource scores, double spanFloorMs)
+        internal static List<Word> BuildWords(IReadOnlyList<LyricLine> lines, double rate, bool literate, LyricScoreSource scores, double spanFloorMs, Func<double, double>? beatLengthAt = null)
         {
             var words = new List<Word>();
             var inputSegments = new Dictionary<int, IReadOnlyList<PolyglotDifficulty.InputSegment>>();
@@ -815,14 +834,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     if (j < line.Units.Count && PolyglotDifficulty.SegmentsFor(line.Units[j]) is { Count: > 0 } segments)
                         inputSegments[words.Count] = segments;
 
-                    // WORD OBJECTS: each hold adds its release as a press of its own.
+                    // WORD OBJECTS: each hold adds its repeats as presses of their own.
                     TimedUnit? objectsUnit = j < line.Units.Count && !line.Units[j].Objects.IsEmpty ? line.Units[j] : null;
-                    double[]? releases = objectsUnit == null ? null : RatedHolds(objectsUnit, token).Select(h => h.EndTime / rate).OrderBy(t => t).ToArray();
+                    double[]? repeats = objectsUnit == null ? null : RatedHolds(objectsUnit, token).SelectMany(h => HoldRepeats(h, beatLengthAt)).Select(t => t / rate).OrderBy(t => t).ToArray();
 
-                    if (releases is { Length: 0 })
-                        releases = null;
+                    if (repeats is { Length: 0 })
+                        repeats = null;
 
-                    double cellMass = chars + freestyle_cost_weight * freestyle + hold_release_weight * (releases?.Length ?? 0);
+                    double cellMass = chars + freestyle_cost_weight * freestyle + (repeats?.Length ?? 0);
 
                     words.Add(new Word(
                         unitStart / rate,
@@ -834,7 +853,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                         z,
                         scored,
                         groupEnds, j < line.Units.Count ? PolyglotDifficulty.ExtraInputs(line.Units[j]) : 0,
-                        releases));
+                        repeats));
                 }
 
                 if (!literate)
@@ -851,7 +870,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 if (literate && i + 1 < words.Count && words[i + 1].LineIndex == words[i].LineIndex)
                 {
                     Word w = words[i];
-                    words[i] = new Word(w.Start, w.Span, w.Cells + 1, w.LineIndex, w.Token, w.Groups, w.Z, w.Scored, w.GroupEnds, w.ExtraInputs, w.Releases);
+                    words[i] = new Word(w.Start, w.Span, w.Cells + 1, w.LineIndex, w.Token, w.Groups, w.Z, w.Scored, w.GroupEnds, w.ExtraInputs, w.Repeats);
                 }
             }
 
@@ -920,7 +939,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
                 Word word = words[index];
                 words[index] = new Word(word.Start, word.Span, word.Cells + 1, word.LineIndex,
-                    word.Token, word.Groups, word.Z, word.Scored, word.GroupEnds, word.ExtraInputs, word.Releases);
+                    word.Token, word.Groups, word.Z, word.Scored, word.GroupEnds, word.ExtraInputs, word.Repeats);
             }
         }
 
@@ -971,7 +990,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     ? new Word(word.Start - pause, word.Span, word.Cells, word.LineIndex, word.Token,
                         word.Groups?.Select(g => g - pause).ToArray(), word.Z, word.Scored,
                         word.GroupEnds?.Select(g => g - pause).ToArray(), word.ExtraInputs,
-                        word.Releases?.Select(r => r - pause).ToArray())
+                        word.Repeats?.Select(r => r - pause).ToArray())
                     : word;
 
                 // Each keypress carries its OWN weight, fixed BEFORE the search: an easy keypress
@@ -1011,7 +1030,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// </summary>
         private static void PressIntervals(Word word, double early, double late, bool literate, List<Interval> into, Shelter shelter)
         {
-            if (word.Releases == null)
+            if (word.Repeats == null)
             {
                 typedIntervals(word, early, late, literate, into, shelter);
                 return;
@@ -1020,43 +1039,43 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             var all = new List<Interval>();
             typedIntervals(word, early, late, literate, all, shelter);
 
-            // THE STREAM STAYS IN TIME ORDER: the complexity scan reads presses by index, so a release
+            // THE STREAM STAYS IN TIME ORDER: the complexity scan reads presses by index, so a repeat
             // goes right after the last press whose POINT target is at or before it (ties after
             // the press). Placement reads the point targets, never the arm's widened intervals, so every
-            // reading of the same word puts its releases at the same indices.
+            // reading of the same word puts its repeats at the same indices.
             var points = new List<Interval>();
             typedIntervals(word, 0, 0, literate, points, Shelter.Point);
 
-            double[] releases = word.Releases;
-            int[] after = new int[releases.Length];
+            double[] repeats = word.Repeats;
+            int[] after = new int[repeats.Length];
 
-            for (int r = 0; r < releases.Length; r++)
+            for (int r = 0; r < repeats.Length; r++)
             {
                 after[r] = -1;
 
                 for (int j = 0; j < all.Count; j++)
                 {
-                    if (points[j].Lo <= releases[r])
+                    if (points[j].Lo <= repeats[r])
                         after[r] = j;
                 }
             }
 
-            // A release is point-judged under every arm: no shelter moves it.
-            void addReleasesAfter(int j)
+            // A repeat is point-judged under every arm: no shelter moves it.
+            void addRepeatsAfter(int j)
             {
-                for (int r = 0; r < releases.Length; r++)
+                for (int r = 0; r < repeats.Length; r++)
                 {
                     if (after[r] == j)
-                        into.Add(new Interval(releases[r] - early, releases[r] + late));
+                        into.Add(new Interval(repeats[r] - early, repeats[r] + late));
                 }
             }
 
-            addReleasesAfter(-1);
+            addRepeatsAfter(-1);
 
             for (int j = 0; j < all.Count; j++)
             {
                 into.Add(all[j]);
-                addReleasesAfter(j);
+                addRepeatsAfter(j);
             }
         }
 

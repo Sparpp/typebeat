@@ -951,9 +951,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// miss penalty is judged against. 0 for a rate the formula cannot price, which prices any miss on such a play as a
         /// zeroed cleanliness term rather than falling back to the map's cell count.
         /// </summary>
-        public static double DifficultCharactersFor(IEnumerable<LyricLine> lines, IReadOnlyList<Mod>? mods, string? language = null)
+        public static double DifficultCharactersFor(IEnumerable<LyricLine> lines, IReadOnlyList<Mod>? mods, string? language = null, Func<double, double>? beatLengthAt = null)
             => PolyglotRatingSupport.Supports(lines, mods, language) && PerformancePointsDisplay.RateFor(mods) is double rate
-                ? LyricDifficulty.ComputeDetail(PolyglotDifficulty.LinesFor(lines, mods, language), rate, IsLiterate(mods), LyricDifficulty.Live, JudgementArmFor(mods)).DifficultCharacters
+                ? LyricDifficulty.ComputeDetail(PolyglotDifficulty.LinesFor(lines, mods, language), rate, IsLiterate(mods), LyricDifficulty.Live, JudgementArmFor(mods), beatLengthAt).DifficultCharacters
                 : 0;
 
         /// <summary>
@@ -1000,8 +1000,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             return 1 - 0.60 * remaining * remaining;
         }
 
-        public static double? StarsFor(IEnumerable<LyricLine> lines, IReadOnlyList<Mod>? mods, string? language = null)
-            => PolyglotRatingSupport.Supports(lines, mods, language) && PerformancePointsDisplay.RateFor(mods) is double rate ? LyricDifficulty.Compute(PolyglotDifficulty.LinesFor(lines, mods, language), rate, IsLiterate(mods), LyricDifficulty.Live, JudgementArmFor(mods)) : (double?)null;
+        public static double? StarsFor(IEnumerable<LyricLine> lines, IReadOnlyList<Mod>? mods, string? language = null, Func<double, double>? beatLengthAt = null)
+            => PolyglotRatingSupport.Supports(lines, mods, language) && PerformancePointsDisplay.RateFor(mods) is double rate ? LyricDifficulty.Compute(PolyglotDifficulty.LinesFor(lines, mods, language), rate, IsLiterate(mods), LyricDifficulty.Live, JudgementArmFor(mods), beatLengthAt) : (double?)null;
 
         /// <summary>
         /// The mod multiplier for a play. There is NO rate term here on purpose: DT / HT are priced

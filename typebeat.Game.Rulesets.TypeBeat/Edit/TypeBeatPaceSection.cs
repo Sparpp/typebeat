@@ -197,6 +197,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             int version = ++refreshVersion;
             var objects = Beatmap.HitObjects.OfType<TypeBeatHitObject>().ToList();
+            var timing = Beatmap.ControlPointInfo.DeepClone();
 
             Task.Run(() =>
             {
@@ -205,7 +206,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 try
                 {
-                    var snapshot = new TypeBeatBeatmap { HitObjects = objects };
+                    var snapshot = new TypeBeatBeatmap { HitObjects = objects, ControlPointInfo = timing };
                     profile = snapshot.GetTypingPace();
 
                     // Chars per word over the lines as written, the quantity the website divides out

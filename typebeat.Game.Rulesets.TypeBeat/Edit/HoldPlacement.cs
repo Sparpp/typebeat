@@ -16,8 +16,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>Gameplay lets a hold touch only the cuts beside its letter, so the editor keeps this far clear of the others.</summary>
         private const double cut_margin_ms = 0.001;
 
-        /// <summary>How far past its letter's target a hold end is kept, so rounding never puts it on the target.</summary>
+        /// <summary>How far past its letter's target, and past its own start, a hold end is kept.</summary>
         private const double hold_end_past_due_ms = 1;
+
+        /// <summary>The least a new hold spans, where it fits.</summary>
+        private const double new_hold_ms = 100;
 
         /// <summary>
         /// Where a hold on <paramref name="charIndex"/> may sit: inside its subdivision and stretch, clear of the other
@@ -85,12 +88,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             double end = endsStretch ? stretchEnd : start + (stretchEnd - start) / 2;
 
             if (!HeldWord.EndsAfterItsLetter(end, due))
-                end = due + HeldWord.MIN_HOLD_MS;
+                end = due + new_hold_ms;
 
             // Grow toward the available end before borrowing earlier time from the syllable.
             start = Math.Max(bounds.Lower, start);
-            end = Math.Min(bounds.Upper, Math.Max(end, Math.Max(start + HeldWord.MIN_HOLD_MS, due + hold_end_past_due_ms)));
-            start = Math.Max(bounds.Lower, Math.Min(start, end - HeldWord.MIN_HOLD_MS));
+            end = Math.Min(bounds.Upper, Math.Max(end, Math.Max(start + new_hold_ms, due + hold_end_past_due_ms)));
+            start = Math.Max(bounds.Lower, Math.Min(start, end - new_hold_ms));
 
             var hold = new WordHold(charIndex, start, end);
             var holds = HeldWord.UsableHolds(unit).Append(hold).OrderBy(h => h.Char).ToArray();
@@ -107,8 +110,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if ((moveStart && hold.Char == 0) || GetBounds(unit, hold.Char) is not { } bounds)
                 return null;
 
-            double lower = moveStart ? bounds.Lower : Math.Max(hold.StartTime + HeldWord.MIN_HOLD_MS, HeldWord.LetterDueAt(unit, hold.Char) + hold_end_past_due_ms);
-            double upper = moveStart ? hold.EndTime - HeldWord.MIN_HOLD_MS : bounds.Upper;
+            double lower = moveStart ? bounds.Lower : Math.Max(hold.StartTime, HeldWord.LetterDueAt(unit, hold.Char)) + hold_end_past_due_ms;
+            double upper = moveStart ? hold.EndTime - hold_end_past_due_ms : bounds.Upper;
             return upper >= lower ? Math.Clamp(proposedTime, lower, upper) : null;
         }
 

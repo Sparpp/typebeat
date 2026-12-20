@@ -53,7 +53,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             bool literate = HitObjects.Any(h => h.Literate);
             var lines = paceLinesFor(HitObjects.Select(h => h.Line).ToList(), literate);
             var curve = LyricWpmCurve.Compute(lines, rate: rate);
-            var pace = LyricPaceStatistics.Compute(lines, literate, rate);
+            var pace = LyricPaceStatistics.Compute(lines, literate, rate, beatLengthAt);
 
             // Nothing to draw (no typeable cell at all, or fewer than 16 cells)
             // reports null so the wedge hides the section instead of showing a flat empty graph.
@@ -95,6 +95,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             return freestyle == 0 ? 0 : 100.0 * freestyle / (freestyle + others);
         }
 
+        private double beatLengthAt(double time) => ControlPointInfo.TimingPointAt(time).BeatLength;
+
         private IReadOnlyList<LyricLine> paceLinesFor(IReadOnlyList<LyricLine> lines, bool literate)
         {
             var polyglot = HitObjects.FirstOrDefault(h => h.Polyglot);
@@ -117,7 +119,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             var lines = HitObjects.Select(h => h.Line).ToList();
             bool literate = HitObjects.Any(h => h.Literate);
             var paceLines = paceLinesFor(lines, literate);
-            var pace = LyricPaceStatistics.Compute(paceLines, literate);
+            var pace = LyricPaceStatistics.Compute(paceLines, literate, beatLengthAt: beatLengthAt);
 
             // How much typing the map is, in the unit the player thinks in. The total comes from the
             // same pass that produces Average WPM below, so the two can never disagree: a word is a
@@ -169,7 +171,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                         return cached;
                 }
 
-                var value = LyricPaceStatistics.Compute(paceLines, literate, rate);
+                var value = LyricPaceStatistics.Compute(paceLines, literate, rate, beatLengthAt);
 
                 lock (pacedByRate)
                     pacedByRate[rate] = value;
@@ -207,7 +209,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
             // These display scales use the same text and timing model as SR, with fixed catalogue
             // anchors. Cache only the rhythm scalar, keyed by both clock and judgement arm.
-            var baseRating = LyricDifficulty.RateChunked(lines, 1, literate, LyricDifficulty.ShippedScores, ChunkedEndurance.Active);
+            var baseRating = LyricDifficulty.RateChunked(lines, 1, literate, LyricDifficulty.ShippedScores, ChunkedEndurance.Active, beatLengthAt: beatLengthAt);
             var rhythmLoads = new Dictionary<(double Rate, LyricDifficulty.JudgementArm Arm), double>
             {
                 [(1, LyricDifficulty.JudgementArm.None)] = rhythmLoad(baseRating.Report),
@@ -241,7 +243,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                                 _ => ChunkedEndurance.mod_none,
                             },
                         };
-                        var report = LyricDifficulty.RateChunked(lines, rate, literate, LyricDifficulty.ShippedScores, settings).Report;
+                        var report = LyricDifficulty.RateChunked(lines, rate, literate, LyricDifficulty.ShippedScores, settings, beatLengthAt: beatLengthAt).Report;
                         rhythmLoads[(rate, arm)] = load = rhythmLoad(report);
                     }
                 }

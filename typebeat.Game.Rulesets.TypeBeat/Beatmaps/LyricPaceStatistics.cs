@@ -239,7 +239,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// re-expressed at is a duration the faster clock also shortens - so it is recomputed through
         /// the difficulty model's timeline at this rate rather than multiplied (see <see cref="TargetWpm"/>).
         /// </param>
-        public static LyricPaceStatistics Compute(IEnumerable<LyricLine> lines, bool literate = false, double rate = 1)
+        /// <param name="beatLengthAt">The map's beat length at a beatmap time, which paces its holds in the target.</param>
+        public static LyricPaceStatistics Compute(IEnumerable<LyricLine> lines, bool literate = false, double rate = 1, Func<double, double>? beatLengthAt = null)
         {
             // Materialised because the target below reads the same lines again through the
             // difficulty model, and a caller is free to hand in a lazy sequence.
@@ -339,7 +340,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 // means: a faster clock does not merely scale the figures it finds, it moves the reading
                 // durations (the timeline is binned in REAL milliseconds) and can therefore name a
                 // different window. Scaling the rate-1 target would answer a different question.
-                targetWpm = LyricDifficulty.TargetWpm(lineList, rate, literate);
+                targetWpm = LyricDifficulty.TargetWpm(lineList, rate, literate, beatLengthAt);
             }
             catch (InvalidOperationException)
             {

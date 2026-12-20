@@ -1130,6 +1130,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     var displayed = originalView ? OriginalLyricSubdivisions.Project(unit, language) : unit;
                     runs = PausedWord.DisplayRuns(originalView ? displayed.Text : display, displayed, unit.StartTime, unit.EndTime,
                         originalView ? Typeability.IsPolyglotTypeCell : null);
+
+                    // Holds index the typed text, not the original's.
+                    if (!originalView)
+                        runs = HeldRuns(runs, unit);
+
                     runsUnit = unit;
                     runsDisplay = display;
                     runsOriginalView = originalView;

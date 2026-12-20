@@ -53,7 +53,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             {
                 return LyricDifficulty.ComputeDetail(PolyglotDifficulty.LinesFor(
                     playableBeatmap.HitObjects.OfType<TypeBeatHitObject>().Select(h => h.Line), mods,
-                    Mods.TypeBeatModPolyglot.LanguageFor(playableBeatmap)), rate * playbackRate, PerformancePoints.IsLiterate(mods), LyricDifficulty.Live, PerformancePoints.JudgementArmFor(mods));
+                    Mods.TypeBeatModPolyglot.LanguageFor(playableBeatmap)), rate * playbackRate, PerformancePoints.IsLiterate(mods), LyricDifficulty.Live, PerformancePoints.JudgementArmFor(mods),
+                    t => playableBeatmap.ControlPointInfo.TimingPointAt(t).BeatLength);
             }
             catch (InvalidOperationException) when (playbackRate != 1)
             {
