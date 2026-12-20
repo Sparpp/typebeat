@@ -27,6 +27,13 @@ namespace typebeat.Game.Screens.Select
         {
             private const float heading_line_height = 35f;
             private const float controls_height = 22f;
+
+            /// <summary>
+            /// How far the controls row ("Showing" and the eye) sits from where the layout puts it, negative is up. Moves the row
+            /// only: the backdrop and the scores below keep their places. Only under the top bar; with its own heading line the
+            /// row keeps clear of the heading.
+            /// </summary>
+            private const float controls_offset = -2f;
             private const float spacing = 5f;
 
             /// <summary>
@@ -58,7 +65,7 @@ namespace typebeat.Game.Screens.Select
                 base.Update();
 
                 headingLine.Alpha = HeadingShown ? 1 : 0;
-                controlsLine.Y = controlsTop;
+                controlsLine.Y = controlsTop + (HeadingShown ? 0 : controls_offset);
 
                 // Without the heading line, the top of this header is the bottom edge of the top bar, so the backdrop hangs from it.
                 float backdropTop = HeadingShown ? controlsTop - backdrop_top_extent : 0;
