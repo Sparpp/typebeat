@@ -1,4 +1,4 @@
-// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
@@ -12,6 +12,7 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Tests.Visual;
 using osuTK.Input;
 
@@ -177,15 +178,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             showLineOne();
 
-            AddStep("settle on the second anchor", () => InputManager.MoveMouseTo(strip().BackingAnchorOf(lineAt(0), 1)));
+            float lineStart = 0;
+
+            AddStep("settle on the second anchor", () =>
+            {
+                InputManager.MoveMouseTo(strip().BackingAnchorOf(lineAt(0), 1));
+                lineStart = strip().ToScreenSpace(new Vector2(strip().PositionOf(1000), 0)).X;
+            });
             AddStep("press", () => InputManager.PressButton(MouseButton.Left));
             AddStep("start the drag", () => InputManager.MoveMouseTo(strip().BackingAnchorOf(lineAt(0), 1).ScreenSpaceDrawQuad.Centre - new Vector2(40, 0)));
-            AddStep("drag it past the line's left end", () =>
-            {
-                var target = strip().ToScreenSpace(new Vector2(strip().PositionOf(1000) - 30, 0));
-                InputManager.MoveMouseTo(new Vector2(target.X, strip().BackingAnchorOf(lineAt(0), 1).ScreenSpaceDrawQuad.Centre.Y));
-            });
+
+            // While it is dragged, gameplay takes the editor's place, and the drag carries on against the strip as it was.
+            AddUntilStep("gameplay is up in the editor's place", () => Editor.PreviewShown && Editor.ChildrenOfType<BackingVocalPreview>().Single().Display != null);
+            AddStep("drag it past the line's left end", () => InputManager.MoveMouseTo(new Vector2(lineStart - 30, InputManager.CurrentState.Mouse.Position.Y)));
             AddStep("release", () => InputManager.ReleaseButton(MouseButton.Left));
+            AddUntilStep("the editor is back", () => !Editor.PreviewShown && Editor.EditorContent.Alpha == 1);
 
             AddAssert("the word now pops up at the very start of the line", () => lineAt(0).Line.BackingVocals[1].Anchor == 0);
             AddAssert("its time is unchanged", () => lineAt(0).Line.BackingVocals[1].StartTime == 3800);
@@ -202,6 +209,50 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddUntilStep("it is back on its default place", () => lineAt(0).Line.BackingVocals[1].Anchor == null);
             AddAssert("and the line's start never moved", () => lineAt(0).Line.StartTime == 1000);
+        }
+
+        /// <summary>
+        /// Dragging an anchor puts gameplay in the editor's place, at the moment its word pops up, with song select's background
+        /// reveal: the word follows the mouse there, and letting go brings the editor back.
+        /// </summary>
+        [Test]
+        public void TestDraggingAnAnchorShowsGameplayInTheEditorsPlace()
+        {
+            BackingVocalPreview preview = null!;
+            float wordX = 0;
+
+            showLineOne();
+
+            AddStep("settle on the second anchor", () => InputManager.MoveMouseTo(strip().BackingAnchorOf(lineAt(0), 1)));
+            AddStep("press", () => InputManager.PressButton(MouseButton.Left));
+            AddAssert("a press alone leaves the editor", () => !Editor.PreviewShown);
+            AddStep("start the drag", () => InputManager.MoveMouseTo(InputManager.CurrentState.Mouse.Position - new Vector2(30, 0)));
+
+            AddUntilStep("gameplay is up in the editor's place", () => Editor.PreviewShown && (preview = Editor.ChildrenOfType<BackingVocalPreview>().Single()).Display != null);
+            AddUntilStep("and the editor has gone", () => Editor.EditorContent.Alpha == 0);
+            AddAssert("at the moment the word has popped up", () => preview.Moment, () => Is.EqualTo(3800 + LyricLineDisplay.BACKING_POP_DURATION_MS));
+            AddUntilStep("its line shows both its words", () => preview.Display!.BackingVocalText(0).Alpha == 1 && preview.Display!.BackingVocalText(1).Alpha == 1);
+            AddUntilStep("settled in place", () => preview.Scale == Vector2.One && preview.Alpha == 1 && preview.Width == 1);
+
+            AddStep("note where the word is", () => wordX = preview.Display!.BackingVocalText(1).ScreenSpaceDrawQuad.Centre.X);
+            AddStep("drag right", () => InputManager.MoveMouseTo(InputManager.CurrentState.Mouse.Position + new Vector2(60, 0)));
+            AddUntilStep("the word moves right with it", () => preview.Display!.BackingVocalText(1).ScreenSpaceDrawQuad.Centre.X > wordX + 5);
+            AddUntilStep("to the place now stored", () => preview.Display!.BackingStageFractionAt(preview.Display!.BackingVocalText(1).ScreenSpaceDrawQuad.Centre),
+                () => Is.EqualTo(lineAt(0).Line.BackingVocals[1].Anchor).Within(0.002));
+            AddAssert("the other word stays where it was", () => lineAt(0).Line.BackingVocals[0].Anchor == null);
+
+            AddStep("let go", () => InputManager.ReleaseButton(MouseButton.Left));
+            AddUntilStep("the editor comes back", () => !Editor.PreviewShown && Editor.EditorContent.Alpha == 1 && Editor.EditorContent.Scale == Vector2.One);
+            AddUntilStep("and the preview is gone", () => !Editor.ChildrenOfType<BackingVocalPreview>().Any());
+
+            AddStep("double-click the anchor", () =>
+            {
+                InputManager.MoveMouseTo(strip().BackingAnchorOf(lineAt(0), 1));
+                InputManager.Click(MouseButton.Left);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("it is back on its default place", () => lineAt(0).Line.BackingVocals[1].Anchor == null);
+            AddAssert("with no gameplay shown for a click", () => !Editor.PreviewShown);
         }
 
         [Test]

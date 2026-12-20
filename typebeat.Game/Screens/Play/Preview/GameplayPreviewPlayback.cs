@@ -41,6 +41,9 @@ namespace typebeat.Game.Screens.Play.Preview
     /// time at once instead of walking back through every frame in between. Nothing is lost by it: a replay is fed
     /// frame by frame at each frame's own time, however far a tick moves. The gameplay fades out before the jump and
     /// back in after it.</para>
+    ///
+    /// <para>A STILL (<see cref="Still"/>) shows one moment of a real map instead, held there: its clock never runs, and the
+    /// map's own background and files (a lyric font it bundles) come from the working beatmap it is a copy of.</para>
     /// </summary>
     public partial class GameplayPreviewPlayback : CompositeDrawable
     {
@@ -54,6 +57,8 @@ namespace typebeat.Game.Screens.Play.Preview
         private readonly IReadOnlyList<Mod> mods;
         private readonly double loopStart;
         private readonly double loopEnd;
+        private readonly WorkingBeatmap? source;
+        private readonly bool still;
 
         private readonly StopwatchClock stopwatch = new StopwatchClock();
         private readonly Bindable<double> dimLevel = new Bindable<double>();
@@ -81,10 +86,26 @@ namespace typebeat.Game.Screens.Play.Preview
         /// <param name="loopStart">The time the demo starts from, and goes back to.</param>
         /// <param name="loopEnd">The time it goes back at.</param>
         public GameplayPreviewPlayback(Ruleset ruleset, IBeatmap beatmap, IReadOnlyList<Mod> mods, double loopStart, double loopEnd)
+            : this(ruleset, beatmap, null, mods, loopStart, loopEnd, false)
+        {
+        }
+
+        /// <summary>A still of <paramref name="beatmap"/> at <paramref name="time"/>, as gameplay would show it then.</summary>
+        /// <param name="ruleset">The ruleset it is played in.</param>
+        /// <param name="beatmap">The beatmap, not yet converted: a copy of <paramref name="source"/>'s, which this preview owns from now on.</param>
+        /// <param name="source">The working beatmap it is a copy of, which gives the background and the files.</param>
+        /// <param name="mods">The mods it is played and autoplayed under.</param>
+        /// <param name="time">The moment shown.</param>
+        public static GameplayPreviewPlayback Still(Ruleset ruleset, IBeatmap beatmap, WorkingBeatmap source, IReadOnlyList<Mod> mods, double time)
+            => new GameplayPreviewPlayback(ruleset, beatmap, source, mods, time, double.PositiveInfinity, true);
+
+        private GameplayPreviewPlayback(Ruleset ruleset, IBeatmap beatmap, WorkingBeatmap? source, IReadOnlyList<Mod> mods, double loopStart, double loopEnd, bool still)
         {
             if (loopEnd <= loopStart)
                 throw new ArgumentException($"The loop must end after it starts ({loopStart} to {loopEnd}).", nameof(loopEnd));
 
+            this.source = source;
+            this.still = still;
             this.ruleset = ruleset;
             this.beatmap = beatmap;
             this.mods = mods;
@@ -103,9 +124,11 @@ namespace typebeat.Game.Screens.Play.Preview
         {
             // Naming the background is also what tells a ruleset there is something to see behind its stage: type!beat
             // lays a readability scrim over a beatmap's background and covers a beatmap that has none.
-            beatmap.BeatmapInfo.Metadata.BackgroundFile = BACKGROUND_TEXTURE;
+            // A still keeps its map's own background.
+            if (source == null)
+                beatmap.BeatmapInfo.Metadata.BackgroundFile = BACKGROUND_TEXTURE;
 
-            var working = new PreviewWorkingBeatmap(beatmap, audio, textures);
+            var working = new PreviewWorkingBeatmap(beatmap, audio, textures, source);
             var playable = working.GetPlayableBeatmap(ruleset.RulesetInfo, mods);
 
             var workingBindable = new Bindable<WorkingBeatmap>(working);
@@ -157,12 +180,16 @@ namespace typebeat.Game.Screens.Play.Preview
             dimLevel.BindValueChanged(_ => updateBackground());
             blurLevel.BindValueChanged(_ => updateBackground(), true);
 
-            stopwatch.Start();
+            if (!still)
+                stopwatch.Start();
         }
 
         protected override void Update()
         {
             base.Update();
+
+            if (still)
+                return;
 
             // Ahead of the children, which take their time from the stopwatch when they update.
             if (stopwatch.CurrentTime >= loopEnd)
@@ -185,29 +212,34 @@ namespace typebeat.Game.Screens.Play.Preview
             background.BlurTo(new Vector2((float)blurLevel.Value * BackgroundScreenBeatmap.USER_BLUR_FACTOR));
         }
 
-        /// <summary>The demo beatmap as a working beatmap: the default background, and no files, track or skin of its own.</summary>
+        /// <summary>
+        /// The beatmap as a working beatmap: a demo has the default background and no files, a still its source's background
+        /// and files; neither has a track or a skin of its own.
+        /// </summary>
         private class PreviewWorkingBeatmap : WorkingBeatmap
         {
             private readonly IBeatmap beatmap;
             private readonly TextureStore textures;
+            private readonly WorkingBeatmap? source;
 
-            public PreviewWorkingBeatmap(IBeatmap beatmap, AudioManager audio, TextureStore textures)
+            public PreviewWorkingBeatmap(IBeatmap beatmap, AudioManager audio, TextureStore textures, WorkingBeatmap? source)
                 : base(beatmap.BeatmapInfo, audio)
             {
                 this.beatmap = beatmap;
                 this.textures = textures;
+                this.source = source;
             }
 
             protected override IBeatmap GetBeatmap() => beatmap;
 
-            public override Texture GetBackground() => textures.Get(BACKGROUND_TEXTURE);
+            public override Texture GetBackground() => source?.GetBackground() ?? textures.Get(BACKGROUND_TEXTURE);
 
             // Nothing in a preview loads it; should anything ever, it gets a silent virtual track.
             protected override Track? GetBeatmapTrack() => null;
 
             protected internal override ISkin? GetSkin() => null;
 
-            public override Stream? GetStream(string storagePath) => null;
+            public override Stream? GetStream(string storagePath) => source?.GetStream(storagePath);
         }
     }
 }

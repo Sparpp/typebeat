@@ -112,6 +112,19 @@ namespace typebeat.Game.Screens.Edit
             editorBeatmap.EndChange();
         }
 
+        /// <summary>
+        /// A copy of the editor's map as it stands, unsaved edits included, decoded from its native encoding as a saved map is
+        /// read: not yet converted, and sharing nothing with the editor.
+        /// </summary>
+        public static IBeatmap Snapshot(Ruleset ruleset, EditorBeatmap editorBeatmap)
+        {
+            using (var stream = new MemoryStream())
+            {
+                WriteState(ruleset, editorBeatmap, stream);
+                return readBeatmap(editorBeatmap, stream.ToArray());
+            }
+        }
+
         private static IBeatmap readBeatmap(EditorBeatmap editorBeatmap, byte[] state)
         {
             using (var stream = new MemoryStream(state))

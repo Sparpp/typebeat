@@ -67,8 +67,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         private float backingLaidOutScale = -1;
         private float[] backingLaidOutWidths = Array.Empty<float>();
 
+        // The same words placed again, by the editor's preview of a dragged anchor (PlaceBackingVocals); none in a play.
+        private IReadOnlyList<BackingVocal>? placedBackingWords;
+
         /// <summary>The backing words this line shows (its source line's, see <see cref="LyricLine.BackingVocals"/>).</summary>
-        private IReadOnlyList<BackingVocal> backingWords => Line.Source.BackingVocals;
+        private IReadOnlyList<BackingVocal> backingWords => placedBackingWords ?? Line.Source.BackingVocals;
 
         private void addBackingVocals()
         {
@@ -125,17 +128,43 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             backingLaidOutStage = stage;
             backingLaidOutScale = contentScale;
 
-            // How much of the stage the line itself covers: unplaced words spread across that (backlog 509).
-            double lineShare = stage > 0 ? cellX[^1] * contentScale / stage : 1;
-
             for (int i = 0; i < backingTexts.Length; i++)
             {
                 backingLaidOutWidths[i] = backingTexts[i].DrawWidth;
-                float x = BackingRestX(BackingVocals.StageAnchorOf(backingWords, i, lineShare), stage, cellX[^1], contentScale, backingTexts[i].DrawWidth);
+                float x = BackingRestX(BackingStageAnchor(i), stage, cellX[^1], contentScale, backingTexts[i].DrawWidth);
                 backingRest[i] = new Vector2(x, -lift);
             }
 
             updateBackingVocals(Time.Current);
+        }
+
+        /// <summary>
+        /// Where backing word <paramref name="index"/> pops up, as a fraction of the stage (<see cref="BackingVocals.StageAnchorOf"/>):
+        /// an unplaced word is spread across the share of the stage the line itself covers (backlog 509).
+        /// </summary>
+        internal double BackingStageAnchor(int index)
+        {
+            float stage = backingStageWidth;
+            return BackingVocals.StageAnchorOf(backingWords, index, stage > 0 ? cellX[^1] * contentScale / stage : 1);
+        }
+
+        /// <summary>The fraction of the stage's width at <paramref name="screenSpacePosition"/>, or null while the line has no stage (test support).</summary>
+        internal double? BackingStageFractionAt(Vector2 screenSpacePosition)
+            => Parent is Drawable parent && parent.DrawWidth > 0 ? parent.ToLocalSpace(screenSpacePosition).X / parent.DrawWidth : null;
+
+        /// <summary>
+        /// Places the backing words again as <paramref name="words"/> says: the same words with other anchors, from the editor's
+        /// preview of a dragged anchor. A list of a different length is not the same words, and is ignored.
+        /// </summary>
+        internal void PlaceBackingVocals(IReadOnlyList<BackingVocal> words)
+        {
+            if (words.Count != backingTexts.Length)
+                return;
+
+            placedBackingWords = words;
+
+            if (IsLoaded)
+                layoutBackingVocals();
         }
 
         /// <summary>Whether the resting places were laid out against a stage, fit or word width that has since changed.</summary>

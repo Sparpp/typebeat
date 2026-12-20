@@ -130,6 +130,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         // so the wheel can still look at the other tracks while a word is selected.
         private (TypeBeatHitObject? Line, int Index, int Track) backingFollowed = (null, -1, -1);
 
+        [Resolved(CanBeNull = true)]
+        private Editor? editor { get; set; }
+
+        /// <summary>The gameplay preview a dragged anchor has put in the editor's place, or none.</summary>
+        private BackingVocalPreview? backingPreview;
+
+        /// <summary>Puts a preview of where backing word <paramref name="index"/> pops up in the editor's place (in an editor).</summary>
+        private void beginBackingPreview(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, int index)
+        {
+            if (editor == null)
+                return;
+
+            backingPreview = new BackingVocalPreview(editorBeatmap, hitObject, index);
+            editor.ShowPreview(backingPreview);
+        }
+
+        private void endBackingPreview()
+        {
+            if (backingPreview == null)
+                return;
+
+            backingPreview = null;
+            editor?.HidePreview();
+        }
+
         /// <summary>The backing word being dragged (its index right now, which a reorder changes), or none; drawn lit.</summary>
         private (TypeBeatHitObject? Line, int Index) draggedBacking = (null, -1);
 
@@ -403,18 +428,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             double share = BackingLineEdges(hitObject) is { } edges ? edges.End - edges.Start : 1;
             return backingFractionX(hitObject.Line, BackingVocals.StageAnchorOf(hitObject.Line.BackingVocals, index, share));
-        }
-
-        /// <summary>
-        /// The fraction of the way across <paramref name="line"/>'s band that a local X sits at, clamped
-        /// to the band, or null when the band has no width to measure against.
-        /// </summary>
-        private double? backingAnchorAt(LyricLine line, float x)
-        {
-            float from = PositionOf(line.StartTime);
-            float width = PositionOf(line.EndTime) - from;
-
-            return width > 0 ? Math.Clamp((x - from) / width, 0, 1) : null;
         }
 
         /// <summary>Word <paramref name="index"/>'s block on <paramref name="hitObject"/>'s line, in the main track (test support).</summary>
@@ -904,7 +917,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>
         /// Where a backing word pops up: a dot below its block, dragged sideways across its line's band.
         /// Hollow while it sits on its default place, filled once the mapper has put it somewhere, and
-        /// double-clicking it puts it back.
+        /// double-clicking it puts it back. While it is dragged, gameplay at the moment the word pops up
+        /// takes the editor's place (<see cref="BackingVocalPreview"/>), showing the word move with it.
         /// </summary>
         private partial class BackingAnchor : CompositeDrawable
         {
@@ -924,6 +938,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             private LyricEditState state { get; set; } = null!;
 
             private bool dragging;
+
+            // The line's band and the grab, on screen as they were when the drag began: the strip grows and fades away
+            // behind the preview, so a drag carries on against where it was.
+            private float bandLeft;
+            private float bandWidth;
             private float grabOffset;
 
             public TypeBeatHitObject HitObject { get; }
@@ -1020,26 +1039,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 strip.selectBackingWord(HitObject, Index);
 
                 // Grabbed off-centre, the dot keeps that offset rather than jumping to the cursor.
-                grabOffset = strip.ToLocalSpace(e.ScreenSpaceMouseDownPosition).X - strip.backingAnchorX(HitObject, Index);
+                float screenX(float x) => strip.ToScreenSpace(new Vector2(x, 0)).X;
+
+                bandLeft = screenX(strip.PositionOf(HitObject.Line.StartTime));
+                bandWidth = screenX(strip.PositionOf(HitObject.Line.EndTime)) - bandLeft;
+                grabOffset = e.ScreenSpaceMouseDownPosition.X - screenX(strip.backingAnchorX(HitObject, Index));
 
                 dragging = true;
                 // The resize cursor stays up for the whole drag, as it does for every other edge.
                 strip.SetEdgeDragging(true);
                 state.BeginInteraction();
                 editorBeatmap.BeginChange();
+                strip.beginBackingPreview(editorBeatmap, HitObject, Index);
                 return true;
             }
 
             protected override void OnDrag(DragEvent e)
             {
-                float x = strip.ToLocalSpace(e.ScreenSpaceMousePosition).X - grabOffset;
-
-                if (strip.backingAnchorAt(HitObject.Line, x) is double anchor)
-                    TypeBeatEditorOperations.SetBackingVocalAnchor(editorBeatmap, HitObject, Index, anchor);
+                if (bandWidth > 0)
+                    TypeBeatEditorOperations.SetBackingVocalAnchor(editorBeatmap, HitObject, Index, Math.Clamp((e.ScreenSpaceMousePosition.X - grabOffset - bandLeft) / bandWidth, 0, 1));
             }
 
             protected override void OnDragEnd(DragEndEvent e)
             {
+                strip.endBackingPreview();
                 dragging = false;
                 strip.SetEdgeDragging(false);
                 editorBeatmap.EndChange();

@@ -59,6 +59,7 @@ using typebeat.Game.Screens.Edit.Setup;
 using typebeat.Game.Screens.Edit.Submission;
 using typebeat.Game.Screens.Edit.Timing;
 using typebeat.Game.Users;
+using osuTK;
 using osuTK.Input;
 using WebCommonStrings = typebeat.Game.Resources.Localisation.Web.CommonStrings;
 
@@ -470,111 +471,122 @@ namespace typebeat.Game.Screens.Edit
                     RelativeSizeAxes = Axes.Both,
                     Children = new Drawable[]
                     {
-                        screenArea = new ScreenArea
+                        // Everything the editor shows, in one place so it can give way to a preview (see ShowPreview).
+                        editorContent = new Container
                         {
-                            Name = "Screen container",
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
                             RelativeSizeAxes = Axes.Both,
-                            Padding = new MarginPadding { Top = 40, Bottom = 50 },
-                            Child = screenContainer = new ScreenContainer
-                            {
-                                RelativeSizeAxes = Axes.Both,
-                            }
-                        },
-                        // Over the screens but under the top bar, whose menus drop down over them; the marks it draws on
-                        // the screen tabs go over the top bar through the proxy below.
-                        reviewLayer ?? Empty(),
-                        new Container
-                        {
-                            Name = "Top bar",
-                            RelativeSizeAxes = Axes.X,
-                            Height = 40,
                             Children = new Drawable[]
                             {
-                                new EditorMenuBar
+                                screenArea = new ScreenArea
                                 {
-                                    Anchor = Anchor.CentreLeft,
-                                    Origin = Anchor.CentreLeft,
+                                    Name = "Screen container",
                                     RelativeSizeAxes = Axes.Both,
-                                    MaxHeight = 600,
-                                    Items = new[]
+                                    Padding = new MarginPadding { Top = 40, Bottom = 50 },
+                                    Child = screenContainer = new ScreenContainer
                                     {
-                                        new MenuItem(CommonStrings.MenuBarFile)
-                                        {
-                                            Items = createFileMenuItems().ToList()
-                                        },
-                                        new MenuItem(CommonStrings.MenuBarEdit)
-                                        {
-                                            Items = new[]
-                                            {
-                                                undoMenuItem = new EditorMenuItem(CommonStrings.Undo, MenuItemType.Standard, Undo) { Hotkey = new Hotkey(PlatformAction.Undo) },
-                                                redoMenuItem = new EditorMenuItem(CommonStrings.Redo, MenuItemType.Standard, Redo) { Hotkey = new Hotkey(PlatformAction.Redo) },
-                                                new OsuMenuItemSpacer(),
-                                                cutMenuItem = new EditorMenuItem(CommonStrings.Cut, MenuItemType.Standard, Cut) { Hotkey = new Hotkey(PlatformAction.Cut) },
-                                                copyMenuItem = new EditorMenuItem(CommonStrings.Copy, MenuItemType.Standard, Copy) { Hotkey = new Hotkey(PlatformAction.Copy) },
-                                                pasteMenuItem = new EditorMenuItem(CommonStrings.Paste, MenuItemType.Standard, Paste) { Hotkey = new Hotkey(GlobalAction.EditorPaste) },
-                                                pasteTimingsMenuItem = new EditorMenuItem("Paste timings", MenuItemType.Standard, PasteTimings) { Hotkey = new Hotkey(GlobalAction.EditorPasteTimings) },
-                                                cloneMenuItem = new EditorMenuItem(CommonStrings.Clone, MenuItemType.Standard, Clone) { Hotkey = new Hotkey(GlobalAction.EditorCloneSelection) },
-                                            }
-                                        },
-                                        new MenuItem(CommonStrings.MenuBarView)
-                                        {
-                                            Items = new[]
-                                            {
-                                                new MenuItem(EditorStrings.Timeline)
-                                                {
-                                                    Items =
-                                                    [
-                                                        new WaveformOpacityMenuItem(config.GetBindable<float>(OsuSetting.EditorWaveformOpacity)),
-                                                        new ToggleMenuItem(EditorStrings.TimelineShowTimingChanges)
-                                                        {
-                                                            State = { BindTarget = editorTimelineShowTimingChanges }
-                                                        },
-                                                    ]
-                                                },
-                                                // The timeline's waveform as the vocals stem alone (backlog 392): a view,
-                                                // not a timing control, so it lives here rather than under Timing.
-                                                timingMenuItems.VocalsWaveform,
-                                                new OsuMenuItemSpacer(),
-                                                new BackgroundDimMenuItem(editorBackgroundDim),
-                                                new ToggleMenuItem(EditorStrings.ShowStoryboard)
-                                                {
-                                                    State = { BindTarget = editorShowStoryboard },
-                                                },
-                                            }
-                                        },
-                                        new MenuItem(EditorStrings.Timing)
-                                        {
-                                            Items = timingMenuItems.Items.Concat(new MenuItem[]
-                                            {
-                                                new OsuMenuItemSpacer(),
-                                                setPreviewPointMenuItem = new EditorMenuItem(EditorStrings.SetPreviewPointToCurrent, MenuItemType.Standard, SetPreviewPointToCurrentTime),
-                                                bookmarkController.Menu,
-                                            }).ToArray()
-                                        }
+                                        RelativeSizeAxes = Axes.Both,
                                     }
                                 },
-                                new FillFlowContainer
+                                // Over the screens but under the top bar, whose menus drop down over them; the marks it draws on
+                                // the screen tabs go over the top bar through the proxy below.
+                                reviewLayer ?? Empty(),
+                                new Container
                                 {
-                                    Anchor = Anchor.BottomRight,
-                                    Origin = Anchor.BottomRight,
-                                    X = -10,
-                                    AutoSizeAxes = Axes.X,
-                                    RelativeSizeAxes = Axes.Y,
-                                    Direction = FillDirection.Horizontal,
+                                    Name = "Top bar",
+                                    RelativeSizeAxes = Axes.X,
+                                    Height = 40,
                                     Children = new Drawable[]
                                     {
-                                        new EditorReviewButton(),
-                                        screenSwitcher = new EditorScreenSwitcherControl
+                                        new EditorMenuBar
                                         {
-                                            Current = Mode,
+                                            Anchor = Anchor.CentreLeft,
+                                            Origin = Anchor.CentreLeft,
+                                            RelativeSizeAxes = Axes.Both,
+                                            MaxHeight = 600,
+                                            Items = new[]
+                                            {
+                                                new MenuItem(CommonStrings.MenuBarFile)
+                                                {
+                                                    Items = createFileMenuItems().ToList()
+                                                },
+                                                new MenuItem(CommonStrings.MenuBarEdit)
+                                                {
+                                                    Items = new[]
+                                                    {
+                                                        undoMenuItem = new EditorMenuItem(CommonStrings.Undo, MenuItemType.Standard, Undo) { Hotkey = new Hotkey(PlatformAction.Undo) },
+                                                        redoMenuItem = new EditorMenuItem(CommonStrings.Redo, MenuItemType.Standard, Redo) { Hotkey = new Hotkey(PlatformAction.Redo) },
+                                                        new OsuMenuItemSpacer(),
+                                                        cutMenuItem = new EditorMenuItem(CommonStrings.Cut, MenuItemType.Standard, Cut) { Hotkey = new Hotkey(PlatformAction.Cut) },
+                                                        copyMenuItem = new EditorMenuItem(CommonStrings.Copy, MenuItemType.Standard, Copy) { Hotkey = new Hotkey(PlatformAction.Copy) },
+                                                        pasteMenuItem = new EditorMenuItem(CommonStrings.Paste, MenuItemType.Standard, Paste) { Hotkey = new Hotkey(GlobalAction.EditorPaste) },
+                                                        pasteTimingsMenuItem = new EditorMenuItem("Paste timings", MenuItemType.Standard, PasteTimings) { Hotkey = new Hotkey(GlobalAction.EditorPasteTimings) },
+                                                        cloneMenuItem = new EditorMenuItem(CommonStrings.Clone, MenuItemType.Standard, Clone) { Hotkey = new Hotkey(GlobalAction.EditorCloneSelection) },
+                                                    }
+                                                },
+                                                new MenuItem(CommonStrings.MenuBarView)
+                                                {
+                                                    Items = new[]
+                                                    {
+                                                        new MenuItem(EditorStrings.Timeline)
+                                                        {
+                                                            Items =
+                                                            [
+                                                                new WaveformOpacityMenuItem(config.GetBindable<float>(OsuSetting.EditorWaveformOpacity)),
+                                                                new ToggleMenuItem(EditorStrings.TimelineShowTimingChanges)
+                                                                {
+                                                                    State = { BindTarget = editorTimelineShowTimingChanges }
+                                                                },
+                                                            ]
+                                                        },
+                                                        // The timeline's waveform as the vocals stem alone (backlog 392): a view,
+                                                        // not a timing control, so it lives here rather than under Timing.
+                                                        timingMenuItems.VocalsWaveform,
+                                                        new OsuMenuItemSpacer(),
+                                                        new BackgroundDimMenuItem(editorBackgroundDim),
+                                                        new ToggleMenuItem(EditorStrings.ShowStoryboard)
+                                                        {
+                                                            State = { BindTarget = editorShowStoryboard },
+                                                        },
+                                                    }
+                                                },
+                                                new MenuItem(EditorStrings.Timing)
+                                                {
+                                                    Items = timingMenuItems.Items.Concat(new MenuItem[]
+                                                    {
+                                                        new OsuMenuItemSpacer(),
+                                                        setPreviewPointMenuItem = new EditorMenuItem(EditorStrings.SetPreviewPointToCurrent, MenuItemType.Standard, SetPreviewPointToCurrentTime),
+                                                        bookmarkController.Menu,
+                                                    }).ToArray()
+                                                }
+                                            }
                                         },
-                                    }
+                                        new FillFlowContainer
+                                        {
+                                            Anchor = Anchor.BottomRight,
+                                            Origin = Anchor.BottomRight,
+                                            X = -10,
+                                            AutoSizeAxes = Axes.X,
+                                            RelativeSizeAxes = Axes.Y,
+                                            Direction = FillDirection.Horizontal,
+                                            Children = new Drawable[]
+                                            {
+                                                new EditorReviewButton(),
+                                                screenSwitcher = new EditorScreenSwitcherControl
+                                                {
+                                                    Current = Mode,
+                                                },
+                                            }
+                                        },
+                                    },
                                 },
-                            },
+                                reviewLayer?.CreateTabProxy() ?? Empty(),
+                                bottomBar = new BottomBar(),
+                                MutationTracker,
+                            }
                         },
-                        reviewLayer?.CreateTabProxy() ?? Empty(),
-                        bottomBar = new BottomBar(),
-                        MutationTracker,
+                        previewLayer = new PreviewLayer(),
                     }
                 }
             });
@@ -2349,6 +2361,92 @@ namespace typebeat.Game.Screens.Edit
                 ExtraText = beatmapDisplayName;
             }
         }
+
+        #region Preview
+
+        /// <summary>How much the editor grows as it gives way to a preview, and a preview shrinks from as it comes in: song select's background reveal.</summary>
+        private const float preview_reveal_scale = 1.2f;
+
+        private Container editorContent;
+        private Container previewLayer;
+        private Drawable preview;
+
+        /// <summary>
+        /// Puts <paramref name="content"/> in the whole editor's place once it has loaded, until <see cref="HidePreview"/>. The editor
+        /// grows and fades away as song select's screen does when a held press reveals its background, and the content comes in as
+        /// that screen comes back. It takes no input, so a drag that brought it up keeps going.
+        /// </summary>
+        public void ShowPreview(Drawable content)
+        {
+            HidePreview();
+
+            preview = content;
+
+            LoadComponentAsync(content, loaded =>
+            {
+                // Hidden again before it was ready.
+                if (preview != loaded)
+                {
+                    loaded.Dispose();
+                    return;
+                }
+
+                loaded.Anchor = Anchor.Centre;
+                loaded.Origin = Anchor.Centre;
+                loaded.RelativeSizeAxes = Axes.Both;
+                loaded.Width = preview_reveal_scale;
+                loaded.Scale = new Vector2(preview_reveal_scale);
+                loaded.Alpha = 0;
+                previewLayer.Add(loaded);
+
+                loaded.ResizeWidthTo(1, 500, Easing.OutQuint);
+                loaded.ScaleTo(1, 500, Easing.OutQuint);
+                loaded.FadeIn(500, Easing.OutQuint);
+
+                editorContent.ResizeWidthTo(preview_reveal_scale, 600, Easing.OutQuint);
+                editorContent.ScaleTo(preview_reveal_scale, 600, Easing.OutQuint);
+                editorContent.FadeOut(200, Easing.OutQuint);
+            });
+        }
+
+        /// <summary>Takes the preview <see cref="ShowPreview"/> put up away again, the same way round, and brings the editor back.</summary>
+        public void HidePreview()
+        {
+            var shown = preview;
+            preview = null;
+
+            // Still loading, it is dropped when it is ready.
+            if (shown?.Parent == null)
+                return;
+
+            shown.ResizeWidthTo(preview_reveal_scale, 600, Easing.OutQuint);
+            shown.ScaleTo(preview_reveal_scale, 600, Easing.OutQuint);
+            shown.FadeOut(200, Easing.OutQuint).Expire();
+
+            editorContent.ResizeWidthTo(1, 500, Easing.OutQuint);
+            editorContent.ScaleTo(1, 500, Easing.OutQuint);
+            editorContent.FadeIn(500, Easing.OutQuint);
+        }
+
+        /// <summary>Whether a preview is up in the editor's place (test support).</summary>
+        internal bool PreviewShown => preview?.Parent != null;
+
+        /// <summary>The editor's content, which gives way to a preview (test support).</summary>
+        internal Drawable EditorContent => editorContent;
+
+        /// <summary>Where a preview goes: over the editor, taking no input.</summary>
+        private partial class PreviewLayer : Container
+        {
+            public PreviewLayer()
+            {
+                RelativeSizeAxes = Axes.Both;
+            }
+
+            public override bool PropagatePositionalInputSubTree => false;
+            public override bool PropagateNonPositionalInputSubTree => false;
+        }
+
+        #endregion
 
         /// <summary>
         /// Where the screens are drawn. While <see cref="KeyboardBlocked"/>, no key reaches anything on them, and anything on

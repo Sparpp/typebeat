@@ -77,6 +77,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
         private LyricStage stage = null!;
 
+        /// <summary>The lyric stack (the editor's backing vocal preview places words on it).</summary>
+        internal LyricStage Stage => stage;
+
         private TypeBeatKeyHandler keyHandler = null!;
 
         /// <summary>

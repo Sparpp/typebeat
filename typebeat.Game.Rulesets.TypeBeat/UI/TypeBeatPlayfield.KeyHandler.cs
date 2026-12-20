@@ -153,9 +153,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             public override bool HandleNonPositionalInput => true;
 
-            public override bool AcceptsFocus => true;
+            // A gameplay preview takes no input, so it leaves the keyboard where it is (in the editor, with the editor).
+            public override bool AcceptsFocus => drawableRuleset?.IsGameplayPreview != true;
 
-            public override bool RequestsFocus => true;
+            public override bool RequestsFocus => AcceptsFocus;
 
             /// <summary>
             /// The ruleset input manager this handler sits inside, which owns the live (realm-backed)
