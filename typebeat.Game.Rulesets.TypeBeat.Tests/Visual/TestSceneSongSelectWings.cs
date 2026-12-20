@@ -97,6 +97,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             {
                 config.GetBindable<double>(OsuSetting.DisplayStarsMinimum).SetDefault();
                 config.GetBindable<double>(OsuSetting.DisplayStarsMaximum).SetDefault();
+                config.GetBindable<bool>(OsuSetting.SongSelectMetadataExpanded).SetDefault();
             });
             AddStep("load song select", () => LoadScreen(songSelect = new SoloSongSelect()));
             AddUntilStep("song select loaded", () => songSelect.IsLoaded);
@@ -343,15 +344,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestDetailsDropdownOpensAndClosesWithTheMouse()
         {
-            float closed = 0;
+            float open = 0;
 
-            AddStep("remember the closed height", () => closed = metadata.DrawHeight);
+            // Open by default (OsuSetting.SongSelectMetadataExpanded).
+            AddUntilStep("dropped down at first", () => metadata.DrawHeight > 0);
+            AddStep("remember the open height", () => open = metadata.DrawHeight);
             AddStep("move the mouse onto the arrow", () => InputManager.MoveMouseTo(dropdownButton.ChildrenOfType<SpriteIcon>().Single()));
             AddStep("click", () => InputManager.Click(MouseButton.Left));
-            AddUntilStep("dropped down", () => metadata.DrawHeight > closed + 20);
+            AddUntilStep("closed", () => metadata.DrawHeight < open - 20);
             AddStep("move the mouse along the strip", () => InputManager.MoveMouseTo(dropdownButton.ChildrenOfType<SpriteIcon>().Single(), new Vector2(200, 0)));
             AddStep("click", () => InputManager.Click(MouseButton.Left));
-            AddUntilStep("closed again", () => metadata.DrawHeight == closed);
+            AddUntilStep("dropped down again", () => metadata.DrawHeight == open);
         }
 
         /// <summary>

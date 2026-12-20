@@ -100,6 +100,7 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.ProfileCoverExpanded, true);
 
             SetDefault(OsuSetting.SongSelectBackgroundBlur, false);
+            SetDefault(OsuSetting.SongSelectMetadataExpanded, true);
 
             // Online settings
             SetDefault(OsuSetting.Username, string.Empty);
@@ -540,6 +541,12 @@ namespace typebeat.Game.Configuration
         /// (<see cref="OsuConfigManager.SeedHitsoundVolume"/>). Bookkeeping, not a setting: no control shows it.
         /// </summary>
         HitsoundVolumeSeeded,
+
+        /// <summary>
+        /// Whether song select's left panel has its dropdown (mapper tags and typing pace) open. Open on a first visit;
+        /// after that it stays as the player last left it.
+        /// </summary>
+        SongSelectMetadataExpanded,
 
         // NOTE (backlog 483): the legacy osu! settings below were retired after an audit found they did
         // nothing in type!beat or misled the player. Their readers now use what the setting defaulted

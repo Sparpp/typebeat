@@ -40,7 +40,8 @@ namespace typebeat.Game.Screens.Select
         private FillFlowContainer dropdownContent = null!;
 
         /// <summary>
-        /// Whether the tags and the typing pace are dropped down. Kept while the selection changes.
+        /// Whether the tags and the typing pace are dropped down. Kept while the selection changes, and across visits to
+        /// song select and restarts (<see cref="OsuSetting.SongSelectMetadataExpanded"/>, open by default).
         /// </summary>
         private readonly BindableBool expanded = new BindableBool();
 
@@ -81,8 +82,10 @@ namespace typebeat.Game.Screens.Select
         private Sample? wedgeHideSample;
 
         [BackgroundDependencyLoader]
-        private void load(AudioManager audio)
+        private void load(AudioManager audio, OsuConfigManager config)
         {
+            config.BindWith(OsuSetting.SongSelectMetadataExpanded, expanded);
+
             RelativeSizeAxes = Axes.X;
             AutoSizeAxes = Axes.Y;
 
@@ -195,6 +198,8 @@ namespace typebeat.Game.Screens.Select
         {
             base.LoadComplete();
 
+            // Entering song select shows the dropdown as it was left, without animating it open.
+            openProgress = expanded.Value ? 1f : 0f;
             expanded.BindValueChanged(e => this.TransformTo(nameof(openProgress), e.NewValue ? 1f : 0f, transition_duration, Easing.OutQuint));
 
             beatmap.BindValueChanged(_ => Scheduler.AddOnce(updateDisplay));

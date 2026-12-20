@@ -11,6 +11,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Overlays;
@@ -25,6 +26,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     public partial class TestSceneSongSelectDifficultyMetrics : OsuTestScene
     {
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
+
         [Cached]
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Purple);
 
@@ -174,21 +178,40 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestTagsAndPaceStayDroppedDownAcrossMaps()
         {
-            float closed = 0;
+            float open = 0;
+            AddStep("as on a first visit", () => config.GetBindable<bool>(OsuSetting.SongSelectMetadataExpanded).SetDefault());
             showTags("map", BeatmapLanguage.Japanese, "edm synth");
             AddUntilStep("tags loaded", () => tagItems().Length == 3);
-            AddAssert("closed at first, tags take no clicks", () => !tagsReachable());
-            AddStep("open", () =>
+            AddUntilStep("open at first, tags reachable", tagsReachable);
+            AddStep("close", () =>
             {
-                closed = metadata.DrawHeight;
+                open = metadata.DrawHeight;
                 metadata.ChildrenOfType<BeatmapMetadataWedge.DropdownButton>().Single().TriggerClick();
             });
-            AddUntilStep("tags reachable", () => metadata.DrawHeight > closed && tagsReachable());
+            AddUntilStep("closed, tags take no clicks", () => metadata.DrawHeight < open && !tagsReachable());
             AddStep("select another map", () => Beatmap.Value = workingWith(BeatmapLanguage.Unspecified, "jazz"));
             AddUntilStep("its tags are shown", () => tagItems().SequenceEqual(new[] { "jazz" }));
-            AddAssert("still open", tagsReachable);
-            AddStep("close", () => metadata.ChildrenOfType<BeatmapMetadataWedge.DropdownButton>().Single().TriggerClick());
-            AddUntilStep("closed again", () => metadata.DrawHeight == closed && !tagsReachable());
+            AddAssert("still closed", () => !tagsReachable());
+            AddStep("open", () => metadata.ChildrenOfType<BeatmapMetadataWedge.DropdownButton>().Single().TriggerClick());
+            AddUntilStep("open again", () => metadata.DrawHeight == open && tagsReachable());
+        }
+
+        [Test]
+        public void TestTheDropdownComesBackAsItWasLeft()
+        {
+            AddStep("as on a first visit", () => config.GetBindable<bool>(OsuSetting.SongSelectMetadataExpanded).SetDefault());
+            showTags("map", BeatmapLanguage.Japanese, "edm synth");
+            AddUntilStep("open", tagsReachable);
+            AddStep("close it", () => metadata.ChildrenOfType<BeatmapMetadataWedge.DropdownButton>().Single().TriggerClick());
+            AddUntilStep("closed", () => !tagsReachable());
+            showTags("map again, as on the next visit", BeatmapLanguage.Japanese, "edm synth");
+            AddUntilStep("tags loaded", () => tagItems().Length == 3);
+            AddAssert("still closed", () => !tagsReachable());
+            AddStep("open it", () => metadata.ChildrenOfType<BeatmapMetadataWedge.DropdownButton>().Single().TriggerClick());
+            AddUntilStep("open", tagsReachable);
+            showTags("map once more", BeatmapLanguage.Japanese, "edm synth");
+            AddUntilStep("tags loaded", () => tagItems().Length == 3);
+            AddUntilStep("open as it was left", tagsReachable);
         }
 
         // Whether a click on the middle of the first tag would reach it, through every container that clips it.
