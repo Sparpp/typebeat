@@ -66,11 +66,14 @@ namespace typebeat.Game.Screens.ImportLyrics
         /// <remarks>The optional language is the map's, which non-Latin lyrics are romanised under;
         /// null detects it from the lyrics' own script. The vocal mode is the map set's stored
         /// <see cref="BeatmapSetInfo.AlignerVocalMode"/>. With <paramref name="allowLineFallback"/> false, an
-        /// aligner that ran and failed fails the call rather than falling back to the line stamps.</remarks>
+        /// aligner that ran and failed fails the call rather than falling back to the line stamps; with
+        /// <paramref name="requireAligner"/> also an aligner that is not there to run, for a caller whose lyrics are
+        /// stamped only so the aligner can read them (song setup re-timing the map's own lines).</remarks>
         Task<(LyricImportResult Result, string? TimingJson)> ProduceTimingJsonAsync(
             string audioPath, string lyricsContent, string artist, string title,
             Action<string> progress, CancellationToken token, bool useAutomaticAlignment = true,
-            string? language = null, AlignerVocalMode vocalMode = AlignerVocalMode.Aligned, bool allowLineFallback = true);
+            string? language = null, AlignerVocalMode vocalMode = AlignerVocalMode.Aligned, bool allowLineFallback = true,
+            bool requireAligner = false);
 
         /// <summary>
         /// The import screen's remembered "use server aligner" choice (backlog 413), a bound copy of

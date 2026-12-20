@@ -599,13 +599,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             string? configuredLyricLabPath, IEnumerable<string> startDirectories,
             Action<string> progress, CancellationToken token, bool useAutomaticAlignment = true,
             string? language = null, bool highQualityAlignment = false, AlignerVocalMode vocalMode = AlignerVocalMode.Aligned,
-            string? requiredAlignerVersion = null, bool allowLineFallback = true)
+            string? requiredAlignerVersion = null, bool allowLineFallback = true, bool requireAligner = false)
         {
             // The editor's in-place re-align uses the stem-less view: it edits the lines of a map
             // already on disk and never re-packages, so a stem this run produces is dropped.
             (LyricImportResult result, string? timing, _) = await produceTimingJsonAsync(audioPath, lyricsContent, artist, title, configuredLyricLabPath,
                 startDirectories, progress, token, useAutomaticAlignment, language, highQualityAlignment, vocalMode, requiredAlignerVersion,
-                allowLineFallback: allowLineFallback).ConfigureAwait(false);
+                allowLineFallback: allowLineFallback, requireAligner: requireAligner).ConfigureAwait(false);
 
             return (result, timing);
         }
@@ -635,7 +635,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             string? configuredLyricLabPath, IEnumerable<string> startDirectories,
             Action<string> progress, CancellationToken token, bool useAutomaticAlignment = true,
             string? language = null, bool highQualityAlignment = false, AlignerVocalMode vocalMode = AlignerVocalMode.Aligned,
-            string? requiredAlignerVersion = null, RemoteAligner? remoteAlign = null, bool allowLineFallback = true)
+            string? requiredAlignerVersion = null, RemoteAligner? remoteAlign = null, bool allowLineFallback = true, bool requireAligner = false)
         {
             language ??= LyricOriginals.DetectLanguage(new[] { lyricsContent });
 
@@ -785,6 +785,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             bool needsRepair = lyricLabDir != null && AlignerEnvironment.EnvironmentNeedsRepair(lyricLabDir);
 
+            // Stamps written only for the aligner to read are no timing to fall back to.
+            if (requireAligner)
+                return (LyricImportResult.Fail(alignerFailure != null ? AlignerRunFailedMessage(alignerFailure) : needsRepair ? AlignerEnvironment.REPAIR_SUGGESTION : ALIGNER_NOT_INSTALLED), null, null);
+
             // LRC-only fallback: line-granularity timing straight from the line stamps, the last rung.
             // With nothing to fall back on, the hint names what the user can actually do: install the
             // local aligner, opt in to the server aligner, or stamp the lines.
@@ -860,8 +864,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             return needsRepair
                 ? AlignerEnvironment.REPAIR_SUGGESTION
-                : "the auto-aligner isn't installed. Install it in Settings or add timestamps";
+                : ALIGNER_NOT_INSTALLED + " or add timestamps";
         }
+
+        /// <summary>The failure when no aligner is installed to run and there is nothing else to time by.</summary>
+        public const string ALIGNER_NOT_INSTALLED = "the auto-aligner isn't installed. Install it in Settings";
 
         /// <summary>
         /// The aligner's error for the sentence above: its tail is up to eight lines joined by " | ",
@@ -910,6 +917,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             string lyricsContent, bool highQuality, AlignerVocalMode vocalMode, string? language, Action<string> progress, CancellationToken token)
         {
             string outDir = Path.Combine(lyricLabDir, "out", "typebeat_import_" + SanitizeFolderName($"{artist} - {title}"));
+
+            // An earlier run for a song of the same name leaves its files here, and the editor names each run's audio
+            // afresh, so its timing.json would sit beside this run's and could be the one read below.
+            DeleteEarlierRunOutputs(outDir);
 
             var psi = pythonStartInfo(lyricLabDir);
 
@@ -961,6 +972,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             string timingJson = await File.ReadAllTextAsync(timingPath, token).ConfigureAwait(false);
             return (LyricImportResult.Ok(string.Empty), timingJson, FindProducedVocalsStem(lyricLabDir, outDir));
+        }
+
+        /// <summary>The timing documents and vocals stem an earlier aligner run left in <paramref name="outDir"/>.</summary>
+        internal static void DeleteEarlierRunOutputs(string outDir)
+        {
+            if (!Directory.Exists(outDir))
+                return;
+
+            try
+            {
+                foreach (string stale in Directory.EnumerateFiles(outDir, "*.timing.json").Append(Path.Combine(outDir, VocalsStem.WAV_FILENAME)).ToArray())
+                {
+                    if (File.Exists(stale))
+                        File.Delete(stale);
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Logger.Log($"Could not clear the aligner's earlier output in {outDir}: {e.Message}", LoggingTarget.Runtime, LogLevel.Important);
+            }
         }
 
         /// <summary>

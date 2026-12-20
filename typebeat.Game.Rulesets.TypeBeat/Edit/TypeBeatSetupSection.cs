@@ -173,6 +173,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 },
                 lyricsSelector = new FormFileSelector(LyricImportExtensions.LYRICS)
                 {
+                    // Clearing the file is how Generate timing goes back to the map's own lyrics.
+                    AllowClear = true,
                     Caption = "Lyrics file",
                     PlaceholderText = "Click to select a .txt / .lrc / .elrc / .ttml lyrics file",
                 },
@@ -381,20 +383,44 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private void runImport()
         {
             var lyricsFile = lyricsSelector.Current.Value;
+            string lyricsContent;
+            string? language;
 
-            if (lyricsFile == null || !lyricsFile.Exists)
+            // With no file chosen the aligner runs on the map's own lyrics, and only their times change.
+            MapRealignment? realignment = null;
+
+            if (lyricsFile == null)
             {
-                notify("Select a lyrics file (.txt, .lrc, .elrc or .ttml) first");
-                return;
+                var mapLines = TypeBeatEditorOperations.OrderedLines(Beatmap).Select(h => h.Line).ToList();
+                language = romanisationLanguage(string.Join('\n', mapLines.Select(l => l.Original ?? l.RawText)));
+                realignment = MapRealignment.From(mapLines, language);
+
+                if (realignment == null)
+                {
+                    notify("Select a lyrics file (.txt, .lrc, .elrc or .ttml) first");
+                    return;
+                }
+
+                lyricsContent = realignment.Lyrics;
             }
+            else
+            {
+                if (!lyricsFile.Exists)
+                {
+                    notify("Select a lyrics file (.txt, .lrc, .elrc or .ttml) first");
+                    return;
+                }
 
-            // TTML and enhanced LRC already contain word timing and need neither audio nor
-            // an aligner. Content detection also covers enhanced LRC saved with a .lrc name.
-            if (!tryReadLyrics(lyricsFile, out string lyricsContent))
-                return;
+                // TTML and enhanced LRC already contain word timing and need neither audio nor
+                // an aligner. Content detection also covers enhanced LRC saved with a .lrc name.
+                if (!tryReadLyrics(lyricsFile, out lyricsContent))
+                    return;
 
-            if (tryImportTimedLyrics(lyricsFile, lyricsContent))
-                return;
+                if (tryImportTimedLyrics(lyricsFile, lyricsContent))
+                    return;
+
+                language = romanisationLanguage(lyricsContent);
+            }
 
             if (importer == null)
             {
@@ -486,14 +512,35 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         tempAudio, lyricsContent, artist, title,
                         reportProgress,
                         token,
-                        language: romanisationLanguage(lyricsContent),
+                        language: language,
                         vocalMode: vocalMode,
-                        allowLineFallback: false).ConfigureAwait(false);
+                        allowLineFallback: false,
+                        requireAligner: realignment != null).ConfigureAwait(false);
 
                     if (!result.Success || timingJson == null)
                     {
                         progressNotification.State = ProgressNotificationState.Cancelled;
                         progressNotification.Text = $"Timing failed: {result.Error}";
+                        return;
+                    }
+
+                    if (realignment != null)
+                    {
+                        Schedule(() =>
+                        {
+                            var current = TypeBeatEditorOperations.OrderedLines(Beatmap).Select(h => h.Line).ToList();
+
+                            if (realignment.Apply(timingJson, current, language) is not IReadOnlyList<LyricLine> retimed || retimed.Count == 0)
+                            {
+                                progressNotification.State = ProgressNotificationState.Cancelled;
+                                progressNotification.Text = "The alignment produced no usable lines";
+                                return;
+                            }
+
+                            TypeBeatEditorOperations.ReplaceLines(Beatmap, retimed, TypeBeatEditorOperations.InferGranularity(retimed));
+                            progressNotification.State = ProgressNotificationState.Completed;
+                            progressNotification.Text = $"Aligned {retimed.Count} lyric lines";
+                        });
                         return;
                     }
 
