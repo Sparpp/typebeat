@@ -1,0 +1,94 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Linq;
+using NUnit.Framework;
+using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Edit;
+using typebeat.Game.Rulesets.TypeBeat.Gameplay;
+using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Screens.Edit;
+
+namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
+{
+    [TestFixture]
+    public class QuantizeSubdivisionsTest
+    {
+        private const double grid = 125;
+
+        // The bug report: both edges and the cut between them are off the grid.
+        [TestCase(1010, 1490, new[] { 1260d }, 1000, 1500, new[] { 1250d })]
+        // Only the cut is.
+        [TestCase(1000, 1500, new[] { 1260d }, 1000, 1500, new[] { 1250d })]
+        // Two nearest the same line: the nearer takes it, the other keeps its place between.
+        [TestCase(1000, 1500, new[] { 1200d, 1245d }, 1000, 1500, new[] { 1204.0816, 1250d })]
+        // The only line near it is the word's own start.
+        [TestCase(1000, 1500, new[] { 1040d }, 1000, 1500, new[] { 1040d })]
+        // The start snaps past the cut, which used to lose it.
+        [TestCase(1070, 1500, new[] { 1110d }, 1125, 1500, new[] { 1159.8837 })]
+        public void TestSubdivisionsSnap(double start, double end, double[] cuts, double newStart, double newEnd, double[] newCuts)
+        {
+            var map = create(new TimedUnit
+            {
+                Text = "madasa", StartTime = start, EndTime = end,
+                SyllableBoundaries = cuts, SyllableSplits = Enumerable.Range(1, cuts.Length).Select(i => i * 2).ToArray(),
+            });
+
+            TypeBeatEditorOperations.QuantizeWords(map, first(map), new[] { 0 }, snap);
+            var unit = first(map).Line.Units[0];
+
+            Assert.That((unit.StartTime, unit.EndTime), Is.EqualTo((newStart, newEnd)));
+            Assert.That(unit.SyllableBoundaries, Is.EqualTo(newCuts).Within(0.01));
+            Assert.That(unit.SyllableSplits, Is.EqualTo(Enumerable.Range(1, cuts.Length).Select(i => i * 2)));
+        }
+
+        [Test]
+        public void TestAgainChangesNothing()
+        {
+            var map = create(new TimedUnit { Text = "mada", StartTime = 1010, EndTime = 1490, SyllableBoundaries = new[] { 1260d }, SyllableSplits = new[] { 2 } });
+
+            Assert.That(TypeBeatEditorOperations.QuantizeWords(map, first(map), new[] { 0 }, snap), Is.True);
+            Assert.That(TypeBeatEditorOperations.QuantizeWords(map, first(map), new[] { 0 }, snap), Is.False);
+        }
+
+        [Test]
+        public void TestRestsAndHoldsAreNotCrossed()
+        {
+            var map = create(
+                // The line at 1250 is inside the rest.
+                new TimedUnit
+                {
+                    Text = "madasa", StartTime = 1000, EndTime = 1500, SyllableBoundaries = new[] { 1200d }, SyllableSplits = new[] { 2 },
+                    Pauses = new[] { new WordPause(1230, 1300, 4) },
+                },
+                // The line at 1750 is inside the hold on the first syllable.
+                new TimedUnit
+                {
+                    Text = "mada", StartTime = 1500, EndTime = 2000, SyllableBoundaries = new[] { 1800d }, SyllableSplits = new[] { 2 },
+                    Objects = new WordObjects { Holds = new[] { new WordHold(1, 1650, 1790) } },
+                });
+
+            TypeBeatEditorOperations.QuantizeWords(map, first(map), new[] { 0, 1 }, snap);
+            var units = first(map).Line.Units;
+
+            Assert.That(units[0].SyllableBoundaries, Is.EqualTo(new[] { 1200d }));
+            Assert.That(units[0].Pauses, Is.EqualTo(new[] { new WordPause(1230, 1300, 4) }));
+            Assert.That(units[1].SyllableBoundaries, Is.EqualTo(new[] { 1800d }));
+            Assert.That(HeldWord.UsableHolds(units[1]), Is.EqualTo(new[] { new WordHold(1, 1650, 1790) }));
+        }
+
+        private static double snap(double time) => Math.Round(time / grid) * grid;
+
+        private static TypeBeatHitObject first(EditorBeatmap map) => map.HitObjects.OfType<TypeBeatHitObject>().Single();
+
+        private static EditorBeatmap create(params TimedUnit[] units) => new EditorBeatmap(OriginalTextFormatTest.BuildBeatmap(new[]
+        {
+            new LyricLine
+            {
+                RawText = string.Join(' ', units.Select(u => u.Text)), Units = units,
+                StartTime = units[0].StartTime, EndTime = units[^1].EndTime + 1000, SingEndTime = units[^1].EndTime,
+            },
+        }));
+    }
+}

@@ -7,11 +7,16 @@ using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit;
 
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit
 {
     public static partial class TypeBeatEditorOperations
     {
+        /// <summary>
+        /// Snaps the start, the end and every subdivision of the <paramref name="selected"/> words, as one undo step. A
+        /// subdivision is never lost: see <see cref="quantizeSubdivisions"/>.
+        /// </summary>
         public static bool QuantizeWords(EditorBeatmap beatmap, TypeBeatHitObject hitObject, IEnumerable<int> selected, Func<double, double> snap)
         {
             if (!beatmap.HitObjects.Contains(hitObject))
@@ -28,9 +33,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // A quantize cannot erase a word or move it across unselected neighbours.
                 if (end - start < MIN_WORD_SPAN_MS || start < 0 || end > unitCeiling(beatmap, hitObject, units.Length - 1))
                     continue;
-                if (start == unit.StartTime && end == unit.EndTime)
+                var quantized = quantizeSubdivisions(unit, retime(unit, start, end, TimingSource.Explicit), snap);
+                if (start == unit.StartTime && end == unit.EndTime && quantized.SyllableBoundaries.SequenceEqual(unit.SyllableBoundaries))
                     continue;
-                units[i] = retime(unit, start, end, TimingSource.Explicit);
+                units[i] = quantized;
                 changed = true;
             }
             if (!changed || units.Zip(units.Skip(1), (a, b) => a.EndTime > b.StartTime).Any(overlap => overlap))
@@ -47,6 +53,96 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             syncGranularity(beatmap, keepAuthoredWords: true);
             beatmap.EndChange();
             return true;
+        }
+
+        /// <summary>
+        /// <paramref name="retimed"/>, which is <paramref name="unit"/> over its snapped span, with the subdivisions snapped too.
+        ///
+        /// <para>Each grid line takes one subdivision, the nearest. One that has no line of its own (another was nearer, or
+        /// it is the word's start or end), or whose line is across a rest or a hold, keeps its place between its
+        /// neighbours instead. When even that does not fit, the word is left as <paramref name="retimed"/>.</para>
+        /// </summary>
+        private static TimedUnit quantizeSubdivisions(TimedUnit unit, TimedUnit retimed, Func<double, double> snap)
+        {
+            const double tolerance = 1e-3;
+
+            var old = unit.SyllableBoundaries;
+
+            if (old.Count == 0)
+                return retimed;
+
+            double[] lines = old.Select(snap).ToArray();
+            double?[] snapped = new double?[old.Count];
+
+            foreach (int i in Enumerable.Range(0, old.Count).OrderBy(i => Math.Abs(lines[i] - old[i])))
+            {
+                double line = lines[i];
+                var holdBounds = HoldPlacement.DividerBounds(unit, i);
+
+                if (line - retimed.StartTime < MIN_SYLLABLE_MS - tolerance || retimed.EndTime - line < MIN_SYLLABLE_MS - tolerance
+                    || line < holdBounds.Lower || line > holdBounds.Upper || crossesRest(old[i], line))
+                    continue;
+
+                if (Enumerable.Range(0, old.Count).All(j => snapped[j] is not double other || (j < i ? line - other : other - line) >= MIN_SYLLABLE_MS - tolerance))
+                    snapped[i] = line;
+            }
+
+            double[] times = new double[old.Count];
+
+            for (int i = 0; i < old.Count; i++)
+            {
+                if (snapped[i] is double line)
+                {
+                    times[i] = line;
+                    continue;
+                }
+
+                int before = i - 1, after = i + 1;
+
+                while (before >= 0 && snapped[before] == null)
+                    before--;
+
+                while (after < old.Count && snapped[after] == null)
+                    after++;
+
+                var (fromOld, fromNew) = before >= 0 ? (old[before], snapped[before]!.Value) : (unit.StartTime, retimed.StartTime);
+                var (toOld, toNew) = after < old.Count ? (old[after], snapped[after]!.Value) : (unit.EndTime, retimed.EndTime);
+
+                // Exactly where it was when its neighbours did not move.
+                times[i] = fromOld == fromNew && toOld == toNew ? old[i] : fromNew + (old[i] - fromOld) * (toNew - fromNew) / (toOld - fromOld);
+            }
+
+            for (int i = 0; i <= old.Count; i++)
+            {
+                double gap = (i < old.Count ? times[i] : retimed.EndTime) - (i > 0 ? times[i - 1] : retimed.StartTime);
+                double oldGap = (i < old.Count ? old[i] : unit.EndTime) - (i > 0 ? old[i - 1] : unit.StartTime);
+
+                // A syllable may get short, but not shorter than one can be made, unless it already was.
+                if (gap < Math.Min(MIN_SYLLABLE_MS, oldGap) / 2 || (i < old.Count && crossesRest(old[i], times[i])))
+                    return retimed;
+            }
+
+            var quantized = new TimedUnit
+            {
+                Text = retimed.Text,
+                Original = retimed.Original,
+                OriginalSplits = retimed.OriginalSplits,
+                StartTime = retimed.StartTime,
+                EndTime = retimed.EndTime,
+                Source = retimed.Source,
+                Confidence = retimed.Confidence,
+                SyllableBoundaries = times,
+                SyllableSplits = unit.SyllableSplits,
+                Pauses = retimed.Pauses,
+            };
+
+            if (unit.Objects.IsEmpty)
+                return quantized;
+
+            quantized = quantized.WithObjects(unit.Objects with { Holds = HoldPlacement.Resized(unit, quantized) });
+            return HeldWord.UsableHolds(quantized).Count >= HeldWord.UsableHolds(retimed).Count ? quantized : retimed;
+
+            bool crossesRest(double from, double to) => retimed.Pauses.Any(p => from <= p.StartTime ? to > p.StartTime : to < p.EndTime);
         }
 
         /// <summary>
