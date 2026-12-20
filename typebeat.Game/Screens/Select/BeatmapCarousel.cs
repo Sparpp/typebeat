@@ -1203,7 +1203,8 @@ namespace typebeat.Game.Screens.Select
             if (card.Item == null)
                 return;
 
-            float slot = (float)(GetDistanceFromMiddle(card) / HandGeometry.SlotLength);
+            double distance = GetDistanceFromMiddle(card);
+            float slot = (float)((distance + stackPushUpTo(distance) - stackPushUpTo(0)) / HandGeometry.SlotLength);
 
             if (shuffle?.Phase == ShufflePhase.Deal && card.StackIndex >= 0 && shuffle.Time < card.DealDelay)
             {
@@ -1227,6 +1228,24 @@ namespace typebeat.Game.Screens.Select
 
             // Front to back: the hovered card, the selected card, then by distance from the middle of the hand.
             SetPanelDepth(card, hovered ? -3000 : selected ? -2000 : -1000 + Math.Abs(slot) * 10);
+        }
+
+        /// <summary>
+        /// How far the stacks in the hand push what lies at a distance from the middle of the view along the arc. Each stack pushes
+        /// everything right of it, by its full amount from the next card on. The list itself keeps every card one slot wide,
+        /// so turning the hand by one card is the same everywhere.
+        /// </summary>
+        private double stackPushUpTo(double distanceFromMiddle)
+        {
+            double push = 0;
+
+            foreach (var panel in Scroll.Panels)
+            {
+                if (panel is HandCardMapset { Item: not null, StackSize: > 1 } stack)
+                    push += HandGeometry.StackPush(stack.StackSize) * Math.Clamp((distanceFromMiddle - GetDistanceFromMiddle(stack)) / HandGeometry.SlotLength, 0, 1);
+            }
+
+            return push;
         }
 
         private static double collapse_duration => HandGeometry.SHUFFLE_DURATION * HandGeometry.COLLAPSE_SHARE;

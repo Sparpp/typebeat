@@ -8,9 +8,12 @@ using System.Linq;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Effects;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Localisation;
 using osu.Framework.Threading;
@@ -26,6 +29,8 @@ using typebeat.Game.Online.API;
 using typebeat.Game.Overlays;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Screens.Menu;
+using osuTK;
+using osuTK.Graphics;
 using WebCommonStrings = typebeat.Game.Resources.Localisation.Web.CommonStrings;
 
 namespace typebeat.Game.Screens.Select
@@ -40,6 +45,11 @@ namespace typebeat.Game.Screens.Select
         /// <see cref="SpreadDisplay"/> can draw filtered out difficulties smaller and faded.
         /// </summary>
         public Bindable<HashSet<BeatmapInfo>?> VisibleBeatmaps { get; } = new Bindable<HashSet<BeatmapInfo>?>();
+
+        /// <summary>
+        /// How many cards the mapset's stack has: one for each of its difficulties in the hand, this card being the front one.
+        /// </summary>
+        public int StackSize { get; private set; } = 1;
 
         private PanelSetBackground setBackground = null!;
         private ScheduledDelegate? scheduledBackgroundRetrieval;
@@ -132,6 +142,81 @@ namespace typebeat.Game.Screens.Select
                 }
             };
         }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+            VisibleBeatmaps.BindValueChanged(beatmaps => updateStack(beatmaps.NewValue?.Count ?? 1), true);
+        }
+
+        #region Stack
+
+        private void updateStack(int cards)
+        {
+            if (cards == StackSize)
+                return;
+
+            StackSize = cards;
+            Underlay.Clear();
+
+            // The card at the back is the furthest to the right.
+            for (int i = cards - 1; i > 0; i--)
+            {
+                Underlay.Add(new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    X = HandGeometry.StackWidth(cards) * i / (cards - 1),
+                    Masking = true,
+                    CornerRadius = HandGeometry.CORNER_RADIUS,
+                    BorderThickness = 2,
+                    EdgeEffect = new EdgeEffectParameters
+                    {
+                        Type = EdgeEffectType.Shadow,
+                        Colour = Color4.Black.Opacity(0.4f),
+                        Radius = 5,
+                    },
+                    Child = new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = Color4Extensions.FromHex(@"2a3145"),
+                    },
+                });
+            }
+
+            updateStackEdges();
+        }
+
+        private Color4 stackEdgeColour = Color4.White;
+
+        protected override void UpdateUnderlay(bool faceUp, Color4 edgeColour)
+        {
+            // Face down the card is one of the shuffle's, which have no stack of their own.
+            Underlay.Alpha = faceUp ? 1 : 0;
+
+            // The edges are all there is to see of these cards, so they stay clear where the front card's own edge is faint.
+            stackEdgeColour = edgeColour.A < 0.45f ? Color4.White.Opacity(0.45f) : edgeColour;
+            updateStackEdges();
+        }
+
+        private void updateStackEdges()
+        {
+            foreach (var card in Underlay.OfType<Container>())
+                card.BorderColour = stackEdgeColour;
+        }
+
+        // The edges are a part of the card.
+        public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
+        {
+            if (FaceDown)
+                return base.ReceivePositionalInputAt(screenSpacePos);
+
+            var position = ToLocalSpace(screenSpacePos);
+
+            return position.X >= 0 && position.X <= DrawWidth + HandGeometry.StackWidth(StackSize)
+                                   && position.Y >= 0 && position.Y <= DrawHeight;
+        }
+
+        #endregion
 
         protected override void PrepareForUse()
         {

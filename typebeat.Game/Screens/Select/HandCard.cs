@@ -369,6 +369,7 @@ namespace typebeat.Game.Screens.Select
                 edgeColour = Color4.White.Opacity(0.1f);
 
             edge.BorderColour = edgeColour;
+            UpdateUnderlay(shown, edgeColour);
 
             card.EdgeEffect = selected
                 ? new EdgeEffectParameters
@@ -384,6 +385,15 @@ namespace typebeat.Game.Screens.Select
                     Radius = 22,
                     Offset = new Vector2(0, 8),
                 };
+        }
+
+        /// <summary>
+        /// Called when the card's look changes, for what a card draws in <see cref="Underlay"/> to follow.
+        /// </summary>
+        /// <param name="faceUp">Whether the card shows its face.</param>
+        /// <param name="edgeColour">The colour of the card's edge.</param>
+        protected virtual void UpdateUnderlay(bool faceUp, Color4 edgeColour)
+        {
         }
 
         public abstract MenuItem[]? ContextMenuItems { get; }

@@ -188,6 +188,27 @@ namespace typebeat.Game.Screens.Select
         public static float SlotLength => RADIUS * StepRadians;
 
         /// <summary>
+        /// How far each card of a mapset's stack shows past the one in front of it, to the right.
+        /// </summary>
+        public const float STACK_EDGE = 9;
+
+        /// <summary>
+        /// The most a stack shows past its front card. A mapset with more difficulties than fit has its edges closer together.
+        /// </summary>
+        public const float STACK_MAX_WIDTH = 63;
+
+        /// <summary>
+        /// How far a stack of <paramref name="cards"/> cards shows past its front card.
+        /// </summary>
+        public static float StackWidth(int cards) => Math.Clamp((cards - 1) * STACK_EDGE, 0, STACK_MAX_WIDTH);
+
+        /// <summary>
+        /// How much further than usual along the arc the card right of a stack of <paramref name="cards"/> cards sits. Left of the
+        /// middle of the hand that card lies in front, so it has to clear the whole stack for the edges to be seen.
+        /// </summary>
+        public static float StackPush(int cards) => cards < 2 ? 0 : CARD_WIDTH - SlotLength + StackWidth(cards);
+
+        /// <summary>
         /// How much the arc curves down to the sides (one over its radius); negative where it curves up to them.
         /// </summary>
         private static float curvature(float raise) => (2 * raise - 1) / RADIUS;
