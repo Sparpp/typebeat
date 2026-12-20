@@ -744,6 +744,7 @@ namespace typebeat.Game.Screens.Edit
 
         public void TestGameplay()
         {
+            clock.EndHeld();
             clock.Stop();
 
             // Nothing authored yet (a blank map straight out of an audio-only import): the same
@@ -1107,7 +1108,7 @@ namespace typebeat.Game.Screens.Edit
                     if (clock.IsRunning)
                         clock.Stop();
                     else
-                        clock.Start();
+                        clock.StartHeld();
                     return true;
 
                 case GlobalAction.EditorSeekToEnd:
@@ -1133,6 +1134,8 @@ namespace typebeat.Game.Screens.Edit
 
         public void OnReleased(KeyBindingReleaseEvent<GlobalAction> e)
         {
+            if (e.Action == GlobalAction.EditorTogglePause)
+                clock.EndHeld();
         }
 
         public override void OnEntering(ScreenTransitionEvent e)
@@ -1155,6 +1158,8 @@ namespace typebeat.Game.Screens.Edit
 
         public override bool OnExiting(ScreenExitEvent e)
         {
+            clock.EndHeld();
+
             currentScreen?.OnExiting(e);
 
             if (!ExitConfirmed)
@@ -1213,6 +1218,8 @@ namespace typebeat.Game.Screens.Edit
         public override void OnSuspending(ScreenTransitionEvent e)
         {
             base.OnSuspending(e);
+
+            clock.EndHeld();
 
             // `resetTrack()` MUST happen before `refetchBeatmap()`, because along other things, `refetchBeatmap()` causes a global working beatmap change,
             // which would cause `EditorClock` to reload the track and automatically reapply adjustments to it if not preceded by `resetTrack()`.

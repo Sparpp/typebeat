@@ -99,6 +99,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private readonly Container boundaryLayer;
         private readonly TapGhostLayer ghostLayer;
         private readonly Box playhead;
+        private readonly Box phantomPlayhead;
         private readonly ReviewLayer reviewLayer;
         private readonly ResizeCursorContainer resizeCursor;
 
@@ -192,13 +193,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         // boundary stays grabbable along the rest of its height).
                         backingAnchorLane = backingLane(backingAnchorLayer = new Container { RelativeSizeAxes = Axes.Both }),
                         ghostLayer = new TapGhostLayer(),
-                        playhead = new Box
-                        {
-                            RelativeSizeAxes = Axes.Y,
-                            Width = 2,
-                            Colour = TypeBeatStyle.TypedChar,
-                            Alpha = 0,
-                        },
+                        phantomPlayhead = CreatePlayhead(),
+                        playhead = CreatePlayhead(),
                         // On top of everything, and outside every layer rebuild() clears: a review's pins and
                         // ghost lines, and while a review is being placed, every press on the strip
                         // (LyricTimeline.Review.cs).
@@ -444,13 +440,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             ghostLayer.UpdateGhosts(state.TapSession?.Taps, positionOf);
             ghostLayer.UpdateHold(state.TapHoldStart, editorClock.CurrentTime, positionOf);
 
-            double now = editorClock.CurrentTime;
-            bool playheadVisible = now >= windowStart && now <= windowStart + windowLength;
-            playhead.Alpha = playheadVisible ? 0.7f : 0;
-            if (playheadVisible)
-                playhead.X = PositionOf(now);
+            PlacePlayhead(playhead, editorClock.PlayheadTime, PLAYHEAD_ALPHA, windowStart, windowLength, positionOf);
+            PlacePlayhead(phantomPlayhead, editorClock.CurrentTime, editorClock.IsListening ? PHANTOM_PLAYHEAD_ALPHA : 0, windowStart, windowLength, positionOf);
 
             reviewLayer.UpdateLayout(ordered);
+        }
+
+        /// <summary>The playhead, and the one that follows the song while it is only being listened to. A test seam.</summary>
+        internal (Drawable Playhead, Drawable Phantom) Playheads => (playhead, phantomPlayhead);
+
+        internal const float PLAYHEAD_ALPHA = 0.7f;
+
+        /// <summary>
+        /// The opacity of the playhead that follows the song while it is only being listened to (see <see cref="EditorClock.IsListening"/>).
+        /// </summary>
+        internal const float PHANTOM_PLAYHEAD_ALPHA = 0.35f;
+
+        internal static Box CreatePlayhead() => new Box
+        {
+            RelativeSizeAxes = Axes.Y,
+            Width = 2,
+            Colour = TypeBeatStyle.TypedChar,
+            Alpha = 0,
+        };
+
+        /// <summary>
+        /// Draws a playhead at <paramref name="time"/> if that is in the window shown.
+        /// </summary>
+        internal static void PlacePlayhead(Drawable playhead, double time, float alpha, double windowStart, double windowLength, Func<double, float> positionOf)
+        {
+            bool visible = time >= windowStart && time <= windowStart + windowLength;
+            playhead.Alpha = visible ? alpha : 0;
+            if (visible)
+                playhead.X = positionOf(time);
         }
 
         private bool signatureChanged(IReadOnlyList<TypeBeatHitObject> ordered)

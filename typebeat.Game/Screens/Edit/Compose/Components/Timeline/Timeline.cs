@@ -140,6 +140,14 @@ namespace typebeat.Game.Screens.Edit.Compose.Components.Timeline
 
         private double trackLengthForZoom;
 
+        private CentreMarker centreMarker = null!;
+
+        /// <summary>
+        /// Where the playhead stays while the song is only being listened to (see <see cref="EditorClock.IsListening"/>). The marker in the centre
+        /// shows where the song is, then.
+        /// </summary>
+        private CentreMarker anchoredMarker = null!;
+
         public Timeline(Drawable userContent)
         {
             this.userContent = userContent;
@@ -155,8 +163,6 @@ namespace typebeat.Game.Screens.Edit.Compose.Components.Timeline
         [BackgroundDependencyLoader]
         private void load(OsuColour colours, OverlayColourProvider colourProvider, OsuConfigManager config)
         {
-            CentreMarker centreMarker;
-
             // We don't want the centre marker to scroll
             AddInternal(centreMarker = new CentreMarker
             {
@@ -187,7 +193,7 @@ namespace typebeat.Game.Screens.Edit.Compose.Components.Timeline
                 {
                     RelativeSizeAxes = Axes.X,
                     Height = timeline_height,
-                    Children = new[]
+                    Children = new Drawable[]
                     {
                         // No masking container around the graph: see the remarks on waveform.
                         waveform = new TimelineWaveformGraph
@@ -204,6 +210,15 @@ namespace typebeat.Game.Screens.Edit.Compose.Components.Timeline
                             HighColour = colours.BlueDarker,
                         },
                         centreMarker.CreateProxy(),
+                        // Scrolls away with the song, unlike the one in the centre.
+                        anchoredMarker = new CentreMarker
+                        {
+                            Origin = Anchor.TopCentre,
+                            Width = 8,
+                            TriangleHeightRatio = 0.8f,
+                            Colour = colourProvider.Colour2,
+                            Alpha = 0,
+                        },
                         userContent,
                     }
                 },
@@ -364,6 +379,14 @@ namespace typebeat.Game.Screens.Edit.Compose.Components.Timeline
 
             lastScrollPosition = Current;
             lastTrackTime = editorClock.CurrentTime;
+
+            bool listening = editorClock.IsListening;
+
+            centreMarker.Alpha = listening ? CentreMarker.PHANTOM_ALPHA : 1;
+            anchoredMarker.Alpha = listening ? 1 : 0;
+
+            if (listening)
+                anchoredMarker.X = PositionAtTime(editorClock.PlayheadTime);
         }
 
         private void seekTrackToCurrent()

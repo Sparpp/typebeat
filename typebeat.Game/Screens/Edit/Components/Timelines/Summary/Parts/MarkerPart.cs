@@ -18,20 +18,28 @@ namespace typebeat.Game.Screens.Edit.Components.Timelines.Summary.Parts
     {
         private Drawable marker = null!;
 
+        /// <summary>
+        /// Where the song is while it is only being listened to (see <see cref="EditorClock.IsListening"/>).
+        /// </summary>
+        private Drawable phantomMarker = null!;
+
         [Resolved]
         private EditorClock editorClock { get; set; } = null!;
 
         [BackgroundDependencyLoader]
         private void load()
         {
-            Add(marker = new CentreMarker
+            Add(phantomMarker = createMarker());
+            Add(marker = createMarker());
+
+            static CentreMarker createMarker() => new CentreMarker
             {
                 Anchor = Anchor.CentreLeft,
                 Origin = Anchor.Centre,
                 RelativePositionAxes = Axes.X,
                 Width = 10,
                 TriangleHeightRatio = 0.5f
-            });
+            };
         }
 
         private double? lastSeekTime;
@@ -88,7 +96,10 @@ namespace typebeat.Game.Screens.Edit.Components.Timelines.Summary.Parts
             base.Update();
 
             if (!IsDragged)
-                marker.X = (float)editorClock.CurrentTime;
+                marker.X = (float)editorClock.PlayheadTime;
+
+            phantomMarker.X = (float)editorClock.CurrentTime;
+            phantomMarker.Alpha = editorClock.IsListening ? CentreMarker.PHANTOM_ALPHA : 0;
         }
 
         protected override void LoadBeatmap(EditorBeatmap beatmap)

@@ -59,6 +59,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private readonly Container markLayer;
         private readonly TapGhostLayer ghostLayer;
         private readonly Box playhead;
+        private readonly Box phantomPlayhead;
 
         private double windowStart, windowLength = 1;
 
@@ -94,13 +95,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 new TimingGrid(() => (windowStart, windowStart + windowLength)),
                 markLayer = new Container { RelativeSizeAxes = Axes.Both },
                 ghostLayer = new TapGhostLayer(),
-                playhead = new Box
-                {
-                    RelativeSizeAxes = Axes.Y,
-                    Width = 2,
-                    Colour = TypeBeatStyle.TypedChar,
-                    Alpha = 0,
-                },
+                phantomPlayhead = LyricTimeline.CreatePlayhead(),
+                playhead = LyricTimeline.CreatePlayhead(),
             };
         }
 
@@ -149,11 +145,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             ghostLayer.UpdateGhosts(state.TapSession?.Taps, positionOf);
             ghostLayer.UpdateHold(state.TapHoldStart, editorClock.CurrentTime, positionOf);
 
-            double now = editorClock.CurrentTime;
-            bool playheadVisible = now >= windowStart && now <= windowStart + windowLength;
-            playhead.Alpha = playheadVisible ? 0.7f : 0;
-            if (playheadVisible)
-                playhead.X = PositionOf(now);
+            LyricTimeline.PlacePlayhead(playhead, editorClock.PlayheadTime, LyricTimeline.PLAYHEAD_ALPHA, windowStart, windowLength, positionOf);
+            LyricTimeline.PlacePlayhead(phantomPlayhead, editorClock.CurrentTime, editorClock.IsListening ? LyricTimeline.PHANTOM_PLAYHEAD_ALPHA : 0, windowStart, windowLength, positionOf);
         }
 
         private bool signatureChanged(IReadOnlyList<TypeBeatHitObject> ordered)

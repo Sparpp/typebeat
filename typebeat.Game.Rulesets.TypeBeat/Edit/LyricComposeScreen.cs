@@ -972,13 +972,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // so pausing keeps the line you just heard instead of snapping back. A multi-line
             // SECTION survives playback: the mapper marks a section then listens to it before
             // acting on it, and Escape (or any plain click) is the way to drop it. While paused,
-            // an explicit selection wins; with none, the playhead line is shown.
-            if (ordered.Count > 0 && (active == null || editorClock.IsRunning))
+            // an explicit selection wins; with none, the playhead line is shown. Only listening to the
+            // song (the key that started it is held) is no different from being paused: the playhead
+            // stays, so what is selected does too. The first moments of the press count as that already,
+            // as a line dropped then would not come back.
+            bool playing = editorClock.IsRunning && editorClock.HeldFrom == null;
+
+            if (ordered.Count > 0 && (active == null || playing))
             {
-                double now = editorClock.CurrentTime;
+                double now = editorClock.HeldFrom ?? editorClock.CurrentTime;
                 var playheadLine = ordered.LastOrDefault(o => o.Line.StartTime <= now) ?? ordered[0];
 
-                if (editorClock.IsRunning && active != null && active != playheadLine)
+                if (playing && active != null && active != playheadLine)
                     state.SelectedLine.Value = null;
 
                 active = playheadLine;

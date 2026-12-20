@@ -15,6 +15,11 @@ namespace typebeat.Game.Screens.Edit.Compose.Components.Timeline
 {
     public partial class CentreMarker : CompositeDrawable
     {
+        /// <summary>
+        /// The opacity of a marker that shows where the song is while it is only being listened to (see <see cref="EditorClock.IsListening"/>).
+        /// </summary>
+        public const float PHANTOM_ALPHA = 0.5f;
+
         public float TriangleHeightRatio
         {
             get => triangles.TriangleHeightRatio;

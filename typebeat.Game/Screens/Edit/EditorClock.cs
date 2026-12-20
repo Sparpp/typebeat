@@ -207,6 +207,62 @@ namespace typebeat.Game.Screens.Edit
             underlyingClock.Stop();
         }
 
+        #region Listening while a key is held
+
+        /// <summary>
+        /// How long a key has to be held for playback to only be listened to. A shorter press starts it as usual.
+        /// </summary>
+        public const double HOLD_DELAY = 250;
+
+        /// <summary>
+        /// The time playback was started from, as long as the key that started it is held.
+        /// </summary>
+        public double? HeldFrom { get; private set; }
+
+        private double heldSince;
+
+        /// <summary>
+        /// Whether playback is only being listened to: the playhead stays at <see cref="HeldFrom"/>, and this clock goes back there when the key
+        /// is let go.
+        /// </summary>
+        public bool IsListening => HeldFrom != null && Time.Current - heldSince >= HOLD_DELAY;
+
+        /// <summary>
+        /// The time the playhead is at. That is <see cref="CurrentTime"/>, except while <see cref="IsListening"/>.
+        /// </summary>
+        public double PlayheadTime => IsListening ? HeldFrom!.Value : CurrentTime;
+
+        /// <summary>
+        /// Starts playback with a key that may be held, see <see cref="IsListening"/>.
+        /// </summary>
+        public void StartHeld()
+        {
+            HeldFrom = playbackFinished ? 0 : CurrentTime;
+            heldSince = Time.Current;
+            Start();
+        }
+
+        /// <summary>
+        /// The key given to <see cref="StartHeld"/> was let go, or something else needs the clock to be where the playhead is. Playback goes on if
+        /// the key was only pressed, and stops and goes back if it was held.
+        /// </summary>
+        public void EndHeld()
+        {
+            if (HeldFrom is not double from)
+                return;
+
+            bool wasListening = IsListening;
+            HeldFrom = null;
+
+            if (!wasListening)
+                return;
+
+            Stop();
+            Seek(from);
+        }
+
+        #endregion
+
         public bool Seek(double position)
         {
             seekingOrStopped.Value = IsSeeking = true;
