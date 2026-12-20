@@ -4,8 +4,10 @@
 using System;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
 using typebeat.Game.Configuration;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
@@ -27,6 +29,12 @@ namespace typebeat.Game.Screens.Select
             private const float heading_line_height = 35f;
             private const float controls_height = 22f;
             private const float spacing = 5f;
+
+            /// <summary>
+            /// How far the backdrop reaches above and below the controls, so its rounded corners do not make a pill of it.
+            /// It stays inside the gap above the scores (the leaderboard's own top padding).
+            /// </summary>
+            private const float backdrop_vertical_extent = 4f;
 
             /// <summary>
             /// Whether the heading has its line above the controls (see <see cref="BeatmapRankingArea.HeadingShown"/>).
@@ -86,6 +94,20 @@ namespace typebeat.Game.Screens.Select
                         Height = controls_height,
                         Children = new Drawable[]
                         {
+                            // Keeps the line readable over a bright background.
+                            new Container
+                            {
+                                RelativeSizeAxes = Axes.X,
+                                Height = controls_height + 2 * backdrop_vertical_extent,
+                                Y = -backdrop_vertical_extent,
+                                CornerRadius = 10,
+                                Masking = true,
+                                Child = new Box
+                                {
+                                    RelativeSizeAxes = Axes.Both,
+                                    Colour = colourProvider.Background5.Opacity(0.8f),
+                                },
+                            },
                             new FillFlowContainer
                             {
                                 RelativeSizeAxes = Axes.Both,
