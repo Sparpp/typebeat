@@ -86,6 +86,11 @@ SENTINEL='.venv/.typebeat-setup-ok'
 ALIGNER_PACKAGES='soundfile pyphen num2words tqdm transformers==4.49.0 imageio-ffmpeg'
 DEMUCS_PACKAGES='demucs==4.0.1 soundfile tqdm imageio-ffmpeg'
 FUSED_PACKAGES='phonemizer espeakng-loader'
+# ONNX Runtime (aligner version 14, processor installs only; see setup.ps1's header): best effort,
+# not in the import check, and when it went in the converted model files are fetched instead of the
+# published weights.
+RUNTIME_PACKAGES='onnxruntime==1.27.0'
+RUNTIME_INSTALLED=0
 
 COMPONENT='aligner'
 DEVICE='cpu'
@@ -208,17 +213,35 @@ install_fused_evidence() {
     return 0
 }
 
+# ONNX Runtime. Best effort: a failure is one WARNING line, and RUNTIME_INSTALLED says whether it
+# went in, which decides the model files fetched next.
+install_runtime() {
+    local rc=0
+    echo 'installing ONNX Runtime...'
+    # shellcheck disable=SC2086
+    "$UV" pip install --python "$PY" $RUNTIME_PACKAGES || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        echo "WARNING: ONNX Runtime could not be installed (exit code $rc); the aligner runs the published model in PyTorch"
+        return 0
+    fi
+    RUNTIME_INSTALLED=1
+    return 0
+}
+
 # The model files through the aligner's own ensure_model_files (see the header), each one hashed in
 # full, so a file already in place is kept and a damaged one is replaced. Best effort: one WARNING
 # line on failure, after which the first import that needs a file fetches it itself.
 fetch_model_files() {
-    local rc=0
+    local rc=0 model_set="$COMPONENT"
     if [ "$COMPONENT" = 'demucs' ]; then
         echo 'fetching the model files Demucs needs (84 MB the first time)...'
+    elif [ "$RUNTIME_INSTALLED" -eq 1 ]; then
+        echo 'fetching the model files the aligner needs, its converted model (about 2.3 GB the first time)...'
+        model_set='aligner-onnx'
     else
         echo 'fetching the model files the aligner needs (about 2.3 GB the first time)...'
     fi
-    "$PY" -c "import align_lyrics; align_lyrics.ensure_model_files(component='$COMPONENT')" || rc=$?
+    "$PY" -c "import align_lyrics; align_lyrics.ensure_model_files(component='$model_set')" || rc=$?
     if [ "$rc" -ne 0 ]; then
         echo "WARNING: the model files could not all be fetched (exit code $rc); the first import that needs one fetches it instead"
     fi
@@ -337,6 +360,7 @@ if [ "$UPDATING" -eq 1 ]; then
     "$UV" pip install --python "$PY" $PACKAGES || fail "updating $DEPS failed" "$RETRY_NETWORK" "exit code $?; the tool's own output is above"
     if [ "$COMPONENT" = 'aligner' ]; then
         install_fused_evidence || fail 'installing the fused-evidence packages failed' "$RETRY_NETWORK" 'the aligner keeps working on its version 9 path'
+        [ "$DEVICE" = 'cpu' ] && install_runtime
     fi
     fetch_model_files
     echo 'lyriclab environment updated'
@@ -361,6 +385,7 @@ echo 'verifying the installed packages import...'
 
 if [ "$COMPONENT" = 'aligner' ]; then
     install_fused_evidence || true
+    [ "$DEVICE" = 'cpu' ] && install_runtime
 fi
 fetch_model_files
 

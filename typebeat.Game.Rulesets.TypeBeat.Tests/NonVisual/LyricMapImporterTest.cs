@@ -1673,13 +1673,44 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(sh, Does.Contain($"FUSED_PACKAGES='{AlignerEnvironment.FUSED_EVIDENCE_PACKAGES}'"));
                 Assert.That(ps1, Does.Contain("& $uvExe pip install --python $py $fusedPackages"));
                 Assert.That(sh, Does.Contain("\"$UV\" pip install --python \"$PY\" $FUSED_PACKAGES"));
-                Assert.That(ps1, Does.Contain("align_lyrics.ensure_model_files(component='$Component')"));
-                Assert.That(sh, Does.Contain("align_lyrics.ensure_model_files(component='$COMPONENT')"));
+                Assert.That(ps1, Does.Contain("align_lyrics.ensure_model_files(component='$modelSet')"));
+                Assert.That(sh, Does.Contain("align_lyrics.ensure_model_files(component='$model_set')"));
                 Assert.That(ps1, Does.Contain("[switch]$Update"));
                 Assert.That(sh, Does.Contain("--update) UPDATE=1 ;;"));
 
                 Assert.That(AlignerEnvironment.ALIGNER_IMPORTS, Does.Not.Contain("phonemizer").And.Not.Contain("espeakng"));
                 Assert.That(AlignerEnvironment.ALIGNER_PACKAGES, Does.Not.Contain("phonemizer").And.Not.Contain("espeakng"));
+            });
+        }
+
+        /// <summary>
+        /// Aligner version 14: both setup scripts install ONNX Runtime by its own call on a processor install, and
+        /// fetch the converted model's set when it went in, under the name the aligner's own table gives that set; and
+        /// the runtime stays OUT of the import check, so a platform without its wheel still gets an installed
+        /// aligner that runs the published model.
+        /// </summary>
+        [Test]
+        public void ShippedSetupScriptsInstallOnnxRuntimeOnProcessorInstalls()
+        {
+            string lab = vendoredLyricLab();
+            string ps1 = File.ReadAllText(Path.Combine(lab, "setup.ps1"));
+            string sh = File.ReadAllText(Path.Combine(lab, "setup.sh"));
+            string aligner = File.ReadAllText(Path.Combine(lab, "align_lyrics.py"));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(ps1, Does.Contain($"$runtimePackages = '{AlignerEnvironment.ONNX_RUNTIME_PACKAGES}' -split ' '"));
+                Assert.That(sh, Does.Contain($"RUNTIME_PACKAGES='{AlignerEnvironment.ONNX_RUNTIME_PACKAGES}'"));
+                Assert.That(ps1, Does.Contain("& $uvExe pip install --python $py $runtimePackages"));
+                Assert.That(sh, Does.Contain("\"$UV\" pip install --python \"$PY\" $RUNTIME_PACKAGES"));
+                Assert.That(ps1, Does.Contain("if (-not $isDemucs -and $Device -eq 'cpu') { Install-Runtime }"));
+                Assert.That(sh, Does.Contain("[ \"$DEVICE\" = 'cpu' ] && install_runtime"));
+                Assert.That(ps1, Does.Contain("$modelSet = if ($runtimeInstalled) { 'aligner-onnx' } else { $Component }"));
+                Assert.That(sh, Does.Contain("model_set='aligner-onnx'"));
+                Assert.That(aligner, Does.Contain("MODEL_COMPONENTS[\"aligner-onnx\"] = "));
+
+                Assert.That(AlignerEnvironment.ALIGNER_IMPORTS, Does.Not.Contain("onnxruntime"));
+                Assert.That(AlignerEnvironment.ALIGNER_PACKAGES, Does.Not.Contain("onnxruntime"));
             });
         }
 
@@ -1845,8 +1876,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public async Task ShippedSetupScriptUpdateAgainstAFakeUvInstallsTheNewPackagesInPlace()
         {
             // The real vendored setup script in its update mode, driven by the game's bootstrap
-            // against a fake uv that logs every call (nothing is downloaded): the required set and then
-            // the version 10 pair, installed into the existing venv; no venv created, torch untouched.
+            // against a fake uv that logs every call (nothing is downloaded): the required set, the version 10
+            // pair and (a processor install) version 14's ONNX Runtime, installed into the existing venv; no venv
+            // created, torch untouched.
             string shipped = vendoredLyricLab();
             string lab = makeCompletedInstall();
             File.Copy(Path.Combine(shipped, AlignerEnvironment.SetupScriptName), Path.Combine(lab, AlignerEnvironment.SetupScriptName));
@@ -1901,9 +1933,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     Assert.That(lines, Has.Some.Contains("lyriclab environment updated"));
                     Assert.That(lines, Has.None.EqualTo(AlignerEnvironment.ENVIRONMENT_UPDATE_INCOMPLETE));
                     Assert.That(lines, Has.Some.Contains("fetching the model files"));
-                    Assert.That(calls, Has.Length.EqualTo(2), string.Join("\n", calls));
+                    Assert.That(calls, Has.Length.EqualTo(3), string.Join("\n", calls));
                     Assert.That(calls.ElementAtOrDefault(0), Does.StartWith("pip install").And.EndWith(AlignerEnvironment.ALIGNER_PACKAGES));
                     Assert.That(calls.ElementAtOrDefault(1), Does.StartWith("pip install").And.EndWith(" " + AlignerEnvironment.FUSED_EVIDENCE_PACKAGES));
+                    Assert.That(calls.ElementAtOrDefault(2), Does.StartWith("pip install").And.EndWith(" " + AlignerEnvironment.ONNX_RUNTIME_PACKAGES));
                     Assert.That(calls, Has.None.Contains("torch"));
                     Assert.That(File.Exists(Path.Combine(lab, ".venv", "canary.txt")), Is.True);
                     Assert.That(File.ReadAllText(AlignerEnvironment.SetupSentinelFor(lab)), Is.EqualTo(sentinelBefore));

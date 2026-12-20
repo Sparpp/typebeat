@@ -90,6 +90,7 @@ case "$1" in
     pip)
         if [ -n "${FAKE_UV_FAIL_DEPS:-}" ]; then case "$*" in *soundfile*) exit 1 ;; esac; fi
         if [ -n "${FAKE_UV_FAIL_FUSED:-}" ]; then case "$*" in *phonemizer*) exit 1 ;; esac; fi
+        if [ -n "${FAKE_UV_FAIL_RUNTIME:-}" ]; then case "$*" in *onnxruntime*) exit 1 ;; esac; fi
         if [ -n "${FAKE_UV_FAIL_TORCH:-}" ]; then case "$*" in *torch==*) exit 1 ;; esac; fi ;;
 esac
 exit 0
@@ -113,12 +114,17 @@ sentinel: $content"
 # dependencies, never with torch, and fetches the model files before the sentinel.
 calls="$(cat "$work/run-ok/uv-calls.txt" 2>/dev/null)"
 pips="$(printf '%s\n' "$calls" | grep '^pip install' | grep -v 'torch==')"
-[ "$(printf '%s\n' "$pips" | grep -c .)" -eq 2 ] \
+[ "$(printf '%s\n' "$pips" | grep -c .)" -eq 3 ] \
     && printf '%s\n' "$pips" | sed -n 1p | grep -qE ' soundfile pyphen num2words tqdm transformers==4\.49\.0 imageio-ffmpeg$' \
     && ! printf '%s\n' "$pips" | grep -q demucs \
     && printf '%s\n' "$pips" | sed -n 2p | grep -qE ' phonemizer espeakng-loader$' \
     && printf '%s' "$out" | grep -q 'fetching the model files'
 check "fused: a full setup installs the pair by its own call after the aligner dependencies" $? "$calls
+$out"
+# Then ONNX Runtime (version 14, a processor install), and the converted model's files.
+printf '%s\n' "$pips" | sed -n 3p | grep -qE ' onnxruntime==1\.27\.0$' \
+    && printf '%s' "$out" | grep -q 'fetching the model files the aligner needs, its converted model'
+check "runtime: a processor setup installs ONNX Runtime last and fetches the converted model" $? "$calls
 $out"
 
 rm -f "$work/run-ok/uv-calls.txt"
@@ -139,8 +145,9 @@ pips="$(printf '%s\n' "$calls" | grep '^pip install')"
 [ $rc -eq 0 ] && printf '%s' "$out" | grep -q 'lyriclab environment updated' \
     && printf '%s' "$out" | grep -q 'fetching the model files' \
     && ! printf '%s' "$out" | grep -qE 'creating venv|already present' \
-    && [ "$(printf '%s\n' "$pips" | grep -c .)" -eq 2 ] && printf '%s\n' "$pips" | sed -n 1p | grep -qE 'imageio-ffmpeg$' \
+    && [ "$(printf '%s\n' "$pips" | grep -c .)" -eq 3 ] && printf '%s\n' "$pips" | sed -n 1p | grep -qE 'imageio-ffmpeg$' \
     && printf '%s\n' "$pips" | sed -n 2p | grep -qE ' phonemizer espeakng-loader$' \
+    && printf '%s\n' "$pips" | sed -n 3p | grep -qE ' onnxruntime==1\.27\.0$' && printf '%s' "$out" | grep -q 'its converted model' \
     && ! printf '%s' "$pips" | grep -q torch && ! printf '%s\n' "$calls" | grep -q '^venv' \
     && [ -f "$work/run-ok/.venv/canary.txt" ] && [ "$(cat "$work/run-ok/.venv/.typebeat-setup-ok")" = "$before" ]
 check "update: --update installs both dependency calls in place, nothing rebuilt" $? "$calls
@@ -151,6 +158,14 @@ out="$(FAKE_PY_NO_WEIGHTS=1 update_lab run-ok)"; rc=$?
 [ $rc -eq 0 ] && printf '%s' "$out" | grep -q '^WARNING: the model files could not all be fetched' \
     && printf '%s' "$out" | grep -q 'lyriclab environment updated'
 check "update: model files that cannot be fetched only warn" $? "$out"
+
+# ONNX Runtime that cannot be installed is a WARNING in an update too: the update succeeds on the
+# published model and fetches its files.
+out="$(FAKE_UV_FAIL_RUNTIME=1 update_lab run-ok)"; rc=$?
+[ $rc -eq 0 ] && printf '%s' "$out" | grep -q 'lyriclab environment updated' \
+    && printf '%s' "$out" | grep -q '^WARNING: ONNX Runtime could not be installed' \
+    && ! printf '%s' "$out" | grep -q 'its converted model' && printf '%s' "$out" | grep -q 'fetching the model files the aligner needs'
+check "runtime: an update without ONNX Runtime still succeeds, on the published model" $? "$out"
 
 # A failed update keeps the completed install, whichever call failed: exit 1 with the usual
 # sentence, the venv and its sentinel left as they were (the aligner keeps working).
@@ -174,6 +189,9 @@ out="$(cuda_lab)"; rc=$?
 [ $rc -eq 0 ] && [ "$(grep -cF -- "$torch_line" "$work/run-cuda/uv-calls.txt")" -eq 1 ] \
     && grep -qx 'torch=2.7.1' "$cuda_sentinel" && grep -qx 'device=cuda' "$cuda_sentinel"
 check "cuda: a full setup installs torch 2.7.1 with CUDA 12.8" $? "$out"
+! grep -q onnxruntime "$work/run-cuda/uv-calls.txt" && ! printf '%s' "$out" | grep -q 'its converted model' \
+    && printf '%s' "$out" | grep -q 'fetching the model files the aligner needs'
+check "runtime: a GPU setup installs no ONNX Runtime and fetches the published model" $? "$out"
 
 sed 's/torch=2.7.1/torch=2.5.1/' "$cuda_sentinel" > "$work/old-sentinel"; cp "$work/old-sentinel" "$cuda_sentinel"
 rm -f "$work/run-cuda/uv-calls.txt"
@@ -200,6 +218,15 @@ out="$(FAKE_UV_FAIL_FUSED=1 run_lab run-no-fused)"; rc=$?
     && printf '%s' "$out" | grep -q '^WARNING: the fused-evidence packages could not be installed' \
     && printf '%s' "$out" | grep -q 'fetching the model files'
 check "fused: a full setup without the pair still completes" $? "$out"
+
+# ONNX Runtime is optional the same way (no wheel for the platform): the setup completes, says so,
+# and fetches the published model instead of the converted one.
+new_lab run-no-runtime
+out="$(FAKE_UV_FAIL_RUNTIME=1 run_lab run-no-runtime)"; rc=$?
+[ $rc -eq 0 ] && printf '%s' "$out" | grep -q 'lyriclab environment ready' && [ -f "$work/run-no-runtime/.venv/.typebeat-setup-ok" ] \
+    && printf '%s' "$out" | grep -q '^WARNING: ONNX Runtime could not be installed' \
+    && ! printf '%s' "$out" | grep -q 'its converted model' && printf '%s' "$out" | grep -q 'fetching the model files the aligner needs'
+check "runtime: a full setup without ONNX Runtime still completes, on the published model" $? "$out"
 
 # --update with no completed install is an ordinary full setup.
 # The Demucs component (aligner version 12): one package line, Demucs's, with none of the aligner's

@@ -5,7 +5,7 @@ This folder is a copy of the aligner's own repository, kept in sync with it by h
 - Upstream repository: https://github.com/Sparpp/typebeat-lyriclab
 - Upstream commit: 70b9965 (branch claude/cool-tesla-yaiby3, "Aligner version 12: a full-mix letter
   model is the default engine"), applied on top of this copy's own changes since 1e4d76ee.
-- ALIGNER_VERSION: 13
+- ALIGNER_VERSION: 14
 
 Changes made here and not upstream yet: the mirrored model table (`MODEL_FILES`, models from
 dl.typebeat.sh first), version 12's four model files in that table, the install COMPONENTS
@@ -14,10 +14,13 @@ installed apart), an aligner run without Demucs reading the full mix instead of 
 version 13: a stage that fails on the GPU is run again on the CPU (`on_gpu_or_cpu`), and the CUDA
 install uses torch 2.7.1 with CUDA 12.8, which covers the RTX 50 series.
 
-Also here only, with no version change (the alignment is the same to the millisecond): the timing
-model's attention layers run in the cheaper equivalent form the ONNX Runtime trial found
-(`attention_by_distance`), and the table lists the two models converted for ONNX Runtime
-(`ONNX_CONVERSION`), which no install fetches yet.
+Also here only: the timing model's attention layers run in the cheaper equivalent form the ONNX
+Runtime trial found (`attention_by_distance`, no version change: the alignment is the same to the
+millisecond), the table lists the two models converted for ONNX Runtime (`ONNX_CONVERSION`), and
+version 14: on the processor the timing model runs converted, through ONNX Runtime (`ConvertedLetterNet`,
+the `aligner-onnx` model set, setup's `onnxruntime==1.27.0`), the published model is deleted after
+the first converted run (`retire_published_model`), and any failure falls back to the published
+model in PyTorch.
 
 `ALIGNER_VERSION` above is the value `align_lyrics.py` declares. The game's tests
 (`LyricMapImporterTest.VendoredRecordNamesTheShippedAlignerVersion`) check that the two agree,

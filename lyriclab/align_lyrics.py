@@ -219,6 +219,16 @@ full mixes (mrfakename/w2v-bert-2.0-music-lyrics-ctc, MIT), read from the song a
 same decoders, with the crammed-line test off and the model's start lag removed; see the notes
 above W2VBERT_REPO. --engine mms is version 11, and the fallback when the transformers package or
 the model's files are missing. Needs transformers (setup installs it); 2.3 GB of weights once.
+
+Version 14 (2026-12-20): on the processor (--device cpu), the timing model runs CONVERTED, through
+ONNX Runtime: the same weights in another format (MODEL_FILES, ONNX_CONVERSION), about a third
+faster than the published model in PyTorch. The alignment is the same to rounding: no word of 1,012
+moved on the owner's PC and none of 6,182 in the trial's container (typebeat-lyriclab,
+bench/onnx_trial). Setup installs onnxruntime and fetches the converted model in place of the
+published one; once a run has aligned with it, the published model (2.3 GB) is deleted. Without
+onnxruntime (a platform with no wheel), or whenever the converted model cannot be fetched or fails,
+the run is the PyTorch one of version 13, fetching the published model again if it has to. A GPU
+run (--device cuda) is unchanged.
 """
 
 import os
@@ -275,7 +285,7 @@ if sys.stdout and hasattr(sys.stdout, "reconfigure"):
 # another reason (13: GPU failures go to the CPU, and torch 2.7.1 for NVIDIA cards; the output is
 # version 12's). The game compares the shipped copy's version with the installed one and offers a
 # reinstall; `--version` prints it.
-ALIGNER_VERSION = "13"
+ALIGNER_VERSION = "14"
 
 SAMPLE_RATE = 16000
 FRAME_SAMPLES = 320          # wav2vec2 stride: 20 ms at 16 kHz
@@ -4469,10 +4479,13 @@ def self_test_model_files() -> int:
          all(m.mirror.startswith(MODEL_MIRROR + "/") for m in MODEL_FILES.values()), True),
         ("table: only the big files skip the hash at use", [k for k, m in MODEL_FILES.items() if not m.hash_at_use],
          ["mms_fa", "w2vbert_model", "w2vbert_onnx_data", "htdemucs_onnx"]),
-        ("table: the converted models are on our mirror only, beside each other, and fetched by no component",
+        ("table: the converted models are on our mirror only, beside each other",
          ([MODEL_FILES[k].upstream for k in ("w2vbert_onnx", "w2vbert_onnx_data", "htdemucs_onnx")] == ["", "", ""]
-          and MODEL_FILES["w2vbert_onnx"].subdir == MODEL_FILES["w2vbert_onnx_data"].subdir
-          and not any(k.endswith("_onnx") or k.endswith("_onnx_data") for c in MODEL_COMPONENTS.values() for k in c)), True),
+          and MODEL_FILES["w2vbert_onnx"].subdir == MODEL_FILES["w2vbert_onnx_data"].subdir), True),
+        ("table: a processor install fetches the converted model and the published small files, not the published weights",
+         (set(MODEL_COMPONENTS["aligner-onnx"]) == set(MODEL_COMPONENTS["aligner"]) - {"w2vbert_model"} | {"w2vbert_onnx", "w2vbert_onnx_data"}), True),
+        ("table: no install fetches the converted Demucs network yet",
+         any("htdemucs_onnx" in c for c in MODEL_COMPONENTS.values()), False),
         ("table: each component names files the table has", all(k in MODEL_FILES for c in MODEL_COMPONENTS.values() for k in c), True),
         ("table: the aligner's install fetches its own model and not Demucs's",
          ("w2vbert_model" in MODEL_COMPONENTS["aligner"], "htdemucs" in MODEL_COMPONENTS["aligner"]), (True, False)),
@@ -5770,6 +5783,11 @@ MODEL_FILES.update({m.key: m for m in (
               f"{MODEL_MIRROR}/htdemucs-onnx/{ONNX_CONVERSION}/htdemucs_core.onnx", "",
               "the converted htdemucs network (174 MB)", False, f"htdemucs-onnx-{ONNX_CONVERSION}"),
 )})
+# Version 14: what a processor install fetches instead of "aligner" (setup picks it when onnxruntime
+# installed): the published model's three small files, which the feature extractor and the letter
+# folding read, and the converted model. "aligner" stays the published set, for GPU installs, for the
+# fallback, and for the server worker, which warms the default.
+MODEL_COMPONENTS["aligner-onnx"] = ("w2vbert_config", "w2vbert_preprocessor", "w2vbert_vocab", "w2vbert_onnx", "w2vbert_onnx_data")
 W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S = 26.0, 2.0
 # ms the model's word starts sit after the ranked start, by the word's first sound (median of the
 # words within 150 ms; ref and auto agree to within 2 ms)
@@ -5791,6 +5809,88 @@ def w2vbert_missing():
     except Exception as exc:
         return f"the transformers package is not installed ({type(exc).__name__}: {exc})"
     return None
+
+
+def converted_missing(device: str):
+    """Why this run cannot use the converted timing model (version 14), or None: it is for the
+    processor only, needs onnxruntime, and TYPEBEAT_ALIGNER_PUBLISHED=1 turns it off."""
+    if not str(device).startswith("cpu"):
+        return f"it runs on the processor and this run is on {device}"
+    if os.environ.get("TYPEBEAT_ALIGNER_PUBLISHED") == "1":
+        return "TYPEBEAT_ALIGNER_PUBLISHED is set"
+    try:
+        import onnxruntime  # noqa: F401
+    except Exception as exc:
+        return f"the onnxruntime package is not installed ({type(exc).__name__}: {exc})"
+    return None
+
+
+def w2vbert_converted_files():
+    """(the folder of the published model's small files, the converted model's .onnx) in torch hub's
+    checkpoint dir, fetched on first use from type!beat's mirror, every download checked. The 2.3 GB
+    published weights are not fetched. Raises on failure."""
+    small = None
+    for key in MODEL_COMPONENTS["aligner-onnx"]:
+        path = model_file_path(key, prefix="loading the full-mix aligner model: ", progress=MODEL_FILES[key].size > (1 << 24))
+        if key == "w2vbert_preprocessor":
+            small = path.parent
+        if key == "w2vbert_onnx":
+            graph = path
+    return small, graph
+
+
+class ConvertedLetterNet:
+    """The converted timing model in the published one's place: called as
+    net(input_features=..., attention_mask=...) and answering .logits, on ONNX Runtime's processor
+    provider. An answer that is not all numbers is refused, so the run falls back rather than align
+    on it."""
+
+    def __init__(self, graph: Path, threads: int):
+        import onnxruntime as ort
+        import torch
+
+        options = ort.SessionOptions()
+        if threads:
+            options.intra_op_num_threads = threads
+        self.session = ort.InferenceSession(str(graph), sess_options=options, providers=["CPUExecutionProvider"])
+        self._anchor = torch.nn.Parameter(torch.zeros(1), requires_grad=False)
+
+    def eval(self):
+        return self
+
+    def to(self, *args, **kwargs):
+        return self
+
+    def parameters(self):
+        return iter([self._anchor])
+
+    def __call__(self, input_features=None, attention_mask=None, **more):
+        import torch
+        from types import SimpleNamespace
+
+        x = np.ascontiguousarray(input_features.detach().cpu().numpy(), dtype=np.float32)
+        mask = (np.ones(x.shape[:2], dtype=np.int64) if attention_mask is None
+                else np.ascontiguousarray(attention_mask.detach().cpu().numpy(), dtype=np.int64))
+        logits = np.asarray(self.session.run(["logits"], {"input_features": x, "attention_mask": mask})[0], dtype=np.float32)
+        if not np.isfinite(logits).all():
+            raise RuntimeError(f"the converted model answered with something not a number on a window of {x.shape[1]} frames")
+        return SimpleNamespace(logits=torch.from_numpy(logits))
+
+
+def retire_published_model() -> None:
+    """After a run that aligned with the converted model: deletes the published one's 2.3 GB weights,
+    which only a fallback would read (and which a fallback fetches again). Only the file with the
+    published name and size in its own folder. Best effort."""
+    try:
+        import torch
+
+        m = MODEL_FILES["w2vbert_model"]
+        path = Path(torch.hub.get_dir()) / "checkpoints" / m.subdir / m.name
+        if path.exists() and path.stat().st_size == m.size:
+            path.unlink()
+            log(f"removed {m.name} (2.3 GB): the converted model does its work now, and a fallback fetches it again")
+    except Exception as exc:
+        fallback("removing the published model after the converted one ran", exc)
 
 
 def w2vbert_weights_dir():
@@ -5848,7 +5948,8 @@ def attention_by_distance(net):
         return self.linear_out(out), None
 
     limits = None
-    for module in net.modules():
+    # A converted model in the published one's place (no PyTorch layers at all) is left as it is.
+    for module in (net.modules() if hasattr(net, "modules") else ()):
         if isinstance(module, M.Wav2Vec2BertSelfAttention) and module.position_embeddings_type == "relative_key":
             module.forward = forward.__get__(module, type(module))
             limits = (module.left_max_position_embeddings, module.right_max_position_embeddings)
@@ -5863,9 +5964,11 @@ def attention_by_distance(net):
     return make_index
 
 
-def load_w2vbert():
+def load_w2vbert(converted: bool = False, threads: int = 0):
     """The model behind MMS_FA's interface: forward(waveform [1, N]) -> (log-probabilities
-    [1, frames, 28 labels + the star column], None), frame g starting at sample g * 320."""
+    [1, frames, 28 labels + the star column], None), frame g starting at sample g * 320. With
+    `converted`, the timing model is the converted one on ONNX Runtime (version 14, see
+    ConvertedLetterNet); everything around it is the same code."""
     import json
     import unicodedata
 
@@ -5873,10 +5976,14 @@ def load_w2vbert():
     import torchaudio
     from transformers import SeamlessM4TFeatureExtractor, Wav2Vec2BertForCTC
 
-    d = w2vbert_weights_dir()
+    if converted:
+        d, graph = w2vbert_converted_files()
+        net = ConvertedLetterNet(graph, threads)
+    else:
+        d = w2vbert_weights_dir()
+        net = Wav2Vec2BertForCTC.from_pretrained(str(d)).eval()
     vocab = json.loads((d / "vocab.json").read_text(encoding="utf-8"))
     extractor = SeamlessM4TFeatureExtractor.from_pretrained(str(d))
-    net = Wav2Vec2BertForCTC.from_pretrained(str(d)).eval()
     attention_index = attention_by_distance(net)
     labels = torchaudio.pipelines.MMS_FA.get_labels(star=None)
     folded = {}
@@ -6163,9 +6270,21 @@ def main():
     # version 12: the engine is decided here, so that a missing package or model costs a warning
     # and version 11's result, never the import
     engine = args.engine
+    converted = False
     if engine == "w2vbert":
         why = w2vbert_missing()
         if why is None:
+            # version 14: the converted model on the processor, when this run can have it
+            why_not = converted_missing(args.device)
+            if why_not is None:
+                try:
+                    w2vbert_converted_files()
+                    converted = True
+                except Exception as exc:
+                    why_not = f"its files could not be fetched ({type(exc).__name__}: {exc})"
+            if why_not is not None and str(args.device).startswith("cpu"):
+                log(f"timing model: the published one in PyTorch, as the converted one is unavailable: {why_not}")
+        if why is None and not converted:
             try:
                 w2vbert_weights_dir()
             except Exception as exc:
@@ -6241,17 +6360,28 @@ def main():
 
     # the tier line is logged inside, after the model load when there is one (see its Log order)
     if engine == "w2vbert":
-        LETTER_MODEL = load_w2vbert
+        LETTER_MODEL = (lambda: load_w2vbert(converted=True, threads=args.threads)) if converted else load_w2vbert
         GARBAGE_CRAMMED_FRAC = 2.0                 # never: see the version 12 notes
 
         def emissions(dev):
-            return evidence_emissions("single", wav, "wb" + audio_key[:14], work, dev,
+            # the converted model's views are cached apart, so a fallback never reads them as the published one's
+            return evidence_emissions("single", wav, ("wo" if converted else "wb") + audio_key[:14], work, dev,
                                       W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S, None, "fp32")
     else:
         def emissions(dev):
             return evidence_emissions(args.quality, wav, audio_key, work, dev, args.window_s,
                                       args.context_s, None if args.no_separate else mix_wav, args.quant)
-    log_probs, evidence = on_gpu_or_cpu("emissions", args.device, emissions)
+    try:
+        log_probs, evidence = on_gpu_or_cpu("emissions", args.device, emissions)
+    except Exception as exc:
+        if not converted:
+            raise
+        # version 14: whatever went wrong with the converted model, the published one does the run
+        fallback("the converted timing model, running the published one instead", exc)
+        log(f"timing model: the converted one failed ({type(exc).__name__}); running the published one in PyTorch")
+        converted = False
+        LETTER_MODEL = load_w2vbert
+        log_probs, evidence = on_gpu_or_cpu("emissions", args.device, emissions)
     log(f"emissions: {log_probs.size(0)} frames x {log_probs.size(1)} labels")
 
     rms = frame_rms(wav)
@@ -6293,6 +6423,8 @@ def main():
         "aligner": ("w2v-BERT 2.0 music lyrics CTC on the full mix (forced alignment)" if engine == "w2vbert"
                     else "torchaudio MMS_FA (wav2vec2 CTC forced alignment)"),
         "letter_model": engine,
+        # version 14: only when it ran, so a PyTorch run's engine block carries no new key
+        **({"letter_runtime": "onnxruntime"} if converted else {}),
         "aligner_version": ALIGNER_VERSION,
         "anchor_mode": mode,
         # only when it ran, so an aligned run's engine block carries no new key
@@ -6317,6 +6449,8 @@ def main():
     print()
     print(report)
     log(f"outputs written to {out_dir}")
+    if converted:
+        retire_published_model()
     log(f"total time: {time.time() - t0:.0f}s")
 
 

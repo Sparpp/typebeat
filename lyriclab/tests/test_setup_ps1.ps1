@@ -121,7 +121,8 @@ Write-Output "probe survived LASTEXITCODE=$LASTEXITCODE"
     # of where.exe (which exits 1, so the first python step fails the way a venv without torch
     # does). 'pip' succeeds unless FAKE_UV_FAIL_TORCH is set and the call installs torch,
     # FAKE_UV_FAIL_DEPS is set and it installs a component's dependencies (soundfile), or
-    # FAKE_UV_FAIL_FUSED is set and it installs the fused-evidence pair (phonemizer). Every call is
+    # FAKE_UV_FAIL_FUSED is set and it installs the fused-evidence pair (phonemizer), or
+    # FAKE_UV_FAIL_RUNTIME is set and it installs ONNX Runtime (onnxruntime). Every call is
     # logged to uv-calls.txt in the lab (the redirect comes first so a trailing digit in the
     # arguments cannot read as a handle number).
     $fakeUv = Join-Path $work 'fakeuv'
@@ -147,8 +148,12 @@ Write-Output "probe survived LASTEXITCODE=$LASTEXITCODE"
         'echo %* | findstr /c:"soundfile" >nul'
         'if not errorlevel 1 exit /b 1'
         ':fused'
-        'if not defined FAKE_UV_FAIL_FUSED goto torch'
+        'if not defined FAKE_UV_FAIL_FUSED goto runtime'
         'echo %* | findstr /c:"phonemizer" >nul'
+        'if not errorlevel 1 exit /b 1'
+        ':runtime'
+        'if not defined FAKE_UV_FAIL_RUNTIME goto torch'
+        'echo %* | findstr /c:"onnxruntime" >nul'
         'if not errorlevel 1 exit /b 1'
         ':torch'
         'if not defined FAKE_UV_FAIL_TORCH exit /b 0'
@@ -178,13 +183,16 @@ Write-Output "probe survived LASTEXITCODE=$LASTEXITCODE"
         $content -match '(?m)^device=cpu$' -and $content -match '(?m)^created=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$') ($r.Output + "`nsentinel: " + $content)
 
     # The full run installs the fused-evidence pair (aligner version 10) by its own call after the
-    # aligner dependencies, never with torch, and fetches the model files before the sentinel.
+    # aligner dependencies, never with torch, then ONNX Runtime (version 14, a processor install), and
+    # fetches the converted model files before the sentinel.
     $calls = @(Get-Content (Join-Path $l 'uv-calls.txt'))
     $pips = @($calls | Where-Object { $_ -match '^pip install' -and $_ -notmatch 'torch==' })
     Check 'fused: a full setup installs the pair by its own call after the aligner dependencies' (
-        $pips.Count -eq 2 -and $pips[0] -match ' soundfile pyphen num2words tqdm transformers==4\.49\.0 imageio-ffmpeg$' -and $pips[0] -notmatch 'demucs' -and
+        $pips.Count -eq 3 -and $pips[0] -match ' soundfile pyphen num2words tqdm transformers==4\.49\.0 imageio-ffmpeg$' -and $pips[0] -notmatch 'demucs' -and
         $pips[1] -match ' phonemizer espeakng-loader$' -and
         $r.Output -match 'fetching the model files') (($calls -join "`n") + "`n" + $r.Output)
+    Check 'runtime: a processor setup installs ONNX Runtime last and fetches the converted model' (
+        $pips[2] -match ' onnxruntime==1\.27\.0$' -and $r.Output -match 'fetching the model files the aligner needs, its converted model') (($calls -join "`n") + "`n" + $r.Output)
 
     # With the sentinel in place a re-run is a no-op.
     Remove-Item (Join-Path $l 'uv-calls.txt')
@@ -193,8 +201,8 @@ Write-Output "probe survived LASTEXITCODE=$LASTEXITCODE"
         $r.ExitCode -eq 0 -and $r.Output -match 'already present' -and $r.Output -notmatch 'creating venv' -and
         -not (Test-Path (Join-Path $l 'uv-calls.txt'))) $r.Output
 
-    # -Update on that completed install (the game's Update button): both dependency calls again and
-    # the model files, in the venv as it stands. No venv is created, torch is not reinstalled, and the
+    # -Update on that completed install (the game's Update button): both dependency calls again, ONNX
+    # Runtime, and the model files, in the venv as it stands. No venv is created, torch is not reinstalled, and the
     # venv (a canary in it) and the sentinel are untouched.
     $sentinelPath = Join-Path $l $sentinelName
     $before = [IO.File]::ReadAllText($sentinelPath)
@@ -205,9 +213,18 @@ Write-Output "probe survived LASTEXITCODE=$LASTEXITCODE"
     Check 'update: -Update installs both dependency calls in place, nothing rebuilt' (
         $r.ExitCode -eq 0 -and $r.Output -match 'lyriclab environment updated' -and $r.Output -match 'fetching the model files' -and
         $r.Output -notmatch 'creating venv|already present' -and
-        $pips.Count -eq 2 -and $pips[0] -match 'imageio-ffmpeg$' -and $pips[1] -match ' phonemizer espeakng-loader$' -and
+        $pips.Count -eq 3 -and $pips[0] -match 'imageio-ffmpeg$' -and $pips[1] -match ' phonemizer espeakng-loader$' -and
+        $pips[2] -match ' onnxruntime==1\.27\.0$' -and $r.Output -match 'its converted model' -and
         -not ($pips -match 'torch') -and -not ($calls -match '^venv') -and
         (Test-Path (Join-Path $l '.venv\canary.txt')) -and [IO.File]::ReadAllText($sentinelPath) -eq $before) (($calls -join "`n") + "`n" + $r.Output)
+
+    # ONNX Runtime that cannot be installed is a WARNING in an update too: the aligner keeps running the
+    # published model, so the update succeeds and fetches the published model's files.
+    $r = Invoke-Child (Join-Path $l 'setup.ps1') '-Update' $fakeUv @{ FAKE_UV_FAIL_RUNTIME = '1' }
+    Check 'runtime: an update without ONNX Runtime still succeeds, on the published model' (
+        $r.ExitCode -eq 0 -and $r.Output -match 'lyriclab environment updated' -and
+        $r.Output -match 'WARNING: ONNX Runtime could not be installed' -and $r.Output -notmatch 'its converted model' -and
+        $r.Output -match 'fetching the model files the aligner needs') $r.Output
 
     # A failed update keeps the completed install, whichever call failed: exit 1 with the usual
     # sentence, the venv and its sentinel left as they were (the aligner keeps working).
@@ -230,6 +247,9 @@ Write-Output "probe survived LASTEXITCODE=$LASTEXITCODE"
     Check 'cuda: a full setup installs torch 2.7.1 with CUDA 12.8' (
         $r.ExitCode -eq 0 -and @($calls -match $torchLine).Count -eq 1 -and $content -match '(?m)^torch=2\.7\.1$' -and
         $content -match '(?m)^device=cuda$') (($calls -join "`n") + "`n" + $r.Output)
+    Check 'runtime: a GPU setup installs no ONNX Runtime and fetches the published model' (
+        -not ($calls -match 'onnxruntime') -and $r.Output -notmatch 'its converted model' -and
+        $r.Output -match 'fetching the model files the aligner needs') (($calls -join "`n") + "`n" + $r.Output)
 
     $old = $content -replace 'torch=2\.7\.1', 'torch=2.5.1'
     [IO.File]::WriteAllText((Join-Path $l $sentinelName), $old)
@@ -259,6 +279,15 @@ Write-Output "probe survived LASTEXITCODE=$LASTEXITCODE"
         $r.ExitCode -eq 0 -and $r.Output -match 'lyriclab environment ready' -and (Test-Path (Join-Path $l $sentinelName)) -and
         $r.Output -match 'WARNING: the fused-evidence packages could not be installed' -and
         $r.Output -match 'fetching the model files') $r.Output
+
+    # ONNX Runtime is optional the same way (no wheel for the platform): the setup completes, says so,
+    # and fetches the published model instead of the converted one.
+    $l = New-Lab 'run-no-runtime'
+    $r = Invoke-Child (Join-Path $l 'setup.ps1') '' $fakeUv @{ FAKE_UV_FAIL_RUNTIME = '1' }
+    Check 'runtime: a full setup without ONNX Runtime still completes, on the published model' (
+        $r.ExitCode -eq 0 -and $r.Output -match 'lyriclab environment ready' -and (Test-Path (Join-Path $l $sentinelName)) -and
+        $r.Output -match 'WARNING: ONNX Runtime could not be installed' -and $r.Output -notmatch 'its converted model' -and
+        $r.Output -match 'fetching the model files the aligner needs') $r.Output
 
     # -Update with no completed install is an ordinary full setup.
     # The Demucs component (aligner version 12): one package line, Demucs's, with none of the

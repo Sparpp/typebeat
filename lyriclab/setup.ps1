@@ -68,6 +68,13 @@
 # path when they are missing, so a platform with no espeakng-loader wheel (or a resolver that
 # rejects them) still gets a working aligner instead of a failed setup.
 #
+# ONNX Runtime (aligner version 14, processor installs only): runs the converted timing model, about
+# a third faster than the published one in PyTorch. Installed by its own uv call, best effort like the
+# fused-evidence pair and likewise NOT in the import check: without it the aligner runs the published
+# model in PyTorch, as version 13 did. When it went in, the model files fetched are the converted ones
+# (the component's "aligner-onnx" set) and not the published 2.3 GB weights; an update leaves those
+# weights where they are, and the aligner deletes them after its first run with the converted model.
+#
 # Model files: the component's checkpoints (the aligner's version 12 model, 2.3 GB; Demucs's
 # htdemucs, 84 MB) are fetched by align_lyrics.ensure_model_files into torch hub's checkpoint dir,
 # from type!beat's own mirror first and the original hosts second, each checked against its full
@@ -114,6 +121,7 @@ $sentinel = '.venv\.typebeat-setup-ok'
 $alignerPackages = 'soundfile pyphen num2words tqdm transformers==4.49.0 imageio-ffmpeg' -split ' '
 $demucsPackages = 'demucs==4.0.1 soundfile tqdm imageio-ffmpeg' -split ' '
 $fusedPackages = 'phonemizer espeakng-loader' -split ' '
+$runtimePackages = 'onnxruntime==1.27.0' -split ' '
 $isDemucs = $Component -eq 'demucs'
 $packages = if ($isDemucs) { $demucsPackages } else { $alignerPackages }
 $imports = if ($isDemucs) { 'torch, torchaudio, demucs, soundfile' } else { 'torch, torchaudio, soundfile, pyphen, num2words, transformers' }
@@ -203,13 +211,28 @@ function Install-FusedEvidence {
     $script:fusedInstalled = $true
 }
 
+# ONNX Runtime (see the header). Best effort: a failure is one WARNING line, and $runtimeInstalled says
+# whether it went in, which decides the model files fetched next.
+$runtimeInstalled = $false
+function Install-Runtime {
+    Write-Output 'installing ONNX Runtime...'
+    & $uvExe pip install --python $py $runtimePackages
+    if ($LASTEXITCODE -ne 0) {
+        Write-Output "WARNING: ONNX Runtime could not be installed (exit code $LASTEXITCODE); the aligner runs the published model in PyTorch"
+        return
+    }
+    $script:runtimeInstalled = $true
+}
+
 # The model files through the aligner's own ensure_model_files (see the header), each one hashed in
 # full, so a file already in place is kept and a damaged one is replaced. Best effort: one WARNING
 # line on failure, after which the first import that needs a file fetches it itself.
 function Get-ModelFiles {
     if ($isDemucs) { Write-Output 'fetching the model files Demucs needs (84 MB the first time)...' }
+    elseif ($runtimeInstalled) { Write-Output 'fetching the model files the aligner needs, its converted model (about 2.3 GB the first time)...' }
     else { Write-Output 'fetching the model files the aligner needs (about 2.3 GB the first time)...' }
-    & $py -c "import align_lyrics; align_lyrics.ensure_model_files(component='$Component')"
+    $modelSet = if ($runtimeInstalled) { 'aligner-onnx' } else { $Component }
+    & $py -c "import align_lyrics; align_lyrics.ensure_model_files(component='$modelSet')"
     if ($LASTEXITCODE -ne 0) {
         Write-Output "WARNING: the model files could not all be fetched (exit code $LASTEXITCODE); the first import that needs one fetches it instead"
     }
@@ -319,6 +342,7 @@ if ($updating) {
     if (-not $isDemucs) {
         Install-FusedEvidence
         if (-not $fusedInstalled) { Stop-Setup 'installing the fused-evidence packages failed' $retryNetwork 'the aligner keeps working on its version 9 path' }
+        if ($Device -eq 'cpu') { Install-Runtime }
     }
     Get-ModelFiles
     Write-Output 'lyriclab environment updated'
@@ -346,6 +370,7 @@ $step = 'verifying the installed packages'
 Invoke-Native 'the installed packages do not import' $retryPlain { & $py -c "import $imports" }
 
 if (-not $isDemucs) { Install-FusedEvidence }
+if (-not $isDemucs -and $Device -eq 'cpu') { Install-Runtime }
 Get-ModelFiles
 
 if ($Device -eq 'cuda') {
