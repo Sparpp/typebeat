@@ -91,6 +91,12 @@ namespace typebeat.Game.Screens.Select
         public const float TAB_HEIGHT = 26;
 
         /// <summary>
+        /// How far the bottom of the mods and random buttons sits above the top of the cards: clear of a hovered one. They look like
+        /// the tabs (see <see cref="HandPill"/>).
+        /// </summary>
+        public const float BUTTONS_LIFT = 60;
+
+        /// <summary>
         /// The space between two neighbouring tabs.
         /// </summary>
         public const float TAB_SPACING = 8;
@@ -257,6 +263,12 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         public static float PanelBottomAboveTabs(Vector2 screenSize)
             => MiddleTop(screenSize) - SELECTED_LIFT - TAB_LIFT - TAB_HEIGHT - PANEL_GAP;
+
+        /// <summary>
+        /// The lowest point a panel over the mods button may reach, with the selected mods shown above that.
+        /// </summary>
+        public static float PanelBottomAboveButtons(Vector2 screenSize)
+            => MiddleTop(screenSize) - BUTTONS_LIFT - TAB_HEIGHT - FooterButtonMods.DISPLAY_GAP - FooterButtonMods.DISPLAY_HEIGHT - PANEL_GAP;
 
         /// <summary>
         /// Where the <paramref name="n"/>th card of the shuffle's stack lies: gathered at the middle of the hand,

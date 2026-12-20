@@ -2,35 +2,28 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using osu.Framework.Allocation;
 using osu.Framework.Bindables;
-using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Effects;
-using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
-using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Input.Bindings;
-using typebeat.Game.Overlays;
+using typebeat.Game.Screens.Select;
 using osuTK;
 using osuTK.Graphics;
+using osuTK.Input;
 
 namespace typebeat.Game.Screens.Footer
 {
+    /// <summary>
+    /// A pill with the button's name and its icon (see <see cref="HandPill"/>).
+    /// </summary>
     public partial class ScreenFooterButton : OsuClickableContainer, IKeyBindingHandler<GlobalAction>
     {
-        public const int CORNER_RADIUS = 10;
-
-        public const int HEIGHT = 75;
-        protected const int BUTTON_WIDTH = 116;
-
         /// <summary>
         /// If this footer button controls the visibility of an overlay, it will be bound to this bindable.
         /// </summary>
@@ -42,18 +35,12 @@ namespace typebeat.Game.Screens.Footer
         /// </summary>
         public readonly Bindable<Visibility> State = new Bindable<Visibility>(Visibility.Visible);
 
-        [Resolved]
-        private OverlayColourProvider colourProvider { get; set; } = null!;
-
-        private Colour4 buttonAccentColour;
-
-        public Colour4 AccentColour
+        public Color4 AccentColour
         {
             set
             {
-                buttonAccentColour = value;
-                bar.Colour = buttonAccentColour;
-                icon.Colour = buttonAccentColour;
+                icon.Colour = value;
+                pill.HighlightColour = value;
             }
         }
 
@@ -85,37 +72,11 @@ namespace typebeat.Game.Screens.Footer
             }
         }
 
-        private readonly Container shearedContent;
-        private readonly Container uprightContent;
-        private readonly Container barContainer;
-
-        private readonly bool straightEdges;
-
-        /// <summary>
-        /// Draws the button as a plain rectangle with straight vertical edges instead of sheared.
-        /// </summary>
-        public bool StraightEdges
-        {
-            get => straightEdges;
-            init
-            {
-                straightEdges = value;
-
-                Vector2 shear = value ? Vector2.Zero : OsuGame.SHEAR;
-                shearedContent.Shear = shear;
-                uprightContent.Shear = -shear;
-                barContainer.Shear = -shear;
-            }
-        }
-
+        private readonly HandPill pill;
         private readonly SpriteText text;
         private readonly SpriteIcon icon;
 
-        protected Container TextContainer;
-        private readonly Box bar;
-        private readonly Box backgroundBox;
-        private readonly Box glowBox;
-        private readonly Box flashLayer;
+        protected readonly Container TextContainer;
 
         public readonly OverlayContainer? Overlay;
 
@@ -123,88 +84,23 @@ namespace typebeat.Game.Screens.Footer
         {
             Overlay = overlay;
 
-            Size = new Vector2(BUTTON_WIDTH, HEIGHT);
+            AutoSizeAxes = Axes.X;
+            Height = HandGeometry.TAB_HEIGHT;
 
-            Children = new Drawable[]
-            {
-                shearedContent = new Container
+            Child = pill = new HandPill(
+                TextContainer = new Container
                 {
-                    EdgeEffect = new EdgeEffectParameters
+                    AutoSizeAxes = Axes.Both,
+                    Child = text = new OsuSpriteText
                     {
-                        Type = EdgeEffectType.Shadow,
-                        Radius = 4,
-                        // Figma says 50% opacity, but it does not match up visually if taken at face value, and looks bad.
-                        Colour = Colour4.Black.Opacity(0.25f),
-                        Offset = new Vector2(0, 2),
-                    },
-                    Shear = OsuGame.SHEAR,
-                    Masking = true,
-                    CornerRadius = CORNER_RADIUS,
-                    RelativeSizeAxes = Axes.Both,
-                    Children = new Drawable[]
-                    {
-                        backgroundBox = new Box
-                        {
-                            RelativeSizeAxes = Axes.Both
-                        },
-                        glowBox = new Box
-                        {
-                            RelativeSizeAxes = Axes.Both
-                        },
-                        // For elements that should not be sheared.
-                        uprightContent = new Container
-                        {
-                            Anchor = Anchor.CentreLeft,
-                            Origin = Anchor.CentreLeft,
-                            Shear = -OsuGame.SHEAR,
-                            RelativeSizeAxes = Axes.Both,
-                            Children = new Drawable[]
-                            {
-                                TextContainer = new Container
-                                {
-                                    Anchor = Anchor.TopCentre,
-                                    Origin = Anchor.TopCentre,
-                                    Y = 35,
-                                    AutoSizeAxes = Axes.Both,
-                                    Child = text = new OsuSpriteText
-                                    {
-                                        Font = OsuFont.TorusAlternate.With(size: 16),
-                                        AlwaysPresent = true
-                                    }
-                                },
-                                icon = new SpriteIcon
-                                {
-                                    Y = 10,
-                                    Size = new Vector2(16),
-                                    Anchor = Anchor.TopCentre,
-                                    Origin = Anchor.TopCentre
-                                },
-                            }
-                        },
-                        barContainer = new Container
-                        {
-                            Shear = -OsuGame.SHEAR,
-                            Anchor = Anchor.BottomCentre,
-                            Origin = Anchor.Centre,
-                            Y = -CORNER_RADIUS,
-                            Size = new Vector2(100, 5),
-                            Masking = true,
-                            CornerRadius = 3,
-                            Child = bar = new Box
-                            {
-                                RelativeSizeAxes = Axes.Both,
-                            }
-                        },
-                        flashLayer = new Box
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            Colour = Colour4.White.Opacity(0.9f),
-                            Blending = BlendingParameters.Additive,
-                            Alpha = 0,
-                        },
-                    },
-                }
-            };
+                        Font = HandPill.Font,
+                        AlwaysPresent = true
+                    }
+                },
+                icon = new SpriteIcon
+                {
+                    Size = new Vector2(12),
+                });
         }
 
         protected override void LoadComplete()
@@ -214,34 +110,33 @@ namespace typebeat.Game.Screens.Footer
             if (Overlay != null)
                 OverlayState.BindTo(Overlay.State);
 
-            OverlayState.BindValueChanged(_ => UpdateDisplay());
-            Enabled.BindValueChanged(_ => UpdateDisplay(), true);
-
-            FinishTransforms(true);
+            OverlayState.BindValueChanged(state => pill.Highlighted = state.NewValue == Visibility.Visible, true);
+            Enabled.BindValueChanged(enabled => pill.Alpha = enabled.NewValue ? 1 : 0.5f, true);
         }
 
-        // account for shear and buttons temporarily hidden with DisappearToBottom.
-        public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => shearedContent.ReceivePositionalInputAt(screenSpacePos);
+        // Only the pill, wherever it moves to. What a button shows around it takes the mouse itself.
+        public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => pill.ReceivePositionalInputAt(screenSpacePos);
 
         public GlobalAction? Hotkey;
+
+        // Taken so a press on the button does not start turning the hand behind it.
+        protected override bool OnMouseDown(MouseDownEvent e) => e.Button == MouseButton.Left || base.OnMouseDown(e);
 
         protected override bool OnClick(ClickEvent e)
         {
             if (Enabled.Value)
-                Flash();
+                pill.Flash();
 
             return base.OnClick(e);
         }
 
-        protected virtual void Flash() => flashLayer.FadeOutFromOne(800, Easing.OutQuint);
-
         protected override bool OnHover(HoverEvent e)
         {
-            UpdateDisplay();
+            pill.Hovered = true;
             return true;
         }
 
-        protected override void OnHoverLost(HoverLostEvent e) => UpdateDisplay();
+        protected override void OnHoverLost(HoverLostEvent e) => pill.Hovered = false;
 
         public virtual bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
         {
@@ -253,45 +148,27 @@ namespace typebeat.Game.Screens.Footer
 
         public virtual void OnReleased(KeyBindingReleaseEvent<GlobalAction> e) { }
 
-        public void UpdateDisplay()
-        {
-            Color4 backgroundColour = OverlayState.Value == Visibility.Visible ? buttonAccentColour : colourProvider.Background3;
-            Color4 textColour = OverlayState.Value == Visibility.Visible ? colourProvider.Background6 : colourProvider.Content1;
-            Color4 accentColour = OverlayState.Value == Visibility.Visible ? colourProvider.Background6 : buttonAccentColour;
+        /// <summary>
+        /// How far below its place the button comes from and goes to.
+        /// </summary>
+        private const float transition_distance = 20;
 
-            if (!Enabled.Value)
-                backgroundColour = backgroundColour.Darken(1f);
-            else if (IsHovered)
-                backgroundColour = backgroundColour.Lighten(0.2f);
-
-            backgroundBox.FadeColour(backgroundColour, 150, Easing.OutQuint);
-
-            if (!Enabled.Value)
-                textColour = textColour.Opacity(0.6f);
-
-            text.FadeColour(textColour, 150, Easing.OutQuint);
-            icon.FadeColour(accentColour, 150, Easing.OutQuint);
-            bar.FadeColour(accentColour, 150, Easing.OutQuint);
-
-            glowBox.FadeColour(ColourInfo.GradientVertical(buttonAccentColour.Opacity(0f), buttonAccentColour.Opacity(0.2f)), 150, Easing.OutQuint);
-        }
-
-        public void AppearFromBottom(double delay)
+        public void Appear(double delay)
         {
             Content.FinishTransforms();
-            Content.MoveToY(100f)
+            Content.MoveToY(transition_distance)
                    .FadeOut()
                    .Delay(delay)
                    .MoveToY(0f, 240, Easing.OutCubic)
                    .FadeIn(240, Easing.OutCubic);
         }
 
-        public void DisappearToBottom(double delay, bool expire)
+        public void Disappear(double delay, bool expire)
         {
             Content.FinishTransforms();
             Content.Delay(delay)
                    .FadeOut(240, Easing.InOutCubic)
-                   .MoveToY(100f, 240, Easing.InOutCubic);
+                   .MoveToY(transition_distance, 240, Easing.InOutCubic);
 
             if (expire)
                 this.Delay(Content.LatestTransformEndTime - Time.Current).Expire();

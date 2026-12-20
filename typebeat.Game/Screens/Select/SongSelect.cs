@@ -359,11 +359,16 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         protected abstract void OnStart();
 
+        /// <summary>
+        /// See <see cref="FooterButtonMods.NextHasDisplay"/>.
+        /// </summary>
+        protected virtual bool ModsButtonNextHasDisplay => false;
+
         public override IReadOnlyList<ScreenFooterButton> CreateFooterButtons() => new ScreenFooterButton[]
         {
             new FooterButtonMods(modSelectOverlay)
             {
-                StraightEdges = true,
+                NextHasDisplay = ModsButtonNextHasDisplay,
                 Hotkey = GlobalAction.ToggleModSelection,
                 Mods = Mods,
                 Ruleset = Ruleset,
@@ -377,7 +382,6 @@ namespace typebeat.Game.Screens.Select
             },
             new FooterButtonRandom
             {
-                StraightEdges = true,
                 NextRandom = () =>
                 {
                     if (!carousel.NextRandom())
@@ -481,10 +485,10 @@ namespace typebeat.Game.Screens.Select
             var handSize = carousel.DrawSize;
             float wingWidth = Math.Min(handSize.X * wing_width_share, max_wing_width);
 
-            // Each wing is a plain rectangle, as low as it may reach above the hand at its inner edge.
+            // Each wing is a plain rectangle, as low as it may reach above the hand at its inner edge and above the buttons over that.
             if (handSize != lastLayoutSize)
             {
-                wingBottom = Math.Max(0, HandGeometry.PanelBottomAt(handSize.X / 2 - wingWidth, handSize));
+                wingBottom = Math.Max(0, Math.Min(HandGeometry.PanelBottomAt(handSize.X / 2 - wingWidth, handSize), HandGeometry.PanelBottomAboveButtons(handSize)));
                 centreBottom = HandGeometry.PanelBottomAt(0, handSize);
                 lastLayoutSize = handSize;
             }

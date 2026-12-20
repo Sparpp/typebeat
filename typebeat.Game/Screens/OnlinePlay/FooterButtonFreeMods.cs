@@ -60,12 +60,12 @@ namespace typebeat.Game.Screens.OnlinePlay
 
             Add(modsWedge = new InputBlockingContainer
             {
-                Y = -5f,
+                Y = -FooterButtonMods.DISPLAY_GAP,
                 Depth = float.MaxValue,
                 Origin = Anchor.BottomLeft,
-                Shear = OsuGame.SHEAR,
-                CornerRadius = CORNER_RADIUS,
-                Size = new Vector2(BUTTON_WIDTH, FooterButtonMods.BAR_HEIGHT),
+                BypassAutoSizeAxes = Axes.Both,
+                CornerRadius = FooterButtonMods.CORNER_RADIUS,
+                Size = new Vector2(FooterButtonMods.DISPLAY_WIDTH, FooterButtonMods.DISPLAY_HEIGHT),
                 Masking = true,
                 EdgeEffect = new EdgeEffectParameters
                 {
@@ -85,7 +85,7 @@ namespace typebeat.Game.Screens.OnlinePlay
                     },
                     modContainer = new Container
                     {
-                        CornerRadius = CORNER_RADIUS,
+                        CornerRadius = FooterButtonMods.CORNER_RADIUS,
                         RelativeSizeAxes = Axes.Both,
                         Masking = true,
                         Children = new Drawable[]
@@ -94,7 +94,6 @@ namespace typebeat.Game.Screens.OnlinePlay
                             {
                                 Anchor = Anchor.Centre,
                                 Origin = Anchor.Centre,
-                                Shear = -OsuGame.SHEAR,
                                 Scale = new Vector2(0.5f),
                                 Current = { BindTarget = FreeMods },
                                 ExpansionMode = ExpansionMode.AlwaysContracted,

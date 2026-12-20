@@ -4,17 +4,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using osu.Framework.Utils;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
-using osuTK;
-using osuTK.Graphics;
 using osuTK.Input;
 
 namespace typebeat.Game.Screens.Select
@@ -186,34 +182,18 @@ namespace typebeat.Game.Screens.Select
     /// </summary>
     public partial class HandGroupTab : CompositeDrawable
     {
-        private static readonly Color4 background_colour = Color4Extensions.FromHex(@"141824").Opacity(0.86f);
-        private static readonly Color4 text_colour = Color4Extensions.FromHex(@"e8eaf2");
-        private static readonly Color4 highlighted_colour = Color4Extensions.FromHex(@"4EBFFF");
-        private static readonly Color4 highlighted_text_colour = Color4Extensions.FromHex(@"08121c");
-
         public GroupDefinition Group { get; internal set; }
 
         public int Count { get; }
 
         private readonly HandGroupTabs strip;
 
-        private readonly Container pill;
-        private readonly Box background;
-        private readonly FillFlowContainer text;
-
-        private bool highlightedState;
+        private readonly HandPill pill;
 
         public bool Highlighted
         {
-            get => highlightedState;
-            internal set
-            {
-                if (highlightedState == value)
-                    return;
-
-                highlightedState = value;
-                updateState();
-            }
+            get => pill.Highlighted;
+            internal set => pill.Highlighted = value;
         }
 
         public HandGroupTab(GroupDefinition group, int count, HandGroupTabs strip)
@@ -226,60 +206,29 @@ namespace typebeat.Game.Screens.Select
             Height = HandGeometry.TAB_HEIGHT;
             Origin = Anchor.BottomCentre;
 
-            InternalChild = pill = new Container
-            {
-                RelativeSizeAxes = Axes.Y,
-                AutoSizeAxes = Axes.X,
-                Masking = true,
-                CornerRadius = HandGeometry.TAB_HEIGHT / 2,
-                BorderThickness = 1,
-                Children = new Drawable[]
+            InternalChild = pill = new HandPill(
+                new OsuSpriteText
                 {
-                    background = new Box
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                    },
-                    text = new FillFlowContainer
-                    {
-                        RelativeSizeAxes = Axes.Y,
-                        AutoSizeAxes = Axes.X,
-                        Direction = FillDirection.Horizontal,
-                        Spacing = new Vector2(HandGeometry.TAB_COUNT_SPACING, 0),
-                        Padding = new MarginPadding { Horizontal = HandGeometry.TAB_PADDING },
-                        Children = new Drawable[]
-                        {
-                            new OsuSpriteText
-                            {
-                                Anchor = Anchor.CentreLeft,
-                                Origin = Anchor.CentreLeft,
-                                Text = group.Title,
-                                Font = OsuFont.GetFont(size: HandGeometry.TAB_TEXT_SIZE, weight: FontWeight.SemiBold),
-                            },
-                            new OsuSpriteText
-                            {
-                                Anchor = Anchor.CentreLeft,
-                                Origin = Anchor.CentreLeft,
-                                Text = count.ToLocalisableString(@"N0"),
-                                Font = OsuFont.GetFont(size: HandGeometry.TAB_COUNT_TEXT_SIZE),
-                                Alpha = HandGeometry.TAB_COUNT_ALPHA,
-                            },
-                        }
-                    },
-                }
-            };
-
-            updateState();
+                    Text = group.Title,
+                    Font = HandPill.Font,
+                },
+                new OsuSpriteText
+                {
+                    Text = count.ToLocalisableString(@"N0"),
+                    Font = OsuFont.GetFont(size: HandGeometry.TAB_COUNT_TEXT_SIZE),
+                    Alpha = HandGeometry.TAB_COUNT_ALPHA,
+                });
         }
 
         protected override bool OnHover(HoverEvent e)
         {
-            updateState();
+            pill.Hovered = true;
             return true;
         }
 
         protected override void OnHoverLost(HoverLostEvent e)
         {
-            updateState();
+            pill.Hovered = false;
             base.OnHoverLost(e);
         }
 
@@ -299,17 +248,6 @@ namespace typebeat.Game.Screens.Select
                 strip.ScrollBy(-Math.Sign(e.ScrollDelta.Y) * HandGeometry.TAB_WHEEL_DISTANCE);
 
             return true;
-        }
-
-        private void updateState()
-        {
-            background.Colour = Highlighted ? highlighted_colour : background_colour;
-            text.Colour = Highlighted ? highlighted_text_colour : text_colour;
-
-            if (IsHovered)
-                pill.BorderColour = Color4.White.Opacity(0.6f);
-            else
-                pill.BorderColour = Highlighted ? highlighted_colour : Color4.White.Opacity(0.16f);
         }
     }
 }

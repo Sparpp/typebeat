@@ -43,7 +43,7 @@ namespace typebeat.Game.Screens.Select
                 {
                     randomSpriteText = new OsuSpriteText
                     {
-                        Font = OsuFont.TorusAlternate.With(size: 16),
+                        Font = HandPill.Font,
                         AlwaysPresent = true,
                         Anchor = Anchor.TopCentre,
                         Origin = Anchor.TopCentre,
@@ -51,7 +51,7 @@ namespace typebeat.Game.Screens.Select
                     },
                     rewindSpriteText = new OsuSpriteText
                     {
-                        Font = OsuFont.TorusAlternate.With(size: 16),
+                        Font = HandPill.Font,
                         AlwaysPresent = true,
                         Anchor = Anchor.TopCentre,
                         Origin = Anchor.TopCentre,
@@ -76,7 +76,7 @@ namespace typebeat.Game.Screens.Select
                         AlwaysPresent = true, // make sure the button is sized large enough to always show this
                         Anchor = Anchor.BottomCentre,
                         Origin = Anchor.BottomCentre,
-                        Font = OsuFont.TorusAlternate.With(size: 16),
+                        Font = HandPill.Font,
                     });
 
                     fallingRewind.FadeOutFromOne(fade_time, Easing.In);

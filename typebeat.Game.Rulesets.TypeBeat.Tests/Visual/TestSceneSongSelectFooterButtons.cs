@@ -12,6 +12,8 @@ using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays.Mods;
+using typebeat.Game.Rulesets.Mods;
+using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Screens.Footer;
 using typebeat.Game.Screens.Play.Leaderboards;
 using typebeat.Game.Screens.Select;
@@ -22,8 +24,8 @@ using osuTK.Input;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// Song select's footer buttons as the whole game places them: mods and random beside each other at the bottom, where they were
-    /// next to a back button, low until the mouse comes near.
+    /// Song select's footer buttons as the whole game places them: mods and random beside each other above the hand of cards, and mods
+    /// on the footer's bar while its overlay is open.
     /// </summary>
     public partial class TestSceneSongSelectFooterButtons : OsuGameTestScene
     {
@@ -37,10 +39,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private Box footerBackground => footer.ChildrenOfType<Box>().Single(b => b.Name == "Footer background");
 
+        private BeatmapCarousel carousel => Game.ChildrenOfType<BeatmapCarousel>().Single();
+
         /// <summary>
-        /// How much of a button is in view above the bottom of the screen.
+        /// How far above the top of the hand's cards the bottom of a button is.
         /// </summary>
-        private float heightInView(Drawable button) => footer.DrawHeight - footer.ToLocalSpace(button.ScreenSpaceDrawQuad.TopLeft).Y;
+        private float heightAboveCards(Drawable button) => HandGeometry.MiddleTop(carousel.DrawSize) - carousel.ToLocalSpace(button.ScreenSpaceDrawQuad.BottomLeft).Y;
+
+        private bool aboveCards(Drawable button) => Math.Abs(heightAboveCards(button) - HandGeometry.BUTTONS_LIFT) < 0.5f;
 
         private void moveMouseTo(string description, Func<Vector2> positionFromBottomLeft) => AddStep($"move the mouse {description}", () =>
             InputManager.MoveMouseTo(footer.ToScreenSpace(positionFromBottomLeft() * new Vector2(1, -1) + new Vector2(0, footer.DrawHeight))));
@@ -56,61 +62,50 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestButtonsPopUpWhenTheMouseIsNear()
+        public void TestButtonsSitAboveTheCards()
         {
             enterSongSelect();
 
             AddAssert("only the two buttons", () => footer.ChildrenOfType<ScreenFooterButton>().Count(), () => Is.EqualTo(2));
+            AddUntilStep("both are above the cards", () => aboveCards(modsButton) && aboveCards(randomButton));
             AddUntilStep("mods where it was beside the back button", () => footer.ToLocalSpace(modsButton.ScreenSpaceDrawQuad.TopLeft).X, () => Is.EqualTo(312).Within(0.5f));
-            AddUntilStep("random right of it, the spacing between them", () => footer.ToLocalSpace(randomButton.ScreenSpaceDrawQuad.TopLeft).X - footer.ToLocalSpace(modsButton.ScreenSpaceDrawQuad.TopRight).X, () => Is.EqualTo(7).Within(0.5f));
-            AddAssert("no bar behind them", () => footerBackground.IsPresent, () => Is.False);
-            AddUntilStep("both are low, with their tops in view", () => heightInView(modsButton) is > 20 and < 45 && heightInView(randomButton) is > 20 and < 45);
+            AddUntilStep("random right of it", () => footer.ToLocalSpace(randomButton.ScreenSpaceDrawQuad.TopLeft).X - footer.ToLocalSpace(modsButton.ScreenSpaceDrawQuad.TopRight).X,
+                () => Is.EqualTo(HandGeometry.TAB_SPACING).Within(0.5f));
+            AddAssert("no bar", () => footerBackground.IsPresent, () => Is.False);
 
-            foreach (var (name, x) in new (string, Func<float>)[] { ("left of mods", () => 280), ("above mods", () => 370), ("right of random", () => footer.ToLocalSpace(randomButton.ScreenSpaceDrawQuad.TopRight).X + 40) })
+            float randomBefore = 0;
+
+            AddStep("select a mod", () =>
             {
-                moveMouseTo(name, () => new Vector2(x(), 90));
-                AddUntilStep("both pop up", () => heightInView(modsButton) > 60 && heightInView(randomButton) > 60);
-
-                moveMouseTo("away", () => new Vector2(footer.DrawWidth / 2, 300));
-                AddUntilStep("both go back", () => heightInView(modsButton) < 45 && heightInView(randomButton) < 45);
-            }
-
-            moveMouseTo("to the left corner", () => new Vector2(100, 30));
-            AddWaitStep("wait", 10);
-            AddAssert("both stay low", () => heightInView(modsButton) < 45 && heightInView(randomButton) < 45);
-
-            moveMouseTo("near them again", () => new Vector2(370, 90));
-            AddUntilStep("both pop up", () => heightInView(randomButton), () => Is.GreaterThan(60));
-            AddStep("move the mouse onto random", () => InputManager.MoveMouseTo(randomButton));
-            AddWaitStep("wait", 10);
-            AddAssert("it stays up", () => heightInView(randomButton), () => Is.GreaterThan(60));
+                randomBefore = randomButton.ScreenSpaceDrawQuad.TopLeft.X;
+                Game.SelectedMods.Value = new Mod[] { new TypeBeatModHardRock() };
+            });
+            AddWaitStep("wait", 15);
+            AddAssert("random did not move", () => randomButton.ScreenSpaceDrawQuad.TopLeft.X, () => Is.EqualTo(randomBefore).Within(0.5f));
         }
 
         [Test]
-        public void TestModsButtonStaysUpBesideTheOverlaysControls()
+        public void TestModsButtonClosesItsOverlayFromTheBar()
         {
             enterSongSelect();
+            AddUntilStep("mods is above the cards", () => aboveCards(modsButton));
 
-            AddStep("click the top of the mods button", () =>
-            {
-                InputManager.MoveMouseTo(modsButton.ToScreenSpace(new Vector2(modsButton.DrawWidth / 2, 10)));
-                InputManager.Click(MouseButton.Left);
-            });
+            AddStep("click mods", () => click(modsButton));
             AddUntilStep("the mod overlay opens", () => modOverlay.State.Value, () => Is.EqualTo(Visibility.Visible));
-
-            moveMouseTo("away", () => new Vector2(footer.DrawWidth / 2, 300));
             AddUntilStep("the bar is shown", () => footerBackground.IsPresent && footerBackground.Alpha == 1);
-            AddUntilStep("mods stays up", () => heightInView(modsButton), () => Is.GreaterThan(60));
-            AddUntilStep("the overlay's first button is right of it", () =>
+            AddUntilStep("mods is level with the overlay's first button, and left of it", () =>
             {
-                var first = footer.ChildrenOfType<DeselectAllModsButton>().Single();
-                return first.ScreenSpaceDrawQuad.TopLeft.X - modsButton.ScreenSpaceDrawQuad.TopRight.X;
-            }, () => Is.GreaterThan(0));
+                var first = footer.ChildrenOfType<DeselectAllModsButton>().Single().ScreenSpaceDrawQuad;
+                return Math.Abs(first.Centre.Y - modsButton.ScreenSpaceDrawQuad.Centre.Y) < 1 && first.TopLeft.X > modsButton.ScreenSpaceDrawQuad.TopRight.X;
+            });
 
-            AddStep("press the mods key", () => InputManager.Key(Key.F1));
+            AddStep("click mods again", () => click(modsButton));
             AddUntilStep("the mod overlay closes", () => modOverlay.State.Value, () => Is.EqualTo(Visibility.Hidden));
             AddUntilStep("the bar is gone", () => footerBackground.IsPresent, () => Is.False);
-            AddUntilStep("both are low again", () => heightInView(modsButton) is > 20 and < 45 && heightInView(randomButton) is > 20 and < 45);
+            AddUntilStep("both are above the cards again", () => aboveCards(modsButton) && aboveCards(randomButton) && randomButton.State.Value == Visibility.Visible);
+
+            AddStep("press the mods key", () => InputManager.Key(Key.F1));
+            AddUntilStep("the mod overlay opens", () => modOverlay.State.Value, () => Is.EqualTo(Visibility.Visible));
         }
 
         [Test]

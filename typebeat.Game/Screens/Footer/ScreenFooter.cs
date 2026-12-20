@@ -13,6 +13,7 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using typebeat.Game.Graphics.Containers;
+using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Mods;
@@ -95,7 +96,12 @@ namespace typebeat.Game.Screens.Footer
                     RelativeSizeAxes = Axes.Both,
                     Y = -OsuGame.SCREEN_EDGE_MARGIN,
                 },
-                buttonRow = new ScreenFooterButtonRow { X = content_left },
+                buttonRow = new ScreenFooterButtonRow
+                {
+                    X = content_left,
+                    // Level with the overlay's own buttons beside them.
+                    BarMiddle = OsuGame.SCREEN_EDGE_MARGIN + ShearedButton.DEFAULT_HEIGHT / 2,
+                },
             };
         }
 
@@ -103,6 +109,7 @@ namespace typebeat.Game.Screens.Footer
         {
             base.Update();
 
+            buttonRow.OnBar = ActiveOverlay != null;
             overlayContentContainer.Padding = new MarginPadding { Left = content_left + buttonRow.ButtonsWidth };
         }
 
@@ -116,11 +123,10 @@ namespace typebeat.Game.Screens.Footer
 
         protected override void PopOut()
         {
-            // Really we shouldn't need to do this, but some buttons protrude vertically more than expected
-            // (see FooterButtonMods).
-            buttonRow.FadeOut(transition_duration, Easing.OutQuint);
+            // The buttons are well above the footer itself.
+            buttonRow.FadeOut(transition_duration / 4, Easing.OutQuint);
 
-            this.MoveToY(ScreenFooterButton.HEIGHT, transition_duration, Easing.OutQuint)
+            this.MoveToY(HEIGHT, transition_duration, Easing.OutQuint)
                 .Then()
                 .FadeOut();
         }
@@ -139,7 +145,7 @@ namespace typebeat.Game.Screens.Footer
                 var oldButton = oldButtons[i];
 
                 buttonRow.HideButton(oldButton);
-                oldButton.DisappearToBottom((oldButtons.Length - i) * delay_per_button, true);
+                oldButton.Disappear((oldButtons.Length - i) * delay_per_button, true);
             }
 
             for (int i = 0; i < buttons.Count; i++)
@@ -158,7 +164,7 @@ namespace typebeat.Game.Screens.Footer
                 int index = i;
 
                 // ensure transforms are added after LoadComplete to not be aborted by the FinishTransforms call.
-                newButton.OnLoadComplete += _ => newButton.AppearFromBottom((oldButtons.Length > 0 ? 240 : 0) + index * delay_per_button);
+                newButton.OnLoadComplete += _ => newButton.Appear((oldButtons.Length > 0 ? 240 : 0) + index * delay_per_button);
             }
         }
 
@@ -189,7 +195,7 @@ namespace typebeat.Game.Screens.Footer
             foreach (var button in temporarilyHiddenButtons)
             {
                 buttonRow.HideButton(button);
-                button.DisappearToBottom(0, false);
+                button.Disappear(0, false);
             }
 
             updateColourScheme(overlay.ColourProvider.Hue);
@@ -234,7 +240,7 @@ namespace typebeat.Game.Screens.Footer
                 // immediately upon being moved back to the flow.
                 // this prevents the overlay content jumping to the right during its fade-out.
                 button.BypassAutoSizeAxes = Axes.X;
-                button.AppearFromBottom(0);
+                button.Appear(0);
             }
 
             temporarilyHiddenButtons.Clear();
@@ -257,9 +263,6 @@ namespace typebeat.Game.Screens.Footer
             colourProvider.ChangeColourScheme(hue);
 
             background.FadeColour(colourProvider.Background5, 150, Easing.OutQuint);
-
-            foreach (var button in visibleButtons)
-                button.UpdateDisplay();
         }
 
         /// <summary>
