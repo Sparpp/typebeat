@@ -37,7 +37,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     [TestFixture]
     public partial class TestSceneSongSelectWings : ScreenTestScene
     {
-        private const int set_count = 4;
+        private const int set_count = 10;
 
         [Resolved]
         private RealmAccess realm { get; set; } = null!;
@@ -340,23 +340,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestWheelOverRankingDoesNotTurnTheHand()
         {
-            Guid middleBefore = Guid.Empty;
+            float before = 0;
 
-            AddUntilStep("selected card settles in the middle", () => middleMapsetCard()?.Selected.Value == true);
             AddStep("move the mouse over the ranking panel's controls", () => InputManager.MoveMouseTo(ranking.ChildrenOfType<BeatmapRankingArea.ScopeDropdown.TextHeader>().Single()));
-            AddWaitStep("let the hand settle", 5);
-            AddStep("remember the middle card", () => middleBefore = setOf(middleMapsetCard()!));
-            AddStep("turn the wheel", () => InputManager.ScrollVerticalBy(towardsANeighbour()));
+            AddWaitStep("let the hand settle", 15);
+            AddStep("turn the wheel", () =>
+            {
+                before = selectedMapsetCard().X;
+                InputManager.ScrollVerticalBy(towardsMore());
+            });
             AddWaitStep("give the hand time to turn", 10);
-            AddAssert("the same card is in the middle", () => middleMapsetCard() is HandCardMapset card && setOf(card) == middleBefore);
+            AddAssert("it did not", () => selectedMapsetCard().X, () => Is.EqualTo(before).Within(1));
         }
 
         [Test]
         public void TestWheelOverEmptySpaceTurnsTheHand()
         {
-            Guid middleBefore = Guid.Empty;
+            float before = 0;
 
-            AddUntilStep("selected card settles in the middle", () => middleMapsetCard()?.Selected.Value == true);
+            AddWaitStep("let the hand settle", 15);
             AddStep("move the mouse over empty space", () =>
             {
                 // Just under the search controls and the buttons at the right, above the band the hand takes input in.
@@ -365,9 +367,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
                 InputManager.MoveMouseTo(carousel.ToScreenSpace(clusterBottom + new Vector2(0, 12)));
             });
-            AddStep("remember the middle card", () => middleBefore = setOf(middleMapsetCard()!));
-            AddStep("turn the wheel", () => InputManager.ScrollVerticalBy(towardsANeighbour()));
-            AddUntilStep("another card comes to the middle", () => middleMapsetCard() is HandCardMapset card && setOf(card) != middleBefore);
+            AddStep("turn the wheel", () =>
+            {
+                before = selectedMapsetCard().X;
+                InputManager.ScrollVerticalBy(towardsMore());
+            });
+            AddUntilStep("the hand turns", () => Math.Abs(selectedMapsetCard().X - before), () => Is.GreaterThan(HandGeometry.SLOT_LENGTH / 2));
         }
 
         [Test]
@@ -387,10 +392,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// A wheel turn towards whichever side has a neighbour: the selection may be the first or the last mapset, and the hand
-        /// does not turn past its ends.
+        /// A wheel turn towards whichever side of the screen the hand goes on past: it does not turn past its ends.
         /// </summary>
-        private float towardsANeighbour() => liveMapsetCards().Any(c => c.X > carousel.DrawWidth / 2 + 2) ? -1 : 1;
+        private float towardsMore() => liveMapsetCards().Max(c => c.X) > carousel.DrawWidth ? -1 : 1;
 
         /// <summary>
         /// Where <paramref name="drawable"/> lies in the hand's space.
@@ -406,8 +410,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private IEnumerable<HandCardMapset> liveMapsetCards() => carousel.ChildrenOfType<HandCardMapset>().Where(c => c.Item != null);
 
-        private HandCardMapset? middleMapsetCard()
-            => liveMapsetCards().SingleOrDefault(c => Math.Abs(c.X - carousel.DrawWidth / 2) < 2);
+        private HandCardMapset selectedMapsetCard() => liveMapsetCards().Single(c => c.Selected.Value);
 
         private static Guid setOf(HandCardMapset card) => ((GroupedBeatmapSet)card.Item!.Model).BeatmapSet.ID;
     }

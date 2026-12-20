@@ -373,6 +373,7 @@ namespace typebeat.Game.Graphics.Carousel
                 OnListStart = () => Scheduler.AddOnce(traverseFromKey, new TraversalOperation(TraversalType.Edge, -1)),
                 OnListEnd = () => Scheduler.AddOnce(traverseFromKey, new TraversalOperation(TraversalType.Edge, 1)),
                 InputArea = pos => ReceivesInputAt(pos),
+                ClampUserScroll = value => clampMiddle(value + viewHalf) - viewHalf,
             };
 
             Items.BindCollectionChanged((_, args) =>
@@ -1033,6 +1034,7 @@ namespace typebeat.Game.Graphics.Carousel
             int count = carouselItems.Count;
 
             firstVisibleMiddle = lastVisibleMiddle = null;
+            CarouselItem? firstVisible = null;
 
             // We are performing two important operations here:
             // - Update all positions. After a selection occurs, panels may have changed visibility state and therefore positions.
@@ -1047,9 +1049,16 @@ namespace typebeat.Game.Graphics.Carousel
                 if (item.IsVisible)
                 {
                     double middle = item.CarouselYPosition + item.DrawHeight / 2;
+                    firstVisible ??= item;
                     firstVisibleMiddle ??= middle;
                     lastVisibleMiddle = middle;
                 }
+            }
+
+            if (firstVisible != null && lastVisible != null)
+            {
+                listStart = firstVisibleMiddle!.Value - GetPanelExtent(firstVisible).Before;
+                listEnd = lastVisibleMiddle!.Value + GetPanelExtent(lastVisible).After;
             }
 
             if (currentKeyboardSelection.CarouselItem is CarouselItem currentKeyboardSelectionItem)
@@ -1128,6 +1137,33 @@ namespace typebeat.Game.Graphics.Carousel
         protected double ViewMiddle => Scroll.Current + viewHalf;
 
         /// <summary>
+        /// Where the first panel starts and the last one ends along the axis, as of the last layout.
+        /// </summary>
+        private double listStart;
+
+        private double listEnd;
+
+        /// <summary>
+        /// How far an item's panel reaches from its middle along the axis, towards the start and towards the end of the list.
+        /// </summary>
+        protected virtual (float Before, float After) GetPanelExtent(CarouselItem item) => (item.DrawHeight / 2, item.DrawHeight / 2);
+
+        /// <summary>
+        /// The nearest position to <paramref name="middle"/> the middle of the view can be at without there being empty space at either end of
+        /// the view. A list too short to fill the view stays in the middle of it.
+        /// </summary>
+        private double clampMiddle(double middle)
+        {
+            if (firstVisibleMiddle == null)
+                return middle;
+
+            double min = listStart + viewHalf;
+            double max = listEnd - viewHalf;
+
+            return min >= max ? (min + max) / 2 : Math.Clamp(middle, min, max);
+        }
+
+        /// <summary>
         /// The half time with which a panel follows its item when that moves along the axis.
         /// </summary>
         protected const double MOVE_HALF_TIME = 50;
@@ -1148,12 +1184,11 @@ namespace typebeat.Game.Graphics.Carousel
 
             if (DrawWidth / 2 != viewHalf)
             {
-                // What is in the middle stays there.
-                double middle = ViewMiddle;
                 viewHalf = DrawWidth / 2;
-                Scroll.JumpTo(middle - viewHalf);
-
                 selectionValid.Invalidate();
+
+                // At once, or the list would leave the end of the view, or its selection the middle, for a moment.
+                ScrollToSelection(immediate: true);
             }
 
             if (carouselItems == null)
@@ -1211,16 +1246,33 @@ namespace typebeat.Game.Graphics.Carousel
             if (scrollToSelection != PendingScrollOperation.None)
             {
                 if (GetScrollTarget() is double scrollTarget)
-                    Scroll.ScrollTo(scrollTarget - viewHalf, animated: scrollToSelection == PendingScrollOperation.Standard);
+                {
+                    double value = clampMiddle(scrollTarget) - viewHalf;
+
+                    if (scrollToSelection == PendingScrollOperation.Immediate)
+                        Scroll.JumpTo(value);
+                    else
+                        Scroll.ScrollTo(value);
+                }
 
                 scrollToSelection = PendingScrollOperation.None;
             }
 
             if (Scroll.UserScrolling && !Scroll.IsUserDragging && Time.Current - Scroll.LastUserScrollTime > settle_delay
-                && GetSettleTarget(Scroll.Target + viewHalf) is double settle
-                && Math.Abs(settle - (Scroll.Target + viewHalf)) > 0.5)
+                && GetSettleTarget(Scroll.Target + viewHalf) is double settle)
             {
-                Scroll.SettleTo(settle - viewHalf);
+                double target = Scroll.Target + viewHalf;
+                settle = clampMiddle(settle);
+
+                // It may rest with either end of the list at that end of the view, too.
+                foreach (double end in new[] { clampMiddle(double.NegativeInfinity), clampMiddle(double.PositiveInfinity) })
+                {
+                    if (Math.Abs(end - target) <= Math.Abs(settle - target))
+                        settle = end;
+                }
+
+                if (Math.Abs(settle - target) > 0.5)
+                    Scroll.SettleTo(settle - viewHalf);
             }
 
             // A snapshot, as laying a panel out may change its depth (and so its place amongst the panels).
@@ -1267,7 +1319,7 @@ namespace typebeat.Game.Graphics.Carousel
             selectionValid.Validate();
 
             if (GetScrollTarget() is double scrollTarget)
-                Scroll.JumpTo(scrollTarget - viewHalf);
+                Scroll.JumpTo(clampMiddle(scrollTarget) - viewHalf);
 
             scrollToSelection = PendingScrollOperation.None;
 

@@ -872,7 +872,17 @@ namespace typebeat.Game.Screens.Select
 
         private static double middleOf(CarouselItem item) => item.CarouselYPosition + item.DrawHeight / 2;
 
-        // Some card always comes to rest in the middle.
+        // As far as the cards themselves, so that the first and the last one stop right at the edge of the screen.
+        protected override (float Before, float After) GetPanelExtent(CarouselItem item)
+        {
+            const float half_card = HandGeometry.CARD_WIDTH / 2;
+
+            int stackSize = item.Model is GroupedBeatmapSet set && grouping.SetItems.TryGetValue(set, out var items) ? items.Count(i => i.Model is GroupedBeatmap) : 1;
+
+            return (half_card, half_card + HandGeometry.StackWidth(stackSize));
+        }
+
+        // Some card always comes to rest in the middle, except at the ends of the hand.
         protected override double? GetSettleTarget(double targetMiddle) => GetNearestVisibleMiddle(targetMiddle);
 
         /// <summary>

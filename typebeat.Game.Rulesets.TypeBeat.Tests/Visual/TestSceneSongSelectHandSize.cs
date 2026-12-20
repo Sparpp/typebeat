@@ -26,10 +26,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     [TestFixture]
     public partial class TestSceneSongSelectHandSize : ScreenTestScene
     {
-        private const int set_count = 9;
+        private const int set_count = 25;
 
         [Resolved]
         private RealmAccess realm { get; set; } = null!;
+
+        [Resolved]
+        private BeatmapManager beatmaps { get; set; } = null!;
 
         // OsuGame provides this to song select's carousel; the test browser's game base does not.
         [Cached(typeof(BeatmapStore))]
@@ -45,7 +48,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private SongSelectHand hand => songSelect.ChildrenOfType<SongSelectHand>().Single();
 
-        private readonly HashSet<Guid> ourSets = new HashSet<Guid>();
+        private readonly List<Guid> ourSets = new List<Guid>();
 
         [BackgroundDependencyLoader]
         private void load() => Add(beatmapStore);
@@ -67,7 +70,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     {
                         var set = new BeatmapSetInfo();
 
-                        set.Beatmaps.Add(new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata { Title = $"size {i}", Artist = "test" })
+                        set.Beatmaps.Add(new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata { Title = $"size {i:00}", Artist = "test" })
                         {
                             DifficultyName = "Only",
                             BeatmapSet = set,
@@ -83,7 +86,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("song select loaded", () => songSelect.IsLoaded);
             AddUntilStep("the skin has a hand", () => songSelect.ChildrenOfType<SongSelectHand>().Any());
             AddUntilStep("hand dealt with a selection", () => carousel.CurrentBeatmap != null && cards().Any() && !carousel.IsShuffling);
-            AddUntilStep("the selected card is in the middle", selectedIsInTheMiddle);
+            AddStep("select a mapset far from either end", () =>
+            {
+                var beatmap = realm.Run(r => r.Find<BeatmapSetInfo>(ourSets[set_count / 2])!.Beatmaps.First().Detach());
+                Beatmap.Value = beatmaps.GetWorkingBeatmap(beatmap);
+            });
+            AddUntilStep("its card is in the middle", selectedIsInTheMiddle);
         }
 
         [Test]

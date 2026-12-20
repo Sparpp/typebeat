@@ -90,8 +90,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddWaitStep("give the hand time to react", 10);
             AddAssert("nothing started yet", () => songSelect.Started, () => Is.Null);
 
-            AddUntilStep("its card settles in the middle", () => middleCard() is HandCardMapset card && setOf(card) == target);
-            AddStep("click it again", () => click(middleCard()!));
+            AddUntilStep("its card has risen", () => risenCard() is HandCardMapset card && setOf(card) == target);
+            AddStep("click it again", () => click(risenCard()!));
 
             AddUntilStep("its map is started", () => songSelect.Started?.BeatmapSet?.ID == target);
             AddAssert("no difficulties were spread out", () => carousel.ChildrenOfType<HandCardDifficulty>().Count(c => c.Item != null), () => Is.Zero);
@@ -100,7 +100,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestEnterOnSelectedStartsTheMap()
         {
-            AddUntilStep("selected card settles in the middle", () => middleCard()?.Selected.Value == true);
+            AddUntilStep("the selected card has risen", () => risenCard() != null);
             AddStep("press enter", () => InputManager.Key(Key.Enter));
             AddUntilStep("the selected map is started", () => songSelect.Started != null && songSelect.Started.Equals(carousel.CurrentBeatmap));
             AddAssert("no difficulties were spread out", () => carousel.SpreadBeatmapSet, () => Is.Null);
@@ -130,18 +130,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestRightClickMenuHasTheMapsOwnActions()
         {
-            AddUntilStep("selected card settles in the middle", () => middleCard()?.Selected.Value == true);
+            AddUntilStep("the selected card has risen", () => risenCard() != null);
             AddAssert("everything a difficulty's card has", () =>
             {
-                var menu = middleCard()!.ContextMenuItems.Select(i => i.Text.Value.ToString()).ToArray();
+                var menu = risenCard()!.ContextMenuItems.Select(i => i.Text.Value.ToString()).ToArray();
                 return songSelect.GetForwardActions(carousel.CurrentBeatmap!).Select(i => i.Text.Value.ToString()).Except(menu).ToArray();
             }, () => Is.Empty);
-            AddAssert("editing is there", () => middleCard()!.ContextMenuItems.Any(i => i.Text.Value.ToString() == "Edit"));
+            AddAssert("editing is there", () => risenCard()!.ContextMenuItems.Any(i => i.Text.Value.ToString() == "Edit"));
         }
 
         private IEnumerable<HandCardMapset> liveCards() => carousel.ChildrenOfType<HandCardMapset>().Where(c => c.Item != null);
 
-        private HandCardMapset? middleCard() => liveCards().SingleOrDefault(c => Math.Abs(c.X - carousel.DrawWidth / 2) < 2);
+        private HandCardMapset? risenCard() => liveCards().SingleOrDefault(c => c.Selected.Value && Math.Abs(c.Lift - HandGeometry.SELECTED_LIFT) < 0.5f);
 
         private static Guid setOf(HandCardMapset card) => ((GroupedBeatmapSet)card.Item!.Model).BeatmapSet.ID;
 

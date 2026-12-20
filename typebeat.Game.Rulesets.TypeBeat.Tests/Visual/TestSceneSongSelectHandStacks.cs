@@ -98,7 +98,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             // A mapset of one map, so it stays one card; the others are all right of it.
             AddStep("select the first mapset", () => select(0));
-            AddUntilStep("its card settles in the middle", () => stacks()[0].Selected.Value && Math.Abs(stacks()[0].X - carousel.DrawWidth / 2) < 1);
+            AddUntilStep("its card has risen", () => stacks()[0].Selected.Value && Math.Abs(stacks()[0].Lift - HandGeometry.SELECTED_LIFT) < 0.5f);
         }
 
         [Test]
@@ -115,8 +115,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestEdgesArePartOfTheCard()
         {
-            AddStep("move the mouse to the last edge", () => InputManager.MoveMouseTo(stacks()[small].ToScreenSpace(new Vector2(HandGeometry.CARD_WIDTH + HandGeometry.StackWidth(difficulties[small]) - 3, 60))));
-            AddUntilStep("the card is hovered", () => stacks()[small].IsHovered);
+            // Left of the middle the next card lies over them.
+            const int right_of_middle = 5;
+
+            AddStep("move the mouse to the last edge", () => InputManager.MoveMouseTo(stacks()[right_of_middle].ToScreenSpace(new Vector2(HandGeometry.CARD_WIDTH + HandGeometry.StackWidth(difficulties[right_of_middle]) - 3, 60))));
+            AddUntilStep("the card is hovered", () => stacks()[right_of_middle].IsHovered);
         }
 
         /// <summary>

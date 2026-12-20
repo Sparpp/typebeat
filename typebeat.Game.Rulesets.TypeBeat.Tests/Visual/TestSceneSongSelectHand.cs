@@ -176,23 +176,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("and deleting the mapset", () => spreadDifficulties()[0].ContextMenuItems.Last().Text.Value.ToString(), () => Is.EqualTo(CommonStrings.DeleteWithConfirmation.ToString()));
         }
 
+        /// <summary>
+        /// A hand that does not reach across the screen has nothing to turn to: it lies in the middle of it.
+        /// </summary>
         [Test]
-        public void TestTurningKeepsSelection()
+        public void TestAHandThatFitsStaysInTheMiddle()
         {
-            BeatmapInfo? selected = null;
+            float[] before = [];
 
-            AddStep("remember selection", () => selected = carousel.CurrentBeatmap);
-
-            AddStep("move the mouse over the hand", () => InputManager.MoveMouseTo(spreadDifficulties()[0].ToScreenSpace(new Vector2(30, 60))));
-
-            // Towards whichever side has more: the selection song select starts with may be the first or the last mapset, and the hand does not
-            // turn past its ends.
-            AddRepeatStep("turn the hand a notch", () => InputManager.ScrollVerticalBy(liveCards<HandCardMapset>().Count(c => c.X > handMiddle) * 2 >= set_count - 1 ? -1 : 1), 2);
-
-            AddUntilStep("a mapset comes to rest in the middle", () => liveCards<HandCardMapset>().Any(c => Math.Abs(c.X - handMiddle) < 2));
             waitForHand();
-            AddAssert("the selection did not change", () => carousel.CurrentBeatmap, () => Is.EqualTo(selected));
-            AddAssert("its difficulties are still spread out", () => spreadDifficulties().Length, () => Is.EqualTo(2));
+            AddAssert("as far from the one side as from the other", () => handInOrder()[0].X, () => Is.EqualTo(carousel.DrawWidth - handInOrder()[^1].X - lastStackWidth() / 2).Within(lastStackWidth() / 2 + 1));
+            AddStep("turn the wheel over it", () =>
+            {
+                before = handInOrder().Select(c => c.X).ToArray();
+                InputManager.MoveMouseTo(spreadDifficulties()[0].ToScreenSpace(new Vector2(30, 60)));
+                InputManager.ScrollVerticalBy(-2);
+            });
+            AddWaitStep("give it time to turn", 10);
+            AddAssert("it did not", () => handInOrder().Select(c => c.X), () => Is.EqualTo(before).Within(0.5f));
+
+            float lastStackWidth() => handInOrder()[^1] is HandCardMapset mapset ? HandGeometry.StackWidth(mapset.StackSize) : 0;
         }
 
         [Test]

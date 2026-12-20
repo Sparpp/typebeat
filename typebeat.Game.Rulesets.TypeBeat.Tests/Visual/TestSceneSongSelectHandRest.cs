@@ -48,6 +48,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             base.SetUpSteps();
 
+            AddStep("stop checking", () => checkFrame = null);
+
             AddStep("add mapsets of two difficulties", () =>
             {
                 if (ourSets.Count > 0)
@@ -121,8 +123,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 return xs.Zip(xs.Skip(1), (a, b) => b - a);
             }, () => Is.All.EqualTo(HandGeometry.SLOT_LENGTH).Within(0.5f));
 
+            BeatmapInfo? selected = null;
+
             AddStep("turn the hand several notches at once", () =>
             {
+                selected = carousel.CurrentBeatmap;
                 offRow.Clear();
                 lastPositions.Clear();
                 largestMove = 0;
@@ -151,7 +156,55 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("stop checking", () => checkFrame = null);
 
             AddAssert("the hand turned", () => largestMove, () => Is.GreaterThan(1));
+            AddAssert("the selection did not change", () => carousel.CurrentBeatmap, () => Is.EqualTo(selected));
             AddAssert("every card stayed in the row", () => offRow.Count == 0 ? "" : $"{offRow.Count} off: {offRow.First()}", () => Is.Empty);
+        }
+
+        /// <summary>
+        /// There is never empty space between the hand and either side of the screen, however far the user tries to turn it.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestHandStopsAtTheEdgesOfTheScreen(bool right)
+        {
+            var past = new List<float>();
+            double start = 0;
+            float tolerance = 0.5f;
+
+            AddStep("select a mapset in the middle of the list", () => select(set_count / 2));
+            AddUntilStep("its difficulties rest about the middle", () => restsOn(set_count / 2));
+            AddStep("start checking", () => checkFrame = () =>
+            {
+                if (startOfHand() > tolerance || endOfHand() < carousel.DrawWidth - tolerance)
+                    past.Add(right ? endOfHand() : startOfHand());
+            });
+
+            AddStep("move the mouse over the hand", () => InputManager.MoveMouseTo(carousel.ToScreenSpace(new Vector2(carousel.DrawWidth / 2, HandGeometry.MiddleTop(carousel.DrawSize) + 60))));
+            AddRepeatStep("turn it far to one side", () => InputManager.ScrollVerticalBy(right ? -5 : 5), 5);
+            stopsThere("the wheel");
+
+            AddStep("take hold of it", () => InputManager.PressButton(MouseButton.Left));
+            AddRepeatStep("drag it further", () => InputManager.MoveMouseTo(InputManager.CurrentState.Mouse.Position + new Vector2(right ? -60 : 60, 0)), 5);
+            stopsThere("dragging");
+            AddStep("let go", () => InputManager.ReleaseButton(MouseButton.Left));
+            stopsThere("letting go");
+
+            AddStep("select the mapset at that end", () =>
+            {
+                // Its difficulties come out of the stack towards the edge while the hand turns.
+                tolerance = 5;
+                select(right ? set_count - 1 : 0);
+            });
+            stopsThere("selecting");
+            AddStep("stop checking", () => checkFrame = null);
+
+            void stopsThere(string what)
+            {
+                AddStep("wait", () => start = Time.Current);
+                AddUntilStep("for it to rest", () => Time.Current - start > 600);
+                AddAssert($"{what} left it right at the edge", () => right ? endOfHand() - carousel.DrawWidth : startOfHand(), () => Is.EqualTo(0).Within(0.5f));
+                AddAssert($"{what} never took it past", () => past, () => Is.Empty);
+            }
         }
 
         private Action? checkFrame;
@@ -181,7 +234,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// Whether the difficulties of a mapset are spread out with the middle of the hand amongst them, and have come to rest there.
+        /// Whether the difficulties of a mapset are spread out, and have come to rest with the middle of the screen amongst them, or as near to
+        /// it as the end of the hand allows.
         /// </summary>
         private bool restsOn(int index)
         {
@@ -196,10 +250,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             bool still = Math.Abs(left - lastLeft) < 0.01f;
             lastLeft = left;
 
-            return still && left < 0 && right > 0 && Math.Abs(left + right) < HandGeometry.CARD_WIDTH / 2;
+            return still && ((left < 0 && right > 0 && Math.Abs(left + right) < HandGeometry.CARD_WIDTH / 2) || Math.Abs(startOfHand()) < 0.5f || Math.Abs(endOfHand() - carousel.DrawWidth) < 0.5f);
         }
 
         private float lastLeft;
+
+        /// <summary>
+        /// Where the hand starts and ends, as far as there are cards for it.
+        /// </summary>
+        private float startOfHand() => liveCards<HandCard>().Min(c => c.X) - HandGeometry.CARD_WIDTH / 2;
+
+        private float endOfHand() => liveCards<HandCard>().Max(c => c.X + HandGeometry.CARD_WIDTH / 2 + (c is HandCardMapset mapset ? HandGeometry.StackWidth(mapset.StackSize) : 0));
 
         /// <summary>
         /// The live cards that are neither hovered nor selected.

@@ -44,6 +44,11 @@ namespace typebeat.Game.Graphics.Carousel
             /// </summary>
             public Func<Vector2, bool>? InputArea { get; init; }
 
+            /// <summary>
+            /// Limits where the user can scroll to.
+            /// </summary>
+            public Func<double, double>? ClampUserScroll { get; init; }
+
             public readonly Container Panels;
 
             public void SetLayoutLength(float length) => Panels.Width = length;
@@ -79,7 +84,7 @@ namespace typebeat.Game.Graphics.Carousel
             protected override void OnUserScroll(double value, bool animated = true, double? distanceDecay = null)
             {
                 LastUserScrollTime = Time.Current;
-                base.OnUserScroll(value, animated, distanceDecay);
+                base.OnUserScroll(ClampUserScroll?.Invoke(value) ?? value, animated, distanceDecay);
             }
 
             /// <summary>
