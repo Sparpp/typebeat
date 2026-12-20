@@ -6,8 +6,6 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Shapes;
-using typebeat.Game.Configuration;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Localisation;
@@ -20,110 +18,63 @@ namespace typebeat.Game.Screens.Select
     public partial class BeatmapRankingArea
     {
         /// <summary>
-        /// The heading of the ranking panel, with the line below it that says which scores are shown, switches between
-        /// them and hides them.
+        /// The line over the leaderboard: its heading in the middle, at the left which scores are shown, switching between them when
+        /// clicked, and at the right the eye that hides them. On the game's top bar, or above the leaderboard without one.
         /// </summary>
         public partial class Header : CompositeDrawable
         {
-            private const float heading_line_height = 35f;
             private const float controls_height = 22f;
+            private const double controls_fade_duration = 200;
 
-            /// <summary>
-            /// How far the controls row ("Showing" and the eye) sits from where the layout puts it, negative is up. Moves the row
-            /// only: the backdrop and the scores below keep their places. Only under the top bar; with its own heading line the
-            /// row keeps clear of the heading.
-            /// </summary>
-            private const float controls_offset = -3f;
-            private const float spacing = 5f;
+            public readonly Bindable<BeatmapLeaderboardScope> Scope = new Bindable<BeatmapLeaderboardScope>();
 
-            /// <summary>
-            /// How far the backdrop reaches above the controls while it cannot reach up to the top bar. Below, it ends with the controls,
-            /// which leaves the whole gap above the scores (the leaderboard's own top padding), as wide as the one under the search box.
-            /// </summary>
-            private const float backdrop_top_extent = 4f;
-
-            private const float backdrop_corner_radius = 10f;
-
-            /// <summary>
-            /// Whether the heading has its line above the controls (see <see cref="BeatmapRankingArea.HeadingShown"/>).
-            /// </summary>
-            public bool HeadingShown { get; set; } = true;
-
-            private float controlsTop => HeadingShown ? heading_line_height : spacing;
-
-            /// <summary>
-            /// The height the heading and the controls take.
-            /// </summary>
-            public float TotalHeight => controlsTop + controls_height;
-
-            private Container headingLine = null!;
-            private Container controlsLine = null!;
-            private Container backdrop = null!;
-
-            protected override void Update()
-            {
-                base.Update();
-
-                headingLine.Alpha = HeadingShown ? 1 : 0;
-                controlsLine.Y = controlsTop + (HeadingShown ? 0 : controls_offset);
-
-                // Without the heading line, the top of this header is the bottom edge of the top bar, so the backdrop hangs from it.
-                float backdropTop = HeadingShown ? controlsTop - backdrop_top_extent : 0;
-                backdrop.Y = backdropTop;
-                backdrop.Height = TotalHeight - backdropTop;
-            }
-
-            private ScopeDropdown scopeDropdown = null!;
-
-            public IBindable<BeatmapLeaderboardScope> Scope => scopeDropdown.Current;
-
-            /// <summary>
-            /// Whether the leaderboard is shown. Kept while the selection changes.
-            /// </summary>
             public readonly BindableBool LeaderboardShown = new BindableBool(true);
 
+            // The top bar has none of its own.
+            [Cached]
+            private readonly OverlayColourProvider colourProvider;
+
+            private Container controls = null!;
+
+            private bool controlsShown = true;
+
             /// <summary>
-            /// The stored detail tab, which also carries the leaderboard scope last chosen.
+            /// Whether the controls are there next to the heading.
             /// </summary>
-            private readonly Bindable<BeatmapDetailTab> configDetailTab = new Bindable<BeatmapDetailTab>();
+            public bool ControlsShown
+            {
+                get => controlsShown;
+                set
+                {
+                    if (controlsShown == value)
+                        return;
+
+                    controlsShown = value;
+
+                    if (IsLoaded)
+                        controls.FadeTo(value ? 1 : 0, controls_fade_duration, Easing.OutQuint);
+                }
+            }
+
+            public Header(OverlayColourProvider colourProvider)
+            {
+                this.colourProvider = colourProvider;
+            }
 
             [BackgroundDependencyLoader]
-            private void load(OsuConfigManager config, OverlayColourProvider colourProvider)
+            private void load()
             {
                 InternalChildren = new Drawable[]
                 {
-                    // Keeps the line readable over a bright background, in the score rows' own grey. Square at the top and rounded
-                    // at the bottom: the outer container cuts off the rounded top of the taller one inside it.
-                    backdrop = new Container
+                    new SectionHeading(SongSelectStrings.Leaderboard, colourProvider)
                     {
-                        RelativeSizeAxes = Axes.X,
-                        Masking = true,
-                        Padding = new MarginPadding { Top = -backdrop_corner_radius },
-                        Child = new Container
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            CornerRadius = backdrop_corner_radius,
-                            Masking = true,
-                            Child = new Box
-                            {
-                                RelativeSizeAxes = Axes.Both,
-                                Colour = colourProvider.Background3,
-                                Alpha = 0.4f,
-                            },
-                        },
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
                     },
-                    headingLine = new Container
+                    controls = new Container
                     {
-                        RelativeSizeAxes = Axes.X,
-                        Height = heading_line_height,
-                        Child = new SectionHeading(SongSelectStrings.Leaderboard)
-                        {
-                            Anchor = Anchor.Centre,
-                            Origin = Anchor.Centre,
-                        },
-                    },
-                    controlsLine = new Container
-                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
                         RelativeSizeAxes = Axes.X,
                         Height = controls_height,
                         Children = new Drawable[]
@@ -143,11 +94,11 @@ namespace typebeat.Game.Screens.Select
                                         Font = OsuFont.Style.Body,
                                         Colour = colourProvider.Content2,
                                     },
-                                    scopeDropdown = new ScopeDropdown
+                                    new ScopeDropdown
                                     {
                                         Width = 120,
                                         Items = Enum.GetValues<BeatmapLeaderboardScope>(),
-                                        Current = { Value = BeatmapLeaderboardScope.Global },
+                                        Current = { BindTarget = Scope },
                                     },
                                 },
                             },
@@ -162,71 +113,14 @@ namespace typebeat.Game.Screens.Select
                         },
                     },
                 };
-
-                config.BindWith(OsuSetting.BeatmapDetailTab, configDetailTab);
             }
 
             protected override void LoadComplete()
             {
                 base.LoadComplete();
 
-                scopeDropdown.Current.Value = tryMapDetailTabToLeaderboardScope(configDetailTab.Value) ?? scopeDropdown.Current.Value;
-
-                // Details and Ranking are both shown now, so the stored tab only changes when the scope does.
-                scopeDropdown.Current.BindValueChanged(scope => configDetailTab.Value = mapLeaderboardScopeToDetailTab(scope.NewValue));
+                controls.Alpha = controlsShown ? 1 : 0;
             }
-
-            #region Reading / writing state from / to configuration
-
-            private static BeatmapLeaderboardScope? tryMapDetailTabToLeaderboardScope(BeatmapDetailTab tab)
-            {
-                switch (tab)
-                {
-                    case BeatmapDetailTab.Local:
-                        return BeatmapLeaderboardScope.Local;
-
-                    case BeatmapDetailTab.Country:
-                        return BeatmapLeaderboardScope.Country;
-
-                    case BeatmapDetailTab.Global:
-                        return BeatmapLeaderboardScope.Global;
-
-                    case BeatmapDetailTab.Friends:
-                        return BeatmapLeaderboardScope.Friend;
-
-                    case BeatmapDetailTab.Team:
-                        return BeatmapLeaderboardScope.Team;
-
-                    default:
-                        return null;
-                }
-            }
-
-            private static BeatmapDetailTab mapLeaderboardScopeToDetailTab(BeatmapLeaderboardScope scope)
-            {
-                switch (scope)
-                {
-                    case BeatmapLeaderboardScope.Local:
-                        return BeatmapDetailTab.Local;
-
-                    case BeatmapLeaderboardScope.Country:
-                        return BeatmapDetailTab.Country;
-
-                    case BeatmapLeaderboardScope.Global:
-                        return BeatmapDetailTab.Global;
-
-                    case BeatmapLeaderboardScope.Friend:
-                        return BeatmapDetailTab.Friends;
-
-                    case BeatmapLeaderboardScope.Team:
-                        return BeatmapDetailTab.Team;
-
-                    default:
-                        throw new ArgumentOutOfRangeException(nameof(scope), scope, null);
-                }
-            }
-
-            #endregion
         }
     }
 }

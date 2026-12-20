@@ -83,6 +83,11 @@ namespace typebeat.Game.Screens.Select
         public const float ENTER_DURATION = 600;
 
         /// <summary>
+        /// The space between the top bar and the panels under it, the same for all of them.
+        /// </summary>
+        public const float PANEL_TOP_GAP = 5;
+
+        /// <summary>
         /// Whether this song select instance should take control of the global track,
         /// applying looping and preview offsets.
         /// </summary>
@@ -95,17 +100,17 @@ namespace typebeat.Game.Screens.Select
         public float TopPadding { get; init; }
 
         /// <summary>
-        /// Whether the ranking panel's heading goes on the game's top bar while the bar is shown. Off where this screen is shown
-        /// under a header of its own or inside something else.
+        /// Whether the ranking panel's heading and controls go on the game's top bar while the bar is shown. Off where this screen is
+        /// shown under a header of its own or inside something else.
         /// </summary>
         public bool UsesTopBar { get; init; } = true;
 
         private Toolbar? toolbar => UsesTopBar ? (game as OsuGame)?.Toolbar : null;
 
         /// <summary>
-        /// The ranking panel's heading on the top bar, there while this is the current screen.
+        /// The ranking panel's heading and controls on the top bar, there while this is the current screen.
         /// </summary>
-        private SectionHeading? topBarHeading;
+        private BeatmapRankingArea.Header? topBarHeader;
 
         private ModSelectOverlay modSelectOverlay = null!;
         private ModSpeedHotkeyHandler modSpeedHotkeyHandler = null!;
@@ -253,7 +258,8 @@ namespace typebeat.Game.Screens.Select
                                     Name = "Left wing",
                                     Padding = new MarginPadding
                                     {
-                                        Top = -CORNER_RADIUS_HIDE_OFFSET,
+                                        // Under a header of another screen, the panel's top stays out of sight behind it.
+                                        Top = TopPadding > 0 ? -CORNER_RADIUS_HIDE_OFFSET : PANEL_TOP_GAP,
                                         Left = -CORNER_RADIUS_HIDE_OFFSET,
                                     },
                                     Children = new Drawable[]
@@ -270,7 +276,7 @@ namespace typebeat.Game.Screens.Select
                                             {
                                                 titleWedge = new BeatmapTitleWedge
                                                 {
-                                                    TopPadding = TopPadding,
+                                                    TopPadding = TopPadding > 0 ? TopPadding + CORNER_RADIUS_HIDE_OFFSET : 0,
                                                 },
                                                 detailsArea = new BeatmapDetailsArea(),
                                             },
@@ -438,25 +444,34 @@ namespace typebeat.Game.Screens.Select
 
             if (this.IsCurrentScreen())
             {
-                updateTopBarHeading();
+                updateTopBarHeader();
                 updateDebounce();
             }
         }
 
-        private void updateTopBarHeading()
+        private void updateTopBarHeader()
         {
             // The bar loads on its own, so it may not be there yet when this screen is.
             if (toolbar?.IsLoaded != true)
                 return;
 
-            if (topBarHeading == null)
+            if (topBarHeader == null)
             {
-                toolbar.Add(topBarHeading = new SectionHeading(SongSelectStrings.Leaderboard, colourProvider)
-                {
-                    Anchor = Anchor.Centre,
-                    Origin = Anchor.Centre,
-                });
+                topBarHeader = rankingArea.CreateHeader();
+                topBarHeader.Anchor = Anchor.Centre;
+                topBarHeader.Origin = Anchor.Centre;
+                topBarHeader.RelativeSizeAxes = Axes.Y;
+                toolbar.Add(topBarHeader);
             }
+
+            // Right above the leaderboard and as wide. The bar is not drawn to the same scale as this screen.
+            topBarHeader.Width = toolbar.ToLocalSpace(ToScreenSpace(new Vector2(centreColumn.DrawWidth, 0))).X - toolbar.ToLocalSpace(ToScreenSpace(Vector2.Zero)).X;
+
+            // The bar stays when the leaderboard goes out of sight, but there is nothing for the controls to do then.
+            topBarHeader.ControlsShown = rankingArea.State.Value == Visibility.Visible
+                                         && modSelectOverlay.State.Value == Visibility.Hidden
+                                         && (game as OsuGame)?.IsBlockingOverlayShown != true
+                                         && revealBackgroundDelegate?.Completed != true;
 
             rankingArea.HeadingShown = toolbar.State.Value == Visibility.Hidden;
         }
@@ -843,8 +858,8 @@ namespace typebeat.Game.Screens.Select
 
         private void onLeavingScreen()
         {
-            topBarHeading?.FadeOut(fade_duration, Easing.OutQuint).Expire();
-            topBarHeading = null;
+            topBarHeader?.FadeOut(fade_duration, Easing.OutQuint).Expire();
+            topBarHeader = null;
 
             onlineLookupCancellation?.Cancel();
             onlineLookupSource.InvalidateCache();

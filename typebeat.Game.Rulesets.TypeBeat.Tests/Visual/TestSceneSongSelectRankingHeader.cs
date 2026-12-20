@@ -22,8 +22,8 @@ using osuTK.Input;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// The top of song select's ranking panel: the line that switches scopes sits under the heading, and moves up when the
-    /// heading is on the game's top bar instead.
+    /// The top of song select's ranking panel: the heading with the line's controls beside it, and the scores, which move up when
+    /// those are on the game's top bar instead.
     /// </summary>
     [TestFixture]
     public partial class TestSceneSongSelectRankingHeader : OsuManualInputManagerTestScene
@@ -65,7 +65,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         [TestCase(true)]
         [TestCase(false)]
-        public void TestControlsMakeRoomForTheHeading(bool shownFromTheStart)
+        public void TestScoresMakeRoomForTheHeading(bool shownFromTheStart)
         {
             add(shownFromTheStart);
 
@@ -73,15 +73,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             {
                 AddWaitStep("a few frames", 3);
                 AddAssert("no heading", () => heading.IsPresent, () => Is.False);
-                AddAssert("controls at the top", () => controls().Min(topOf), () => Is.GreaterThanOrEqualTo(0).And.LessThan(10));
+                AddAssert("the scores start at the top", () => topOf(leaderboard), () => Is.EqualTo(0).Within(0.5f));
                 AddStep("show the heading", () => area.HeadingShown = true);
             }
 
             AddWaitStep("a few frames", 3);
             AddAssert("heading shown", () => heading.IsPresent);
-            AddAssert("every control starts below the heading", () => controls().Min(topOf), () => Is.GreaterThanOrEqualTo(bottomOf(heading)));
-            AddAssert("the scores start below the controls", () => topOf(area.ChildrenOfType<BeatmapLeaderboardWedge>().Single()),
-                () => Is.GreaterThanOrEqualTo(controls().Max(bottomOf)));
+            AddAssert("every control is beside the heading", () => controls().All(c => topOf(c) < bottomOf(headingText) && bottomOf(c) > topOf(headingText)));
+            AddAssert("the scores start below them", () => topOf(leaderboard), () => Is.GreaterThanOrEqualTo(controls().Append(headingText).Max(bottomOf)));
         }
 
         [Test]
@@ -89,7 +88,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             BeatmapRankingArea.ScopeDropdown dropdown = null!;
 
-            add(false);
+            add(true);
             AddStep("get the dropdown", () => dropdown = area.ChildrenOfType<BeatmapRankingArea.ScopeDropdown>().Single());
 
             foreach (var scope in new[] { BeatmapLeaderboardScope.Team, BeatmapLeaderboardScope.Global, BeatmapLeaderboardScope.Local })
@@ -115,7 +114,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestClickingTheEyeHidesAndShowsTheLeaderboard()
         {
-            add(false);
+            add(true);
             AddUntilStep("leaderboard shown", () => leaderboard.IsPresent);
             AddAssert("open eye", () => eye.Icon.Equals(FontAwesome.Solid.Eye));
 
@@ -146,7 +145,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private static Drawable[] items(Drawable dropdown) => dropdown.ChildrenOfType<Menu.DrawableMenuItem>().Cast<Drawable>().ToArray();
 
-        private Drawable heading => area.ChildrenOfType<SectionHeading>().Single().Parent!;
+        private Drawable headingText => area.ChildrenOfType<SectionHeading>().Single();
+
+        private Drawable heading => headingText.Parent!;
 
         private Drawable[] controls() => area.ChildrenOfType<BeatmapRankingArea.ScopeDropdown>().Select(d => (Drawable)header(d)).ToArray();
 

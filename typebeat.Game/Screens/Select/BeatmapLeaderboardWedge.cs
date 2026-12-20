@@ -87,7 +87,7 @@ namespace typebeat.Game.Screens.Select
         private bool unrankedNoticeVisible;
 
         private const float unranked_notice_height = 22f;
-        private const float scores_padding_top = 5f;
+        private const float scores_padding_top = SongSelect.PANEL_TOP_GAP;
 
         private CancellationTokenSource? cancellationTokenSource;
 

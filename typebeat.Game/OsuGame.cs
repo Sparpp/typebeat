@@ -235,6 +235,11 @@ namespace typebeat.Game
         private readonly List<OverlayContainer> visibleBlockingOverlays = new List<OverlayContainer>();
 
         /// <summary>
+        /// Whether an overlay is shown which covers the screen underneath.
+        /// </summary>
+        public bool IsBlockingOverlayShown => visibleBlockingOverlays.Count > 0;
+
+        /// <summary>
         /// Whether the game should be limited to only display officially licensed content.
         /// </summary>
         public virtual bool HideUnlicensedContent => false;

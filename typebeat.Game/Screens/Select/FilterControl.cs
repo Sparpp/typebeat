@@ -114,7 +114,7 @@ namespace typebeat.Game.Screens.Select
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
                     Direction = FillDirection.Vertical,
-                    Padding = new MarginPadding { Top = 5, Bottom = 2, Horizontal = 2f },
+                    Padding = new MarginPadding { Top = SongSelect.PANEL_TOP_GAP, Bottom = 2, Horizontal = 2f },
                     Children = new Drawable[]
                     {
                         new ReverseChildIDFillFlowContainer<Drawable>

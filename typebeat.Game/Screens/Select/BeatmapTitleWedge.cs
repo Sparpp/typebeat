@@ -32,6 +32,8 @@ namespace typebeat.Game.Screens.Select
 {
     public partial class BeatmapTitleWedge : VisibilityContainer
     {
+        private const float corner_radius = 10;
+
         [Resolved]
         private IBindable<WorkingBeatmap> working { get; set; } = null!;
 
@@ -83,12 +85,23 @@ namespace typebeat.Game.Screens.Select
         [BackgroundDependencyLoader]
         private void load()
         {
-            // No rounded corners: its top is out of sight and the details panel joins straight on below.
+            // Rounded at the top only, as the details panel joins straight on below: this cuts off the lower corners of its background.
             Masking = true;
 
             InternalChildren = new Drawable[]
             {
-                new WedgeBackground(),
+                new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Padding = new MarginPadding { Bottom = -corner_radius },
+                    Child = new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        CornerRadius = corner_radius,
+                        Masking = true,
+                        Child = new WedgeBackground(),
+                    },
+                },
                 new FillFlowContainer
                 {
                     RelativeSizeAxes = Axes.X,
@@ -96,7 +109,7 @@ namespace typebeat.Game.Screens.Select
                     Direction = FillDirection.Vertical,
                     Padding = new MarginPadding
                     {
-                        Top = SongSelect.WEDGE_CONTENT_MARGIN + TopPadding,
+                        Top = OsuGame.SCREEN_EDGE_MARGIN + TopPadding,
                         Left = SongSelect.WEDGE_CONTENT_MARGIN
                     },
                     Spacing = new Vector2(0f, 4f),
