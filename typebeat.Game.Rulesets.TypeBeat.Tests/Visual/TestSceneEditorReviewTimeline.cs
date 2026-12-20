@@ -436,6 +436,50 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("nothing unsaved", () => !Editor.HasUnsavedChanges);
         }
 
+        /// <summary>
+        /// An open flag's "should be at" ghost blinks, over the steady ghosts of the flags around it, so it can be told which is whose.
+        /// </summary>
+        [Test]
+        public void TestTheOpenFlagsGhostBlinks()
+        {
+            long early = 0;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddUntilStep("compose is read-only", () => state().ReadOnly.Value);
+            AddStep("flag both ends of \"hello\", each with a time close to the other's", () =>
+            {
+                var lines = TypeBeatEditorOperations.OrderedLines(EditorBeatmap).Select(h => h.Line).ToList();
+
+                var start = ReviewAnchors.CaptureWord(lines, 0, 0, ReviewFlagPart.Start);
+                start.Kind = MapReviewWire.KIND_EARLY;
+                start.Severity = MapReviewWire.SEVERITY_MUST_FIX;
+                start.TargetMs = 1450;
+                early = ReviewSession.AddDraft(start);
+
+                var end = ReviewAnchors.CaptureWord(lines, 0, 0, ReviewFlagPart.End);
+                end.Kind = MapReviewWire.KIND_LATE;
+                end.Severity = MapReviewWire.SEVERITY_MUST_FIX;
+                end.TargetMs = 1450;
+                ReviewSession.AddDraft(end);
+            });
+            AddUntilStep("two steady ghosts", () => strip().ReviewGhostCount == 2 && strip().ReviewOpenGhost.Alpha == 0);
+
+            AddStep("open the first flag", () =>
+            {
+                InputManager.MoveMouseTo(strip().ReviewPinFor(early)!);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("it is open", () => strip().ReviewPopoverAnchor.IsOpen && strip().ReviewPopoverAnchor.Target?.Key == early);
+            AddUntilStep("its ghost is lit at its time", () => strip().ReviewOpenGhost.Alpha == 1
+                                                              && Math.Abs(strip().ToLocalSpace(strip().ReviewOpenGhost.ScreenSpaceDrawQuad.Centre).X - strip().PositionOf(1450)) < 1);
+            AddAssert("still two ghosts in all", () => strip().ReviewGhostCount, () => Is.EqualTo(2));
+            AddUntilStep("then dims", () => strip().ReviewOpenGhost.Alpha, () => Is.LessThan(0.5f));
+            AddUntilStep("and lights up again", () => strip().ReviewOpenGhost.Alpha, () => Is.EqualTo(1));
+
+            AddStep("close it", () => strip().ReviewPopoverAnchor.Close());
+            AddUntilStep("none blinks, both steady again", () => strip().ReviewOpenGhost.Alpha == 0 && strip().ReviewGhostCount == 2);
+        }
+
         [Test]
         public void TestSubdivisionAndOtherFlagsStandOnTheWordsCentre()
         {

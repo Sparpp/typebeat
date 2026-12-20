@@ -38,6 +38,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>How many "should be at" ghost lines are showing in the window (test support).</summary>
         internal int ReviewGhostCount => reviewLayer.ShownGhosts;
 
+        /// <summary>The ghost line of the flag that is open, which blinks (test support).</summary>
+        internal Drawable ReviewOpenGhost => reviewLayer.OpenGhost;
+
         /// <summary>The time a drag being placed as a flag is at, or null when none is under way (test support).</summary>
         internal double? ReviewDragTime => reviewLayer.DragTime;
 
@@ -62,8 +65,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <item>Whenever a review's flags are shown, it draws a flag icon standing on the top of the word blocks for each
         /// flag on the strip: on the flagged edge or subdivision, on the start of a flagged whole word, and on the start
         /// of every line a lines flag covers. Flags on the same spot stack upwards. It also draws a faint ghost line at
-        /// each flag's "should be at" time. Clicking a flag opens it. Only the flags take input, so the owner's editing
-        /// around them is untouched.</item>
+        /// each flag's "should be at" time, and while a flag is open its own ghost blinks, so it can be told from its
+        /// neighbours'. Clicking a flag opens it. Only the flags take input, so the owner's editing around them is
+        /// untouched.</item>
         /// <item>While a review is being placed (the compose screen is read-only), it claims every press on the strip,
         /// so none of the strip's own gestures can change the map. Hover, the resize cursor and the wheel still reach
         /// the strip, since only presses are claimed. A click on a word, a word edge, a subdivision or a line start
@@ -101,6 +105,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             private const float ghost_alpha = 0.4f;
             private const float drag_ghost_alpha = 0.8f;
 
+            // The open flag's ghost blinks: lit, then nearly gone, each for this long, starting lit.
+            private const double open_ghost_blink_ms = 400;
+            private const float open_ghost_dim_alpha = 0.1f;
+
             private readonly LyricTimeline strip;
 
             [Resolved(canBeNull: true)]
@@ -113,11 +121,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             private readonly Container<Box> ghostContainer;
             private readonly Box dragGhost;
+            private readonly Box openGhost;
             private readonly Container<Pin> pinContainer;
 
             private readonly List<Pin> pins = new List<Pin>();
             private readonly List<Box> ghosts = new List<Box>();
             private readonly List<double> ghostTimes = new List<double>();
+            private readonly List<long> ghostKeys = new List<long>();
+
+            // The open flag the ghost blinks for, and when it started blinking.
+            private long blinkingKey;
+            private double blinkStart;
 
             private int usedPins;
             private int usedGhosts;
@@ -154,6 +168,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 InternalChildren = new Drawable[]
                 {
                     ghostContainer = new Container<Box> { RelativeSizeAxes = Axes.Both },
+                    // Over the other ghosts, so a neighbour on the same time cannot cover it.
+                    openGhost = new Box
+                    {
+                        RelativeSizeAxes = Axes.Y,
+                        Width = ghost_width,
+                        Origin = Anchor.TopCentre,
+                        Alpha = 0,
+                    },
                     dragGhost = new Box
                     {
                         RelativeSizeAxes = Axes.Y,
@@ -226,11 +248,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                             shown++;
                     }
 
-                    return shown;
+                    return openGhostShown ? shown + 1 : shown;
                 }
             }
 
             public double? DragTime => dragTo;
+
+            public Drawable OpenGhost => openGhost;
+
+            private bool openGhostShown;
 
             public Drawable? PinFor(long key) => shownPin(key);
 
@@ -278,16 +304,37 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 for (int i = 0; i < usedPins; i++)
                     layOut(pins[i], ordered);
 
+                long openKey = PopoverAnchor.IsOpen && PopoverAnchor.Target is ReviewFlagTarget { IsNew: false } openTarget ? openTarget.Key : 0;
+
+                if (openKey != blinkingKey)
+                {
+                    blinkingKey = openKey;
+                    blinkStart = Time.Current;
+                }
+
+                openGhostShown = false;
+
                 for (int i = 0; i < usedGhosts; i++)
                 {
                     double time = ghostTimes[i];
                     bool shown = inWindow(time);
+
+                    // The open flag's ghost is drawn blinking, over the rest.
+                    if (shown && openKey != 0 && ghostKeys[i] == openKey && !openGhostShown)
+                    {
+                        openGhostShown = true;
+                        openGhost.Colour = ghosts[i].Colour;
+                        openGhost.X = strip.PositionOf(time);
+                        shown = false;
+                    }
 
                     ghosts[i].Alpha = shown ? ghost_alpha : 0;
 
                     if (shown)
                         ghosts[i].X = strip.PositionOf(time);
                 }
+
+                openGhost.Alpha = openGhostShown ? ((Time.Current - blinkStart) % (open_ghost_blink_ms * 2) < open_ghost_blink_ms ? 1 : open_ghost_dim_alpha) : 0;
 
                 if (dragTo is double to && inWindow(to))
                 {
@@ -336,7 +383,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         nextPin().Set(flag, placeOf(flag, anchor), anchor.LineIndex, anchor.UnitIndex, anchor.BoundaryIndex);
 
                     if (flag.TargetMs is double target && double.IsFinite(target))
-                        nextGhost(ReviewFlagColours.For(ReviewFlags.KindOf(flag)), target);
+                        nextGhost(ReviewFlagColours.For(ReviewFlags.KindOf(flag)), target, flag.Key);
                 }
 
                 for (int e = 0; e < unplaced.Count; e++)
@@ -344,7 +391,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     var flag = unplaced[e].Flag;
 
                     if (flag.TargetMs is double target && double.IsFinite(target))
-                        nextGhost(ReviewFlagColours.For(ReviewFlags.KindOf(flag)), target);
+                        nextGhost(ReviewFlagColours.For(ReviewFlags.KindOf(flag)), target, flag.Key);
                 }
 
                 // Flags on the same spot stack upwards rather than covering each other. That is decided by
@@ -386,7 +433,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return pins[usedPins++];
             }
 
-            private void nextGhost(Colour4 colour, double time)
+            private void nextGhost(Colour4 colour, double time, long key)
             {
                 if (usedGhosts == ghosts.Count)
                 {
@@ -400,11 +447,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                     ghosts.Add(ghost);
                     ghostTimes.Add(0);
+                    ghostKeys.Add(0);
                     ghostContainer.Add(ghost);
                 }
 
                 ghosts[usedGhosts].Colour = colour;
                 ghostTimes[usedGhosts] = time;
+                ghostKeys[usedGhosts] = key;
                 usedGhosts++;
             }
 
