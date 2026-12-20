@@ -14,6 +14,11 @@ installed apart), an aligner run without Demucs reading the full mix instead of 
 version 13: a stage that fails on the GPU is run again on the CPU (`on_gpu_or_cpu`), and the CUDA
 install uses torch 2.7.1 with CUDA 12.8, which covers the RTX 50 series.
 
+Also here only, with no version change (the alignment is the same to the millisecond): the timing
+model's attention layers run in the cheaper equivalent form the ONNX Runtime trial found
+(`attention_by_distance`), and the table lists the two models converted for ONNX Runtime
+(`ONNX_CONVERSION`), which no install fetches yet.
+
 `ALIGNER_VERSION` above is the value `align_lyrics.py` declares. The game's tests
 (`LyricMapImporterTest.VendoredRecordNamesTheShippedAlignerVersion`) check that the two agree,
 so a sync that changes the script's version updates this file in the same commit, with the

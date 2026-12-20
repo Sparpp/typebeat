@@ -4423,9 +4423,9 @@ def self_test_model_files() -> int:
             Path(dst).write_bytes(a)
         return download, calls
 
-    def run(answers, *, present=None, verify=None, hash_at_use=True):
+    def run(answers, *, present=None, verify=None, hash_at_use=True, original=upstream):
         """(file bytes after, urls fetched, error or None, leftover .part files)"""
-        MODEL_FILES["_test"] = ModelFile("_test", "m.bin", len(good), sha, mirror, upstream, "a test file", hash_at_use)
+        MODEL_FILES["_test"] = ModelFile("_test", "m.bin", len(good), sha, mirror, original, "a test file", hash_at_use)
         try:
             with tempfile.TemporaryDirectory() as hub:
                 ckpt = Path(hub) / "checkpoints"
@@ -4459,18 +4459,69 @@ def self_test_model_files() -> int:
         ("both fail: the error names the file and both hosts",
          all(s in (failed_both[2] or "") for s in ("m.bin", "mirror.test", "upstream.test")), True),
         ("wrong bytes from both: the error says so", "sha256" in (run([bad, bad])[2] or ""), True),
+        ("only on our mirror: fetched from it", run([good], original="")[:2], (good, [mirror])),
+        ("only on our mirror, and it is down: no other host tried, the error names it",
+         (run([OSError("refused")], original="")[1], "mirror.test" in (run([OSError("refused")], original="")[2] or "")), ([mirror], True)),
         ("table: torchaudio and Demucs look their files up by their URL's basename",
          [(k, MODEL_FILES[k].name == Path(urlparse(MODEL_FILES[k].upstream).path).name) for k in ("mms_fa", "htdemucs")],
          [("mms_fa", True), ("htdemucs", True)]),
         ("table: every file has a mirror copy under MODEL_MIRROR",
          all(m.mirror.startswith(MODEL_MIRROR + "/") for m in MODEL_FILES.values()), True),
-        ("table: only the big files skip the hash at use", [k for k, m in MODEL_FILES.items() if not m.hash_at_use], ["mms_fa", "w2vbert_model"]),
+        ("table: only the big files skip the hash at use", [k for k, m in MODEL_FILES.items() if not m.hash_at_use],
+         ["mms_fa", "w2vbert_model", "w2vbert_onnx_data", "htdemucs_onnx"]),
+        ("table: the converted models are on our mirror only, beside each other, and fetched by no component",
+         ([MODEL_FILES[k].upstream for k in ("w2vbert_onnx", "w2vbert_onnx_data", "htdemucs_onnx")] == ["", "", ""]
+          and MODEL_FILES["w2vbert_onnx"].subdir == MODEL_FILES["w2vbert_onnx_data"].subdir
+          and not any(k.endswith("_onnx") or k.endswith("_onnx_data") for c in MODEL_COMPONENTS.values() for k in c)), True),
         ("table: each component names files the table has", all(k in MODEL_FILES for c in MODEL_COMPONENTS.values() for k in c), True),
         ("table: the aligner's install fetches its own model and not Demucs's",
          ("w2vbert_model" in MODEL_COMPONENTS["aligner"], "htdemucs" in MODEL_COMPONENTS["aligner"]), (True, False)),
         ("table: version 12's files sit in their own folder, under their Hugging Face names",
          {MODEL_FILES[k].subdir for k in MODEL_COMPONENTS["aligner"]} == {W2VBERT_DIR}
          and all(MODEL_FILES[k].upstream.endswith("/" + MODEL_FILES[k].name) for k in MODEL_COMPONENTS["aligner"]), True),
+    ])
+
+
+def self_test_attention() -> int:
+    """Pins attention_by_distance: on a small random model of the same kind (needs torch and
+    transformers; skipped without them), the rewritten layers give the published layers' output to
+    rounding, on a window with a padded last frame, on a window longer than the distance limits, and
+    on a second window of another length after the first; and a layer asked for its attention
+    weights runs as published."""
+    try:
+        import torch
+        from transformers import Wav2Vec2BertConfig, Wav2Vec2BertForCTC
+    except Exception as exc:
+        print(f"attention self-test: skipped ({type(exc).__name__}: {exc})")
+        return 0
+    torch.manual_seed(0)
+    config = Wav2Vec2BertConfig(hidden_size=32, num_hidden_layers=2, num_attention_heads=4, intermediate_size=64,
+                                feature_projection_input_dim=16, position_embeddings_type="relative_key",
+                                left_max_position_embeddings=6, right_max_position_embeddings=2, vocab_size=12,
+                                add_adapter=False, conv_depthwise_kernel_size=3)
+    published, rewritten = Wav2Vec2BertForCTC(config).eval(), Wav2Vec2BertForCTC(config).eval()
+    rewritten.load_state_dict(published.state_dict())
+    make_index = attention_by_distance(rewritten)
+
+    def compare(frames, pad):
+        x = torch.randn(1, frames, 16)
+        mask = torch.ones(1, frames, dtype=torch.long)
+        if pad:
+            mask[0, -1] = 0
+        with torch.no_grad():
+            want = published(input_features=x, attention_mask=mask).logits
+            make_index(frames, x.device)
+            got = rewritten(input_features=x, attention_mask=mask).logits
+        return round(float((want - got).abs().max()), 6)
+
+    with torch.no_grad():
+        make_index(9, torch.device("cpu"))
+        weights = rewritten(input_features=torch.randn(1, 9, 16), output_attentions=True).attentions
+    return _check_all("attention", [
+        ("a window with a padded last frame", compare(9, True), 0.0),
+        ("a window longer than the distance limits", compare(23, False), 0.0),
+        ("the next window, of another length", compare(14, True), 0.0),
+        ("asked for its weights: the published layer, which returns them", all(w is not None for w in weights), True),
     ])
 
 
@@ -5313,7 +5364,7 @@ class ModelFile:
     size: int             # bytes
     sha256: str
     mirror: str           # our copy, tried first
-    upstream: str         # the original, tried when ours fails
+    upstream: str         # the original, tried when ours fails; "" for a file only we host
     what: str             # how the log names it
     hash_at_use: bool     # hash a file already present on every use, not only at setup and update
                           # (cheap for the small ones; the big ones have their size checked instead)
@@ -5392,7 +5443,7 @@ def model_file_path(key: str, *, verify=None, progress: bool = True, prefix: str
     d.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{path.name}.{os.getpid()}.part")
     failures = []
-    for url in (m.mirror, m.upstream):
+    for url in (u for u in (m.mirror, m.upstream) if u):
         host = urlparse(url).netloc
         log(f"{prefix}downloading {m.what} from {host}")
         try:
@@ -5699,6 +5750,26 @@ MODEL_COMPONENTS = {
     "aligner": ("w2vbert_config", "w2vbert_preprocessor", "w2vbert_vocab", "w2vbert_model"),
     "demucs": ("htdemucs",),
 }
+# The two models converted to ONNX for ONNX Runtime (typebeat-lyriclab bench/onnx_trial: the timing
+# model above and Demucs's network, exported once by the kit's conversion 6d0fb45 and checked there
+# against the published models on the processor and a graphics card). Converted by type!beat, so our
+# mirror is their only host. No component names them yet, so nothing fetches them: they are here
+# ahead of the aligner using them.
+ONNX_CONVERSION = "6d0fb45"
+MODEL_FILES.update({m.key: m for m in (
+    ModelFile("w2vbert_onnx", "w2vbert.onnx", 1_451_251,
+              "f7322334e8efe1c2e5126fdc03dc4f6b269750477ee86ca53ae551d7dc972dce",
+              f"{MODEL_MIRROR}/w2vbert-onnx/{ONNX_CONVERSION}/w2vbert.onnx", "",
+              "the converted full-mix aligner model's graph", True, f"w2vbert-onnx-{ONNX_CONVERSION}"),
+    ModelFile("w2vbert_onnx_data", "w2vbert.onnx.data", 2_325_743_204,
+              "cf7253dbe3dba4197ecf96d3f9f6ba5ae8dbb9283759a74b5da1815648e2009e",
+              f"{MODEL_MIRROR}/w2vbert-onnx/{ONNX_CONVERSION}/w2vbert.onnx.data", "",
+              "the converted full-mix aligner model (2.3 GB)", False, f"w2vbert-onnx-{ONNX_CONVERSION}"),
+    ModelFile("htdemucs_onnx", "htdemucs_core.onnx", 174_435_203,
+              "14d5de6317b97daf70ffd26e5b749f3d1bf34994188a73c90b7a75ddf7a235b0",
+              f"{MODEL_MIRROR}/htdemucs-onnx/{ONNX_CONVERSION}/htdemucs_core.onnx", "",
+              "the converted htdemucs network (174 MB)", False, f"htdemucs-onnx-{ONNX_CONVERSION}"),
+)})
 W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S = 26.0, 2.0
 # ms the model's word starts sit after the ranked start, by the word's first sound (median of the
 # words within 150 ms; ref and auto agree to within 2 ms)
@@ -5733,6 +5804,65 @@ def w2vbert_weights_dir():
     return path.parent
 
 
+def attention_by_distance(net):
+    """Rewrites one step of the model's 24 attention layers into an equivalent that is far cheaper
+    and never builds the layer's largest temporary. The output is the same to rounding: on four songs
+    every word and syllable time came out the same to the millisecond, and one word's confidence in
+    its last digit. So this is no new version: it is only faster (about a quarter to a half per song
+    on the processor). See bench/onnx_trial in typebeat-lyriclab, "What the conversion changes".
+
+    Each layer adds a learned score for how far apart two frames are, with the distance clamped to
+    -64 .. +8, so there are only 73 distinct distances. As published, the layer looks up the 64
+    numbers of each distance for every PAIR of frames (a [frames, frames, 64] table, about 430 MB for
+    one 26 s window) and multiplies the queries into it. Here the queries are multiplied into the 73
+    distances first ([frames, 73]) and each pair then picks its value, from one table of distances
+    made once per window and shared by all 24 layers.
+
+    Returns the function that makes that table, which the caller runs before each window. A layer
+    of another kind than this model's, or asked for its attention weights, runs as published."""
+    import torch
+    from transformers.models.wav2vec2_bert import modeling_wav2vec2_bert as M
+
+    published = M.Wav2Vec2BertSelfAttention.forward
+    shared = {}
+
+    def forward(self, hidden_states, attention_mask=None, relative_position_embeddings=None, output_attentions=False, **more):
+        index = shared.get("index")
+        if more:
+            return published(self, hidden_states, attention_mask, relative_position_embeddings, output_attentions, **more)
+        if (self.position_embeddings_type != "relative_key" or relative_position_embeddings is not None or output_attentions
+                or index is None or index.size(-1) != hidden_states.size(1) or index.device != hidden_states.device):
+            return published(self, hidden_states, attention_mask, relative_position_embeddings, output_attentions)
+        batch = hidden_states.size(0)
+        q = self.linear_q(hidden_states).view(batch, -1, self.num_heads, self.head_size).transpose(1, 2)
+        k = self.linear_k(hidden_states).view(batch, -1, self.num_heads, self.head_size).transpose(1, 2)
+        v = self.linear_v(hidden_states).view(batch, -1, self.num_heads, self.head_size).transpose(1, 2)
+        scores = torch.matmul(q, k.transpose(-2, -1)) / math.sqrt(self.head_size)
+        per_distance = torch.matmul(q, self.distance_embedding.weight.to(q.dtype).transpose(0, 1))
+        index_here = index.expand(batch, self.num_heads, -1, -1)
+        scores = scores + torch.gather(per_distance, 3, index_here) / math.sqrt(self.head_size)
+        if attention_mask is not None:
+            scores = scores + attention_mask
+        out = torch.matmul(self.dropout(torch.softmax(scores, dim=-1)), v)
+        out = out.transpose(1, 2).reshape(batch, -1, self.num_heads * self.head_size)
+        return self.linear_out(out), None
+
+    limits = None
+    for module in net.modules():
+        if isinstance(module, M.Wav2Vec2BertSelfAttention) and module.position_embeddings_type == "relative_key":
+            module.forward = forward.__get__(module, type(module))
+            limits = (module.left_max_position_embeddings, module.right_max_position_embeddings)
+
+    def make_index(frames: int, device) -> None:
+        if limits is None:
+            return
+        pos = torch.arange(frames, dtype=torch.long, device=device)
+        distance = torch.clamp(pos.view(1, -1) - pos.view(-1, 1), -limits[0], limits[1]) + limits[0]
+        shared["index"] = distance.view(1, 1, frames, frames)
+
+    return make_index
+
+
 def load_w2vbert():
     """The model behind MMS_FA's interface: forward(waveform [1, N]) -> (log-probabilities
     [1, frames, 28 labels + the star column], None), frame g starting at sample g * 320."""
@@ -5747,6 +5877,7 @@ def load_w2vbert():
     vocab = json.loads((d / "vocab.json").read_text(encoding="utf-8"))
     extractor = SeamlessM4TFeatureExtractor.from_pretrained(str(d))
     net = Wav2Vec2BertForCTC.from_pretrained(str(d)).eval()
+    attention_index = attention_by_distance(net)
     labels = torchaudio.pipelines.MMS_FA.get_labels(star=None)
     folded = {}
     for tok, i in vocab.items():
@@ -5767,6 +5898,7 @@ def load_w2vbert():
             n = waveforms.size(1)
             feats = extractor(waveforms[0].detach().cpu().numpy(), sampling_rate=SAMPLE_RATE, return_tensors="pt")
             dev = next(self.net.parameters()).device
+            attention_index(feats["input_features"].shape[1], dev)
             lp = torch.log_softmax(self.net(**{k: v.to(dev) for k, v in feats.items()}).logits[0].float(), dim=-1)
             cols = [torch.logsumexp(lp[:, g.to(dev)], dim=-1) if len(g) else lp.new_full((lp.size(0),), -30.0)
                     for g in groups]
@@ -6226,9 +6358,11 @@ if __name__ == "__main__":
         sys.exit(self_test_model_files())
     if "--self-test-lag" in sys.argv:
         sys.exit(self_test_lag())
+    if "--self-test-attention" in sys.argv:
+        sys.exit(self_test_attention())
     if "--self-test" in sys.argv:
         sys.exit(max(self_test_syllables(), self_test_normalize(), self_test_sections(), self_test_garbage(),
                      self_test_even_letters(), self_test_estimated(), self_test_spacing(), self_test_late(), self_test_band(),
                      self_test_dup(), self_test_cache(), self_test_fused(), self_test_espeak(), self_test_separate_only(),
-                     self_test_model_files(), self_test_gpu_fallback(), self_test_lag()))
+                     self_test_model_files(), self_test_gpu_fallback(), self_test_lag(), self_test_attention()))
     main()
