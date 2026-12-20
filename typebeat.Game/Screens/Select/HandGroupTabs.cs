@@ -11,6 +11,7 @@ using osu.Framework.Input.Events;
 using osu.Framework.Utils;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
+using osuTK;
 using osuTK.Input;
 
 namespace typebeat.Game.Screens.Select
@@ -47,6 +48,11 @@ namespace typebeat.Game.Screens.Select
         public HandGroupTabs()
         {
             RelativeSizeAxes = Axes.Both;
+
+            // Sits in the hand, but is not drawn smaller with it.
+            Scale = new Vector2(1 / HandGeometry.SCALE);
+            Size = new Vector2(HandGeometry.SCALE);
+
             InternalChild = tabs = new Container<HandGroupTab> { RelativeSizeAxes = Axes.Both };
         }
 

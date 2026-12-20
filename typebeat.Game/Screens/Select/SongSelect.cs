@@ -185,6 +185,8 @@ namespace typebeat.Game.Screens.Select
             carousel = new BeatmapCarousel
             {
                 RelativeSizeAxes = Axes.Both,
+                Scale = new Vector2(HandGeometry.SCALE),
+                Size = new Vector2(1 / HandGeometry.SCALE),
                 RequestPresentBeatmap = b => SelectAndRun(b, OnStart),
                 RequestSelection = queueBeatmapSelection,
                 RequestRecommendedSelection = requestRecommendedSelection,
@@ -481,16 +483,16 @@ namespace typebeat.Game.Screens.Select
 
         private void updateLayout()
         {
-            // The panels share the hand's space (see load), so its draw size places them against it.
-            var handSize = carousel.DrawSize;
-            float wingWidth = Math.Min(handSize.X * wing_width_share, max_wing_width);
+            // The hand fills the space the panels are in (see load), drawn smaller, so its size places them against it.
+            var screenSize = carousel.DrawSize * HandGeometry.SCALE;
+            float wingWidth = Math.Min(screenSize.X * wing_width_share, max_wing_width);
 
             // Each wing is a plain rectangle, as low as it may reach above the hand at its inner edge and above the buttons over that.
-            if (handSize != lastLayoutSize)
+            if (screenSize != lastLayoutSize)
             {
-                wingBottom = Math.Max(0, Math.Min(HandGeometry.PanelBottomAt(handSize.X / 2 - wingWidth, handSize), HandGeometry.PanelBottomAboveButtons(handSize)));
-                centreBottom = HandGeometry.PanelBottomAt(0, handSize);
-                lastLayoutSize = handSize;
+                wingBottom = Math.Max(0, Math.Min(HandGeometry.PanelBottomAt(screenSize.X / 2 - wingWidth, screenSize), HandGeometry.PanelBottomAboveButtons(screenSize)));
+                centreBottom = HandGeometry.PanelBottomAt(0, screenSize);
+                lastLayoutSize = screenSize;
             }
 
             leftWing.Size = new Vector2(wingWidth, wingBottom);
@@ -499,10 +501,10 @@ namespace typebeat.Game.Screens.Select
             // Only as far as the panels are seen, so the mouse does the same in the empty space under them as elsewhere.
             leftWingInteraction.Height = titleWedge.LayoutSize.Y + detailsArea.Height;
 
-            float gapWidth = Math.Max(0, handSize.X - wingWidth * 2);
+            float gapWidth = Math.Max(0, screenSize.X - wingWidth * 2);
 
             // The centre column ends above the highest point of the hand (above the group tabs while they are shown).
-            float columnBottom = carousel.GroupTabsShown ? HandGeometry.PanelBottomAboveTabs(handSize) : centreBottom;
+            float columnBottom = carousel.GroupTabsShown ? HandGeometry.PanelBottomAboveTabs(screenSize) : centreBottom;
 
             centreColumn.Size = new Vector2(Math.Max(0, gapWidth - wing_spacing * 2), Math.Max(0, columnBottom));
 
@@ -511,11 +513,11 @@ namespace typebeat.Game.Screens.Select
             // A lack of results leaves the hand empty, so the placeholder may reach down into its space under the buttons.
             float placeholderTop = rightCluster.LayoutSize.Y;
 
-            middleArea.X = handSize.X - wingWidth;
+            middleArea.X = screenSize.X - wingWidth;
             middleArea.Y = placeholderTop;
-            middleArea.Size = new Vector2(rightCluster.Width, Math.Max(0, HandGeometry.MiddleTop(handSize) + no_results_reach - placeholderTop));
+            middleArea.Size = new Vector2(rightCluster.Width, Math.Max(0, HandGeometry.RowTop(screenSize) + no_results_reach - placeholderTop));
 
-            carousel.GroupTabsSpan = (wingWidth, handSize.X - wingWidth);
+            carousel.GroupTabsSpan = (wingWidth, screenSize.X - wingWidth);
         }
 
         #region Selection debounce

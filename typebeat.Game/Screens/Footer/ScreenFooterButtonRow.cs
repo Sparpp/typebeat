@@ -17,7 +17,7 @@ namespace typebeat.Game.Screens.Footer
     /// </summary>
     public partial class ScreenFooterButtonRow : CompositeDrawable
     {
-        private const float above_hand_y = -(HandGeometry.TOP_FROM_BOTTOM + HandGeometry.BUTTONS_LIFT);
+        private const float above_hand_y = -(HandGeometry.TOP_FROM_BOTTOM + HandGeometry.BUTTONS_LIFT) * HandGeometry.SCALE;
 
         private readonly FillFlowContainer<ScreenFooterButton> visibleFlow;
         private readonly Container<ScreenFooterButton> hiddenContainer;

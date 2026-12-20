@@ -120,7 +120,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         public void TestSongInfoAndDetailsAreOneBlock()
         {
             AddUntilStep("same right edge", () => Math.Abs(rectOf(songInfo).Right - rectOf(metadata).Right), () => Is.LessThan(0.5f));
-            AddUntilStep("no gap between them", () => Math.Abs(rectOf(songInfo).Bottom - rectOf(dropdownButton).Top - 10), () => Is.LessThan(0.5f));
+            AddUntilStep("no gap between them", () => Math.Abs(rectOf(songInfo).Bottom - rectOf(dropdownButton).Top - 10 / HandGeometry.SCALE), () => Is.LessThan(0.5f));
         }
 
         [Test]

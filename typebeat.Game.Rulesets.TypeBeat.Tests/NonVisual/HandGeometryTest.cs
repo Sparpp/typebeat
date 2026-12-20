@@ -71,7 +71,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void TabsLieInARowAboveTheSelectedCard()
         {
-            float selectedTop = HandGeometry.Fan(0, HandGeometry.SELECTED_LIFT, screen).Position.Y;
+            float selectedTop = HandGeometry.Fan(0, HandGeometry.SELECTED_LIFT, screen / HandGeometry.SCALE).Position.Y * HandGeometry.SCALE;
 
             Assert.Multiple(() =>
             {

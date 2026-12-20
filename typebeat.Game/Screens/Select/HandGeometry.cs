@@ -7,12 +7,20 @@ using osuTK;
 namespace typebeat.Game.Screens.Select
 {
     /// <summary>
-    /// The shape of song select's hand of cards, in one place so it can be tuned. Every length is in screen units
-    /// (the game's 768 tall space). The cards stand upright in a straight row across the screen, their top edges at the same
-    /// height but for <see cref="HEIGHT_VARIATION"/>, and a card that is lifted rises straight up.
+    /// The shape of song select's hand of cards, in one place so it can be tuned. The cards stand upright in a straight row across
+    /// the screen, their top edges at the same height but for <see cref="HEIGHT_VARIATION"/>, and a card that is lifted rises straight up.
+    ///
+    /// The hand is drawn smaller than the rest of the screen (see <see cref="SCALE"/>). The lengths of the cards and of everything they do
+    /// are in the hand's own units, as is a <c>handSize</c>. Those of what goes around it (the tabs, the buttons and the panels) are in
+    /// the units of the screen, as is a <c>screenSize</c>.
     /// </summary>
     public static class HandGeometry
     {
+        /// <summary>
+        /// The size of the hand compared to the rest of the screen. The cards and their contents look as they would at this UI scale.
+        /// </summary>
+        public const float SCALE = 0.75f;
+
         public const float CARD_WIDTH = 215;
         public const float CARD_HEIGHT = 311;
 
@@ -78,10 +86,10 @@ namespace typebeat.Game.Screens.Select
         public const int STACK_SIZE = 7;
 
         /// <summary>
-        /// How many slots either side of the middle count as on screen, for which items get a card: enough to fill a screen
-        /// <paramref name="screenWidth"/> wide, which is much wider than usual at a low UI scale.
+        /// How many slots either side of the middle count as on screen, for which items get a card: enough to fill a hand
+        /// <paramref name="handWidth"/> wide, which is much wider than usual at a low UI scale.
         /// </summary>
-        public static float VisibleSlots(float screenWidth) => Math.Max(6.5f, (screenWidth + CARD_WIDTH) / 2 / SLOT_LENGTH);
+        public static float VisibleSlots(float handWidth) => Math.Max(6.5f, (handWidth + CARD_WIDTH) / 2 / SLOT_LENGTH);
 
         /// <summary>
         /// How far the bottom of the group tabs sits above the top of the selected card.
@@ -91,8 +99,8 @@ namespace typebeat.Game.Screens.Select
         public const float TAB_HEIGHT = 26;
 
         /// <summary>
-        /// How far the bottom of the mods and random buttons sits above the top of the cards: clear of a hovered one. They look like
-        /// the tabs (see <see cref="HandPill"/>).
+        /// How far the bottom of the mods and random buttons sits above the top of the cards, in the hand's units: clear of a hovered
+        /// one. They look like the tabs (see <see cref="HandPill"/>).
         /// </summary>
         public const float BUTTONS_LIFT = 60;
 
@@ -179,23 +187,28 @@ namespace typebeat.Game.Screens.Select
 
         /// <summary>
         /// The pose of a card <paramref name="slot"/> slots from the middle of the hand (negative to the left),
-        /// lifted straight up by <paramref name="lift"/>, on a screen of <paramref name="screenSize"/>.
+        /// lifted straight up by <paramref name="lift"/>, on a hand of <paramref name="handSize"/>.
         /// </summary>
         /// <returns>The position of the top centre of the card and its rotation in degrees (clockwise), which is always none.</returns>
-        public static HandPose Fan(float slot, float lift, Vector2 screenSize)
-            => new HandPose(new Vector2(screenSize.X / 2 + slot * SLOT_LENGTH, MiddleTop(screenSize) - lift), 0);
+        public static HandPose Fan(float slot, float lift, Vector2 handSize)
+            => new HandPose(new Vector2(handSize.X / 2 + slot * SLOT_LENGTH, MiddleTop(handSize) - lift), 0);
 
         /// <summary>
         /// Where the bottom centre of a group tab lies whose middle is <paramref name="distance"/> from the middle of the strip
         /// (negative to the left), on a screen of <paramref name="screenSize"/>: <see cref="TAB_LIFT"/> above the top of a selected card.
         /// </summary>
         public static Vector2 TabPosition(float distance, Vector2 screenSize)
-            => new Vector2(screenSize.X / 2 + distance, MiddleTop(screenSize) - SELECTED_LIFT - TAB_LIFT);
+            => new Vector2(screenSize.X / 2 + distance, RowTop(screenSize) - SELECTED_LIFT * SCALE - TAB_LIFT);
 
         /// <summary>
         /// The top edge of the cards when they are not lifted, the middle card's included.
         /// </summary>
-        public static float MiddleTop(Vector2 screenSize) => screenSize.Y - TOP_FROM_BOTTOM;
+        public static float MiddleTop(Vector2 handSize) => handSize.Y - TOP_FROM_BOTTOM;
+
+        /// <summary>
+        /// Where <see cref="MiddleTop"/> is on a screen of <paramref name="screenSize"/>.
+        /// </summary>
+        public static float RowTop(Vector2 screenSize) => MiddleTop(screenSize / SCALE) * SCALE;
 
         /// <summary>
         /// How far each card of a mapset's stack shows past the one in front of it, to the right.
@@ -218,10 +231,10 @@ namespace typebeat.Game.Screens.Select
         public static float StackOffset(int index, int cards) => cards < 2 ? 0 : StackWidth(cards) * index / (cards - 1);
 
         /// <summary>
-        /// How far from the middle of the hand a selected difficulty may rest on a screen <paramref name="screenWidth"/> wide:
+        /// How far from the middle of the hand a selected difficulty may rest on a hand <paramref name="handWidth"/> wide:
         /// it is all on screen there, and so is most of the card after it.
         /// </summary>
-        public static float SelectedDifficultyReach(float screenWidth) => Math.Max(0, screenWidth / 2 - SLOT_LENGTH * 1.5f);
+        public static float SelectedDifficultyReach(float handWidth) => Math.Max(0, handWidth / 2 - SLOT_LENGTH * 1.5f);
 
         /// <summary>
         /// How long the difficulties of a mapset stay in view while they gather into its stack, and how long they then take to fade away
@@ -237,54 +250,54 @@ namespace typebeat.Game.Screens.Select
         public const float PANEL_GAP = 10;
 
         /// <summary>
-        /// How high the hand's cards reach at <paramref name="distanceFromCentre"/> from the horizontal centre of a screen of
-        /// <paramref name="screenSize"/>, with every card lifted by <paramref name="lift"/>. The hand turns, so a card may
+        /// How high the hand's cards reach at <paramref name="distanceFromCentre"/> from the horizontal centre of a hand of
+        /// <paramref name="handSize"/>, with every card lifted by <paramref name="lift"/>. The hand turns, so a card may
         /// rest anywhere along the row, and the row is straight: wherever a card can be, it reaches the same height, give or take
         /// <see cref="HEIGHT_VARIATION"/>.
         /// </summary>
         /// <returns>The y of the cards' top edge there, or the bottom of the screen where no card can reach.</returns>
-        public static float ReachAt(float distanceFromCentre, float lift, Vector2 screenSize)
-            => Math.Abs(distanceFromCentre) <= (VisibleSlots(screenSize.X) + 1) * SLOT_LENGTH + CARD_WIDTH / 2 ? MiddleTop(screenSize) - lift : screenSize.Y;
+        public static float ReachAt(float distanceFromCentre, float lift, Vector2 handSize)
+            => Math.Abs(distanceFromCentre) <= (VisibleSlots(handSize.X) + 1) * SLOT_LENGTH + CARD_WIDTH / 2 ? MiddleTop(handSize) - lift : handSize.Y;
 
         /// <summary>
         /// The top of the band of the screen the hand claims for input: <see cref="INPUT_BAND_ABOVE"/> above the top of the cards.
         /// </summary>
-        public static float BandTop(Vector2 screenSize) => MiddleTop(screenSize) - INPUT_BAND_ABOVE;
+        public static float BandTop(Vector2 handSize) => MiddleTop(handSize) - INPUT_BAND_ABOVE;
 
         /// <summary>
         /// The lowest a panel may reach at <paramref name="distanceFromCentre"/> from the horizontal centre of a screen of
         /// <paramref name="screenSize"/> and still stay clear of the hand, a selected card included.
         /// </summary>
         public static float PanelBottomAt(float distanceFromCentre, Vector2 screenSize)
-            => ReachAt(distanceFromCentre, SELECTED_LIFT, screenSize) - PANEL_GAP;
+            => ReachAt(distanceFromCentre / SCALE, SELECTED_LIFT, screenSize / SCALE) * SCALE - PANEL_GAP;
 
         /// <summary>
         /// The lowest point a panel over the middle of the hand may reach while the group tabs are shown above it.
         /// </summary>
         public static float PanelBottomAboveTabs(Vector2 screenSize)
-            => MiddleTop(screenSize) - SELECTED_LIFT - TAB_LIFT - TAB_HEIGHT - PANEL_GAP;
+            => TabPosition(0, screenSize).Y - TAB_HEIGHT - PANEL_GAP;
 
         /// <summary>
         /// The lowest point a panel over the mods button may reach, with the selected mods shown above that.
         /// </summary>
         public static float PanelBottomAboveButtons(Vector2 screenSize)
-            => MiddleTop(screenSize) - BUTTONS_LIFT - TAB_HEIGHT - FooterButtonMods.DISPLAY_GAP - FooterButtonMods.DISPLAY_HEIGHT - PANEL_GAP;
+            => RowTop(screenSize) - BUTTONS_LIFT * SCALE - TAB_HEIGHT - FooterButtonMods.DISPLAY_GAP - FooterButtonMods.DISPLAY_HEIGHT - PANEL_GAP;
 
         /// <summary>
         /// Where the <paramref name="n"/>th card of the shuffle's stack lies: gathered at the middle of the hand,
         /// each card a little askew so the stack reads as a pile.
         /// </summary>
-        public static HandPose StackPose(int n, Vector2 screenSize)
+        public static HandPose StackPose(int n, Vector2 handSize)
             => new HandPose(
-                new Vector2(screenSize.X / 2 + ((n * 37) % 9 - 4), MiddleTop(screenSize) + STACK_DROP + ((n * 53) % 7 - 3)),
+                new Vector2(handSize.X / 2 + ((n * 37) % 9 - 4), MiddleTop(handSize) + STACK_DROP + ((n * 53) % 7 - 3)),
                 ((n * 29) % 7 - 3) * 0.9f);
 
         /// <summary>
         /// The riffle: in its first half the stack splits, alternate cards swinging out to either side.
         /// </summary>
-        public static HandPose RifflePose(int n, bool split, Vector2 screenSize)
+        public static HandPose RifflePose(int n, bool split, Vector2 handSize)
         {
-            var stacked = StackPose(n, screenSize);
+            var stacked = StackPose(n, handSize);
 
             if (!split)
                 return stacked;
