@@ -238,13 +238,22 @@ out="$(PATH="$work/fakeuv:$base_path" bash "$work/run-demucs/setup.sh" --compone
 calls="$(cat "$work/run-demucs/uv-calls.txt" 2>/dev/null)"
 pips="$(printf '%s\n' "$calls" | grep '^pip install' | grep -v 'torch==')"
 [ $rc -eq 0 ] && printf '%s' "$out" | grep -q 'lyriclab environment ready' \
-    && [ "$(printf '%s\n' "$pips" | grep -c .)" -eq 1 ] \
+    && [ "$(printf '%s\n' "$pips" | grep -c .)" -eq 2 ] \
     && printf '%s\n' "$pips" | grep -qE ' demucs==4\.0\.1 soundfile tqdm imageio-ffmpeg$' \
     && ! printf '%s\n' "$calls" | grep -qE 'pyphen|transformers|phonemizer' \
     && printf '%s' "$out" | grep -q 'fetching the model files Demucs needs' \
     && grep -qx 'component=demucs' "$work/run-demucs/.venv/.typebeat-setup-ok"
 check "demucs: --component=demucs installs Demucs alone, none of the aligner's packages" $? "$calls
 $out"
+printf '%s\n' "$pips" | sed -n 2p | grep -qE " onnxruntime-webgpu==1\.27\.0; \(sys_platform == 'darwin' and platform_machine == 'arm64'\) or \(sys_platform == 'linux' and platform_machine == 'x86_64'\)$" \
+    && printf '%s' "$out" | grep -q 'fetching the model files Demucs needs, with its converted network'
+check "demucs: a processor install adds the WebGPU build alone and fetches the converted network" $? "$calls
+$out"
+new_lab run-demucs-cuda
+out="$(PATH="$work/fakeuv:$base_path" bash "$work/run-demucs-cuda/setup.sh" cuda --component=demucs 2>&1)"; rc=$?
+[ $rc -eq 0 ] && ! grep -q onnxruntime "$work/run-demucs-cuda/uv-calls.txt" && ! printf '%s' "$out" | grep -q 'converted network' \
+    && printf '%s' "$out" | grep -q 'fetching the model files Demucs needs'
+check "demucs: an NVIDIA install gets no ONNX Runtime and no converted network" $? "$out"
 
 out="$(FAKE_UV_FAIL_DEPS=1 PATH="$work/fakeuv:$base_path" bash "$work/run-demucs/setup.sh" --component=demucs --update 2>&1)"; rc=$?
 [ $rc -eq 1 ] && printf '%s' "$out" | grep -q '^setup failed: updating the Demucs dependencies failed; check your internet connection and retry, or install Demucs later from Settings' \

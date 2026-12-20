@@ -279,6 +279,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// <see cref="ALIGNER_IMPORTS"/>. This is its WebGPU build, which also runs the model on the graphics card,
         /// for the platforms it exists for (Windows x64, Apple Silicon, Linux x64), chosen by a marker uv evaluates
         /// against the environment's own Python; <see cref="ONNX_RUNTIME_PROCESSOR_PACKAGE"/> everywhere else.
+        /// A Demucs install on the processor gets this build alone, where it exists (Demucs's converted network is
+        /// only worth running on a graphics card), and then the converted network too; never in
+        /// <see cref="DEMUCS_IMPORTS"/>.
         /// </summary>
         public const string ONNX_RUNTIME_PACKAGE = "onnxruntime-webgpu==1.27.0";
 
@@ -815,6 +818,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             }
 
             return args;
+        }
+
+        /// <summary>
+        /// Whether the install in <paramref name="lyricLabDir"/> was built for the processor: its device marker
+        /// says "cpu", or it has none (alignment runs then use the processor too, see <see cref="addDevice"/>).
+        /// </summary>
+        public static bool InstalledOnProcessor(string lyricLabDir)
+        {
+            try
+            {
+                string marker = Path.Combine(lyricLabDir, DEVICE_MARKER_FILE);
+                return !File.Exists(marker) || !File.ReadAllText(marker).Trim().Equals("cuda", StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         /// <summary>

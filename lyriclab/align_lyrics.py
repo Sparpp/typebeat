@@ -235,6 +235,12 @@ installs its WebGPU build on Windows x64, Apple Silicon Macs and Linux x64). Eac
 card a short fixed clip and keeps it only if its answer matches the processor's and it is clearly
 faster (card_or_processor); otherwise, and whenever the card fails during the run, the processor
 does the work. NVIDIA installs keep their CUDA build of PyTorch.
+
+Also version 14: Demucs on the graphics card the same way, in its own install (setup installs the
+WebGPU build there too, where it exists, with the converted network). Its Fourier transforms stay in
+PyTorch and its own chunking drives the converted network (demucs_on_card); the card is checked on
+a fixed clip against the published model before each separation, and the separation is Demucs on
+the processor as before whenever the card is missing, fails the check or fails during the run.
 """
 
 import os
@@ -782,6 +788,17 @@ def separate_vocals(song_wav: Path, work: Path, model: str, device: str,
         # in place from our mirror first, so the Demucs child finds it and makes no request
         # (MODEL_FILES); any other --demucs-model is still fetched by Demucs itself
         model_file_path("htdemucs", prefix="separation: ")
+    # version 14: on the graphics card where this environment can, else Demucs as before
+    why = demucs_card_missing(model, device)
+    if why is None:
+        try:
+            if demucs_on_card(song_wav, out, work, threads):
+                return out
+        except Exception as exc:
+            fallback("separation on the graphics card, running Demucs on the processor", exc)
+            log(f"separation: the graphics card failed ({type(exc).__name__}); running Demucs on the processor")
+    elif str(device).startswith("cpu") and model == "htdemucs":
+        log(f"separation: on the processor ({why})")
     env = dict(os.environ)
     env["OMP_NUM_THREADS"] = str(threads)
     env["MKL_NUM_THREADS"] = str(threads)
@@ -4414,6 +4431,71 @@ def self_test_gpu_fallback() -> int:
     ])
 
 
+def self_test_demucs_card() -> int:
+    """Pins separate_vocals' choice between the graphics card and Demucs on the processor (version 14,
+    standard library only, the card and the Demucs child faked): a card that separates writes the stem
+    and no child runs; a card that declines or raises leaves it to Demucs on the processor; an NVIDIA
+    run never tries the card; and demucs_card_missing's reasons."""
+    import contextlib
+    import io
+    import tempfile
+
+    real = {k: globals()[k] for k in ("demucs_on_card", "demucs_card_missing", "model_file_path")}
+    real_run = subprocess.run
+
+    def separation(device, card):
+        """(devices the Demucs child ran on, whether the card was asked, the stem's bytes)"""
+        children, asked = [], []
+        with tempfile.TemporaryDirectory() as tmp:
+            song = Path(tmp) / "song.wav"
+            song.write_bytes(b"song")
+            stem = Path(tmp) / "htdemucs" / "song" / "vocals.wav"
+
+            def child(cmd, check, env):
+                children.append(cmd[cmd.index("-d") + 1])
+                stem.parent.mkdir(parents=True, exist_ok=True)
+                stem.write_bytes(b"processor")
+
+            def on_card(song_wav, out, work, threads):
+                asked.append(out == stem)
+                if isinstance(card, BaseException):
+                    raise card
+                if card:
+                    out.parent.mkdir(parents=True, exist_ok=True)
+                    out.write_bytes(b"card")
+                return card
+            try:
+                subprocess.run = child
+                globals().update(demucs_on_card=on_card, model_file_path=lambda *a, **k: None,
+                                 demucs_card_missing=lambda model, dev: None if dev == "cpu" else "not here")
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    written = separate_vocals(song, Path(tmp), "htdemucs", device, 1).read_bytes()
+            finally:
+                subprocess.run = real_run
+                globals().update(real)
+            return children, asked, written
+
+    saved = os.environ.pop("TYPEBEAT_ALIGNER_NO_GPU", None)
+    try:
+        os.environ["TYPEBEAT_ALIGNER_NO_GPU"] = "1"
+        switched_off = demucs_card_missing("htdemucs", "cpu")
+    finally:
+        os.environ.pop("TYPEBEAT_ALIGNER_NO_GPU", None)
+        if saved is not None:
+            os.environ["TYPEBEAT_ALIGNER_NO_GPU"] = saved
+
+    return _check_all("demucs card", [
+        ("card: it separates, no Demucs child runs", separation("cpu", True), ([], [True], b"card")),
+        ("card: it declines, Demucs runs on the processor", separation("cpu", False), (["cpu"], [True], b"processor")),
+        ("card: it fails, Demucs runs on the processor", separation("cpu", RuntimeError("device lost")), (["cpu"], [True], b"processor")),
+        ("card: an NVIDIA run never asks it", separation("cuda", True), (["cuda"], [], b"processor")),
+        ("missing: another Demucs model is not converted", demucs_card_missing("mdx_extra", "cpu"),
+         "only htdemucs is converted, this run uses mdx_extra"),
+        ("missing: an NVIDIA run keeps CUDA", demucs_card_missing("htdemucs", "cuda"), "this run is on cuda"),
+        ("missing: the switch turns it off", switched_off, "TYPEBEAT_ALIGNER_NO_GPU is set"),
+    ])
+
+
 def self_test_model_files() -> int:
     """Pins model_file_path's download rules (standard library only, fake files and a fake
     downloader): our mirror first and the original second, the full sha256 before a download is
@@ -4490,8 +4572,9 @@ def self_test_model_files() -> int:
           and MODEL_FILES["w2vbert_onnx"].subdir == MODEL_FILES["w2vbert_onnx_data"].subdir), True),
         ("table: a processor install fetches the converted model and the published small files, not the published weights",
          (set(MODEL_COMPONENTS["aligner-onnx"]) == set(MODEL_COMPONENTS["aligner"]) - {"w2vbert_model"} | {"w2vbert_onnx", "w2vbert_onnx_data"}), True),
-        ("table: no install fetches the converted Demucs network yet",
-         any("htdemucs_onnx" in c for c in MODEL_COMPONENTS.values()), False),
+        ("table: only a Demucs install with the graphics card runtime fetches the converted Demucs network",
+         ([k for k, c in MODEL_COMPONENTS.items() if "htdemucs_onnx" in c], MODEL_COMPONENTS["demucs-onnx"]),
+         (["demucs-onnx"], ("htdemucs", "htdemucs_onnx"))),
         ("table: each component names files the table has", all(k in MODEL_FILES for c in MODEL_COMPONENTS.values() for k in c), True),
         ("table: the aligner's install fetches its own model and not Demucs's",
          ("w2vbert_model" in MODEL_COMPONENTS["aligner"], "htdemucs" in MODEL_COMPONENTS["aligner"]), (True, False)),
@@ -5794,6 +5877,9 @@ MODEL_FILES.update({m.key: m for m in (
 # folding read, and the converted model. "aligner" stays the published set, for GPU installs, for the
 # fallback, and for the server worker, which warms the default.
 MODEL_COMPONENTS["aligner-onnx"] = ("w2vbert_config", "w2vbert_preprocessor", "w2vbert_vocab", "w2vbert_onnx", "w2vbert_onnx_data")
+# Version 14: what a Demucs install fetches when setup put ONNX Runtime's WebGPU build in: the
+# published model, which the processor and the card check still use, and the converted network.
+MODEL_COMPONENTS["demucs-onnx"] = ("htdemucs", "htdemucs_onnx")
 W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S = 26.0, 2.0
 # ms the model's word starts sit after the ranked start, by the word's first sound (median of the
 # words within 150 ms; ref and auto agree to within 2 ms)
@@ -5989,6 +6075,193 @@ def card_or_processor(graph: Path, threads: int, extractor, work: Path):
     log(f"timing model: on the graphics card through WebGPU ({faster:.1f}x the processor on the check clip; "
         f"checked in {time.time() - t0:.1f}s, answer within {off:.2g} of the processor's)")
     return card
+
+
+def demucs_card_missing(model: str, device: str):
+    """Why this separation cannot try the graphics card (version 14), or None: only htdemucs is
+    converted; an NVIDIA install (--device cuda) keeps Demucs on CUDA; it needs ONNX Runtime's WebGPU
+    build; TYPEBEAT_ALIGNER_NO_GPU=1 turns it off."""
+    if model != "htdemucs":
+        return f"only htdemucs is converted, this run uses {model}"
+    if not str(device).startswith("cpu"):
+        return f"this run is on {device}"
+    if os.environ.get("TYPEBEAT_ALIGNER_NO_GPU") == "1":
+        return "TYPEBEAT_ALIGNER_NO_GPU is set"
+    try:
+        import onnxruntime as ort
+    except Exception as exc:
+        return f"the onnxruntime package is not installed ({type(exc).__name__})"
+    if "WebGpuExecutionProvider" not in ort.get_available_providers():
+        return "this ONNX Runtime has no graphics card support"
+    return None
+
+
+# The difference between the card's vocals and the published model's on the check clip has to sit at
+# least this far below the stem: 60 dB is a thousandth of its level. The trial measured 126 dB on the
+# RX 9070 XT and 92 to 96 dB on the processor; DirectML's wrong stem was 103 dB ABOVE the stem.
+DEMUCS_CARD_MIN_DB = 60.0
+# During a separation, a stem whose largest sample is more than this many times the song's is not audio.
+DEMUCS_STEM_PEAK_FACTOR = 4.0
+
+
+def demucs_hosted(model, session):
+    """HTDemucs (demucs 4.0.1) with its network on an ONNX Runtime session: the Fourier transforms on
+    either side stay in PyTorch, run with the model's own helpers, and the converted network
+    (htdemucs_onnx) does the middle of HTDemucs.forward. demucs's own apply_model drives it like the
+    model itself, so its chunking, overlap and shift are Demucs's. Every chunk is padded to the
+    training length (7.8 s), so the network's shapes are fixed. From the trial (bench/onnx_trial,
+    demucs_core.py), where the same split with the network left in PyTorch gave the published output
+    to the last bit."""
+    import torch
+    import torch.nn.functional as F
+
+    class Hosted(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.m = model
+
+        def __getattr__(self, name):                      # segment, samplerate, sources, valid_length ...
+            try:
+                return super().__getattr__(name)
+            except AttributeError:
+                return getattr(super().__getattr__("m"), name)
+
+        def forward(self, mix):
+            m = self.m
+            training_length = int(m.segment * m.samplerate)
+            length_pre_pad = None
+            if mix.shape[-1] < training_length:
+                length_pre_pad = mix.shape[-1]
+                mix = F.pad(mix, (0, training_length - length_pre_pad))
+            z = m._spec(mix)
+            mag = m._magnitude(z).to(mix.device)
+            x, xt = session.run(["x", "xt"], {"mix": np.ascontiguousarray(mix.detach().cpu().numpy(), dtype=np.float32),
+                                               "mag": np.ascontiguousarray(mag.detach().cpu().numpy(), dtype=np.float32)})
+            x = torch.from_numpy(np.asarray(x, dtype=np.float32))
+            xt = torch.from_numpy(np.asarray(xt, dtype=np.float32))
+            x = m._ispec(m._mask(z, x), training_length)
+            x = xt + x
+            if length_pre_pad:
+                x = x[..., :length_pre_pad]
+            return x
+
+    return Hosted().eval()
+
+
+def demucs_check_audio(rate: int, n: int):
+    """The fixed clip the card is checked on for Demucs: n samples of generated stereo at `rate`, a
+    voice-like spread of harmonics over a low chord and a little noise, the same on every machine,
+    normalised as demucs.separate normalises a song. Shape [1, 2, n]."""
+    t = np.arange(n, dtype=np.float64) / rate
+    pitch = 220 + 80 * np.sin(2 * np.pi * 0.5 * t)
+    phase = 2 * np.pi * np.cumsum(pitch) / rate
+    voice = sum(np.sin(k * phase) / k for k in range(1, 12)) * (0.5 + 0.5 * np.sin(2 * np.pi * 2.3 * t) ** 2)
+    chord = sum(np.sin(2 * np.pi * f * t) for f in (110.0, 138.6, 164.8)) / 3
+    rng = np.random.default_rng(14)
+    left = 0.5 * voice / np.abs(voice).max() + 0.3 * chord + 0.02 * rng.standard_normal(n)
+    right = 0.5 * voice / np.abs(voice).max() + 0.3 * np.roll(chord, 441) + 0.02 * rng.standard_normal(n)
+    wav = np.stack([left, right])
+    ref = wav.mean(0)
+    return ((wav - ref.mean()) / ref.std()).astype(np.float32)[None]
+
+
+def demucs_on_card(song_wav: Path, out: Path, work: Path, threads: int) -> bool:
+    """Version 14: separates song_wav into out (vocals.wav, as demucs.separate writes it) with the
+    converted network on the graphics card, and returns True; returns False, writing nothing, when the
+    card should not be used. Before each separation the card runs demucs_check_audio, one chunk long,
+    and is used only when its vocals differ from the published model's by at least DEMUCS_CARD_MIN_DB
+    below the stem, every value a number, and it is at least CARD_FASTER_BY faster than the published
+    model on the processor. The published model's answer and time are made once and kept in the work
+    dir (per conversion and torch version); the card is checked every time, so a new driver is
+    checked too. The separation is demucs.separate's own, step for step (load_track, normalise,
+    apply_model with its defaults: one random shift, 25 % overlap; the stem saved as 16-bit with
+    rescaling), with the model's network on the card. A stem that is not numbers or far louder than
+    the song raises, and the caller runs Demucs on the processor."""
+    import torch
+    from demucs.apply import apply_model
+    from demucs.audio import save_audio
+    from demucs.pretrained import get_model
+    from demucs.separate import load_track
+
+    graph = model_file_path("htdemucs_onnx", prefix="separation: ")
+    torch.set_num_threads(max(1, threads))
+    bag = get_model("htdemucs")
+    model = bag.models[0]
+    model.cpu().eval()
+    vocals_at = list(bag.sources).index("vocals")
+    clip = torch.from_numpy(demucs_check_audio(model.samplerate, int(model.segment * model.samplerate)))
+
+    def timed(run):
+        t0 = time.perf_counter()
+        with torch.no_grad():
+            got = run(clip)
+        return got[0, vocals_at].numpy().astype(np.float64), time.perf_counter() - t0
+
+    kept = work / f"demucs_check_{ONNX_CONVERSION}_{torch.__version__}.npz"
+    try:
+        with np.load(kept) as f:
+            reference, processor_s = f["vocals"], float(f["seconds"])
+    except Exception:
+        t0 = time.time()
+        timed(model)                                      # the first call sets things up; the second is timed
+        reference, processor_s = timed(model)
+        try:
+            work.mkdir(parents=True, exist_ok=True)
+            np.savez(kept, vocals=reference, seconds=processor_s)
+        except Exception as exc:
+            fallback("keeping the published model's answer for the graphics card check", exc)
+        log(f"separation: the processor's answer for the graphics card check, made in {time.time() - t0:.1f}s")
+    try:
+        t0 = time.time()
+        hosted = demucs_hosted(model, converted_session(graph, threads, card=True))
+        timed(hosted)                                     # the first call compiles the card's shaders
+        got, card_s = timed(hosted)
+        if not np.isfinite(got).all():
+            raise RuntimeError("its answer holds something not a number")
+        mix = clip[0].numpy().astype(np.float64)
+        level = max(float((reference ** 2).mean()), float((mix ** 2).mean()) / 100.0, 1e-20)
+        db = float(10 * np.log10(level / max(float(((got - reference) ** 2).mean()), 1e-30)))
+        if not db >= DEMUCS_CARD_MIN_DB:
+            raise RuntimeError(f"its vocals differ from the published model's by {db:.1f} dB below the stem "
+                               f"(the limit is {DEMUCS_CARD_MIN_DB:g})")
+    except Exception as exc:
+        fallback("the graphics card check for Demucs, running Demucs on the processor", exc)
+        log(f"separation: on the processor (the graphics card failed its check: {type(exc).__name__}: {exc})")
+        return False
+    faster = processor_s / max(card_s, 1e-6)
+    if faster < CARD_FASTER_BY:
+        log(f"separation: on the processor (the graphics card is not fast enough to be worth it: {faster:.1f}x the processor on the check clip)")
+        return False
+    log(f"separation: on the graphics card through WebGPU ({faster:.1f}x the processor on the check clip; "
+        f"checked in {time.time() - t0:.1f}s, difference {db:.0f} dB below the stem)")
+
+    wav = load_track(song_wav, bag.audio_channels, bag.samplerate)
+    song_peak = float(wav.abs().max())
+    ref = wav.mean(0)
+    wav -= ref.mean()
+    wav /= ref.std()
+    bag.models[0] = hosted
+    try:
+        sources = apply_model(bag, wav[None], device="cpu", shifts=1, split=True, overlap=0.25, progress=True)[0]
+    finally:
+        bag.models[0] = model
+    sources *= ref.std()
+    sources += ref.mean()
+    vocals = sources[vocals_at]
+    if not bool(torch.isfinite(vocals).all()):
+        raise RuntimeError("the separated vocals hold something not a number")
+    peak = float(vocals.abs().max())
+    if peak > DEMUCS_STEM_PEAK_FACTOR * max(song_peak, 1e-9):
+        raise RuntimeError(f"the separated vocals peak at {peak:.3g} against the song's {song_peak:.3g}: not audio")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(f"{out.stem}.{os.getpid()}.part{out.suffix}")
+    try:
+        save_audio(vocals, str(tmp), samplerate=bag.samplerate, clip="rescale", bits_per_sample=16, as_float=False)
+        os.replace(tmp, out)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+    return True
 
 
 def retire_published_model() -> None:
@@ -6624,9 +6897,12 @@ if __name__ == "__main__":
         sys.exit(self_test_lag())
     if "--self-test-attention" in sys.argv:
         sys.exit(self_test_attention())
+    if "--self-test-demucs-card" in sys.argv:
+        sys.exit(self_test_demucs_card())
     if "--self-test" in sys.argv:
         sys.exit(max(self_test_syllables(), self_test_normalize(), self_test_sections(), self_test_garbage(),
                      self_test_even_letters(), self_test_estimated(), self_test_spacing(), self_test_late(), self_test_band(),
                      self_test_dup(), self_test_cache(), self_test_fused(), self_test_espeak(), self_test_separate_only(),
-                     self_test_model_files(), self_test_gpu_fallback(), self_test_lag(), self_test_attention()))
+                     self_test_model_files(), self_test_gpu_fallback(), self_test_lag(), self_test_attention(),
+                     self_test_demucs_card()))
     main()

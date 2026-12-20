@@ -1703,19 +1703,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                                               + $"\"{AlignerEnvironment.ONNX_RUNTIME_PROCESSOR_PACKAGE}; platform_machine != 'AMD64'\")"));
                 Assert.That(sh, Does.Contain($"RUNTIME_GPU=\"{AlignerEnvironment.ONNX_RUNTIME_PACKAGE}; "));
                 Assert.That(sh, Does.Contain($"RUNTIME_CPU=\"{AlignerEnvironment.ONNX_RUNTIME_PROCESSOR_PACKAGE}; "));
-                Assert.That(ps1, Does.Contain("& $uvExe pip install --python $py $runtimePackages"));
+                Assert.That(ps1, Does.Contain("$runtimeList = if ($isDemucs) { @($runtimePackages[0]) } else { $runtimePackages }"));
+                Assert.That(ps1, Does.Contain("& $uvExe pip install --python $py $runtimeList"));
                 Assert.That(sh, Does.Contain("\"$UV\" pip install --python \"$PY\" \"$RUNTIME_GPU\" \"$RUNTIME_CPU\""));
+                // Demucs: the WebGPU build alone, where it exists.
+                Assert.That(sh, Does.Contain("\"$UV\" pip install --python \"$PY\" \"$RUNTIME_GPU\" || rc=$?"));
                 // An update takes out whichever build is there first: the two cannot share an environment.
                 Assert.That(ps1, Does.Contain("& $uvExe pip uninstall --python $py onnxruntime onnxruntime-webgpu"));
                 Assert.That(sh, Does.Contain("\"$UV\" pip uninstall --python \"$PY\" onnxruntime onnxruntime-webgpu"));
-                Assert.That(ps1, Does.Contain("if (-not $isDemucs -and $Device -eq 'cpu') { Install-Runtime }"));
+                Assert.That(ps1, Does.Contain("if ($Device -eq 'cpu') { Install-Runtime }"));
                 Assert.That(sh, Does.Contain("[ \"$DEVICE\" = 'cpu' ] && install_runtime"));
-                Assert.That(ps1, Does.Contain("$modelSet = if ($runtimeInstalled) { 'aligner-onnx' } else { $Component }"));
+                Assert.That(ps1, Does.Contain("$modelSet = if (-not $runtimeInstalled) { $Component } elseif ($isDemucs) { 'demucs-onnx' } else { 'aligner-onnx' }"));
                 Assert.That(sh, Does.Contain("model_set='aligner-onnx'"));
+                Assert.That(sh, Does.Contain("model_set='demucs-onnx'"));
                 Assert.That(aligner, Does.Contain("MODEL_COMPONENTS[\"aligner-onnx\"] = "));
+                Assert.That(aligner, Does.Contain("MODEL_COMPONENTS[\"demucs-onnx\"] = "));
 
                 Assert.That(AlignerEnvironment.ALIGNER_IMPORTS, Does.Not.Contain("onnxruntime"));
                 Assert.That(AlignerEnvironment.ALIGNER_PACKAGES, Does.Not.Contain("onnxruntime"));
+                Assert.That(AlignerEnvironment.DEMUCS_IMPORTS, Does.Not.Contain("onnxruntime"));
+                Assert.That(AlignerEnvironment.DEMUCS_PACKAGES, Does.Not.Contain("onnxruntime"));
             });
         }
 

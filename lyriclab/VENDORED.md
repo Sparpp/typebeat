@@ -23,7 +23,10 @@ the `aligner-onnx` model set), the published model is deleted after the first co
 setup could install ONNX Runtime's WebGPU build (`onnxruntime-webgpu==1.27.0` on Windows x64, Apple
 Silicon and Linux x64; `onnxruntime==1.27.0` elsewhere), the converted model runs on the graphics card
 when the card passes a check on a fixed clip at the start of each run (`card_or_processor`), and on
-the processor otherwise or when the card fails mid-run.
+the processor otherwise or when the card fails mid-run. Demucs likewise, in its own install: setup puts the WebGPU build
+alone there on the processor (its converted network is only worth it on a card) and then fetches
+that network (the `demucs-onnx` model set), and each separation checks the card against the
+published model on a fixed clip (`demucs_on_card`), else runs Demucs on the processor as before.
 
 `ALIGNER_VERSION` above is the value `align_lyrics.py` declares. The game's tests
 (`LyricMapImporterTest.VendoredRecordNamesTheShippedAlignerVersion`) check that the two agree,

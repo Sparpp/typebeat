@@ -90,7 +90,9 @@ FUSED_PACKAGES='phonemizer espeakng-loader'
 # not in the import check, and when it went in the converted model files are fetched instead of the
 # published weights. Its WebGPU build, which also runs the model on the graphics card, where one exists
 # (Apple Silicon on macOS 14 and later, Linux x64), the plain build elsewhere; uv picks by the venv's
-# own Python. Markers have no "not": the second line spells out the first one's opposite.
+# own Python. Markers have no "not": the second line spells out the first one's opposite. A Demucs
+# install on the processor gets the WebGPU build alone (RUNTIME_GPU), and where it went in also the
+# converted network (the "demucs-onnx" set); see setup.ps1's header.
 RUNTIME_GPU="onnxruntime-webgpu==1.27.0; (sys_platform == 'darwin' and platform_machine == 'arm64') or (sys_platform == 'linux' and platform_machine == 'x86_64')"
 RUNTIME_CPU="onnxruntime==1.27.0; (sys_platform != 'darwin' or platform_machine != 'arm64') and (sys_platform != 'linux' or platform_machine != 'x86_64')"
 RUNTIME_INSTALLED=0
@@ -225,10 +227,22 @@ install_runtime() {
         "$UV" pip uninstall --python "$PY" onnxruntime onnxruntime-webgpu || true
     fi
     echo 'installing ONNX Runtime...'
-    "$UV" pip install --python "$PY" "$RUNTIME_GPU" "$RUNTIME_CPU" || rc=$?
+    if [ "$COMPONENT" = 'demucs' ]; then
+        "$UV" pip install --python "$PY" "$RUNTIME_GPU" || rc=$?
+    else
+        "$UV" pip install --python "$PY" "$RUNTIME_GPU" "$RUNTIME_CPU" || rc=$?
+    fi
     if [ "$rc" -ne 0 ]; then
-        echo "WARNING: ONNX Runtime could not be installed (exit code $rc); the aligner runs the published model in PyTorch"
+        if [ "$COMPONENT" = 'demucs' ]; then
+            echo "WARNING: ONNX Runtime could not be installed (exit code $rc); Demucs runs on the processor"
+        else
+            echo "WARNING: ONNX Runtime could not be installed (exit code $rc); the aligner runs the published model in PyTorch"
+        fi
         return 0
+    fi
+    if [ "$COMPONENT" = 'demucs' ]; then
+        # Demucs's line has no build for every platform: whether one went in is asked of the venv.
+        "$PY" -c "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('onnxruntime') else 1)" || return 0
     fi
     RUNTIME_INSTALLED=1
     return 0
@@ -239,7 +253,10 @@ install_runtime() {
 # line on failure, after which the first import that needs a file fetches it itself.
 fetch_model_files() {
     local rc=0 model_set="$COMPONENT"
-    if [ "$COMPONENT" = 'demucs' ]; then
+    if [ "$COMPONENT" = 'demucs' ] && [ "$RUNTIME_INSTALLED" -eq 1 ]; then
+        echo 'fetching the model files Demucs needs, with its converted network for the graphics card (about 260 MB the first time)...'
+        model_set='demucs-onnx'
+    elif [ "$COMPONENT" = 'demucs' ]; then
         echo 'fetching the model files Demucs needs (84 MB the first time)...'
     elif [ "$RUNTIME_INSTALLED" -eq 1 ]; then
         echo 'fetching the model files the aligner needs, its converted model (about 2.3 GB the first time)...'
@@ -366,8 +383,8 @@ if [ "$UPDATING" -eq 1 ]; then
     "$UV" pip install --python "$PY" $PACKAGES || fail "updating $DEPS failed" "$RETRY_NETWORK" "exit code $?; the tool's own output is above"
     if [ "$COMPONENT" = 'aligner' ]; then
         install_fused_evidence || fail 'installing the fused-evidence packages failed' "$RETRY_NETWORK" 'the aligner keeps working on its version 9 path'
-        [ "$DEVICE" = 'cpu' ] && install_runtime
     fi
+    [ "$DEVICE" = 'cpu' ] && install_runtime
     fetch_model_files
     echo 'lyriclab environment updated'
     exit 0
@@ -391,8 +408,8 @@ echo 'verifying the installed packages import...'
 
 if [ "$COMPONENT" = 'aligner' ]; then
     install_fused_evidence || true
-    [ "$DEVICE" = 'cpu' ] && install_runtime
 fi
+[ "$DEVICE" = 'cpu' ] && install_runtime
 fetch_model_files
 
 # LAST act, after every step above checked out: the sentinel the game reads as "installed".

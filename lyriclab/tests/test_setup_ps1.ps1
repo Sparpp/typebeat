@@ -294,7 +294,8 @@ Write-Output "probe survived LASTEXITCODE=$LASTEXITCODE"
 
     # -Update with no completed install is an ordinary full setup.
     # The Demucs component (aligner version 12): one package line, Demucs's, with none of the
-    # aligner's and no fused pair; its own model files; and the component in its sentinel.
+    # aligner's and no fused pair; its own model files; and the component in its sentinel. On the
+    # processor (version 14) also ONNX Runtime's WebGPU build alone, and then the converted network.
     $l = New-Lab 'run-demucs'
     $r = Invoke-Child (Join-Path $l 'setup.ps1') '-Component demucs' $fakeUv
     $calls = @(if (Test-Path (Join-Path $l 'uv-calls.txt')) { Get-Content (Join-Path $l 'uv-calls.txt') })
@@ -302,9 +303,20 @@ Write-Output "probe survived LASTEXITCODE=$LASTEXITCODE"
     $content = if (Test-Path (Join-Path $l $sentinelName)) { [IO.File]::ReadAllText((Join-Path $l $sentinelName)) } else { '' }
     Check 'demucs: -Component demucs installs Demucs alone, none of the aligner''s packages' (
         $r.ExitCode -eq 0 -and $r.Output -match 'lyriclab environment ready' -and
-        $pips.Count -eq 1 -and $pips[0] -match ' demucs==4\.0\.1 soundfile tqdm imageio-ffmpeg$' -and
+        $pips.Count -eq 2 -and $pips[0] -match ' demucs==4\.0\.1 soundfile tqdm imageio-ffmpeg$' -and
         -not ($calls -match 'pyphen|transformers|phonemizer') -and
         $r.Output -match 'fetching the model files Demucs needs' -and $content -match '(?m)^component=demucs$') (($calls -join "`n") + "`n" + $r.Output)
+    Check 'demucs: a processor install adds the WebGPU build alone and fetches the converted network' (
+        $pips[1] -match ' "?onnxruntime-webgpu==1\.27\.0; platform_machine == ''AMD64''"?$' -and
+        $r.Output -match 'fetching the model files Demucs needs, with its converted network') (($calls -join "`n") + "`n" + $r.Output)
+
+    $l = New-Lab 'run-demucs-cuda'
+    $r = Invoke-Child (Join-Path $l 'setup.ps1') '-Component demucs -Device cuda' $fakeUv
+    $calls = @(if (Test-Path (Join-Path $l 'uv-calls.txt')) { Get-Content (Join-Path $l 'uv-calls.txt') })
+    Check 'demucs: an NVIDIA install gets no ONNX Runtime and no converted network' (
+        $r.ExitCode -eq 0 -and -not ($calls -match 'onnxruntime') -and $r.Output -notmatch 'converted network' -and
+        $r.Output -match 'fetching the model files Demucs needs') (($calls -join "`n") + "`n" + $r.Output)
+    $l = Join-Path $work 'run-demucs'
 
     $r = Invoke-Child (Join-Path $l 'setup.ps1') '-Component demucs -Update' $fakeUv @{ FAKE_UV_FAIL_DEPS = '1' }
     Check 'demucs: a failed -Update names Demucs and keeps the install' (

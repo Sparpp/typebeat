@@ -76,6 +76,9 @@
 # model in PyTorch, as version 13 did. When it went in, the model files fetched are the converted ones
 # (the component's "aligner-onnx" set) and not the published 2.3 GB weights; an update leaves those
 # weights where they are, and the aligner deletes them after its first run with the converted model.
+# A Demucs install on the processor gets the WebGPU build alone (the first line of the pair), since
+# its converted network is only worth running on a graphics card; where the build went in, it also
+# fetches that network beside the published model (the "demucs-onnx" set, about 174 MB more).
 #
 # Model files: the component's checkpoints (the aligner's version 12 model, 2.3 GB; Demucs's
 # htdemucs, 84 MB) are fetched by align_lyrics.ensure_model_files into torch hub's checkpoint dir,
@@ -222,9 +225,17 @@ function Install-Runtime {
         & $uvExe pip uninstall --python $py onnxruntime onnxruntime-webgpu
     }
     Write-Output 'installing ONNX Runtime...'
-    & $uvExe pip install --python $py $runtimePackages
+    $runtimeList = if ($isDemucs) { @($runtimePackages[0]) } else { $runtimePackages }
+    & $uvExe pip install --python $py $runtimeList
     if ($LASTEXITCODE -ne 0) {
-        Write-Output "WARNING: ONNX Runtime could not be installed (exit code $LASTEXITCODE); the aligner runs the published model in PyTorch"
+        $without = if ($isDemucs) { 'Demucs runs on the processor' } else { 'the aligner runs the published model in PyTorch' }
+        Write-Output "WARNING: ONNX Runtime could not be installed (exit code $LASTEXITCODE); $without"
+        return
+    }
+    if ($isDemucs) {
+        # Demucs's line has no build for every platform: whether one went in is asked of the venv.
+        & $py -c "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('onnxruntime') else 1)"
+        $script:runtimeInstalled = $LASTEXITCODE -eq 0
         return
     }
     $script:runtimeInstalled = $true
@@ -234,10 +245,11 @@ function Install-Runtime {
 # full, so a file already in place is kept and a damaged one is replaced. Best effort: one WARNING
 # line on failure, after which the first import that needs a file fetches it itself.
 function Get-ModelFiles {
-    if ($isDemucs) { Write-Output 'fetching the model files Demucs needs (84 MB the first time)...' }
+    if ($isDemucs -and $runtimeInstalled) { Write-Output 'fetching the model files Demucs needs, with its converted network for the graphics card (about 260 MB the first time)...' }
+    elseif ($isDemucs) { Write-Output 'fetching the model files Demucs needs (84 MB the first time)...' }
     elseif ($runtimeInstalled) { Write-Output 'fetching the model files the aligner needs, its converted model (about 2.3 GB the first time)...' }
     else { Write-Output 'fetching the model files the aligner needs (about 2.3 GB the first time)...' }
-    $modelSet = if ($runtimeInstalled) { 'aligner-onnx' } else { $Component }
+    $modelSet = if (-not $runtimeInstalled) { $Component } elseif ($isDemucs) { 'demucs-onnx' } else { 'aligner-onnx' }
     & $py -c "import align_lyrics; align_lyrics.ensure_model_files(component='$modelSet')"
     if ($LASTEXITCODE -ne 0) {
         Write-Output "WARNING: the model files could not all be fetched (exit code $LASTEXITCODE); the first import that needs one fetches it instead"
@@ -348,8 +360,8 @@ if ($updating) {
     if (-not $isDemucs) {
         Install-FusedEvidence
         if (-not $fusedInstalled) { Stop-Setup 'installing the fused-evidence packages failed' $retryNetwork 'the aligner keeps working on its version 9 path' }
-        if ($Device -eq 'cpu') { Install-Runtime }
     }
+    if ($Device -eq 'cpu') { Install-Runtime }
     Get-ModelFiles
     Write-Output 'lyriclab environment updated'
     exit 0
@@ -376,7 +388,7 @@ $step = 'verifying the installed packages'
 Invoke-Native 'the installed packages do not import' $retryPlain { & $py -c "import $imports" }
 
 if (-not $isDemucs) { Install-FusedEvidence }
-if (-not $isDemucs -and $Device -eq 'cpu') { Install-Runtime }
+if ($Device -eq 'cpu') { Install-Runtime }
 Get-ModelFiles
 
 if ($Device -eq 'cuda') {

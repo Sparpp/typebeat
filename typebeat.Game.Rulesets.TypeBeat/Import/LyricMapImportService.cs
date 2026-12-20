@@ -63,16 +63,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
         public (string Artist, string Title) GuessArtistTitle(string audioPath) => LyricMapImporter.GuessArtistTitle(audioPath);
 
-        public Task<LyricImportResult> BuildOszAsync(
+        public async Task<LyricImportResult> BuildOszAsync(
             string audioPath, string? lyricsPath, string artist, string title,
             Action<string> progress, CancellationToken token, bool useAutomaticAlignment, IReadOnlyList<BeatmapLanguage> languages,
             AlignerVocalMode vocalMode = AlignerVocalMode.Aligned, bool useServerAligner = false, bool isolateVocals = false)
-            => BeatmapLanguageExtensions.Normalise(languages).Count == 0
-                ? Task.FromResult(LyricImportResult.Fail("select a language before importing"))
-                : LyricMapImporter.BuildOszAsync(audioPath, lyricsPath, artist, title, effectiveConfiguredPath(), startDirectories(), progress, token,
-                    useAutomaticAlignment, languages: languages, highQualityAlignment: HighQualityAlignment(config()), vocalMode: vocalMode,
-                    requiredAlignerVersion: ShippedVersion, remoteAlign: useServerAligner ? ServerAligner(api) : null, isolateVocals: isolateVocals,
-                    demucsDir: isolateVocals ? demucsDirForRun() : null);
+        {
+            if (BeatmapLanguageExtensions.Normalise(languages).Count == 0)
+                return LyricImportResult.Fail("select a language before importing");
+
+            string? demucsDir = isolateVocals ? await demucsDirForRunAsync(progress, token).ConfigureAwait(false) : null;
+
+            return await LyricMapImporter.BuildOszAsync(audioPath, lyricsPath, artist, title, effectiveConfiguredPath(), startDirectories(), progress, token,
+                useAutomaticAlignment, languages: languages, highQualityAlignment: HighQualityAlignment(config()), vocalMode: vocalMode,
+                requiredAlignerVersion: ShippedVersion, remoteAlign: useServerAligner ? ServerAligner(api) : null, isolateVocals: isolateVocals,
+                demucsDir: demucsDir).ConfigureAwait(false);
+        }
 
         public Task<(LyricImportResult Result, string? TimingJson)> ProduceTimingJsonAsync(
             string audioPath, string lyricsContent, string artist, string title,
@@ -329,15 +334,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             }
         }
 
-        public Task<VocalsSeparationResult> SeparateVocalsAsync(string audioPath, Action<string> progress, CancellationToken token)
-            => LyricMapImporter.SeparateVocalsForEditorAsync(demucsDirForRun(), audioPath, startDirectories(), progress, token);
+        public async Task<VocalsSeparationResult> SeparateVocalsAsync(string audioPath, Action<string> progress, CancellationToken token)
+            => await LyricMapImporter.SeparateVocalsForEditorAsync(await demucsDirForRunAsync(progress, token).ConfigureAwait(false), audioPath, startDirectories(), progress, token)
+                                     .ConfigureAwait(false);
 
         /// <summary>
-        /// The managed Demucs install a separation runs in, or null when there is none. Its script is
-        /// brought up to this build's first when the game has been updated since Demucs was installed:
-        /// the script is all a separation needs from it, and the environment is kept.
+        /// The managed Demucs install a separation runs in, or null when there is none. It is brought up to
+        /// this build's first when the game has been updated since Demucs was installed. On the processor
+        /// that is its scripts and the setup's update mode, best effort and once per aligner version: since
+        /// version 14 the update installs what runs Demucs on an AMD, Intel or Apple graphics card (ONNX
+        /// Runtime's WebGPU build and the converted network), which a script alone cannot. An NVIDIA install
+        /// (or one this PC would now build for NVIDIA, which an update must not rebuild in the middle of a
+        /// separation) gets the script alone, as before: the script is all a separation needs from it.
         /// </summary>
-        private string? demucsDirForRun()
+        private async Task<string?> demucsDirForRunAsync(Action<string> progress, CancellationToken token)
         {
             string? dir = managedDemucsDir();
 
@@ -349,6 +359,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (source != null && !string.Equals(Path.GetFullPath(source), Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase)
                                && AlignerEnvironment.ReadAlignerVersion(source) != AlignerEnvironment.ReadAlignerVersion(dir))
             {
+                if (AlignerEnvironment.EnvironmentReady(dir) && AlignerEnvironment.InstalledOnProcessor(dir) && !GpuDetected && demucsInstallLock.Wait(0))
+                {
+                    try
+                    {
+                        if (copyComponent(dir, progress, "copying Demucs's scripts...") == null)
+                        {
+                            await AlignerEnvironment.BootstrapEnvironmentAsync(dir, progress, token, "cpu", updateExisting: true, component: LocalComponent.Demucs)
+                                                    .ConfigureAwait(false);
+                            return dir;
+                        }
+                    }
+                    finally
+                    {
+                        demucsInstallLock.Release();
+                    }
+                }
+
                 try
                 {
                     File.Copy(Path.Combine(source, "align_lyrics.py"), Path.Combine(dir, "align_lyrics.py"), overwrite: true);
