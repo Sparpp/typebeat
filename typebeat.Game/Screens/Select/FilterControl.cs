@@ -48,11 +48,7 @@ namespace typebeat.Game.Screens.Select
         private FillFlowContainer<Drawable> dropdownsFlow = null!;
 
         private const float dropdown_spacing = 5;
-
-        /// <summary>
-        /// The width the sort and group dropdowns take at most when the three dropdowns share a line.
-        /// </summary>
-        private const float dropdown_max_width = 180;
+        private const float dropdown_height = 30;
 
         private readonly BindableBool menuOpen = new BindableBool();
 
@@ -149,16 +145,16 @@ namespace typebeat.Game.Screens.Select
                                 {
                                     RelativeSizeAxes = Axes.X,
                                     AutoSizeAxes = Axes.Y,
-                                    Direction = FillDirection.Full,
+                                    Direction = FillDirection.Vertical,
                                     Spacing = new Vector2(dropdown_spacing),
                                     Children = new Drawable[]
                                     {
-                                        sortDropdown = new ShearedDropdown<SortMode>(SongSelectStrings.Sort)
+                                        createDropdownRow(sortDropdown = new ShearedDropdown<SortMode>(SongSelectStrings.Sort)
                                         {
                                             Items = Enum.GetValues<SortMode>().Where(mode => mode != SortMode.BPM),
-                                        },
-                                        groupDropdown = new GroupModeDropdown(SongSelectStrings.Group),
-                                        collectionDropdown = new CollectionDropdown(),
+                                        }),
+                                        createDropdownRow(groupDropdown = new GroupModeDropdown(SongSelectStrings.Group)),
+                                        createDropdownRow(collectionDropdown = new CollectionDropdown()),
                                     },
                                 },
                             },
@@ -244,20 +240,18 @@ namespace typebeat.Game.Screens.Select
         {
             base.Update();
 
-            float available = dropdownsFlow.ChildSize.X;
+            // One under the other, each as wide as two of them side by side would be.
+            foreach (var row in dropdownsFlow)
+                row.Width = (dropdownsFlow.ChildSize.X - dropdown_spacing) / 2;
+        }
 
-            // The three share a line where there is room for each to be as wide as the first two may be; elsewhere the
-            // collection dropdown takes a line of its own below the other two.
-            if (available >= dropdown_max_width * 3 + dropdown_spacing * 2)
-            {
-                sortDropdown.Width = groupDropdown.Width = dropdown_max_width;
-                collectionDropdown.Width = available - (dropdown_max_width + dropdown_spacing) * 2;
-            }
-            else
-            {
-                sortDropdown.Width = groupDropdown.Width = (available - dropdown_spacing) / 2;
-                collectionDropdown.Width = available;
-            }
+        /// <summary>
+        /// A row as high as the closed dropdown, so an open menu lies over the rows below instead of pushing them down.
+        /// </summary>
+        private static Container createDropdownRow(Drawable dropdown)
+        {
+            dropdown.RelativeSizeAxes = Axes.X;
+            return new Container { Height = dropdown_height, Child = dropdown };
         }
 
         protected override void Dispose(bool isDisposing)

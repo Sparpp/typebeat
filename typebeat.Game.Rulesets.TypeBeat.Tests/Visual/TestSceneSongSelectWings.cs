@@ -10,11 +10,14 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
+using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Screens.Select;
+using typebeat.Game.Screens.Select.Filter;
 using typebeat.Game.Tests.Visual;
 using osuTK;
 using osuTK.Input;
@@ -103,6 +106,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("same right edge", () => Math.Abs(rectOf(songInfo).Right - rectOf(metadata).Right), () => Is.LessThan(0.5f));
             AddUntilStep("no gap between them", () => Math.Abs(rectOf(songInfo).Bottom - rectOf(dropdownButton).Top - 10), () => Is.LessThan(0.5f));
         }
+
+        [Test]
+        public void TestFilterDropdownsOnRowsOfTheirOwn()
+        {
+            RectangleF[] before = [];
+
+            AddUntilStep("one under the other, as wide as each other", () =>
+            {
+                before = filterDropdowns().Select(rectOf).ToArray();
+                return before.Length == 3 && before.All(r => Math.Abs(r.Left - before[0].Left) < 0.5f && Math.Abs(r.Width - before[0].Width) < 0.5f)
+                                          && before[0].Bottom <= before[1].Top && before[1].Bottom <= before[2].Top;
+            });
+            AddStep("open the first", () =>
+            {
+                InputManager.MoveMouseTo(filterDropdowns()[0]);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("its menu is open", () => songSelect.ChildrenOfType<FilterControl>().Single().MenuOpen.Value);
+            AddWaitStep("let it open", 10);
+            AddAssert("the others stay where they are", () => filterDropdowns().Skip(1).Select(rectOf).Select(r => r.Top), () => Is.EqualTo(before.Skip(1).Select(r => r.Top)).Within(0.5f));
+
+            AddStep("pick an item that lies over them", () =>
+            {
+                InputManager.MoveMouseTo(sort().ChildrenOfType<Menu.DrawableMenuItem>().Where(i => i.Item.Text.Value.ToString() == "Title").Single());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("it is picked", () => sort().Current.Value, () => Is.EqualTo(SortMode.Title));
+            AddUntilStep("the menu is closed", () => songSelect.ChildrenOfType<FilterControl>().Single().MenuOpen.Value, () => Is.False);
+
+            ShearedDropdown<SortMode> sort() => songSelect.ChildrenOfType<ShearedDropdown<SortMode>>().Single();
+        }
+
+        private Drawable[] filterDropdowns() => songSelect.ChildrenOfType<FilterControl>().Single().ChildrenOfType<DropdownHeader>().OrderBy(h => rectOf(h).Top).Cast<Drawable>().ToArray();
 
         [Test]
         public void TestPanelsStayAboveTheHand()
