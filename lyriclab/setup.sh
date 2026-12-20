@@ -88,8 +88,11 @@ DEMUCS_PACKAGES='demucs==4.0.1 soundfile tqdm imageio-ffmpeg'
 FUSED_PACKAGES='phonemizer espeakng-loader'
 # ONNX Runtime (aligner version 14, processor installs only; see setup.ps1's header): best effort,
 # not in the import check, and when it went in the converted model files are fetched instead of the
-# published weights.
-RUNTIME_PACKAGES='onnxruntime==1.27.0'
+# published weights. Its WebGPU build, which also runs the model on the graphics card, where one exists
+# (Apple Silicon on macOS 14 and later, Linux x64), the plain build elsewhere; uv picks by the venv's
+# own Python. Markers have no "not": the second line spells out the first one's opposite.
+RUNTIME_GPU="onnxruntime-webgpu==1.27.0; (sys_platform == 'darwin' and platform_machine == 'arm64') or (sys_platform == 'linux' and platform_machine == 'x86_64')"
+RUNTIME_CPU="onnxruntime==1.27.0; (sys_platform != 'darwin' or platform_machine != 'arm64') and (sys_platform != 'linux' or platform_machine != 'x86_64')"
 RUNTIME_INSTALLED=0
 
 COMPONENT='aligner'
@@ -217,9 +220,12 @@ install_fused_evidence() {
 # went in, which decides the model files fetched next.
 install_runtime() {
     local rc=0
+    if [ "$UPDATING" -eq 1 ]; then
+        echo 'removing the installed ONNX Runtime, if any, so the right build goes in...'
+        "$UV" pip uninstall --python "$PY" onnxruntime onnxruntime-webgpu || true
+    fi
     echo 'installing ONNX Runtime...'
-    # shellcheck disable=SC2086
-    "$UV" pip install --python "$PY" $RUNTIME_PACKAGES || rc=$?
+    "$UV" pip install --python "$PY" "$RUNTIME_GPU" "$RUNTIME_CPU" || rc=$?
     if [ "$rc" -ne 0 ]; then
         echo "WARNING: ONNX Runtime could not be installed (exit code $rc); the aligner runs the published model in PyTorch"
         return 0

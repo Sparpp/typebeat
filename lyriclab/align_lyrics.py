@@ -229,6 +229,12 @@ published one; once a run has aligned with it, the published model (2.3 GB) is d
 onnxruntime (a platform with no wheel), or whenever the converted model cannot be fetched or fails,
 the run is the PyTorch one of version 13, fetching the published model again if it has to. A GPU
 run (--device cuda) is unchanged.
+
+Also version 14: on a graphics card through WebGPU, where the installed ONNX Runtime has it (setup
+installs its WebGPU build on Windows x64, Apple Silicon Macs and Linux x64). Each run first gives the
+card a short fixed clip and keeps it only if its answer matches the processor's and it is clearly
+faster (card_or_processor); otherwise, and whenever the card fails during the run, the processor
+does the work. NVIDIA installs keep their CUDA build of PyTorch.
 """
 
 import os
@@ -5845,14 +5851,10 @@ class ConvertedLetterNet:
     provider. An answer that is not all numbers is refused, so the run falls back rather than align
     on it."""
 
-    def __init__(self, graph: Path, threads: int):
-        import onnxruntime as ort
+    def __init__(self, graph: Path, threads: int, card: bool = False, session=None):
         import torch
 
-        options = ort.SessionOptions()
-        if threads:
-            options.intra_op_num_threads = threads
-        self.session = ort.InferenceSession(str(graph), sess_options=options, providers=["CPUExecutionProvider"])
+        self.session = session or converted_session(graph, threads, card)
         self._anchor = torch.nn.Parameter(torch.zeros(1), requires_grad=False)
 
     def eval(self):
@@ -5875,6 +5877,118 @@ class ConvertedLetterNet:
         if not np.isfinite(logits).all():
             raise RuntimeError(f"the converted model answered with something not a number on a window of {x.shape[1]} frames")
         return SimpleNamespace(logits=torch.from_numpy(logits))
+
+
+def converted_session(graph: Path, threads: int, card: bool):
+    """An ONNX Runtime session on the converted model: on the processor, or (card) on the graphics card
+    through WebGPU, with the processor taking any operation the card cannot (as the trial ran it,
+    asking for the high-performance adapter where there are two). Raises when the card is asked for
+    and the session does not use it."""
+    import onnxruntime as ort
+
+    options = ort.SessionOptions()
+    if threads:
+        options.intra_op_num_threads = threads
+    if not card:
+        return ort.InferenceSession(str(graph), sess_options=options, providers=["CPUExecutionProvider"])
+    session = ort.InferenceSession(str(graph), sess_options=options,
+                                   providers=[("WebGpuExecutionProvider", {"powerPreference": "high-performance"}),
+                                              "CPUExecutionProvider"])
+    if "WebGpuExecutionProvider" not in session.get_providers():
+        raise RuntimeError(f"the session runs on {session.get_providers()}, not the graphics card")
+    return session
+
+
+# What the converted model ran on in this run ("onnxruntime" on the processor, "onnxruntime-webgpu"
+# on the card), for the output's engine block; None when it did not run.
+CONVERTED_RAN_ON = None
+
+# How much faster than the processor the card has to be on the check clip to be used (version 14).
+CARD_FASTER_BY = 1.5
+# How far apart the card's and the processor's log-probabilities may be on the check clip. The trial
+# measured 5e-4 on the RX 9070 XT and 1.5e-3 between the processor and the published model; a card
+# that computes wrongly is off by whole units (DirectML's fused Demucs: noise above the signal).
+CARD_LOGPROB_LIMIT = 2e-2
+
+
+def card_check_audio():
+    """The fixed clip a card is checked on: about 6 s of generated sound with a voice-like spread of
+    harmonics, the same on every machine, and an odd number of the extractor's 10 ms frames, so its
+    last model frame is padding and the padding mask is checked too."""
+    rate, n = SAMPLE_RATE, 400 + 160 * 600
+    t = np.arange(n, dtype=np.float64) / rate
+    pitch = 140 + 60 * np.sin(2 * np.pi * 0.7 * t)
+    phase = 2 * np.pi * np.cumsum(pitch) / rate
+    voice = sum(np.sin(k * phase) / k for k in range(1, 9)) * (0.6 + 0.4 * np.sin(2 * np.pi * 3.1 * t))
+    noise = np.random.default_rng(14).standard_normal(n) * 0.02
+    return (0.2 * voice / np.abs(voice).max() + noise).astype(np.float32)
+
+
+def card_or_processor(graph: Path, threads: int, extractor, work: Path):
+    """The session the converted model runs on in this run: the graphics card when ONNX Runtime has
+    WebGPU, the card's answer on card_check_audio matches the processor's (every value a number,
+    log-probabilities within CARD_LOGPROB_LIMIT) and it is at least CARD_FASTER_BY faster; else
+    None, meaning the processor. The processor's answer and time are made once and kept in the work
+    dir (per model conversion and runtime version); the card is checked on every run, so a new driver
+    is checked too. TYPEBEAT_ALIGNER_NO_GPU=1 keeps the run on the processor."""
+    import onnxruntime as ort
+
+    if os.environ.get("TYPEBEAT_ALIGNER_NO_GPU") == "1":
+        log("timing model: on the processor (TYPEBEAT_ALIGNER_NO_GPU is set)")
+        return None
+    if "WebGpuExecutionProvider" not in ort.get_available_providers():
+        log("timing model: on the processor (this ONNX Runtime has no graphics card support)")
+        return None
+    feats = extractor(card_check_audio(), sampling_rate=SAMPLE_RATE, return_tensors="np")
+    inputs = {"input_features": np.ascontiguousarray(feats["input_features"], dtype=np.float32),
+              "attention_mask": np.ascontiguousarray(feats["attention_mask"], dtype=np.int64)}
+
+    def answer(session):
+        t0 = time.perf_counter()
+        out = np.asarray(session.run(["logits"], inputs)[0], dtype=np.float32)
+        return out, time.perf_counter() - t0
+
+    def log_probs(logits):
+        shifted = logits - logits.max(axis=-1, keepdims=True)
+        return shifted - np.log(np.exp(shifted).sum(axis=-1, keepdims=True))
+
+    kept = work / f"card_check_{ONNX_CONVERSION}_{ort.__version__}.npz"
+    try:
+        with np.load(kept) as f:
+            reference, processor_s = f["log_probs"], float(f["seconds"])
+    except Exception:
+        t0 = time.time()
+        processor = converted_session(graph, threads, card=False)
+        answer(processor)                                  # the first call sets things up; the second is timed
+        logits, processor_s = answer(processor)
+        del processor
+        reference = log_probs(logits)
+        try:
+            np.savez(kept, log_probs=reference, seconds=processor_s)
+        except Exception as exc:
+            fallback("keeping the processor's answer for the graphics card check", exc)
+        log(f"timing model: the processor's answer for the graphics card check, made in {time.time() - t0:.1f}s")
+    try:
+        t0 = time.time()
+        card = converted_session(graph, threads, card=True)
+        answer(card)                                       # the first call compiles the card's shaders
+        logits, card_s = answer(card)
+        if not np.isfinite(logits).all():
+            raise RuntimeError("its answer holds something not a number")
+        off = float(np.abs(log_probs(logits) - reference).max())
+        if not off <= CARD_LOGPROB_LIMIT:
+            raise RuntimeError(f"its answer differs from the processor's by {off:.3g} (the limit is {CARD_LOGPROB_LIMIT:g})")
+    except Exception as exc:
+        fallback("the graphics card check, running on the processor", exc)
+        log(f"timing model: on the processor (the graphics card failed its check: {type(exc).__name__}: {exc})")
+        return None
+    faster = processor_s / max(card_s, 1e-6)
+    if faster < CARD_FASTER_BY:
+        log(f"timing model: on the processor (the graphics card is not fast enough to be worth it: {faster:.1f}x the processor on the check clip)")
+        return None
+    log(f"timing model: on the graphics card through WebGPU ({faster:.1f}x the processor on the check clip; "
+        f"checked in {time.time() - t0:.1f}s, answer within {off:.2g} of the processor's)")
+    return card
 
 
 def retire_published_model() -> None:
@@ -5964,11 +6078,13 @@ def attention_by_distance(net):
     return make_index
 
 
-def load_w2vbert(converted: bool = False, threads: int = 0):
+def load_w2vbert(converted: bool = False, threads: int = 0, card: bool = False, work: Path = None):
     """The model behind MMS_FA's interface: forward(waveform [1, N]) -> (log-probabilities
     [1, frames, 28 labels + the star column], None), frame g starting at sample g * 320. With
     `converted`, the timing model is the converted one on ONNX Runtime (version 14, see
-    ConvertedLetterNet); everything around it is the same code."""
+    ConvertedLetterNet), with `card` on the graphics card when it passes its check
+    (card_or_processor, which keeps the processor's answer in `work`); everything around it is the
+    same code."""
     import json
     import unicodedata
 
@@ -5976,14 +6092,19 @@ def load_w2vbert(converted: bool = False, threads: int = 0):
     import torchaudio
     from transformers import SeamlessM4TFeatureExtractor, Wav2Vec2BertForCTC
 
+    global CONVERTED_RAN_ON
     if converted:
         d, graph = w2vbert_converted_files()
-        net = ConvertedLetterNet(graph, threads)
     else:
         d = w2vbert_weights_dir()
-        net = Wav2Vec2BertForCTC.from_pretrained(str(d)).eval()
     vocab = json.loads((d / "vocab.json").read_text(encoding="utf-8"))
     extractor = SeamlessM4TFeatureExtractor.from_pretrained(str(d))
+    if converted:
+        session = card_or_processor(graph, threads, extractor, work) if card and work is not None else None
+        net = ConvertedLetterNet(graph, threads, session=session)
+        CONVERTED_RAN_ON = "onnxruntime-webgpu" if session is not None else "onnxruntime"
+    else:
+        net = Wav2Vec2BertForCTC.from_pretrained(str(d)).eval()
     attention_index = attention_by_distance(net)
     labels = torchaudio.pipelines.MMS_FA.get_labels(star=None)
     folded = {}
@@ -6360,7 +6481,7 @@ def main():
 
     # the tier line is logged inside, after the model load when there is one (see its Log order)
     if engine == "w2vbert":
-        LETTER_MODEL = (lambda: load_w2vbert(converted=True, threads=args.threads)) if converted else load_w2vbert
+        LETTER_MODEL = (lambda: load_w2vbert(converted=True, threads=args.threads, card=True, work=work)) if converted else load_w2vbert
         GARBAGE_CRAMMED_FRAC = 2.0                 # never: see the version 12 notes
 
         def emissions(dev):
@@ -6372,7 +6493,16 @@ def main():
             return evidence_emissions(args.quality, wav, audio_key, work, dev, args.window_s,
                                       args.context_s, None if args.no_separate else mix_wav, args.quant)
     try:
-        log_probs, evidence = on_gpu_or_cpu("emissions", args.device, emissions)
+        try:
+            log_probs, evidence = on_gpu_or_cpu("emissions", args.device, emissions)
+        except Exception as exc:
+            if not converted or CONVERTED_RAN_ON != "onnxruntime-webgpu":
+                raise
+            # version 14: the card failed during the run; the converted model does it again on the processor
+            fallback("the graphics card during the run, running the converted model on the processor", exc)
+            log(f"timing model: the graphics card failed ({type(exc).__name__}); running on the processor")
+            LETTER_MODEL = lambda: load_w2vbert(converted=True, threads=args.threads)
+            log_probs, evidence = on_gpu_or_cpu("emissions", args.device, emissions)
     except Exception as exc:
         if not converted:
             raise
@@ -6424,7 +6554,7 @@ def main():
                     else "torchaudio MMS_FA (wav2vec2 CTC forced alignment)"),
         "letter_model": engine,
         # version 14: only when it ran, so a PyTorch run's engine block carries no new key
-        **({"letter_runtime": "onnxruntime"} if converted else {}),
+        **({"letter_runtime": CONVERTED_RAN_ON or "onnxruntime"} if converted else {}),
         "aligner_version": ALIGNER_VERSION,
         "anchor_mode": mode,
         # only when it ran, so an aligned run's engine block carries no new key

@@ -192,7 +192,9 @@ Write-Output "probe survived LASTEXITCODE=$LASTEXITCODE"
         $pips[1] -match ' phonemizer espeakng-loader$' -and
         $r.Output -match 'fetching the model files') (($calls -join "`n") + "`n" + $r.Output)
     Check 'runtime: a processor setup installs ONNX Runtime last and fetches the converted model' (
-        $pips[2] -match ' onnxruntime==1\.27\.0$' -and $r.Output -match 'fetching the model files the aligner needs, its converted model') (($calls -join "`n") + "`n" + $r.Output)
+        $pips[2] -match 'onnxruntime-webgpu==1\.27\.0; platform_machine == ''AMD64''.*onnxruntime==1\.27\.0; platform_machine != ''AMD64''' -and
+        -not ($calls -match '^pip uninstall') -and
+        $r.Output -match 'fetching the model files the aligner needs, its converted model') (($calls -join "`n") + "`n" + $r.Output)
 
     # With the sentinel in place a re-run is a no-op.
     Remove-Item (Join-Path $l 'uv-calls.txt')
@@ -214,7 +216,8 @@ Write-Output "probe survived LASTEXITCODE=$LASTEXITCODE"
         $r.ExitCode -eq 0 -and $r.Output -match 'lyriclab environment updated' -and $r.Output -match 'fetching the model files' -and
         $r.Output -notmatch 'creating venv|already present' -and
         $pips.Count -eq 3 -and $pips[0] -match 'imageio-ffmpeg$' -and $pips[1] -match ' phonemizer espeakng-loader$' -and
-        $pips[2] -match ' onnxruntime==1\.27\.0$' -and $r.Output -match 'its converted model' -and
+        $pips[2] -match 'onnxruntime-webgpu==1\.27\.0; platform_machine == ''AMD64''.*onnxruntime==1\.27\.0; platform_machine != ''AMD64''' -and
+        @($calls -match '^pip uninstall --python \S+ onnxruntime onnxruntime-webgpu$').Count -eq 1 -and $r.Output -match 'its converted model' -and
         -not ($pips -match 'torch') -and -not ($calls -match '^venv') -and
         (Test-Path (Join-Path $l '.venv\canary.txt')) -and [IO.File]::ReadAllText($sentinelPath) -eq $before) (($calls -join "`n") + "`n" + $r.Output)
 

@@ -122,7 +122,8 @@ pips="$(printf '%s\n' "$calls" | grep '^pip install' | grep -v 'torch==')"
 check "fused: a full setup installs the pair by its own call after the aligner dependencies" $? "$calls
 $out"
 # Then ONNX Runtime (version 14, a processor install), and the converted model's files.
-printf '%s\n' "$pips" | sed -n 3p | grep -qE ' onnxruntime==1\.27\.0$' \
+printf '%s\n' "$pips" | sed -n 3p | grep -qE "onnxruntime-webgpu==1\.27\.0; \(sys_platform == 'darwin'.*onnxruntime==1\.27\.0; \(sys_platform != 'darwin'" \
+    && ! printf '%s\n' "$calls" | grep -q '^pip uninstall' \
     && printf '%s' "$out" | grep -q 'fetching the model files the aligner needs, its converted model'
 check "runtime: a processor setup installs ONNX Runtime last and fetches the converted model" $? "$calls
 $out"
@@ -147,7 +148,8 @@ pips="$(printf '%s\n' "$calls" | grep '^pip install')"
     && ! printf '%s' "$out" | grep -qE 'creating venv|already present' \
     && [ "$(printf '%s\n' "$pips" | grep -c .)" -eq 3 ] && printf '%s\n' "$pips" | sed -n 1p | grep -qE 'imageio-ffmpeg$' \
     && printf '%s\n' "$pips" | sed -n 2p | grep -qE ' phonemizer espeakng-loader$' \
-    && printf '%s\n' "$pips" | sed -n 3p | grep -qE ' onnxruntime==1\.27\.0$' && printf '%s' "$out" | grep -q 'its converted model' \
+    && printf '%s\n' "$pips" | sed -n 3p | grep -qE "onnxruntime-webgpu==1\.27\.0; .*onnxruntime==1\.27\.0; " && printf '%s' "$out" | grep -q 'its converted model' \
+    && [ "$(printf '%s\n' "$calls" | grep -cE '^pip uninstall --python \S+ onnxruntime onnxruntime-webgpu$')" -eq 1 ] \
     && ! printf '%s' "$pips" | grep -q torch && ! printf '%s\n' "$calls" | grep -q '^venv' \
     && [ -f "$work/run-ok/.venv/canary.txt" ] && [ "$(cat "$work/run-ok/.venv/.typebeat-setup-ok")" = "$before" ]
 check "update: --update installs both dependency calls in place, nothing rebuilt" $? "$calls

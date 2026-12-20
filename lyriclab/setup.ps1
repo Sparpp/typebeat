@@ -68,8 +68,10 @@
 # path when they are missing, so a platform with no espeakng-loader wheel (or a resolver that
 # rejects them) still gets a working aligner instead of a failed setup.
 #
-# ONNX Runtime (aligner version 14, processor installs only): runs the converted timing model, about
-# a third faster than the published one in PyTorch. Installed by its own uv call, best effort like the
+# ONNX Runtime (aligner version 14, processor installs only): runs the converted timing model, on the
+# graphics card through WebGPU where its build has that (here: Windows x64, as uv sees the venv's own
+# Python; the plain build on anything else), else on the processor. An update first takes out either
+# build already there, as the two cannot share a venv. Installed by its own uv call, best effort like the
 # fused-evidence pair and likewise NOT in the import check: without it the aligner runs the published
 # model in PyTorch, as version 13 did. When it went in, the model files fetched are the converted ones
 # (the component's "aligner-onnx" set) and not the published 2.3 GB weights; an update leaves those
@@ -121,7 +123,7 @@ $sentinel = '.venv\.typebeat-setup-ok'
 $alignerPackages = 'soundfile pyphen num2words tqdm transformers==4.49.0 imageio-ffmpeg' -split ' '
 $demucsPackages = 'demucs==4.0.1 soundfile tqdm imageio-ffmpeg' -split ' '
 $fusedPackages = 'phonemizer espeakng-loader' -split ' '
-$runtimePackages = 'onnxruntime==1.27.0' -split ' '
+$runtimePackages = @("onnxruntime-webgpu==1.27.0; platform_machine == 'AMD64'", "onnxruntime==1.27.0; platform_machine != 'AMD64'")
 $isDemucs = $Component -eq 'demucs'
 $packages = if ($isDemucs) { $demucsPackages } else { $alignerPackages }
 $imports = if ($isDemucs) { 'torch, torchaudio, demucs, soundfile' } else { 'torch, torchaudio, soundfile, pyphen, num2words, transformers' }
@@ -215,6 +217,10 @@ function Install-FusedEvidence {
 # whether it went in, which decides the model files fetched next.
 $runtimeInstalled = $false
 function Install-Runtime {
+    if ($updating) {
+        Write-Output 'removing the installed ONNX Runtime, if any, so the right build goes in...'
+        & $uvExe pip uninstall --python $py onnxruntime onnxruntime-webgpu
+    }
     Write-Output 'installing ONNX Runtime...'
     & $uvExe pip install --python $py $runtimePackages
     if ($LASTEXITCODE -ne 0) {

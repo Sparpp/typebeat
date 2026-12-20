@@ -272,12 +272,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         public const string FUSED_EVIDENCE_PACKAGES = "phonemizer espeakng-loader";
 
         /// <summary>
-        /// ONNX Runtime (aligner version 14), installed on PROCESSOR installs only, by its own uv call after the
-        /// fused-evidence pair and best effort like it: with it the aligner runs its converted timing model and setup
-        /// fetches that model instead of the published one; without it (a platform with no wheel) the aligner runs
-        /// the published model in PyTorch, as version 13 did. Never in <see cref="ALIGNER_IMPORTS"/>.
+        /// ONNX Runtime (aligner version 14), installed on PROCESSOR installs only (NVIDIA installs keep CUDA), by its
+        /// own uv call after the fused-evidence pair and best effort like it: with it the aligner runs its converted
+        /// timing model and setup fetches that model instead of the published one; without it (a platform with no
+        /// wheel) the aligner runs the published model in PyTorch, as version 13 did. Never in
+        /// <see cref="ALIGNER_IMPORTS"/>. This is its WebGPU build, which also runs the model on the graphics card,
+        /// for the platforms it exists for (Windows x64, Apple Silicon, Linux x64), chosen by a marker uv evaluates
+        /// against the environment's own Python; <see cref="ONNX_RUNTIME_PROCESSOR_PACKAGE"/> everywhere else.
         /// </summary>
-        public const string ONNX_RUNTIME_PACKAGES = "onnxruntime==1.27.0";
+        public const string ONNX_RUNTIME_PACKAGE = "onnxruntime-webgpu==1.27.0";
+
+        /// <summary>The plain build of <see cref="ONNX_RUNTIME_PACKAGE"/>, processor only, for platforms without the WebGPU one.</summary>
+        public const string ONNX_RUNTIME_PROCESSOR_PACKAGE = "onnxruntime==1.27.0";
 
         /// <summary>
         /// How long the adoption probe may take. A cold torch import is a few seconds on an SSD and

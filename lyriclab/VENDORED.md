@@ -18,9 +18,12 @@ Also here only: the timing model's attention layers run in the cheaper equivalen
 Runtime trial found (`attention_by_distance`, no version change: the alignment is the same to the
 millisecond), the table lists the two models converted for ONNX Runtime (`ONNX_CONVERSION`), and
 version 14: on the processor the timing model runs converted, through ONNX Runtime (`ConvertedLetterNet`,
-the `aligner-onnx` model set, setup's `onnxruntime==1.27.0`), the published model is deleted after
-the first converted run (`retire_published_model`), and any failure falls back to the published
-model in PyTorch.
+the `aligner-onnx` model set), the published model is deleted after the first converted run
+(`retire_published_model`), and any failure falls back to the published model in PyTorch. Where
+setup could install ONNX Runtime's WebGPU build (`onnxruntime-webgpu==1.27.0` on Windows x64, Apple
+Silicon and Linux x64; `onnxruntime==1.27.0` elsewhere), the converted model runs on the graphics card
+when the card passes a check on a fixed clip at the start of each run (`card_or_processor`), and on
+the processor otherwise or when the card fails mid-run.
 
 `ALIGNER_VERSION` above is the value `align_lyrics.py` declares. The game's tests
 (`LyricMapImporterTest.VendoredRecordNamesTheShippedAlignerVersion`) check that the two agree,

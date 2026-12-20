@@ -1699,10 +1699,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(ps1, Does.Contain($"$runtimePackages = '{AlignerEnvironment.ONNX_RUNTIME_PACKAGES}' -split ' '"));
-                Assert.That(sh, Does.Contain($"RUNTIME_PACKAGES='{AlignerEnvironment.ONNX_RUNTIME_PACKAGES}'"));
+                Assert.That(ps1, Does.Contain($"$runtimePackages = @(\"{AlignerEnvironment.ONNX_RUNTIME_PACKAGE}; platform_machine == 'AMD64'\", "
+                                              + $"\"{AlignerEnvironment.ONNX_RUNTIME_PROCESSOR_PACKAGE}; platform_machine != 'AMD64'\")"));
+                Assert.That(sh, Does.Contain($"RUNTIME_GPU=\"{AlignerEnvironment.ONNX_RUNTIME_PACKAGE}; "));
+                Assert.That(sh, Does.Contain($"RUNTIME_CPU=\"{AlignerEnvironment.ONNX_RUNTIME_PROCESSOR_PACKAGE}; "));
                 Assert.That(ps1, Does.Contain("& $uvExe pip install --python $py $runtimePackages"));
-                Assert.That(sh, Does.Contain("\"$UV\" pip install --python \"$PY\" $RUNTIME_PACKAGES"));
+                Assert.That(sh, Does.Contain("\"$UV\" pip install --python \"$PY\" \"$RUNTIME_GPU\" \"$RUNTIME_CPU\""));
+                // An update takes out whichever build is there first: the two cannot share an environment.
+                Assert.That(ps1, Does.Contain("& $uvExe pip uninstall --python $py onnxruntime onnxruntime-webgpu"));
+                Assert.That(sh, Does.Contain("\"$UV\" pip uninstall --python \"$PY\" onnxruntime onnxruntime-webgpu"));
                 Assert.That(ps1, Does.Contain("if (-not $isDemucs -and $Device -eq 'cpu') { Install-Runtime }"));
                 Assert.That(sh, Does.Contain("[ \"$DEVICE\" = 'cpu' ] && install_runtime"));
                 Assert.That(ps1, Does.Contain("$modelSet = if ($runtimeInstalled) { 'aligner-onnx' } else { $Component }"));
@@ -1933,10 +1938,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     Assert.That(lines, Has.Some.Contains("lyriclab environment updated"));
                     Assert.That(lines, Has.None.EqualTo(AlignerEnvironment.ENVIRONMENT_UPDATE_INCOMPLETE));
                     Assert.That(lines, Has.Some.Contains("fetching the model files"));
-                    Assert.That(calls, Has.Length.EqualTo(3), string.Join("\n", calls));
+                    Assert.That(calls, Has.Length.EqualTo(4), string.Join("\n", calls));
                     Assert.That(calls.ElementAtOrDefault(0), Does.StartWith("pip install").And.EndWith(AlignerEnvironment.ALIGNER_PACKAGES));
                     Assert.That(calls.ElementAtOrDefault(1), Does.StartWith("pip install").And.EndWith(" " + AlignerEnvironment.FUSED_EVIDENCE_PACKAGES));
-                    Assert.That(calls.ElementAtOrDefault(2), Does.StartWith("pip install").And.EndWith(" " + AlignerEnvironment.ONNX_RUNTIME_PACKAGES));
+                    Assert.That(calls.ElementAtOrDefault(2), Does.StartWith("pip uninstall").And.EndWith(" onnxruntime onnxruntime-webgpu"));
+                    Assert.That(calls.ElementAtOrDefault(3), Does.StartWith("pip install").And.Contain(AlignerEnvironment.ONNX_RUNTIME_PACKAGE + "; ")
+                                                                .And.Contain(AlignerEnvironment.ONNX_RUNTIME_PROCESSOR_PACKAGE + "; "));
                     Assert.That(calls, Has.None.Contains("torch"));
                     Assert.That(File.Exists(Path.Combine(lab, ".venv", "canary.txt")), Is.True);
                     Assert.That(File.ReadAllText(AlignerEnvironment.SetupSentinelFor(lab)), Is.EqualTo(sentinelBefore));
