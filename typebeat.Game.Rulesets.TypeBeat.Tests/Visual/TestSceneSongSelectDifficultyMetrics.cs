@@ -36,7 +36,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private readonly Bindable<SongSelect.BeatmapSetLookupResult> onlineLookupResult = new Bindable<SongSelect.BeatmapSetLookupResult>();
 
         // The song info panel's width on a 16:9 screen, 1440 units wide: the left wing is 460/1366 of that, and reaches out of the screen at its side.
-        private const float panel_width = (1440 * 460f / 1366 + SongSelect.CORNER_RADIUS_HIDE_OFFSET) * SongSelect.LEFT_PANEL_WIDTH;
+        private const float panel_width = 1440 * 460f / 1366 + SongSelect.CORNER_RADIUS_HIDE_OFFSET;
 
         private BeatmapTitleWedge.DifficultyDisplay display = null!;
         private BeatmapMetadataWedge metadata = null!;

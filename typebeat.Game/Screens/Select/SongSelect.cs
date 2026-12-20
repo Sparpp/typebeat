@@ -83,11 +83,6 @@ namespace typebeat.Game.Screens.Select
         public const float ENTER_DURATION = 600;
 
         /// <summary>
-        /// How much of the left wing's width its panels take. The same for all of them, so they read as one block.
-        /// </summary>
-        public const float LEFT_PANEL_WIDTH = 0.9f;
-
-        /// <summary>
         /// Whether this song select instance should take control of the global track,
         /// applying looping and preview offsets.
         /// </summary>
@@ -266,7 +261,6 @@ namespace typebeat.Game.Screens.Select
                                         leftWingInteraction = new WingInteractionContainer(() => carousel.ScrollToSelection())
                                         {
                                             RelativeSizeAxes = Axes.X,
-                                            Width = LEFT_PANEL_WIDTH,
                                         },
                                         leftWingFlow = new FillFlowContainer
                                         {

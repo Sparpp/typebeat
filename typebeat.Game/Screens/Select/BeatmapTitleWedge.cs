@@ -78,7 +78,6 @@ namespace typebeat.Game.Screens.Select
         {
             RelativeSizeAxes = Axes.X;
             AutoSizeAxes = Axes.Y;
-            Width = SongSelect.LEFT_PANEL_WIDTH;
         }
 
         [BackgroundDependencyLoader]

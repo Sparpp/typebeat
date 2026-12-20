@@ -93,8 +93,6 @@ namespace typebeat.Game.Screens.Select
             // container around this.
             Padding = new MarginPadding { Top = -corner_radius };
 
-            Width = SongSelect.LEFT_PANEL_WIDTH;
-
             // One block: the sections join without a gap, and share the rounded corners.
             InternalChild = new Container
             {
@@ -123,67 +121,76 @@ namespace typebeat.Game.Screens.Select
                         dropdown = new Container
                         {
                             RelativeSizeAxes = Axes.X,
-                            Masking = true,
-                            Child = dropdownContent = new FillFlowContainer
+                            // This cuts off what is not dropped down yet, with the block's own bottom corners: the mask around the
+                            // block does not round what another one inside it draws. Its top ones sit higher, where it shows nothing.
+                            Padding = new MarginPadding { Top = -corner_radius },
+                            Child = new Container
                             {
-                                RelativeSizeAxes = Axes.X,
-                                AutoSizeAxes = Axes.Y,
-                                Direction = FillDirection.Vertical,
-                                Children = new[]
+                                RelativeSizeAxes = Axes.Both,
+                                CornerRadius = corner_radius,
+                                Masking = true,
+                                Child = dropdownContent = new FillFlowContainer
                                 {
-                                    new Container
+                                    Y = corner_radius,
+                                    RelativeSizeAxes = Axes.X,
+                                    AutoSizeAxes = Axes.Y,
+                                    Direction = FillDirection.Vertical,
+                                    Children = new[]
                                     {
-                                        RelativeSizeAxes = Axes.X,
-                                        AutoSizeAxes = Axes.Y,
-                                        Children = new Drawable[]
+                                        new Container
                                         {
-                                            new WedgeBackground(),
-                                            new Container
+                                            RelativeSizeAxes = Axes.X,
+                                            AutoSizeAxes = Axes.Y,
+                                            Children = new Drawable[]
                                             {
-                                                RelativeSizeAxes = Axes.X,
-                                                AutoSizeAxes = Axes.Y,
-                                                Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 35, Top = 4, Bottom = 16 },
-                                                Children = new Drawable[]
+                                                new WedgeBackground(),
+                                                new Container
                                                 {
-                                                    new FillFlowContainer
+                                                    RelativeSizeAxes = Axes.X,
+                                                    AutoSizeAxes = Axes.Y,
+                                                    Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 35, Top = 4, Bottom = 16 },
+                                                    Children = new Drawable[]
                                                     {
-                                                        RelativeSizeAxes = Axes.X,
-                                                        AutoSizeAxes = Axes.Y,
-                                                        Direction = FillDirection.Vertical,
-                                                        Spacing = new Vector2(0f, 10f),
-                                                        AutoSizeDuration = (float)transition_duration / 3,
-                                                        AutoSizeEasing = Easing.OutQuint,
-                                                        Children = new Drawable[]
+                                                        new FillFlowContainer
                                                         {
-                                                            userTags = new MetadataDisplay(BeatmapsetsStrings.ShowInfoUserTags)
+                                                            RelativeSizeAxes = Axes.X,
+                                                            AutoSizeAxes = Axes.Y,
+                                                            Direction = FillDirection.Vertical,
+                                                            Spacing = new Vector2(0f, 10f),
+                                                            AutoSizeDuration = (float)transition_duration / 3,
+                                                            AutoSizeEasing = Easing.OutQuint,
+                                                            Children = new Drawable[]
                                                             {
-                                                                Alpha = 0,
+                                                                userTags = new MetadataDisplay(BeatmapsetsStrings.ShowInfoUserTags)
+                                                                {
+                                                                    Alpha = 0,
+                                                                },
+                                                                mapperTags = new MetadataDisplay(BeatmapsetsStrings.ShowInfoMapperTags),
                                                             },
-                                                            mapperTags = new MetadataDisplay(BeatmapsetsStrings.ShowInfoMapperTags),
                                                         },
                                                     },
                                                 },
                                             },
                                         },
-                                    },
-                                    typingPaceWedge = new Container
-                                    {
-                                        Alpha = 0f,
-                                        RelativeSizeAxes = Axes.X,
-                                        AutoSizeAxes = Axes.Y,
-                                        Children = new Drawable[]
+                                        typingPaceWedge = new Container
                                         {
-                                            new WedgeBackground(),
-                                            new Container
+                                            Alpha = 0f,
+                                            RelativeSizeAxes = Axes.X,
+                                            AutoSizeAxes = Axes.Y,
+                                            Children = new Drawable[]
                                             {
-                                                RelativeSizeAxes = Axes.X,
-                                                AutoSizeAxes = Axes.Y,
-                                                Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 40f, Vertical = 16 },
-                                                Child = typingPaceDisplay = new TypingPaceDisplay(),
+                                                new WedgeBackground(),
+                                                new Container
+                                                {
+                                                    RelativeSizeAxes = Axes.X,
+                                                    AutoSizeAxes = Axes.Y,
+                                                    Padding = new MarginPadding { Left = SongSelect.WEDGE_CONTENT_MARGIN, Right = 40f, Vertical = 16 },
+                                                    Child = typingPaceDisplay = new TypingPaceDisplay(),
+                                                },
                                             },
                                         },
-                                    },
-                                }
+                                    }
+                                },
                             },
                         },
                     }
