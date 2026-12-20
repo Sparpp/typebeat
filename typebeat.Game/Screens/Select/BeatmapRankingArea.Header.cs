@@ -30,10 +30,10 @@ namespace typebeat.Game.Screens.Select
             private const float spacing = 5f;
 
             /// <summary>
-            /// How far the backdrop reaches below the controls (and above them while it cannot reach up to the top bar), so its
-            /// rounded corners do not make a pill of it. It stays inside the gap above the scores (the leaderboard's own top padding).
+            /// How far the backdrop reaches above the controls while it cannot reach up to the top bar. Below, it ends with the controls,
+            /// which leaves the whole gap above the scores (the leaderboard's own top padding), as wide as the one under the search box.
             /// </summary>
-            private const float backdrop_vertical_extent = 4f;
+            private const float backdrop_top_extent = 4f;
 
             private const float backdrop_corner_radius = 10f;
 
@@ -61,9 +61,9 @@ namespace typebeat.Game.Screens.Select
                 controlsLine.Y = controlsTop;
 
                 // Without the heading line, the top of this header is the bottom edge of the top bar, so the backdrop hangs from it.
-                float backdropTop = HeadingShown ? controlsTop - backdrop_vertical_extent : 0;
+                float backdropTop = HeadingShown ? controlsTop - backdrop_top_extent : 0;
                 backdrop.Y = backdropTop;
-                backdrop.Height = controlsTop + controls_height + backdrop_vertical_extent - backdropTop;
+                backdrop.Height = TotalHeight - backdropTop;
             }
 
             private ScopeDropdown scopeDropdown = null!;
