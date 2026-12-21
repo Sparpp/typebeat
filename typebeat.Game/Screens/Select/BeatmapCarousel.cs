@@ -16,8 +16,11 @@ using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Pooling;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Localisation;
 using osu.Framework.Threading;
 using osu.Framework.Utils;
@@ -32,6 +35,7 @@ using typebeat.Game.Online.API;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Scoring;
 using osuTK;
+using osuTK.Graphics;
 using Realms;
 
 namespace typebeat.Game.Screens.Select
@@ -82,13 +86,14 @@ namespace typebeat.Game.Screens.Select
                 Scale = new Vector2(value);
                 Size = new Vector2(1 / value);
                 groupTabs.HandScale = value;
+                groupLabel.HandScale = value;
             }
         }
 
         /// <summary>
         /// Whether there are group tabs above the hand.
         /// </summary>
-        public bool GroupTabsShown => groupTabs.Tabs.Count > 0;
+        public bool GroupTabsShown => groupTabs.Tabs.Count > 0 && !packsInUse;
 
         public (float Left, float Right) GroupTabsSpan
         {
@@ -127,6 +132,8 @@ namespace typebeat.Game.Screens.Select
                 TabClicked = activateGroupTab,
             });
 
+            AddInternal(groupLabel = new HandGroupLabel());
+
             // Only over the band the hand occupies: the carousel covers the whole screen, and a loading layer blocks input.
             AddInternal(loadingBand = new Container
             {
@@ -145,12 +152,85 @@ namespace typebeat.Game.Screens.Select
             loadSamples(audio);
 
             config.BindWith(OsuSetting.RandomSelectAlgorithm, randomAlgorithm);
+            config.BindWith(OsuSetting.SongSelectRing, ring);
+            config.BindWith(OsuSetting.SongSelectRingDifficultiesBehind, difficultiesBehind);
         }
+
+        /// <summary>
+        /// Experimental: whether the cards stand in a ring around the selected one rather than in a row (see <see cref="HandGeometry.Ring"/>).
+        /// </summary>
+        private readonly Bindable<bool> ring = new Bindable<bool>();
+
+        /// <summary>
+        /// Experimental, with <see cref="ring"/>: whether the selected mapset stays one card, with its difficulties in a second ring
+        /// behind it (see <see cref="difficultyTabs"/>), rather than spreading out into the first.
+        /// </summary>
+        private readonly Bindable<bool> difficultiesBehind = new Bindable<bool>();
+
+        private bool difficultiesBehindInUse => ring.Value && difficultiesBehind.Value;
+
+        /// <summary>
+        /// Whether each group is a pack of cards in the ring (see <see cref="HandCardGroup"/>), standing before its songs, which come out of
+        /// it while it is open, rather than the hand showing one group at a time picked from tabs above it (see <see cref="HandGroupTabs"/>).
+        /// </summary>
+        private bool packsInUse => ring.Value && grouping.GroupItems.Count > 0;
+
+        /// <summary>
+        /// Whether the open pack was closed, so that no group is open (see <see cref="packsInUse"/>). Selecting something opens its group again.
+        /// </summary>
+        private bool groupsClosed;
+
+        /// <summary>
+        /// The name of the group of the card in the middle of the ring, above the cards, while the groups are packs.
+        /// </summary>
+        private readonly HandGroupLabel groupLabel;
+
+        /// <summary>
+        /// The second ring: the selected mapset's difficulties, with the selected one at the front, from left to right. They stand
+        /// amongst the cards of the first (as unmanaged panels), so as to be drawn behind the front half of it and in front of the back.
+        /// </summary>
+        private readonly List<HandDifficultyTab> difficultyTabs = new List<HandDifficultyTab>();
+
+        private GroupedBeatmapSet? difficultyRingSet;
+
+        /// <summary>
+        /// How far round <see cref="difficultyTabs"/> is turned, in cards. Eased towards the selected one.
+        /// </summary>
+        private float difficultyRingTurn;
+
+        private float difficultyRingAlpha;
+
+        /// <summary>
+        /// The shape of the ring for the hand's size this frame (see <see cref="HandGeometry.RingShapeFor"/>).
+        /// </summary>
+        private RingShape ringShape = HandGeometry.RingShapeFor(HandGeometry.CARD_WIDTH * 8, 1);
 
         protected override void LoadComplete()
         {
             base.LoadComplete();
             detachedBeatmaps.BindCollectionChanged(beatmapSetsChanged, true);
+
+            // The ring keeps the selected card in the middle, which the row does not always do (see GetScrollTarget).
+            ring.BindValueChanged(_ =>
+            {
+                // The groups become packs in the ring, or stop being.
+                groupsClosed = false;
+
+                if (GetCarouselItems() != null && shuffle == null)
+                    applyShownState(resolveGroup(desiredGroup));
+
+                ScrollToSelection();
+            });
+            difficultiesBehind.BindValueChanged(_ => ScrollToSelection());
+
+            ring.BindValueChanged(r =>
+            {
+                double halfTime = r.NewValue ? HandGeometry.RING_TURN_HALF_TIME : HandGeometry.TURN_HALF_TIME;
+                Scroll.DistanceDecayScroll = Scroll.DistanceDecayJump = Math.Log(2) / halfTime;
+
+                // The ring's first and last cards come round to the middle like any other; the row stops with them at the screen's edges.
+                EndsReachTheMiddle = r.NewValue;
+            }, true);
         }
 
         #region Beatmap source hookup
@@ -413,6 +493,14 @@ namespace typebeat.Game.Screens.Select
                 switch (item.Model)
                 {
                     case GroupDefinition group:
+                        // A pack opens its group, and closes it again while it is open. It stays in the middle either way.
+                        if (packsInUse)
+                        {
+                            groupsClosed = group.Equals(ExpandedGroup);
+                            desiredGroup = groupsClosed ? null : group;
+                            return;
+                        }
+
                         // Group headers never get a card, so the hand always shows one group: activating the one already
                         // shown keeps it (rather than collapsing it to an empty hand).
                         desiredGroup = group;
@@ -432,7 +520,10 @@ namespace typebeat.Game.Screens.Select
                             return;
                         }
 
-                        selectRecommendedDifficultyForBeatmapSet(groupedSet);
+                        if (ring.Value)
+                            selectNearDifficultyForBeatmapSet(groupedSet, item);
+                        else
+                            selectRecommendedDifficultyForBeatmapSet(groupedSet);
                         return;
 
                     case GroupedBeatmap groupedBeatmap:
@@ -468,6 +559,8 @@ namespace typebeat.Game.Screens.Select
                     // A selection made before items exist has no group yet; it is given one once filtering completes.
                     if (groupedBeatmap.Group != null)
                         desiredGroup = groupedBeatmap.Group;
+
+                    groupsClosed = false;
 
                     setExpandedSet(new GroupedBeatmapSet(groupedBeatmap.Group, set));
                     break;
@@ -628,6 +721,116 @@ namespace typebeat.Game.Screens.Select
                 : GetCarouselItems()!.Where(i => i.Model is GroupDefinition).Select(i => ((GroupDefinition)i.Model, i.NestedItemCount)).ToList());
         }
 
+        /// <summary>
+        /// In the ring, a mapset is entered at the end nearer to where the selection was: at its first difficulty when it comes after
+        /// the selection, at its last when it comes before. The ring then turns on by one card rather than jumping across the mapset.
+        /// </summary>
+        private void selectNearDifficultyForBeatmapSet(GroupedBeatmapSet set, CarouselItem setItem)
+        {
+            if (CurrentSelectionItem == null || !grouping.SetItems.TryGetValue(set, out var items))
+            {
+                selectRecommendedDifficultyForBeatmapSet(set);
+                return;
+            }
+
+            var difficulties = items.Where(i => i.Model is GroupedBeatmap)
+                                    .OrderBy(i => grouping.ItemMap[i.Model].index)
+                                    .Select(i => (GroupedBeatmap)i.Model)
+                                    .ToList();
+
+            if (difficulties.Count == 0)
+                return;
+
+            bool fromBefore = setItem.CarouselYPosition > CurrentSelectionItem.CarouselYPosition;
+            RequestSelection(fromBefore ? difficulties[0] : difficulties[^1]);
+        }
+
+        /// <summary>
+        /// In the ring, left and right turn it by one card: through the difficulties of the spread out mapset first, and then on to the
+        /// next mapset, which is entered at its nearer end (see <see cref="selectNearDifficultyForBeatmapSet"/>).
+        /// </summary>
+        /// <summary>
+        /// With the selected mapset's difficulties in a ring behind it (see <see cref="difficultyTabs"/>), up selects the difficulty to
+        /// the right of the selected one and down the one to its left. Past the last one either way, the keyboard moves on to the songs
+        /// beside it, as it does along the ring, marking them without selecting them; coming back to the selected mapset, it is back on
+        /// the selected difficulty.
+        /// </summary>
+        protected override bool HandleKeyboardTraversal(int direction)
+        {
+            if (!difficultiesBehindInUse || !grouping.BeatmapSetsGroupedTogether || CurrentSelection is not GroupedBeatmap selected
+                || CurrentSelectionItem == null)
+                return false;
+
+            // Up is to the right, down to the left.
+            int side = -Math.Sign(direction);
+            bool onSelection = CurrentKeyboardSelectionItem == CurrentSelectionItem;
+
+            if (onSelection && difficultyRingSet != null)
+            {
+                // From the selection itself rather than the cards, which only catch up with it in the next update.
+                int index = difficultyTabs.FindIndex(t => CheckModelEquality(t.DifficultyItem.Model, selected));
+                int next = index + side;
+
+                if (index >= 0 && next >= 0 && next < difficultyTabs.Count)
+                {
+                    Activate(difficultyTabs[next].DifficultyItem);
+                    return true;
+                }
+            }
+
+            TraverseKeyboardSelection(side);
+
+            if (CurrentKeyboardSelectionItem?.Model is GroupedBeatmapSet set && set.Equals(setOf(selected)))
+            {
+                // Leaving the selected difficulty, past the mapset's own card; coming back to it, onto the selected difficulty.
+                if (onSelection)
+                    TraverseKeyboardSelection(side);
+                else
+                    SetKeyboardSelection(selected);
+            }
+
+            return true;
+        }
+
+        protected override bool HandleSetTraversal(int direction)
+        {
+            // Left and right stop at a pack on the way, marking it; another press goes on into it if it is open, or on to the next.
+            if (packsInUse && CurrentKeyboardSelectionItem is CarouselItem from && GetCarouselItems() is IList<CarouselItem> all)
+            {
+                int step = Math.Sign(direction);
+
+                for (int i = all.IndexOf(from) + step; i >= 0 && i < all.Count && all.IndexOf(from) >= 0; i += step)
+                {
+                    if (!all[i].IsVisible)
+                        continue;
+
+                    if (all[i].Model is GroupDefinition)
+                    {
+                        SetKeyboardSelection(all[i].Model);
+                        return true;
+                    }
+
+                    break;
+                }
+            }
+
+            if (!ring.Value || CurrentKeyboardSelectionItem is not CarouselItem current || current != CurrentSelectionItem)
+                return false;
+
+            int index = spreadItems.IndexOf(current);
+
+            if (index < 0)
+                return false;
+
+            int next = index + Math.Sign(direction);
+
+            if (next < 0 || next >= spreadItems.Count)
+                return false;
+
+            Activate(spreadItems[next]);
+            return true;
+        }
+
         private void selectRecommendedDifficultyForBeatmapSet(GroupedBeatmapSet set)
         {
             // Selecting a set isn't valid – let's re-select the first visible difficulty.
@@ -733,6 +936,10 @@ namespace typebeat.Game.Screens.Select
             if (grouping.GroupItems.Count == 0)
                 return null;
 
+            // Every pack closed.
+            if (packsInUse && groupsClosed)
+                return null;
+
             if (wanted != null && grouping.GroupItems.ContainsKey(wanted))
                 return wanted;
 
@@ -747,6 +954,10 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         private GroupedBeatmapSet? resolveSpreadSet(GroupDefinition? group)
         {
+            // Its difficulties are in a ring of their own instead.
+            if (difficultiesBehindInUse)
+                return null;
+
             if (ExpandedBeatmapSet == null || !grouping.BeatmapSetsGroupedTogether || !isInShownGroup(ExpandedBeatmapSet.Group, group))
                 return null;
 
@@ -777,6 +988,9 @@ namespace typebeat.Game.Screens.Select
             ExpandedGroup = group;
             SpreadBeatmapSet = resolveSpreadSet(group);
 
+            if (groupChanged && packsInUse && group != null)
+                packOpened = (group, Time.Current);
+
             applyVisibility();
 
             if (groupChanged && CurrentSelection is GroupedBeatmap gb && group != null && group.Equals(gb.Group))
@@ -804,7 +1018,8 @@ namespace typebeat.Game.Screens.Select
                 switch (item.Model)
                 {
                     case GroupDefinition g:
-                        item.IsVisible = false;
+                        // A pack in the ring, else no card at all.
+                        item.IsVisible = packsInUse;
                         item.IsExpanded = group != null && g.Equals(group);
                         break;
 
@@ -848,6 +1063,10 @@ namespace typebeat.Game.Screens.Select
             // far as it takes to show the selected one.
             if (spreadItems.Count > 0 && CurrentKeyboardSelectionItem is CarouselItem keyboardItem && spreadItems.Contains(keyboardItem))
             {
+                // In the ring the selected card is always the one at the front.
+                if (ring.Value)
+                    return middleOf(keyboardItem);
+
                 double selectedMiddle = middleOf(keyboardItem);
                 float reach = HandGeometry.SelectedDifficultyReach(DrawWidth);
 
@@ -862,10 +1081,13 @@ namespace typebeat.Game.Screens.Select
             {
                 CarouselItem? targetItem = null;
 
-                if (ExpandedBeatmapSet != null && grouping.ItemMap.TryGetValue(ExpandedBeatmapSet, out var setItem))
+                if (ExpandedBeatmapSet != null && grouping.ItemMap.TryGetValue(ExpandedBeatmapSet, out var setItem) && (setItem.item.IsVisible || !packsInUse))
                     targetItem = setItem.item;
 
-                if (targetItem == null && ExpandedGroup != null && grouping.ItemMap.TryGetValue(ExpandedGroup, out var groupItem))
+                // With the selection's pack closed, the pack.
+                var group = ExpandedGroup ?? (packsInUse ? ExpandedBeatmapSet?.Group : null);
+
+                if (targetItem == null && group != null && grouping.ItemMap.TryGetValue(group, out var groupItem))
                     targetItem = groupItem.item;
 
                 if (targetItem != null)
@@ -977,8 +1199,11 @@ namespace typebeat.Game.Screens.Select
         {
             var local = ToLocalSpace(screenSpacePosition);
 
-            return local.X >= 0 && local.X <= DrawWidth && local.Y <= DrawHeight
-                   && local.Y >= HandGeometry.BandTop(DrawSize);
+            if (local.X >= 0 && local.X <= DrawWidth && local.Y <= DrawHeight && local.Y >= HandGeometry.BandTop(DrawSize))
+                return true;
+
+            // The tops of the second ring's cards reach higher.
+            return difficultyTabs.Any(t => t.IsPresent && t.Parent != null && t.ReceivePositionalInputAt(screenSpacePosition));
         }
 
         protected override void Update()
@@ -986,7 +1211,8 @@ namespace typebeat.Game.Screens.Select
             loadingBand.Height = Math.Max(0, DrawHeight - HandGeometry.BandTop(DrawSize));
 
             // Before the carousel creates this frame's cards, so a change applied at once never shows the old view's cards.
-            DisplayHalfExtent = HandGeometry.VisibleSlots(DrawWidth) * HandGeometry.SLOT_LENGTH;
+            ringShape = HandGeometry.RingShapeFor(DrawWidth, HandScale);
+            DisplayHalfExtent = (ring.Value ? ringShape.VisibleSlots : HandGeometry.VisibleSlots(DrawWidth)) * HandGeometry.SLOT_LENGTH;
 
             if (shuffle == null)
                 syncShownState();
@@ -999,11 +1225,192 @@ namespace typebeat.Game.Screens.Select
             // The tab of the wanted group lights up at once, without waiting for the shuffle; the strip fades away
             // as the cards sink out of view.
             groupTabs.Highlighted = desiredGroup ?? ExpandedGroup;
-            groupTabs.Alpha = 1 - selectionFocusOffset / (HandGeometry.TOP_FROM_BOTTOM + HandGeometry.CARD_HEIGHT);
+            groupTabs.Alpha = packsInUse ? 0 : 1 - selectionFocusOffset / (HandGeometry.TOP_FROM_BOTTOM + HandGeometry.CARD_HEIGHT);
+
+            updateGroupLabel();
+
+            updateDifficultyRing();
+
 
             if (shuffle != null)
                 updateShuffle();
         }
+
+        /// <summary>
+        /// Shows the selected mapset's difficulties in the second ring, behind the first, turned so the selected one is at the front, or
+        /// fades the ring away when there is no mapset selected (see <see cref="difficultiesBehind"/>).
+        /// </summary>
+        private void updateDifficultyRing()
+        {
+            List<CarouselItem>? items = null;
+
+            // The carousel may have retired every panel (after a new filter), these with them.
+            if (difficultyTabs.Any(t => t.LifetimeEnd != double.MaxValue || t.Parent == null))
+            {
+                clearDifficultyRing();
+                difficultyRingSet = null;
+            }
+
+            if (difficultiesBehindInUse && shuffle == null && grouping.BeatmapSetsGroupedTogether && CurrentSelection is GroupedBeatmap
+                && ExpandedBeatmapSet != null && isInShownGroup(ExpandedBeatmapSet.Group, ExpandedGroup)
+                && grouping.SetItems.TryGetValue(ExpandedBeatmapSet, out var setItems))
+            {
+                items = setItems.Where(i => i.Model is GroupedBeatmap).OrderBy(i => grouping.ItemMap[i.Model].index).ToList();
+
+                // A mapset of one difficulty has it behind it too.
+                if (items.Count == 0)
+                    items = null;
+            }
+
+            if (items != null && (!ExpandedBeatmapSet!.Equals(difficultyRingSet) || !difficultyTabs.Select(t => t.DifficultyItem).SequenceEqual(items)))
+            {
+                bool sameSet = ExpandedBeatmapSet.Equals(difficultyRingSet);
+
+                clearDifficultyRing();
+
+                foreach (var item in items)
+                {
+                    var tab = new HandDifficultyTab(item) { Action = () => Activate(item) };
+                    difficultyTabs.Add(tab);
+                    AddUnmanagedPanel(tab);
+                }
+
+                difficultyRingSet = ExpandedBeatmapSet;
+
+                // A mapset newly selected comes in with its selected difficulty at the front already.
+                if (!sameSet)
+                {
+                    difficultyRingAlpha = 0;
+                    difficultyRingTurn = Math.Max(0, difficultyTabs.FindIndex(t => CheckModelEquality(t.DifficultyItem.Model, CurrentSelection)));
+                }
+            }
+
+            // While the keyboard is off on another song, that song is in the middle, so the ring makes way.
+            bool keyboardOnSelection = CurrentKeyboardSelectionItem == null || CurrentKeyboardSelectionItem == CurrentSelectionItem;
+
+            difficultyRingAlpha = (float)Interpolation.DampContinuously(difficultyRingAlpha, items != null && keyboardOnSelection ? 1 : 0, 60, Time.Elapsed);
+
+            if (items == null && difficultyRingAlpha < 0.01f)
+            {
+                clearDifficultyRing();
+                difficultyRingSet = null;
+                return;
+            }
+
+            if (items == null)
+                difficultyRingSet = null;
+
+            int selectedIndex = difficultyTabs.FindIndex(t => CheckModelEquality(t.DifficultyItem.Model, CurrentSelection));
+
+            if (selectedIndex >= 0)
+                difficultyRingTurn = (float)Interpolation.DampContinuously(difficultyRingTurn, selectedIndex, HandGeometry.RING_TURN_HALF_TIME, Time.Elapsed);
+
+            var shape = HandGeometry.DifficultyRingShape(ringShape);
+
+            // The panels' space, which the cards of the first ring are placed in as if it were this carousel's.
+            var origin = Scroll.Panels.ToLocalSpace(ToScreenSpace(Vector2.Zero));
+
+            for (int i = 0; i < difficultyTabs.Count; i++)
+            {
+                var tab = difficultyTabs[i];
+                float slot = i - difficultyRingTurn;
+
+                tab.Selected = i == selectedIndex;
+
+                var pose = HandGeometry.Ring(slot, tab.Lift, DrawSize, shape);
+                float brightness = pose.Brightness * HandGeometry.DIFFICULTY_RING_BRIGHTNESS;
+
+                // Its top shows over the selected card of the first ring, which stands lifted in front of it.
+                tab.Position = origin + pose.Position + new Vector2(0, selectionFocusOffset - HandGeometry.SELECTED_LIFT - HandGeometry.DIFFICULTY_RING_PEEK);
+                tab.Scale = pose.Scale * HandGeometry.DIFFICULTY_RING_SCALE;
+                tab.Colour = new Color4(brightness, brightness, brightness, 1);
+                tab.Alpha = pose.Opacity * difficultyRingAlpha;
+                // Behind every card of the front half of the first ring, in front of every card of its back half.
+                SetPanelDepth(tab, HandGeometry.DIFFICULTY_RING_DEPTH + (HandGeometry.RingDepth(slot, shape) + 1000) / 1000);
+            }
+        }
+
+        private void clearDifficultyRing()
+        {
+            foreach (var tab in difficultyTabs)
+            {
+                if (tab.Parent == Scroll.Panels)
+                    Scroll.Panels.Remove(tab, true);
+            }
+
+            difficultyTabs.Clear();
+        }
+
+        /// <summary>
+        /// Names the group of the card in the middle of the ring (or, between groups, the open one) while the groups are packs, and
+        /// stands clear of the selected mapset's difficulties when they stand behind it.
+        /// </summary>
+        private void updateGroupLabel()
+        {
+            GroupDefinition? group = null;
+
+            if (packsInUse)
+            {
+                group = (CurrentKeyboardSelectionItem?.Model switch
+                {
+                    GroupDefinition g => g,
+                    GroupedBeatmapSet s => s.Group,
+                    GroupedBeatmap b => b.Group,
+                    _ => null,
+                }) ?? ExpandedGroup;
+            }
+
+            int count = group != null && grouping.ItemMap.TryGetValue(group, out var groupItem) ? groupItem.item.NestedItemCount : 0;
+
+            groupLabel.Show(group, count);
+            groupLabel.Alpha = packsInUse ? 1 - selectionFocusOffset / (HandGeometry.TOP_FROM_BOTTOM + HandGeometry.CARD_HEIGHT) : 0;
+            groupLabel.Raise = (float)Interpolation.DampContinuously(groupLabel.Raise,
+                difficultiesBehindInUse ? HandGeometry.GROUP_LABEL_RING_CLEARANCE * HandScale : 0, HandGeometry.SETTLE_HALF_TIME, Time.Elapsed);
+        }
+
+        /// <summary>
+        /// A pack stands a little apart from the cards either side of it, as a divider, and further from the card after it while it is
+        /// closed, for the edges of its cards poking out from under it.
+        /// </summary>
+        protected override float GetSpacingBetweenPanels(CarouselItem top, CarouselItem bottom)
+        {
+            if (!packsInUse || (top.Model is not GroupDefinition && bottom.Model is not GroupDefinition))
+                return 0;
+
+            bool closedBefore = top.Model is GroupDefinition group && !group.Equals(ExpandedGroup);
+            return HandGeometry.PACK_SPACING + (closedBefore ? HandCardGroup.PEEKING_CARDS * HandCardGroup.PEEK_STEP : 0);
+        }
+
+        /// <summary>
+        /// The mapsets whose cards poke out from under a group's pack: its first few, in the list's order.
+        /// </summary>
+        private IReadOnlyList<BeatmapSetInfo> peekingSetsOf(GroupDefinition group)
+        {
+            if (!grouping.GroupItems.TryGetValue(group, out var items))
+                return Array.Empty<BeatmapSetInfo>();
+
+            return items.Where(i => i.Model is GroupedBeatmapSet or GroupedBeatmap)
+                        .OrderBy(i => grouping.ItemMap[i.Model].index)
+                        .Select(i => i.Model is GroupedBeatmapSet s ? s.BeatmapSet : ((GroupedBeatmap)i.Model).Beatmap.BeatmapSet!)
+                        .Distinct()
+                        .Take(HandCardGroup.PEEKING_CARDS)
+                        .ToList();
+        }
+
+        private static GroupDefinition? groupOf(object model) => model switch
+        {
+            GroupedBeatmapSet s => s.Group,
+            GroupedBeatmap b => b.Group,
+            _ => null,
+        };
+
+        private HandCardGroup? packOf(GroupDefinition group)
+            => Scroll.Panels.OfType<HandCardGroup>().FirstOrDefault(p => p.Item != null && p.Group.Equals(group));
+
+        /// <summary>
+        /// The pack last opened, and when: the cards that come into view right then come out of it.
+        /// </summary>
+        private (GroupDefinition Group, double Time)? packOpened;
 
         /// <summary>
         /// When the last filter result was presented. A change of group requested in that same frame (for instance by the
@@ -1027,7 +1434,8 @@ namespace typebeat.Game.Screens.Select
 
             if (!EqualityComparer<GroupDefinition>.Default.Equals(group, ExpandedGroup))
             {
-                if (Time.Current != lastFilterCompletedTime && Scroll.Panels.OfType<HandCard>().Any(c => c.Item != null))
+                // A pack opens (and the one open before closes) in place, without a shuffle.
+                if (!packsInUse && Time.Current != lastFilterCompletedTime && Scroll.Panels.OfType<HandCard>().Any(c => c.Item != null))
                     startShuffle();
                 else
                     applyShownState(group);
@@ -1151,8 +1559,28 @@ namespace typebeat.Game.Screens.Select
         {
             base.HandlePanelsChanged(added, removed);
 
+            // The cards of a pack just opened come out of it.
+            if (packsInUse && packOpened is var (openedGroup, openedAt) && Time.Current - openedAt < 250 && packOf(openedGroup) is HandCardGroup openedPack)
+            {
+                double packMiddle = openedPack.DrawYPosition + openedPack.Item!.DrawHeight / 2;
+
+                foreach (var card in added.OfType<HandCard>().Where(c => c is not HandCardGroup && c.Item != null && openedGroup.Equals(groupOf(c.Item.Model))))
+                {
+                    card.DrawYPosition = packMiddle - card.Item!.DrawHeight / 2;
+                    card.TakePlaceOf(openedPack, atOnce: false);
+                }
+            }
+
             foreach (var (panel, item) in removed)
             {
+                // The cards of a pack just closed go back into it.
+                if (packsInUse && panel is HandCard leaving and not HandCardGroup && groupOf(item.Model) is GroupDefinition group && !group.Equals(ExpandedGroup)
+                    && grouping.ItemMap.TryGetValue(group, out var packEntry) && packEntry.item.IsVisible)
+                {
+                    leaving.Leave(leaving.DrawYPosition + item.DrawHeight / 2, packEntry.item, 0);
+                    continue;
+                }
+
                 if (panel is HandCardMapset stack && CheckModelEquality(item.Model, SpreadBeatmapSet))
                     spreadOut(stack, item, added.OfType<HandCardDifficulty>());
                 // Pushed or turned out of view: it goes there rather than to stop where it is.
@@ -1171,13 +1599,19 @@ namespace typebeat.Game.Screens.Select
             }
         }
 
+        /// <summary>
+        /// Where in a mapset's stack its <paramref name="index"/>th difficulty lies. A mapset in the ring has no stack to show past its
+        /// card, so they all come out of it and go back into it right behind it.
+        /// </summary>
+        private float stackOffset(int index, int cards) => ring.Value ? 0 : HandGeometry.StackOffset(index, cards);
+
         private void spreadOut(HandCardMapset stack, CarouselItem stackItem, IEnumerable<HandCardDifficulty> difficulties)
         {
             double middle = stack.DrawYPosition + stackItem.DrawHeight / 2;
 
             foreach (var card in difficulties)
             {
-                card.DrawYPosition = middle + HandGeometry.StackOffset(spreadItems.IndexOf(card.Item!), spreadItems.Count) - card.Item!.DrawHeight / 2;
+                card.DrawYPosition = middle + stackOffset(spreadItems.IndexOf(card.Item!), spreadItems.Count) - card.Item!.DrawHeight / 2;
                 card.TakePlaceOf(stack, atOnce: true);
             }
 
@@ -1200,14 +1634,17 @@ namespace typebeat.Game.Screens.Select
             {
                 var (card, item) = difficulties[i];
 
-                card.Leave(card.DrawYPosition + item.DrawHeight / 2, stackItem, HandGeometry.StackOffset(i, difficulties.Count));
+                card.Leave(card.DrawYPosition + item.DrawHeight / 2, stackItem, stackOffset(i, difficulties.Count));
                 card.StayBeforeLeaving(HandGeometry.GATHERED_AFTER, HandGeometry.GATHERED_FADE);
             }
         }
 
         protected override void UpdatePanelLayout(Drawable panel)
         {
-            var card = (HandCard)panel;
+            // The second ring's cards are placed by updateDifficultyRing.
+            if (panel is not HandCard card)
+                return;
+
             double elapsed = Time.Elapsed;
 
             if (shuffle != null && shuffle.Phase != ShufflePhase.Deal && card.StackIndex >= 0)
@@ -1260,23 +1697,36 @@ namespace typebeat.Game.Screens.Select
                 return;
             }
 
-            card.FaceDown = false;
-
             bool hovered = card.IsHovered && shuffle == null && !IsUserDragging;
             bool selected = card.Selected.Value;
+
+            // With the difficulties behind it, the selected mapset's card shows the selected one's star rating.
+            if (card is HandCardMapset mapsetCard)
+            {
+                mapsetCard.ShownDifficulty = difficultiesBehindInUse && grouping.BeatmapSetsGroupedTogether && CurrentSelection is GroupedBeatmap gb
+                                             && card.Item.Model is GroupedBeatmapSet set && set.Equals(setOf(gb))
+                    ? gb.Beatmap
+                    : null;
+            }
 
             // The card sits in the row at its slot every frame (the view itself is what animates); only its lift, its sink
             // and whatever still separates it from the row (a card being dealt, or sliding in) are eased.
             card.PlaceInRow(slot,
                 selected ? HandGeometry.SELECTED_LIFT : hovered ? HandGeometry.HOVER_LIFT : 0,
                 selected ? 0 : selectionFocusOffset,
-                HandGeometry.SETTLE_HALF_TIME, elapsed, DrawSize);
+                HandGeometry.SETTLE_HALF_TIME, elapsed, DrawSize, ring.Value ? ringShape : null);
 
-            // Front to back: the hovered card, the selected card, then by distance from the middle of the hand.
-            SetPanelDepth(card, hovered ? -3000 : selected ? -2000 : depthAt(slot));
+            card.FaceDown = false;
+
+            if (ring.Value)
+                // Front to back round the ring, so a card behind is never drawn over one in front of it, hovered or not.
+                SetPanelDepth(card, depthAt(slot) - (hovered ? 1 : 0) - (selected ? 2 : 0));
+            else
+                // Front to back: the hovered card, the selected card, then by distance from the middle of the hand.
+                SetPanelDepth(card, hovered ? -3000 : selected ? -2000 : depthAt(slot));
         }
 
-        private static float depthAt(float slot) => -1000 + Math.Abs(slot) * 10;
+        private float depthAt(float slot) => ring.Value ? HandGeometry.RingDepth(slot, ringShape) : -1000 + Math.Abs(slot) * 10;
 
         /// <summary>
         /// Moves a card that is leaving on towards the place of the one it turns into or gathers into, as that moves to its own.
@@ -1290,7 +1740,7 @@ namespace typebeat.Game.Screens.Select
             card.PlaceInRow(slot,
                 destination == CurrentSelectionItem ? HandGeometry.SELECTED_LIFT : 0,
                 selectionFocusOffset,
-                HandGeometry.SETTLE_HALF_TIME, Time.Elapsed, DrawSize);
+                HandGeometry.SETTLE_HALF_TIME, Time.Elapsed, DrawSize, ring.Value ? ringShape : null);
 
             float depth = depthAt((float)((middleOf(destination) - ViewMiddle) / HandGeometry.SLOT_LENGTH));
 
@@ -1440,12 +1890,14 @@ namespace typebeat.Game.Screens.Select
         private readonly DrawablePool<HandCardDifficulty> difficultyCardPool = new DrawablePool<HandCardDifficulty>(20);
         private readonly DrawablePool<HandCardStandalone> standaloneCardPool = new DrawablePool<HandCardStandalone>(20);
         private readonly DrawablePool<HandCardMapset> mapsetCardPool = new DrawablePool<HandCardMapset>(20);
+        private readonly DrawablePool<HandCardGroup> groupCardPool = new DrawablePool<HandCardGroup>(10);
 
         private void setupPools()
         {
             AddInternal(difficultyCardPool);
             AddInternal(standaloneCardPool);
             AddInternal(mapsetCardPool);
+            AddInternal(groupCardPool);
         }
 
         protected override bool CheckModelEquality(object? x, object? y)
@@ -1503,9 +1955,14 @@ namespace typebeat.Game.Screens.Select
                     updateVisibleBeatmaps(groupedBeatmapSet, mapsetCard);
                     return mapsetCard;
 
+                // A pack, in the ring.
+                case GroupDefinition group:
+                    var pack = groupCardPool.Get();
+                    pack.PeekingSets = peekingSetsOf(group);
+                    return pack;
             }
 
-            // Group headers never get a card (see `applyVisibility`).
+            // Group headers get no other card (see `applyVisibility`).
             throw new InvalidOperationException();
         }
 

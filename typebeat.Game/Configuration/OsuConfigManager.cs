@@ -125,6 +125,8 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.SongSelectBackgroundBlur, false);
             SetDefault(OsuSetting.SongSelectMetadataExpanded, true);
             SetDefault(OsuSetting.ClassicSongSelect, false);
+            SetDefault(OsuSetting.SongSelectRing, false);
+            SetDefault(OsuSetting.SongSelectRingDifficultiesBehind, false);
 
             // Online settings
             SetDefault(OsuSetting.Username, string.Empty);
@@ -600,6 +602,18 @@ namespace typebeat.Game.Configuration
         /// (an experimental setting, see <see cref="Screens.Select.SongSelectChoice"/>).
         /// </summary>
         ClassicSongSelect,
+
+        /// <summary>
+        /// Experimental: song select's cards stand in a ring seen from the front, the selected one in the middle and the rest going
+        /// round behind it, instead of in a straight row. See <see cref="Screens.Select.HandGeometry.Ring"/>.
+        /// </summary>
+        SongSelectRing,
+
+        /// <summary>
+        /// Experimental, with <see cref="SongSelectRing"/>: the selected mapset stays one card in the ring,
+        /// and its difficulties stand in a second ring behind it, only their tops showing over it.
+        /// </summary>
+        SongSelectRingDifficultiesBehind,
 
         // NOTE (backlog 483): the legacy osu! settings below were retired after an audit found they did
         // nothing in type!beat or misled the player. Their readers now use what the setting defaulted

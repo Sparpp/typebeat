@@ -42,14 +42,14 @@ namespace typebeat.Game.Screens.Select
         /// <summary>
         /// The height of the band in the colour of the star rating along the top of a card for one difficulty.
         /// </summary>
-        protected const float STAR_BAND_HEIGHT = 6;
+        protected internal const float STAR_BAND_HEIGHT = 6;
 
         /// <summary>
         /// Where the <see cref="HandCardStarRating"/> of such a card starts, and the space between that and the text below it.
         /// </summary>
-        protected const float STAR_RATING_TOP = 16;
+        protected internal const float STAR_RATING_TOP = 16;
 
-        protected const float STAR_RATING_SPACING = 8;
+        protected internal const float STAR_RATING_SPACING = 8;
 
         private readonly Container edge;
         private readonly Drawable back;
@@ -70,6 +70,11 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         protected virtual bool HasFace => true;
 
+        /// <summary>
+        /// Whether what the card draws in <see cref="Underlay"/> still shows in the ring, where a mapset's stack does not.
+        /// </summary>
+        protected virtual bool UnderlayInRing => false;
+
         [Resolved]
         private BeatmapCarousel? carousel { get; set; }
 
@@ -81,6 +86,28 @@ namespace typebeat.Game.Screens.Select
             // Built here rather than at load, so a card can be put face down on the shuffle's stack before it is loaded.
             InternalChildren = new Drawable[]
             {
+                // In the ring, a deeper, softer shadow than the card's own, cast down onto what is behind it: the cards stand out
+                // from the background, and only where there are cards.
+                ringShadow = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Masking = true,
+                    CornerRadius = HandGeometry.CORNER_RADIUS,
+                    Alpha = 0,
+                    EdgeEffect = new EdgeEffectParameters
+                    {
+                        Type = EdgeEffectType.Shadow,
+                        Colour = Color4.Black.Opacity(0.45f),
+                        Radius = 70,
+                        Offset = new Vector2(0, 40),
+                    },
+                    Child = new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Alpha = 0,
+                        AlwaysPresent = true,
+                    },
+                },
                 Underlay = new Container
                 {
                     RelativeSizeAxes = Axes.Both,
@@ -202,6 +229,46 @@ namespace typebeat.Game.Screens.Select
         private float sink;
 
         /// <summary>
+        /// How far the card has gone over from its pose in the row to its pose in the ring (see <see cref="HandGeometry.Ring"/>),
+        /// from 0 to 1. Eased, so that changing the setting turns the row into the ring rather than jumping.
+        /// </summary>
+        private float ringBlend;
+
+        private float shadeBrightness = 1;
+        private float shadeOpacity = 1;
+
+        /// <summary>
+        /// Darkens and fades the card through its colour, which leaves its alpha to the fades it does when it comes and goes.
+        /// </summary>
+        private void setShade(float brightness, float opacity)
+        {
+            if (brightness == shadeBrightness && opacity == shadeOpacity)
+                return;
+
+            shadeBrightness = brightness;
+            shadeOpacity = opacity;
+            Colour = new Color4(brightness, brightness, brightness, opacity);
+        }
+
+        private void resetRing()
+        {
+            ringBlend = 0;
+            Scale = Vector2.One;
+            setShade(1, 1);
+            Underlay.Colour = Color4.White;
+            ringShadow.Alpha = 0;
+        }
+
+        /// <summary>
+        /// How far the card has gone over from the row to the ring, from 0 to 1.
+        /// </summary>
+        protected float RingBlend => ringBlend;
+
+        private RingShape? lastRingShape;
+
+        private readonly Container ringShadow;
+
+        /// <summary>
         /// Places the card at once.
         /// </summary>
         public void SnapTo(HandPose pose)
@@ -210,15 +277,19 @@ namespace typebeat.Game.Screens.Select
             Rotation = pose.Rotation;
             PoseInitialised = true;
             inRow = false;
+            resetRing();
         }
 
         /// <summary>
         /// Places the card in the row at <paramref name="slot"/>, exactly, every frame. Only its lift and sink are eased
         /// (towards <paramref name="lift"/> and <paramref name="sinkTarget"/>), and whatever still separates it from that
         /// pose (where it came from) decays to nothing, each closing half the distance every <paramref name="halfTime"/> milliseconds.
+        /// With <paramref name="ringShape"/> the row is a ring of that shape (see <see cref="HandGeometry.Ring"/>).
         /// </summary>
-        public void PlaceInRow(float slot, float lift, float sinkTarget, double halfTime, double elapsed, Vector2 screenSize)
+        public void PlaceInRow(float slot, float lift, float sinkTarget, double halfTime, double elapsed, Vector2 screenSize, RingShape? ringShape = null)
         {
+            bool ring = ringShape != null;
+
             if (!PoseInitialised)
             {
                 // A card coming into view slides in from a little further out along the row.
@@ -227,10 +298,13 @@ namespace typebeat.Game.Screens.Select
                 slotOffset = slot < 0 ? -HandGeometry.SLIDE_IN_SLOTS : HandGeometry.SLIDE_IN_SLOTS;
                 positionOffset = Vector2.Zero;
                 rotationOffset = 0;
+                ringBlend = ring ? 1 : 0;
             }
             else if (!inRow)
             {
-                // Coming from somewhere out of the row (the shuffle's stack): it moves from there into the row.
+                // Coming from somewhere out of the row (the shuffle's stack): it moves from there into the row, and from its
+                // full size into its place in the ring.
+                ringBlend = 0;
                 var from = HandGeometry.Fan(slot + slotOffset, Lift + heightOffset, screenSize);
                 positionOffset = Position - new Vector2(0, sink) - from.Position;
                 rotationOffset = Rotation - from.Rotation;
@@ -244,12 +318,41 @@ namespace typebeat.Game.Screens.Select
                     (float)Interpolation.DampContinuously(positionOffset.X, 0, halfTime, elapsed),
                     (float)Interpolation.DampContinuously(positionOffset.Y, 0, halfTime, elapsed));
                 rotationOffset = (float)Interpolation.DampContinuously(rotationOffset, 0, halfTime, elapsed);
+                ringBlend = (float)Interpolation.DampContinuously(ringBlend, ring ? 1 : 0, HandGeometry.RING_BLEND_HALF_TIME, elapsed);
+
+                if (Math.Abs(ringBlend - (ring ? 1 : 0)) < 0.001f)
+                    ringBlend = ring ? 1 : 0;
             }
 
             var pose = HandGeometry.Fan(slot + slotOffset, Lift + heightOffset, screenSize);
 
-            Position = pose.Position + positionOffset + new Vector2(0, sink);
+            Vector2 position = pose.Position;
+            Vector2 scale = Vector2.One;
+            float brightness = 1;
+            float opacity = 1;
+
+            if (ringBlend > 0)
+            {
+                // Easing back out to the row, it goes from the ring it was in.
+                if (ringShape != null)
+                    lastRingShape = ringShape;
+
+                var ringPose = HandGeometry.Ring(slot + slotOffset, Lift, screenSize, lastRingShape ?? HandGeometry.RingShapeFor(screenSize.X, 1));
+
+                position = Vector2.Lerp(position, ringPose.Position, ringBlend);
+                scale = Vector2.Lerp(scale, ringPose.Scale, ringBlend);
+                brightness += (ringPose.Brightness - 1) * ringBlend;
+                opacity += (ringPose.Opacity - 1) * ringBlend;
+            }
+
+            Position = position + positionOffset + new Vector2(0, sink);
             Rotation = pose.Rotation + rotationOffset;
+            Scale = scale;
+            setShade(brightness, opacity);
+
+            // A card in the ring is a card on its own: what it draws behind itself (a mapset's stack) is gone.
+            Underlay.Colour = Color4.White.Opacity(UnderlayInRing ? 1 : 1 - ringBlend);
+            ringShadow.Alpha = ringBlend;
             PoseInitialised = true;
             inRow = true;
         }
@@ -269,6 +372,14 @@ namespace typebeat.Game.Screens.Select
             Y = (float)Interpolation.DampContinuously(Y, pose.Position.Y, halfTime, elapsed);
             Rotation = (float)Interpolation.DampContinuously(Rotation, pose.Rotation, halfTime, elapsed);
             inRow = false;
+
+            // Out of the ring, if it was in it: back to its full size and shade.
+            Scale = new Vector2(
+                (float)Interpolation.DampContinuously(Scale.X, 1, halfTime, elapsed),
+                (float)Interpolation.DampContinuously(Scale.Y, 1, halfTime, elapsed));
+            setShade(
+                (float)Interpolation.DampContinuously(shadeBrightness, 1, halfTime, elapsed),
+                (float)Interpolation.DampContinuously(shadeOpacity, 1, halfTime, elapsed));
         }
 
         /// <summary>
@@ -431,6 +542,7 @@ namespace typebeat.Game.Screens.Select
             slotOffset = 0;
             positionOffset = Vector2.Zero;
             rotationOffset = 0;
+            resetRing();
             StackIndex = -1;
             DealDelay = 0;
             dealing = false;
@@ -528,7 +640,7 @@ namespace typebeat.Game.Screens.Select
         /// <summary>
         /// A dark wash over the top half of the card, for the text that sits there.
         /// </summary>
-        protected static Drawable CreateScrim() => new FillFlowContainer
+        protected internal static Drawable CreateScrim() => new FillFlowContainer
         {
             RelativeSizeAxes = Axes.Both,
             Direction = FillDirection.Vertical,

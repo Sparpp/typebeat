@@ -7,6 +7,7 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Testing;
+using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;
@@ -89,7 +90,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         public override void TearDownSteps()
         {
             base.TearDownSteps();
-            AddStep("stop grouping", () => config.SetValue(OsuSetting.SongSelectGroupMode, GroupMode.None));
+            AddStep("stop grouping", () =>
+            {
+                config.SetValue(OsuSetting.SongSelectGroupMode, GroupMode.None);
+                config.SetValue(OsuSetting.SongSelectRing, false);
+            });
         }
 
         [Test]
@@ -139,6 +144,84 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddUntilStep("they are spread out again", () => !carousel.IsShuffling && spreadDifficulties().Count() == 2
                                                                                   && spreadDifficulties().Any(c => ((GroupedBeatmap)c.Item!.Model).Beatmap.Equals(selected) && c.Selected.Value));
+        }
+
+        [Test]
+        public void TestGroupsArePacksInTheRing()
+        {
+            GroupDefinition selectedGroup = null!;
+            BeatmapInfo? selected = null;
+
+            AddStep("remember selection", () =>
+            {
+                selectedGroup = carousel.CurrentGroupedBeatmap!.Group!;
+                selected = carousel.CurrentBeatmap;
+            });
+            AddStep("turn the ring on", () => config.SetValue(OsuSetting.SongSelectRing, true));
+
+            AddUntilStep("a pack per group, in the list's order", () => packs().Select(p => p.Group), () => Is.EqualTo(groupsInListOrder()));
+            AddAssert("no tabs above the cards", () => carousel.GroupTabsShown, () => Is.False);
+            AddUntilStep("the selection's pack is open, and only it", () => packs().Where(p => p.Expanded.Value).Select(p => p.Group),
+                () => Is.EqualTo(new[] { selectedGroup }));
+            AddUntilStep("only its mapsets are out", () => liveMapsetCards().All(c => selectedGroup.Equals(groupOf(c))));
+            AddUntilStep("the label names it", () => label().ShownGroup, () => Is.EqualTo(selectedGroup));
+
+            AddStep("click the open pack", () => clickPack(selectedGroup));
+            AddUntilStep("every pack is closed", () => packs().Count() == 3 && packs().All(p => !p.Expanded.Value));
+            AddUntilStep("no songs are out", () => liveMapsetCards().Any() || spreadDifficulties().Any(), () => Is.False);
+            AddUntilStep("the pack is in the middle", () => Precision.AlmostEquals(pack(selectedGroup).X, carousel.DrawWidth / 2, 1));
+            AddAssert("the selection did not change", () => carousel.CurrentBeatmap, () => Is.EqualTo(selected));
+
+            GroupDefinition other = null!;
+
+            AddStep("click another pack", () =>
+            {
+                other = packs().First(p => !p.Group.Equals(selectedGroup)).Group;
+                clickPack(other);
+            });
+            AddAssert("without a shuffle", () => carousel.IsShuffling, () => Is.False);
+            AddUntilStep("its mapsets come out", () => liveMapsetCards().Any() && liveMapsetCards().All(c => other.Equals(groupOf(c))));
+            AddAssert("only it is open", () => packs().Where(p => p.Expanded.Value).Select(p => p.Group), () => Is.EqualTo(new[] { other }));
+            AddUntilStep("the label names it", () => label().ShownGroup, () => Is.EqualTo(other));
+
+            AddStep("press right", () => InputManager.Key(Key.Right));
+            AddUntilStep("its first mapset is selected", () => carousel.CurrentGroupedBeatmap?.Group, () => Is.EqualTo(other));
+            AddStep("press left", () => InputManager.Key(Key.Left));
+            AddUntilStep("its pack is marked, in the middle", () => pack(other).KeyboardSelected.Value
+                                                                   && Precision.AlmostEquals(pack(other).X, carousel.DrawWidth / 2, 1));
+            AddAssert("the selection stayed", () => carousel.CurrentGroupedBeatmap?.Group, () => Is.EqualTo(other));
+
+            AddStep("close it", () => clickPack(other));
+            AddUntilStep("the edges of its first cards poke out from under it", () => pack(other).ChildrenOfType<PanelSetBackground>().Any()
+                                                                                       && peekingCardsOut(pack(other)));
+            AddUntilStep("its songs went back into it", () => liveMapsetCards().Any(), () => Is.False);
+
+            AddStep("turn the ring off", () => config.SetValue(OsuSetting.SongSelectRing, false));
+            AddUntilStep("no packs", () => packs().Any(), () => Is.False);
+            AddUntilStep("tabs again", () => carousel.GroupTabsShown);
+        }
+
+        private IEnumerable<HandCardGroup> packs()
+            => carousel.ChildrenOfType<HandCardGroup>().Where(c => c.Item != null && c.IsPresent).OrderBy(c => c.ScreenSpaceDrawQuad.Centre.X);
+
+        private HandCardGroup pack(GroupDefinition group) => packs().Single(p => p.Group.Equals(group));
+
+        private HandGroupLabel label() => carousel.ChildrenOfType<HandGroupLabel>().Single();
+
+        /// <summary>
+        /// Whether some of a pack's own cards stand out past its right edge, showing.
+        /// </summary>
+        private static bool peekingCardsOut(HandCardGroup pack)
+        {
+            float right = pack.ScreenSpaceDrawQuad.TopRight.X;
+            return pack.ChildrenOfType<PanelSetBackground>().Any(p => p.Parent!.Parent!.Alpha > 0.9f && p.ScreenSpaceDrawQuad.TopRight.X > right + 5);
+        }
+
+        private void clickPack(GroupDefinition group)
+        {
+            var quad = pack(group).ScreenSpaceDrawQuad;
+            InputManager.MoveMouseTo(quad.TopLeft + (quad.TopRight - quad.TopLeft) / 2 + new osuTK.Vector2(0, 30));
+            InputManager.Click(MouseButton.Left);
         }
 
         [Test]

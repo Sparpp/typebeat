@@ -200,9 +200,30 @@ namespace typebeat.Game.Screens.Select
         private float starRatingShare { get; set; }
 
         /// <summary>
-        /// The map whose star rating the card shows: the only one of the mapset, while that is selected.
+        /// The map whose star rating the card shows: the only one of the mapset, or the selected difficulty of it (see
+        /// <see cref="ShownDifficulty"/>), while that is selected.
         /// </summary>
         private BeatmapInfo? ratedBeatmap;
+
+        private BeatmapInfo? shownDifficulty;
+
+        /// <summary>
+        /// Experimental (see <see cref="Configuration.OsuSetting.SongSelectRingDifficultiesBehind"/>): the selected difficulty of this
+        /// mapset of several, which stays this one card while its difficulties stand behind it. Its star rating shows on the card, as the
+        /// only map's does on the card of a mapset of one.
+        /// </summary>
+        public BeatmapInfo? ShownDifficulty
+        {
+            get => shownDifficulty;
+            set
+            {
+                if (EqualityComparer<BeatmapInfo?>.Default.Equals(shownDifficulty, value))
+                    return;
+
+                shownDifficulty = value;
+                updateStarRating();
+            }
+        }
 
         private void updateStarRating()
         {
@@ -210,7 +231,9 @@ namespace typebeat.Game.Screens.Select
             if (Item == null)
                 return;
 
-            var beatmap = Selected.Value && VisibleBeatmaps.Value is { Count: 1 } single ? single.Single() : null;
+            var beatmap = !Selected.Value ? null
+                : VisibleBeatmaps.Value is { Count: 1 } single ? single.Single()
+                : shownDifficulty;
 
             if (beatmap != null && !beatmap.Equals(ratedBeatmap))
                 starRating.ShowRatingOf(beatmap);
@@ -333,7 +356,10 @@ namespace typebeat.Game.Screens.Select
 
             var position = ToLocalSpace(screenSpacePos);
 
-            return position.X >= 0 && position.X <= DrawWidth + HandGeometry.StackWidth(StackSize)
+            // In the ring the stack is not shown.
+            float stackWidth = RingBlend < 0.5f ? HandGeometry.StackWidth(StackSize) : 0;
+
+            return position.X >= 0 && position.X <= DrawWidth + stackWidth
                                    && position.Y >= 0 && position.Y <= DrawHeight;
         }
 
@@ -383,6 +409,7 @@ namespace typebeat.Game.Screens.Select
             starRating.ShowRatingOf(null);
             ClearTransforms(false, nameof(starRatingShare));
             starRatingShare = 0;
+            shownDifficulty = null;
 
             spreadDisplay.BeatmapSet.Value = null;
         }

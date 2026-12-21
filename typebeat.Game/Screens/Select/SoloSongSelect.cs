@@ -29,6 +29,8 @@ namespace typebeat.Game.Screens.Select
     {
         protected override UserActivity InitialActivity => new UserActivity.ChoosingBeatmap();
 
+        protected override bool ShowsRingWedges => true;
+
         private PlayerLoader? playerLoader;
         private IReadOnlyList<Mod>? modsAtGameplayStart;
 

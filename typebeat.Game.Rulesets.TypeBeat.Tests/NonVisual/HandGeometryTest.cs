@@ -131,5 +131,123 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(offsets.Min(), Is.LessThan(0));
             Assert.That(offsets.Max(), Is.GreaterThan(0));
         }
+
+        private static RingShape ringShape => HandGeometry.RingShapeFor(screen.X, 1);
+
+        /// <summary>
+        /// The ring fills the space between the wedges near the sides of the screen, whatever its shape, and a wider screen has more
+        /// cards round it, about as far apart at the front.
+        /// </summary>
+        [TestCase(1366, 768, 1)]
+        [TestCase(1920, 1080, 1)]
+        [TestCase(2560, 1080, 1)]
+        [TestCase(1440, 1080, 1)]
+        [TestCase(3440, 1440, 1.33f)]
+        public void TheRingReachesJustToTheWedges(float width, float height, float handScale)
+        {
+            float handWidth = width / handScale;
+            var shape = HandGeometry.RingShapeFor(handWidth, handScale);
+            float wedgeInner = (width / 2 - HandGeometry.RING_WEDGE_MARGIN - HandWedge.WIDTH) / handScale;
+
+            Assert.That(shape.HalfExtent, Is.LessThan(wedgeInner), "clear of the wedges");
+            Assert.That(shape.HalfExtent, Is.GreaterThan(wedgeInner - 2 * HandGeometry.RING_WEDGE_GAP / handScale), "right next to them");
+
+            var front = HandGeometry.Ring(1, 0, new Vector2(handWidth, height / handScale), shape).Position.X - handWidth / 2;
+            Assert.That(front, Is.EqualTo(HandGeometry.RING_FRONT_SPACING).Within(HandGeometry.RING_FRONT_SPACING * 0.1f), "the front cards as far apart");
+        }
+
+        [Test]
+        public void AWiderScreenShowsMoreCards()
+        {
+            Assert.That(HandGeometry.RingShapeFor(2560, 1).VisibleSlots, Is.GreaterThan(HandGeometry.RingShapeFor(1920, 1).VisibleSlots + 1));
+            Assert.That(HandGeometry.RingShapeFor(1920, 1).VisibleSlots, Is.GreaterThan(HandGeometry.RingShapeFor(1440, 1).VisibleSlots + 1));
+        }
+
+        private static readonly float[] ring_slots = { -7.5f, -6f, -4f, -2.5f, -1f, -0.5f, 0f, 0.5f, 1f, 2.5f, 4f, 6f, 7.5f };
+
+        [Test]
+        public void TheRingsFrontCardIsTheMiddleCardOfTheRow()
+        {
+            var front = HandGeometry.Ring(0, HandGeometry.SELECTED_LIFT, screen, ringShape);
+            var row = HandGeometry.Fan(0, HandGeometry.SELECTED_LIFT, screen);
+
+            Assert.That(front.Position.X, Is.EqualTo(row.Position.X).Within(0.001f));
+            Assert.That(front.Position.Y, Is.EqualTo(row.Position.Y).Within(0.001f));
+            Assert.That(front.Scale, Is.EqualTo(Vector2.One));
+            Assert.That(front.Brightness, Is.EqualTo(1).Within(0.001f));
+            Assert.That(front.Opacity, Is.EqualTo(1).Within(0.001f));
+            Assert.That(front.Facing, Is.EqualTo(1).Within(0.001f));
+        }
+
+        [Test]
+        public void TheRingIsTheSameEitherSide()
+        {
+            foreach (float slot in ring_slots)
+            {
+                var right = HandGeometry.Ring(slot, 0, screen, ringShape);
+                var left = HandGeometry.Ring(-slot, 0, screen, ringShape);
+
+                Assert.That(right.Position.X - screen.X / 2, Is.EqualTo(screen.X / 2 - left.Position.X).Within(0.01f), $"slot {slot}");
+                Assert.That(right.Position.Y, Is.EqualTo(left.Position.Y).Within(0.01f), $"slot {slot}");
+                Assert.That(right.Scale, Is.EqualTo(left.Scale), $"slot {slot}");
+            }
+        }
+
+        [Test]
+        public void CardsFurtherRoundTheRingAreSmallerDarkerAndBehind()
+        {
+            for (float slot = 0; slot + 0.5f < ringShape.SlotsPerTurn / 2; slot += 0.5f)
+            {
+                var nearer = HandGeometry.Ring(slot, 0, screen, ringShape);
+                var further = HandGeometry.Ring(slot + 0.5f, 0, screen, ringShape);
+
+                Assert.That(further.Scale.Y, Is.LessThan(nearer.Scale.Y), $"slot {slot}");
+                Assert.That(further.Brightness, Is.LessThan(nearer.Brightness), $"slot {slot}");
+                Assert.That(further.Opacity, Is.LessThanOrEqualTo(nearer.Opacity), $"slot {slot}");
+                Assert.That(HandGeometry.RingDepth(slot + 0.5f, ringShape), Is.GreaterThan(HandGeometry.RingDepth(slot, ringShape)), $"slot {slot}: drawn behind");
+            }
+        }
+
+        [Test]
+        public void EveryCardInTheRingFacesForward()
+        {
+            foreach (float slot in ring_slots)
+            {
+                var pose = HandGeometry.Ring(slot, 0, screen, ringShape);
+                Assert.That(pose.Scale.X, Is.EqualTo(pose.Scale.Y), $"slot {slot}: not narrowed as if turned");
+            }
+        }
+
+        [Test]
+        public void CardsComeIntoViewUnseen()
+        {
+            Assert.That(HandGeometry.Ring(ringShape.VisibleSlots, 0, screen, ringShape).Opacity, Is.EqualTo(0).Within(0.001f));
+            Assert.That(ringShape.VisibleSlots, Is.LessThan(ringShape.SlotsPerTurn / 2), "no two cards meet round the back");
+        }
+
+        /// <summary>
+        /// The panels beside the hand stay clear of the highest a card in the row reaches (<see cref="HandGeometry.ReachAt"/>);
+        /// no card in the ring goes higher or further out, hovered or, at the front, selected.
+        /// </summary>
+        [TestCase(1366, 768)]
+        [TestCase(2560, 1440)]
+        public void NoCardInTheRingReachesFurtherThanTheRow(float width, float height)
+        {
+            var size = new Vector2(width, height);
+            float highest = HandGeometry.Fan(0, HandGeometry.SELECTED_LIFT, size).Position.Y;
+
+            var shape = HandGeometry.RingShapeFor(width, 1);
+
+            Assert.That(HandGeometry.Ring(0, HandGeometry.SELECTED_LIFT, size, shape).Position.Y, Is.GreaterThanOrEqualTo(highest - 0.001f));
+
+            foreach (float slot in ring_slots.Where(s => Math.Abs(s) <= shape.VisibleSlots))
+            {
+                var pose = HandGeometry.Ring(slot, HandGeometry.HOVER_LIFT, size, shape);
+
+                Assert.That(pose.Position.Y, Is.GreaterThanOrEqualTo(highest), $"slot {slot}");
+                Assert.That(Math.Abs(pose.Position.X - width / 2) + HandGeometry.CARD_WIDTH / 2,
+                    Is.LessThanOrEqualTo((HandGeometry.VisibleSlots(width) + 1) * HandGeometry.SLOT_LENGTH + HandGeometry.CARD_WIDTH / 2), $"slot {slot}");
+            }
+        }
     }
 }

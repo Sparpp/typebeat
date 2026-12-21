@@ -624,7 +624,8 @@ namespace typebeat.Game.Graphics.Carousel
             switch (traversal.Type)
             {
                 case TraversalType.Keyboard:
-                    traverseKeyboardSelection(traversal.Direction);
+                    if (!HandleKeyboardTraversal(traversal.Direction))
+                        traverseKeyboardSelection(traversal.Direction);
                     break;
 
                 case TraversalType.Page:
@@ -636,7 +637,8 @@ namespace typebeat.Game.Graphics.Carousel
                     break;
 
                 case TraversalType.Set:
-                    traverseSetSelection(traversal.Direction);
+                    if (!HandleSetTraversal(traversal.Direction))
+                        traverseSetSelection(traversal.Direction);
                     break;
 
                 case TraversalType.Group:
@@ -658,6 +660,31 @@ namespace typebeat.Game.Graphics.Carousel
         }
 
         private record TraversalOperation(TraversalType Type, int Direction);
+
+        /// <summary>
+        /// Lets a carousel move to the previous or next set its own way.
+        /// </summary>
+        /// <param name="direction">Positive for downwards, negative for upwards.</param>
+        /// <returns>Whether it did, so the usual set traversal is not done.</returns>
+        protected virtual bool HandleSetTraversal(int direction) => false;
+
+        /// <summary>
+        /// Lets a carousel move the keyboard selection to the previous or next item its own way.
+        /// </summary>
+        /// <param name="direction">Positive for downwards, negative for upwards.</param>
+        /// <returns>Whether it did, so the usual traversal is not done.</returns>
+        protected virtual bool HandleKeyboardTraversal(int direction) => false;
+
+        /// <summary>
+        /// Moves the keyboard selection to the previous or next visible item, as the arrow keys usually do.
+        /// </summary>
+        /// <param name="direction">Positive for downwards, negative for upwards.</param>
+        protected void TraverseKeyboardSelection(int direction) => traverseKeyboardSelection(direction);
+
+        /// <summary>
+        /// Moves the keyboard selection to <paramref name="model"/>'s item, without selecting it.
+        /// </summary>
+        protected void SetKeyboardSelection(object? model) => setKeyboardSelection(model);
 
         public void OnReleased(KeyBindingReleaseEvent<GlobalAction> e)
         {
@@ -1062,15 +1089,15 @@ namespace typebeat.Game.Graphics.Carousel
                 double length = lastVisibleMiddle!.Value + GetPanelExtent(lastVisible).After - start;
 
                 // The list starts and ends with its panels, so that those are where scrolling ends. One too short to fill the view lies in
-                // the middle of it.
-                double offset = Math.Max(0, (DrawWidth - length) / 2) - start;
+                // the middle of it. Or, where the ends reach the middle, with half a view either side of its first and last panel's middles.
+                double offset = EndsReachTheMiddle ? DrawWidth / 2 - firstVisibleMiddle!.Value : Math.Max(0, (DrawWidth - length) / 2) - start;
 
                 foreach (var item in carouselItems)
                     item.CarouselYPosition += offset;
 
                 firstVisibleMiddle += offset;
                 lastVisibleMiddle += offset;
-                listLength = Math.Max(DrawWidth, length);
+                listLength = EndsReachTheMiddle ? lastVisibleMiddle!.Value - firstVisibleMiddle!.Value + DrawWidth : Math.Max(DrawWidth, length);
             }
 
             if (currentKeyboardSelection.CarouselItem is CarouselItem currentKeyboardSelectionItem)
@@ -1152,6 +1179,25 @@ namespace typebeat.Game.Graphics.Carousel
         /// The length of the list along the axis, as of the last layout. At least that of the view.
         /// </summary>
         private double listLength;
+
+        private bool endsReachTheMiddle;
+
+        /// <summary>
+        /// Whether the list scrolls on until its first and its last panel are in the middle of the view, rather than stopping with them at
+        /// the ends of the view.
+        /// </summary>
+        protected bool EndsReachTheMiddle
+        {
+            get => endsReachTheMiddle;
+            set
+            {
+                if (endsReachTheMiddle == value)
+                    return;
+
+                endsReachTheMiddle = value;
+                selectionValid.Invalidate();
+            }
+        }
 
         /// <summary>
         /// How far an item's panel reaches from its middle along the axis, towards the start and towards the end of the list.

@@ -265,7 +265,10 @@ namespace typebeat.Game.Input.Bindings
             new KeyBinding(InputKey.TrackNext, GlobalAction.MusicNext),
             new KeyBinding(InputKey.F5, GlobalAction.MusicNext),
             new KeyBinding(InputKey.PlayPause, GlobalAction.MusicPlay),
-            new KeyBinding(InputKey.F3, GlobalAction.MusicPlay)
+            new KeyBinding(InputKey.F3, GlobalAction.MusicPlay),
+            // In song select F3 opens the options; F3 with F6 held still plays or pauses, there as anywhere. A binding of more keys is
+            // tried first. (After the plain one, so that it is added to stores that have that one already.)
+            new KeyBinding(new[] { InputKey.F6, InputKey.F3 }, GlobalAction.MusicPlay),
         };
     }
 
@@ -389,7 +392,8 @@ namespace typebeat.Game.Input.Bindings
         [LocalisableDescription(typeof(GlobalActionKeyBindingStrings), nameof(GlobalActionKeyBindingStrings.SelectPreviousRandom))]
         SelectPreviousRandom,
 
-        // The classic song select's Options button (see SongSelectChoice); the current song select has none.
+        // Song select's options: the classic one's Options button (see SongSelectChoice), and the current one's options wedge
+        // (see `HandWedgeOptions`).
         [LocalisableDescription(typeof(GlobalActionKeyBindingStrings), nameof(GlobalActionKeyBindingStrings.ToggleBeatmapOptions))]
         ToggleBeatmapOptions,
 
