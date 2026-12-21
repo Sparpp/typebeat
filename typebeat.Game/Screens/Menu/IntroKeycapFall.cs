@@ -14,17 +14,25 @@ using osu.Framework.Graphics.Rendering.Vertices;
 using osu.Framework.Graphics.Shaders;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.IO.Stores;
+using osu.Framework.Logging;
 using osuTK;
 using osuTK.Graphics;
+using SixLabors.Fonts;
+using SixLabors.ImageSharp.Drawing.Processing;
+using SixLabors.ImageSharp.Processing;
 using typebeat.Game.Graphics;
+using ImageColour = SixLabors.ImageSharp.Color;
+using ImagePoint = SixLabors.ImageSharp.PointF;
+using RgbaImage = SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgba32>;
 
 namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
     /// Lettered keycaps falling past the camera, drawn with flat polygons like <see cref="IntroKeyboard"/>: the intro rework's
-    /// After Effects comp "Keycap fall". Each keycap is the twelve edges of its outline as lines, the back ones showing
-    /// through, with its letter on its top. Farther keycaps are smaller, dimmer and fall a little slower, and no two ever
-    /// overlap. Every keycap is drawn, or only those in <see cref="Shown"/>, each at a size and in a tone of its own.
+    /// After Effects comp "Keycap fall", drawn as its models look. Each keycap is a black solid with a white bar along each
+    /// edge, so only the edges in front show, and its letter on its top in Segoe UI Bold. Farther keycaps are smaller, dimmer
+    /// and fall a little slower, and no two ever overlap. Every keycap is drawn, or only those in <see cref="Shown"/>, each at
+    /// a size and in a tone of its own.
     /// </summary>
     /// <remarks>
     /// The comp is 1920 by 1080, scaled to cover this drawable. Its camera looks into the screen from 2666.7 in front of the
@@ -50,19 +58,19 @@ namespace typebeat.Game.Screens.Menu
         private const float half_height = 4;
 
         /// <summary>
-        /// How thick the edges are.
+        /// Half the thickness of the square bars along the edges, which also run this far past each corner.
         /// </summary>
-        private const float line_mm = 0.5f;
+        private const float bar_half_mm = 0.25f;
 
         /// <summary>
-        /// How tall a capital letter on the top is. The letter sits just above the top.
+        /// How tall a capital letter on the top is. Each letter's ink is centred on the top, just above it.
         /// </summary>
         private const float letter_mm = 7.5f;
 
         private const float letter_lift_mm = 0.1f;
 
         /// <summary>
-        /// The farthest the outline reaches from the keycap's middle: from a base corner, with the line's thickness.
+        /// The farthest the keycap reaches from its middle: from a base corner, with the bar's thickness.
         /// </summary>
         private const float reach_mm = 13.6f;
 
@@ -161,6 +169,14 @@ namespace typebeat.Game.Screens.Menu
 
         private partial class FallShape : Drawable
         {
+            /// <summary>
+            /// The size Segoe UI Bold is rasterised at, in pixels to the em: a capital is about 112 pixels tall, enough for the
+            /// nearest keycap's letter on a large screen.
+            /// </summary>
+            private const float segoe_em = 160;
+
+            private const int glyph_padding = 2;
+
             private readonly IntroKeycapFall fall;
 
             private List<LitKeycap>? shown;
@@ -171,10 +187,16 @@ namespace typebeat.Game.Screens.Menu
                 set => shown = value == null ? null : new List<LitKeycap>(value);
             }
 
-            private readonly List<(Quad quad, float tone)> lines = new List<(Quad quad, float tone)>();
+            private readonly List<(Quad quad, float tone)> bars = new List<(Quad quad, float tone)>();
             private readonly List<(Quad quad, float tone, Texture texture)> letters = new List<(Quad quad, float tone, Texture texture)>();
-            private readonly Vector2[] corners = new Vector2[8];
             private readonly Glyph?[] glyphs = new Glyph?[26];
+            private readonly List<Texture> ownTextures = new List<Texture>();
+
+            private readonly bool[] facing = new bool[6];
+            private readonly float[] distances = new float[8];
+            private readonly List<Vector2> points = new List<Vector2>();
+            private readonly List<Vector2> outline = new List<Vector2>();
+            private readonly List<Vector2> clipped = new List<Vector2>();
 
             private IShader shader = null!;
             private Texture whitePixel = null!;
@@ -190,15 +212,64 @@ namespace typebeat.Game.Screens.Menu
                 whitePixel = renderer.WhitePixel;
                 shader = shaders.Load(VertexShaderDescriptor.TEXTURE_2, FragmentShaderDescriptor.TEXTURE);
 
+                if (!loadSegoeLetters(renderer))
+                    loadGameLetters(fonts);
+            }
+
+            /// <summary>
+            /// The comp's letters are Segoe UI Bold. Where it is installed, as on Windows, each letter is rasterised from it and
+            /// its ink measured exactly, so it lands as in the comp: its ink centred on the top, a capital letter_mm tall.
+            /// </summary>
+            private bool loadSegoeLetters(IRenderer renderer)
+            {
+                try
+                {
+                    if (!SystemFonts.TryGet("Segoe UI", out var family) || !family.GetAvailableStyles().Contains(FontStyle.Bold))
+                        return false;
+
+                    var font = family.CreateFont(segoe_em, FontStyle.Bold);
+                    var options = new TextOptions(font);
+                    float mm = letter_mm / TextMeasurer.MeasureBounds("H", options).Height;
+
+                    for (int i = 0; i < glyphs.Length; i++)
+                    {
+                        string letter = ((char)('A' + i)).ToString();
+                        var ink = TextMeasurer.MeasureBounds(letter, options);
+                        int width = (int)MathF.Ceiling(ink.Width) + glyph_padding * 2;
+                        int height = (int)MathF.Ceiling(ink.Height) + glyph_padding * 2;
+
+                        var image = new RgbaImage(width, height);
+                        image.Mutate(c => c.DrawText(letter, font, ImageColour.White, new ImagePoint(glyph_padding - ink.X, glyph_padding - ink.Y)));
+
+                        var texture = renderer.CreateTexture(width, height);
+                        texture.SetData(new TextureUpload(image));
+                        ownTextures.Add(texture);
+
+                        // The ink starts glyph_padding in from the texture's top left corner.
+                        glyphs[i] = new Glyph(texture, new RectangleF((-ink.Width / 2 - glyph_padding) * mm, (-ink.Height / 2 - glyph_padding) * mm, width * mm, height * mm));
+                    }
+
+                    return true;
+                }
+                catch (Exception e)
+                {
+                    Logger.Log($"The intro's keycap letters could not be drawn in Segoe UI Bold, so they use the game's font: {e.Message}");
+                    return false;
+                }
+            }
+
+            /// <summary>
+            /// Without Segoe UI, the game's Torus Bold, each glyph centred on the top in the same way.
+            /// </summary>
+            private void loadGameLetters(FontStore fonts)
+            {
                 string font = OsuFont.GetFont(weight: FontWeight.Bold).FontName;
                 var capital = fonts.Get(font, 'H');
 
                 if (capital == null || capital.Height <= 0)
                     return;
 
-                // Scaled so a capital is letter_mm tall, and placed so the middle of the capitals is the middle of the top.
                 float mm = letter_mm / capital.Height;
-                float middle = capital.YOffset + capital.Height / 2;
 
                 for (int i = 0; i < glyphs.Length; i++)
                 {
@@ -207,7 +278,7 @@ namespace typebeat.Game.Screens.Menu
                     if (glyph?.Texture == null)
                         continue;
 
-                    glyphs[i] = new Glyph(glyph.Texture, new RectangleF(-glyph.Width / 2 * mm, (glyph.YOffset - middle) * mm, glyph.Width * mm, glyph.Height * mm));
+                    glyphs[i] = new Glyph(glyph.Texture, new RectangleF(-glyph.Width / 2 * mm, -glyph.Height / 2 * mm, glyph.Width * mm, glyph.Height * mm));
                 }
             }
 
@@ -215,7 +286,7 @@ namespace typebeat.Game.Screens.Menu
             {
                 base.Update();
 
-                lines.Clear();
+                bars.Clear();
                 letters.Clear();
                 Invalidate(Invalidation.DrawNode);
 
@@ -253,7 +324,7 @@ namespace typebeat.Game.Screens.Menu
             }
 
             /// <summary>
-            /// Adds a keycap's edges and letter.
+            /// Adds a keycap's bars and letter.
             /// </summary>
             /// <param name="i">Its place in the layout.</param>
             /// <param name="time">Seconds into the fall.</param>
@@ -267,24 +338,26 @@ namespace typebeat.Game.Screens.Menu
                 int row = i * row_length;
                 var middle = middleOf(i, time);
                 var pose = new Pose(near, middle.X, middle.Y, angle(row, 7, time), angle(row, 8, time), angle(row, 9, time), scale, offset);
-                float width = Math.Max(0.5f, line_mm * pixels_per_mm * near * scale);
+                var camera = pose.CameraInKeycap();
 
-                // The base's corners, then the top's, each in order around it. The top faces the camera.
-                for (int c = 0; c < 4; c++)
+                for (int f = 0; f < Solid.Normals.Length; f++)
+                    facing[f] = Vector3.Dot(Solid.Normals[f], camera) > Solid.Offsets[f];
+
+                // The black solid hides the half of each bar inside it, and the bars along its back. What shows of a bar is
+                // what lies beyond a face turned to the camera, and on the outline also what reaches past the outline.
+                for (int e = 0; e < Solid.Edges.Length; e++)
                 {
-                    float sx = c == 0 || c == 3 ? -1 : 1;
-                    float sy = c < 2 ? -1 : 1;
+                    var edge = Solid.Edges[e];
+                    bool seenA = facing[edge.FaceA], seenB = facing[edge.FaceB];
 
-                    corners[c] = pose.Project(new Vector3(sx * base_half, sy * base_half, half_height));
-                    corners[c + 4] = pose.Project(new Vector3(sx * top_half, sy * top_half, -half_height));
-                }
+                    if (seenA)
+                        addBarBeyond(e, edge.FaceA, pose, tone);
 
-                // Nothing hides anything, so every edge is drawn.
-                for (int c = 0; c < 4; c++)
-                {
-                    addLine(corners[c], corners[(c + 1) % 4], width, tone);
-                    addLine(corners[c + 4], corners[(c + 1) % 4 + 4], width, tone);
-                    addLine(corners[c], corners[c + 4], width, tone);
+                    if (seenB)
+                        addBarBeyond(e, edge.FaceB, pose, tone);
+
+                    if (seenA != seenB)
+                        addBarPastOutline(e, seenA ? edge.FaceA : edge.FaceB, pose, tone);
                 }
 
                 if (glyphs[keycap_letters[i] - 'A'] is Glyph glyph)
@@ -301,6 +374,114 @@ namespace typebeat.Game.Screens.Menu
             }
 
             /// <summary>
+            /// Adds the part of an edge's bar that lies outside the solid beyond one of the edge's faces.
+            /// </summary>
+            private void addBarBeyond(int edge, int face, Pose pose, float tone)
+            {
+                var bar = Solid.Bars[edge];
+                var normal = Solid.Normals[face];
+
+                for (int c = 0; c < bar.Length; c++)
+                    distances[c] = Vector3.Dot(normal, bar[c]) - Solid.Offsets[face];
+
+                points.Clear();
+
+                for (int c = 0; c < bar.Length; c++)
+                {
+                    if (distances[c] > 0)
+                        points.Add(pose.Project(bar[c]));
+                }
+
+                foreach (var (a, b) in Solid.BarEdges)
+                {
+                    if (distances[a] > 0 != distances[b] > 0)
+                        points.Add(pose.Project(Vector3.Lerp(bar[a], bar[b], distances[a] / (distances[a] - distances[b]))));
+                }
+
+                convexHull(points, outline);
+                addPolygon(outline, tone);
+            }
+
+            /// <summary>
+            /// Adds the part of an outline edge's bar that reaches past the outline, on the side away from the face that shows.
+            /// </summary>
+            private void addBarPastOutline(int edge, int seenFace, Pose pose, float tone)
+            {
+                points.Clear();
+
+                foreach (var corner in Solid.Bars[edge])
+                    points.Add(pose.Project(corner));
+
+                convexHull(points, outline);
+
+                var from = pose.Project(Solid.Corners[Solid.Edges[edge].A]);
+                var to = pose.Project(Solid.Corners[Solid.Edges[edge].B]);
+                var inside = pose.Project(Solid.Middles[seenFace]);
+
+                float side(Vector2 p) => (to.X - from.X) * (p.Y - from.Y) - (to.Y - from.Y) * (p.X - from.X);
+                float away = side(inside) > 0 ? -1 : 1;
+
+                clipped.Clear();
+
+                for (int k = 0; k < outline.Count; k++)
+                {
+                    var p = outline[k];
+                    var q = outline[(k + 1) % outline.Count];
+                    float sp = side(p) * away, sq = side(q) * away;
+
+                    if (sp >= 0)
+                        clipped.Add(p);
+
+                    if (sp >= 0 != sq >= 0)
+                        clipped.Add(p + (q - p) * (sp / (sp - sq)));
+                }
+
+                addPolygon(clipped, tone);
+            }
+
+            /// <summary>
+            /// Adds a convex polygon as a fan of triangles, each a quad with its last corner doubled.
+            /// </summary>
+            private void addPolygon(List<Vector2> polygon, float tone)
+            {
+                for (int k = 1; k + 1 < polygon.Count; k++)
+                    bars.Add((new Quad(polygon[0], polygon[k], polygon[k + 1], polygon[k + 1]), tone));
+            }
+
+            /// <summary>
+            /// The convex hull of <paramref name="input"/>, in order round it, into <paramref name="output"/>.
+            /// </summary>
+            private static void convexHull(List<Vector2> input, List<Vector2> output)
+            {
+                output.Clear();
+
+                if (input.Count < 3)
+                    return;
+
+                input.Sort((a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y));
+
+                static float turn(Vector2 o, Vector2 a, Vector2 b) => (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
+
+                // Lower half, then upper half, each dropping corners that turn the wrong way.
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    int start = output.Count;
+
+                    for (int k = 0; k < input.Count; k++)
+                    {
+                        var p = input[pass == 0 ? k : input.Count - 1 - k];
+
+                        while (output.Count >= start + 2 && turn(output[^2], output[^1], p) <= 0)
+                            output.RemoveAt(output.Count - 1);
+
+                        output.Add(p);
+                    }
+
+                    output.RemoveAt(output.Count - 1);
+                }
+            }
+
+            /// <summary>
             /// A keycap's angle about one axis at a time: its rest angle, wobbling.
             /// </summary>
             /// <param name="row">Where the keycap's row starts in <see cref="layout"/>.</param>
@@ -309,29 +490,21 @@ namespace typebeat.Game.Screens.Menu
             private static float angle(int row, int axis, float time)
                 => layout[row + axis] + layout[row + axis + 3] * MathF.Sin(MathF.Tau * layout[row + axis + 6] * time + layout[row + axis + 9]);
 
-            /// <summary>
-            /// A line from <paramref name="from"/> to <paramref name="to"/> as a quad, with square ends so corners meet.
-            /// </summary>
-            private void addLine(Vector2 from, Vector2 to, float width, float tone)
-            {
-                var along = to - from;
-
-                if (along.LengthSquared < 1e-6f)
-                    return;
-
-                along = along.Normalized() * (width / 2);
-                var across = new Vector2(-along.Y, along.X);
-
-                lines.Add((new Quad(from - along + across, to + along + across, from - along - across, to + along - across), tone));
-            }
-
             protected override DrawNode CreateDrawNode() => new FallDrawNode(this);
+
+            protected override void Dispose(bool isDisposing)
+            {
+                base.Dispose(isDisposing);
+
+                foreach (var texture in ownTextures)
+                    texture.Dispose();
+            }
 
             private class FallDrawNode : DrawNode
             {
                 protected new FallShape Source => (FallShape)base.Source;
 
-                private readonly List<(Quad quad, float tone)> lines = new List<(Quad quad, float tone)>();
+                private readonly List<(Quad quad, float tone)> bars = new List<(Quad quad, float tone)>();
                 private readonly List<(Quad quad, float tone, Texture texture)> letters = new List<(Quad quad, float tone, Texture texture)>();
 
                 private IShader shader = null!;
@@ -349,8 +522,8 @@ namespace typebeat.Game.Screens.Menu
 
                     shader = Source.shader;
                     whitePixel = Source.whitePixel;
-                    lines.Clear();
-                    lines.AddRange(Source.lines);
+                    bars.Clear();
+                    bars.AddRange(Source.bars);
                     letters.Clear();
                     letters.AddRange(Source.letters);
                 }
@@ -359,16 +532,16 @@ namespace typebeat.Game.Screens.Menu
                 {
                     base.Draw(renderer);
 
-                    if (lines.Count == 0 && letters.Count == 0)
+                    if (bars.Count == 0 && letters.Count == 0)
                         return;
 
                     vertexBatch ??= renderer.CreateQuadBatch<TexturedVertex2D>(1024, 2);
 
                     shader.Bind();
 
-                    // No two keycaps overlap, so all the lines can go first and all the letters after, each letter covering
-                    // any back edge behind it.
-                    foreach (var (quad, tone) in lines)
+                    // No two keycaps overlap, and a letter never reaches its top's edges, so the bars can all go first and the
+                    // letters after.
+                    foreach (var (quad, tone) in bars)
                         renderer.DrawQuad(whitePixel, toScreen(quad), colour(tone), null, vertexBatch.AddAction);
 
                     foreach (var (quad, tone, texture) in letters)
@@ -384,7 +557,7 @@ namespace typebeat.Game.Screens.Menu
                     Vector2Extensions.Transform(quad.BottomRight, DrawInfo.Matrix));
 
                 /// <summary>
-                /// Grey rather than see-through white: the same on the intro's black, and overlapping line ends stay even.
+                /// Grey rather than see-through white: the same on the intro's black, and overlapping bar ends stay even.
                 /// </summary>
                 private ColourInfo colour(float tone)
                 {
@@ -431,6 +604,117 @@ namespace typebeat.Game.Screens.Menu
             {
                 Texture = texture;
                 Rectangle = rectangle;
+            }
+        }
+
+        /// <summary>
+        /// The keycap as the comp's model is built, in millimetres about its middle, in the comp's axes (x right, y down, z
+        /// away from the camera): a frustum with an 18 mm square base 4 mm behind its middle and a 15 mm square top 4 mm in
+        /// front of it, and along each of its twelve edges a square bar 0.5 mm thick that runs 0.25 mm past both corners.
+        /// </summary>
+        private static class Solid
+        {
+            /// <summary>
+            /// The base's corners in order round it, then the top's in the same order.
+            /// </summary>
+            public static readonly Vector3[] Corners =
+            {
+                new Vector3(-base_half, -base_half, half_height), new Vector3(base_half, -base_half, half_height),
+                new Vector3(base_half, base_half, half_height), new Vector3(-base_half, base_half, half_height),
+                new Vector3(-top_half, -top_half, -half_height), new Vector3(top_half, -top_half, -half_height),
+                new Vector3(top_half, top_half, -half_height), new Vector3(-top_half, top_half, -half_height),
+            };
+
+            /// <summary>
+            /// The faces by their corners: the top, the base and the four sides.
+            /// </summary>
+            private static readonly int[][] faces =
+            {
+                new[] { 4, 5, 6, 7 }, new[] { 0, 1, 2, 3 },
+                new[] { 0, 1, 5, 4 }, new[] { 1, 2, 6, 5 }, new[] { 2, 3, 7, 6 }, new[] { 3, 0, 4, 7 },
+            };
+
+            /// <summary>
+            /// Each face's plane: the points p with Dot(Normals[f], p) equal to Offsets[f], the normal pointing out of the solid.
+            /// </summary>
+            public static readonly Vector3[] Normals = new Vector3[6];
+
+            /// <inheritdoc cref="Normals"/>
+            public static readonly float[] Offsets = new float[6];
+
+            /// <summary>
+            /// Each face's middle.
+            /// </summary>
+            public static readonly Vector3[] Middles = new Vector3[6];
+
+            /// <summary>
+            /// The edges: their two corners and the two faces they join.
+            /// </summary>
+            public static readonly (int A, int B, int FaceA, int FaceB)[] Edges;
+
+            /// <summary>
+            /// Each edge's bar as its eight corners: four round one end, then four round the other in the same order.
+            /// </summary>
+            public static readonly Vector3[][] Bars;
+
+            /// <summary>
+            /// A bar's twelve edges, by its corners.
+            /// </summary>
+            public static readonly (int, int)[] BarEdges = { (0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7) };
+
+            static Solid()
+            {
+                var edges = new Dictionary<(int, int), List<int>>();
+
+                for (int f = 0; f < faces.Length; f++)
+                {
+                    var p = faces[f].Select(c => Corners[c]).ToArray();
+                    var middle = (p[0] + p[1] + p[2] + p[3]) / 4;
+                    var normal = Vector3.Normalize(Vector3.Cross(p[1] - p[0], p[2] - p[0]));
+
+                    // The solid's middle is the origin, so an outward normal points away from it.
+                    if (Vector3.Dot(normal, middle) < 0)
+                        normal = -normal;
+
+                    Normals[f] = normal;
+                    Offsets[f] = Vector3.Dot(normal, p[0]);
+                    Middles[f] = middle;
+
+                    for (int k = 0; k < 4; k++)
+                    {
+                        int a = faces[f][k], b = faces[f][(k + 1) % 4];
+                        var key = (Math.Min(a, b), Math.Max(a, b));
+
+                        if (!edges.TryGetValue(key, out var joined))
+                            edges[key] = joined = new List<int>();
+
+                        joined.Add(f);
+                    }
+                }
+
+                Edges = edges.Select(e => (e.Key.Item1, e.Key.Item2, e.Value[0], e.Value[1])).ToArray();
+                Bars = Edges.Select(e => bar(Corners[e.A], Corners[e.B])).ToArray();
+            }
+
+            private static Vector3[] bar(Vector3 from, Vector3 to)
+            {
+                var along = Vector3.Normalize(to - from);
+
+                // As the model was built: a bar's sides square to the keycap's top, and the sloping side edges' to its x axis.
+                var side = Vector3.Normalize(Math.Abs(along.Z) < 0.9f ? Vector3.Cross(along, -Vector3.UnitZ) : Vector3.Cross(along, Vector3.UnitX));
+                var other = Vector3.Normalize(Vector3.Cross(along, side));
+
+                var corners = new Vector3[8];
+                var ends = new[] { from - along * bar_half_mm, to + along * bar_half_mm };
+                var round = new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) };
+
+                for (int end = 0; end < 2; end++)
+                {
+                    for (int k = 0; k < 4; k++)
+                        corners[end * 4 + k] = ends[end] + side * (round[k].Item1 * bar_half_mm) + other * (round[k].Item2 * bar_half_mm);
+                }
+
+                return corners;
             }
         }
 
@@ -483,6 +767,15 @@ namespace typebeat.Game.Screens.Menu
                 float f = camera_zoom / (world.Z + camera_zoom);
 
                 return offset + new Vector2(comp_width / 2 + (world.X - comp_width / 2) * f, comp_height / 2 + (world.Y - comp_height / 2) * f) * scale;
+            }
+
+            /// <summary>
+            /// Where the camera is, in millimetres from the keycap's middle along its own axes.
+            /// </summary>
+            public Vector3 CameraInKeycap()
+            {
+                var v = (new Vector3(comp_width / 2, comp_height / 2, -camera_zoom) - middle) / pixels_per_mm;
+                return row0 * v.X + row1 * v.Y + row2 * v.Z;
             }
         }
 
