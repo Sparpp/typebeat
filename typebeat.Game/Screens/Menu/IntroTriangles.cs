@@ -166,14 +166,15 @@ namespace typebeat.Game.Screens.Menu
             private const double keyboard_spin = 900;
 
             /// <summary>
-            /// The keyboard lands in pose 2 and goes, and the falling keycaps start flashing into view (frame 79.5). They fall
-            /// from here, hidden, and each flash lights up one of them.
+            /// The keyboard lands in pose 2 and goes, and the keycaps start flashing into view (frame 79.5). They wait behind
+            /// the scene, hidden and held still at the first moment of their fall, and each flash lights up one of them.
             /// </summary>
             private const double keyboard_rest = keyboard_spin + IntroKeyboard.SPIN_DURATION;
 
             /// <summary>
             /// A new flash every 22 ms, the rate the old intro's glitch squares appeared at, so there is one flash for each
             /// square it would have shown. Each lights up one keycap for 66 ms with no fade, so three are lit at a time.
+            /// Which keycap, and how bright, follows the square: see <see cref="flashKeycap"/>.
             /// </summary>
             private const double flash_interval = 22;
 
@@ -257,8 +258,8 @@ namespace typebeat.Game.Screens.Menu
 
             private readonly List<int> flashCells = new List<int>();
             private readonly List<int> flashBag = new List<int>();
-            private readonly List<int> flashKeycaps = new List<int>();
-            private readonly List<int> litKeycaps = new List<int>();
+            private readonly List<IntroKeycapFall.LitKeycap> flashKeycaps = new List<IntroKeycapFall.LitKeycap>();
+            private readonly List<IntroKeycapFall.LitKeycap> litKeycaps = new List<IntroKeycapFall.LitKeycap>();
 
             protected override void Update()
             {
@@ -290,23 +291,44 @@ namespace typebeat.Game.Screens.Menu
                 }
 
                 fall.Shown = litKeycaps;
-                fall.FallTime = (now - keyboard_rest) / 1000;
             }
 
             /// <summary>
-            /// The keycap the <paramref name="n"/>th flash lights up: the one nearest the spot of its cell as it starts, other
-            /// than those the flashes still showing have lit.
+            /// The keycap the <paramref name="n"/>th flash lights up, standing for the glitch square the old intro would have
+            /// shown in its place. Like those squares, it is (random + 0.2) * 80 units wide, so 16 to 96, and an outline or
+            /// filled at even odds, so the flashes keep the squares' even mix of big and small, bright and dim. It lights the
+            /// keycap nearest the spot of its cell that no flash has lit yet and that keeps clear of the keycaps still lit,
+            /// drawn at the point of the comp's range of keycap sizes (a quarter of full size to full) that the square's size
+            /// sits at in 16 to 96. A filled square lights it white and an outline a faded grey, the tones of the comp's
+            /// nearest and farthest keycaps.
             /// </summary>
-            private int flashKeycap(int n)
+            private IntroKeycapFall.LitKeycap flashKeycap(int n)
             {
                 int stillShowing = Math.Max(1, (int)Math.Ceiling(flash_length / flash_interval) - 1);
 
                 while (flashKeycaps.Count <= n)
                 {
-                    int k = flashKeycaps.Count;
-                    int cell = flashCell(k);
+                    int cell = flashCell(flashKeycaps.Count);
+                    bool outline = RNG.NextBool();
+                    float size = (RNG.NextSingle() + 0.2f) * 80;
 
-                    flashKeycaps.Add(fall.NearestKeycap(new Vector2(flash_columns[cell % 5], flash_rows[cell / 5]), k * flash_interval / 1000, flashKeycaps.TakeLast(stillShowing)));
+                    float near = 0.25f + 0.75f * (size - 16) / 80;
+                    float tone = outline ? 0.45f : 1;
+                    var stillLit = flashKeycaps.TakeLast(stillShowing).ToList();
+                    var lit = new IntroKeycapFall.LitKeycap(-1, near, tone);
+
+                    foreach (int keycap in fall.KeycapsNearest(new Vector2(flash_columns[cell % 5], flash_rows[cell / 5]), fall.FallTime))
+                    {
+                        var candidate = new IntroKeycapFall.LitKeycap(keycap, near, tone);
+
+                        if (flashKeycaps.Any(k => k.Index == keycap) || stillLit.Any(k => k.Index >= 0 && fall.CouldTouch(candidate, k, fall.FallTime)))
+                            continue;
+
+                        lit = candidate;
+                        break;
+                    }
+
+                    flashKeycaps.Add(lit);
                 }
 
                 return flashKeycaps[n];

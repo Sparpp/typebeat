@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
@@ -23,7 +24,7 @@ namespace typebeat.Game.Screens.Menu
     /// Lettered keycaps falling past the camera, drawn with flat polygons like <see cref="IntroKeyboard"/>: the intro rework's
     /// After Effects comp "Keycap fall". Each keycap is the twelve edges of its outline as lines, the back ones showing
     /// through, with its letter on its top. Farther keycaps are smaller, dimmer and fall a little slower, and no two ever
-    /// overlap. Every keycap is drawn, or only those in <see cref="Shown"/>.
+    /// overlap. Every keycap is drawn, or only those in <see cref="Shown"/>, each at a size and in a tone of its own.
     /// </summary>
     /// <remarks>
     /// The comp is 1920 by 1080, scaled to cover this drawable. Its camera looks into the screen from 2666.7 in front of the
@@ -86,52 +87,64 @@ namespace typebeat.Game.Screens.Menu
         public double FallTime { get; set; }
 
         /// <summary>
-        /// The keycaps drawn, by their place in the layout, each in full: all of them when null, as by default.
+        /// The keycaps drawn, each in full at its own size and in its own tone: all of them, as the comp has them, when null, as
+        /// by default.
         /// </summary>
-        public IReadOnlyList<int>? Shown
+        public IReadOnlyList<LitKeycap>? Shown
         {
             get => shape.Shown;
             set => shape.Shown = value;
         }
 
         /// <summary>
-        /// The keycap whose middle is nearest a point of this drawable at a moment of the fall, out of those whose middle is
-        /// in view then, or -1 if none is.
+        /// The keycaps whose middle is in view at a moment of the fall, nearest a point of this drawable first.
         /// </summary>
         /// <param name="position">The point, in fractions of this drawable's size.</param>
         /// <param name="fallTime">Seconds into the fall.</param>
-        /// <param name="exclude">Keycaps not to pick.</param>
-        public int NearestKeycap(Vector2 position, double fallTime, IEnumerable<int>? exclude = null)
+        public IEnumerable<int> KeycapsNearest(Vector2 position, double fallTime)
         {
-            var size = DrawWidth > 0 && DrawHeight > 0 ? DrawSize : new Vector2(comp_width, comp_height);
-            float scale = Math.Max(size.X / comp_width, size.Y / comp_height);
-            var offset = (size - new Vector2(comp_width, comp_height) * scale) / 2;
+            var size = drawnSize;
             var target = position * size;
-            var excluded = exclude == null ? null : new HashSet<int>(exclude);
-
-            int nearest = -1;
-            float nearestDistance = float.MaxValue;
+            var inView = new List<(int index, float distance)>();
 
             for (int i = 0; i < keycap_letters.Length; i++)
             {
-                if (excluded?.Contains(i) == true)
-                    continue;
+                var middle = drawnMiddle(i, fallTime);
 
-                var middle = offset + middleOf(i, (float)fallTime) * scale;
-
-                if (middle.X < 0 || middle.Y < 0 || middle.X > size.X || middle.Y > size.Y)
-                    continue;
-
-                float distance = (middle - target).LengthSquared;
-
-                if (distance < nearestDistance)
-                {
-                    nearest = i;
-                    nearestDistance = distance;
-                }
+                if (middle.X >= 0 && middle.Y >= 0 && middle.X <= size.X && middle.Y <= size.Y)
+                    inView.Add((i, (middle - target).LengthSquared));
             }
 
-            return nearest;
+            return inView.OrderBy(k => k.distance).Select(k => k.index);
+        }
+
+        /// <summary>
+        /// Whether two keycaps, each at its own size, could touch at a moment of the fall: whether the circles round all that
+        /// each could cover meet.
+        /// </summary>
+        public bool CouldTouch(LitKeycap a, LitKeycap b, double fallTime)
+        {
+            float scale = Math.Max(drawnSize.X / comp_width, drawnSize.Y / comp_height);
+            float reach(LitKeycap k) => reach_mm * pixels_per_mm * (k.Near > 0 ? k.Near : layout[k.Index * row_length]) * scale;
+
+            return (drawnMiddle(a.Index, fallTime) - drawnMiddle(b.Index, fallTime)).Length < reach(a) + reach(b);
+        }
+
+        /// <summary>
+        /// This drawable's size, or the comp's before it has one.
+        /// </summary>
+        private Vector2 drawnSize => DrawWidth > 0 && DrawHeight > 0 ? DrawSize : new Vector2(comp_width, comp_height);
+
+        /// <summary>
+        /// Where a keycap's middle draws in this drawable at a moment of the fall.
+        /// </summary>
+        private Vector2 drawnMiddle(int index, double fallTime)
+        {
+            var size = drawnSize;
+            float scale = Math.Max(size.X / comp_width, size.Y / comp_height);
+            var offset = (size - new Vector2(comp_width, comp_height) * scale) / 2;
+
+            return offset + middleOf(index, (float)fallTime) * scale;
         }
 
         /// <summary>
@@ -150,12 +163,12 @@ namespace typebeat.Game.Screens.Menu
         {
             private readonly IntroKeycapFall fall;
 
-            private List<int>? shown;
+            private List<LitKeycap>? shown;
 
-            public IReadOnlyList<int>? Shown
+            public IReadOnlyList<LitKeycap>? Shown
             {
                 get => shown;
-                set => shown = value == null ? null : new List<int>(value);
+                set => shown = value == null ? null : new List<LitKeycap>(value);
             }
 
             private readonly List<(Quad quad, float tone)> lines = new List<(Quad quad, float tone)>();
@@ -215,10 +228,10 @@ namespace typebeat.Game.Screens.Menu
 
                 if (shown != null)
                 {
-                    foreach (int i in shown)
+                    foreach (var lit in shown)
                     {
-                        if (i >= 0 && i < keycap_letters.Length)
-                            addKeycap(i, time, scale, offset);
+                        if (lit.Index >= 0 && lit.Index < keycap_letters.Length)
+                            addKeycap(lit.Index, time, scale, offset, lit.Near > 0 ? lit.Near : layout[lit.Index * row_length], lit.Tone);
                     }
 
                     return;
@@ -233,17 +246,27 @@ namespace typebeat.Game.Screens.Menu
                     if (middle.X + reach < 0 || middle.X - reach > DrawWidth || middle.Y + reach < 0 || middle.Y - reach > DrawHeight)
                         continue;
 
-                    addKeycap(i, time, scale, offset);
+                    // Farther keycaps are dimmer, as in the comp.
+                    float near = layout[i * row_length];
+                    addKeycap(i, time, scale, offset, near, Math.Max(0.45f, 0.45f + 0.55f * (near - 0.25f) / 0.75f));
                 }
             }
 
-            private void addKeycap(int i, float time, float scale, Vector2 offset)
+            /// <summary>
+            /// Adds a keycap's edges and letter.
+            /// </summary>
+            /// <param name="i">Its place in the layout.</param>
+            /// <param name="time">Seconds into the fall.</param>
+            /// <param name="scale">Drawn pixels per comp pixel.</param>
+            /// <param name="offset">Where the comp's top left corner draws.</param>
+            /// <param name="near">How big to draw it, as a fraction of its full size: nearer or farther along the line of sight
+            /// through its middle than the comp has it, if not its own.</param>
+            /// <param name="tone">Its tone, from 0 (black) to 1 (white).</param>
+            private void addKeycap(int i, float time, float scale, Vector2 offset, float near, float tone)
             {
                 int row = i * row_length;
-                float near = layout[row];
                 var middle = middleOf(i, time);
                 var pose = new Pose(near, middle.X, middle.Y, angle(row, 7, time), angle(row, 8, time), angle(row, 9, time), scale, offset);
-                float tone = Math.Max(0.45f, 0.45f + 0.55f * (near - 0.25f) / 0.75f);
                 float width = Math.Max(0.5f, line_mm * pixels_per_mm * near * scale);
 
                 // The base's corners, then the top's, each in order around it. The top faces the camera.
@@ -375,6 +398,24 @@ namespace typebeat.Game.Screens.Menu
                     base.Dispose(isDisposing);
                     vertexBatch?.Dispose();
                 }
+            }
+        }
+
+        /// <summary>
+        /// A keycap to draw: its place in the layout, how big to draw it as a fraction of its full size (0 for the size the
+        /// comp gives it), and its tone from 0 (black) to 1 (white).
+        /// </summary>
+        public readonly struct LitKeycap
+        {
+            public readonly int Index;
+            public readonly float Near;
+            public readonly float Tone;
+
+            public LitKeycap(int index, float near, float tone)
+            {
+                Index = index;
+                Near = near;
+                Tone = tone;
             }
         }
 

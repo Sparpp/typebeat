@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -46,16 +47,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 fall.FallTime = 0;
                 fall.TransformTo(nameof(IntroKeycapFall.FallTime), 6.0, 6000);
             });
-            AddStep("light up the keycaps nearest three spots of the grid", () =>
+            AddStep("hold still", () => fall?.ClearTransforms());
+            AddStep("light up a big white, a middling grey and a small white keycap", () =>
             {
                 if (fall == null)
                     return;
 
-                int topLeft = fall.NearestKeycap(new Vector2(0.1f, 0.2f), fall.FallTime);
-                int middle = fall.NearestKeycap(new Vector2(0.5f), fall.FallTime, new[] { topLeft });
-                int bottomRight = fall.NearestKeycap(new Vector2(0.9f, 0.8f), fall.FallTime, new[] { topLeft, middle });
+                int topLeft = fall.KeycapsNearest(new Vector2(0.1f, 0.2f), fall.FallTime).First();
+                int middle = fall.KeycapsNearest(new Vector2(0.5f), fall.FallTime).First();
+                int bottomRight = fall.KeycapsNearest(new Vector2(0.9f, 0.8f), fall.FallTime).First();
 
-                fall.Shown = new[] { topLeft, middle, bottomRight };
+                fall.Shown = new[]
+                {
+                    new IntroKeycapFall.LitKeycap(topLeft, 1, 1),
+                    new IntroKeycapFall.LitKeycap(middle, 0.6f, 0.45f),
+                    new IntroKeycapFall.LitKeycap(bottomRight, 0.25f, 1),
+                };
             });
             AddStep("all of them", () =>
             {
