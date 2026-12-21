@@ -47,11 +47,11 @@ namespace typebeat.Game.Configuration
             if (string.IsNullOrEmpty(value) || !Colour4.TryParseHex(value, out var colour))
                 colour = Colour4.FromHex(DEFAULT_BACKGROUND_FILL_COLOUR);
 
-            return colour.Opacity(1);
+            return colour.Opacity(1f);
         }
 
         /// <summary>The stored spelling of a <see cref="OsuSetting.BackgroundFillColour"/>: opaque <c>#rrggbb</c>.</summary>
-        public static string FormatBackgroundFillColour(Colour4 colour) => colour.Opacity(1).ToHex().ToLowerInvariant();
+        public static string FormatBackgroundFillColour(Colour4 colour) => colour.Opacity(1f).ToHex().ToLowerInvariant();
 
         /// <summary>
         /// Starts the hitsound volume from the volume gameplay samples played at before it existed, the
