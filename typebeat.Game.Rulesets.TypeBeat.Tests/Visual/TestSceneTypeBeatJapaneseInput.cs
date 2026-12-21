@@ -8,8 +8,10 @@ using NUnit.Framework;
 using osu.Framework;
 using osu.Framework.Input;
 using osu.Framework.Testing;
+using osuTK.Graphics;
 using osuTK.Input;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Replays.Legacy;
 using typebeat.Game.Rulesets.Scoring;
@@ -96,6 +98,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 frames.Single(f => f.IsConfigExtended).JapaneseRomajiInput
                 && new string(frames.Where(f => !f.IsConfig && !f.IsConfigExtended).Select(f => f.Character).ToArray()) == moon + "to" + angel);
             AddAssert("legacy replay reproduces the play", reDerivedMatchesLive);
+        }
+
+        [Test]
+        public void TestRomajiGuideFollowsTheTextColour()
+        {
+            load();
+            AddUntilStep("the guide is shown", () => stage.JapaneseRomajiGuide == (string.Empty, "tsuki"));
+            AddAssert("it wears the default lyric colours", () => stage.JapaneseRomajiGuideColours,
+                () => Is.EqualTo(guideColoursFor(OsuConfigManager.DEFAULT_GAMEPLAY_TEXT_COLOUR)));
+            AddStep("pick an orange text colour", () => LocalConfig.SetValue(OsuSetting.GameplayTextColour, "#ff8000"));
+            AddUntilStep("the guide repaints in it at once", () => stage.JapaneseRomajiGuideColours == guideColoursFor("#ff8000"));
+            AddStep("restore the text colour", () => LocalConfig.SetValue(OsuSetting.GameplayTextColour, OsuConfigManager.DEFAULT_GAMEPLAY_TEXT_COLOUR));
+        }
+
+        private static (Color4 Typed, Color4 Remaining) guideColoursFor(string setting)
+        {
+            var colours = LyricTextColours.For(OsuConfigManager.ParseGameplayTextColour(setting));
+            return (colours.Typed, colours.Untyped);
         }
 
         [Test]

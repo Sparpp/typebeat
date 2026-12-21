@@ -524,6 +524,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 if (imeCompositionText.IsNotNull())
                     imeCompositionText.Colour = textColours.Untyped;
+
+                if (romajiTyped.IsNotNull())
+                {
+                    romajiTyped.Colour = textColours.Typed;
+                    romajiRemaining.Colour = textColours.Untyped;
+                }
             }, true);
 
             // Line spacing is user-adjustable and applies live: a change invalidates the laid-out
@@ -593,8 +599,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 Alpha = 0f,
                 Children = new Drawable[]
                 {
-                    romajiTyped = romajiText(TypeBeatStyle.TypedChar),
-                    romajiRemaining = romajiText(TypeBeatStyle.UntypedChar),
+                    romajiTyped = romajiText(textColours.Typed),
+                    romajiRemaining = romajiText(textColours.Untyped),
                 },
             };
 
@@ -807,6 +813,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
         /// <summary>The romaji guide's horizontal centre in screen space.</summary>
         public float JapaneseRomajiGuideScreenCentreX => romajiGuide.ScreenSpaceDrawQuad.Centre.X;
+
+        /// <summary>The colours of the romaji guide's typed and remaining letters, for tests.</summary>
+        public (Color4 Typed, Color4 Remaining) JapaneseRomajiGuideColours => (romajiTyped.Colour.AverageColour, romajiRemaining.Colour.AverageColour);
 
         private void updateRomajiGuide(LyricLineDisplay display, int line, int caret)
         {
