@@ -9,7 +9,7 @@ using typebeat.Game.Beatmaps;
 namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
-    /// Picks the beatdrop map's words the intro shows in place of its flashes. Words go by when they start: each one shows
+    /// Picks the beatdrop map's words the intro shows in place of its resting keyboard. Words go by when they start: each one shows
     /// from its start until the next one starts, so a word stays up through a pause until the next replaces it.
     /// </summary>
     public static class IntroLyrics

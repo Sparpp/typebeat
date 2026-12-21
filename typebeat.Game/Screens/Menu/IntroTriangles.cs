@@ -88,7 +88,6 @@ namespace typebeat.Game.Screens.Menu
             private Box caret;
 
             private IntroKeyboard keyboard;
-            private IntroKeycapFall fall;
             private OsuSpriteText lyricText;
             private IReadOnlyList<SungWord> lyricWords;
             private Container logoContainerSecondary;
@@ -118,17 +117,15 @@ namespace typebeat.Game.Screens.Menu
                 InternalChildren = new Drawable[]
                 {
                     keyboard = new IntroKeyboard { Alpha = 0 },
-                    lyricWords != null
-                        ? (Drawable)(lyricText = new OsuSpriteText
-                        {
-                            Anchor = Anchor.Centre,
-                            Origin = Anchor.Centre,
-                            Padding = new MarginPadding { Bottom = 10 },
-                            Font = OsuFont.GetFont(weight: FontWeight.Light, size: 42),
-                            Alpha = 0,
-                            Spacing = new Vector2(5),
-                        })
-                        : fall = new IntroKeycapFall { Alpha = 0 },
+                    lyricText = new OsuSpriteText
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Padding = new MarginPadding { Bottom = 10 },
+                        Font = OsuFont.GetFont(weight: FontWeight.Light, size: 42),
+                        Alpha = 0,
+                        Spacing = new Vector2(5),
+                    },
                     welcomeText = new OsuSpriteText
                     {
                         Anchor = Anchor.Centre,
@@ -187,21 +184,11 @@ namespace typebeat.Game.Screens.Menu
             private const double keyboard_spin = 900;
 
             /// <summary>
-            /// The keyboard lands in pose 2 and goes (frame 79.5). Until <see cref="logo_1"/> the beatdrop map's lyrics show
-            /// there, each word in the middle of the screen from when it starts being sung until the next one does, when a word
-            /// shows for at least half that stretch (see <see cref="IntroLyrics"/>). Otherwise the keycaps start flashing into view: they wait behind the scene,
-            /// hidden and held still at the first moment of their fall, and each flash lights up one of them.
+            /// The keyboard lands in pose 2 (frame 79.5). Until <see cref="logo_1"/> the beatdrop map's lyrics show in its place,
+            /// each word in the middle of the screen from when it starts being sung until the next one does, when a word shows
+            /// for at least half that stretch (see <see cref="IntroLyrics"/>). Otherwise the keyboard stays, at rest in pose 2.
             /// </summary>
             private const double keyboard_rest = keyboard_spin + IntroKeyboard.SPIN_DURATION;
-
-            /// <summary>
-            /// A new flash every 44 ms, half the rate the old intro's glitch squares appeared at. Each lights up one keycap for
-            /// 66 ms with no fade, so one or two are lit at a time.
-            /// Which keycap, and how bright, follows the square: see <see cref="flashKeycap"/>.
-            /// </summary>
-            private const double flash_interval = 44;
-
-            private const double flash_length = 66;
 
             private const double logo_scale_duration = 920;
             private const double logo_1 = 2080;
@@ -240,17 +227,21 @@ namespace typebeat.Game.Screens.Menu
                         keyboard.SpinIn();
                     }
 
-                    Drawable flashes = (Drawable)fall ?? lyricText;
+                    // With the lyrics showing, they take the keyboard's place; without, the keyboard stays until the logo.
+                    Drawable resting = lyricWords != null ? lyricText : keyboard;
 
-                    using (BeginDelayedSequence(keyboard_rest))
+                    if (lyricWords != null)
                     {
-                        keyboard.FadeOut().Expire();
-                        flashes.FadeIn();
+                        using (BeginDelayedSequence(keyboard_rest))
+                        {
+                            keyboard.FadeOut().Expire();
+                            lyricText.FadeIn();
+                        }
                     }
 
                     using (BeginDelayedSequence(logo_1))
                     {
-                        flashes.FadeOut().Expire();
+                        resting.FadeOut().Expire();
 
                         // matching flyte curve y = 0.25x^2 + (max(0, x - 0.7) / 0.3) ^ 5
                         lazerLogo.FadeIn().ScaleTo(scale_start).Then().Delay(logo_scale_duration * 0.7f).ScaleTo(scale_start - scale_adjust, logo_scale_duration * 0.3f, Easing.InQuint);
@@ -278,14 +269,6 @@ namespace typebeat.Game.Screens.Menu
                 }
             }
 
-            private static readonly float[] flash_columns = { 0.1f, 0.3f, 0.5f, 0.7f, 0.9f };
-            private static readonly float[] flash_rows = { 0.2f, 0.5f, 0.8f };
-
-            private readonly List<int> flashCells = new List<int>();
-            private readonly List<int> flashBag = new List<int>();
-            private readonly List<IntroKeycapFall.LitKeycap> flashKeycaps = new List<IntroKeycapFall.LitKeycap>();
-            private readonly List<IntroKeycapFall.LitKeycap> litKeycaps = new List<IntroKeycapFall.LitKeycap>();
-
             protected override void Update()
             {
                 base.Update();
@@ -304,115 +287,7 @@ namespace typebeat.Game.Screens.Menu
                     return;
 
                 if (lyricWords != null)
-                {
                     lyricText.Text = IntroLyrics.SungAt(lyricWords, now) ?? string.Empty;
-                    return;
-                }
-
-                litKeycaps.Clear();
-
-                for (int n = Math.Max(0, (int)Math.Floor((now - keyboard_rest - flash_length) / flash_interval)); n <= (int)((now - keyboard_rest) / flash_interval); n++)
-                {
-                    double shown = keyboard_rest + n * flash_interval;
-
-                    if (now < shown || now >= shown + flash_length || shown >= logo_1)
-                        continue;
-
-                    litKeycaps.Add(flashKeycap(n));
-                }
-
-                fall.Shown = litKeycaps;
-            }
-
-            /// <summary>
-            /// The keycap the <paramref name="n"/>th flash lights up, standing for a glitch square like the old intro's. Like
-            /// those squares, it is (random + 0.2) * 80 units wide, so 16 to 96, and an outline or
-            /// filled at even odds, so the flashes keep the squares' even mix of big and small, bright and dim. It lights the
-            /// keycap nearest the spot of its cell that no flash has lit yet and that keeps clear of the keycaps still lit,
-            /// drawn at the point of the comp's range of keycap sizes (a quarter of full size to full) that the square's size
-            /// sits at in 16 to 96. A filled square lights it white and an outline a faded grey, the tones of the comp's
-            /// nearest and farthest keycaps.
-            /// </summary>
-            private IntroKeycapFall.LitKeycap flashKeycap(int n)
-            {
-                int stillShowing = Math.Max(1, (int)Math.Ceiling(flash_length / flash_interval) - 1);
-
-                while (flashKeycaps.Count <= n)
-                {
-                    int cell = flashCell(flashKeycaps.Count);
-                    bool outline = RNG.NextBool();
-                    float size = (RNG.NextSingle() + 0.2f) * 80;
-
-                    float near = 0.25f + 0.75f * (size - 16) / 80;
-                    float tone = outline ? 0.45f : 1;
-                    var stillLit = flashKeycaps.TakeLast(stillShowing).ToList();
-                    var lit = new IntroKeycapFall.LitKeycap(-1, near, tone);
-
-                    foreach (int keycap in fall.KeycapsNearest(new Vector2(flash_columns[cell % 5], flash_rows[cell / 5]), fall.FallTime))
-                    {
-                        var candidate = new IntroKeycapFall.LitKeycap(keycap, near, tone);
-
-                        if (flashKeycaps.Any(k => k.Index == keycap) || stillLit.Any(k => k.Index >= 0 && fall.CouldTouch(candidate, k, fall.FallTime)))
-                            continue;
-
-                        lit = candidate;
-                        break;
-                    }
-
-                    flashKeycaps.Add(lit);
-                }
-
-                return flashKeycaps[n];
-            }
-
-            /// <summary>
-            /// The cell of the <paramref name="n"/>th flash in the 5 by 3 grid. Fake random, balanced around the centre: no cell
-            /// repeats before every cell has shown, none lands where an earlier one still shows, and each is one of the three
-            /// cells that best centre the last few flashes on the screen, with a lean towards cells far from the last one. Runs
-            /// no longer drift to one side.
-            /// </summary>
-            private int flashCell(int n)
-            {
-                const int cells = 15;
-                int busyCount = Math.Max(1, (int)Math.Ceiling(flash_length / flash_interval) - 1);
-
-                // A cell's offset from the middle of the screen, in proportion to a 16:9 screen.
-                static double x(int c) => (c % 5 - 2) * 0.2 * 16 / 9;
-                static double y(int c) => (c / 5 - 1) * 0.3;
-
-                while (flashCells.Count <= n)
-                {
-                    if (flashBag.Count == 0)
-                        flashBag.AddRange(Enumerable.Range(0, cells));
-
-                    var busy = flashCells.TakeLast(busyCount).ToList();
-
-                    var candidates = flashBag.Where(c => !busy.Contains(c)).ToList();
-                    if (candidates.Count == 0)
-                        candidates = Enumerable.Range(0, cells).Where(c => !busy.Contains(c)).ToList();
-
-                    int pick;
-
-                    if (flashCells.Count == 0)
-                        pick = candidates[RNG.Next(candidates.Count)];
-                    else
-                    {
-                        var recent = flashCells.TakeLast(3).ToList();
-                        double sumX = recent.Sum(x), sumY = recent.Sum(y);
-                        int last = flashCells[^1];
-
-                        double score(int c) => Math.Sqrt(Math.Pow(sumX + x(c), 2) + Math.Pow(sumY + y(c), 2))
-                                               - 0.35 * Math.Sqrt(Math.Pow(x(c) - x(last), 2) + Math.Pow(y(c) - y(last), 2));
-
-                        var ordered = candidates.OrderBy(score).ThenBy(c => c).ToList();
-                        pick = ordered[RNG.Next(Math.Min(3, ordered.Count))];
-                    }
-
-                    flashCells.Add(pick);
-                    flashBag.Remove(pick);
-                }
-
-                return flashCells[n];
             }
 
             private partial class GameWideFlash : Box
