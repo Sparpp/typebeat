@@ -58,6 +58,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         public const int LITERAL_BRACKETS_FROM_VERSION = 2;
 
         /// <summary>
+        /// The [Editor] key holding what a reviewer did to a copy of someone else's map in one go
+        /// (<see cref="typebeat.Game.Beatmaps.IBeatmap.ReviewEdits"/>, read by <see cref="Edit.Review.ReviewEditLog"/>).
+        /// </summary>
+        public const string REVIEW_EDITS = "ReviewEdits";
+
+        /// <summary>
         /// The version number off the magic line, or <see cref="FALLBACK_FORMAT_VERSION"/> when
         /// there is none to read. Only the digits immediately after <see cref="MAGIC"/> are taken,
         /// so trailing whitespace or anything else on the line is ignored rather than fatal.
@@ -148,6 +154,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 if (pair.Key == FreestyleColourKey.KEY)
                 {
                     beatmap.FreestyleColour = FreestyleColourKey.Parse(pair.Value);
+                    return;
+                }
+            }
+
+            if (section == Section.Editor)
+            {
+                var pair = SplitKeyVal(line);
+
+                if (pair.Key == REVIEW_EDITS)
+                {
+                    beatmap.ReviewEdits = pair.Value.Length == 0 ? null : pair.Value;
                     return;
                 }
             }

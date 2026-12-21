@@ -288,11 +288,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return;
 
             bool refused = false;
+            bool changed = false;
 
             editorBeatmap.BeginChange();
 
             foreach (var line in matches.GroupBy(m => m.HitObject).ToArray())
+            {
+                var before = line.Key.Line;
                 refused |= !replaceIn(line.Key, line.Select(m => m.Match));
+                changed |= line.Key.Line != before;
+            }
+
+            // Only what can be asked for as "replace this with that everywhere".
+            if (changed && matches.Count > 1 && searchScope == null && !Search.UseRegex.Value)
+            {
+                ReviewEditLog.Replaced(editorBeatmap, new ReviewReplace(Search.Query.Value, Search.Replacement.Value, Search.MatchCase.Value,
+                    Search.WholeWord.Value, Search.PreserveCase.Value, searchedOriginal));
+            }
 
             editorBeatmap.EndChange();
 
@@ -309,11 +321,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return false;
 
             string before = textOf(line.Line).Box;
-            string after = before;
-
-            // From the last one back, so the places of those before it still hold.
-            foreach (var match in found.OrderByDescending(m => m.Index))
-                after = LyricTextSearch.Replace(after, match.Index, match.Length, replacementFor(match));
+            string after = LyricTextSearch.ReplaceMatches(before, found, replacementFor);
 
             return after == before || TypeBeatEditorOperations.SetLineBoxText(editorBeatmap, line, after, searchedOriginal);
         }

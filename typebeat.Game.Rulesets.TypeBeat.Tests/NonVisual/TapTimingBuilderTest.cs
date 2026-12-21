@@ -603,5 +603,44 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 previous = l.StartTime;
             }
         }
+
+        [Test]
+        public void TestTheOriginalScriptSurvivesAPass()
+        {
+            TimedUnit word(string text, string original, double start, double end) => new TimedUnit
+            {
+                Text = text,
+                Original = original,
+                OriginalSplits = new[] { new OriginalLyricSplit(2, 1) },
+                StartTime = start,
+                EndTime = end,
+                Source = TimingSource.Explicit,
+            };
+
+            LyricLine japanese(double start) => new LyricLine
+            {
+                RawText = "yoru kakeru",
+                StartTime = start,
+                EndTime = start + 2000,
+                SingEndTime = start + 1000,
+                Original = "夜に駆ける",
+                Units = new[] { word("yoru", "夜に", start, start + 500), word("kakeru", "駆ける", start + 500, start + 1000) },
+                UnromanisedWords = new[] { new UnromanisedWord(2, "よ", start + 1000, start + 1200) },
+            };
+
+            var before = new[] { japanese(1000), japanese(3000) };
+            var after = TapTimingBuilder.Build(before, TapTimingBuilder.BuildQueue(before, 0, 0, 0, 1), new double[] { 1300, 1700 });
+
+            Assert.That(after.Select(l => l.Original), Is.EqualTo(before.Select(l => l.Original)));
+            Assert.That(after.SelectMany(l => l.Units).Select(u => u.Original), Is.EqualTo(before.SelectMany(l => l.Units).Select(u => u.Original)));
+            Assert.That(after.SelectMany(l => l.Units).SelectMany(u => u.OriginalSplits), Is.EqualTo(before.SelectMany(l => l.Units).SelectMany(u => u.OriginalSplits)));
+
+            // The word nobody has romanised yet is never tapped: it moves with its line, and stays where it was on the other.
+            Assert.That(after.SelectMany(l => l.UnromanisedWords), Is.EqualTo(new[]
+            {
+                new UnromanisedWord(2, "よ", 2300, 2500),
+                new UnromanisedWord(2, "よ", 4000, 4200),
+            }));
+        }
     }
 }

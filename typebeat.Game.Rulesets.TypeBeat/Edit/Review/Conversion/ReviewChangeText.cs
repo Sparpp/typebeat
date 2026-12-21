@@ -5,7 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Text;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 
@@ -17,9 +16,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
     /// </summary>
     internal static class ReviewChangeText
     {
-        /// <summary>How many line numbers a note lists before it says how many more there are.</summary>
-        public const int LISTED_LINES = 5;
-
         private const string ellipsis = "...";
 
         /// <summary>
@@ -43,93 +39,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
             return string.Concat(text.AsSpan(0, keep), ellipsis);
         }
 
-        /// <summary>
-        /// <paramref name="items"/> written out in as few texts as a flag can carry (<see cref="ReviewFlagDetail.MAX_TEXT_LENGTH"/>),
-        /// never cut inside an item: the first text opens with <paramref name="header"/>, a later one with
-        /// <paramref name="continued"/> when there is one, each followed by <paramref name="headerBreak"/>, and the items
-        /// follow in order with <paramref name="separator"/> between them. An item too long for a text of its own is the
-        /// only thing in its text, where <see cref="Flag"/> cuts it.
-        /// </summary>
-        /// <returns>Each text with how many of the items it holds.</returns>
-        public static List<(string Text, int Items)> Pack(string? header, IReadOnlyList<string> items, string headerBreak, string separator, string? continued = null)
-        {
-            var texts = new List<(string, int)>();
-            var current = new StringBuilder();
-            int count = 0;
-
-            void open(string? lead)
-            {
-                current.Clear();
-                count = 0;
-
-                if (lead != null)
-                    current.Append(lead);
-            }
-
-            open(header);
-
-            foreach (string item in items)
-            {
-                string glue = count > 0 ? separator : current.Length > 0 ? headerBreak : string.Empty;
-
-                // Rather than cut an item, it starts a text of its own, even when that leaves the header on its own.
-                if (current.Length > 0 && current.Length + glue.Length + item.Length > ReviewFlagDetail.MAX_TEXT_LENGTH)
-                {
-                    texts.Add((current.ToString(), count));
-                    open(continued);
-                    glue = current.Length > 0 ? headerBreak : string.Empty;
-                }
-
-                current.Append(glue).Append(item);
-                count++;
-            }
-
-            if (count > 0 || texts.Count == 0)
-                texts.Add((current.ToString(), count));
-
-            return texts;
-        }
-
-        /// <summary>
-        /// <paramref name="items"/> in one text a flag can carry: <paramref name="header"/>, then as many whole items as fit
-        /// with "and N more" counting the rest, as in <c>14 changes: a; b; and 12 more</c>.
-        /// </summary>
-        public static string Summarise(string header, IReadOnlyList<string> items, string headerBreak, string separator)
-        {
-            for (int listed = items.Count; listed > 0; listed--)
-            {
-                string more = listed < items.Count ? string.Create(CultureInfo.InvariantCulture, $"{separator}and {items.Count - listed} more") : string.Empty;
-                string text = header + headerBreak + string.Join(separator, items.Take(listed)) + more;
-
-                if (text.Length <= ReviewFlagDetail.MAX_TEXT_LENGTH)
-                    return text;
-            }
-
-            return header;
-        }
-
-        /// <summary><c>1 change</c>, <c>14 changes</c>.</summary>
-        public static string Count(int changes) => changes == 1 ? "1 change" : string.Create(CultureInfo.InvariantCulture, $"{changes} changes");
-
         public static string Quote(string text) => $"\"{text}\"";
 
-        public static string Time(double milliseconds) => ReviewFlagText.FormatTime(milliseconds);
+        /// <summary>Texts as the lines they are on: <c>"a" / "b"</c>.</summary>
+        public static string QuoteLines(IEnumerable<string> texts) => string.Join(" / ", texts.Select(Quote));
+
+        /// <summary>To the nearest millisecond, so a map that has the time as written has nothing left to change.</summary>
+        public static string Time(double milliseconds) => ReviewFlagText.FormatTime(Math.Round(milliseconds));
+
+        /// <summary><c>from 01:20:770 to 01:21:020</c>.</summary>
+        public static string Span(double from, double to) => $"from {Time(from)} to {Time(to)}";
 
         /// <summary>A move by <paramref name="deltaMs"/>, as <c>120 ms later</c> or <c>45 ms earlier</c>.</summary>
         public static string Shift(double deltaMs) =>
             string.Create(CultureInfo.InvariantCulture, $"{Math.Abs(deltaMs):0} ms {(deltaMs > 0 ? "later" : "earlier")}");
-
-        /// <summary>Uploaded line indexes (0-based, ascending) as the editor numbers them: <c>line 4</c>, <c>lines 4, 9 and 3 more</c>.</summary>
-        public static string Lines(IReadOnlyCollection<int> lines)
-        {
-            var numbers = lines.Take(lines.Count > LISTED_LINES ? LISTED_LINES : lines.Count)
-                               .Select(l => (l + 1).ToString(CultureInfo.InvariantCulture)).ToList();
-
-            if (lines.Count > LISTED_LINES)
-                numbers.Add($"{lines.Count - LISTED_LINES} more");
-
-            return (lines.Count == 1 ? "line " : "lines ") + And(numbers);
-        }
 
         /// <summary><c>a</c>, <c>a and b</c>, <c>a, b and c</c>.</summary>
         public static string And(IReadOnlyList<string> items)
@@ -154,54 +77,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
         }
 
         /// <summary>
-        /// <paramref name="change"/> when the server would take its flag, else the same change said in a place that can carry it:
-        /// a word flag (a word too long to flag, a time out of range) as a note on its line, anything else as a note with no
-        /// detail. Null when nothing can be sent.
+        /// <paramref name="flag"/> when the server would take it, else what it says as a note on the word, or on the lines (for
+        /// a word too long to flag, or a time out of range). Null when nothing can be sent.
         /// </summary>
-        public static ReviewChange? Checked(ReviewChange change, IReadOnlyList<LyricLine> upload)
+        public static APIMapReviewFlag? Sendable(APIMapReviewFlag flag, IReadOnlyList<LyricLine> upload)
         {
-            if (ReviewFlagDetail.Refusal(change.Flag) == null)
-                return change;
+            if (ReviewFlagDetail.Refusal(flag) == null)
+                return flag;
 
-            string said = ReviewFlagText.Describe(change.Flag);
+            var places = new List<APIMapReviewFlag>();
 
-            if (ReviewFlags.ScopeOf(change.Flag) == ReviewFlagScope.Word && change.FirstLine >= 0 && change.FirstLine < upload.Count)
+            if (flag.LineIndex is int line)
             {
-                var onLine = Flag(ReviewAnchors.CaptureLines(upload, change.FirstLine, 1), ReviewFlagKind.Other, text: said);
+                if (flag.UnitIndex is int word)
+                    places.Add(ReviewAnchors.CaptureWord(upload, line, word, ReviewFlagPart.Whole));
 
-                if (ReviewFlagDetail.Refusal(onLine) == null)
-                    return with(change, onLine, ReviewChangeLevel.Line);
+                places.Add(ReviewAnchors.CaptureLines(upload, line, flag.LineCount ?? 1));
             }
 
-            var note = new APIMapReviewFlag { Scope = change.Flag.Scope };
+            string said = ReviewFlagText.Describe(flag);
 
-            if (ReviewFlags.ScopeOf(change.Flag) == ReviewFlagScope.Lines)
-            {
-                note.LineIndex = change.Flag.LineIndex;
-                note.LineCount = change.Flag.LineCount;
-                note.LineText = change.Flag.LineText;
-                note.AnchorMs = change.Flag.AnchorMs;
-            }
-            else if (ReviewFlags.ScopeOf(change.Flag) != ReviewFlagScope.Difficulty && ReviewFlags.ScopeOf(change.Flag) != ReviewFlagScope.Set)
-                return null;
-
-            Flag(note, ReviewFlagKind.Other, text: said);
-
-            return ReviewFlagDetail.Refusal(note) == null ? with(change, note, change.Level) : null;
+            return places.Select(place => Flag(place, ReviewFlagKind.Other, text: said)).FirstOrDefault(note => ReviewFlagDetail.Refusal(note) == null);
         }
-
-        private static ReviewChange with(ReviewChange change, APIMapReviewFlag flag, ReviewChangeLevel level) => new ReviewChange
-        {
-            Flag = flag,
-            Level = level,
-            Difficulty = change.Difficulty,
-            FirstLine = change.FirstLine,
-            LastLine = change.LastLine,
-            Time = change.Time,
-            Changes = change.Changes,
-            Absorbed = change.Absorbed,
-            Items = change.Items,
-            InFull = change.InFull,
-        };
     }
 }

@@ -11,10 +11,10 @@ namespace typebeat.Game.Screens.Edit.Review
     /// What <see cref="IReviewChangeConverter"/> compares.
     /// </summary>
     /// <param name="Difficulties">Every live difficulty of the listing, in listing order. A difficulty the reviewer has no
-    /// copy of still belongs here, with no local text: a change is only written for the whole set when it is the same on
-    /// every live difficulty.</param>
-    /// <param name="Room">How many flags the review can still take (the session's draft room); the converter coarsens its
-    /// flags to fit.</param>
+    /// copy of still belongs here, with no local text: a setting is only flagged for the whole set when it changed on every
+    /// live difficulty.</param>
+    /// <param name="Room">How many flags the review can still take (the session's draft room); the converter never gives
+    /// more.</param>
     /// <param name="Said">The flags the reviewer already has this round, sent or kept unsent: a change one of them already
     /// says (<see cref="SaysTheSame"/>) is not written again, and takes no room.</param>
     public sealed record ReviewChangeInput(IReadOnlyList<ReviewChangeDifficulty> Difficulties, int Room, IReadOnlyList<APIMapReviewFlag>? Said = null)

@@ -31,6 +31,10 @@ namespace typebeat.Game.Screens.Edit.Timing
     /// <summary>Editor BPM/offset authoring based on lazer timing control points.</summary>
     public partial class TimingScreen : EditorScreenWithTimeline
     {
+        public const string BPM_CAPTION = "BPM";
+        public const string OFFSET_CAPTION = "Offset (ms)";
+        public const string METER_CAPTION = "Beats per bar";
+
         [Resolved]
         private EditorClock clock { get; set; } = null!;
 
@@ -59,9 +63,9 @@ namespace typebeat.Game.Screens.Edit.Timing
         protected override Drawable CreateMainContent()
         {
             points = new PointDropdown { Caption = "Timing section" };
-            bpm = new FormTextBox { Caption = "BPM", SelectAllOnFocus = true };
-            offset = new FormTextBox { Caption = "Offset (ms)", SelectAllOnFocus = true };
-            meter = new FormTextBox { Caption = "Beats per bar", SelectAllOnFocus = true };
+            bpm = new FormTextBox { Caption = BPM_CAPTION, SelectAllOnFocus = true };
+            offset = new FormTextBox { Caption = OFFSET_CAPTION, SelectAllOnFocus = true };
+            meter = new FormTextBox { Caption = METER_CAPTION, SelectAllOnFocus = true };
             status = new OsuSpriteText { Font = OsuFont.Default.With(size: 16) };
             points.Current.BindValueChanged(v =>
             {

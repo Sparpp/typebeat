@@ -125,6 +125,9 @@ namespace typebeat.Game.Screens.Edit.Submission
             beatmap.BeatmapInfo.OnlineID = resolveOnlineId(beatmapInfo);
             beatmap.BeatmapInfo.BeatmapSet = new BeatmapSetInfo { OnlineID = (int)beatmapSetId };
 
+            // Notes for a review of an earlier upload; this is the next one.
+            beatmap.ReviewEdits = null;
+
             var rulesetInstance = beatmapInfo.Ruleset.CreateInstance();
 
             if (!rulesetInstance.CanEncodeToNativeFormat)

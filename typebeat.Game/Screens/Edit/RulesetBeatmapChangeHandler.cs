@@ -105,6 +105,7 @@ namespace typebeat.Game.Screens.Edit
             editorBeatmap.AudioLeadIn = decoded.AudioLeadIn;
             editorBeatmap.IntroBeatdrop.Value = decoded.IntroBeatdropTime;
             editorBeatmap.FreestyleColour.Value = decoded.FreestyleColour;
+            editorBeatmap.ReviewEdits = decoded.ReviewEdits;
 
             if (withEditorSettings)
                 editorBeatmap.SetBeatDivisor(decoded.BeatmapInfo.BeatDivisor);

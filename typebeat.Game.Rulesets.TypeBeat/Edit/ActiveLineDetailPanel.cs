@@ -21,6 +21,7 @@ using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
+using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Edit;
@@ -68,7 +69,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (state.ReadOnly.Value)
                 return;
 
-            TypeBeatEditorOperations.QuantizeLines(editorBeatmap, lines, quantizeSnap);
+            editorBeatmap.BeginChange();
+
+            if (TypeBeatEditorOperations.QuantizeLines(editorBeatmap, lines, quantizeSnap))
+                ReviewEditLog.Quantized(editorBeatmap, lines, timingSettings.GridOption(beatDivisor.Value));
+
+            editorBeatmap.EndChange();
         }
 
         private double quantizeSnap(double time) => timingSettings.Snap(time, editorBeatmap.ControlPointInfo, beatDivisor.Value, force: true);

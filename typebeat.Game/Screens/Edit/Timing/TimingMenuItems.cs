@@ -106,9 +106,12 @@ namespace typebeat.Game.Screens.Edit.Timing
         }
 
         /// <summary>The option the grid is on now: a negative beat multiple, or the divisor.</summary>
-        public int CurrentSubdivision => multiplier.Value > 1 ? -multiplier.Value : divisor.Value;
+        public int CurrentSubdivision => settings.GridOption(divisor.Value);
 
-        public static string NoteName(int option) => option < 0 ? $"1/{4 / -option} note" : $"1/{option * 4} note";
+        public static string NoteName(int option) => $"{NoteFraction(option)} note";
+
+        /// <summary>The part of a whole note a grid <paramref name="option"/> steps by, like <c>1/16</c>.</summary>
+        public static string NoteFraction(int option) => option < 0 ? $"1/{4 / -option}" : $"1/{option * 4}";
 
         private void apply(int option)
         {

@@ -7,6 +7,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using typebeat.Game.Screens.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 
@@ -46,6 +47,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 o.StartTime = o.Line.StartTime;
             }
 
+            ReviewEditLog.Shifted(editorBeatmap, applied);
             editorBeatmap.EndChange();
         }
 
@@ -270,6 +272,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// was changed by hand.
         /// </summary>
         internal static TimedUnit Retimed(TimedUnit unit, double start, double end, bool translate) => retime(unit, start, end, translate: translate);
+
+        /// <summary><paramref name="line"/> with other times, everything else as it is.</summary>
+        internal static LyricLine Timed(LyricLine line, double start, double end, double singEnd, IReadOnlyList<TimedUnit> units, IReadOnlyList<BackingVocal> backing)
+            => rebuild(line, start: start, end: end, singEnd: singEnd, units: units, backing: backing);
 
         /// <summary>
         /// One word's unit rebuilt over a new span. Two regimes, split by <paramref name="translate"/>:
@@ -3549,9 +3555,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return null;
 
             var unit = line.Units[unitIndex];
-            int typeable = Typeability.TypeableCount(unit.Text);
 
-            if (typeable < 2)
+            if (RestPlaceAt(unit, playheadTime) is not var (split, due))
                 return null;
 
             // The word must hold room before the rest, the rest itself, and a character after it.
@@ -3561,22 +3566,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (latestStart < earliestStart)
                 return null;
 
-            var targets = Gameplay.TypingLine.CellTargetsFor(unit, typeable);
-
-            // First character whose own target is at/after the playhead, clamped to the last one that
-            // still leaves a character after it.
-            int cell = 1;
-
-            while (cell < typeable - 1 && targets[cell] < playheadTime)
-                cell++;
-
-            int split = rawIndexOfCell(unit.Text, cell);
-
-            if (split <= 0 || split >= unit.Text.Length)
-                return null;
-
             double pauseStart = Math.Clamp(playheadTime, earliestStart, latestStart);
-            double pauseEnd = Math.Clamp(targets[cell], pauseStart + MIN_SYLLABLE_MS, unit.EndTime - MIN_SYLLABLE_MS);
+            double pauseEnd = Math.Clamp(due, pauseStart + MIN_SYLLABLE_MS, unit.EndTime - MIN_SYLLABLE_MS);
             var pause = new WordPause(pauseStart, pauseEnd, split);
 
             var pauses = Gameplay.PausedWord.UsableRests(unit.Text, unit.StartTime, unit.EndTime, unit.Pauses.Append(pause));
@@ -3593,6 +3584,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             replaceUnitPauses(editorBeatmap, hitObject, unitIndex, pauses);
             return pause;
+        }
+
+        /// <summary>
+        /// Where <see cref="InsertWordPause"/> puts a rest started at <paramref name="time"/>: before the first character
+        /// due from then on, or the last one when none is, and when that character is due. Null for a word with nothing to
+        /// breathe between.
+        /// </summary>
+        internal static (int Split, double Due)? RestPlaceAt(TimedUnit unit, double time)
+        {
+            int typeable = Typeability.TypeableCount(unit.Text);
+
+            if (typeable < 2)
+                return null;
+
+            var targets = Gameplay.TypingLine.CellTargetsFor(unit, typeable);
+            int cell = 1;
+
+            while (cell < typeable - 1 && targets[cell] < time)
+                cell++;
+
+            int split = rawIndexOfCell(unit.Text, cell);
+            return split <= 0 || split >= unit.Text.Length ? null : (split, targets[cell]);
         }
 
         /// <summary>

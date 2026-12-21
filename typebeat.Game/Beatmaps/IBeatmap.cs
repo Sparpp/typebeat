@@ -79,6 +79,13 @@ namespace typebeat.Game.Beatmaps
         /// </summary>
         Colour4? FreestyleColour { get; internal set; }
 
+        /// <summary>
+        /// What was done to this copy of someone else's map in one go (every time moved, every line timed again), in the
+        /// ruleset's own one-line form, so turning the copy's changes into a review can say each once. Kept in the file as the
+        /// <c>[Editor] ReviewEdits:</c> key; null, with no key, on every map nobody did such a thing to, and never uploaded.
+        /// </summary>
+        string? ReviewEdits { get; internal set; }
+
         float StackLeniency { get; internal set; }
 
         bool SpecialStyle { get; internal set; }

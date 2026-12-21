@@ -28,14 +28,21 @@ namespace typebeat.Game.Screens.Edit
         public readonly BindableInt BeatMultiplier = new BindableInt(1) { MinValue = 1, MaxValue = 4 };
 
         public double Snap(double time, ControlPointInfo points, int divisor, bool force = false)
+            => force || SnapToGrid.Value ? SnapTo(time, points, GridOption(divisor)) : time;
+
+        /// <summary>The grid as one number: the beat divisor, or for a note longer than a beat how many beats it lasts, negative.</summary>
+        public int GridOption(int divisor) => BeatMultiplier.Value > 1 ? -BeatMultiplier.Value : divisor;
+
+        /// <summary>The time on the grid of <paramref name="option"/> (see <see cref="GridOption"/>) nearest <paramref name="time"/>, or the time itself without timing points.</summary>
+        public static double SnapTo(double time, ControlPointInfo points, int option)
         {
-            if ((!force && !SnapToGrid.Value) || points.TimingPoints.Count == 0)
+            if (points.TimingPoints.Count == 0)
                 return time;
-            if (BeatMultiplier.Value == 1)
-                return points.GetClosestSnappedTime(time, divisor);
+            if (option > 0)
+                return points.GetClosestSnappedTime(time, option);
 
             var point = points.TimingPointAt(time);
-            double step = point.BeatLength * BeatMultiplier.Value;
+            double step = point.BeatLength * -option;
             double candidate = point.Time + Math.Round((Math.Max(0, time) - point.Time) / step, MidpointRounding.AwayFromZero) * step;
             if (candidate < 0)
                 candidate += step;

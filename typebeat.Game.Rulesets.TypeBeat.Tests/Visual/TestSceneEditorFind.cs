@@ -12,6 +12,7 @@ using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
+using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Tests.Visual;
 using osuTK.Input;
@@ -186,6 +187,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestReplaceAllIsOneUndoStep()
         {
+            AddStep("on someone else's map", () => EditorBeatmap.KeepsReviewEdits = true);
             pressFind();
             type("everything");
             openReplace();
@@ -195,9 +197,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("both, in their own case", () => new[] { line(1).Line.RawText, line(2).Line.RawText }, () => Is.EqualTo(new[] { "Anything I loved", "anything that I owned" }));
             AddAssert("the cut in the word is where it was", () => line(1).Line.Units[0].SyllableBoundaries, () => Is.EqualTo(new[] { 4130d }));
             AddAssert("before the same letters", () => line(1).Line.Units[0].SyllableSplits, () => Is.EqualTo(new[] { 3 }));
+            AddAssert("noted for a review", () => ReviewEditLog.Read(EditorBeatmap.ReviewEdits),
+                () => Is.EqualTo(new[] { new ReviewReplace("everything", "anything", MatchCase: false, WholeWord: false, PreserveCase: true, Original: false) }));
 
             AddStep("undo", () => Editor.Undo());
             AddAssert("both back", () => new[] { line(1).Line.RawText, line(2).Line.RawText }, () => Is.EqualTo(new[] { lyrics[1], lyrics[2] }));
+            AddAssert("and the note gone", () => EditorBeatmap.ReviewEdits, () => Is.Null);
             AddUntilStep("and found again", () => search().ResultText.EndsWith("of 2", StringComparison.Ordinal));
         }
 

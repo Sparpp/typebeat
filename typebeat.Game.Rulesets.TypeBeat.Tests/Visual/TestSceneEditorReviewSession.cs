@@ -1467,7 +1467,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 host.HasUnsavedChanges = true;
                 host.Edits = @"my edits";
                 host.Converter = converter;
-                converter.Result = new ReviewChangeResult(new[] { converted(), converted(null, null, MapReviewWire.SCOPE_SET) }, 4, 3, 1);
+                converter.Result = new ReviewChangeResult(new[] { converted(), converted(null, null, MapReviewWire.SCOPE_SET) }, 42);
             });
             AddAssert("converting starts", () => reviews.ConvertLocalChanges() && reviews.IsConverting);
             AddAssert("on the upload, which is fetched first", () => copies.Requests.Single().VersionNo, () => Is.EqualTo(ReviewTestSetup.ROUND));
@@ -1484,10 +1484,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                        && difficulty.UploadedText == string.Empty && difficulty.LocalText == @"my edits";
             });
             AddAssert("both kept, unsent", () => reviews.UnsentCount, () => Is.EqualTo(2));
-            AddAssert("said how many, and what was grouped and left out", () => notifications.Texts.Last(),
-                () => Does.StartWith(EditorReviewStrings.ConvertedFlags(2).ToString())
-                          .And.Contain(EditorReviewStrings.ConvertedMerged(3).ToString())
-                          .And.Contain(EditorReviewStrings.ConvertedDropped.ToString()));
+            AddAssert("said how many, and how many were left out", () => notifications.Texts.Last(),
+                () => Is.EqualTo(@"2 flags created from your changes, max flag limit reached, 42 changes left out"));
 
             AddAssert("the review starts, on the copy", () => copies.Requests.Count, () => Is.EqualTo(2));
             AddStep("the copy is ready", () => copies.Ready(server.List));
@@ -1532,7 +1530,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 host.Beatmap.MD5Hash = ReviewTestSetup.OTHER_MD5;
                 host.HasUnsavedChanges = true;
                 host.Converter = converter;
-                converter.Result = new ReviewChangeResult(new[] { converted() }, 0, 0, 0);
+                converter.Result = new ReviewChangeResult(new[] { converted() }, 0);
             });
             AddStep("convert", () => reviews.ConvertLocalChanges());
             AddStep("a newer version is uploaded", () =>

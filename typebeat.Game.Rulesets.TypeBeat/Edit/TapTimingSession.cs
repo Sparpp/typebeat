@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit
@@ -56,6 +57,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         /// <summary>How many slots have been timed so far.</summary>
         public int TappedCount => taps.Count;
+
+        /// <summary>The lines every word of which has been timed so far.</summary>
+        public IReadOnlyList<int> TimedLines => Backing
+            ? Array.Empty<int>()
+            : Queue.Take(TappedCount).GroupBy(t => t.LineIndex)
+                   .Where(line => line.Count() == Lines[line.Key].Units.Sum(TapTimingBuilder.SyllableCount))
+                   .Select(line => line.Key).ToArray();
 
         /// <summary>Whether every queued slot has a tap (the pass is finished, nothing left to time).</summary>
         public bool QueueComplete => taps.Count >= Queue.Count;

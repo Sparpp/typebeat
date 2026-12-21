@@ -266,6 +266,18 @@ namespace typebeat.Game.Screens.Edit
             set => PlayableBeatmap.FreestyleColour = value;
         }
 
+        /// <summary>
+        /// Whether what is done to the whole map in one go is written down in <see cref="ReviewEdits"/>: on for a copy of someone
+        /// else's uploaded map, the only kind whose changes become a review.
+        /// </summary>
+        public bool KeepsReviewEdits { get; set; }
+
+        public string ReviewEdits
+        {
+            get => PlayableBeatmap.ReviewEdits;
+            set => PlayableBeatmap.ReviewEdits = value;
+        }
+
         public float StackLeniency
         {
             get => PlayableBeatmap.StackLeniency;

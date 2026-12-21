@@ -75,6 +75,7 @@ namespace typebeat.Game.Beatmaps
             beatmap.AudioLeadIn = original.AudioLeadIn;
             beatmap.IntroBeatdropTime = original.IntroBeatdropTime;
             beatmap.FreestyleColour = original.FreestyleColour;
+            beatmap.ReviewEdits = original.ReviewEdits;
             beatmap.StackLeniency = original.StackLeniency;
             beatmap.SpecialStyle = original.SpecialStyle;
             beatmap.LetterboxInBreaks = original.LetterboxInBreaks;

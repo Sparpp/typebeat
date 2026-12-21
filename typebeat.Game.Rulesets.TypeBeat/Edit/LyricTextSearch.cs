@@ -54,6 +54,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             return preserveCase ? withCaseOf(match.Value, result) : result;
         }
 
+        /// <summary><paramref name="boxText"/> with each of the <paramref name="found"/> matches in its shown text replaced.</summary>
+        public static string ReplaceMatches(string boxText, IEnumerable<Match> found, Func<Match, string> replacementFor)
+        {
+            // From the last one back, so the places of those before it still hold.
+            foreach (var match in found.OrderByDescending(m => m.Index))
+                boxText = Replace(boxText, match.Index, match.Length, replacementFor(match));
+
+            return boxText;
+        }
+
         private static string withCaseOf(string match, string text)
         {
             if (text.Length == 0)

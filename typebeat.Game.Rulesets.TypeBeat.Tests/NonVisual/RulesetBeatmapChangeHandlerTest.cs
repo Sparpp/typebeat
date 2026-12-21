@@ -10,6 +10,7 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.IO;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
+using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit;
 using Decoder = typebeat.Game.Beatmaps.Formats.Decoder;
@@ -96,6 +97,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(editorBeatmap.BeatmapInfo.DifficultyName, Is.EqualTo(@"Insane"));
                 Assert.That(editorBeatmap.Metadata.LyricFont, Is.EqualTo(@"Noto Serif"));
             });
+        }
+
+        [Test]
+        public void UndoTakesBackTheNoteOfWhatWasDone()
+        {
+            var editorBeatmap = loadSaved();
+            editorBeatmap.KeepsReviewEdits = true;
+
+            var changeHandler = new RulesetBeatmapChangeHandler(editorBeatmap, new TypeBeatRuleset());
+
+            editorBeatmap.SaveState();
+            TypeBeatEditorOperations.ShiftAllTimes(editorBeatmap, 50);
+
+            string noted = editorBeatmap.ReviewEdits;
+            Assert.That(ReviewEditLog.Read(noted), Is.EqualTo(new[] { new ReviewOffset(50) }));
+
+            changeHandler.RestoreState(-1);
+
+            Assert.That(lineAt(editorBeatmap, 0).StartTime, Is.EqualTo(1000));
+            Assert.That(editorBeatmap.ReviewEdits, Is.Null);
+
+            changeHandler.RestoreState(1);
+
+            Assert.That(lineAt(editorBeatmap, 0).StartTime, Is.EqualTo(1050));
+            Assert.That(editorBeatmap.ReviewEdits, Is.EqualTo(noted));
         }
 
         /// <summary>

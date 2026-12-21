@@ -137,6 +137,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// <param name="editorEffectPoints">Existing kiai effect points to preserve on save.</param>
         /// <param name="beatDivisor">The editor subdivision preference.</param>
         /// <param name="source">The song's source (the game, show or film it comes from), written to [Metadata].</param>
+        /// <param name="reviewEdits">What a reviewer did to the map in one go (<see cref="typebeat.Game.Beatmaps.IBeatmap.ReviewEdits"/>),
+        /// written after the subdivision preference and only when there is any, so every other map keeps its bytes.</param>
         /// <exception cref="ArgumentException">When the timing.json is not a supported v2 document.</exception>
         public static string GenerateOsu(string artist, string title, string audioFilename, string creator, string timingJsonText,
                                          double previewTime = -1, double audioLeadIn = 0, double? beatdropMs = null,
@@ -148,7 +150,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                                          Colour4? freestyleColour = null,
                                          IReadOnlyList<TimingControlPoint>? editorTimingPoints = null,
                                          IReadOnlyList<EffectControlPoint>? editorEffectPoints = null, int? beatDivisor = null,
-                                         string? source = null, string? languages = null)
+                                         string? source = null, string? languages = null, string? reviewEdits = null)
         {
             using var doc = JsonDocument.Parse(timingJsonText);
             JsonElement root = doc.RootElement;
@@ -296,6 +298,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             {
                 sb.AppendLine("[Editor]");
                 sb.AppendLine($"BeatDivisor: {beatDivisor.Value}");
+
+                if (!string.IsNullOrEmpty(reviewEdits))
+                    sb.AppendLine($"{LyricBeatmapDecoder.REVIEW_EDITS}: {reviewEdits}");
+
                 sb.AppendLine();
             }
 
@@ -409,6 +415,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         private static readonly System.Text.RegularExpressions.Regex unassigned_online_id_fields =
             new System.Text.RegularExpressions.Regex(@"^(?:BeatmapID:0|BeatmapSetID:-1)\r?\n",
                 System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static readonly System.Text.RegularExpressions.Regex review_edits_field =
+            new System.Text.RegularExpressions.Regex($@"^{LyricBeatmapDecoder.REVIEW_EDITS}:[^\r\n]*\r?\n",
+                System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        /// <summary>
+        /// Removes the notes on what a reviewer did to the map, which are not part of it: a copy whose changes were all put
+        /// back by hand is the upload again.
+        /// </summary>
+        public static string StripReviewEdits(string osu) => review_edits_field.Replace(osu, string.Empty);
 
         /// <summary>
         /// Adding explicit unsubmitted ID placeholders to older maps does not change gameplay.

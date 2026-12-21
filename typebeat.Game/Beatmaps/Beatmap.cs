@@ -128,6 +128,9 @@ namespace typebeat.Game.Beatmaps
         [JsonIgnore]
         public Colour4? FreestyleColour { get; set; }
 
+        [JsonIgnore]
+        public string? ReviewEdits { get; set; }
+
         public float StackLeniency { get; set; } = 0.7f;
 
         public bool SpecialStyle { get; set; }

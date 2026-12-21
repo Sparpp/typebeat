@@ -17,6 +17,7 @@ using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
+using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Edit;
@@ -727,8 +728,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
 
-            AddStep("start a pass over the whole sheet", () =>
+            AddStep("start a pass over the whole sheet of someone else's map", () =>
             {
+                EditorBeatmap.KeepsReviewEdits = true;
                 state().SelectedLine.Value = null;
                 state().ClearMultiLineSelection();
                 compose().ToggleTapTiming();
@@ -762,10 +764,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("still two lines, ordered", () =>
                 EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>().Count() == 2
                 && lineAt(0).Line.EndTime == lineAt(1).Line.StartTime);
+            AddAssert("noted for a review as the whole map's timing", () => ReviewEditLog.Read(EditorBeatmap.ReviewEdits).Single() is ReviewRetime { Sheet.On: null });
 
             // Record-then-commit means the whole pass is a SINGLE undo step.
             AddStep("undo once", () => Editor.Undo());
             AddUntilStep("one undo restored the original timing", () => firstLine().Line.StartTime == 1000);
+            AddAssert("and took the note back", () => EditorBeatmap.ReviewEdits, () => Is.Null);
         }
 
         [Test]
@@ -1422,6 +1426,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 var unit = lineAt(0).Line.Units[0];
                 return unit.StartTime != 1050 && unit.EndTime != 2850;
             });
+        }
+
+        [Test]
+        public void TestQuantizingLinesIsNotedForAReview()
+        {
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+            AddStep("someone else's map, off the grid", () =>
+            {
+                EditorClock.Stop();
+                EditorBeatmap.KeepsReviewEdits = true;
+                EditorBeatmap.ControlPointInfo.Add(0, new typebeat.Game.Beatmaps.ControlPoints.TimingControlPoint { BeatLength = 500 });
+                TypeBeatEditorOperations.SetUnitTiming(EditorBeatmap, lineAt(0), 0, 1050, 2850);
+            });
+
+            AddStep("quantize its words", () =>
+            {
+                state().SelectedLine.Value = lineAt(0);
+                state().SelectUnit(0);
+                compose().DetailPanel.QuantizeSelectedWords();
+            });
+            AddAssert("nothing to note", () => EditorBeatmap.ReviewEdits, () => Is.Null);
+
+            AddStep("off the grid again", () => TypeBeatEditorOperations.SetUnitTiming(EditorBeatmap, lineAt(0), 0, 1050, 2850));
+            AddStep("quantize the line", () => compose().DetailPanel.QuantizeLines(new[] { lineAt(0) }));
+            AddAssert("noted on that line", () => ReviewEditLog.Read(EditorBeatmap.ReviewEdits).Single() is ReviewQuantize { Grid: > 0, Sheet.On: [0] });
+
+            AddStep("undo", () => Editor.Undo());
+            AddAssert("and the note gone", () => EditorBeatmap.ReviewEdits, () => Is.Null);
         }
 
         [Test]

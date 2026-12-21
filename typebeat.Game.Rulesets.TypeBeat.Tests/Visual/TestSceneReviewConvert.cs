@@ -160,6 +160,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestMovingTheWholeMapIsOneFlagOnTheDifficulty()
+        {
+            AddStep("move the whole map later, drag the first word's end, and save", () =>
+            {
+                TypeBeatEditorOperations.ShiftAllTimes(EditorBeatmap, 50);
+                TypeBeatEditorOperations.SetUnitEnd(EditorBeatmap, line(), 0, 150, 400);
+                Assert.That(Editor.Save(), Is.True);
+            });
+            AddAssert("the move is noted in the saved copy", () => beatmaps.GetWorkingBeatmap(EditorBeatmap.BeatmapInfo, true).Beatmap.ReviewEdits, () => Is.Not.Null.And.EqualTo(EditorBeatmap.ReviewEdits));
+
+            AddAssert("convert", () => ReviewSession.ConvertLocalChanges());
+            AddUntilStep("converted, and placing on the review copy", () => !ReviewSession.IsConverting && Editor.ReadyForUse && Editor.IsCurrentScreen()
+                                                                            && ReviewSession.OnReviewCopy && ReviewSession.Mode.Value == ReviewSessionMode.Placing);
+
+            AddAssert("one flag for the move, one for the drag", () => ReviewSession.VisibleFlags.Where(f => f.IsDraft).Select(f => (f.Scope, f.Text, f.TargetMs)), () => Is.EquivalentTo(new[]
+            {
+                (MapReviewWire.SCOPE_DIFFICULTY, @"Move the whole map 50 ms later", (double?)null),
+                (MapReviewWire.SCOPE_WORD, null, 400),
+            }));
+        }
+
+        [Test]
         public void TestConvertingAgainAfterSendingWritesNothingTwice()
         {
             convertAnUnsavedDragOnHard();
@@ -225,10 +247,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("read the listing again", () => ReviewSession.Refresh());
             AddUntilStep("read", () => ReviewSession.FetchState.Value == ReviewFetchState.Loaded && ReviewSession.DraftRoom == 2);
 
-            AddStep("retype the first word, drag its end earlier, and save", () =>
+            AddStep("drag both words' ends earlier, and save", () =>
             {
-                TypeBeatEditorOperations.SetWordText(EditorBeatmap, line(), 0, @"hullo");
                 TypeBeatEditorOperations.SetUnitEnd(EditorBeatmap, line(), 0, 100, 350);
+                TypeBeatEditorOperations.SetUnitEnd(EditorBeatmap, line(), 1, 450, 700);
                 Assert.That(Editor.Save(), Is.True);
             });
 
@@ -244,7 +266,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("converted, and placing on the review copy", () => !ReviewSession.IsConverting && ReviewSession.UnsentCount > 0 && Editor.ReadyForUse
                                                                             && Editor.IsCurrentScreen() && ReviewSession.Mode.Value == ReviewSessionMode.Placing);
 
-            AddAssert("one flag, holding both changes", () => convertedDraft().Text, () => Does.StartWith(@"2 changes: ").And.Contain(@"Should read ""hullo""").And.Contain(@"00:00:350"));
+            AddAssert("one flag, for both changes", () => (convertedDraft().Scope, convertedDraft().Text), () => Is.EqualTo((MapReviewWire.SCOPE_LINES, @"Re-time this line")));
         }
 
         /// <summary>

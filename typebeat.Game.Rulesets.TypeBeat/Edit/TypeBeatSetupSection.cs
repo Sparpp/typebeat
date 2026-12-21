@@ -24,6 +24,7 @@ using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Import;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit;
@@ -48,7 +49,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     /// </summary>
     public partial class TypeBeatSetupSection : SetupSection
     {
-        public override LocalisableString Title => "type!beat";
+        public const string TITLE = "type!beat";
+
+        public override LocalisableString Title => TITLE;
+
+        /// <summary>Caption of the intro beatdrop box.</summary>
+        public const string INTRO_BEATDROP_CAPTION = "Intro beatdrop (ms)";
 
         /// <summary>Caption of the lyric font picker; also how tests find it among the section's controls.</summary>
         public const string LYRIC_FONT_CAPTION = "Lyric font";
@@ -143,7 +149,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             {
                 beatdropBox = new FormNumberBox(allowDecimals: true)
                 {
-                    Caption = "Intro beatdrop (ms)",
+                    Caption = INTRO_BEATDROP_CAPTION,
                     HintText = "lets this map play on the game intro",
                     PlaceholderText = "unset",
                 },
@@ -537,7 +543,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                                 return;
                             }
 
-                            TypeBeatEditorOperations.ReplaceLines(Beatmap, retimed, TypeBeatEditorOperations.InferGranularity(retimed));
+                            replaceLines(retimed);
                             progressNotification.State = ProgressNotificationState.Completed;
                             progressNotification.Text = $"Aligned {retimed.Count} lyric lines";
                         });
@@ -553,7 +559,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                     Schedule(() =>
                     {
-                        TypeBeatEditorOperations.ReplaceLines(Beatmap, lines, TypeBeatEditorOperations.InferGranularity(lines));
+                        replaceLines(lines);
                         progressNotification.State = ProgressNotificationState.Completed;
                         progressNotification.Text = $"Imported {lines.Count} lyric lines";
                     });
@@ -819,6 +825,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
         }
 
+        /// <summary>Puts newly timed <paramref name="lines"/> in place of the map's own, as one undo step.</summary>
+        private void replaceLines(IReadOnlyList<LyricLine> lines)
+        {
+            Beatmap.BeginChange();
+            TypeBeatEditorOperations.ReplaceLines(Beatmap, lines, TypeBeatEditorOperations.InferGranularity(lines));
+            ReviewEditLog.Retimed(Beatmap);
+            Beatmap.EndChange();
+        }
+
         /// <summary>Handles files with authored word timing before the audio/aligner path.</summary>
         private bool tryImportTimedLyrics(FileInfo file, string content)
         {
@@ -839,7 +854,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return true;
             }
 
-            TypeBeatEditorOperations.ReplaceLines(Beatmap, lines, TypeBeatEditorOperations.InferGranularity(lines));
+            replaceLines(lines);
             string message = $"Imported {lines.Count} lyric lines from {file.Name}";
 
             if (LyricMapImporter.ClampedWordStampsNotice(clamped) is string notice)
@@ -868,7 +883,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // the TTML itself rather than going through the importer's synthesis.
             lines = ImportSyllables.Apply(lines, romanisationLanguage(content));
 
-            TypeBeatEditorOperations.ReplaceLines(Beatmap, lines, TypeBeatEditorOperations.InferGranularity(lines));
+            replaceLines(lines);
 
             string message = $"Imported {lines.Count} lyric lines from {file.Name}";
 

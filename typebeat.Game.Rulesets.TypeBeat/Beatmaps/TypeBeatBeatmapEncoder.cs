@@ -63,7 +63,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 editorEffectPoints: beatmap.ControlPointInfo.EffectPoints,
                 beatDivisor: beatmap.BeatmapInfo.BeatDivisor,
                 source: metadata.Source,
-                languages: metadata.Languages.ToCanonicalList());
+                languages: metadata.Languages.ToCanonicalList(),
+                reviewEdits: beatmap.ReviewEdits);
 
             writer.Write(osu);
         }
@@ -92,151 +93,154 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 json.WriteStartArray("lines");
 
                 foreach (var h in lines)
+                    WriteLine(json, h.Line, wordGranularity);
+
+                json.WriteEndArray();
+                json.WriteEndObject();
+            }
+
+            return Encoding.UTF8.GetString(ms.ToArray());
+        }
+
+        /// <summary>Writes a line the way <see cref="TimingJsonLoader.TryParseRawLine"/> reads one, with its words when <paramref name="withWords"/>.</summary>
+        internal static void WriteLine(Utf8JsonWriter json, LyricLine line, bool withWords)
+        {
+            json.WriteStartObject();
+            json.WriteString("text", line.RawText);
+
+            // THE ORIGINAL TEXT (backlog 330), straight after the text it spells and ONLY
+            // when it says something the text does not, so a map without originals encodes
+            // byte for byte as it always has. A line holding an unromanised word always
+            // writes one, since that word's script is nowhere else on the line.
+            if (LineOriginalToWrite(line) is string lineOriginal)
+                json.WriteString("original", lineOriginal);
+
+            json.WriteNumber("start_ms", line.StartTime);
+            json.WriteNumber("end_ms", line.SingEndTime);
+
+            if (line.Estimated)
+                json.WriteBoolean("estimated", true);
+
+            // Freestyle authoring: the markers live in the text itself, but the decoder
+            // only reads them as markers when the line opts in, so a stored ampersand can
+            // never turn an old (non-editor) map's lyrics into freestyle cells. Written
+            // only for lines that actually carry one.
+            if (line.RawText.IndexOf(Typeability.FREESTYLE_MARKER) >= 0)
+                json.WriteBoolean("freestyle", true);
+
+            // The derived-from-overrun grace can't be recomputed from clamped unit times,
+            // so persist it explicitly (the decoder honours it over the derivation).
+            if (line.SealGraceMs > 0)
+                json.WriteNumber("seal_grace_ms", line.SealGraceMs);
+
+            if (withWords)
+            {
+                json.WriteStartArray("words");
+
+                for (int u = 0; u <= line.Units.Count; u++)
                 {
-                    var line = h.Line;
+                    // The UNROMANISED words sitting in front of unit u (backlog 330): an empty
+                    // text beside the original, which both loaders set aside when they pair
+                    // words[] with the line's tokens.
+                    foreach (var pending in line.UnromanisedWords)
+                    {
+                        if (Math.Min(pending.Position, line.Units.Count) != u)
+                            continue;
+
+                        json.WriteStartObject();
+                        json.WriteString("text", string.Empty);
+                        json.WriteString("original", pending.Original);
+                        json.WriteNumber("start_ms", pending.StartTime);
+                        json.WriteNumber("end_ms", pending.EndTime);
+                        json.WriteEndObject();
+                    }
+
+                    if (u == line.Units.Count)
+                        break;
+
+                    var unit = line.Units[u];
 
                     json.WriteStartObject();
-                    json.WriteString("text", line.RawText);
+                    json.WriteString("text", unit.Text);
 
-                    // THE ORIGINAL TEXT (backlog 330), straight after the text it spells and ONLY
-                    // when it says something the text does not, so a map without originals encodes
-                    // byte for byte as it always has. A line holding an unromanised word always
-                    // writes one, since that word's script is nowhere else on the line.
-                    if (LineOriginalToWrite(line) is string lineOriginal)
-                        json.WriteString("original", lineOriginal);
+                    if (unit.Original != null)
+                        json.WriteString("original", unit.Original);
 
-                    json.WriteNumber("start_ms", line.StartTime);
-                    json.WriteNumber("end_ms", line.SingEndTime);
-
-                    if (line.Estimated)
-                        json.WriteBoolean("estimated", true);
-
-                    // Freestyle authoring: the markers live in the text itself, but the decoder
-                    // only reads them as markers when the line opts in, so a stored ampersand can
-                    // never turn an old (non-editor) map's lyrics into freestyle cells. Written
-                    // only for lines that actually carry one.
-                    if (line.RawText.IndexOf(Typeability.FREESTYLE_MARKER) >= 0)
-                        json.WriteBoolean("freestyle", true);
-
-                    // The derived-from-overrun grace can't be recomputed from clamped unit times,
-                    // so persist it explicitly (the decoder honours it over the derivation).
-                    if (line.SealGraceMs > 0)
-                        json.WriteNumber("seal_grace_ms", line.SealGraceMs);
-
-                    if (wordGranularity)
+                    if (unit.OriginalSplits.Count > 0)
                     {
-                        json.WriteStartArray("words");
-
-                        for (int u = 0; u <= line.Units.Count; u++)
+                        json.WriteStartArray("original_splits");
+                        foreach (var split in unit.OriginalSplits)
                         {
-                            // The UNROMANISED words sitting in front of unit u (backlog 330): an empty
-                            // text beside the original, which both loaders set aside when they pair
-                            // words[] with the line's tokens.
-                            foreach (var pending in line.UnromanisedWords)
-                            {
-                                if (Math.Min(pending.Position, line.Units.Count) != u)
-                                    continue;
+                            json.WriteStartArray();
+                            json.WriteNumberValue(split.TextIndex);
+                            json.WriteNumberValue(split.OriginalIndex);
+                            json.WriteEndArray();
+                        }
+                        json.WriteEndArray();
+                    }
 
-                                json.WriteStartObject();
-                                json.WriteString("text", string.Empty);
-                                json.WriteString("original", pending.Original);
-                                json.WriteNumber("start_ms", pending.StartTime);
-                                json.WriteNumber("end_ms", pending.EndTime);
-                                json.WriteEndObject();
-                            }
+                    json.WriteNumber("start_ms", unit.StartTime);
+                    json.WriteNumber("end_ms", unit.EndTime);
+                    json.WriteNumber("score", unit.Confidence);
 
-                            if (u == line.Units.Count)
-                                break;
+                    if (unit.SyllableBoundaries.Count > 0)
+                    {
+                        json.WriteStartArray("syllables");
+                        writeSyllables(json, unit);
+                        json.WriteEndArray();
+                    }
 
-                            var unit = line.Units[u];
+                    // The AUTHORED character split (backlog 181), written ADDITIVELY beside
+                    // syllables[] and only when the mapper actually authored one: a word
+                    // left on the derived split persists exactly as it always did, so no
+                    // existing map's bytes move.
+                    if (unit.SyllableSplits.Count > 0)
+                    {
+                        json.WriteStartArray("split_chars");
 
+                        foreach (int split in unit.SyllableSplits)
+                            json.WriteNumberValue(split);
+
+                        json.WriteEndArray();
+                    }
+
+                    // THE AUTHORED PAUSES (the editor's Insert Pause), additive in exactly the same
+                    // way: written only when the word carries any, one object per breath, in time
+                    // order.
+                    if (unit.Pauses.Count > 0)
+                    {
+                        json.WriteStartArray("pauses");
+
+                        foreach (var pause in unit.Pauses)
+                        {
                             json.WriteStartObject();
-                            json.WriteString("text", unit.Text);
+                            json.WriteNumber("start_ms", pause.StartTime);
+                            json.WriteNumber("end_ms", pause.EndTime);
+                            json.WriteNumber("split", pause.SplitChar);
+                            json.WriteEndObject();
+                        }
 
-                            if (unit.Original != null)
-                                json.WriteString("original", unit.Original);
+                        json.WriteEndArray();
+                    }
 
-                            if (unit.OriginalSplits.Count > 0)
+                    // Word objects, written as authored and only when set, so existing maps keep their bytes.
+                    if (unit.Objects.Holds.Count > 0)
+                    {
+                        json.WriteStartArray("holds");
+
+                        foreach (var hold in unit.Objects.Holds)
+                        {
+                            json.WriteStartObject();
+                            json.WriteNumber("char", hold.Char);
+                            json.WriteNumber("start_ms", hold.StartTime);
+                            json.WriteNumber("end_ms", hold.EndTime);
+
+                            if (hold.Ticks.Count > 0)
                             {
-                                json.WriteStartArray("original_splits");
-                                foreach (var split in unit.OriginalSplits)
-                                {
-                                    json.WriteStartArray();
-                                    json.WriteNumberValue(split.TextIndex);
-                                    json.WriteNumberValue(split.OriginalIndex);
-                                    json.WriteEndArray();
-                                }
-                                json.WriteEndArray();
-                            }
+                                json.WriteStartArray("ticks");
 
-                            json.WriteNumber("start_ms", unit.StartTime);
-                            json.WriteNumber("end_ms", unit.EndTime);
-                            json.WriteNumber("score", unit.Confidence);
-
-                            if (unit.SyllableBoundaries.Count > 0)
-                            {
-                                json.WriteStartArray("syllables");
-                                writeSyllables(json, unit);
-                                json.WriteEndArray();
-                            }
-
-                            // The AUTHORED character split (backlog 181), written ADDITIVELY beside
-                            // syllables[] and only when the mapper actually authored one: a word
-                            // left on the derived split persists exactly as it always did, so no
-                            // existing map's bytes move.
-                            if (unit.SyllableSplits.Count > 0)
-                            {
-                                json.WriteStartArray("split_chars");
-
-                                foreach (int split in unit.SyllableSplits)
-                                    json.WriteNumberValue(split);
-
-                                json.WriteEndArray();
-                            }
-
-                            // THE AUTHORED PAUSES (the editor's Insert Pause), additive in exactly the same
-                            // way: written only when the word carries any, one object per breath, in time
-                            // order.
-                            if (unit.Pauses.Count > 0)
-                            {
-                                json.WriteStartArray("pauses");
-
-                                foreach (var pause in unit.Pauses)
-                                {
-                                    json.WriteStartObject();
-                                    json.WriteNumber("start_ms", pause.StartTime);
-                                    json.WriteNumber("end_ms", pause.EndTime);
-                                    json.WriteNumber("split", pause.SplitChar);
-                                    json.WriteEndObject();
-                                }
-
-                                json.WriteEndArray();
-                            }
-
-                            // Word objects, written as authored and only when set, so existing maps keep their bytes.
-                            if (unit.Objects.Holds.Count > 0)
-                            {
-                                json.WriteStartArray("holds");
-
-                                foreach (var hold in unit.Objects.Holds)
-                                {
-                                    json.WriteStartObject();
-                                    json.WriteNumber("char", hold.Char);
-                                    json.WriteNumber("start_ms", hold.StartTime);
-                                    json.WriteNumber("end_ms", hold.EndTime);
-
-                                    if (hold.Ticks.Count > 0)
-                                    {
-                                        json.WriteStartArray("ticks");
-
-                                        foreach (double tick in hold.Ticks)
-                                            json.WriteNumberValue(tick);
-
-                                        json.WriteEndArray();
-                                    }
-
-                                    json.WriteEndObject();
-                                }
+                                foreach (double tick in hold.Ticks)
+                                    json.WriteNumberValue(tick);
 
                                 json.WriteEndArray();
                             }
@@ -247,19 +251,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                         json.WriteEndArray();
                     }
 
-                    // THE BACKING VOCALS (backlog 445), LAST in the line object and only when the line
-                    // carries any, so every map without them encodes byte for byte as it always has,
-                    // and the ranked-status strip (LyricOsuFormat.StripBacking) finds them at the end.
-                    BackingVocals.Write(json, line.BackingVocals);
-
                     json.WriteEndObject();
                 }
 
                 json.WriteEndArray();
-                json.WriteEndObject();
             }
 
-            return Encoding.UTF8.GetString(ms.ToArray());
+            // THE BACKING VOCALS (backlog 445), LAST in the line object and only when the line
+            // carries any, so every map without them encodes byte for byte as it always has,
+            // and the ranked-status strip (LyricOsuFormat.StripBacking) finds them at the end.
+            BackingVocals.Write(json, line.BackingVocals);
+
+            json.WriteEndObject();
         }
 
         /// <summary>

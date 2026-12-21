@@ -251,16 +251,11 @@ namespace typebeat.Game.Localisation
             : new TranslatableString(getKey(@"converted_flags"), @"{0} flags created from your changes", count);
 
         /// <summary>
-        /// "{0} changes were grouped into flags"
+        /// "max flag limit reached, {0} changes left out"
         /// </summary>
-        public static LocalisableString ConvertedMerged(int count) => count == 1
-            ? new TranslatableString(getKey(@"converted_merged_one"), @"1 change was grouped into a flag")
-            : new TranslatableString(getKey(@"converted_merged"), @"{0} changes were grouped into flags", count);
-
-        /// <summary>
-        /// "max flag limit reached"
-        /// </summary>
-        public static LocalisableString ConvertedDropped => new TranslatableString(getKey(@"converted_dropped"), @"max flag limit reached");
+        public static LocalisableString ConvertedDropped(int count) => count == 1
+            ? new TranslatableString(getKey(@"converted_dropped_one"), @"max flag limit reached, 1 change left out")
+            : new TranslatableString(getKey(@"converted_dropped"), @"max flag limit reached, {0} changes left out", count);
 
         /// <summary>
         /// "{0} changes were already flagged"

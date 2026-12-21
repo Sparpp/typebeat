@@ -36,7 +36,7 @@ namespace typebeat.Game.Screens.Edit.Review
     /// is what moves its flags into the sent review.</para>
     /// <para>The converter runs off the update thread. Its answer is dropped when the session ended, or the player, the set or the
     /// round changed, in the meantime. When the review has less room by then than it was given, it is run again with the
-    /// room there is, so it coarsens its flags to fit rather than losing the last of them.</para>
+    /// room there is, so it chooses its flags to fit rather than losing the last of them.</para>
     /// </remarks>
     public partial class EditorReviewSession
     {
@@ -409,8 +409,8 @@ namespace typebeat.Game.Screens.Edit.Review
             var result = task.GetResultSafely();
 
             // The review may have less room by now than the conversion was given (the player's sent review read again with more
-            // flags, a converted flag taken over), and losing the last flags to that would leave changes out that coarser flags
-            // could have kept: the conversion is run again, once, with the room there is.
+            // flags, a converted flag taken over), and losing the last flags to that would leave changes out that fewer flags
+            // could have asked for: the conversion is run again, once, with the room there is.
             if (!finished.Refitted && finished.Charts != null && List != null && hardBlocker(acceptRefreshing: true) == null)
             {
                 var said = alreadySaid();
@@ -451,7 +451,7 @@ namespace typebeat.Game.Screens.Edit.Review
                 return;
             }
 
-            post(convertedMessage(added.Added, result.Merged, dropped, alreadySaidCount));
+            post(convertedMessage(added.Added, dropped, alreadySaidCount));
 
             // Placing shows them at once, wherever the review happens; between the editors of a switch, the next one starts it.
             if (host == null)
@@ -463,18 +463,15 @@ namespace typebeat.Game.Screens.Edit.Review
         }
 
         /// <summary>
-        /// What the player is told once converted flags are kept: how many, and in plain words what was grouped or left out to fit,
-        /// and what their review already had.
+        /// What the player is told once converted flags are kept: how many, and in plain words what was left out to fit, and what
+        /// their review already had.
         /// </summary>
-        private static LocalisableString convertedMessage(int added, int merged, int dropped, int alreadySaid)
+        private static LocalisableString convertedMessage(int added, int dropped, int alreadySaid)
         {
             LocalisableString message = EditorReviewStrings.ConvertedFlags(added);
 
-            if (merged > 0)
-                message = LocalisableString.Interpolate($@"{message}, {EditorReviewStrings.ConvertedMerged(merged)}");
-
             if (dropped > 0)
-                message = LocalisableString.Interpolate($@"{message}, {EditorReviewStrings.ConvertedDropped}");
+                message = LocalisableString.Interpolate($@"{message}, {EditorReviewStrings.ConvertedDropped(dropped)}");
 
             if (alreadySaid > 0)
                 message = LocalisableString.Interpolate($@"{message}, {EditorReviewStrings.ConvertedAlreadySaid(alreadySaid)}");

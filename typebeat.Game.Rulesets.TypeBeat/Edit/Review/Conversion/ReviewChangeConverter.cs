@@ -7,10 +7,10 @@ using System.Linq;
 using System.Text;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Online.API.Requests.Responses;
-using typebeat.Game.Rulesets.Objects;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
-using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Rulesets.TypeBeat.Import;
+using typebeat.Game.Screens.Edit.Timing;
 using typebeat.Game.Storyboards;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
@@ -20,171 +20,111 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
     /// review flag anchored on the UPLOADED lines, telling the owner what to change so their map matches the copy. Pure.
     /// </summary>
     /// <remarks>
+    /// <para>What the reviewer did to many lines in one go is asked for in one flag, on the whole difficulty or on the lines
+    /// it was done to, and the copy is compared with the uploaded lines after it (<see cref="ReviewBase"/>), so a word is only
+    /// flagged for what was done to it besides. Every other change is a flag of its own, where it is (owner decisions,
+    /// 2026-12-21).</para>
     /// <para>Lines and words are paired by <see cref="LyricAlignment"/>. Every timed point of a pair (a line's start and
-    /// sung end; a word's start, end and subdivision boundaries, its pauses' edges and its holds' edges and ticks) is
-    /// covered by exactly one flag or note.</para>
-    /// <para>Shifts are grouped by the one most points share (owner decision, 2026-12-13): when at least half of every
-    /// timed point in the map moved by the same amount, the whole map is said to move by it once, and only what still
-    /// differs from the upload moved by that amount is flagged, with the copy's own (absolute) times as targets. Inside a
-    /// line the same rule makes one "move everything on this line" flag. Hold ticks are timed points too, so a word with
-    /// many of them can carry a line's vote on its own, and an exact half and half is a tie that "unchanged" wins: both
-    /// follow from that definition and are kept.</para>
+    /// sung end; a word's start, end and subdivision boundaries) is covered by exactly one flag.</para>
+    /// <para>Moves are grouped by the amount most points share (owner decision, 2026-12-13): when at least half of every
+    /// timed point in the map moved by the same amount, the whole map is said to move by it once, unless saying which lines
+    /// moved takes fewer flags, and only what still differs from the upload moved by that amount is flagged, with the copy's
+    /// own (absolute) times as targets. Inside a line the same rule makes one "move this line" flag, shared by neighbouring
+    /// lines that moved alike, when that takes fewer flags than saying what moved on it.</para>
     /// <para>Only the words take a line's own move. Its start and sung end, which a group move of its words leaves where
-    /// they are, and its backing vocals and unromanised words, which never vote, are unchanged when they stayed where the
-    /// upload has them or moved with the line. Whether a flag says early or late is always judged against the upload as
-    /// the owner sees it.</para>
+    /// they are, and its backing vocals, which never vote, are unchanged when they stayed where they were or moved with the
+    /// line. Whether a flag says early or late is always judged against the upload as the owner sees it.</para>
     /// <para>What an edit carries along needs no flag of its own, since the flag that asks for the edit brings it: a
     /// word's subdivision cuts, rests and holds are compared with the word as its own flag has the owner re-time it (moved
     /// whole, or its edges dragged; <see cref="TypeBeatEditorOperations.Retimed"/>), a line's sung end follows its last
     /// word, and a line whose next line now starts earlier is compared with what moving that start does to it
     /// (<see cref="TypeBeatEditorOperations.ClampedBefore"/>).</para>
-    /// <para>Holds, pauses, backing vocals, the original script, seal grace and the timing granularity have no flag that
-    /// can say them; they are listed in the difficulty's note (<see cref="ReviewChangeSummary"/>), as is everything outside
-    /// the lyric lines. That includes lines that were split or joined, compared as the split or join leaves them.</para>
     /// </remarks>
     public static class ReviewChangeConverter
     {
         /// <summary>Two times this close are the same time.</summary>
         public const double TOLERANCE_MS = 0.5;
 
-        /// <summary>
-        /// The flags and the note for one difficulty. Both charts are decoded maps of this ruleset; their lines are taken
-        /// in the editor's order (<see cref="TypeBeatEditorOperations.OrderedLines(IEnumerable{HitObject})"/>),
-        /// which is the order the anchors count in.
-        /// </summary>
-        public static ReviewDifficultyChanges Convert(IBeatmap upload, Storyboard? uploadStoryboard, IBeatmap local, Storyboard? localStoryboard)
-        {
-            var pass = new Pass(TypeBeatEditorOperations.OrderedLines(upload.HitObjects), TypeBeatEditorOperations.OrderedLines(local.HitObjects));
+        /// <summary>Ticks past this many are not written out one by one.</summary>
+        private const int max_ticks_written = 4;
 
+        /// <summary>
+        /// What differs on one difficulty. Both charts are decoded maps of this ruleset; their lines are taken in the
+        /// editor's order (<see cref="TypeBeatEditorOperations.OrderedLines(IEnumerable{Objects.HitObject})"/>), which is
+        /// the order the anchors count in.
+        /// </summary>
+        public static ReviewDifficultyChanges Convert(IBeatmap upload, Storyboard? uploadStoryboard, IBeatmap copy, Storyboard? copyStoryboard)
+        {
+            var pass = new Pass(upload, copy);
             pass.Run();
-            pass.Summary.CompareSettings(upload, uploadStoryboard, local, localStoryboard);
 
-            return new ReviewDifficultyChanges(pass.Up, pass.Changes, pass.Summary.Items, pass.Grouped);
+            return new ReviewDifficultyChanges(pass.Up, pass.Flags, ReviewSettingChange.Between(upload, uploadStoryboard, copy, copyStoryboard).ToArray());
         }
 
-        private static bool moved(double delta) => Math.Abs(delta) > TOLERANCE_MS;
-
-        /// <summary>
-        /// The amount most of <paramref name="points"/> moved by, beyond <paramref name="baseShift"/>, to the nearest
-        /// millisecond, and how many moved by it. A tie goes to the smaller amount, so "unchanged" wins a tie.
-        /// </summary>
-        private static (double Shift, int Count)? dominant(IReadOnlyList<(double Up, double Local)> points, double baseShift)
-        {
-            if (points.Count == 0)
-                return null;
-
-            var counts = new Dictionary<double, int>();
-
-            foreach (var (up, local) in points)
-            {
-                double key = Math.Round(local - up - baseShift);
-                counts[key] = counts.GetValueOrDefault(key) + 1;
-            }
-
-            var best = counts.OrderByDescending(c => c.Value).ThenBy(c => Math.Abs(c.Key)).ThenBy(c => c.Key).First();
-            return (best.Key, best.Value);
-        }
+        internal static bool Moved(double delta) => Math.Abs(delta) > TOLERANCE_MS;
 
         /// <summary>
         /// Early or late for a thing the owner sees at <paramref name="uploadMs"/> and should move to <paramref name="targetMs"/>;
         /// when the two are the same (it only has to come back after a move the same review asks for), as against
-        /// <paramref name="baseMs"/>, where that move takes it.
+        /// <paramref name="movedMs"/>, where that move takes it.
         /// </summary>
-        private static ReviewFlagKind kindOf(double uploadMs, double baseMs, double targetMs)
+        private static ReviewFlagKind kindOf(double uploadMs, double movedMs, double targetMs)
         {
             var kind = ReviewFlagDetail.SuggestKind(uploadMs, targetMs);
-            return kind != ReviewFlagKind.Unknown ? kind : ReviewFlagDetail.SuggestKind(baseMs, targetMs);
+            return kind != ReviewFlagKind.Unknown ? kind : ReviewFlagDetail.SuggestKind(movedMs, targetMs);
         }
 
         private sealed class Pass
         {
-            public readonly LyricLine[] Up;
-            public readonly LyricLine[] Lo;
-            public readonly ReviewChangeSummary Summary = new ReviewChangeSummary();
-            public readonly List<ReviewChange> Changes = new List<ReviewChange>();
-            public int Grouped;
+            /// <summary>The uploaded lines, which every flag is on.</summary>
+            public readonly IReadOnlyList<LyricLine> Up;
 
-            private readonly TimingGranularity[] upGranularity;
-            private readonly bool compareWords;
+            public readonly List<APIMapReviewFlag> Flags = new List<APIMapReviewFlag>();
+
+            // What the copy is compared with: the uploaded lines after what was done to many of them in one go.
+            private readonly ReviewBase based;
+            private readonly IReadOnlyList<LyricLine> copy;
+            private readonly BeatmapMetadata metadata;
+
             private readonly bool[] removed;
+            private readonly bool[] retimed;
+            private readonly Dictionary<int, IReadOnlyDictionary<int, int>> uploadedWords = new Dictionary<int, IReadOnlyDictionary<int, int>>();
 
             private double mapShift;
-            private readonly Dictionary<int, LyricLine> mapBased = new Dictionary<int, LyricLine>();
+            private bool originalsAdded;
 
-            public Pass(IReadOnlyList<TypeBeatHitObject> upload, IReadOnlyList<TypeBeatHitObject> local)
+            public Pass(IBeatmap upload, IBeatmap copy)
             {
-                Up = upload.Select(h => h.Line).ToArray();
-                Lo = local.Select(h => h.Line).ToArray();
-                upGranularity = upload.Select(h => h.Granularity).ToArray();
-                removed = new bool[Up.Length];
+                Up = TypeBeatEditorOperations.OrderedLines(upload.HitObjects).Select(h => h.Line).ToArray();
+                based = ReviewBase.For(upload, copy);
+                this.copy = based.Compared.Copy;
+                metadata = copy.Metadata;
 
-                // A line-timed map's words are the loader's spread over the line, not timing anyone set, so they are only
-                // compared when both sides time words.
-                bool uploadByLine = upload.Any(h => h.Granularity == TimingGranularity.Line);
-                bool localByLine = local.Any(h => h.Granularity == TimingGranularity.Line);
+                removed = new bool[Up.Count];
 
-                compareWords = !uploadByLine && !localByLine;
-                Summary.Granularity(uploadByLine, localByLine);
+                foreach (var match in based.Compared.Matches.Where(m => m.Run.Kind == AlignmentKind.Removed))
+                    Array.Fill(removed, true, match.Run.Upload, match.Run.UploadCount);
+
+                retimed = Enumerable.Range(0, Up.Count).Select(i => based.Edits.Any(e => e.Edit is ReviewRetime && e.IsOn(i))).ToArray();
             }
 
             public void Run()
             {
-                var runs = LyricAlignment.AlignLines(Up, Lo);
-                var matches = new Match?[runs.Count];
-                var points = new List<(double Up, double Local)>();
+                var matches = based.Compared.Matches;
 
-                for (int r = 0; r < runs.Count; r++)
+                settleMoves();
+                flagWholeEdits();
+
+                var moves = runsOf(i => !removed[i], ownMoveOf).ToDictionary(run => run.First, run => run.Count);
+
+                for (int m = 0; m < matches.Count; m++)
                 {
-                    var run = runs[r];
-
-                    if (run.Kind == AlignmentKind.Removed)
-                    {
-                        for (int i = 0; i < run.UploadCount; i++)
-                            removed[run.Upload + i] = true;
-
-                        continue;
-                    }
-
-                    if (run.Kind == AlignmentKind.Added)
-                        continue;
-
-                    var match = matchOf(run);
-                    matches[r] = match;
-                    collectPoints(match, points);
-                }
-
-                if (dominant(points, 0) is { } map && map.Shift != 0 && map.Count * 2 >= points.Count)
-                {
-                    mapShift = map.Shift;
-                    Grouped += map.Count;
-                    Summary.MapShift(map.Shift);
-                }
-
-                // Every line's own move is settled before any line is compared: a line is compared with what moving the
-                // next line's start does to it.
-                foreach (var match in matches)
-                {
-                    if (match == null || match.Run.UploadCount != 1 || match.Run.LocalCount != 1)
-                        continue;
-
-                    var own = new List<(double Up, double Local)>();
-                    collectPoints(match, own);
-
-                    if (dominant(own, mapShift) is { } line && line.Shift != 0 && line.Count * 2 >= own.Count)
-                    {
-                        match.OwnShift = line.Shift;
-                        match.OwnCount = line.Count;
-                    }
-                }
-
-                for (int r = 0; r < runs.Count; r++)
-                {
-                    var run = runs[r];
+                    var run = matches[m].Run;
 
                     switch (run.Kind)
                     {
                         case AlignmentKind.Removed:
-                            lineFlag(run.Upload, run.UploadCount, ReviewFlagKind.Other, text: run.UploadCount == 1 ? "Remove this line" : "Remove these lines");
+                            lineNote(run.Upload, run.UploadCount, run.UploadCount == 1 ? "Remove this line" : "Remove these lines");
                             break;
 
                         case AlignmentKind.Added:
@@ -193,737 +133,833 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
                             break;
 
                         default:
-                            compare(matches[r]!, nextOf(runs, matches, r));
+                            if (moves.TryGetValue(run.Upload, out int count))
+                                flagMove(matches[m], count);
+
+                            compare(matches[m], m + 1 < matches.Count && matches[m + 1].IsPair ? matches[m + 1] : null);
                             break;
                     }
                 }
+
+                var backing = matches.Where(backingMoved).SelectMany(m => Enumerable.Range(m.Run.Upload, m.Run.UploadCount)).ToHashSet();
+                flagLines(i => based.Lines[i].BackingVocals.Count > 0, backing.Contains, _ => "Re-time the backing vocals");
             }
 
-            /// <summary>The pair right after run <paramref name="r"/> on both sides, if the next run is one.</summary>
-            private static Match? nextOf(IReadOnlyList<AlignedRun> runs, Match?[] matches, int r)
+            #region Many lines at once
+
+            /// <summary>Finds how far the whole map, and each line of it, moved: whatever takes the fewest flags to say.</summary>
+            private void settleMoves()
             {
-                if (r + 1 >= runs.Count || matches[r + 1] is not Match next)
-                    return null;
+                int flags = settleLines();
+                var points = based.Compared.Matches.SelectMany(m => m.Points).ToArray();
 
-                var run = runs[r];
-
-                return next.Run.Upload == run.Upload + run.UploadCount && next.Run.Local == run.Local + run.LocalCount ? next : null;
-            }
-
-            #region Pairs
-
-            private Match matchOf(AlignedRun run)
-            {
-                var words = new List<WordPair>();
-                IReadOnlyList<AlignedRun>? wordRuns = null;
-
-                if (run.UploadCount == 1 && run.LocalCount == 1)
-                {
-                    wordRuns = LyricAlignment.AlignWords(Up[run.Upload].Units, Lo[run.Local].Units);
-
-                    foreach (var w in wordRuns)
-                    {
-                        if (w.Kind == AlignmentKind.Same || w.Kind == AlignmentKind.Changed)
-                            words.Add(new WordPair(run.Upload, w.Upload, run.Local, w.Local, w.Kind == AlignmentKind.Changed));
-                    }
-                }
-                else
-                {
-                    // A split or a join keeps the words: when both sides hold the same words in the same order, each is
-                    // still compared with its counterpart.
-                    var up = unitsOf(Up, run.Upload, run.UploadCount);
-                    var lo = unitsOf(Lo, run.Local, run.LocalCount);
-
-                    if (up.Count == lo.Count && up.Zip(lo).All(p => p.First.Unit.Text == p.Second.Unit.Text))
-                    {
-                        for (int i = 0; i < up.Count; i++)
-                            words.Add(new WordPair(up[i].Line, up[i].Index, lo[i].Line, lo[i].Index, false));
-                    }
-                }
-
-                return new Match(run, words, wordRuns);
-            }
-
-            private static List<(int Line, int Index, TimedUnit Unit)> unitsOf(LyricLine[] lines, int first, int count)
-            {
-                var units = new List<(int, int, TimedUnit)>();
-
-                for (int l = first; l < first + count; l++)
-                {
-                    for (int u = 0; u < lines[l].Units.Count; u++)
-                        units.Add((l, u, lines[l].Units[u]));
-                }
-
-                return units;
-            }
-
-            /// <summary>Every timed point of a pair, as (upload time, local time).</summary>
-            private void collectPoints(Match match, List<(double Up, double Local)> points)
-            {
-                var run = match.Run;
-
-                points.Add((Up[run.Upload].StartTime, Lo[run.Local].StartTime));
-                points.Add((Up[run.Upload + run.UploadCount - 1].SingEndTime, Lo[run.Local + run.LocalCount - 1].SingEndTime));
-
-                if (!compareWords)
+                if (ReviewComparison.Dominant(points) is not { Shift: not 0 } map || map.Count * 2 < points.Length)
                     return;
 
-                foreach (var pair in match.Words)
+                mapShift = map.Shift;
+
+                if (settleLines() + 1 > flags)
                 {
-                    var a = Up[pair.UpLine].Units[pair.UpUnit];
-                    var b = Lo[pair.LoLine].Units[pair.LoUnit];
-
-                    points.Add((a.StartTime, b.StartTime));
-                    points.Add((a.EndTime, b.EndTime));
-
-                    if (a.SyllableBoundaries.Count == b.SyllableBoundaries.Count)
-                    {
-                        for (int i = 0; i < a.SyllableBoundaries.Count; i++)
-                            points.Add((a.SyllableBoundaries[i], b.SyllableBoundaries[i]));
-                    }
-
-                    if (a.Pauses.Count == b.Pauses.Count)
-                    {
-                        for (int i = 0; i < a.Pauses.Count; i++)
-                        {
-                            points.Add((a.Pauses[i].StartTime, b.Pauses[i].StartTime));
-                            points.Add((a.Pauses[i].EndTime, b.Pauses[i].EndTime));
-                        }
-                    }
-
-                    var holdsA = HeldWord.UsableHolds(a);
-                    var holdsB = HeldWord.UsableHolds(b);
-
-                    if (holdsA.Count == holdsB.Count && holdsA.Zip(holdsB).All(h => h.First.Char == h.Second.Char))
-                    {
-                        for (int i = 0; i < holdsA.Count; i++)
-                        {
-                            points.Add((holdsA[i].StartTime, holdsB[i].StartTime));
-                            points.Add((holdsA[i].EndTime, holdsB[i].EndTime));
-
-                            if (holdsA[i].Ticks.Count == holdsB[i].Ticks.Count)
-                            {
-                                for (int t = 0; t < holdsA[i].Ticks.Count; t++)
-                                    points.Add((holdsA[i].Ticks[t], holdsB[i].Ticks[t]));
-                            }
-                        }
-                    }
+                    mapShift = 0;
+                    settleLines();
                 }
             }
 
-            /// <summary>Uploaded line <paramref name="index"/> moved by the whole map's move, if there is one.</summary>
-            private LyricLine mapBasedLine(int index)
+            /// <summary>
+            /// Finds how far each line moved beyond the whole map's move. From the last line back, since a line is compared with
+            /// what moving the next line's start does to it. Returns how many flags the lines then take.
+            /// </summary>
+            private int settleLines()
             {
-                if (mapShift == 0)
-                    return Up[index];
+                int total = 0;
+                ReviewMatch? next = null;
 
-                if (!mapBased.TryGetValue(index, out var line))
-                    mapBased[index] = line = TypeBeatEditorOperations.ShiftLine(Up[index], mapShift);
+                foreach (var match in based.Compared.Matches.Reverse())
+                {
+                    if (match.IsPair)
+                    {
+                        match.OwnShift = 0;
+                        int flags = flagsOn(match, next);
 
-                return line;
+                        if (match.WordRuns != null && ReviewComparison.Dominant(match.Points, mapShift) is { Shift: not 0 } own && own.Count * 2 >= match.Points.Count)
+                        {
+                            match.OwnShift = own.Shift;
+                            int moved = flagsOn(match, next) + (next?.OwnShift == own.Shift ? 0 : 1);
+
+                            if (moved < flags)
+                                flags = moved;
+                            else
+                                match.OwnShift = 0;
+                        }
+
+                        total += flags;
+                    }
+
+                    next = match.IsPair ? match : null;
+                }
+
+                return total;
             }
 
-            /// <summary>Whether the first line of a pair gets a flag on its start (see <see cref="compare"/>).</summary>
-            private bool startFlagged(Match match)
+            private int flagsOn(ReviewMatch match, ReviewMatch? next)
             {
-                double upload = Up[match.Run.Upload].StartTime;
-                double local = Lo[match.Run.Local].StartTime;
+                int before = Flags.Count;
+                compare(match, next);
+                int added = Flags.Count - before;
 
-                return moved(local - (upload + mapShift + match.OwnShift)) && moved(local - (upload + mapShift));
+                Flags.RemoveRange(before, added);
+                return added + (backingMoved(match) ? 1 : 0);
+            }
+
+            /// <summary>One flag for each thing done to many lines in one go, in the order they were done.</summary>
+            private void flagWholeEdits()
+            {
+                var edits = based.Edits;
+
+                // The last edit that placed every line: a move of the whole map made by hand since adds to an offset, and
+                // is part of timing the whole map again.
+                int placed = edits.ToList().FindLastIndex(e => e.Edit is ReviewOffset or ReviewQuantize || (e.Edit is ReviewRetime && e.On == null));
+                bool shiftSaid = mapShift == 0;
+
+                var grids = new HashSet<int>();
+                bool retimeSaid = false;
+
+                for (int i = 0; i < edits.Count; i++)
+                {
+                    switch (edits[i].Edit)
+                    {
+                        case ReviewOffset offset:
+                            double shift = offset.Ms;
+
+                            if (i == placed)
+                            {
+                                shift += mapShift;
+                                shiftSaid = true;
+                            }
+
+                            if (Moved(shift))
+                                difficultyNote($"Move the whole map {ReviewChangeText.Shift(shift)}");
+
+                            break;
+
+                        case ReviewQuantize quantize when grids.Add(quantize.Grid):
+                            flagLines(_ => true, line => edits.Any(e => e.Edit is ReviewQuantize other && other.Grid == quantize.Grid && e.IsOn(line)),
+                                lines => $"Snap {lines} to {TimingMenuItems.NoteFraction(quantize.Grid)}");
+                            break;
+
+                        case ReviewRetime when !retimeSaid:
+                            flagLines(_ => true, line => retimed[line], lines => $"Re-time {lines}");
+                            retimeSaid = true;
+                            break;
+
+                        case ReviewReplace replace:
+                            string find = ReviewChangeText.Quote(replace.Find);
+
+                            if (replace.WholeWord && !replace.Find.Contains(' '))
+                                find = $"the word {find}";
+
+                            difficultyNote(replace.Replacement.Length == 0 ? $"Remove {find} everywhere" : $"Replace {find} with {ReviewChangeText.Quote(replace.Replacement)} everywhere");
+                            break;
+                    }
+
+                    if (i == placed && edits[i].Edit is ReviewRetime)
+                        shiftSaid = true;
+                }
+
+                if (!shiftSaid)
+                    difficultyNote($"Move the whole map {ReviewChangeText.Shift(mapShift)}");
+
+                flagOriginalsAdded();
+                flagGranularity();
+            }
+
+            /// <summary>
+            /// The original script added to a map that had none, or to most of the lines that had none, is asked for once.
+            /// </summary>
+            private void flagOriginalsAdded()
+            {
+                var without = based.Compared.Matches.Where(m => m.IsPair && uploadLinesOf(m).All(l => originalOf(l) == null)).ToArray();
+                int added = without.Count(m => copyLinesOf(m).Any(l => originalOf(l) != null));
+
+                originalsAdded = added >= 2 && (added * 2 >= without.Length || based.Lines.All(l => originalOf(l) == null));
+
+                if (originalsAdded)
+                    difficultyNote("Add the original script");
+            }
+
+            /// <summary>
+            /// A map times words or whole lines, never both. The words of a line-timed map are spread over their line by the
+            /// loader, so their times are only a change where the copy's are not the same.
+            /// </summary>
+            private void flagGranularity()
+            {
+                bool uploadByLine = Enumerable.Range(0, Up.Count).Any(i => !based.TimesWords(i));
+
+                if (!based.CopyTimesWords)
+                {
+                    if (Up.Count > 0 && !uploadByLine)
+                        difficultyNote("Timing should be by whole line, not by word");
+                }
+                else if (based.Compared.Matches.Any(match => !match.TimesWords && match.Words.Any(pair =>
+                         {
+                             var from = based.Lines[pair.UploadLine].Units[pair.UploadWord];
+                             var to = copy[pair.CopyLine].Units[pair.CopyWord];
+                             double shift = mapShift + match.OwnShift;
+
+                             return Moved(to.StartTime - from.StartTime - shift) || Moved(to.EndTime - from.EndTime - shift);
+                         })))
+                {
+                    difficultyNote("Timing should be by word, not by whole line");
+                }
+            }
+
+            /// <summary>How far a line moved by itself, and whether it was timed again besides; null for no move.</summary>
+            private (double Shift, bool Retimed)? ownMoveOf(int line)
+                => based.Compared.Matches.FirstOrDefault(m => m.IsPair && m.Run.Upload == line) is { OwnShift: not 0 } match ? (match.OwnShift, retimed[line]) : null;
+
+            /// <summary>The line of <paramref name="match"/>, and as many lines from it on as <paramref name="count"/>, moved by themselves.</summary>
+            private void flagMove(ReviewMatch match, int count)
+            {
+                int first = match.Run.Upload;
+                var line = based.Lines[first];
+                double from = line.StartTime + mapShift;
+                double to = from + match.OwnShift;
+
+                if (!retimed[first])
+                {
+                    lineFlag(first, count, ReviewFlagDetail.SuggestKind(from, to), to, $"Move {(count == 1 ? "this line" : "these lines")} {ReviewChangeText.Shift(match.OwnShift)}");
+                    return;
+                }
+
+                // On a line timed again "50 ms later" would be later than times the owner can't see, so only the new time is
+                // said: where the first word starts, when the line's start did not move with its words.
+                if (Moved(copy[match.Run.Local].StartTime - to) && line.Units.Count > 0)
+                    (from, to) = (line.Units[0].StartTime + mapShift, line.Units[0].StartTime + mapShift + match.OwnShift);
+
+                lineFlag(first, count, kindOf(Up[first].StartTime, from, to), to);
+            }
+
+            /// <summary>
+            /// One flag for each run of neighbouring lines <paramref name="on"/> holds for, or one on the whole difficulty when
+            /// it holds for every line that <paramref name="counts"/>.
+            /// </summary>
+            private void flagLines(Func<int, bool> counts, Func<int, bool> on, Func<string, string> text)
+            {
+                bool counting(int line) => !removed[line] && counts(line);
+
+                var lines = Enumerable.Range(0, Up.Count).Where(counting).ToArray();
+
+                if (lines.Length > 1 && lines.All(on))
+                {
+                    difficultyNote(text("the whole map"));
+                    return;
+                }
+
+                foreach (var (first, count) in runsOf<bool>(counting, line => on(line) ? true : null))
+                    lineNote(first, count, text(count == 1 ? "this line" : "these lines"));
+            }
+
+            /// <summary>Neighbouring lines that <paramref name="of"/> gives the same for, unless it gives null. Lines that don't count, like ones the copy doesn't have, part no run.</summary>
+            private IEnumerable<(int First, int Count)> runsOf<T>(Func<int, bool> counts, Func<int, T?> of)
+                where T : struct
+            {
+                int first = -1;
+                int last = -1;
+                T? run = null;
+
+                foreach (int line in Enumerable.Range(0, Up.Count).Where(counts))
+                {
+                    var here = of(line);
+
+                    if (!EqualityComparer<T?>.Default.Equals(run, here))
+                    {
+                        if (run != null)
+                            yield return (first, last - first + 1);
+
+                        first = line;
+                    }
+
+                    run = here;
+                    last = line;
+                }
+
+                if (run != null)
+                    yield return (first, last - first + 1);
             }
 
             #endregion
 
-            #region Comparing a pair
+            #region Pairs of lines
+
+            private IEnumerable<LyricLine> uploadLinesOf(ReviewMatch match) => based.Lines.Skip(match.Run.Upload).Take(match.Run.UploadCount);
+
+            private IEnumerable<LyricLine> copyLinesOf(ReviewMatch match) => copy.Skip(match.Run.Local).Take(match.Run.LocalCount);
+
+            /// <summary>
+            /// Whether the first line of a pair gets a flag on its start: a group move of its words leaves it in place, so it is
+            /// unchanged when it stayed as well as when it moved with the line.
+            /// </summary>
+            private bool startFlagged(ReviewMatch match)
+            {
+                double moved = copy[match.Run.Local].StartTime - based.Lines[match.Run.Upload].StartTime - mapShift;
+                return Moved(moved) && Moved(moved - match.OwnShift);
+            }
 
             /// <param name="match">The pair.</param>
             /// <param name="next">The pair right after it on both sides, or null.</param>
-            private void compare(Match match, Match? next)
+            private void compare(ReviewMatch match, ReviewMatch? next)
             {
                 var run = match.Run;
                 double shift = mapShift + match.OwnShift;
 
-                int firstUp = run.Upload;
-                int lastUp = run.Upload + run.UploadCount - 1;
-                int lastLoIndex = run.Local + run.LocalCount - 1;
-                var firstLo = Lo[run.Local];
-                var lastLo = Lo[lastLoIndex];
+                int firstLine = run.Upload;
+                int lastLine = run.Upload + run.UploadCount - 1;
+                var lastCopy = copy[run.Local + run.LocalCount - 1];
 
-                if (match.OwnShift != 0)
+                // What each line is compared with: moved by the whole map's move and the line's own, and, for the last line of
+                // the pair, cut short where the next line now starts when that start gets a flag, as moving it does (the words
+                // and sung end it clamps need no flag of their own).
+                var expected = uploadLinesOf(match).Select(line => TypeBeatEditorOperations.ShiftLine(line, shift)).ToArray();
+
+                if (next != null && startFlagged(next) && copy[next.Run.Local].StartTime is double nextStart && nextStart < expected[^1].EndTime - TOLERANCE_MS)
+                    expected[^1] = TypeBeatEditorOperations.ClampedBefore(expected[^1], based.GranularityOf(lastLine), nextStart) ?? expected[^1];
+
+                double start = copy[run.Local].StartTime;
+                double startBefore = based.Lines[firstLine].StartTime + mapShift;
+                bool startMoved = startFlagged(match);
+
+                if (startMoved)
+                    lineFlag(firstLine, 1, kindOf(Up[firstLine].StartTime, startBefore, start), start);
+
+                double end = lastCopy.SingEndTime;
+                double endBefore = based.Lines[lastLine].SingEndTime + mapShift;
+
+                if (Moved(end - expected[^1].SingEndTime) && Moved(end - endBefore) && !followsLastWord(match))
+                    lineFlag(lastLine, 1, kindOf(Up[lastLine].SingEndTime, endBefore, end), end, $"End of the line should be at {ReviewChangeText.Time(end)}");
+
+                // The words of a copy timed by whole lines are the loader's, not anyone's timing.
+                foreach (var pair in based.CopyTimesWords ? match.Words : Array.Empty<ReviewWordPair>())
                 {
-                    var line = Up[firstUp];
+                    var word = expected[pair.UploadLine - firstLine].Units[pair.UploadWord];
+                    var to = copy[pair.CopyLine].Units[pair.CopyWord];
 
-                    Grouped += match.OwnCount;
+                    // The line's first word starting where the line now starts is said by the line's own flag (owner decision,
+                    // 2026-12-13): its start gets no flag of its own unless it moved by something else.
+                    bool startWithLine = startMoved && pair.UploadLine == firstLine && pair.UploadWord == 0 && pair.CopyLine == run.Local && pair.CopyWord == 0
+                                         && !Moved(to.StartTime - (based.Lines[firstLine].Units[0].StartTime + mapShift) - (start - startBefore));
 
-                    lineFlag(firstUp, 1, ReviewFlagDetail.SuggestKind(line.StartTime + mapShift, line.StartTime + shift), line.StartTime + shift,
-                        $"Move this line {ReviewChangeText.Shift(match.OwnShift)}");
+                    compareWord(pair, word, to, shift, startWithLine, match.TimesWords);
                 }
 
-                // What each uploaded line is compared with: moved by the whole map's move and the line's own, and, for the
-                // last line of the pair, cut short where the next line now starts when that start gets a flag, as moving it
-                // does (the words and sung end it clamps need no flag of their own).
-                var expected = new Dictionary<int, LyricLine>();
-
-                LyricLine expectedOf(int index)
-                {
-                    if (expected.TryGetValue(index, out var line))
-                        return line;
-
-                    line = shift == mapShift ? mapBasedLine(index) : TypeBeatEditorOperations.ShiftLine(Up[index], shift);
-
-                    if (index == lastUp && next != null && startFlagged(next))
-                    {
-                        double nextStart = Lo[next.Run.Local].StartTime;
-
-                        if (nextStart < line.EndTime - TOLERANCE_MS)
-                            line = TypeBeatEditorOperations.ClampedBefore(line, upGranularity[index], nextStart) ?? line;
-                    }
-
-                    return expected[index] = line;
-                }
-
-                // The line's start and sung end: a group move of its words leaves them in place, so they are unchanged when
-                // they stayed where the upload has them, as well as when they moved with the line.
-                double startUp = Up[firstUp].StartTime;
-                double startLo = firstLo.StartTime;
-                double? lineStartShift = null;
-
-                if (moved(startLo - (startUp + shift)) && moved(startLo - (startUp + mapShift)))
-                {
-                    lineFlag(firstUp, 1, kindOf(startUp, startUp + mapShift, startLo), startLo);
-                    lineStartShift = startLo - (startUp + mapShift);
-                }
-
-                double endUp = Up[lastUp].SingEndTime;
-                double endLo = lastLo.SingEndTime;
-
-                if (moved(endLo - expectedOf(lastUp).SingEndTime) && moved(endLo - (endUp + mapShift)) && !followsLastWord(match, expectedOf(lastUp), lastUp, lastLoIndex))
-                {
-                    lineFlag(lastUp, 1, kindOf(endUp, endUp + mapShift, endLo), endLo,
-                        $"End of the line should be at {ReviewChangeText.Time(endLo)}");
-                }
-
-                if (compareWords)
-                {
-                    foreach (var pair in match.Words)
-                    {
-                        var uploaded = Up[pair.UpLine].Units[pair.UpUnit];
-                        var a = expectedOf(pair.UpLine).Units[pair.UpUnit];
-                        var b = Lo[pair.LoLine].Units[pair.LoUnit];
-
-                        // The line's first word starting where the line now starts is said by the line's own flag (owner
-                        // decision, 2026-12-13): its start gets no flag of its own unless it moved by something else.
-                        bool startWithLine = lineStartShift is double lineShift && pair.UpLine == firstUp && pair.UpUnit == 0 && pair.LoLine == run.Local
-                                             && pair.LoUnit == 0 && !moved(b.StartTime - (uploaded.StartTime + mapShift) - lineShift);
-
-                        compareWord(pair, uploaded, a, b, shift, startWithLine);
-                    }
-                }
-
-                foreach (var pair in match.Words)
-                {
-                    var a = Up[pair.UpLine];
-                    var b = Lo[pair.LoLine];
-
-                    // A caption is spread onto its words by the editor when a map is opened, so word originals are
-                    // compared only where neither line has one, and the caption alone where either does.
-                    if (a.Original == null && b.Original == null && !sameOriginal(a.Units[pair.UpUnit], b.Units[pair.LoUnit]))
-                        Summary.Originals(pair.UpLine);
-                }
+                compareOriginals(match);
+                compareBacking(match);
 
                 switch (run.Kind)
                 {
                     case AlignmentKind.Split:
-                        split(run);
-                        compareAcross(run);
+                        var pieces = copyLinesOf(match).ToArray();
+                        var after = pieces.SkipLast(1).Select(p => ReviewChangeText.Quote(p.Units.Count > 0 ? p.Units[^1].Text : p.RawText)).ToArray();
+
+                        lineNote(firstLine, 1, $"Split after {ReviewChangeText.And(after)}: {ReviewChangeText.QuoteLines(pieces.Select(p => p.RawText))}");
                         break;
 
                     case AlignmentKind.Merged:
-                        lineFlag(run.Upload, run.UploadCount, ReviewFlagKind.Other,
-                            text: $"Join into one line: {ReviewChangeText.Quote(Lo[run.Local].RawText)}");
-                        compareAcross(run);
+                        lineNote(firstLine, run.UploadCount, $"Join into one line: {ReviewChangeText.Quote(lastCopy.RawText)}");
                         break;
 
                     default:
-                        compareLine(run.Upload, mapBasedLine(run.Upload), expectedOf(run.Upload), Lo[run.Local]);
-                        textChanges(run, match.WordRuns!);
+                        compareText(firstLine, lastCopy, match.WordRuns!);
                         break;
                 }
             }
 
             /// <summary>
             /// Whether a pair's sung end is where its last word now ends, and that word's end moved: since backlog 246 a line's
-            /// sung end follows its last word whenever the word is re-timed, so the word's own flag says it (the end twin of
-            /// the owner's 2026-12-13 rule for a line's start and its first word).
+            /// sung end follows its last word whenever the word is re-timed, so the flag on the word, or on the line it moved
+            /// with, says it (the end twin of the owner's 2026-12-13 rule for a line's start and its first word).
             /// </summary>
-            private bool followsLastWord(Match match, LyricLine expectedLast, int lastUp, int lastLoIndex)
+            private bool followsLastWord(ReviewMatch match)
             {
-                if (!compareWords || Up[lastUp].Units.Count == 0 || Lo[lastLoIndex].Units.Count == 0)
+                int line = match.Run.Upload + match.Run.UploadCount - 1;
+                int copyLine = match.Run.Local + match.Run.LocalCount - 1;
+                var before = based.Lines[line].Units;
+                var words = copy[copyLine].Units;
+
+                if (!match.TimesWords || before.Count == 0 || words.Count == 0
+                    || !match.Words.Any(p => p.UploadLine == line && p.UploadWord == before.Count - 1 && p.CopyLine == copyLine && p.CopyWord == words.Count - 1))
                     return false;
 
-                int upUnit = Up[lastUp].Units.Count - 1;
-                int loUnit = Lo[lastLoIndex].Units.Count - 1;
-
-                if (!match.Words.Any(p => p.UpLine == lastUp && p.UpUnit == upUnit && p.LoLine == lastLoIndex && p.LoUnit == loUnit))
-                    return false;
-
-                double end = Lo[lastLoIndex].Units[loUnit].EndTime;
-
-                return moved(end - expectedLast.Units[upUnit].EndTime) && !moved(Lo[lastLoIndex].SingEndTime - end);
-            }
-
-            /// <param name="pair">The two words.</param>
-            /// <param name="uploaded">The uploaded word as the owner sees it.</param>
-            /// <param name="a">The uploaded word as it is compared: moved by any whole-map or whole-line move already said,
-            /// and clamped as any flagged edit of the next line does.</param>
-            /// <param name="b">The copy's word.</param>
-            /// <param name="shift">The whole-map and whole-line move <paramref name="a"/> carries.</param>
-            /// <param name="startWithLine">Whether the word's start moved with its line's start, which the line's flag already
-            /// says: only the word's other times are then flagged.</param>
-            private void compareWord(WordPair pair, TimedUnit uploaded, TimedUnit a, TimedUnit b, double shift, bool startWithLine)
-            {
-                int line = pair.UpLine;
-                int unit = pair.UpUnit;
-
-                double startDelta = b.StartTime - a.StartTime;
-                double endDelta = b.EndTime - a.EndTime;
-                bool startMoved = moved(startDelta);
-                bool endMoved = moved(endDelta);
-                bool samePieces = a.SyllableBoundaries.Count == b.SyllableBoundaries.Count;
-
-                bool whole = !startWithLine && startMoved && endMoved && !moved(endDelta - startDelta) && samePieces
-                             && a.SyllableBoundaries.Zip(b.SyllableBoundaries).All(p => !moved(p.Second - p.First - startDelta));
-
-                if (whole)
-                    wordFlag(line, unit, ReviewFlagPart.Whole, -1, kindOf(uploaded.StartTime, a.StartTime, b.StartTime), b.StartTime);
-                else
-                {
-                    if (startMoved && !startWithLine)
-                        wordFlag(line, unit, ReviewFlagPart.Start, -1, kindOf(uploaded.StartTime, a.StartTime, b.StartTime), b.StartTime);
-
-                    if (endMoved)
-                        wordFlag(line, unit, ReviewFlagPart.End, -1, kindOf(uploaded.EndTime, a.EndTime, b.EndTime), b.EndTime);
-                }
-
-                // The word as the flags above have the owner re-time it: moved whole, or its edges dragged (the line's flag
-                // drags the start of a word that starts with it). What that carries along or clamps away (its cuts, rests
-                // and holds) is not a change of its own.
-                var retimed = a;
-
-                if (whole)
-                    retimed = TypeBeatEditorOperations.Retimed(a, b.StartTime, b.StartTime + (a.EndTime - a.StartTime), translate: true);
-                else if ((startMoved || endMoved) && b.EndTime >= b.StartTime)
-                    retimed = TypeBeatEditorOperations.Retimed(a, startMoved ? b.StartTime : a.StartTime, endMoved ? b.EndTime : a.EndTime, translate: false);
-
-                bool samePiecesNow = retimed.SyllableBoundaries.Count == b.SyllableBoundaries.Count;
-                bool cutsUnplaced = false;
-
-                if (!whole && samePiecesNow)
-                {
-                    for (int i = 0; i < retimed.SyllableBoundaries.Count; i++)
-                    {
-                        double from = retimed.SyllableBoundaries[i];
-                        double to = b.SyllableBoundaries[i];
-
-                        if (!moved(to - from))
-                            continue;
-
-                        // Moves and drags keep every cut they do not drop at its time (shifted by any move already said), so
-                        // the upload's own cut, which the flag is anchored on, is found by its time.
-                        int index = indexOf(uploaded.SyllableBoundaries, from - shift);
-
-                        if (index < 0)
-                        {
-                            cutsUnplaced = true;
-                            break;
-                        }
-
-                        wordFlag(line, unit, ReviewFlagPart.Boundary, index, kindOf(uploaded.SyllableBoundaries[index], from, to), to);
-                    }
-                }
-
-                // A retyped word's cuts index other letters, so only its piece count is compared.
-                if (cutsUnplaced || !samePiecesNow || (!pair.Retyped && retimed.SyllableBoundaries.Count > 0
-                                                                     && !SyllableSegments.SplitsFor(retimed).SequenceEqual(SyllableSegments.SplitsFor(b))))
-                    subdivisions(line, unit, b, pair.Retyped);
-
-                if (!samePauses(retimed, b))
-                    Summary.Pauses(line);
-
-                if (!sameHolds(retimed, b))
-                    Summary.Holds(line);
-            }
-
-            private static int indexOf(IReadOnlyList<double> times, double time)
-            {
-                for (int i = 0; i < times.Count; i++)
-                {
-                    if (!moved(times[i] - time))
-                        return i;
-                }
-
-                return -1;
-            }
-
-            /// <summary>
-            /// The word should be cut differently: into the copy's letters when it is the same word and its cuts are whole,
-            /// else into the copy's number of pieces.
-            /// </summary>
-            private void subdivisions(int line, int unit, TimedUnit local, bool retyped)
-            {
-                int pieces = local.SyllableBoundaries.Count + 1;
-                string? split = null;
-
-                if (!retyped && pieces >= 2 && SyllableSegments.SplitsFor(local) is var cuts && cuts.Count == pieces - 1)
-                    split = withCuts(local.Text, cuts);
-
-                add(new ReviewChange
-                {
-                    Flag = ReviewChangeText.Flag(ReviewAnchors.CaptureWord(Up, line, unit, ReviewFlagPart.Whole), ReviewFlagKind.Subdivisions,
-                        targetCount: split == null ? pieces : null, targetSplit: split),
-                    Level = ReviewChangeLevel.Word,
-                    FirstLine = line,
-                    LastLine = line,
-                    Time = Up[line].Units[unit].StartTime,
-                });
-            }
-
-            /// <summary>
-            /// What only a note can carry about a pair of lines: seal grace, backing vocals and the original script. Backing
-            /// vocals and unromanised words never vote on a line's move, so they are unchanged when they stayed where the
-            /// upload has them (<paramref name="mapBasedLine"/>) as well as when they moved with the line (<paramref name="expectedLine"/>).
-            /// </summary>
-            private void compareLine(int index, LyricLine mapBasedLine, LyricLine expectedLine, LyricLine local)
-            {
-                if (moved(expectedLine.SealGraceMs - local.SealGraceMs))
-                    Summary.SealGrace(index);
-
-                if (!sameBacking(mapBasedLine.BackingVocals, local.BackingVocals) && !sameBacking(expectedLine.BackingVocals, local.BackingVocals))
-                    Summary.BackingVocals(index);
-
-                if (!string.Equals(expectedLine.Original, local.Original, StringComparison.Ordinal)
-                    || (!sameUnromanised(mapBasedLine.UnromanisedWords, local.UnromanisedWords) && !sameUnromanised(expectedLine.UnromanisedWords, local.UnromanisedWords)))
-                    Summary.Originals(index);
-            }
-
-            /// <summary>
-            /// What only a note can carry about lines split or joined, compared as <see cref="TypeBeatEditorOperations.SplitLine"/>
-            /// and <see cref="TypeBeatEditorOperations.MergeWithNext"/> leave them: the seal grace stays on the last line (a
-            /// split's other pieces get none), backing vocals and unromanised words keep their times and order (only where
-            /// a backing vocal pops up is said again against its new line), and the original script is the same text however
-            /// it is cut into lines.
-            /// </summary>
-            private void compareAcross(AlignedRun run)
-            {
-                var up = Enumerable.Range(run.Upload, run.UploadCount).Select(mapBasedLine).ToList();
-                var lo = Lo.Skip(run.Local).Take(run.LocalCount).ToList();
-
-                if (moved(up[^1].SealGraceMs - lo[^1].SealGraceMs) || lo.Take(lo.Count - 1).Any(l => moved(l.SealGraceMs)))
-                    Summary.SealGrace(run.Upload);
-
-                if (!sameSung(up.SelectMany(l => l.BackingVocals).ToList(), lo.SelectMany(l => l.BackingVocals).ToList()))
-                    Summary.BackingVocals(run.Upload);
-
-                if (!sameScript(up, lo) || !sameUnromanised(unromanisedAcross(up), unromanisedAcross(lo)))
-                    Summary.Originals(run.Upload);
+                return Moved(words[^1].EndTime - before[^1].EndTime - mapShift) && !Moved(copy[copyLine].SingEndTime - words[^1].EndTime);
             }
 
             /// <summary>
             /// The text of a pair of lines: one changed word on the word, anything more, or a word split or joined, as the
             /// whole line's new text.
             /// </summary>
-            private void textChanges(AlignedRun run, IReadOnlyList<AlignedRun> words)
+            private void compareText(int line, LyricLine to, IReadOnlyList<AlignedRun> words)
             {
-                var upLine = Up[run.Upload];
-                var loLine = Lo[run.Local];
+                var changed = words.Where(w => w.Kind != AlignmentKind.Same).ToArray();
 
-                int changes = 0;
-                bool wholeLine = false;
-                AlignedRun only = default;
+                if (changed.Length == 0)
+                    return;
 
-                foreach (var word in words)
+                var only = changed[0];
+                var units = based.Lines[line].Units;
+
+                bool one = changed.Length == 1 && only.Kind != AlignmentKind.Split && only.Kind != AlignmentKind.Merged && only.UploadCount <= 1;
+
+                // A word the upload doesn't have on its own, as it only is one after a replace, can't be flagged.
+                if (!one || (only.UploadCount == 1 && uploadedWord(line, only.Upload) == null))
                 {
-                    switch (word.Kind)
-                    {
-                        case AlignmentKind.Changed:
-                        case AlignmentKind.Added:
-                            changes++;
-                            only = word;
-                            break;
-
-                        case AlignmentKind.Removed:
-                            changes += word.UploadCount;
-                            only = word;
-                            break;
-
-                        case AlignmentKind.Split:
-                        case AlignmentKind.Merged:
-                            wholeLine = true;
-                            break;
-                    }
-                }
-
-                if (wholeLine || changes >= 2)
-                {
-                    lineFlag(run.Upload, 1, ReviewFlagKind.Other, text: $"Should read {ReviewChangeText.Quote(loLine.RawText)}");
+                    lineNote(line, 1, $"Should read {ReviewChangeText.Quote(to.RawText)}");
                     return;
                 }
-
-                if (changes == 0)
-                    return;
 
                 switch (only.Kind)
                 {
                     case AlignmentKind.Changed:
-                        wordNote(run.Upload, only.Upload, $"Should read {ReviewChangeText.Quote(loLine.Units[only.Local].Text)}");
+                        wordFlag(line, only.Upload, ReviewFlagKind.Other, text: $"Should read {ReviewChangeText.Quote(to.Units[only.Local].Text)}");
                         break;
 
                     case AlignmentKind.Removed:
-                        wordNote(run.Upload, only.Upload, "Remove this word");
+                        wordFlag(line, only.Upload, ReviewFlagKind.Other, text: "Remove this word");
                         break;
 
                     case AlignmentKind.Added:
-                        string added = ReviewChangeText.Quote(string.Join(' ', loLine.Units.Skip(only.Local).Take(only.LocalCount).Select(u => u.Text)));
-                        string text;
+                        string added = $"Add {ReviewChangeText.Quote(string.Join(' ', to.Units.Skip(only.Local).Take(only.LocalCount).Select(u => u.Text)))}";
 
                         if (only.Upload > 0)
-                            text = $"Add {added} after {ReviewChangeText.Quote(upLine.Units[only.Upload - 1].Text)}";
-                        else if (upLine.Units.Count > 0)
-                            text = $"Add {added} before {ReviewChangeText.Quote(upLine.Units[0].Text)}";
-                        else
-                            text = $"Add {added}";
+                            added += $" after {ReviewChangeText.Quote(units[only.Upload - 1].Text)}";
+                        else if (units.Count > 0)
+                            added += $" before {ReviewChangeText.Quote(units[0].Text)}";
 
-                        lineFlag(run.Upload, 1, ReviewFlagKind.Other, text: text);
+                        lineNote(line, 1, added);
                         break;
                 }
-            }
-
-            private void split(AlignedRun run)
-            {
-                var pieces = Lo.Skip(run.Local).Take(run.LocalCount).ToList();
-                var after = pieces.Take(pieces.Count - 1)
-                                  .Select(p => ReviewChangeText.Quote(p.Units.Count > 0 ? p.Units[^1].Text : p.RawText))
-                                  .ToList();
-
-                lineFlag(run.Upload, 1, ReviewFlagKind.Other,
-                    text: $"Split after {ReviewChangeText.And(after)}: {string.Join(" / ", pieces.Select(p => ReviewChangeText.Quote(p.RawText)))}");
             }
 
             /// <summary>
             /// A line the copy has and the upload does not, said on the nearest upload line before it that stays (after
             /// the nearest one after it when there is none before; on the difficulty when the upload has no lines).
             /// </summary>
-            private void addedLine(int before, int localIndex)
+            private void addedLine(int before, int copyLine)
             {
-                var line = Lo[localIndex];
+                var line = copy[copyLine];
                 string what = $"at {ReviewChangeText.Time(line.StartTime)}: {ReviewChangeText.Quote(line.RawText)}";
 
-                if (Up.Length == 0)
+                if (Up.Count == 0)
                 {
-                    add(new ReviewChange
+                    difficultyNote($"Add a line {what}");
+                    return;
+                }
+
+                int stays = Enumerable.Range(0, before).LastOrDefault(i => !removed[i], -1);
+
+                if (stays < 0)
+                    stays = Enumerable.Range(before, Up.Count - before).FirstOrDefault(i => !removed[i], Math.Max(0, before - 1));
+
+                lineNote(stays, 1, stays < before ? $"Add a line after this one {what}" : $"Add a line before this one {what}");
+            }
+
+            /// <summary>
+            /// The original script of a pair, as the editor captions the lines. Lines that were split or joined have the same
+            /// one however it is cut into lines, spaces aside.
+            /// </summary>
+            private void compareOriginals(ReviewMatch match)
+            {
+                var from = uploadLinesOf(match).ToArray();
+                var to = copyLinesOf(match).ToArray();
+                string?[] before = from.Select(originalOf).ToArray();
+                string?[] after = to.Select(originalOf).ToArray();
+
+                if (originalsAdded && before.All(o => o == null))
+                    return;
+
+                if (match.WordRuns == null && (before.Concat(after).All(o => o == null) || script(before, from) == script(after, to)))
+                    return;
+
+                if (match.WordRuns != null && (before[0] == after[0] || originalFollowsWords(match, from[0], to[0])))
+                {
+                    // The same script linked to its romanised words at other letters, which shows where it is cut.
+                    if (match.Words.All(p => linkedAlike(from[0].Units[p.UploadWord], to[0].Units[p.CopyWord])))
+                        return;
+
+                    string? language = LyricOriginals.RomanisationLanguage(metadata.Language, new[] { after[0] });
+                    string? cut = TypeBeatEditorOperations.OriginalPipeDisplayText(to[0], language);
+
+                    if (cut == null || cut == TypeBeatEditorOperations.OriginalPipeDisplayText(from[0], language))
+                        return;
+
+                    after[0] = cut;
+                }
+
+                lineNote(match.Run.Upload, match.Run.UploadCount, after.All(o => o == null)
+                    ? "There should be no original script here"
+                    : $"Original script should read {ReviewChangeText.QuoteLines(after.OfType<string>())}");
+
+                static string script(string?[] originals, LyricLine[] lines)
+                    => string.Concat(originals.Zip(lines, (original, line) => original ?? line.RawText).SelectMany(s => s.Where(c => !char.IsWhiteSpace(c))));
+
+                // The editor keeps and drops links with the letters and cuts they are at.
+                static bool linkedAlike(TimedUnit a, TimedUnit b)
+                    => a.Text != b.Text || !PausedWord.Cuts(a, a.StartTime, a.EndTime).SequenceEqual(PausedWord.Cuts(b, b.StartTime, b.EndTime)) || a.OriginalSplits.SequenceEqual(b.OriginalSplits);
+            }
+
+            /// <summary>
+            /// Whether a line's original script only differs by its words that were retyped, added or removed. The editor
+            /// changes it with them, so their own flags bring it.
+            /// </summary>
+            private static bool originalFollowsWords(ReviewMatch match, LyricLine from, LyricLine to)
+            {
+                bool isItsWords(LyricLine line) => line.Original == null || line.Original == TypeBeatEditorOperations.JoinedOriginal(line.Units, line.UnromanisedWords);
+
+                return isItsWords(from) && isItsWords(to)
+                                        && match.Words.All(p => from.Units[p.UploadWord].Original == to.Units[p.CopyWord].Original)
+                                        && match.WordRuns!.Where(w => w.Kind is AlignmentKind.Added or AlignmentKind.Split or AlignmentKind.Merged)
+                                                .All(w => from.Units.Skip(w.Upload).Take(w.UploadCount).Concat(to.Units.Skip(w.Local).Take(w.LocalCount)).All(u => u.Original == null))
+                                        && from.UnromanisedWords.Select(w => w.Original).SequenceEqual(to.UnromanisedWords.Select(w => w.Original));
+            }
+
+            private static string? originalOf(LyricLine line) => TypeBeatEditorOperations.OriginalCaption(line) is string caption && !string.IsNullOrWhiteSpace(caption) ? caption : null;
+
+            /// <summary>
+            /// Whether the backing vocals of a pair were timed again. They never vote on a line's move, so they are unchanged when
+            /// they stayed as well as when they moved with it.
+            /// </summary>
+            private bool backingMoved(ReviewMatch match)
+            {
+                var from = uploadLinesOf(match).SelectMany(l => l.BackingVocals).ToArray();
+                var to = copyLinesOf(match).SelectMany(l => l.BackingVocals).ToArray();
+
+                bool movedBy(double shift) => from.Zip(to).All(p => !Moved(p.Second.StartTime - p.First.StartTime - shift) && !Moved(p.Second.EndTime - p.First.EndTime - shift));
+
+                return BackingVocals.SpellOut(from) == BackingVocals.SpellOut(to) && !movedBy(mapShift) && !movedBy(mapShift + match.OwnShift);
+            }
+
+            private void compareBacking(ReviewMatch match)
+            {
+                var from = uploadLinesOf(match).SelectMany(l => l.BackingVocals).ToArray();
+                var to = copyLinesOf(match).SelectMany(l => l.BackingVocals).ToArray();
+
+                if (BackingVocals.SpellOut(from) != BackingVocals.SpellOut(to))
+                {
+                    lineNote(match.Run.Upload, match.Run.UploadCount, to.Length == 0
+                        ? "There should be no backing vocals here"
+                        : $"Backing vocals should read {ReviewChangeText.QuoteLines(copyLinesOf(match).Select(l => l.BackingVocals).Where(b => b.Count > 0).Select(BackingVocals.SpellOut))}");
+                    return;
+                }
+
+                // Where they pop up is said again against their new line when lines are split or joined.
+                if (match.WordRuns == null)
+                    return;
+
+                foreach (var (before, after) in from.Zip(to))
+                {
+                    if (before.Anchor is double a ? after.Anchor is double b && Math.Abs(a - b) < 1e-6 : after.Anchor == null)
+                        continue;
+
+                    lineNote(match.Run.Upload, 1, after.Anchor is double place
+                        ? $"{ReviewChangeText.Quote(after.Text)} should pop up {Math.Round(place * 100):0}% from the left"
+                        : $"{ReviewChangeText.Quote(after.Text)} should pop up in its default place");
+                }
+            }
+
+            #endregion
+
+            #region Pairs of words
+
+            /// <param name="pair">The two words.</param>
+            /// <param name="from">The uploaded word as it is compared: moved by any whole-map or whole-line move already said, and
+            /// clamped as any flagged edit of the next line does.</param>
+            /// <param name="to">The copy's word.</param>
+            /// <param name="shift">The whole-map and whole-line move <paramref name="from"/> carries.</param>
+            /// <param name="startWithLine">Whether the word's start moved with its line's start, which the line's flag already
+            /// says: only the word's other times are then flagged.</param>
+            /// <param name="timed">Whether the word's own times are compared, rather than only what is inside it.</param>
+            private void compareWord(ReviewWordPair pair, TimedUnit from, TimedUnit to, double shift, bool startWithLine, bool timed)
+            {
+                int line = pair.UploadLine;
+                int word = pair.UploadWord;
+
+                double startDelta = to.StartTime - from.StartTime;
+                double endDelta = to.EndTime - from.EndTime;
+                bool startMoved = Moved(startDelta);
+                bool endMoved = Moved(endDelta);
+
+                bool whole = timed && !startWithLine && startMoved && endMoved && !Moved(endDelta - startDelta) && from.SyllableBoundaries.Count == to.SyllableBoundaries.Count
+                             && from.SyllableBoundaries.Zip(to.SyllableBoundaries).All(p => !Moved(p.Second - p.First - startDelta));
+
+                if (whole)
+                    timeFlag(line, word, ReviewFlagPart.Whole, from.StartTime, to.StartTime);
+                else if (timed)
+                {
+                    if (startMoved && !startWithLine)
+                        timeFlag(line, word, ReviewFlagPart.Start, from.StartTime, to.StartTime);
+
+                    if (endMoved)
+                        timeFlag(line, word, ReviewFlagPart.End, from.EndTime, to.EndTime);
+                }
+
+                // The word as the flags above have the owner re-time it: moved whole, or its edges dragged (the line's flag
+                // drags the start of a word that starts with it). What that carries along or clamps away (its cuts, rests
+                // and holds) is not a change of its own.
+                if (whole)
+                    from = TypeBeatEditorOperations.Retimed(from, to.StartTime, to.StartTime + (from.EndTime - from.StartTime), translate: true);
+                else if ((startMoved || endMoved) && to.EndTime >= to.StartTime)
+                    from = TypeBeatEditorOperations.Retimed(from, startMoved ? to.StartTime : from.StartTime, endMoved ? to.EndTime : from.EndTime, translate: false);
+
+                bool cutsLost = false;
+
+                if (!whole && from.SyllableBoundaries.Count == to.SyllableBoundaries.Count)
+                {
+                    foreach (var (cut, target) in from.SyllableBoundaries.Zip(to.SyllableBoundaries).Where(c => Moved(c.Second - c.First)))
                     {
-                        Flag = ReviewChangeText.Flag(ReviewAnchors.CaptureDifficulty(), ReviewFlagKind.Other, text: $"Add a line {what}"),
-                        Level = ReviewChangeLevel.Note,
-                        Time = line.StartTime,
-                    });
-                    return;
+                        // Moves and drags keep every cut they do not drop at its time (shifted by any move already said), so
+                        // the cut the owner sees is found by its time.
+                        int index = based.Lines[line].Units[word].SyllableBoundaries.ToList().FindIndex(b => !Moved(b - (cut - shift)));
+
+                        if (index < 0)
+                        {
+                            cutsLost = true;
+                            break;
+                        }
+
+                        timeFlag(line, word, ReviewFlagPart.Boundary, cut, target, index);
+                    }
                 }
 
-                int anchor = before - 1;
+                var pauses = compareSpans(pair, from.Text, from.Pauses.Select(p => new Span(p.SplitChar, p.StartTime, p.EndTime)), to.Pauses.Select(p => new Span(p.SplitChar, p.StartTime, p.EndTime)),
+                    "should have a pause", "pause", "should have no pause");
 
-                while (anchor >= 0 && removed[anchor])
-                    anchor--;
+                if (cutsLost || recut(pair, from, to, pauses))
+                    subdivisions(pair, to);
 
-                if (anchor >= 0)
+                compareHolds(pair, from, to);
+            }
+
+            /// <summary>
+            /// Whether the word is still cut at other letters, or into another number of pieces, once its pauses are as the
+            /// flags on them ask: an added one goes to the letter the editor puts it at. A retyped word's cuts are at other
+            /// letters, so only its piece count is compared.
+            /// </summary>
+            private static bool recut(ReviewWordPair pair, TimedUnit from, TimedUnit to, IReadOnlyList<(Span? From, Span? To)> pauses)
+            {
+                if (from.SyllableBoundaries.Count != to.SyllableBoundaries.Count && pauses.All(p => p.From != null && p.To != null))
+                    return true;
+
+                if (pair.Retyped)
+                    return false;
+
+                var letters = pauses.Where(p => p.To != null).Select(p => p.From?.Letter ?? TypeBeatEditorOperations.RestPlaceAt(from, p.To!.Value.Start)?.Split ?? -1);
+
+                return !SyllableSegments.SplitsFor(from).Concat(letters).ToHashSet().SetEquals(SyllableSegments.SplitsFor(to).Concat(to.Pauses.Select(p => p.SplitChar)));
+            }
+
+            /// <summary>
+            /// The word should be cut differently: into the copy's letters when it is the same word and its cuts are whole,
+            /// else into the copy's number of pieces.
+            /// </summary>
+            private void subdivisions(ReviewWordPair pair, TimedUnit to)
+            {
+                int pieces = to.SyllableBoundaries.Count + to.Pauses.Count + 1;
+                var cuts = PausedWord.Cuts(to, to.StartTime, to.EndTime);
+                bool atLetters = !pair.Retyped && pieces >= 2 && cuts.Count == pieces - 1;
+
+                wordFlag(pair.UploadLine, pair.UploadWord, ReviewFlagKind.Subdivisions, count: atLetters ? null : pieces, split: atLetters ? withCuts(to.Text, cuts) : null);
+            }
+
+            private void compareHolds(ReviewWordPair pair, TimedUnit from, TimedUnit to)
+            {
+                var before = HeldWord.UsableHolds(from);
+                var after = HeldWord.UsableHolds(to);
+
+                var holds = compareSpans(pair, from.Text, before.Select(h => new Span(h.Char, h.StartTime, h.EndTime)), after.Select(h => new Span(h.Char, h.StartTime, h.EndTime)),
+                    "should be held", "hold", "should not be held");
+
+                // What typing the word's marks in the line box gives: another letter held, or a hold's ticks spread evenly.
+                bool marks = false;
+
+                foreach (var (was, now) in holds)
                 {
-                    lineFlag(anchor, 1, ReviewFlagKind.Other, text: $"Add a line after this one {what}", time: line.StartTime);
-                    return;
+                    if (now is not Span span)
+                        continue;
+
+                    var hold = after.First(h => h.Char == span.Letter);
+                    double[] ticks = HoldTicks.UsableTicks(hold);
+                    double[] ticksBefore = Array.Empty<double>();
+
+                    if (was is Span same)
+                    {
+                        // Dragging a hold leaves the ticks still on it where they are.
+                        ticksBefore = HoldTicks.UsableTicks(HoldPlacement.Respanned(before.First(h => h.Char == same.Letter), hold.StartTime, hold.EndTime));
+                        marks |= !pair.Retyped && same.Letter != span.Letter;
+                    }
+                    else
+                        marks |= !pair.Retyped && TypeBeatEditorOperations.DefaultHold(from, null, span.Start - TOLERANCE_MS)?.Char != span.Letter;
+
+                    // They are whole milliseconds, however the word they are on was moved.
+                    if (alike(ticks, ticksBefore, 1))
+                        continue;
+
+                    if (ticks.Length != ticksBefore.Length && alike(ticks, HoldTicks.Even(hold.StartTime, hold.EndTime, ticks.Length), HoldTicks.MIN_GAP_MS / 2))
+                        marks = true;
+                    else
+                    {
+                        string named = nameOf(from.Text, "hold", after.ToList().IndexOf(hold), after.Count);
+
+                        wordFlag(pair.UploadLine, pair.UploadWord, ReviewFlagKind.Other, text: ticks.Length > max_ticks_written
+                            ? $"Re-time the ticks on {named}"
+                            : $"{named} should have ticks at {ReviewChangeText.And(ticks.Select(ReviewChangeText.Time).ToArray())}");
+                    }
                 }
 
-                anchor = before;
+                if (marks)
+                {
+                    wordFlag(pair.UploadLine, pair.UploadWord, ReviewFlagKind.Other,
+                        text: $"Should read {ReviewChangeText.Quote(HoldTickMarkers.WithMarks(withCuts(to.Text, PausedWord.Cuts(to, to.StartTime, to.EndTime)), to))}");
+                }
 
-                while (anchor < Up.Length && removed[anchor])
-                    anchor++;
+                static bool alike(double[] a, double[] b, double tolerance) => a.Length == b.Length && a.Zip(b).All(t => Math.Abs(t.First - t.Second) <= tolerance);
+            }
 
-                if (anchor < Up.Length)
-                    lineFlag(anchor, 1, ReviewFlagKind.Other, text: $"Add a line before this one {what}", time: line.StartTime);
-                else if (before > 0)
-                    lineFlag(before - 1, 1, ReviewFlagKind.Other, text: $"Add a line after this one {what}", time: line.StartTime);
-                else
-                    lineFlag(0, 1, ReviewFlagKind.Other, text: $"Add a line before this one {what}", time: line.StartTime);
+            /// <summary>
+            /// Flags each of a word's pauses, or of its holds, that should be there, should not be, or should be at another
+            /// time. Returns them paired: in order when there are as many on both sides, else those at the same letter or time.
+            /// </summary>
+            private IReadOnlyList<(Span? From, Span? To)> compareSpans(ReviewWordPair pair, string text, IEnumerable<Span> from, IEnumerable<Span> to, string add, string name, string remove)
+            {
+                var before = from.ToArray();
+                var after = to.ToArray();
+                var spans = new List<(Span? From, Span? To)>();
+                var unpaired = after.ToList();
+
+                foreach (var span in before)
+                {
+                    int match = before.Length == after.Length ? 0 : unpaired.FindIndex(a => a.Letter == span.Letter || (!Moved(a.Start - span.Start) && !Moved(a.End - span.End)));
+
+                    spans.Add((span, match < 0 ? null : unpaired[match]));
+
+                    if (match >= 0)
+                        unpaired.RemoveAt(match);
+                }
+
+                spans.AddRange(unpaired.Select(a => ((Span?)null, (Span?)a)));
+
+                if (after.Length == 0 && before.Length > 0)
+                {
+                    wordFlag(pair.UploadLine, pair.UploadWord, ReviewFlagKind.Other, text: $"{text} {remove}");
+                    return spans;
+                }
+
+                foreach (var (was, now) in spans)
+                {
+                    string? said = (was, now) switch
+                    {
+                        (null, Span n) => $"{text} {add} {ReviewChangeText.Span(n.Start, n.End)}",
+                        (Span w, null) => $"{text} {remove} {ReviewChangeText.Span(w.Start, w.End)}",
+                        (Span w, Span n) when Moved(w.Start - n.Start) || Moved(w.End - n.End)
+                            => $"{nameOf(text, name, Array.IndexOf(before, w), before.Length)} should be {ReviewChangeText.Span(n.Start, n.End)}",
+                        _ => null,
+                    };
+
+                    if (said != null)
+                        wordFlag(pair.UploadLine, pair.UploadWord, ReviewFlagKind.Other, text: said);
+                }
+
+                return spans;
+            }
+
+            /// <summary><c>gone's pause</c>, or <c>gone's 2nd pause</c> of several.</summary>
+            private static string nameOf(string word, string what, int index, int count) => count > 1 ? $"{word}'s {ReviewFlagText.Ordinal(index + 1)} {what}" : $"{word}'s {what}";
+
+            private static string withCuts(string text, IReadOnlyList<int> cuts)
+            {
+                var result = new StringBuilder(text);
+
+                foreach (int cut in cuts.OrderDescending())
+                    result.Insert(cut, MapReviewWire.SPLIT_CUT);
+
+                return result.ToString();
             }
 
             #endregion
 
             #region Flags
 
-            private void lineFlag(int first, int count, ReviewFlagKind kind, double? targetMs = null, string? text = null, double? time = null)
+            private void difficultyNote(string text) => add(ReviewChangeText.Flag(ReviewAnchors.CaptureDifficulty(), ReviewFlagKind.Other, text: text));
+
+            private void lineNote(int first, int count, string text) => lineFlag(first, count, ReviewFlagKind.Other, null, text);
+
+            private void lineFlag(int first, int count, ReviewFlagKind kind, double? targetMs, string? text = null)
+                => add(ReviewChangeText.Flag(ReviewAnchors.CaptureLines(Up, first, count), kind, targetMs, text));
+
+            /// <summary>Part of a word should be at <paramref name="targetMs"/>, where the moves already said leave it at <paramref name="movedMs"/>.</summary>
+            private void timeFlag(int line, int word, ReviewFlagPart part, double movedMs, double targetMs, int cut = -1)
             {
-                add(new ReviewChange
+                double now = movedMs;
+
+                if (uploadedWord(line, word) is int uploaded)
                 {
-                    Flag = ReviewChangeText.Flag(ReviewAnchors.CaptureLines(Up, first, count), kind, targetMs, text),
-                    Level = ReviewChangeLevel.Line,
-                    FirstLine = first,
-                    LastLine = first + count - 1,
-                    Time = time ?? Up[first].StartTime,
-                });
+                    var unit = Up[line].Units[uploaded];
+
+                    if (part != ReviewFlagPart.Boundary)
+                        now = part == ReviewFlagPart.End ? unit.EndTime : unit.StartTime;
+                    else if (cut < unit.SyllableBoundaries.Count)
+                        now = unit.SyllableBoundaries[cut];
+                }
+
+                wordFlag(line, word, kindOf(now, movedMs, targetMs), part, cut, targetMs);
             }
 
-            private void wordFlag(int line, int unit, ReviewFlagPart part, int boundary, ReviewFlagKind kind, double targetMs)
+            /// <summary>
+            /// A flag on a word of a line as it is compared. The uploaded word it is on may read, or be cut, differently before
+            /// what else is asked for is done, and then can't carry a cut: that is written out on it, or on its line when it
+            /// is no word of the upload.
+            /// </summary>
+            private void wordFlag(int line, int word, ReviewFlagKind kind, ReviewFlagPart part = ReviewFlagPart.Whole, int cut = -1, double? targetMs = null, string? text = null,
+                                  int? count = null, string? split = null)
             {
-                var anchor = ReviewAnchors.CaptureWord(Up, line, unit, part, boundary);
+                int? uploaded = uploadedWord(line, word);
+                var unit = based.Lines[line].Units[word];
 
-                add(new ReviewChange
+                if (uploaded is int same && (part != ReviewFlagPart.Boundary || Up[line].Units[same].SyllableBoundaries.Count == unit.SyllableBoundaries.Count)
+                                         && (split == null || Up[line].Units[same].Text == unit.Text))
                 {
-                    Flag = ReviewChangeText.Flag(anchor, kind, targetMs),
-                    Level = ReviewChangeLevel.Word,
-                    FirstLine = line,
-                    LastLine = line,
-                    Time = anchor.AnchorMs ?? Up[line].StartTime,
-                });
+                    add(ReviewChangeText.Flag(ReviewAnchors.CaptureWord(Up, line, same, part, cut), kind, targetMs, text, count, split));
+                    return;
+                }
+
+                string said = ReviewFlagText.Describe(ReviewChangeText.Flag(ReviewAnchors.CaptureWord(based.Lines, line, word, part, cut), kind, targetMs, text, count, split));
+
+                if (uploaded is int there)
+                    add(ReviewChangeText.Flag(ReviewAnchors.CaptureWord(Up, line, there, ReviewFlagPart.Whole), ReviewFlagKind.Other, text: said));
+                else
+                    lineNote(line, 1, said);
             }
 
-            private void wordNote(int line, int unit, string text)
+            /// <summary>Which word of the uploaded line a word of the line as it is compared is, or null for none, after a replace that made it a word.</summary>
+            private int? uploadedWord(int line, int word)
             {
-                add(new ReviewChange
+                if (!uploadedWords.TryGetValue(line, out var words))
                 {
-                    Flag = ReviewChangeText.Flag(ReviewAnchors.CaptureWord(Up, line, unit, ReviewFlagPart.Whole), ReviewFlagKind.Other, text: text),
-                    Level = ReviewChangeLevel.Word,
-                    FirstLine = line,
-                    LastLine = line,
-                    Time = Up[line].Units[unit].StartTime,
-                });
+                    uploadedWords[line] = words = LyricAlignment.AlignWords(Up[line].Units, based.Lines[line].Units)
+                                                                .Where(w => w.Kind == AlignmentKind.Same || w.Kind == AlignmentKind.Changed)
+                                                                .ToDictionary(w => w.Local, w => w.Upload);
+                }
+
+                return words.TryGetValue(word, out int uploaded) ? uploaded : null;
             }
 
-            private void add(ReviewChange change)
+            private void add(APIMapReviewFlag flag)
             {
-                if (ReviewChangeText.Checked(change, Up) is ReviewChange sendable)
-                    Changes.Add(sendable);
+                if (ReviewChangeText.Sendable(flag, Up) is APIMapReviewFlag sendable)
+                    Flags.Add(sendable);
             }
 
             #endregion
 
-            private readonly record struct WordPair(int UpLine, int UpUnit, int LoLine, int LoUnit, bool Retyped);
-
-            /// <summary>A run of paired lines, its paired words, and the move of its own the line's points share, if any.</summary>
-            private sealed class Match
-            {
-                public readonly AlignedRun Run;
-                public readonly IReadOnlyList<WordPair> Words;
-                public readonly IReadOnlyList<AlignedRun>? WordRuns;
-
-                /// <summary>How far most of the line's points moved beyond the whole map's move; 0 for no move of its own.</summary>
-                public double OwnShift;
-
-                /// <summary>How many of the line's points moved by <see cref="OwnShift"/>.</summary>
-                public int OwnCount;
-
-                public Match(AlignedRun run, IReadOnlyList<WordPair> words, IReadOnlyList<AlignedRun>? wordRuns)
-                {
-                    Run = run;
-                    Words = words;
-                    WordRuns = wordRuns;
-                }
-            }
-        }
-
-        #region Comparing what only a note can say
-
-        private static bool samePauses(TimedUnit a, TimedUnit b)
-            => a.Pauses.Count == b.Pauses.Count
-               && a.Pauses.Zip(b.Pauses).All(p => p.First.SplitChar == p.Second.SplitChar
-                                                  && !moved(p.First.StartTime - p.Second.StartTime)
-                                                  && !moved(p.First.EndTime - p.Second.EndTime));
-
-        /// <summary>Holds are compared as a play honours them: the editor drops the rest when a map is opened.</summary>
-        private static bool sameHolds(TimedUnit a, TimedUnit b)
-        {
-            var holdsA = HeldWord.UsableHolds(a);
-            var holdsB = HeldWord.UsableHolds(b);
-
-            return holdsA.Count == holdsB.Count
-                   && holdsA.Zip(holdsB).All(h => h.First.Char == h.Second.Char
-                                                  && !moved(h.First.StartTime - h.Second.StartTime)
-                                                  && !moved(h.First.EndTime - h.Second.EndTime)
-                                                  && h.First.Ticks.Count == h.Second.Ticks.Count
-                                                  && h.First.Ticks.Zip(h.Second.Ticks).All(t => !moved(t.First - t.Second)));
-        }
-
-        private static bool sameBacking(IReadOnlyList<BackingVocal> a, IReadOnlyList<BackingVocal> b)
-            => sameSung(a, b)
-               && a.Zip(b).All(p => p.First.Anchor is double anchorA
-                   ? p.Second.Anchor is double anchorB && Math.Abs(anchorA - anchorB) < 1e-6
-                   : p.Second.Anchor == null);
-
-        /// <summary>Backing vocals sung the same, wherever each pops up.</summary>
-        private static bool sameSung(IReadOnlyList<BackingVocal> a, IReadOnlyList<BackingVocal> b)
-            => a.Count == b.Count
-               && a.Zip(b).All(p => p.First.Text == p.Second.Text
-                                    && p.First.Joined == p.Second.Joined
-                                    && !moved(p.First.StartTime - p.Second.StartTime)
-                                    && !moved(p.First.EndTime - p.Second.EndTime));
-
-        private static bool sameUnromanised(IReadOnlyList<UnromanisedWord> a, IReadOnlyList<UnromanisedWord> b)
-            => a.Count == b.Count
-               && a.Zip(b).All(p => p.First.Position == p.Second.Position
-                                    && p.First.Original == p.Second.Original
-                                    && !moved(p.First.StartTime - p.Second.StartTime)
-                                    && !moved(p.First.EndTime - p.Second.EndTime));
-
-        /// <summary>The unromanised words of consecutive lines as one line's, each placed after the words of the lines before it.</summary>
-        private static List<UnromanisedWord> unromanisedAcross(IEnumerable<LyricLine> lines)
-        {
-            var words = new List<UnromanisedWord>();
-            int before = 0;
-
-            foreach (var line in lines)
-            {
-                words.AddRange(line.UnromanisedWords.Select(w => w with { Position = w.Position + before }));
-                before += line.Units.Count;
-            }
-
-            return words;
-        }
-
-        /// <summary>
-        /// Whether consecutive lines spell the same original script however they are cut into lines: each line's caption (its
-        /// words' originals joined when it has none of its own, its text when it has neither), spaces aside. Lines with no
-        /// original on either side have none to compare.
-        /// </summary>
-        private static bool sameScript(IReadOnlyList<LyricLine> a, IReadOnlyList<LyricLine> b)
-        {
-            if (a.Concat(b).All(l => TypeBeatEditorOperations.OriginalCaption(l) == null))
-                return true;
-
-            static string script(IEnumerable<LyricLine> lines)
-                => string.Concat(lines.Select(l => TypeBeatEditorOperations.OriginalCaption(l) ?? l.RawText).SelectMany(s => s.Where(c => !char.IsWhiteSpace(c))));
-
-            return string.Equals(script(a), script(b), StringComparison.Ordinal);
-        }
-
-        private static bool sameOriginal(TimedUnit a, TimedUnit b)
-            => string.Equals(a.Original, b.Original, StringComparison.Ordinal) && a.OriginalSplits.SequenceEqual(b.OriginalSplits);
-
-        #endregion
-
-        /// <summary><paramref name="text"/> with a cut mark at each of <paramref name="cuts"/>, as in <c>wa|nna</c>.</summary>
-        private static string withCuts(string text, IReadOnlyList<int> cuts)
-        {
-            var result = new StringBuilder(text.Length + cuts.Count);
-            int next = 0;
-
-            for (int i = 0; i < text.Length; i++)
-            {
-                if (next < cuts.Count && cuts[next] == i)
-                {
-                    result.Append(MapReviewWire.SPLIT_CUT);
-                    next++;
-                }
-
-                result.Append(text[i]);
-            }
-
-            return result.ToString();
+            /// <summary>A pause or a hold of a word, and the letter it is at.</summary>
+            private readonly record struct Span(int Letter, double Start, double End);
         }
     }
 
@@ -931,8 +967,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
     /// What <see cref="ReviewChangeConverter"/> found on one difficulty.
     /// </summary>
     /// <param name="UploadLines">The uploaded lines in the editor's order, which every anchor counts in.</param>
-    /// <param name="Changes">The flags on lines and words (and a line added to a difficulty with none), in the order found.</param>
-    /// <param name="Notes">The sentences of the difficulty's note (see <see cref="ReviewChangeSummary"/>), in order.</param>
-    /// <param name="Grouped">How many timed points moved with a whole-map or whole-line move and have no flag of their own.</param>
-    public sealed record ReviewDifficultyChanges(IReadOnlyList<LyricLine> UploadLines, IReadOnlyList<ReviewChange> Changes, IReadOnlyList<string> Notes, int Grouped);
+    /// <param name="Flags">The flags on the lyrics, with no difficulty stamped: what was done to many lines at once first, then line by line.</param>
+    /// <param name="Settings">What differs outside the lyrics.</param>
+    public sealed record ReviewDifficultyChanges(IReadOnlyList<LyricLine> UploadLines, IReadOnlyList<APIMapReviewFlag> Flags, IReadOnlyList<ReviewSettingChange> Settings);
 }

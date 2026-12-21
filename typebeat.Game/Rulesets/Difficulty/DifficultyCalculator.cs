@@ -362,6 +362,12 @@ namespace typebeat.Game.Rulesets.Difficulty
                 set => baseBeatmap.FreestyleColour = value;
             }
 
+            public string ReviewEdits
+            {
+                get => baseBeatmap.ReviewEdits;
+                set => baseBeatmap.ReviewEdits = value;
+            }
+
             public float StackLeniency
             {
                 get => baseBeatmap.StackLeniency;

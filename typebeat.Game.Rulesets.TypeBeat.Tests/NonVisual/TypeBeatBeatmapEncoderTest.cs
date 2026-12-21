@@ -230,6 +230,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(encode(source, new Storyboard()), Does.Not.Contain("[Events]"));
         }
 
+        [Test]
+        public void NotesForAReviewAreKeptButAreNoChangeOfTheMap()
+        {
+            var source = buildBeatmap(singleLine(), "Artist", "Title", "song.mp3");
+            string without = encode(source, null);
+
+            source.ReviewEdits = "some-notes_123";
+            string with = encode(source, null);
+
+            Assert.That(decode(with).ReviewEdits, Is.EqualTo("some-notes_123"));
+            Assert.That(encode(decode(with), null), Is.EqualTo(with));
+
+            Assert.That(without, Does.Not.Contain("ReviewEdits"));
+            Assert.That(new TypeBeatRuleset().NativeEncodingsEquivalentForStatus(without, with), Is.True);
+        }
+
         [TestCase(-1, -1, 0, -1)]
         [TestCase(0, 0, 0, -1)]
         [TestCase(555, 241, 555, 241)]

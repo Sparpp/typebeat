@@ -437,6 +437,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     {
                         Objects = retimed[p] ? source.Objects.Retimed(source.StartTime, source.EndTime, s, e) : source.Objects,
                         Text = source.Text,
+                        Original = source.Original, OriginalSplits = source.OriginalSplits,
                         StartTime = s,
                         EndTime = e,
                         // A tapped word is hand timing and fully trusted; a paced one is a guess and
@@ -483,6 +484,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     // Paced words are guesses => judge the line at the wider Line-granularity
                     // windows. A fully tapped line is real evidence and clears the flag.
                     Estimated = anyPaced || (!anyRetimed && line.Estimated),
+                    Original = line.Original,
+                    // Nobody can tap a word that has no romanisation yet, so it moves with its line like the backing vocals.
+                    UnromanisedWords = shiftedInto(line.UnromanisedWords, lineStart[l] - line.StartTime, lineStart[l], lineEnd),
                     // The backing vocals (backlog 445) move WITH their line: shifted by however far its
                     // start moved, then fitted into the new window.
                     BackingVocals = BackingVocals.Fit(BackingVocals.Shift(line.BackingVocals, lineStart[l] - line.StartTime), lineStart[l], lineEnd),
@@ -491,6 +495,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             return result;
         }
+
+        /// <summary><paramref name="words"/> moved by <paramref name="deltaMs"/> and kept inside <paramref name="start"/> to <paramref name="end"/>.</summary>
+        private static IReadOnlyList<UnromanisedWord> shiftedInto(IReadOnlyList<UnromanisedWord> words, double deltaMs, double start, double end)
+            => words.Count == 0
+                ? words
+                : words.Select(w => w with
+                {
+                    StartTime = Math.Clamp(w.StartTime + deltaMs, start, end),
+                    EndTime = Math.Clamp(w.EndTime + deltaMs, start, end),
+                }).ToArray();
 
         /// <summary>
         /// <paramref name="unit"/> with a hold on the first character of each held syllable in <paramref name="held"/>,

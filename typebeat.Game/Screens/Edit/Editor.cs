@@ -377,6 +377,7 @@ namespace typebeat.Game.Screens.Edit
             dependencies.CacheAs(timingSettings);
 
             AddInternal(editorBeatmap = new EditorBeatmap(playableBeatmap, loadableBeatmap.GetSkin(), loadableBeatmap.Storyboard, loadableBeatmap.BeatmapInfo));
+            editorBeatmap.KeepsReviewEdits = loadableBeatmap.BeatmapSetInfo.OnlineID > 0 && loadableBeatmap.Metadata.Author.OnlineID != api.LocalUser.Value.OnlineID;
             dependencies.CacheAs(editorBeatmap);
             AddInternal(new EditorMetronome());
 

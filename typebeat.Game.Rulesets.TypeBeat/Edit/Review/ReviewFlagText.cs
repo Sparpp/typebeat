@@ -240,7 +240,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             var part = ReviewFlags.PartOf(flag);
 
             string word = string.IsNullOrEmpty(flag.WordText) ? "the word" : flag.WordText;
-            string cut = $"{word}'s {ordinal((flag.BoundaryIndex ?? 0) + 1)} cut";
+            string cut = $"{word}'s {Ordinal((flag.BoundaryIndex ?? 0) + 1)} cut";
             bool onWord = scope == ReviewFlagScope.Word;
             bool onCut = onWord && part == ReviewFlagPart.Boundary;
             bool plural = scope == ReviewFlagScope.Lines && (flag.LineCount ?? 1) > 1;
@@ -315,7 +315,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             }
         }
 
-        private static string ordinal(int n)
+        /// <summary><c>1st</c>, <c>2nd</c>, <c>3rd</c>.</summary>
+        public static string Ordinal(int n)
         {
             string suffix = (n % 100) is 11 or 12 or 13
                 ? "th"

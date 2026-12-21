@@ -96,21 +96,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
             string section = screen == MapReviewWire.SCREEN_SETUP ? clean(field.FindClosestParent<SetupSection>()?.Title.ToString() ?? string.Empty) : string.Empty;
 
-            if (section.Length > 0)
-            {
-                key = $"{screen}/{section}/{caption}";
-                label = $"{section}: {caption}";
-            }
-            else
-            {
-                key = $"{screen}/{caption}";
-                label = caption;
-            }
-
-            key = fit(key);
-            label = fit(label);
+            (key, label) = Name(screen, section, caption);
             return true;
         }
+
+        /// <summary>
+        /// The key and label of the field captioned <paramref name="caption"/> on <paramref name="screen"/>, in the section
+        /// titled <paramref name="section"/> (none on the timing screen).
+        /// </summary>
+        public static (string Key, string Label) Name(string screen, string section, string caption) => section.Length > 0
+            ? (fit($"{screen}/{section}/{caption}"), fit($"{section}: {caption}"))
+            : (fit($"{screen}/{caption}"), fit(caption));
 
         /// <summary>
         /// What <paramref name="field"/> is called on screen: a button's text, or a form control's caption. Empty when it

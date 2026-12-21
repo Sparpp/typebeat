@@ -109,6 +109,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(reloaded.BeatmapInfo.BeatmapSet!.OnlineID, Is.EqualTo(777));
         }
 
+        [Test]
+        public void LeavesOutTheNotesForAReview()
+        {
+            using var storage = new TemporaryNativeStorage($"submission-export-{Guid.NewGuid()}");
+
+            var beatmap = buildBeatmap();
+            beatmap.ReviewEdits = "some-notes";
+
+            var setInfo = buildSetInfo(storage, beatmap, beatmapOnlineId: 555, out byte[] saved);
+
+            using var package = export(storage, setInfo, new PutBeatmapSetResponse { BeatmapSetId = 777, BeatmapIds = new[] { 555u } });
+            using var archive = new ZipArchiveReader(package);
+
+            Assert.That(Encoding.UTF8.GetString(saved), Does.Contain("ReviewEdits: some-notes"));
+            Assert.That(Encoding.UTF8.GetString(readAllBytes(archive.GetStream("map.osu"))), Does.Not.Contain("ReviewEdits"));
+        }
+
         [TestCase(-1, -1, 0, -1)]
         [TestCase(555, 241, 555, 241)]
         public void NativeExportRepairsOlderMapsWithoutEmbeddedIds(int storedBeatmapId, int storedSetId, int expectedBeatmapId, int expectedSetId)

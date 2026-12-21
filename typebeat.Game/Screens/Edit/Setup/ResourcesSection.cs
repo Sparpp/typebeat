@@ -40,6 +40,9 @@ namespace typebeat.Game.Screens.Edit.Setup
         /// <summary>Caption of the video offset control; also how tests find it among the section's boxes.</summary>
         public const string VIDEO_OFFSET_CAPTION = "Video offset (ms)";
 
+        /// <summary>Caption of the audio gain slider.</summary>
+        public const string AUDIO_GAIN_CAPTION = "Audio gain";
+
         /// <summary>Caption of the per-difficulty background tick; also how tests find it.</summary>
         public const string SEPARATE_BACKGROUND_CAPTION = "Separate background for this difficulty";
 
@@ -184,7 +187,7 @@ namespace typebeat.Game.Screens.Edit.Setup
                 // control that can actually make one louder. 100% is the song as imported.
                 new FormSliderBar<double>
                 {
-                    Caption = "Audio gain",
+                    Caption = AUDIO_GAIN_CAPTION,
                     Current = { BindTarget = audioGain },
                     KeyboardStep = 0.05f,
                     DisplayAsPercentage = true,

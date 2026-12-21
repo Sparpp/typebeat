@@ -71,6 +71,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void TestALineIsTimedOnceEveryWordOfItIs()
+        {
+            var s = session();
+
+            s.Tap(5000);
+            Assert.That(s.TimedLines, Is.Empty);
+
+            s.Tap(5500);
+            Assert.That(s.TimedLines, Is.EqualTo(new[] { 0 }));
+
+            s.Tap(6000);
+            Assert.That(s.TimedLines, Is.EqualTo(new[] { 0 }));
+
+            s.Tap(6500);
+            Assert.That(s.TimedLines, Is.EqualTo(new[] { 0, 1 }));
+        }
+
+        [Test]
         public void TestQueueExhaustionRefusesFurtherTaps()
         {
             var s = session();

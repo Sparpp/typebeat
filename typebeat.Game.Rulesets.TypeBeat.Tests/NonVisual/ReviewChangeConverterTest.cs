@@ -289,7 +289,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var result = convert(up, local);
 
             Assert.That(signatures(result), Is.EqualTo(new[] { "lines 1 early @3100 Move this line 100 ms later" }));
-            Assert.That(result.Grouped, Is.EqualTo(8));
         }
 
         [Test]
@@ -317,7 +316,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var result = convert(chart(up), encode(editor));
 
             Assert.That(signatures(result), Is.EqualTo(new[] { "difficulty other Move the whole map 120 ms later" }));
-            Assert.That(result.Grouped, Is.EqualTo(24));
         }
 
         [TestCase(12.5)]
@@ -344,7 +342,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var result = convert(chart(up), edited(up, (editor, _) => TypeBeatEditorOperations.ShiftAllTimes(editor, shift)));
 
             Assert.That(signatures(result), Has.Exactly(1).Items.And.All.Match(@"^difficulty other Move the whole map 1[23] ms later$"));
-            Assert.That(result.Grouped, Is.EqualTo(60), "every word's start and end, and every line's start and sung end");
         }
 
         [Test]
@@ -414,27 +411,55 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(signatures(convert(chart(up), grouped)), Is.EqualTo(new[] { "lines 1 early @3100 Move this line 100 ms later" }));
             Assert.That(signatures(convert(up, shifted)), Is.EqualTo(new[] { "lines 1 early @3100 Move this line 100 ms later" }));
 
-            // Moved some other way, they are.
+            // Moved some other way, the backing vocal is. Nothing in the editor times an unromanised word.
             var retimed = new[] { up[0], withUnromanised(withBacking(middle, new BackingVocal("ooh", 3150, 3500)), new UnromanisedWord(1, "日", 3340, 3370)), up[2] };
 
-            Assert.That(signatures(convert(up, retimed)), Is.EqualTo(new[] { "difficulty other Backing vocals changed on line 2. The original script changed on line 2" }));
+            Assert.That(signatures(convert(up, retimed)), Is.EqualTo(new[] { "lines 1 other Re-time the backing vocals" }));
         }
 
         [Test]
-        public void TestHoldTicksCanCarryALinesMove()
+        public void TestNeighbouringLinesMovedAlikeAreOneFlag()
         {
-            // Kept as built: a hold's ticks are timed points like any other, so one word holding many of them can carry its
-            // line's vote alone, and the word it did not move is then asked to come back.
-            var hold = new WordHold(1, 3100, 3500) { Ticks = new[] { 3200d, 3300d, 3400d } };
-            var up = new[] { words(1000, "we", "were"), lineFrom(3000, held(word("wanna", 3000, 3600), hold), word("go", 3800, 4000)) };
+            var up = Enumerable.Range(0, 6).Select(i => words(1000 + i * 2000, $"a{i}", $"b{i}", $"c{i}")).ToArray();
 
-            string local = edited(up, (editor, lines) => TypeBeatEditorOperations.MoveUnit(editor, lines[1], 0, 3100));
+            // Lines 2 to 4 moved by the same amount, and line 5 by another.
+            var local = up.Select((l, i) => i >= 1 && i <= 3 ? TypeBeatEditorOperations.ShiftLine(l, 50) : i == 4 ? TypeBeatEditorOperations.ShiftLine(l, -80) : l).ToArray();
 
-            Assert.That(signatures(convert(chart(up), local)), Is.EqualTo(new[]
+            Assert.That(signatures(convert(up, local)), Is.EqualTo(new[]
             {
-                "lines 1 early @3100 Move this line 100 ms later",
-                "word 1:1 whole late @3800",
+                "lines 1+3 early @3050 Move these lines 50 ms later",
+                "lines 4 late @8920 Move this line 80 ms earlier",
             }));
+        }
+
+        [Test]
+        public void TestMovingAllButTheFirstLinesIsSaidOnTheLinesThatMoved()
+        {
+            var up = Enumerable.Range(0, 6).Select(i => words(1000 + i * 2000, $"a{i}", $"b{i}", $"c{i}")).ToArray();
+            var local = up.Select((l, i) => i >= 2 ? TypeBeatEditorOperations.ShiftLine(l, 50) : l).ToArray();
+
+            // Most of the map moved, but saying so would ask for the first two lines to come back.
+            Assert.That(signatures(convert(up, local)), Is.EqualTo(new[] { "lines 2+4 early @5050 Move these lines 50 ms later" }));
+        }
+
+        [Test]
+        public void TestALineIsOnlySaidToMoveWhenThatTakesFewerFlags()
+        {
+            // With its hold's ticks, the first word is most of the second line's times.
+            var hold = new WordHold(1, 3100, 3500) { Ticks = new[] { 3200d, 3300d, 3400d } };
+            var up = new[] { words(1000, "we", "were"), lineFrom(3000, held(word("wanna", 3000, 3600), hold), word("go", 3800, 4000)), lineFrom(6000, word("ohoho", 6000, 8000)) };
+
+            string oneWord = edited(up, (editor, lines) => TypeBeatEditorOperations.MoveUnit(editor, lines[1], 0, 3100));
+
+            // Half of the last line's times moved by one amount and half by another.
+            string bothEnds = edited(up, (editor, lines) =>
+            {
+                TypeBeatEditorOperations.SetLineStart(editor, lines[2], 5970);
+                TypeBeatEditorOperations.SetUnitTiming(editor, lines[2], 0, 5970, 7985);
+            });
+
+            Assert.That(signatures(convert(chart(up), oneWord)), Is.EqualTo(new[] { "word 1:0 whole early @3100" }));
+            Assert.That(signatures(convert(chart(up), bothEnds)), Is.EqualTo(new[] { "lines 2 late @5970", "word 2:0 end late @7985" }));
         }
 
         [Test]
@@ -447,7 +472,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var result = convert(up, local);
 
             Assert.That(signatures(result), Is.EqualTo(new[] { "lines 0 early @1100 Move this line 100 ms later" }));
-            Assert.That(result.Grouped, Is.EqualTo(6));
         }
 
         #endregion
@@ -532,8 +556,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(signatures(convert(chart(up), local)), Is.EqualTo(new[]
             {
                 "word 0:2 start early @2110",
-                "word 0:2 whole other Should read \"yung\"",
                 "word 0:2 end early @2190",
+                "word 0:2 whole other Should read \"yung\"",
             }));
         }
 
@@ -546,8 +570,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(signatures(convert(up, new[] { withWord(up[0], 2, _ => word("yung", 2110, 2190)) })), Is.EqualTo(new[]
             {
                 "word 0:2 start early @2110",
-                "word 0:2 whole other Should read \"yung\"",
                 "word 0:2 end early @2190",
+                "word 0:2 whole other Should read \"yung\"",
             }));
 
             // Moved over the start of "now" (2200), which the decoder then starts where "yung" ends.
@@ -557,9 +581,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(signatures(convert(up, overlapping)), Is.EqualTo(new[]
             {
                 "word 0:2 start early @2150",
-                "word 0:2 whole other Should read \"yung\"",
                 "word 0:2 end early @2300",
                 "word 0:3 start early @2300",
+                "word 0:2 whole other Should read \"yung\"",
             }));
         }
 
@@ -579,13 +603,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(signatures(convert(up, local)), Is.EqualTo(new[]
             {
-                "difficulty other Backing vocals changed on line 1",
+                "lines 0 other Backing vocals should read \"ahh\"",
                 "lines 0 other Split after \"young\": \"we were young\" / \"so long\"",
             }));
         }
 
         [Test]
-        public void TestASplitOrJoinedLineKeepsWhatOnlyANoteCanSay()
+        public void TestASplitOrJoinedLineSaysWhatElseChanged()
         {
             var line = withBacking(withSealGrace(words(1000, "we", "were", "young", "so", "long"), 300), new BackingVocal("ooh", 1100, 1400, 0.25));
             var up = new[] { line, words(5000, "next") };
@@ -601,8 +625,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(signatures(convert(chart(up), split)), Is.EqualTo(new[] { "lines 0 other Split after \"young\": \"we were young\" / \"so long\"" }));
             Assert.That(signatures(convert(chart(up), splitAndRetimed)), Is.EqualTo(new[]
             {
-                "difficulty other Backing vocals changed on line 1",
                 "lines 0 other Split after \"young\": \"we were young\" / \"so long\"",
+                "lines 0 other Re-time the backing vocals",
             }));
 
             var halves = new[] { withBacking(words(1000, "we", "were"), new BackingVocal("ooh", 1100, 1400)), withBacking(withSealGrace(words(1800, "young"), 200), new BackingVocal("ah", 1900, 2000)) };
@@ -618,7 +642,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(signatures(convert(chart(halves), joined)), Is.EqualTo(new[] { "lines 0+2 other Join into one line: \"we were young\"" }));
             Assert.That(signatures(convert(chart(halves), joinedAndRetyped)), Is.EqualTo(new[]
             {
-                "difficulty other Backing vocals changed on line 1",
+                "lines 0+2 other Backing vocals should read \"ooh oh\"",
                 "lines 0+2 other Join into one line: \"we were young\"",
             }));
         }
@@ -635,8 +659,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(signatures(convert(chart(up, granularity: TimingGranularity.Line), chart(local, granularity: TimingGranularity.Line))), Is.EqualTo(new[]
             {
-                "lines 1 late @2950",
                 "word 0:2 whole other Should read \"yung\"",
+                "lines 1 late @2950",
             }));
         }
 
@@ -651,38 +675,119 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         #endregion
 
-        #region Notes
+        #region One flag for each change, where it is
 
         [Test]
-        public void TestSummaryNoteSaysWhatNoFlagCan()
+        public void TestPausesAreFlaggedOnTheirWord()
         {
-            var up = new[] { words(1000, "we", "were", "young"), lineFrom(3000, word("wanna", 3000, 3600), word("go", 3700, 4000)) };
-            var local = new[]
-            {
-                withSealGrace(up[0], 300),
-                withBacking(withWord(up[1], 0, _ => paused(word("wanna", 3000, 3600), new WordPause(3200, 3300, 2))), new BackingVocal("ooh", 3100, 3400)),
-            };
+            var up = new[] { words(1000, "we", "were"), lineFrom(3000, word("gone", 3000, 3800), word("now", 4000, 4300)) };
+            var line = up[1];
 
-            string uploaded = chart(up, b => b.Metadata.Title = "Song");
-            string edited = chart(local, b =>
+            string added = edited(up, (editor, lines) =>
             {
-                b.Metadata.Title = "Song (TV Size)";
-                b.Metadata.PreviewTime = 5000;
-                b.Metadata.BackgroundFile = "bg.jpg";
-                b.ControlPointInfo.Add(0, new TimingControlPoint { BeatLength = 500 });
+                TypeBeatEditorOperations.InsertWordPause(editor, lines[1], 0, 3300);
+                TypeBeatEditorOperations.SetWordPauseEnd(editor, lines[1], 0, 0, 3500);
             });
 
-            var flags = convert(uploaded, edited).Flags;
+            Assert.That(signatures(convert(chart(up), added)), Is.EqualTo(new[] { "word 1:0 whole other gone should have a pause from 00:03:300 to 00:03:500" }));
 
-            Assert.That(flags, Has.Count.EqualTo(1));
-            Assert.That(ReviewFlags.ScopeOf(flags[0]), Is.EqualTo(ReviewFlagScope.Difficulty));
-            Assert.That(flags[0].Text, Does.Contain("Title should be \"Song (TV Size)\""));
-            Assert.That(flags[0].Text, Does.Contain("The preview point should be at 00:05:000"));
-            Assert.That(flags[0].Text, Does.Contain("Background should be \"bg.jpg\""));
-            Assert.That(flags[0].Text, Does.Contain("The timing points should be 00:00:000 120 BPM"));
-            Assert.That(flags[0].Text, Does.Contain("Seal grace changed on line 1"));
-            Assert.That(flags[0].Text, Does.Contain("Backing vocals changed on line 2"));
-            Assert.That(flags[0].Text, Does.Contain("Pauses changed on line 2"));
+            var paused = new[] { up[0], withWord(line, 0, w => ReviewChangeConverterTest.paused(w, new WordPause(3300, 3500, 2))) };
+            string moved = edited(paused, (editor, lines) => TypeBeatEditorOperations.SetWordPauseEnd(editor, lines[1], 0, 0, 3450));
+            string removed = edited(paused, (editor, lines) => TypeBeatEditorOperations.RemoveWordPause(editor, lines[1], 0, 0));
+
+            Assert.That(signatures(convert(chart(paused), moved)), Is.EqualTo(new[] { "word 1:0 whole other gone's pause should be from 00:03:300 to 00:03:450" }));
+            Assert.That(signatures(convert(chart(paused), removed)), Is.EqualTo(new[] { "word 1:0 whole other gone should have no pause" }));
+        }
+
+        [Test]
+        public void TestOneOfSeveralPausesIsNamed()
+        {
+            var up = new[] { lineFrom(1000, paused(word("forever", 1000, 3000), new WordPause(1400, 1600, 2), new WordPause(2000, 2200, 4)), word("now", 3200, 3500)) };
+
+            string moved = edited(up, (editor, lines) => TypeBeatEditorOperations.SetWordPauseEnd(editor, lines[0], 0, 1, 2300));
+            string removed = edited(up, (editor, lines) => TypeBeatEditorOperations.RemoveWordPause(editor, lines[0], 0, 1));
+
+            Assert.That(signatures(convert(chart(up), moved)), Is.EqualTo(new[] { "word 0:0 whole other forever's 2nd pause should be from 00:02:000 to 00:02:300" }));
+            Assert.That(signatures(convert(chart(up), removed)), Is.EqualTo(new[] { "word 0:0 whole other forever should have no pause from 00:02:000 to 00:02:200" }));
+        }
+
+        [Test]
+        public void TestAPauseBeforeAnotherLetterAlsoSaysWhereTheWordIsCut()
+        {
+            var up = new[] { lineFrom(1000, word("gone", 1000, 1800), word("now", 2000, 2300)) };
+
+            // The editor would put a pause started here before the "n".
+            var local = new[] { withWord(up[0], 0, w => paused(w, new WordPause(1300, 1500, 3))) };
+
+            Assert.That(signatures(convert(up, local)), Is.EqualTo(new[]
+            {
+                "word 0:0 whole other gone should have a pause from 00:01:300 to 00:01:500",
+                "word 0:0 whole subdivisions gon|e",
+            }));
+        }
+
+        [Test]
+        public void TestHoldsAreFlaggedOnTheirWord()
+        {
+            var up = new[] { words(1000, "we", "were"), lineFrom(3000, word("gone", 3000, 3800), word("now", 4000, 4300)) };
+            WordHold hold = default;
+
+            string added = edited(up, (editor, lines) => hold = TypeBeatEditorOperations.AddHold(editor, lines[1], 0, null, 3150)!.Value);
+
+            Assert.That(signatures(convert(chart(up), added)), Is.EqualTo(new[]
+            {
+                $"word 1:0 whole other gone should be held from {ReviewFlagText.FormatTime(hold.StartTime)} to {ReviewFlagText.FormatTime(hold.EndTime)}",
+            }));
+
+            var held = new[] { up[0], withWord(up[1], 0, w => ReviewChangeConverterTest.held(w, new WordHold(1, 3200, 3400))) };
+            string moved = edited(held, (editor, lines) => TypeBeatEditorOperations.SetHoldEnd(editor, lines[1], 0, 0, 3500));
+            string removed = edited(held, (editor, lines) => TypeBeatEditorOperations.RemoveHold(editor, lines[1], 0, 0));
+
+            Assert.That(signatures(convert(chart(held), moved)), Is.EqualTo(new[] { "word 1:0 whole other gone's hold should be from 00:03:200 to 00:03:500" }));
+            Assert.That(signatures(convert(chart(held), removed)), Is.EqualTo(new[] { "word 1:0 whole other gone should not be held" }));
+        }
+
+        [Test]
+        public void TestAHoldOnAnotherLetterOrWithOtherTicksReadsAsTheLineBoxShowsIt()
+        {
+            var hold = new WordHold(1, 3200, 3400);
+            var up = new[] { words(1000, "we", "were"), lineFrom(3000, held(word("gone", 3000, 3800), hold), word("now", 4000, 4300)) };
+
+            string otherLetter = edited(up, (editor, lines) =>
+            {
+                TypeBeatEditorOperations.RemoveHold(editor, lines[1], 0, 0);
+                TypeBeatEditorOperations.AddHold(editor, lines[1], 0, 2, 0);
+            });
+            string ticked = edited(up, (editor, lines) => TypeBeatEditorOperations.SetLineBoxText(editor, lines[1], "go=**ne now", false));
+
+            Assert.That(signatures(convert(chart(up), otherLetter)), Has.Length.EqualTo(2).And.Some.EqualTo("word 1:0 whole other Should read \"gon=e\""));
+            Assert.That(signatures(convert(chart(up), ticked)), Is.EqualTo(new[] { "word 1:0 whole other Should read \"go=**ne\"" }));
+        }
+
+        [Test]
+        public void TestMovedTicksSayWhereTheyShouldBe()
+        {
+            var hold = new WordHold(1, 3200, 3600) { Ticks = new[] { 3300d, 3400d } };
+            var up = new[] { words(1000, "we", "were"), lineFrom(3000, held(word("gone", 3000, 3800), hold), word("now", 4000, 4300)) };
+
+            string moved = edited(up, (editor, lines) => TypeBeatEditorOperations.SetHoldTickTime(editor, lines[1], 0, 0, 1, 3450));
+
+            // Dragging the hold keeps its ticks where they were, so that is no change of theirs.
+            string dragged = edited(up, (editor, lines) => TypeBeatEditorOperations.SetHoldStart(editor, lines[1], 0, 0, 3220));
+
+            Assert.That(signatures(convert(chart(up), moved)), Is.EqualTo(new[] { "word 1:0 whole other gone's hold should have ticks at 00:03:300 and 00:03:450" }));
+            Assert.That(signatures(convert(chart(up), dragged)), Is.EqualTo(new[] { "word 1:0 whole other gone's hold should be from 00:03:220 to 00:03:600" }));
+        }
+
+        [Test]
+        public void TestManyMovedTicksAreNotWrittenOut()
+        {
+            var hold = new WordHold(1, 3200, 5200) { Ticks = Enumerable.Range(1, 9).Select(i => 3200d + i * 200).ToArray() };
+            var up = new[] { words(1000, "we", "were"), lineFrom(3000, held(word("gone", 3000, 5400), hold), word("now", 5500, 5900)) };
+
+            string moved = edited(up, (editor, lines) => TypeBeatEditorOperations.SetHoldTickTime(editor, lines[1], 0, 0, 1, 3650));
+
+            Assert.That(signatures(convert(chart(up), moved)), Is.EqualTo(new[] { "word 1:0 whole other Re-time the ticks on gone's hold" }));
         }
 
         [Test]
@@ -691,169 +796,388 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // Too short for a play to honour: the editor drops it when the map is opened, so its absence is no change.
             var up = new[] { lineFrom(1000, held(word("wanna", 1000, 1600), new WordHold(1, 1150, 1200)), word("go", 1700, 2000)) };
             var dropped = new[] { lineFrom(1000, word("wanna", 1000, 1600), word("go", 1700, 2000)) };
-            var added = new[] { lineFrom(1000, held(word("wanna", 1000, 1600), new WordHold(1, 1150, 1400)), word("go", 1700, 2000)) };
 
             Assert.That(convert(up, dropped).Flags, Is.Empty);
-            Assert.That(signatures(convert(up, added)), Is.EqualTo(new[] { "difficulty other Holds changed on line 1" }));
         }
 
         [Test]
-        public void TestWordOriginalsUnderACaptionAreLeftOut()
+        public void TestBackingVocalsAreFlaggedOnTheirLine()
         {
-            var up = new[] { withOriginal(words(1000, "ni", "hon"), "\u65e5 \u672c") };
+            var line = withBacking(words(3000, "so", "long", "now"), new BackingVocal("ooh", 3100, 3500));
+            var up = new[] { words(1000, "we", "were"), line, words(6000, "end") };
+
+            string added = edited(up, (editor, lines) => TypeBeatEditorOperations.SetBackingVocalText(editor, lines[2], "ooh ah"));
+            string removed = edited(up, (editor, lines) => TypeBeatEditorOperations.SetBackingVocalText(editor, lines[1], null));
+            string placed = edited(up, (editor, lines) => TypeBeatEditorOperations.SetBackingVocalAnchor(editor, lines[1], 0, 0.3));
+
+            Assert.That(signatures(convert(chart(up), added)), Is.EqualTo(new[] { "lines 2 other Backing vocals should read \"ooh ah\"" }));
+            Assert.That(signatures(convert(chart(up), removed)), Is.EqualTo(new[] { "lines 1 other There should be no backing vocals here" }));
+            Assert.That(signatures(convert(chart(up), placed)), Is.EqualTo(new[] { "lines 1 other \"ooh\" should pop up 30% from the left" }));
+        }
+
+        [Test]
+        public void TestRetimedBackingVocalsAreOneFlagOnTheirLines()
+        {
+            static LyricLine line(int i, double late = 0) => withBacking(words(1000 + i * 2000, $"a{i}", $"b{i}", $"c{i}"), new BackingVocal("ooh", 1100 + i * 2000 + late, 1500 + i * 2000));
+
+            var up = Enumerable.Range(0, 6).Select(i => i == 2 ? words(5000, "none", "here") : line(i)).ToArray();
+
+            // Lines 2 and 4, with a line between them that has none.
+            Assert.That(signatures(convert(up, up.Select((l, i) => i == 1 || i == 3 ? line(i, 40) : l).ToArray())), Is.EqualTo(new[] { "lines 1+3 other Re-time the backing vocals" }));
+            Assert.That(signatures(convert(up, up.Select((l, i) => i == 2 ? l : line(i, 40)).ToArray())), Is.EqualTo(new[] { "difficulty other Re-time the backing vocals" }));
+        }
+
+        [Test]
+        public void TestTheOriginalScriptIsFlaggedOnItsLine()
+        {
+            var up = new[] { withOriginal(words(1000, "ni", "hon"), "\u65e5 \u672c"), withOriginal(words(3000, "yo", "ru"), "\u591c \u308b"), words(5000, "end") };
 
             // What the editor's normalisation does on opening: the caption spread onto its words.
-            var spread = new[] { withOriginal(lineFrom(1000, withWordOriginal(up[0].Units[0], "\u65e5"), withWordOriginal(up[0].Units[1], "\u672c")), "\u65e5 \u672c") };
-            var recaptioned = new[] { withOriginal(up[0], "\u65e5\u672c") };
+            var spread = new[] { withOriginal(lineFrom(1000, withWordOriginal(up[0].Units[0], "\u65e5"), withWordOriginal(up[0].Units[1], "\u672c")), "\u65e5 \u672c"), up[1], up[2] };
 
             Assert.That(convert(up, spread).Flags, Is.Empty);
-            Assert.That(signatures(convert(up, recaptioned)), Is.EqualTo(new[] { "difficulty other The original script changed on line 1" }));
+            Assert.That(signatures(convert(up, new[] { withOriginal(up[0], "\u65e5\u672c"), up[1], up[2] })),
+                Is.EqualTo(new[] { "lines 0 other Original script should read \"\u65e5\u672c\"" }));
+            Assert.That(signatures(convert(up, new[] { up[0], words(3000, "yo", "ru"), up[2] })), Is.EqualTo(new[] { "lines 1 other There should be no original script here" }));
         }
 
         [Test]
-        public void TestChangesOnEveryDifficultyBecomeOneSetNote()
+        public void TestTheOriginalScriptOfARetypedWordNeedsNoFlagOfItsOwn()
         {
-            var first = new[] { words(1000, "we", "were", "young") };
-            var second = new[] { words(1000, "we", "young") };
-            var secondEdited = new[] { withWord(second[0], 1, w => word(w.Text, w.StartTime, w.EndTime - 40)) };
+            // Read over the line as "la canción", which the editor changes with the words it is made of.
+            var up = new[] { words(1000, "we", "were"), lineFrom(3000, word("la", 3000, 3300), withWordOriginal(word("cancion", 3400, 3900), "canción"), word("mas", 4000, 4400)) };
 
-            var result = convert(
-                (beatmap_id, md5, chart(first, b => b.Metadata.Title = "Old"), chart(first, b => b.Metadata.Title = "New")),
-                (other_beatmap_id, other_md5, chart(second, b => b.Metadata.Title = "Old"), chart(secondEdited, b => b.Metadata.Title = "New")));
+            string retyped = edited(up, (editor, lines) => TypeBeatEditorOperations.SetWordText(editor, lines[1], 0, "una"));
+            string removed = edited(up, (editor, lines) => TypeBeatEditorOperations.SetLineBoxText(editor, lines[1], "la mas", false));
+            string respelled = edited(up, (editor, lines) => TypeBeatEditorOperations.SetWordOriginal(editor, lines[1], 1, "canciön", proposeRomanisation: false));
 
-            Assert.That(signatures(result), Is.EqualTo(new[] { "set other Title should be \"New\"", "word 0:1 end late @1660" }));
-
-            Assert.That(result.Flags[0].BeatmapId, Is.Null);
-            Assert.That(result.Flags[0].BeatmapMd5, Is.Null);
-            Assert.That(result.Flags[1].BeatmapId, Is.EqualTo(other_beatmap_id));
-            Assert.That(result.Flags[1].BeatmapMd5, Is.EqualTo(other_md5.ToLowerInvariant()));
+            Assert.That(signatures(convert(chart(up), retyped)), Is.EqualTo(new[] { "word 1:0 whole other Should read \"una\"" }));
+            Assert.That(signatures(convert(chart(up), removed)), Is.EqualTo(new[] { "word 1:1 whole other Remove this word" }));
+            Assert.That(signatures(convert(chart(up), respelled)), Is.EqualTo(new[] { "lines 1 other Original script should read \"la canciön mas\"" }));
         }
 
         [Test]
-        public void TestADifficultyMissingLocallyIsIgnoredAndKeepsTheSetNoteOff()
+        public void TestTheOriginalScriptAddedToAMapIsOneFlag()
+        {
+            var up = new[] { words(1000, "ni", "hon"), words(3000, "yo", "ru"), words(5000, "end"), words(7000, "oh") };
+            var local = new[] { withOriginal(up[0], "\u65e5 \u672c"), withOriginal(up[1], "\u591c \u308b"), up[2], up[3] };
+
+            Assert.That(signatures(convert(up, local)), Is.EqualTo(new[] { "difficulty other Add the original script" }));
+
+            // On one line, it is that line's.
+            Assert.That(signatures(convert(up, new[] { local[0], up[1], up[2], up[3] })), Is.EqualTo(new[] { "lines 0 other Original script should read \"\u65e5 \u672c\"" }));
+        }
+
+        #endregion
+
+        #region Settings
+
+        [Test]
+        public void TestSettingsAreFlaggedOnTheirFields()
+        {
+            var up = new[] { words(1000, "we", "were", "young") };
+
+            var result = convert(chart(up, b => b.Metadata.Title = "Song"), chart(up, b =>
+            {
+                b.Metadata.Title = "Song (TV Size)";
+                b.Metadata.Tags = "pop live";
+                b.Metadata.PreviewTime = 5000;
+                b.Metadata.BackgroundFile = "bg.jpg";
+                withBeat(b);
+            }));
+
+            // No field sets the preview point.
+            Assert.That(signatures(result), Is.EqualTo(new[]
+            {
+                "setting [Metadata: Title] other Title should be \"Song (TV Size)\"",
+                "setting [Metadata: Mapper Tags] other Tags should be \"pop live\"",
+                "setting [Resources: Background] other Background should be \"bg.jpg\"",
+                "difficulty other The preview point should be at 00:05:000",
+                "setting [BPM] other The timing points should be 00:00:000 120 BPM",
+            }));
+        }
+
+        [Test]
+        public void TestARomanisedNameIsOnlySaidWhenItIsNotTheNewName()
+        {
+            var up = new[] { words(1000, "we", "were", "young") };
+
+            string named(string title, string romanised) => chart(up, b =>
+            {
+                b.Metadata.TitleUnicode = title;
+                b.Metadata.Title = romanised;
+            });
+
+            Assert.That(signatures(convert(named("Song", "Song"), named("Tune", "Tune"))), Is.EqualTo(new[] { "setting [Metadata: Title] other Title should be \"Tune\"" }));
+            Assert.That(signatures(convert(named("\u591c", "Yoru"), named("\u591c", "Night"))),
+                Is.EqualTo(new[] { "setting [Metadata: Romanised Title] other Romanised title should be \"Night\"" }));
+            Assert.That(signatures(convert(named("Song", "Song"), named("\u591c", "Yoru"))), Is.EqualTo(new[]
+            {
+                "setting [Metadata: Title] other Title should be \"\u591c\"",
+                "setting [Metadata: Romanised Title] other Romanised title should be \"Yoru\"",
+            }));
+        }
+
+        [Test]
+        public void TestASettingIsOnEachDifficultyThatNeedsItUnlessAllDo()
         {
             var first = new[] { words(1000, "we", "were", "young") };
             var second = new[] { words(1000, "we", "young") };
 
-            var result = convert(
-                (beatmap_id, md5, chart(first, b => b.Metadata.Title = "Old"), null),
-                (other_beatmap_id, other_md5, chart(second, b => b.Metadata.Title = "Old"), chart(second, b => b.Metadata.Title = "New")));
+            // A background is each difficulty's own; the song's title is not, whichever copy it was changed in.
+            var one = convert(
+                (beatmap_id, md5, chart(first), chart(first)),
+                (other_beatmap_id, other_md5, chart(second), chart(second, b => (b.Metadata.BackgroundFile, b.Metadata.Title) = ("bg.jpg", "New"))));
 
-            Assert.That(signatures(result), Is.EqualTo(new[] { "difficulty other Title should be \"New\"" }));
-            Assert.That(result.Flags[0].BeatmapId, Is.EqualTo(other_beatmap_id));
+            Assert.That(signatures(one), Is.EqualTo(new[] { "setting [Metadata: Title] other Title should be \"New\"", "difficulty other Background should be \"bg.jpg\"" }));
+            Assert.That(one.Flags[1].BeatmapId, Is.EqualTo(other_beatmap_id));
+
+            var both = convert(
+                (beatmap_id, md5, chart(first), chart(first, b => b.Metadata.BackgroundFile = "bg.jpg")),
+                (other_beatmap_id, other_md5, chart(second), chart(second, b => b.Metadata.BackgroundFile = "bg.jpg")));
+
+            Assert.That(signatures(both), Is.EqualTo(new[] { "setting [Resources: Background] other Background should be \"bg.jpg\"" }));
+
+            // One the reviewer has no copy of may be different.
+            var missing = convert(
+                (beatmap_id, md5, chart(first), null),
+                (other_beatmap_id, other_md5, chart(second), chart(second, b => b.Metadata.BackgroundFile = "bg.jpg")));
+
+            Assert.That(signatures(missing), Is.EqualTo(new[] { "difficulty other Background should be \"bg.jpg\"" }));
+        }
+
+        #endregion
+
+        #region What was done to many lines at once
+
+        [Test]
+        public void TestAnOffsetIsSaidOnceHoweverMuchWasRetimedAfterIt()
+        {
+            var up = song(8);
+
+            // Most words timed by hand after it, so no amount is shared by half the map.
+            string local = edited(up, (editor, lines) =>
+            {
+                TypeBeatEditorOperations.ShiftAllTimes(editor, 120);
+
+                for (int l = 0; l < 8; l++)
+                {
+                    for (int w = 0; w < 2; w++)
+                        TypeBeatEditorOperations.SetUnitTiming(editor, lines[l], w, lines[l].Line.Units[w].StartTime + 11 + l * 3, lines[l].Line.Units[w].EndTime - 7 - l * 2);
+                }
+            });
+
+            string[] flags = signatures(convert(chart(up), local));
+
+            Assert.That(flags[0], Is.EqualTo("difficulty other Move the whole map 120 ms later"));
+            Assert.That(flags.Skip(1), Has.Exactly(32).Items.And.All.StartsWith("word "));
+            Assert.That(flags[1], Is.EqualTo("word 0:0 start early @1131"));
+        }
+
+        [Test]
+        public void TestAnOffsetTakenBackIsNotSaid()
+        {
+            var up = song(4);
+
+            string undone = edited(up, (editor, _) =>
+            {
+                TypeBeatEditorOperations.ShiftAllTimes(editor, 120);
+                TypeBeatEditorOperations.ShiftAllTimes(editor, -120);
+            });
+
+            // Every line dragged back by hand, which leaves the note behind.
+            string dragged = edited(up, (editor, lines) =>
+            {
+                TypeBeatEditorOperations.ShiftAllTimes(editor, 120);
+
+                foreach (var line in lines)
+                    line.Line = TypeBeatEditorOperations.ShiftLine(line.Line, -120);
+            });
+
+            Assert.That(convert(chart(up), undone).Flags, Is.Empty);
+            Assert.That(convert(chart(up), dragged).Flags, Is.Empty);
+        }
+
+        [Test]
+        public void TestNotesThatCannotBeReadLeaveTheChangesFlagged()
+        {
+            var up = song(4);
+            string local = edited(up, (editor, _) => TypeBeatEditorOperations.ShiftAllTimes(editor, 120));
+            string spoiled = edited(up, (editor, _) =>
+            {
+                TypeBeatEditorOperations.ShiftAllTimes(editor, 120);
+                editor.ReviewEdits = "nothing-this-version-knows";
+            });
+
+            Assert.That(spoiled, Is.Not.EqualTo(local));
+            Assert.That(signatures(convert(chart(up), spoiled)), Is.EqualTo(signatures(convert(chart(up), local))));
+        }
+
+        [Test]
+        public void TestSnappingIsOneFlagAndLaterFixesAreExact()
+        {
+            var up = song(6, offGrid: true);
+
+            string whole = edited(up, (editor, lines) =>
+            {
+                quantize(editor, lines, 4);
+                TypeBeatEditorOperations.SetUnitEnd(editor, lines[3], 1, lines[3].Line.Units[1].StartTime, lines[3].Line.Units[1].EndTime - 45);
+            }, withBeat);
+            string some = edited(up, (editor, lines) => quantize(editor, new[] { lines[1], lines[2] }, 4), withBeat);
+            string one = edited(up, (editor, lines) => quantize(editor, new[] { lines[4] }, 1), withBeat);
+
+            Assert.That(signatures(convert(chart(up, withBeat), whole)), Is.EqualTo(new[] { "difficulty other Snap the whole map to 1/16", "word 3:1 end early @7955" }));
+            Assert.That(signatures(convert(chart(up, withBeat), some)), Is.EqualTo(new[] { "lines 1+2 other Snap these lines to 1/16" }));
+            Assert.That(signatures(convert(chart(up, withBeat), one)), Is.EqualTo(new[] { "lines 4 other Snap this line to 1/4" }));
+        }
+
+        [Test]
+        public void TestNewTimingIsOneFlagAndLaterFixesAreExact()
+        {
+            var up = song(6);
+            var timed = song(6, offGrid: true);
+
+            // As auto timing, tap timing and a timed lyrics file put it in, then a word fixed, then all of it moved.
+            string whole = edited(up, (editor, lines) =>
+            {
+                retime(editor, timed);
+                var line = TypeBeatEditorOperations.OrderedLines(editor.HitObjects)[2];
+                TypeBeatEditorOperations.SetUnitEnd(editor, line, 1, line.Line.Units[1].StartTime, 5650);
+                TypeBeatEditorOperations.ShiftAllTimes(editor, 30);
+            });
+            string some = edited(up, (editor, _) => retime(editor, up.Select((l, i) => i == 2 || i == 3 ? timed[i] : l).ToArray(), 2, 3));
+
+            Assert.That(signatures(convert(chart(up), whole)), Is.EqualTo(new[] { "difficulty other Re-time the whole map", "word 2:1 end late @5680" }));
+            Assert.That(signatures(convert(chart(up), some)), Is.EqualTo(new[] { "lines 2+2 other Re-time these lines" }));
+        }
+
+        [Test]
+        public void TestReplacingEveryMatchIsOneFlag()
+        {
+            var up = new[] { words(1000, "i", "love", "you"), words(3000, "you", "and", "me"), words(5000, "only", "you", "know") };
+
+            string everywhere = edited(up, (editor, lines) =>
+            {
+                replaceAll(editor, lines, new ReviewReplace("you", "u", false, false, false, false));
+                TypeBeatEditorOperations.SetWordText(editor, lines[1], 2, "him");
+            });
+            string words2 = edited(up, (editor, lines) => replaceAll(editor, lines, new ReviewReplace("you", "ya", false, true, false, false)));
+
+            Assert.That(signatures(convert(chart(up), everywhere)), Is.EqualTo(new[]
+            {
+                "difficulty other Replace \"you\" with \"u\" everywhere",
+                "word 1:2 whole other Should read \"him\"",
+            }));
+            Assert.That(signatures(convert(chart(up), words2)), Is.EqualTo(new[] { "difficulty other Replace the word \"you\" with \"ya\" everywhere" }));
+        }
+
+        [Test]
+        public void TestEditsAreSaidInTheOrderTheyWereMade()
+        {
+            var up = song(5, offGrid: true);
+
+            string local = edited(up, (editor, lines) =>
+            {
+                replaceAll(editor, lines, new ReviewReplace("b", "x", false, false, false, false));
+                TypeBeatEditorOperations.ShiftAllTimes(editor, 40);
+                quantize(editor, lines, 4);
+            }, withBeat);
+
+            Assert.That(signatures(convert(chart(up, withBeat), local)), Is.EqualTo(new[]
+            {
+                "difficulty other Replace \"b\" with \"x\" everywhere",
+                "difficulty other Move the whole map 40 ms later",
+                "difficulty other Snap the whole map to 1/16",
+            }));
+        }
+
+        [Test]
+        public void TestWhatWasDoneToEveryDifficultyIsOneFlagOnEach()
+        {
+            var first = song(3);
+            var second = new[] { words(1000, "we", "were", "young"), words(4000, "so", "long") };
+
+            var result = convert(
+                (beatmap_id, md5, chart(first), edited(first, (editor, _) => TypeBeatEditorOperations.ShiftAllTimes(editor, 50))),
+                (other_beatmap_id, other_md5, chart(second), edited(second, (editor, _) => TypeBeatEditorOperations.ShiftAllTimes(editor, 50))));
+
+            Assert.That(signatures(result), Is.EqualTo(Enumerable.Repeat("difficulty other Move the whole map 50 ms later", 2)));
+            Assert.That(result.Flags.Select(f => f.BeatmapId), Is.EqualTo(new long?[] { beatmap_id, other_beatmap_id }));
+        }
+
+        /// <summary>A song of <paramref name="lineCount"/> three-word lines two seconds apart, on the beat or <paramref name="offGrid"/> by a different amount at every word.</summary>
+        private static LyricLine[] song(int lineCount, bool offGrid = false) => Enumerable.Range(0, lineCount).Select(l =>
+            lineFrom(1000 + l * 2000 + (offGrid ? 13 : 0), Enumerable.Range(0, 3).Select(w =>
+            {
+                double start = 1000 + l * 2000 + w * 500 + (offGrid ? 13 + (l * 7 + w * 11) % 37 : 0);
+                return word($"{(char)('a' + w)}{l}", w == 0 ? 1000 + l * 2000 + (offGrid ? 13 : 0) : start, start + 375 + (offGrid ? (l * 5 + w * 3) % 23 : 0));
+            }).ToArray())).ToArray();
+
+        private static void quantize(EditorBeatmap editor, IReadOnlyList<TypeBeatHitObject> lines, int grid)
+        {
+            Assert.That(TypeBeatEditorOperations.QuantizeLines(editor, lines, time => EditorTimingSettings.SnapTo(time, editor.ControlPointInfo, grid)), Is.True);
+            ReviewEditLog.Quantized(editor, lines, grid);
+        }
+
+        /// <summary>Puts newly timed <paramref name="lines"/> in place of the map's own, of which only those at <paramref name="on"/> were timed (all without).</summary>
+        private static void retime(EditorBeatmap editor, IReadOnlyList<LyricLine> lines, params int[] on)
+        {
+            TypeBeatEditorOperations.ReplaceLines(editor, lines, TimingGranularity.Word);
+            ReviewEditLog.Retimed(editor, on.Length > 0 ? on : null);
+        }
+
+        private static void replaceAll(EditorBeatmap editor, IReadOnlyList<TypeBeatHitObject> lines, ReviewReplace replace)
+        {
+            var regex = LyricTextSearch.Compile(replace.Find, replace.MatchCase, replace.WholeWord, useRegex: false)!;
+
+            foreach (var line in lines)
+            {
+                string box = TypeBeatEditorOperations.LineBoxText(editor, line.Line, replace.Original);
+                TypeBeatEditorOperations.SetLineBoxText(editor, line, LyricTextSearch.ReplaceMatches(box, LyricTextSearch.MatchesIn(regex, LyricTextSearch.ShownTextOf(box)),
+                    _ => replace.Replacement), replace.Original);
+            }
+
+            ReviewEditLog.Replaced(editor, replace);
         }
 
         #endregion
 
         #region Fitting the room
 
-        [TestCase(40, 300, 121)]
-        [TestCase(40, 50, 49)]
-        [TestCase(40, 5, 2)]
-        [TestCase(40, 1, 1)]
-        public void TestCoarseningFitsTheRoomAndKeepsTheNote(int lineCount, int room, int expected)
+        [TestCase(300, 120, 0, 0)]
+        [TestCase(100, 100, 10, 0)]
+        [TestCase(40, 40, 40, 0)]
+        [TestCase(5, 5, 5, 35)]
+        public void TestHeavilyRetimedLinesAreAskedForOnceWhenTheFlagsDoNotFit(int room, int expected, int folded, int dropped)
         {
-            var up = Enumerable.Range(0, lineCount).Select(i => words(1000 + i * 2000, $"a{i}", $"b{i}", $"c{i}")).ToArray();
-            var local = up.Select(l => new LyricLine
-            {
-                RawText = l.RawText,
-                StartTime = l.StartTime,
-                EndTime = l.EndTime,
-                SingEndTime = l.SingEndTime,
-                Units = l.Units.Select(u => word(u.Text, u.StartTime, u.EndTime - 50)).ToArray(),
-            }).ToArray();
+            var up = song(40);
+            var local = up.Select(l => rebuilt(l, l.Units.Select((u, w) => word(u.Text, u.StartTime, u.EndTime - 50 - w)).ToArray())).ToArray();
 
-            var result = convert(chart(up, b => b.Metadata.Title = "Old"), chart(local, b => b.Metadata.Title = "New"), room);
+            var result = convert(chart(up), chart(local), room);
 
-            Assert.That(result.Flags, Has.Count.EqualTo(expected));
-            Assert.That(result.Dropped, Is.Zero);
-            Assert.That(result.Merged, room > lineCount * 3 ? Is.Zero : Is.Positive);
-
-            // The difficulty's note is kept first; folded into one note with the rest, it says how many changes first.
-            if (room == 1)
-                Assert.That(result.Flags[0].Text, Is.EqualTo($"{lineCount * 3} changes on lines 1 to {lineCount}. Title should be \"New\""));
-            else
-                Assert.That(result.Flags[0].Text, Does.StartWith("Title should be \"New\""));
-        }
-
-        [TestCase(2)]
-        [TestCase(1)]
-        public void TestADifficultyNoteSaysItsCountFirstAndIsNeverCut(int room)
-        {
-            var up = Enumerable.Range(0, 60).Select(i => words(1000 + i * 2000, $"a{i}", $"b{i}")).ToArray();
-            var local = up.Select((l, i) => i % 2 == 0 ? withWord(l, 1, w => word(w.Text, w.StartTime, w.EndTime - 50)) : l).ToArray();
-
-            string title = "Title " + new string('t', 150);
-            string artist = "Artist " + new string('a', 150);
-            string source = "Source " + new string('s', 150);
-
-            var result = convert(chart(up), chart(local, b =>
-            {
-                b.Metadata.Title = title;
-                b.Metadata.Artist = artist;
-                b.Metadata.Source = source;
-            }), room);
-
-            var texts = result.Flags.Select(f => f.Text!).ToList();
-            string[] sentences = { $"Title should be \"{title}\"", $"Artist should be \"{artist}\"", $"Source should be \"{source}\"" };
-
-            Assert.That(texts, Has.Count.EqualTo(room));
-            Assert.That(texts[0], Does.StartWith("30 changes on lines 1 to 59"), "the count comes first");
-            Assert.That(texts, Has.All.Length.LessThanOrEqualTo(ReviewFlagDetail.MAX_TEXT_LENGTH).And.All.Not.EndsWith("..."), "nothing is cut");
-            Assert.That(result.Merged, Is.EqualTo(30));
-
-            // What a flag holds is said whole; what found no room is counted as left out, never as grouped.
-            int said = sentences.Count(sentence => texts.Any(t => t.Contains(sentence, StringComparison.Ordinal)));
-
-            Assert.That(said + result.Dropped, Is.EqualTo(sentences.Length));
-            Assert.That(result.Dropped, room == 2 ? Is.Zero : Is.Positive);
-        }
-
-        [TestCase(70, 2, 1, 0)]
-        [TestCase(82, 1, 1, 1)]
-        public void TestALongTagsSentenceNeverHidesTheChangeCount(int tagCount, int room, int flags, int dropped)
-        {
-            // 30 lines each changed on their own, so no run joins them, and tags long enough to fill most of a flag.
-            var up = Enumerable.Range(0, 60).Select(i => words(1000 + i * 2000, $"a{i}", $"b{i}")).ToArray();
-            var local = up.Select((l, i) => i % 2 == 0 ? withWord(l, 1, w => word(w.Text, w.StartTime, w.EndTime - 50)) : l).ToArray();
-            string tags = string.Join(' ', Enumerable.Range(0, tagCount).Select(i => "tag" + i));
-
-            var result = convert(chart(up, b => b.Metadata.Tags = "old"), chart(local, b => b.Metadata.Tags = tags), room);
-            var texts = result.Flags.Select(f => f.Text!).ToList();
-
-            Assert.That(texts, Has.Count.EqualTo(flags));
-            Assert.That(texts[0], Does.StartWith("30 changes on lines 1 to 59"), "the count comes first");
-            Assert.That((result.Merged, result.Dropped), Is.EqualTo((30, dropped)));
-
-            // The sentence is said whole, or counted as left out: never cut.
-            Assert.That(texts.Any(t => t.Contains($"Tags should be \"{tags}\"", StringComparison.Ordinal)), Is.EqualTo(dropped == 0));
+            Assert.That((result.Flags.Count, result.Dropped), Is.EqualTo((expected, dropped)));
+            Assert.That(signatures(result).Count(s => s.EndsWith("Re-time this line", StringComparison.Ordinal)), Is.EqualTo(folded));
         }
 
         [Test]
-        public void TestALongLineNoteListsWhatFitsAndCountsTheRest()
+        public void TestOnlyLinesMostlyRetimedAreFolded()
         {
-            var texts = Enumerable.Range(0, 14).Select(i => "longerword" + i).ToArray();
-            var up = new[] { words(1000, texts) };
-            var local = new[] { lineFrom(1000, up[0].Units.Select(u => word(u.Text, u.StartTime + 20, u.EndTime)).ToArray()) };
+            var up = song(3);
+            var local = new[]
+            {
+                // One word of three, moved at both ends by different amounts.
+                withWord(up[0], 1, w => word(w.Text, w.StartTime + 20, w.EndTime - 50)),
+                rebuilt(up[1], up[1].Units.Select(u => word(u.Text, u.StartTime, u.EndTime - 50)).ToArray()),
+                withWord(up[2], 1, w => word("other", w.StartTime, w.EndTime)),
+            };
 
-            // No room for more than one flag: the first changes, and how many more.
-            var shortened = convert(chart(up), chart(local), 1);
-            string note = shortened.Flags.Single().Text!;
-
-            Assert.That(note, Does.StartWith("14 changes: longerword0 should start at 00:01:020; "));
-            Assert.That(note, Does.Match(@"; and \d+ more$"));
-            Assert.That(note.Length, Is.LessThanOrEqualTo(ReviewFlagDetail.MAX_TEXT_LENGTH));
-            Assert.That((shortened.Merged, shortened.Dropped), Is.EqualTo((14, 0)));
-
-            // Room for two: every change written out, over both.
-            var full = convert(chart(up), chart(local), 2);
-            string both = string.Join(" ", full.Flags.Select(f => f.Text));
-
-            Assert.That(full.Flags, Has.Count.EqualTo(2));
-            Assert.That(full.Flags[0].Text, Does.StartWith("14 changes: "));
-            Assert.That(full.Flags[1].Text, Does.StartWith("Continued: "));
-            Assert.That(texts.Select((t, i) => $"{t} should start at {ReviewFlagText.FormatTime(up[0].Units[i].StartTime + 20)}"), Has.All.Matches<string>(s => both.Contains(s, StringComparison.Ordinal)));
-            Assert.That((full.Merged, full.Dropped), Is.EqualTo((14, 0)));
+            Assert.That(signatures(convert(chart(up), chart(local), 4)), Is.EqualTo(new[]
+            {
+                "word 0:1 start early @1520",
+                "word 0:1 end late @1825",
+                "lines 1 other Re-time this line",
+                "word 2:1 whole other Should read \"other\"",
+            }));
         }
 
         [Test]
@@ -889,25 +1213,41 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(signatures(first), Is.EqualTo(new[]
             {
-                "difficulty other Title should be \"New\". Artist should be \"Someone\"",
+                "setting [Metadata: Artist] other Artist should be \"Someone\"",
+                "setting [Metadata: Title] other Title should be \"New\"",
                 "word 0:1 end late @1650",
                 "word 1:0 start early @3050",
             }));
 
-            // As the server sends them back: no checksum, and the note said in an earlier review of its own.
-            var sent = first.Flags.Skip(1).Take(1).Select(f => sentCopy(f)).Append(sentCopy(first.Flags[0], "Title should be \"New\"")).ToArray();
-            var again = convert(300, sent, (beatmap_id, md5, uploaded, edited));
+            // As the server sends them back: no checksum.
+            var again = convert(300, first.Flags.Skip(1).Take(2).Select(sentCopy).ToArray(), (beatmap_id, md5, uploaded, edited));
 
             Assert.That(signatures(again), Is.EqualTo(new[]
             {
-                "difficulty other Artist should be \"Someone\"",
+                "setting [Metadata: Artist] other Artist should be \"Someone\"",
                 "word 1:0 start early @3050",
             }));
             Assert.That(again.AlreadySaid, Is.EqualTo(2));
         }
 
-        /// <summary>A flag as the reviewer's sent review has it: a server id, no checksum, and optionally other text.</summary>
-        private static APIMapReviewFlag sentCopy(APIMapReviewFlag flag, string? text = null) => new APIMapReviewFlag
+        [Test]
+        public void TestALineAlreadyAskedForIsNotAskedForAgainWordByWord()
+        {
+            var up = song(3);
+            var local = new[] { up[0], rebuilt(up[1], up[1].Units.Select((u, w) => word(u.Text, u.StartTime, u.EndTime - 50 - w)).ToArray()), withWord(up[2], 0, w => word(w.Text, w.StartTime, w.EndTime - 50)) };
+
+            var folded = convert(chart(up), chart(local), 2);
+
+            Assert.That(signatures(folded), Is.EqualTo(new[] { "lines 1 other Re-time this line", "word 2:0 end late @5325" }));
+
+            var again = convert(300, new[] { sentCopy(folded.Flags[0]) }, (beatmap_id, md5, chart(up), chart(local)));
+
+            Assert.That(signatures(again), Is.EqualTo(new[] { "word 2:0 end late @5325" }));
+            Assert.That(again.AlreadySaid, Is.EqualTo(3));
+        }
+
+        /// <summary>A flag as the reviewer's sent review has it: a server id, no checksum.</summary>
+        private static APIMapReviewFlag sentCopy(APIMapReviewFlag flag) => new APIMapReviewFlag
         {
             Id = 900 + flag.LineIndex.GetValueOrDefault(),
             BeatmapId = flag.BeatmapId,
@@ -925,7 +1265,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             TargetMs = flag.TargetMs,
             TargetCount = flag.TargetCount,
             TargetSplit = flag.TargetSplit,
-            Text = text ?? flag.Text,
+            Text = flag.Text,
+            SettingScreen = flag.SettingScreen,
+            SettingKey = flag.SettingKey,
+            SettingLabel = flag.SettingLabel,
             Status = MapReviewWire.STATUS_FIXED,
         };
 
@@ -1323,15 +1666,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         /// <summary>
         /// The reviewer's copy as the editor leaves it: the upload of <paramref name="lines"/> opened in an editor beatmap and
-        /// changed by <paramref name="edit"/> through the editor's own operations, given its lines in the editor's order.
+        /// changed by <paramref name="edit"/> through the editor's own operations, given its lines in the editor's order. Being
+        /// someone else's map, it keeps what was done to many lines at once.
         /// </summary>
-        private static string edited(IReadOnlyList<LyricLine> lines, Action<EditorBeatmap, IReadOnlyList<TypeBeatHitObject>> edit)
+        private static string edited(IReadOnlyList<LyricLine> lines, Action<EditorBeatmap, IReadOnlyList<TypeBeatHitObject>> edit, Action<Beatmap>? setup = null)
         {
-            var editor = new EditorBeatmap(decode(chart(lines)));
+            var editor = new EditorBeatmap(decode(chart(lines, setup))) { KeepsReviewEdits = true };
 
             edit(editor, TypeBeatEditorOperations.OrderedLines(editor.HitObjects).ToList());
             return encode(editor);
         }
+
+        /// <summary>120 BPM from the start of the song, for snapping.</summary>
+        private static void withBeat(Beatmap beatmap) => beatmap.ControlPointInfo.Add(0, new TimingControlPoint { BeatLength = 500 });
 
         /// <summary>Every word of <paramref name="line"/> selected and dragged <paramref name="deltaMs"/> later.</summary>
         private static void moveGroup(EditorBeatmap editor, TypeBeatHitObject line, double deltaMs)
@@ -1372,9 +1719,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(flag.Severity, Is.EqualTo(MapReviewWire.SEVERITY_MUST_FIX));
                 Assert.That(flag.IsDraft, Is.True);
 
-                if (flag.Scope == MapReviewWire.SCOPE_SET)
+                if (flag.Scope == MapReviewWire.SCOPE_SETTING)
                 {
-                    Assert.That(flag.BeatmapId, Is.Null);
+                    Assert.That((flag.BeatmapId, flag.BeatmapMd5), Is.EqualTo(((long?)null, (string?)null)));
                     continue;
                 }
 
@@ -1403,6 +1750,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         private static string signature(APIMapReviewFlag flag)
         {
             var parts = new List<string> { flag.Scope };
+
+            if (flag.SettingLabel != null)
+                parts.Add($"[{flag.SettingLabel}]");
 
             if (flag.LineIndex is int line)
             {

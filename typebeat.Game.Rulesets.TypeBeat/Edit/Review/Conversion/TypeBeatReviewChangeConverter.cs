@@ -19,23 +19,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
 {
     /// <summary>
     /// type!beat's <see cref="IReviewChangeConverter"/>: decodes each difficulty's two charts, converts the difficulty
-    /// (<see cref="ReviewChangeConverter"/>), says what every difficulty has in common once for the whole set, fits the
-    /// flags to the room (<see cref="ReviewChangeBudget"/>) and stamps each with its difficulty.
+    /// (<see cref="ReviewChangeConverter"/>), puts what is set outside the lyrics on the field that sets it, and fits the flags
+    /// to the room.
     /// </summary>
     /// <remarks>
-    /// <para>A difficulty the reviewer has no copy of is left out. A note sentence that every live difficulty has (owner
-    /// decision 2026-12-13: the metadata, the files, the timing, a whole-map move, anything in a note) goes into one note on
-    /// the whole set instead, and a difficulty with nothing else left gets no note of its own. That needs two or more live
-    /// difficulties, all of them compared: a missing one might not have the change. So a set of one difficulty has no set
-    /// note.</para>
+    /// <para>Every flag asks for one change (owner decision, 2026-12-21). A difficulty the reviewer has no copy of is left out.</para>
     /// <para>What the reviewer already has a flag for this round (<see cref="ReviewChangeInput.Said"/>) is left out before
-    /// the flags are fitted to the room: a line or word flag that says the same as one of theirs, and a note sentence one of
-    /// their notes on the same difficulty (or the whole set) already has.</para>
+    /// the flags are fitted to the room.</para>
     /// </remarks>
     public sealed class TypeBeatReviewChangeConverter : IReviewChangeConverter
     {
-        /// <summary>How a note's sentences are joined.</summary>
-        private const string sentence_break = ". ";
+        private const string retime_line = "Re-time this line";
 
         public TypeBeatReviewChangeConverter()
         {
@@ -56,122 +50,96 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
                 if (difficulty.LocalText == null)
                     continue;
 
-                if (string.Equals(difficulty.UploadedText, difficulty.LocalText, StringComparison.Ordinal))
-                {
-                    found[i] = new ReviewDifficultyChanges(Array.Empty<LyricLine>(), Array.Empty<ReviewChange>(), Array.Empty<string>(), 0);
-                    continue;
-                }
-
-                found[i] = ReviewChangeConverter.Convert(decode<Beatmap>(difficulty.UploadedText), decode<Storyboard>(difficulty.UploadedText),
-                    decode<Beatmap>(difficulty.LocalText), decode<Storyboard>(difficulty.LocalText));
+                found[i] = string.Equals(difficulty.UploadedText, difficulty.LocalText, StringComparison.Ordinal)
+                    ? new ReviewDifficultyChanges(Array.Empty<LyricLine>(), Array.Empty<APIMapReviewFlag>(), Array.Empty<ReviewSettingChange>())
+                    : ReviewChangeConverter.Convert(decode<Beatmap>(difficulty.UploadedText), decode<Storyboard>(difficulty.UploadedText),
+                        decode<Beatmap>(difficulty.LocalText), decode<Storyboard>(difficulty.LocalText));
             }
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            var said = input.Said ?? Array.Empty<APIMapReviewFlag>();
-            int alreadySaid = 0;
-
-            var setNotes = new List<string>();
-
-            if (difficulties.Count >= 2 && found.All(f => f != null))
-                setNotes.AddRange(found[0]!.Notes.Where(note => found.All(f => f!.Notes.Contains(note))));
-
-            var changes = new List<ReviewChange>();
-
-            changes.AddRange(notes(ReviewAnchors.CaptureSet, unsaid(setNotes, MapReviewWire.SCOPE_SET, null), -1));
+            var flags = settings(found);
 
             for (int i = 0; i < found.Length; i++)
             {
-                if (found[i] is not ReviewDifficultyChanges difficulty)
-                    continue;
-
-                changes.AddRange(notes(ReviewAnchors.CaptureDifficulty, unsaid(difficulty.Notes.Where(n => !setNotes.Contains(n)), MapReviewWire.SCOPE_DIFFICULTY, difficulties[i].OnlineId), i));
-
-                foreach (var change in difficulty.Changes)
-                {
-                    change.Difficulty = i;
-                    stamp(change.Flag, i);
-
-                    if (said.Any(flag => ReviewChangeInput.SaysTheSame(change.Flag, flag)))
-                        alreadySaid += change.Changes;
-                    else
-                        changes.Add(change);
-                }
+                foreach (var flag in found[i]?.Flags ?? Array.Empty<APIMapReviewFlag>())
+                    flags.Add((flag, i));
             }
 
-            if (changes.Count == 0)
-                return new ReviewChangeResult(Array.Empty<APIMapReviewFlag>(), found.Sum(f => f?.Grouped ?? 0), 0, 0, alreadySaid);
-
-            var fitted = ReviewChangeBudget.Fit(changes, d => found[d]!.UploadLines, input.Room);
-            var flags = new List<APIMapReviewFlag>(fitted.Kept.Count);
-
-            foreach (var change in fitted.Kept)
+            foreach (var (flag, difficulty) in flags)
             {
-                change.Flag.Severity = MapReviewWire.SEVERITY_MUST_FIX;
-                stamp(change.Flag, change.Difficulty);
-                flags.Add(change.Flag);
+                flag.BeatmapId = difficulty is int on ? difficulties[on].OnlineId : null;
+                flag.BeatmapMd5 = difficulty is int of ? difficulties[of].Md5.ToLowerInvariant() : null;
             }
 
-            return new ReviewChangeResult(flags, found.Sum(f => f?.Grouped ?? 0), fitted.Merged, fitted.Dropped, alreadySaid);
+            var said = input.Said ?? Array.Empty<APIMapReviewFlag>();
+            int alreadySaid = flags.RemoveAll(f => said.Any(flag => ReviewChangeInput.SaysTheSame(f.Flag, flag)
+                                                                    || (timesOneLine(f.Flag) && ReviewChangeInput.SaysTheSame(retimeOf(f.Flag, found[f.Difficulty!.Value]!), flag))));
 
-            void stamp(APIMapReviewFlag flag, int difficulty)
-            {
-                flag.BeatmapId = difficulty >= 0 ? difficulties[difficulty].OnlineId : null;
-                flag.BeatmapMd5 = difficulty >= 0 ? difficulties[difficulty].Md5.ToLowerInvariant() : null;
-            }
+            foldTimings(flags, found, input.Room);
 
-            // The sentences no note of the reviewer's on the same difficulty (or the whole set) already has.
-            List<string> unsaid(IEnumerable<string> sentences, string scope, long? beatmapId)
-            {
-                var left = new List<string>();
+            // What is on the whole map matters most, then each difficulty in the order of its song.
+            var kept = flags.Select(f => f.Flag).OrderBy(f => f.Scope == MapReviewWire.SCOPE_SETTING || f.Scope == MapReviewWire.SCOPE_DIFFICULTY ? 0 : 1).Take(Math.Max(0, input.Room)).ToArray();
 
-                foreach (string sentence in sentences)
-                {
-                    if (said.Any(flag => flag.Scope == scope && flag.BeatmapId == beatmapId && flag.Text is string text && hasSentence(text, sentence)))
-                        alreadySaid++;
-                    else
-                        left.Add(sentence);
-                }
-
-                return left;
-            }
+            return new ReviewChangeResult(kept, flags.Count - kept.Length, alreadySaid);
         }
 
         /// <summary>
-        /// A note's sentences in as few flags as the server's length limit allows, so a long note is split between flags at
-        /// sentence boundaries rather than cut. Each keeps its sentences, for a coarser note to list them again.
+        /// What is set outside the lyrics, on the field that sets it. That flag is for every difficulty, so anything but the
+        /// song's own metadata only goes there when every difficulty has the change, and else on each difficulty that does,
+        /// like whatever no field sets and metadata the copies don't agree on.
         /// </summary>
-        private static IEnumerable<ReviewChange> notes(Func<APIMapReviewFlag> anchor, IReadOnlyList<string> sentences, int difficulty)
+        private static List<(APIMapReviewFlag Flag, int? Difficulty)> settings(IReadOnlyList<ReviewDifficultyChanges?> found)
         {
-            int from = 0;
+            var flags = new List<(APIMapReviewFlag, int?)>();
+            var changes = found.SelectMany((f, i) => (f?.Settings ?? Array.Empty<ReviewSettingChange>()).Select(change => (Change: change, Difficulty: i))).ToArray();
 
-            foreach (var (text, count) in ReviewChangeText.Pack(null, sentences, sentence_break, sentence_break))
+            foreach (var field in changes.GroupBy(c => (c.Change.Field?.SettingKey, c.Change.Field == null ? c.Change.Text : null)))
             {
-                if (count == 0)
-                    continue;
+                var first = field.First().Change;
+                bool agreed = field.All(c => c.Change.Text == first.Text) && (first.OfSong || field.Count() == found.Count);
 
-                yield return new ReviewChange
-                {
-                    Flag = ReviewChangeText.Flag(anchor(), ReviewFlagKind.Other, text: text),
-                    Level = ReviewChangeLevel.Note,
-                    Difficulty = difficulty,
-                    Changes = count,
-                    Items = sentences.Skip(from).Take(count).ToArray(),
-                };
+                if (first.Field != null && agreed)
+                    flags.Add((ReviewChangeText.Flag(first.Field, ReviewFlagKind.Other, text: first.Text), null));
+                else
+                    flags.AddRange(field.Select(c => (ReviewChangeText.Flag(ReviewAnchors.CaptureDifficulty(), ReviewFlagKind.Other, text: c.Change.Text), (int?)c.Difficulty)));
+            }
 
-                from += count;
+            return flags;
+        }
+
+        /// <summary>
+        /// When there are more flags than <paramref name="room"/>, asks for lines with more than half their words flagged for
+        /// when they are sung to be timed again instead, those with the most such flags first, until the flags fit.
+        /// </summary>
+        private static void foldTimings(List<(APIMapReviewFlag Flag, int? Difficulty)> flags, IReadOnlyList<ReviewDifficultyChanges?> found, int room)
+        {
+            var lines = flags.Where(f => timesOneLine(f.Flag)).GroupBy(f => (f.Difficulty, f.Flag.LineIndex))
+                             .Where(line => line.Count() > 1
+                                            && line.Select(f => f.Flag.UnitIndex).OfType<int>().Distinct().Count() * 2 > found[line.Key.Difficulty!.Value]!.UploadLines[line.Key.LineIndex!.Value].Units.Count)
+                             .OrderByDescending(line => line.Count()).ToArray();
+
+            foreach (var line in lines.TakeWhile(_ => flags.Count > room))
+            {
+                var retime = retimeOf(line.First().Flag, found[line.Key.Difficulty!.Value]!);
+
+                flags[flags.IndexOf(line.First())] = (retime, line.Key.Difficulty);
+                flags.RemoveAll(line.Contains);
             }
         }
 
-        /// <summary>Whether <paramref name="sentence"/> is one of the sentences of a note's <paramref name="text"/>.</summary>
-        private static bool hasSentence(string text, string sentence)
-        {
-            if (string.Equals(text, sentence, StringComparison.Ordinal))
-                return true;
+        /// <summary>Whether a flag only says when one line, or part of a word, is sung.</summary>
+        private static bool timesOneLine(APIMapReviewFlag flag)
+            => ReviewFlags.KindOf(flag) is ReviewFlagKind.Early or ReviewFlagKind.Late && (flag.LineCount ?? 1) == 1;
 
-            return text.StartsWith(sentence + sentence_break, StringComparison.Ordinal)
-                   || text.EndsWith(sentence_break + sentence, StringComparison.Ordinal)
-                   || text.Contains(sentence_break + sentence + sentence_break, StringComparison.Ordinal);
+        /// <summary>The flag that asks for the line <paramref name="flag"/> is on to be timed again.</summary>
+        private static APIMapReviewFlag retimeOf(APIMapReviewFlag flag, ReviewDifficultyChanges difficulty)
+        {
+            var retime = ReviewChangeText.Flag(ReviewAnchors.CaptureLines(difficulty.UploadLines, flag.LineIndex!.Value, 1), ReviewFlagKind.Other, text: retime_line);
+
+            retime.BeatmapId = flag.BeatmapId;
+            retime.BeatmapMd5 = flag.BeatmapMd5;
+            return retime;
         }
 
         private static T decode<T>(string text)

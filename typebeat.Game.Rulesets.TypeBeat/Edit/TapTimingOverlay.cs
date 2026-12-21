@@ -15,6 +15,7 @@ using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Edit;
 using osuTK;
@@ -200,7 +201,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             var built = session.BuildCommit();
 
             editorClock.Stop();
+
+            editorBeatmap.BeginChange();
             TypeBeatEditorOperations.ReplaceLines(editorBeatmap, built, TypeBeatEditorOperations.InferGranularity(built));
+            ReviewEditLog.Retimed(editorBeatmap, session.TimedLines);
+            editorBeatmap.EndChange();
 
             end();
         }

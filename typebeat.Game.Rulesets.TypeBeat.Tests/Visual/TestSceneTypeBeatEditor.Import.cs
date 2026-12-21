@@ -12,6 +12,7 @@ using typebeat.Game.Database;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
+using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Screens.Edit;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
@@ -38,6 +39,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             FormFileSelector selector() => Editor.ChildrenOfType<TypeBeatSetupSection>().Single()
                 .ChildrenOfType<FormFileSelector>().Single(s => s.Caption.ToString() == "Lyrics file");
 
+            AddStep("on someone else's map", () => EditorBeatmap.KeepsReviewEdits = true);
             AddStep("open setup", () => Editor.Mode.Value = EditorScreenMode.SongSetup);
             AddUntilStep("lyric picker ready", () => Editor.ChildrenOfType<TypeBeatSetupSection>().Any());
             AddAssert("file chooser accepts enhanced LRC", () => selector().HandledExtensions.Contains(".elrc"));
@@ -68,6 +70,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 && firstLine().Line.Units.Select(u => u.EndTime).SequenceEqual(new[] { 2000d, 2750 }));
             AddAssert("original lyrics retained", () =>
                 firstLine().Line.Units.Select(u => u.Original).SequenceEqual(new[] { "さくら", "せかい" }));
+            AddAssert("noted for a review as the whole map's timing", () => ReviewEditLog.Read(EditorBeatmap.ReviewEdits).Single() is ReviewRetime { Sheet.On: null });
             AddStep("undo import", () => Editor.Undo());
             AddUntilStep("previous map restored", () => EditorBeatmap.HitObjects.Count == 2 && firstLine().Line.RawText == "hello world");
             AddStep("redo import", () => Editor.Redo());
