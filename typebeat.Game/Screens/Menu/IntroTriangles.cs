@@ -131,12 +131,12 @@ namespace typebeat.Game.Screens.Menu
             }
 
             /// <summary>
-            /// "type!beat" types out one letter at a time from frame 12 to frame 40, in the owner's own typing rhythm, then
+            /// "type!beat" types out one letter at a time from frame 12 to frame 35, in the owner's own typing rhythm, then
             /// holds until the keyboard spins in.
             /// </summary>
             private const double typing_start = 200;
 
-            private const double typing_end = 2000.0 / 3;
+            private const double typing_end = 1750.0 / 3;
 
             private const string typed_word = "type!beat";
 
