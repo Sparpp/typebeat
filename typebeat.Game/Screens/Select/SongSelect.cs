@@ -140,6 +140,7 @@ namespace typebeat.Game.Screens.Select
         private HandWedgeRandom randomWedge = null!;
         private HandWedgeBack backWedge = null!;
         private HandWedgeOptions optionsWedge = null!;
+        private Container wedgeLayer = null!;
         private FooterButtonMods? modsButton;
         private FooterButtonRandom? randomButton;
 
@@ -288,7 +289,7 @@ namespace typebeat.Game.Screens.Select
                                 // In front of the darkening gradients and the hand, as the footer's column is when out.
                                 footerButtonsBehindPanels,
                                 // In front of the hand (see updateRingWedges).
-                                new Container
+                                wedgeLayer = new Container
                                 {
                                     RelativeSizeAxes = Axes.Both,
                                     Padding = new MarginPadding { Bottom = -ScreenFooter.HEIGHT },
@@ -603,11 +604,15 @@ namespace typebeat.Game.Screens.Select
             bool overlayShown = modSelectOverlay.State.Value == Visibility.Visible;
             bool wedges = ShowsRingWedges && modsButton != null && randomButton != null;
 
-            modsWedge.Shown = randomWedge.Shown = backWedge.Shown = optionsWedge.Shown = wedges && !overlayShown && this.IsCurrentScreen();
+            randomWedge.Shown = backWedge.Shown = optionsWedge.Shown = wedges && !overlayShown && this.IsCurrentScreen();
 
-            // While mod select is open its button is what closes it, on the footer's bar.
+            // While mod select is open, the mods wedge stays where it is and is what closes it. It is in front of mod select meanwhile, on
+            // the footer, which is: the footer's own mods button would be at another place, halfway up the side of the screen.
+            modsWedge.Shown = wedges && this.IsCurrentScreen();
+            placeModsWedge(wedges && overlayShown && this.IsCurrentScreen() ? Footer?.InFront : null);
+
             if (modsButton != null)
-                modsButton.Alpha = wedges && !overlayShown ? 0 : 1;
+                modsButton.Alpha = wedges ? 0 : 1;
 
             if (randomButton != null)
                 randomButton.Alpha = wedges ? 0 : 1;
@@ -625,12 +630,32 @@ namespace typebeat.Game.Screens.Select
             place(randomWedge, right, bottom, true);
             place(optionsWedge, right, bottom - step);
 
-            static void place(HandWedge wedge, float x, float y, bool onBottom = false)
+            void place(HandWedge wedge, float x, float y, bool onBottom = false)
             {
-                wedge.Position = new Vector2(x, y);
+                var position = new Vector2(x, y);
+
+                // Where it would be here, wherever it is.
+                if (wedge.Parent is Drawable parent && parent != wedgeLayer)
+                    position = parent.ToLocalSpace(wedgeLayer.ToScreenSpace(position));
+
+                wedge.Position = position;
                 wedge.FromEdge = HandGeometry.RING_WEDGE_MARGIN;
                 wedge.OnBottom = onBottom;
             }
+        }
+
+        /// <summary>
+        /// Puts the mods wedge in <paramref name="layer"/>, or back with the other wedges if null.
+        /// </summary>
+        private void placeModsWedge(Container? layer)
+        {
+            layer ??= wedgeLayer;
+
+            if (modsWedge.Parent == layer)
+                return;
+
+            (modsWedge.Parent as Container)?.Remove(modsWedge, false);
+            layer.Add(modsWedge);
         }
 
         #region Selection debounce
@@ -989,6 +1014,9 @@ namespace typebeat.Game.Screens.Select
             modSelectOverlay.Ruleset.UnbindFrom(Ruleset);
             modSelectOverlay.Beatmap.UnbindFrom(Beatmap);
             modSelectOverlay.Hide();
+
+            // Not left on the footer for the screens to come.
+            placeModsWedge(null);
 
             updateWedgeVisibility();
 

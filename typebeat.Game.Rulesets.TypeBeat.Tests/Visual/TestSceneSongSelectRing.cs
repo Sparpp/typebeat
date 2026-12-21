@@ -8,12 +8,14 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Testing;
 using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;
 using typebeat.Game.Overlays.Music;
+using typebeat.Game.Screens.Footer;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Tests.Visual;
 using osuTK.Input;
@@ -233,14 +235,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestTheModsWedgeOpensModSelect()
         {
+            Quad closedQuad = default;
+
+            var modSelect = () => this.ChildrenOfType<typebeat.Game.Overlays.Mods.ModSelectOverlay>().Single();
+
+            float modsMoved() => osuTK.Vector2.Distance(wedge<HandWedgeMods>().ScreenSpaceDrawQuad.TopLeft, closedQuad.TopLeft);
+
             AddUntilStep("the wedges are in", () => wedges().All(w => w.Shown));
+            AddWaitStep("settle", 5);
+            AddStep("note where mods is", () => closedQuad = wedge<HandWedgeMods>().ScreenSpaceDrawQuad);
+
             AddStep("press the mods hotkey", () => InputManager.Key(Key.F1));
-            AddUntilStep("mod select is open", () => this.ChildrenOfType<typebeat.Game.Overlays.Mods.ModSelectOverlay>().Single().State.Value == osu.Framework.Graphics.Containers.Visibility.Visible);
-            AddUntilStep("the wedges make way", () => wedges().All(w => !w.Shown));
-            AddUntilStep("its button is on the bar to close it", () => footerButtons().OfType<FooterButtonMods>().Single().IsPresent);
-            AddStep("press the mods hotkey", () => InputManager.Key(Key.F1));
-            AddUntilStep("mod select is closed", () => this.ChildrenOfType<typebeat.Game.Overlays.Mods.ModSelectOverlay>().Single().State.Value == osu.Framework.Graphics.Containers.Visibility.Hidden);
+            AddUntilStep("mod select is open", () => modSelect().State.Value == Visibility.Visible);
+            AddUntilStep("the other wedges make way", () => wedges().Where(w => w is not HandWedgeMods).All(w => !w.Shown));
+            AddAssert("mods stays in", () => wedge<HandWedgeMods>().Shown);
+            AddWaitStep("let mod select come in", 10);
+            AddAssert("mods has not moved", () => modsMoved(), () => Is.LessThan(0.5f));
+            AddAssert("in front of mod select", () => wedge<HandWedgeMods>().Parent is Drawable parent && parent.FindClosestParent<ScreenFooter>() != null);
+            AddAssert("the footer's mods button stays out of sight", () => !footerButtons().OfType<FooterButtonMods>().Single().IsPresent);
+
+            AddStep("click mods", () =>
+            {
+                InputManager.MoveMouseTo(wedge<HandWedgeMods>());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("mod select is closed", () => modSelect().State.Value == Visibility.Hidden);
             AddUntilStep("the wedges are back", () => wedges().All(w => w.Shown));
+            AddAssert("mods is back with the others", () => wedge<HandWedgeMods>().Parent == wedge<HandWedgeBack>().Parent);
+            AddAssert("mods has still not moved", () => modsMoved(), () => Is.LessThan(0.5f));
+
+            AddStep("press the mods hotkey", () => InputManager.Key(Key.F1));
+            AddUntilStep("mod select is open again", () => modSelect().State.Value == Visibility.Visible);
+            AddStep("press the mods hotkey", () => InputManager.Key(Key.F1));
+            AddUntilStep("and closed by its hotkey", () => modSelect().State.Value == Visibility.Hidden);
         }
 
         private IEnumerable<HandWedge> wedges() => this.ChildrenOfType<HandWedge>();
