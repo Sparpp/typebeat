@@ -1,4 +1,4 @@
-// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
@@ -139,6 +139,49 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddUntilStep("they are spread out again", () => !carousel.IsShuffling && spreadDifficulties().Count() == 2
                                                                                   && spreadDifficulties().Any(c => ((GroupedBeatmap)c.Item!.Model).Beatmap.Equals(selected) && c.Selected.Value));
+        }
+
+        [Test]
+        public void TestClickingTheLitTabShowsEveryGroup()
+        {
+            BeatmapInfo? selected = null;
+
+            AddStep("remember selection", () => selected = carousel.CurrentBeatmap);
+            AddStep("click the lit tab", () => click(tabs().Single(t => t.Highlighted)));
+
+            AddAssert("no tab is lit", () => tabs().Any(t => t.Highlighted), () => Is.False);
+            AddUntilStep("every group's mapsets are in the hand", () => !carousel.IsShuffling && everyMapsetShown());
+            AddAssert("the selection did not change", () => carousel.CurrentBeatmap, () => Is.EqualTo(selected));
+            AddAssert("its difficulties are still spread out", () => spreadDifficulties().Count(), () => Is.EqualTo(2));
+
+            AddStep("select the next mapset", () => InputManager.Key(Key.Right));
+            AddUntilStep("the selection moved", () => carousel.CurrentBeatmap, () => Is.Not.EqualTo(selected));
+            AddWaitStep("wait", 10);
+            AddAssert("still no tab lit", () => tabs().Any(t => t.Highlighted), () => Is.False);
+            AddAssert("still every group", () => !carousel.IsShuffling && everyMapsetShown());
+
+            GroupDefinition target = null!;
+
+            AddStep("click a tab", () =>
+            {
+                var tab = tabs().Last();
+                target = tab.Group;
+                click(tab);
+            });
+            AddAssert("it is lit", () => tabs().Where(t => t.Highlighted).Select(t => t.Group), () => Is.EqualTo(new[] { target }));
+            AddUntilStep("only its group is dealt", () => !carousel.IsShuffling && liveMapsetCards().Any() && liveMapsetCards().All(c => target.Equals(groupOf(c))));
+        }
+
+        /// <summary>
+        /// Every mapset of every group has a card in the hand, but for the selected one, whose difficulties lie spread out instead.
+        /// </summary>
+        private bool everyMapsetShown() => carousel.GetCarouselItems()!.Where(i => i.Model is GroupedBeatmapSet)
+                                                   .All(i => i.IsVisible || i.Model as GroupedBeatmapSet == carousel.SpreadBeatmapSet);
+
+        private void click(HandGroupTab tab)
+        {
+            InputManager.MoveMouseTo(tab.ScreenSpaceDrawQuad.Centre);
+            InputManager.Click(MouseButton.Left);
         }
 
         [Test]

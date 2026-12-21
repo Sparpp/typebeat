@@ -329,9 +329,16 @@ namespace typebeat.Game.Screens.Select
         #region Selection handling
 
         /// <summary>
-        /// The group whose items the hand shows, or <see langword="null"/> when not grouping.
+        /// The group whose items the hand shows, or <see langword="null"/> when not grouping or while <see cref="allGroupsShown"/>.
         /// </summary>
         protected GroupDefinition? ExpandedGroup { get; private set; }
+
+        /// <summary>
+        /// While grouping, the hand shows every group's mapsets at once, as it does ungrouped, and no tab is lit: the tab of the group
+        /// it showed was clicked again. Clicking any tab (or the selection moving to another group by a click on a group) shows that
+        /// group alone again; selecting a map keeps every group shown.
+        /// </summary>
+        private bool allGroupsShown;
 
         /// <summary>
         /// The mapset holding the current selection.
@@ -415,6 +422,7 @@ namespace typebeat.Game.Screens.Select
                     case GroupDefinition group:
                         // Group headers never get a card, so the hand always shows one group: activating the one already
                         // shown keeps it (rather than collapsing it to an empty hand).
+                        allGroupsShown = false;
                         desiredGroup = group;
 
                         // If the active selection is within this group, it should get keyboard focus immediately.
@@ -465,8 +473,9 @@ namespace typebeat.Game.Screens.Select
                 case GroupedBeatmap groupedBeatmap:
                     var set = groupedBeatmap.Beatmap.BeatmapSet!;
 
-                    // A selection made before items exist has no group yet; it is given one once filtering completes.
-                    if (groupedBeatmap.Group != null)
+                    // A selection made before items exist has no group yet; it is given one once filtering completes. While every
+                    // group is shown, the selection's group is not the hand's.
+                    if (groupedBeatmap.Group != null && !allGroupsShown)
                         desiredGroup = groupedBeatmap.Group;
 
                     setExpandedSet(new GroupedBeatmapSet(groupedBeatmap.Group, set));
@@ -730,7 +739,7 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         private GroupDefinition? resolveGroup(GroupDefinition? wanted)
         {
-            if (grouping.GroupItems.Count == 0)
+            if (grouping.GroupItems.Count == 0 || allGroupsShown)
                 return null;
 
             if (wanted != null && grouping.GroupItems.ContainsKey(wanted))
@@ -765,7 +774,7 @@ namespace typebeat.Game.Screens.Select
         }
 
         private bool isInShownGroup(GroupDefinition? group, GroupDefinition? shownGroup)
-            => grouping.GroupItems.Count == 0 || (group != null && shownGroup != null && group.Equals(shownGroup));
+            => grouping.GroupItems.Count == 0 || (shownGroup == null && allGroupsShown) || (group != null && shownGroup != null && group.Equals(shownGroup));
 
         /// <summary>
         /// Makes the hand show <paramref name="group"/>, with the selected mapset spread out if it is in there.
@@ -779,7 +788,7 @@ namespace typebeat.Game.Screens.Select
 
             applyVisibility();
 
-            if (groupChanged && CurrentSelection is GroupedBeatmap gb && group != null && group.Equals(gb.Group))
+            if (groupChanged && CurrentSelection is GroupedBeatmap gb && (group != null ? group.Equals(gb.Group) : allGroupsShown))
                 ResetKeyboardSelection();
         }
 
@@ -892,7 +901,7 @@ namespace typebeat.Game.Screens.Select
 
         /// <summary>
         /// A group tab was clicked: its group becomes the wanted one, as if its header were activated. Clicking the tab
-        /// of the group the hand already shows does nothing.
+        /// of the group the hand already shows (the lit one) shows every group instead, with no tab lit.
         /// </summary>
         private void activateGroupTab(GroupDefinition group)
         {
@@ -900,7 +909,12 @@ namespace typebeat.Game.Screens.Select
                 return;
 
             if (group.Equals(desiredGroup))
+            {
+                allGroupsShown = true;
+                desiredGroup = null;
+                playActivationSound(groupItem.item);
                 return;
+            }
 
             Activate(groupItem.item);
         }
