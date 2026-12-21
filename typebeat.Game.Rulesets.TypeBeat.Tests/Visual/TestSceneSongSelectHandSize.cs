@@ -85,7 +85,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("load song select", () => LoadScreen(songSelect = new SoloSongSelect()));
             AddUntilStep("song select loaded", () => songSelect.IsLoaded);
             AddUntilStep("the skin has a hand", () => songSelect.ChildrenOfType<SongSelectHand>().Any());
-            AddUntilStep("hand dealt with a selection", () => carousel.CurrentBeatmap != null && cards().Any() && !carousel.IsShuffling);
+            AddUntilStep("hand dealt with a selection", () => carousel.CurrentBeatmap != null && cards().Any());
             AddStep("select a mapset far from either end", () =>
             {
                 var beatmap = realm.Run(r => r.Find<BeatmapSetInfo>(ourSets[set_count / 2])!.Beatmaps.First().Detach());
@@ -102,7 +102,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             foreach (float size in new[] { 1, 1.5f, 0.5f })
             {
                 AddStep($"set it to {size}", () => hand.HandSize.Value = size);
-                AddUntilStep("the cards have it", () => cards().First().ScreenSpaceDrawQuad.Width, () => Is.EqualTo(songSelect.ToScreenSpace(new Vector2(HandGeometry.CARD_WIDTH * size, 0)).X - songSelect.ToScreenSpace(Vector2.Zero).X).Within(0.5f));
+                // The selected one, at the front of the ring: the others are smaller further round it.
+                AddUntilStep("the cards have it", () => cards().Single(c => c.Selected.Value).ScreenSpaceDrawQuad.Width, () => Is.EqualTo(songSelect.ToScreenSpace(new Vector2(HandGeometry.CARD_WIDTH * size, 0)).X - songSelect.ToScreenSpace(Vector2.Zero).X).Within(0.5f));
                 AddAssert("the selected card did not leave the middle", selectedIsInTheMiddle);
                 AddAssert("the hand still fills the screen", () => Vector2.Distance(carousel.ScreenSpaceDrawQuad.BottomRight, songSelect.ScreenSpaceDrawQuad.BottomRight), () => Is.LessThan(1));
             }

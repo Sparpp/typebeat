@@ -45,6 +45,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestTurningItOnOrOffSwapsAnOpenSongSelect()
+        {
+            addMapsets();
+            AddStep("classic off", () => Game.LocalConfig.SetValue(OsuSetting.ClassicSongSelect, false));
+            PushAndConfirm(() => SongSelectChoice.Create(Game.LocalConfig));
+
+            AddStep("turn classic on", () => Game.LocalConfig.SetValue(OsuSetting.ClassicSongSelect, true));
+            AddUntilStep("the classic one is open in its place", () => Game.ScreenStack.CurrentScreen, () => Is.InstanceOf<Classic.SoloSongSelect>());
+            AddUntilStep("with its list", () => Game.ChildrenOfType<Classic.PanelBeatmapSet>().Any());
+            AddAssert("over the main menu, as from it", () => Game.ScreenStack.CurrentScreen.GetParentScreen(), () => Is.InstanceOf<MainMenu>());
+
+            AddStep("turn classic off", () => Game.LocalConfig.SetValue(OsuSetting.ClassicSongSelect, false));
+            AddUntilStep("the current one is open again", () => Game.ScreenStack.CurrentScreen, () => Is.InstanceOf<SoloSongSelect>());
+            AddUntilStep("with its cards", () => Game.ChildrenOfType<HandCard>().Any(c => c.IsPresent));
+        }
+
+        [Test]
         public void TestAllThreeAreInTheSettings()
         {
             AddUntilStep("open the settings", () =>
@@ -53,11 +70,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 settings?.Show();
                 return settings != null;
             });
-            AddUntilStep("the classic song select, the 3D carousel and the difficulties behind it can be turned on there", () =>
+            AddUntilStep("the classic song select and the difficulties behind the mapset can be turned on there", () =>
             {
                 var captions = Game.ChildrenOfType<FormCheckBox>().Select(c => c.Caption.ToString()).ToHashSet();
-                return captions.Contains(SongSelectExperimentalSettings.CLASSIC_CAPTION) && captions.Contains(SongSelectExperimentalSettings.RING_CAPTION)
-                                                                                       && captions.Contains(SongSelectExperimentalSettings.DIFFICULTIES_BEHIND_CAPTION);
+                return captions.Contains(SongSelectExperimentalSettings.CLASSIC_CAPTION) && captions.Contains(SongSelectExperimentalSettings.DIFFICULTIES_BEHIND_CAPTION);
             });
         }
 
@@ -65,40 +81,35 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [TestCase(false, true)]
         [TestCase(true, false)]
         [TestCase(true, true)]
-        public void TestEachSongSelect(bool classic, bool ring)
+        public void TestEachSongSelect(bool classic, bool behind)
         {
             addMapsets();
-            AddStep($"classic {(classic ? "on" : "off")}, the 3D carousel {(ring ? "on" : "off")}", () =>
+            AddStep($"classic {(classic ? "on" : "off")}, difficulties behind {(behind ? "on" : "off")}", () =>
             {
                 Game.LocalConfig.SetValue(OsuSetting.ClassicSongSelect, classic);
-                Game.LocalConfig.SetValue(OsuSetting.SongSelectRing, ring);
-                Game.LocalConfig.SetValue(OsuSetting.SongSelectRingDifficultiesBehind, ring);
+                Game.LocalConfig.SetValue(OsuSetting.SongSelectRingDifficultiesBehind, behind);
             });
 
             PushAndConfirm(() => SongSelectChoice.Create(Game.LocalConfig));
 
             if (classic)
             {
-                // The classic song select whatever the carousel's setting: nothing of the carousel's in it.
+                // The classic song select: nothing of the carousel's in it.
                 AddUntilStep("its list of panels", () => Game.ChildrenOfType<Classic.PanelBeatmapSet>().Any());
                 AddAssert("no cards, wedges, packs or difficulty tops", () => !Game.ChildrenOfType<HandCard>().Any() && !Game.ChildrenOfType<HandWedge>().Any()
                                                                                && !Game.ChildrenOfType<HandDifficultyTab>().Any());
                 AddUntilStep("the classic footer, with its options", () => classicFooter.ChildrenOfType<Classic.FooterButtonOptions>().SingleOrDefault() is { IsPresent: true });
             }
-            else if (ring)
+            else
             {
                 AddUntilStep("the cards", () => Game.ChildrenOfType<HandCard>().Any(c => c.IsPresent));
                 AddUntilStep("the four wedges", () => Game.ChildrenOfType<HandWedge>().Count(w => w.Shown), () => Is.EqualTo(4));
                 AddAssert("in place of the footer's mods and random", () => footerButtonsHidden());
-                AddUntilStep("the difficulty tops behind", () => Game.ChildrenOfType<HandDifficultyTab>().Any(t => t.IsPresent));
-            }
-            else
-            {
-                // As main has it.
-                AddUntilStep("the cards", () => Game.ChildrenOfType<HandCard>().Any(c => c.IsPresent));
-                AddAssert("no wedges", () => Game.ChildrenOfType<HandWedge>().All(w => !w.Shown));
-                AddUntilStep("the footer's mods and random", () => !footerButtonsHidden());
-                AddAssert("no difficulty tops or packs", () => !Game.ChildrenOfType<HandDifficultyTab>().Any() && !Game.ChildrenOfType<HandCardGroup>().Any(p => p.Item != null));
+
+                if (behind)
+                    AddUntilStep("the difficulty tops behind", () => Game.ChildrenOfType<HandDifficultyTab>().Any(t => t.IsPresent));
+                else
+                    AddAssert("no difficulty tops", () => !Game.ChildrenOfType<HandDifficultyTab>().Any());
             }
         }
 
@@ -138,6 +149,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 }
             }));
 
+            // Chosen, or the game would swap it for the current one.
+            AddStep("classic on", () => Game.LocalConfig.SetValue(OsuSetting.ClassicSongSelect, true));
             PushAndConfirm(() => new Classic.SoloSongSelect());
 
             AddUntilStep("its list of panels", () => Game.ChildrenOfType<Classic.PanelBeatmapSet>().Any());

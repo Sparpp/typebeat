@@ -71,7 +71,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("load song select", () => LoadScreen(songSelect = new StartRecordingSongSelect()));
             AddUntilStep("song select loaded", () => songSelect.IsLoaded);
-            AddUntilStep("hand dealt with a selection", () => carousel.CurrentBeatmap != null && liveCards().Count() == set_count && !carousel.IsShuffling);
+            AddUntilStep("hand dealt with a selection", () => carousel.CurrentBeatmap != null && liveCards().Count() == set_count);
         }
 
         [Test]

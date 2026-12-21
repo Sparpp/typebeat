@@ -77,69 +77,10 @@ namespace typebeat.Game.Screens.Select
         public const float INPUT_BAND_ABOVE = 110;
 
         /// <summary>
-        /// Length of the whole shuffle (collapse, riffle and deal).
-        /// </summary>
-        public const double SHUFFLE_DURATION = 150;
-
-        /// <summary>
-        /// Shares of <see cref="SHUFFLE_DURATION"/> taken by gathering the cards, by the riffle, and by the deal.
-        /// </summary>
-        public const double COLLAPSE_SHARE = 0.6;
-
-        public const double RIFFLE_SHARE = 0.32;
-        public const double DEAL_SHARE = 0.08;
-
-        /// <summary>
-        /// The number of cards in the stack the shuffle gathers; plain face down cards pad it when fewer are on screen.
-        /// </summary>
-        public const int STACK_SIZE = 7;
-
-        /// <summary>
         /// How many slots either side of the middle count as on screen, for which items get a card: enough to fill a hand
         /// <paramref name="handWidth"/> wide, which is much wider than usual at a low UI scale.
         /// </summary>
         public static float VisibleSlots(float handWidth) => Math.Max(6.5f, (handWidth + CARD_WIDTH) / 2 / SLOT_LENGTH);
-
-        /// <summary>
-        /// How far the bottom of the group tabs sits above the top of the selected card.
-        /// </summary>
-        public const float TAB_LIFT = 22;
-
-        public const float TAB_HEIGHT = 26;
-
-        /// <summary>
-        /// The space between two neighbouring tabs.
-        /// </summary>
-        public const float TAB_SPACING = 8;
-
-        /// <summary>
-        /// The space either side of a tab's text, inside the tab.
-        /// </summary>
-        public const float TAB_PADDING = 12;
-
-        public const float TAB_TEXT_SIZE = 13;
-
-        /// <summary>
-        /// The size of a tab's item count, after its title.
-        /// </summary>
-        public const float TAB_COUNT_TEXT_SIZE = 11;
-
-        /// <summary>
-        /// The space between a tab's title and its item count.
-        /// </summary>
-        public const float TAB_COUNT_SPACING = 6;
-
-        public const float TAB_COUNT_ALPHA = 0.65f;
-
-        /// <summary>
-        /// Tabs whose middle lies further than this from the middle of the strip are not drawn.
-        /// </summary>
-        public const float TAB_VISIBLE_DISTANCE = 941;
-
-        /// <summary>
-        /// How far one notch of the mouse wheel over a tab moves the strip.
-        /// </summary>
-        public const float TAB_WHEEL_DISTANCE = 120;
 
         /// <summary>
         /// How much higher the group label stands (see <see cref="HandGroupLabel"/>) while the selected mapset's difficulties stand in a
@@ -164,31 +105,9 @@ namespace typebeat.Game.Screens.Select
         public const double LIFT_HALF_TIME = 30;
 
         /// <summary>
-        /// The half time with which cards gather into the shuffle's stack and riffle.
-        /// </summary>
-        public const double GATHER_HALF_TIME = 90;
-
-        /// <summary>
         /// The half time with which the hand follows a turn of the mouse wheel or a jump to a card.
         /// </summary>
         public const double TURN_HALF_TIME = 65;
-
-        /// <summary>
-        /// The share of the deal over which the cards leave the stack one after another.
-        /// </summary>
-        public const double DEAL_SPREAD = 0.5;
-
-        /// <summary>
-        /// How far apart the two halves of the stack swing in the riffle, and how far each tilts, in degrees.
-        /// </summary>
-        public const float RIFFLE_SPREAD = 0;
-
-        public const float RIFFLE_TILT = 10;
-
-        /// <summary>
-        /// How far below the top of the hand the shuffle's stack sits.
-        /// </summary>
-        public const float STACK_DROP = 26;
 
         /// <summary>
         /// How many slots further out along the row a card coming into view starts from.
@@ -196,9 +115,9 @@ namespace typebeat.Game.Screens.Select
         public const float SLIDE_IN_SLOTS = 0.6f;
 
         /// <summary>
-        /// How long turning a card over takes.
+        /// How far the group label (see <see cref="HandGroupLabel"/>) stands above the top of a selected card.
         /// </summary>
-        public const double FLIP_DURATION = 200;
+        public const float TAB_LIFT = 22;
 
         /// <summary>
         /// The pose of a card <paramref name="slot"/> slots from the middle of the hand (negative to the left),
@@ -209,8 +128,8 @@ namespace typebeat.Game.Screens.Select
             => new HandPose(new Vector2(handSize.X / 2 + slot * SLOT_LENGTH, MiddleTop(handSize) - lift), 0);
 
         /// <summary>
-        /// Where the bottom centre of a group tab lies whose middle is <paramref name="distance"/> from the middle of the strip
-        /// (negative to the left), on a screen of <paramref name="screenSize"/>: <see cref="TAB_LIFT"/> above the top of a selected card.
+        /// Where the bottom centre of the group label lies, <paramref name="distance"/> from the middle of the screen (negative to the left),
+        /// on a screen of <paramref name="screenSize"/>: <see cref="TAB_LIFT"/> above the top of a selected card.
         /// </summary>
         public static Vector2 TabPosition(float distance, Vector2 screenSize, float handScale)
             => new Vector2(screenSize.X / 2 + distance, RowTop(screenSize, handScale) - SELECTED_LIFT * handScale - TAB_LIFT);
@@ -244,12 +163,6 @@ namespace typebeat.Game.Screens.Select
         /// How far to the right of the front card the <paramref name="index"/>th card of a stack of <paramref name="cards"/> lies.
         /// </summary>
         public static float StackOffset(int index, int cards) => cards < 2 ? 0 : StackWidth(cards) * index / (cards - 1);
-
-        /// <summary>
-        /// How far from the middle of the hand a selected difficulty may rest on a hand <paramref name="handWidth"/> wide:
-        /// it is all on screen there, and so is most of the card after it.
-        /// </summary>
-        public static float SelectedDifficultyReach(float handWidth) => Math.Max(0, handWidth / 2 - SLOT_LENGTH * 1.5f);
 
         /// <summary>
         /// How long the difficulties of a mapset stay in view while they gather into its stack, and how long they then take to fade away
@@ -286,38 +199,9 @@ namespace typebeat.Game.Screens.Select
         public static float PanelBottomAt(float distanceFromCentre, Vector2 screenSize, float handScale)
             => ReachAt(distanceFromCentre / handScale, SELECTED_LIFT, screenSize / handScale) * handScale - PANEL_GAP;
 
-        /// <summary>
-        /// The lowest point a panel over the middle of the hand may reach while the group tabs are shown above it.
-        /// </summary>
-        public static float PanelBottomAboveTabs(Vector2 screenSize, float handScale)
-            => TabPosition(0, screenSize, handScale).Y - TAB_HEIGHT - PANEL_GAP;
+        #region Ring
 
-        /// <summary>
-        /// Where the <paramref name="n"/>th card of the shuffle's stack lies: gathered at the middle of the hand,
-        /// each card a little askew so the stack reads as a pile.
-        /// </summary>
-        public static HandPose StackPose(int n, Vector2 handSize)
-            => new HandPose(
-                new Vector2(handSize.X / 2 + ((n * 37) % 9 - 4), MiddleTop(handSize) + STACK_DROP + ((n * 53) % 7 - 3)),
-                ((n * 29) % 7 - 3) * 0.9f);
-
-        /// <summary>
-        /// The riffle: in its first half the stack splits, alternate cards swinging out to either side.
-        /// </summary>
-        public static HandPose RifflePose(int n, bool split, Vector2 handSize)
-        {
-            var stacked = StackPose(n, handSize);
-
-            if (!split)
-                return stacked;
-
-            int side = n % 2 == 1 ? 1 : -1;
-            return new HandPose(stacked.Position + new Vector2(side * RIFFLE_SPREAD, 8), side * RIFFLE_TILT);
-        }
-
-        #region Ring (experimental)
-
-        // With OsuSetting.SongSelectRing on, the cards stand in a ring seen from the front and a little above instead of in a row:
+        // The cards stand in a ring seen from the front and a little above:
         // the one in the middle of the hand is at the front, and the rest go round to either side and away behind it, smaller,
         // darker and fainter. Every card faces the player whatever its place in the ring. It is drawn in 2D: depth is given by
         // size, height, shade and drawing order. The selected card is kept in the middle of the hand (see BeatmapCarousel).

@@ -19,11 +19,11 @@ using osuTK.Input;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// The group tabs above song select's hand: one per group, the wanted group's highlighted, and a click changes the
-    /// group the hand shows.
+    /// Song select's groups as packs of cards in the ring: one per group, a click opens one (closing the one open before) and closes it
+    /// again, with the open group's name above the cards.
     /// </summary>
     [TestFixture]
-    public partial class TestSceneSongSelectGroupTabs : ScreenTestScene
+    public partial class TestSceneSongSelectGroupPacks : ScreenTestScene
     {
         /// <summary>
         /// Two mapsets under "A", one under "B" and two under "C" when grouped by artist.
@@ -84,66 +84,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("group by artist", () => config.SetValue(OsuSetting.SongSelectGroupMode, GroupMode.Artist));
             AddStep("load song select", () => LoadScreen(songSelect = new SoloSongSelect()));
             AddUntilStep("song select loaded", () => songSelect.IsLoaded);
-            AddUntilStep("hand dealt with a grouped selection", () => carousel.CurrentGroupedBeatmap?.Group != null && spreadDifficulties().Any() && !carousel.IsShuffling);
+            AddUntilStep("hand dealt with a grouped selection", () => carousel.CurrentGroupedBeatmap?.Group != null && spreadDifficulties().Any());
         }
 
         public override void TearDownSteps()
         {
             base.TearDownSteps();
             AddStep("stop grouping", () =>
-            {
-                config.SetValue(OsuSetting.SongSelectGroupMode, GroupMode.None);
-                config.SetValue(OsuSetting.SongSelectRing, false);
-            });
-        }
-
-        [Test]
-        public void TestOneTabPerGroupInOrder()
-        {
-            AddUntilStep("one tab per group, in the list's order", () => tabs().Select(t => t.Group),
-                () => Is.EqualTo(groupsInListOrder()));
-            AddAssert("each tab counts its group's mapsets", () => tabs().Select(t => t.Count), () => Is.EqualTo(new[] { 2, 1, 2 }));
-        }
-
-        [Test]
-        public void TestSelectedGroupHighlighted()
-        {
-            AddUntilStep("only the selection's group is highlighted", () => tabs().Where(t => t.Highlighted).Select(t => t.Group),
-                () => Is.EqualTo(new[] { carousel.CurrentGroupedBeatmap!.Group }));
-        }
-
-        [Test]
-        public void TestClickingTabShowsItsGroup()
-        {
-            BeatmapInfo? selected = null;
-            GroupDefinition target = null!;
-
-            AddStep("remember selection", () => selected = carousel.CurrentBeatmap);
-
-            AddStep("click another group's tab", () =>
-            {
-                var tab = tabs().First(t => !t.Group.Equals(carousel.CurrentGroupedBeatmap!.Group));
-                target = tab.Group;
-
-                InputManager.MoveMouseTo(tab.ScreenSpaceDrawQuad.Centre);
-                InputManager.Click(MouseButton.Left);
-            });
-
-            AddAssert("its tab is highlighted", () => tabs().Where(t => t.Highlighted).Select(t => t.Group), () => Is.EqualTo(new[] { target }));
-
-            AddUntilStep("its mapsets are dealt", () => !carousel.IsShuffling && liveMapsetCards().Any() && liveMapsetCards().All(c => target.Equals(groupOf(c))));
-            AddAssert("the hand holds exactly that group's mapsets", () => liveMapsetCards().Select(c => ((GroupedBeatmapSet)c.Item!.Model).BeatmapSet.ID),
-                () => Is.EquivalentTo(setsInGroup(target)));
-            AddAssert("the selection did not change", () => carousel.CurrentBeatmap, () => Is.EqualTo(selected));
-            AddAssert("its difficulties are not in this group", () => spreadDifficulties(), () => Is.Empty);
-
-            AddStep("click its group's tab", () =>
-            {
-                InputManager.MoveMouseTo(tabs().Single(t => t.Group.Equals(carousel.CurrentGroupedBeatmap!.Group)).ScreenSpaceDrawQuad.Centre);
-                InputManager.Click(MouseButton.Left);
-            });
-            AddUntilStep("they are spread out again", () => !carousel.IsShuffling && spreadDifficulties().Count() == 2
-                                                                                  && spreadDifficulties().Any(c => ((GroupedBeatmap)c.Item!.Model).Beatmap.Equals(selected) && c.Selected.Value));
+                config.SetValue(OsuSetting.SongSelectGroupMode, GroupMode.None));
         }
 
         [Test]
@@ -157,10 +105,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 selectedGroup = carousel.CurrentGroupedBeatmap!.Group!;
                 selected = carousel.CurrentBeatmap;
             });
-            AddStep("turn the ring on", () => config.SetValue(OsuSetting.SongSelectRing, true));
-
             AddUntilStep("a pack per group, in the list's order", () => packs().Select(p => p.Group), () => Is.EqualTo(groupsInListOrder()));
-            AddAssert("no tabs above the cards", () => carousel.GroupTabsShown, () => Is.False);
             AddUntilStep("the selection's pack is open, and only it", () => packs().Where(p => p.Expanded.Value).Select(p => p.Group),
                 () => Is.EqualTo(new[] { selectedGroup }));
             AddUntilStep("only its mapsets are out", () => liveMapsetCards().All(c => selectedGroup.Equals(groupOf(c))));
@@ -179,7 +124,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 other = packs().First(p => !p.Group.Equals(selectedGroup)).Group;
                 clickPack(other);
             });
-            AddAssert("without a shuffle", () => carousel.IsShuffling, () => Is.False);
             AddUntilStep("its mapsets come out", () => liveMapsetCards().Any() && liveMapsetCards().All(c => other.Equals(groupOf(c))));
             AddAssert("only it is open", () => packs().Where(p => p.Expanded.Value).Select(p => p.Group), () => Is.EqualTo(new[] { other }));
             AddUntilStep("the label names it", () => label().ShownGroup, () => Is.EqualTo(other));
@@ -195,10 +139,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the edges of its first cards poke out from under it", () => pack(other).ChildrenOfType<PanelSetBackground>().Any()
                                                                                        && peekingCardsOut(pack(other)));
             AddUntilStep("its songs went back into it", () => liveMapsetCards().Any(), () => Is.False);
-
-            AddStep("turn the ring off", () => config.SetValue(OsuSetting.SongSelectRing, false));
-            AddUntilStep("no packs", () => packs().Any(), () => Is.False);
-            AddUntilStep("tabs again", () => carousel.GroupTabsShown);
         }
 
         private IEnumerable<HandCardGroup> packs()
@@ -225,14 +165,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestNoTabsWithoutGrouping()
+        public void TestNoPacksWithoutGrouping()
         {
-            AddUntilStep("tabs shown", () => tabs().Any());
+            AddUntilStep("packs shown", () => packs().Any());
             AddStep("stop grouping", () => config.SetValue(OsuSetting.SongSelectGroupMode, GroupMode.None));
-            AddUntilStep("no tabs", () => tabs().Any(), () => Is.False);
+            AddUntilStep("no packs", () => packs().Any(), () => Is.False);
+            AddUntilStep("no group named", () => label().ShownGroup, () => Is.Null);
         }
-
-        private IReadOnlyList<HandGroupTab> tabs() => carousel.ChildrenOfType<HandGroupTabs>().Single().Tabs;
 
         private IEnumerable<GroupDefinition> groupsInListOrder()
             => carousel.GetCarouselItems()!.Select(i => i.Model).OfType<GroupDefinition>();

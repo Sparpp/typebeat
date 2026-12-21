@@ -135,9 +135,7 @@ namespace typebeat.Game.Screens.Select
         private FillFlowContainer rightCluster = null!;
         private Container middleArea = null!;
 
-        // Experimental, with the ring of cards (see OsuSetting.SongSelectRing): back, mods, random and options as wedges from the
-        // sides of the screen.
-        private Bindable<bool> ringSetting = null!;
+        // Back, mods, random and options as wedges from the sides of the screen, beside the ring of cards.
         private HandWedgeMods modsWedge = null!;
         private HandWedgeRandom randomWedge = null!;
         private HandWedgeBack backWedge = null!;
@@ -399,8 +397,6 @@ namespace typebeat.Game.Screens.Select
 
             LoadComponent(modSelectOverlay = CreateModSelectOverlay());
 
-            ringSetting = config.GetBindable<bool>(OsuSetting.SongSelectRing);
-
             configBackgroundBlur = config.GetBindable<bool>(OsuSetting.SongSelectBackgroundBlur);
             configBackgroundBlur.BindValueChanged(_ =>
             {
@@ -581,12 +577,11 @@ namespace typebeat.Game.Screens.Select
 
             float gapWidth = Math.Max(0, screenSize.X - wingWidth * 2);
 
-            // The centre column ends above the highest point of the hand (above the group tabs while they are shown).
-            float columnBottom = carousel.GroupTabsShown ? HandGeometry.PanelBottomAboveTabs(screenSize, handScale) : centreBottom;
+            // The centre column ends above the highest point of the hand.
+            float columnBottom = centreBottom;
 
-            // With the ring of cards, the leaderboard ends (and fades out) level with the bottom of the song's details beside it.
-            if (ringSetting.Value)
-                columnBottom = Math.Min(columnBottom, leftWing.Padding.Top + titleWedge.LayoutSize.Y + detailsArea.Height);
+            // The leaderboard ends (and fades out) level with the bottom of the song's details beside it.
+            columnBottom = Math.Min(columnBottom, leftWing.Padding.Top + titleWedge.LayoutSize.Y + detailsArea.Height);
 
             centreColumn.Size = new Vector2(Math.Max(0, gapWidth - wing_spacing * 2), Math.Max(0, columnBottom));
 
@@ -599,7 +594,6 @@ namespace typebeat.Game.Screens.Select
             middleArea.Y = placeholderTop;
             middleArea.Size = new Vector2(rightCluster.Width, Math.Max(0, HandGeometry.RowTop(screenSize, handScale) + no_results_reach - placeholderTop));
 
-            carousel.GroupTabsSpan = (wingWidth, screenSize.X - wingWidth);
 
             updateRingWedges(screenSize, handScale);
         }
@@ -607,7 +601,7 @@ namespace typebeat.Game.Screens.Select
         private void updateRingWedges(Vector2 screenSize, float handScale)
         {
             bool overlayShown = modSelectOverlay.State.Value == Visibility.Visible;
-            bool wedges = ShowsRingWedges && ringSetting.Value && modsButton != null && randomButton != null;
+            bool wedges = ShowsRingWedges && modsButton != null && randomButton != null;
 
             modsWedge.Shown = randomWedge.Shown = backWedge.Shown = optionsWedge.Shown = wedges && !overlayShown && this.IsCurrentScreen();
 

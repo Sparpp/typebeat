@@ -35,11 +35,6 @@ namespace typebeat.Game.Screens.Select
         protected const double DURATION = 400;
 
         /// <summary>
-        /// How long turning a card over takes.
-        /// </summary>
-        public const double FLIP_DURATION = HandGeometry.FLIP_DURATION;
-
-        /// <summary>
         /// The height of the band in the colour of the star rating along the top of a card for one difficulty.
         /// </summary>
         protected internal const float STAR_BAND_HEIGHT = 6;
@@ -52,7 +47,6 @@ namespace typebeat.Game.Screens.Select
         protected internal const float STAR_RATING_SPACING = 8;
 
         private readonly Container edge;
-        private readonly Drawable back;
         private readonly Drawable activationFlash;
 
         /// <summary>
@@ -143,11 +137,6 @@ namespace typebeat.Game.Screens.Select
                             Blending = BlendingParameters.Additive,
                             Alpha = 0,
                         },
-                        back = new HandCardBack
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            Alpha = 0,
-                        },
                     }
                 },
                 edge = new Container
@@ -183,18 +172,6 @@ namespace typebeat.Game.Screens.Select
         /// Whether the card has been placed at least once since it was taken into use.
         /// </summary>
         public bool PoseInitialised { get; private set; }
-
-        /// <summary>
-        /// The card's place in the shuffle's stack, or -1 when it takes no part in one.
-        /// </summary>
-        public int StackIndex { get; set; } = -1;
-
-        /// <summary>
-        /// How long into the deal this card leaves the stack.
-        /// </summary>
-        public double DealDelay { get; set; }
-
-        private bool dealing;
 
         /// <summary>
         /// How far the card is lifted above the row (for hover and selection), eased towards where it should be.
@@ -357,46 +334,6 @@ namespace typebeat.Game.Screens.Select
             inRow = true;
         }
 
-        /// <summary>
-        /// Moves the card towards <paramref name="pose"/>, closing half the distance every <paramref name="halfTime"/> milliseconds.
-        /// </summary>
-        public void MoveTowards(HandPose pose, double halfTime, double elapsed)
-        {
-            if (!PoseInitialised)
-            {
-                SnapTo(pose);
-                return;
-            }
-
-            X = (float)Interpolation.DampContinuously(X, pose.Position.X, halfTime, elapsed);
-            Y = (float)Interpolation.DampContinuously(Y, pose.Position.Y, halfTime, elapsed);
-            Rotation = (float)Interpolation.DampContinuously(Rotation, pose.Rotation, halfTime, elapsed);
-            inRow = false;
-
-            // Out of the ring, if it was in it: back to its full size and shade.
-            Scale = new Vector2(
-                (float)Interpolation.DampContinuously(Scale.X, 1, halfTime, elapsed),
-                (float)Interpolation.DampContinuously(Scale.Y, 1, halfTime, elapsed));
-            setShade(
-                (float)Interpolation.DampContinuously(shadeBrightness, 1, halfTime, elapsed),
-                (float)Interpolation.DampContinuously(shadeOpacity, 1, halfTime, elapsed));
-        }
-
-        /// <summary>
-        /// Puts a card that is about to be dealt face down on the stack, fully shown.
-        /// </summary>
-        public void PrepareDeal(int stackIndex, double delay, HandPose stackPose)
-        {
-            dealing = true;
-            StackIndex = stackIndex;
-            DealDelay = delay;
-            SnapTo(stackPose);
-
-            ClearTransforms(false, nameof(Alpha));
-            Alpha = 1;
-            setFaceDown(true, animated: false);
-        }
-
         #endregion
 
         #region Taking another card's place
@@ -479,43 +416,11 @@ namespace typebeat.Game.Screens.Select
 
         #endregion
 
-        #region Face down
-
-        private bool faceDown;
-
-        /// <summary>
-        /// Whether the card shows its back.
-        /// </summary>
-        public bool FaceDown
-        {
-            get => faceDown;
-            set => setFaceDown(value, animated: true);
-        }
-
-        private void setFaceDown(bool value, bool animated)
-        {
-            if (faceDown == value && animated)
-                return;
-
-            faceDown = value;
-
-            back.ClearTransforms();
-            back.FadeTo(value ? 1 : 0, animated ? FLIP_DURATION : 0);
-
-            updateState();
-        }
-
-        #endregion
-
         protected override void PrepareForUse()
         {
             base.PrepareForUse();
 
-            // A card about to be dealt is face down already (see `PrepareDeal`).
-            if (!dealing)
-                setFaceDown(false, animated: false);
-
-            if (dealing || appearAtOnce)
+            if (appearAtOnce)
             {
                 ClearTransforms(false, nameof(Alpha));
                 Alpha = 1;
@@ -543,9 +448,6 @@ namespace typebeat.Game.Screens.Select
             positionOffset = Vector2.Zero;
             rotationOffset = 0;
             resetRing();
-            StackIndex = -1;
-            DealDelay = 0;
-            dealing = false;
             appearAtOnce = false;
             LeavingTo = null;
             LeavingOffset = 0;
@@ -577,7 +479,7 @@ namespace typebeat.Game.Screens.Select
             if (!IsLoaded)
                 return;
 
-            bool shown = !faceDown;
+            const bool shown = true;
 
             Color4 edgeColour;
 

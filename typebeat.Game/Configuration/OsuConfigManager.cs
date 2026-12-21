@@ -125,7 +125,6 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.SongSelectBackgroundBlur, false);
             SetDefault(OsuSetting.SongSelectMetadataExpanded, true);
             SetDefault(OsuSetting.ClassicSongSelect, false);
-            SetDefault(OsuSetting.SongSelectRing, false);
             SetDefault(OsuSetting.SongSelectRingDifficultiesBehind, false);
 
             // Online settings
@@ -604,13 +603,7 @@ namespace typebeat.Game.Configuration
         ClassicSongSelect,
 
         /// <summary>
-        /// Experimental: song select's cards stand in a ring seen from the front, the selected one in the middle and the rest going
-        /// round behind it, instead of in a straight row. See <see cref="Screens.Select.HandGeometry.Ring"/>.
-        /// </summary>
-        SongSelectRing,
-
-        /// <summary>
-        /// Experimental, with <see cref="SongSelectRing"/>: the selected mapset stays one card in the ring,
+        /// Experimental: in song select's ring of cards, the selected mapset stays one card in the ring,
         /// and its difficulties stand in a second ring behind it, only their tops showing over it.
         /// </summary>
         SongSelectRingDifficultiesBehind,

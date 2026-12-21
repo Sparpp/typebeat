@@ -94,7 +94,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("load song select", () => LoadScreen(songSelect = new SoloSongSelect()));
             AddUntilStep("song select loaded", () => songSelect.IsLoaded);
-            AddUntilStep("hand dealt with a selection", () => carousel.CurrentBeatmap != null && stacks().Length > 2 && !carousel.IsShuffling);
+            AddUntilStep("hand dealt with a selection", () => carousel.CurrentBeatmap != null && stacks().Length > 2);
 
             // A mapset of one map, so it stays one card; the others are all right of it.
             AddStep("select the first mapset", () => select(0));
@@ -110,16 +110,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 var pictures = stacks()[small].ChildrenOfType<PanelSetBackground>().ToArray();
                 return pictures.Length == difficulties[small] && pictures.All(hasPicture) && pictures.Select(p => p.Beatmap).Distinct().Count() == 1;
             });
-        }
-
-        [Test]
-        public void TestEdgesArePartOfTheCard()
-        {
-            // Left of the middle the next card lies over them.
-            const int right_of_middle = 5;
-
-            AddStep("move the mouse to the last edge", () => InputManager.MoveMouseTo(stacks()[right_of_middle].ToScreenSpace(new Vector2(HandGeometry.CARD_WIDTH + HandGeometry.StackWidth(difficulties[right_of_middle]) - 3, 60))));
-            AddUntilStep("the card is hovered", () => stacks()[right_of_middle].IsHovered);
         }
 
         /// <summary>

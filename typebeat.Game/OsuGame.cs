@@ -460,6 +460,23 @@ namespace typebeat.Game
 
             applySafeAreaConsiderations = LocalConfig.GetBindable<bool>(OsuSetting.SafeAreaConsiderations);
             applySafeAreaConsiderations.BindValueChanged(apply => SafeAreaContainer.SafeAreaOverrideEdges = apply.NewValue ? SafeAreaOverrideEdges : Edges.All, true);
+
+            classicSongSelect = LocalConfig.GetBindable<bool>(OsuSetting.ClassicSongSelect);
+            classicSongSelect.BindValueChanged(_ => Scheduler.AddOnce(swapSongSelect));
+        }
+
+        private Bindable<bool> classicSongSelect;
+
+        /// <summary>
+        /// Song select turned classic, or back, in the settings while it is open (or while a map was being played from it): it is
+        /// swapped for the one chosen, through the main menu as it was reached.
+        /// </summary>
+        private void swapSongSelect()
+        {
+            if (ScreenStack.CurrentScreen is not IScreen current || !SongSelectChoice.IsSoloSongSelect(current) || SongSelectChoice.IsChosen(current, LocalConfig))
+                return;
+
+            PerformFromScreen(menu => menu.Push(SongSelectChoice.Create(LocalConfig)), new[] { typeof(MainMenu) });
         }
 
         private ExternalLinkOpener externalLinkOpener;
@@ -1733,6 +1750,10 @@ namespace typebeat.Game
 
         protected virtual void ScreenChanged([CanBeNull] IOsuScreen current, [CanBeNull] IOsuScreen newScreen)
         {
+            // Back to a song select of the kind no longer chosen (see swapSongSelect).
+            if (SongSelectChoice.IsSoloSongSelect(newScreen))
+                Scheduler.AddOnce(swapSongSelect);
+
             SentrySdk.ConfigureScope(scope =>
             {
                 scope.Contexts[@"screen stack"] = new

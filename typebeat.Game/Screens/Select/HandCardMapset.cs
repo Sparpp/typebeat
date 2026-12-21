@@ -351,9 +351,6 @@ namespace typebeat.Game.Screens.Select
         // The edges are a part of the card.
         public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
         {
-            if (FaceDown)
-                return base.ReceivePositionalInputAt(screenSpacePos);
-
             var position = ToLocalSpace(screenSpacePos);
 
             // In the ring the stack is not shown.

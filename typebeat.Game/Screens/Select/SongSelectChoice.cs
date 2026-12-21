@@ -25,6 +25,10 @@ namespace typebeat.Game.Screens.Select
         /// <summary>Whether <paramref name="screen"/> is a song select of either kind.</summary>
         public static bool IsSongSelect(object? screen) => screen is SongSelect or Legacy.SongSelect;
 
+        /// <summary>Whether <paramref name="screen"/> is a solo song select of the kind the player has chosen.</summary>
+        public static bool IsChosen(object? screen, OsuConfigManager config)
+            => config.Get<bool>(OsuSetting.ClassicSongSelect) ? screen is Legacy.SoloSongSelect : screen is SoloSongSelect;
+
         /// <summary>Whether <paramref name="screen"/> is a solo song select of either kind.</summary>
         public static bool IsSoloSongSelect(object? screen) => screen is SoloSongSelect or Legacy.SoloSongSelect;
     }

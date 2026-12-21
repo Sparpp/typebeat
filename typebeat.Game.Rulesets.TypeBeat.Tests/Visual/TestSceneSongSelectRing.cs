@@ -22,7 +22,7 @@ using MouseButton = osuTK.Input.MouseButton;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// Song select's experimental ring of cards (<see cref="OsuSetting.SongSelectRing"/>): the selected card is always the one at the
+    /// Song select's ring of cards (<see cref="HandGeometry.Ring"/>): the selected card is always the one at the
     /// front, in the middle, and the rest go round behind it.
     /// </summary>
     [TestFixture]
@@ -80,7 +80,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 });
             });
 
-            AddStep("turn the ring on", () => config.SetValue(OsuSetting.SongSelectRing, true));
             AddStep("load song select", () => LoadScreen(songSelect = new SoloSongSelect()));
             AddStep("no mods", () => SelectedMods.Value = System.Array.Empty<typebeat.Game.Rulesets.Mods.Mod>());
             AddUntilStep("song select loaded", () => songSelect.IsLoaded);
@@ -89,11 +88,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [TearDownSteps]
-        public void TearDownSteps() => AddStep("turn the ring off", () =>
-        {
-            config.SetValue(OsuSetting.SongSelectRing, false);
-            config.SetValue(OsuSetting.SongSelectRingDifficultiesBehind, false);
-        });
+        public void TearDownSteps() => AddStep("difficulties behind off", () => config.SetValue(OsuSetting.SongSelectRingDifficultiesBehind, false));
 
         [Test]
         public void TestWedgesComeInFromTheSides()
@@ -240,10 +235,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
                 return Math.Abs(fromSide) < 2;
             }));
-
-            AddStep("turn the ring off", () => config.SetValue(OsuSetting.SongSelectRing, false));
-            AddUntilStep("the wedges go", () => wedges().All(w => !w.Shown));
-            AddUntilStep("the buttons are back", () => footerButtons().All(b => b.IsPresent));
         }
 
         [Test]
@@ -295,32 +286,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 return front.TopLeft.Y < card.TopLeft.Y && front.BottomLeft.Y > card.TopLeft.Y;
             });
 
-            AddStep("press up", () => InputManager.Key(Key.Up));
+            AddStep("press down", () => InputManager.Key(Key.Down));
             AddUntilStep("the difficulty to the right is selected", () => carousel.CurrentBeatmap, () => Is.EqualTo(difficultiesInOrder()[5]));
             AddUntilStep("its stars are on the mapset's card", () => ((HandCardMapset)selectedCard()).ShownDifficulty, () => Is.EqualTo(difficultiesInOrder()[5]));
             AddUntilStep("the second ring turns to it", frontTabIsSelected);
             AddAssert("the mapset is still in the middle", () => Precision.AlmostEquals(selectedCard().X, carousel.DrawWidth / 2, 1));
 
-            AddStep("press down", () => InputManager.Key(Key.Down));
+            AddStep("press up", () => InputManager.Key(Key.Up));
             AddUntilStep("back to the one to the left", () => carousel.CurrentBeatmap, () => Is.EqualTo(difficultiesInOrder()[4]));
 
-            AddStep("press down past the leftmost", () => InputManager.Key(Key.Down));
+            AddStep("press up past the leftmost", () => InputManager.Key(Key.Up));
             AddUntilStep("the song to the left is marked, in the middle", () => selectedCard() is HandCardMapset card && card.KeyboardSelected.Value
                                                                                 && ((GroupedBeatmapSet)card.Item!.Model).BeatmapSet.Equals(difficultiesInOrder()[2].BeatmapSet)
                                                                                 && Precision.AlmostEquals(card.X, carousel.DrawWidth / 2, 1));
             AddAssert("but not selected", () => carousel.CurrentBeatmap, () => Is.EqualTo(difficultiesInOrder()[4]));
             AddUntilStep("the second ring makes way", () => tabs().All(t => t.Alpha < 0.05f));
-            AddStep("press up", () => InputManager.Key(Key.Up));
+            AddStep("press down", () => InputManager.Key(Key.Down));
             AddUntilStep("back on the selected difficulty", () => tabs().Any() && tabs().All(t => t.Alpha > 0.5f) && frontTabIsSelected()
                                                                  && carousel.CurrentBeatmap!.Equals(difficultiesInOrder()[4]));
 
-            AddStep("press up", () => InputManager.Key(Key.Up));
+            AddStep("press down", () => InputManager.Key(Key.Down));
             AddUntilStep("the rightmost is selected", () => carousel.CurrentBeatmap, () => Is.EqualTo(difficultiesInOrder()[5]));
-            AddStep("press up past the rightmost", () => InputManager.Key(Key.Up));
+            AddStep("press down past the rightmost", () => InputManager.Key(Key.Down));
             AddUntilStep("the song to the right is marked", () => selectedCard() is HandCardMapset card && card.KeyboardSelected.Value
                                                                    && ((GroupedBeatmapSet)card.Item!.Model).BeatmapSet.Equals(difficultiesInOrder()[6].BeatmapSet));
             AddAssert("the rightmost difficulty is still the selected one", () => carousel.CurrentBeatmap, () => Is.EqualTo(difficultiesInOrder()[5]));
-            AddStep("press down", () => InputManager.Key(Key.Down));
+            AddStep("press up", () => InputManager.Key(Key.Up));
             AddUntilStep("back on the selected difficulty", () => tabs().Any() && tabs().All(t => t.Alpha > 0.5f) && frontTabIsSelected());
             AddStep("select the first difficulty again", () => carousel.CurrentBeatmap = difficultiesInOrder()[4]);
             AddUntilStep("it is in front", frontTabIsSelected);
@@ -406,16 +397,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 var cards = liveCards().ToArray();
                 return cards.All(c => cards.All(o => Math.Abs(o.Scale.Y - c.Scale.Y) < 0.01f || (o.Scale.Y < c.Scale.Y) == (o.Depth > c.Depth)));
             });
-        }
-
-        [Test]
-        public void TestTurningTheRingOffLaysTheCardsInARow()
-        {
-            AddStep("turn the ring off", () => config.SetValue(OsuSetting.SongSelectRing, false));
-            waitForHand();
-
-            AddAssert("every card is full size again", () => liveCards().All(c => c.Scale == osuTK.Vector2.One));
-            AddAssert("and none is shaded", () => liveCards().All(c => c.Colour.AverageColour.Linear == osuTK.Graphics.Color4.White));
         }
 
         private void selectedIsInTheMiddle()
