@@ -25,16 +25,31 @@ namespace typebeat.Game.Screens.Menu
     /// <remarks>
     /// The keyboard stands in front of a fixed camera. <see cref="Spin"/> turns it about the vertical axis
     /// (counterclockwise seen from above) and <see cref="Tilt"/> leans it about its own left-right axis, like the Z and X
-    /// rotations of the Blender object. The point it turns about, the middle of the case's underside, is drawn at the
-    /// centre of this drawable. The defaults are pose 2: the keyboard tilted 38.765 degrees, seen from 140.66 degrees
-    /// round and 12.02 degrees up at 840 mm, as fitted to the Blender screenshot.
+    /// rotations of the Blender object, and <see cref="Elevation"/> is how far above it the camera looks down from.
+    /// The point it turns about, the middle of the case's underside, is drawn at the centre of this drawable.
+    /// The defaults are pose 2: the keyboard tilted 38.765 degrees, seen from 140.66 degrees round and 12.02 degrees up
+    /// at 840 mm, as fitted to the Blender screenshot. <see cref="SpinIn"/> turns it there from pose 1.
     /// </remarks>
     public partial class IntroKeyboard : CompositeDrawable
     {
         public const float REST_SPIN = 50.66f;
         public const float REST_TILT = 38.765f;
-        public const float CAMERA_ELEVATION = 12.02f;
+        public const float REST_ELEVATION = 12.02f;
         public const float CAMERA_DISTANCE = 840;
+
+        /// <summary>
+        /// Pose 1, where <see cref="SpinIn"/> starts: the Blender screenshot of the keyboard seen from 13.21 degrees round
+        /// and 3.65 degrees up, low and from behind its right end, so mostly its underside shows.
+        /// </summary>
+        public const float START_SPIN = -103.21f;
+
+        /// <inheritdoc cref="START_SPIN"/>
+        public const float START_ELEVATION = 3.65f;
+
+        /// <summary>
+        /// Frames 54 to 63.6 of the intro clock at 60 fps, 900 to 1060 ms.
+        /// </summary>
+        public const double SPIN_DURATION = 160;
 
         /// <summary>
         /// The focal length, in on-screen keyboard widths, at which the keyboard in pose 2 is exactly one keyboard width across.
@@ -75,6 +90,15 @@ namespace typebeat.Game.Screens.Menu
         }
 
         /// <summary>
+        /// Degrees above the keyboard's horizon that the camera looks down from.
+        /// </summary>
+        public float Elevation
+        {
+            get => shape.Elevation;
+            set => shape.Elevation = value;
+        }
+
+        /// <summary>
         /// How wide the keyboard is in pose 2, as a fraction of this drawable's width. Other poses keep the same camera.
         /// </summary>
         public float KeyboardWidth
@@ -83,10 +107,24 @@ namespace typebeat.Game.Screens.Menu
             set => shape.KeyboardWidth = value;
         }
 
+        /// <summary>
+        /// Puts the keyboard in pose 1 and turns it to pose 2: counterclockwise seen from above through 153.87 degrees
+        /// while the view rises from 3.65 to 12.02 degrees, fast at first and slowing down.
+        /// </summary>
+        public void SpinIn(double duration = SPIN_DURATION)
+        {
+            Spin = START_SPIN;
+            Elevation = START_ELEVATION;
+
+            this.TransformTo(nameof(Spin), REST_SPIN, duration, Easing.OutCubic);
+            this.TransformTo(nameof(Elevation), REST_ELEVATION, duration, Easing.OutCubic);
+        }
+
         private partial class KeyboardShape : Drawable
         {
             private float spin = REST_SPIN;
             private float tilt = REST_TILT;
+            private float elevation = REST_ELEVATION;
             private float keyboardWidth = 0.55f;
 
             public float Spin
@@ -105,6 +143,16 @@ namespace typebeat.Game.Screens.Menu
                 set
                 {
                     tilt = value;
+                    facesValid = false;
+                }
+            }
+
+            public float Elevation
+            {
+                get => elevation;
+                set
+                {
+                    elevation = value;
                     facesValid = false;
                 }
             }
@@ -140,7 +188,7 @@ namespace typebeat.Game.Screens.Menu
                 if (facesValid && facesSize == DrawSize)
                     return;
 
-                Geometry.Project(spin, tilt, CAMERA_ELEVATION, CAMERA_DISTANCE, focal_per_width * keyboardWidth * DrawWidth, DrawSize / 2, faces);
+                Geometry.Project(spin, tilt, elevation, CAMERA_DISTANCE, focal_per_width * keyboardWidth * DrawWidth, DrawSize / 2, faces);
                 facesValid = true;
                 facesSize = DrawSize;
                 Invalidate(Invalidation.DrawNode);

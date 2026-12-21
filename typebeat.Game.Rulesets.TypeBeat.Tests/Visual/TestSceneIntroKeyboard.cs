@@ -12,7 +12,7 @@ using typebeat.Game.Tests.Visual;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// The intro rework's keyboard on the intro's black background, with sliders for its pose.
+    /// The intro rework's keyboard on the intro's black background, with sliders for its pose and its spin from pose 1.
     /// </summary>
     [TestFixture]
     public partial class TestSceneIntroKeyboard : OsuTestScene
@@ -37,6 +37,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddUntilStep("keyboard loaded", () => keyboard?.IsLoaded == true);
 
+            AddStep("spin in from pose 1", () => keyboard?.SpinIn());
+            AddUntilStep("settled in pose 2", () => keyboard?.Spin == IntroKeyboard.REST_SPIN && keyboard.Elevation == IntroKeyboard.REST_ELEVATION);
+            AddStep("spin in, ten times slower", () => keyboard?.SpinIn(IntroKeyboard.SPIN_DURATION * 10));
+
             AddSliderStep("spin", -180f, 360f, IntroKeyboard.REST_SPIN, v =>
             {
                 if (keyboard != null)
@@ -46,6 +50,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             {
                 if (keyboard != null)
                     keyboard.Tilt = v;
+            });
+            AddSliderStep("elevation", -60f, 90f, IntroKeyboard.REST_ELEVATION, v =>
+            {
+                if (keyboard != null)
+                    keyboard.Elevation = v;
             });
             AddSliderStep("width", 0.1f, 1f, 0.55f, v =>
             {
