@@ -5,6 +5,7 @@ using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osuTK;
 using osuTK.Graphics;
 using typebeat.Game.Screens.Menu;
 using typebeat.Game.Tests.Visual;
@@ -40,6 +41,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("spin in", () => keyboard?.SpinIn());
             AddUntilStep("settled in pose 2", () => keyboard?.Spin == IntroKeyboard.REST_SPIN && keyboard.Elevation == IntroKeyboard.REST_ELEVATION);
             AddStep("spin in, ten times slower", () => keyboard?.SpinIn(IntroKeyboard.SPIN_DURATION * 10));
+            AddStep("copies across the flash grid", () =>
+            {
+                if (keyboard != null)
+                    keyboard.Positions = new[] { new Vector2(0.1f, 0.2f), new Vector2(0.5f), new Vector2(0.9f, 0.8f) };
+            });
+            AddStep("back to one", () =>
+            {
+                if (keyboard != null)
+                    keyboard.Positions = new[] { new Vector2(0.5f) };
+            });
+            AddToggleStep("outline", v =>
+            {
+                if (keyboard != null)
+                    keyboard.Outlined = v;
+            });
 
             AddSliderStep("spin", -180f, 360f, IntroKeyboard.REST_SPIN, v =>
             {

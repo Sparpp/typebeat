@@ -4,6 +4,8 @@
 #nullable disable
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using JetBrains.Annotations;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
@@ -19,7 +21,6 @@ using osu.Framework.Utils;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
-using typebeat.Game.Rulesets;
 using osuTK;
 using osuTK.Graphics;
 
@@ -83,12 +84,10 @@ namespace typebeat.Game.Screens.Menu
             private readonly Action showBackgroundAction;
             private OsuSpriteText welcomeText;
 
-            private RulesetFlow rulesets;
-            private Container rulesetsScale;
+            private IntroKeyboard keyboard;
+            private IntroKeyboard flashes;
             private Container logoContainerSecondary;
             private LazerLogo lazerLogo;
-
-            private GlitchingSquares squares;
 
             public Action LoadMenu;
 
@@ -106,13 +105,8 @@ namespace typebeat.Game.Screens.Menu
             {
                 InternalChildren = new Drawable[]
                 {
-                    squares = new GlitchingSquares
-                    {
-                        Alpha = 0,
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        Size = new Vector2(0.4f, 0.16f)
-                    },
+                    keyboard = new IntroKeyboard { Alpha = 0 },
+                    flashes = new IntroKeyboard { Alpha = 0 },
                     welcomeText = new OsuSpriteText
                     {
                         Anchor = Anchor.Centre,
@@ -121,16 +115,6 @@ namespace typebeat.Game.Screens.Menu
                         Font = OsuFont.GetFont(weight: FontWeight.Light, size: 42),
                         Alpha = 1,
                         Spacing = new Vector2(5),
-                    },
-                    rulesetsScale = new Container
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        Children = new Drawable[]
-                        {
-                            rulesets = new RulesetFlow()
-                        }
                     },
                     logoContainerSecondary = new Container
                     {
@@ -149,12 +133,23 @@ namespace typebeat.Game.Screens.Menu
             private const double text_1 = 200;
             private const double text_2 = 400;
             private const double text_3 = 700;
-            private const double text_4 = 900;
-            private const double text_glitch = 1060;
 
-            private const double rulesets_1 = 1450;
-            private const double rulesets_2 = 1650;
-            private const double rulesets_3 = 1850;
+            /// <summary>
+            /// The text goes and the keyboard spins in (frame 54 at 60 fps).
+            /// </summary>
+            private const double keyboard_spin = 900;
+
+            /// <summary>
+            /// The keyboard lands in pose 2 and goes, and its copies start flashing (frame 79.5).
+            /// </summary>
+            private const double keyboard_rest = keyboard_spin + IntroKeyboard.SPIN_DURATION;
+
+            /// <summary>
+            /// A new copy every 44 ms, each shown for 66 ms with no fade.
+            /// </summary>
+            private const double flash_interval = 44;
+
+            private const double flash_length = 66;
 
             private const double logo_scale_duration = 920;
             private const double logo_1 = 2080;
@@ -173,51 +168,35 @@ namespace typebeat.Game.Screens.Menu
                 const float scale_start = 1.2f;
                 const float scale_adjust = 0.8f;
 
-                rulesets.Hide();
                 lazerLogo.Hide();
 
                 using (BeginAbsoluteSequence(0))
                 {
                     using (BeginDelayedSequence(text_1))
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "wel");
+                        welcomeText.FadeIn().OnComplete(t => t.Text = "ty");
 
                     using (BeginDelayedSequence(text_2))
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "welcome");
+                        welcomeText.FadeIn().OnComplete(t => t.Text = "type");
 
                     using (BeginDelayedSequence(text_3))
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "welcome to");
+                        welcomeText.FadeIn().OnComplete(t => t.Text = "type!beat");
 
-                    using (BeginDelayedSequence(text_4))
+                    using (BeginDelayedSequence(keyboard_spin))
                     {
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "welcome to type!beat");
-                        welcomeText.TransformTo(nameof(welcomeText.Spacing), new Vector2(50, 0), 5000);
-                    }
-
-                    using (BeginDelayedSequence(text_glitch))
-                        squares.FadeIn();
-
-                    using (BeginDelayedSequence(rulesets_1))
-                    {
-                        rulesetsScale.ScaleTo(0.8f, 1000);
-                        rulesets.FadeIn().ScaleTo(1).TransformSpacingTo(new Vector2(200, 0));
                         welcomeText.FadeOut().Expire();
-                        squares.FadeOut().Expire();
+                        keyboard.FadeIn();
+                        keyboard.SpinIn();
                     }
 
-                    using (BeginDelayedSequence(rulesets_2))
+                    using (BeginDelayedSequence(keyboard_rest))
                     {
-                        rulesets.ScaleTo(2).TransformSpacingTo(new Vector2(30, 0));
-                    }
-
-                    using (BeginDelayedSequence(rulesets_3))
-                    {
-                        rulesets.ScaleTo(4).TransformSpacingTo(new Vector2(10, 0));
-                        rulesetsScale.ScaleTo(1.3f, 1000);
+                        keyboard.FadeOut().Expire();
+                        flashes.FadeIn();
                     }
 
                     using (BeginDelayedSequence(logo_1))
                     {
-                        rulesets.FadeOut();
+                        flashes.FadeOut().Expire();
 
                         // matching flyte curve y = 0.25x^2 + (max(0, x - 0.7) / 0.3) ^ 5
                         lazerLogo.FadeIn().ScaleTo(scale_start).Then().Delay(logo_scale_duration * 0.7f).ScaleTo(scale_start - scale_adjust, logo_scale_duration * 0.3f, Easing.InQuint);
@@ -243,6 +222,74 @@ namespace typebeat.Game.Screens.Menu
                         });
                     }
                 }
+            }
+
+            private static readonly float[] flash_columns = { 0.1f, 0.3f, 0.5f, 0.7f, 0.9f };
+            private static readonly float[] flash_rows = { 0.2f, 0.5f, 0.8f };
+
+            private readonly List<int> flashCells = new List<int>();
+            private readonly List<int> flashBag = new List<int>();
+            private readonly List<Vector2> flashPositions = new List<Vector2>();
+
+            protected override void Update()
+            {
+                base.Update();
+
+                double now = Time.Current;
+
+                if (now < keyboard_rest || now >= logo_1)
+                    return;
+
+                flashPositions.Clear();
+
+                for (int n = Math.Max(0, (int)Math.Floor((now - keyboard_rest - flash_length) / flash_interval)); n <= (int)((now - keyboard_rest) / flash_interval); n++)
+                {
+                    double shown = keyboard_rest + n * flash_interval;
+
+                    if (now < shown || now >= shown + flash_length || shown >= logo_1)
+                        continue;
+
+                    int cell = flashCell(n);
+                    flashPositions.Add(new Vector2(flash_columns[cell % 5], flash_rows[cell / 5]));
+                }
+
+                flashes.Positions = flashPositions;
+            }
+
+            /// <summary>
+            /// The cell of the <paramref name="n"/>th flash in the 5 by 3 grid. Fake random, like a music shuffle: every cell
+            /// is used once before any repeats, never one still showing, and each is one of the five cells farthest from the
+            /// last three, so the flashes spread out instead of bunching up on one side.
+            /// </summary>
+            private int flashCell(int n)
+            {
+                const int cells = 15;
+                int busyCount = Math.Max(1, (int)Math.Ceiling(flash_length / flash_interval) - 1);
+
+                while (flashCells.Count <= n)
+                {
+                    if (flashBag.Count == 0)
+                        flashBag.AddRange(Enumerable.Range(0, cells));
+
+                    var busy = flashCells.TakeLast(busyCount).ToList();
+                    var recent = flashCells.TakeLast(3).ToList();
+
+                    var candidates = flashBag.Where(c => !busy.Contains(c)).ToList();
+                    if (candidates.Count == 0)
+                        candidates = Enumerable.Range(0, cells).Where(c => !busy.Contains(c)).ToList();
+
+                    double distance(int c) => recent.Count == 0
+                        ? 0
+                        : recent.Min(r => Math.Sqrt(Math.Pow(c % 5 - r % 5, 2) + Math.Pow((c / 5 - r / 5) * 1.2, 2)));
+
+                    var ordered = candidates.OrderByDescending(distance).ThenBy(c => c).ToList();
+                    int pick = ordered[RNG.Next(Math.Min(5, ordered.Count))];
+
+                    flashCells.Add(pick);
+                    flashBag.Remove(pick);
+                }
+
+                return flashCells[n];
             }
 
             private partial class GameWideFlash : Box
@@ -300,96 +347,6 @@ namespace typebeat.Game.Screens.Menu
                             Colour = OsuColour.Gray(0.6f),
                         },
                     };
-                }
-            }
-
-            private partial class RulesetFlow : FillFlowContainer
-            {
-                // Three ruleset icons, as textures shipped in the resources package. The flow
-                // auto-lays them out with no gap; spacing is animated in the intro sequence.
-                private static readonly string[] ruleset_icons = { "RulesetOsu", "RulesetCatch", "RulesetMania" };
-
-                [BackgroundDependencyLoader]
-                private void load(LargeTextureStore textures)
-                {
-                    AutoSizeAxes = Axes.Both;
-
-                    Anchor = Anchor.Centre;
-                    Origin = Anchor.Centre;
-
-                    foreach (string name in ruleset_icons)
-                    {
-                        Add(new Sprite
-                        {
-                            Anchor = Anchor.Centre,
-                            Origin = Anchor.Centre,
-                            Size = new Vector2(30),
-                            Texture = textures.Get($@"Icons/{name}"),
-                        });
-                    }
-                }
-            }
-
-            private partial class GlitchingSquares : CompositeDrawable
-            {
-                public GlitchingSquares()
-                {
-                    RelativeSizeAxes = Axes.Both;
-                }
-
-                private double? lastGenTime;
-
-                private const double time_between_squares = 22;
-
-                protected override void Update()
-                {
-                    base.Update();
-
-                    if (lastGenTime == null || Time.Current - lastGenTime > time_between_squares)
-                    {
-                        lastGenTime = (lastGenTime ?? Time.Current) + time_between_squares;
-
-                        Drawable square = new OutlineSquare(RNG.NextBool(), (RNG.NextSingle() + 0.2f) * 80)
-                        {
-                            RelativePositionAxes = Axes.Both,
-                            Position = new Vector2(RNG.NextSingle(), RNG.NextSingle()),
-                        };
-
-                        AddInternal(square);
-
-                        square.FadeOutFromOne(120);
-                    }
-                }
-
-                /// <summary>
-                /// A square that is either solid or hollow (an outline with a punched-out centre).
-                /// </summary>
-                public partial class OutlineSquare : BufferedContainer
-                {
-                    public OutlineSquare(bool outlineOnly, float size)
-                        : base(cachedFrameBuffer: true)
-                    {
-                        Size = new Vector2(size);
-
-                        InternalChildren = new Drawable[]
-                        {
-                            new Box { RelativeSizeAxes = Axes.Both },
-                        };
-
-                        if (outlineOnly)
-                        {
-                            AddInternal(new Box
-                            {
-                                Anchor = Anchor.Centre,
-                                Origin = Anchor.Centre,
-                                Colour = Color4.Black,
-                                Size = new Vector2(size - 5),
-                                Blending = BlendingParameters.None,
-                            });
-                        }
-
-                        Blending = BlendingParameters.Additive;
-                    }
                 }
             }
         }

@@ -18,9 +18,10 @@ using osuTK.Graphics;
 namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
-    /// The 40% keyboard of the intro rework, drawn as flat polygons in three tones: key tops and the case rim white,
-    /// key sides and the case walls grey, the sunken plate and its walls black. The model is the Blender one: a tray
-    /// case and 41 blank keycaps on a 12-key grid, measured in millimetres.
+    /// The 40% keyboard of the intro, drawn with flat polygons. By default it is an outline: white edges on black faces,
+    /// hidden edges removed, with the case drawn as one plain slab. With <see cref="Outlined"/> off it is filled in three
+    /// tones instead: key tops and the case rim white, key sides and the case walls grey, the sunken plate and its walls
+    /// black. The model is the Blender one: a tray case and 41 blank keycaps on a 12-key grid, measured in millimetres.
     /// </summary>
     /// <remarks>
     /// The keyboard stands in front of a fixed camera. <see cref="Spin"/> turns it about the vertical axis
@@ -55,6 +56,11 @@ namespace typebeat.Game.Screens.Menu
         /// The focal length, in on-screen keyboard widths, at which the keyboard in pose 2 is exactly one keyboard width across.
         /// </summary>
         private const float focal_per_width = 3.931113f;
+
+        /// <summary>
+        /// Outline thickness, in on-screen keyboard widths.
+        /// </summary>
+        private const float line_per_width = 0.0052f;
 
         private readonly KeyboardShape shape;
 
@@ -99,6 +105,25 @@ namespace typebeat.Game.Screens.Menu
         }
 
         /// <summary>
+        /// Whether the keyboard is drawn as an outline (the default) or filled in three tones.
+        /// </summary>
+        public bool Outlined
+        {
+            get => shape.Outlined;
+            set => shape.Outlined = value;
+        }
+
+        /// <summary>
+        /// Where the keyboard is drawn, as fractions of this drawable's size: the middle by default. Every position gets
+        /// an identical keyboard in the same pose, all drawn together.
+        /// </summary>
+        public IReadOnlyList<Vector2> Positions
+        {
+            get => shape.Positions;
+            set => shape.Positions = value;
+        }
+
+        /// <summary>
         /// How wide the keyboard is in pose 2, as a fraction of this drawable's width. Other poses keep the same camera.
         /// </summary>
         public float KeyboardWidth
@@ -126,6 +151,29 @@ namespace typebeat.Game.Screens.Menu
             private float tilt = REST_TILT;
             private float elevation = REST_ELEVATION;
             private float keyboardWidth = 0.1f;
+            private bool outlined = true;
+            private readonly List<Vector2> positions = new List<Vector2> { new Vector2(0.5f) };
+
+            public bool Outlined
+            {
+                get => outlined;
+                set
+                {
+                    outlined = value;
+                    facesValid = false;
+                }
+            }
+
+            public IReadOnlyList<Vector2> Positions
+            {
+                get => positions;
+                set
+                {
+                    positions.Clear();
+                    positions.AddRange(value);
+                    facesValid = false;
+                }
+            }
 
             public float Spin
             {
@@ -167,6 +215,7 @@ namespace typebeat.Game.Screens.Menu
                 }
             }
 
+            private readonly List<Geometry.Face> projected = new List<Geometry.Face>();
             private readonly List<Geometry.Face> faces = new List<Geometry.Face>();
             private bool facesValid;
             private Vector2 facesSize;
@@ -188,10 +237,50 @@ namespace typebeat.Game.Screens.Menu
                 if (facesValid && facesSize == DrawSize)
                     return;
 
-                Geometry.Project(spin, tilt, elevation, CAMERA_DISTANCE, focal_per_width * keyboardWidth * DrawWidth, DrawSize / 2, faces);
+                Geometry.Project(spin, tilt, elevation, CAMERA_DISTANCE, focal_per_width * keyboardWidth * DrawWidth, Vector2.Zero, outlined, projected);
+
+                float lineWidth = Math.Max(0.5f, line_per_width * keyboardWidth * DrawWidth);
+                faces.Clear();
+
+                foreach (var position in positions)
+                {
+                    var offset = position * DrawSize;
+
+                    foreach (var face in projected)
+                    {
+                        var moved = new Geometry.Face(face.A + offset, face.B + offset, face.C + offset, face.D + offset, outlined ? 0 : face.Tone);
+                        faces.Add(moved);
+
+                        if (!outlined)
+                            continue;
+
+                        // Each face hides what is behind it, then draws its own edges.
+                        addLine(moved.A, moved.B, lineWidth);
+                        addLine(moved.B, moved.C, lineWidth);
+                        addLine(moved.C, moved.D, lineWidth);
+                        addLine(moved.D, moved.A, lineWidth);
+                    }
+                }
+
                 facesValid = true;
                 facesSize = DrawSize;
                 Invalidate(Invalidation.DrawNode);
+            }
+
+            /// <summary>
+            /// A white line from <paramref name="from"/> to <paramref name="to"/> as a quad, with square ends so corners meet.
+            /// </summary>
+            private void addLine(Vector2 from, Vector2 to, float width)
+            {
+                var along = to - from;
+
+                if (along.LengthSquared < 1e-6f)
+                    return;
+
+                along = along.Normalized() * (width / 2);
+                var across = new Vector2(-along.Y, along.X);
+
+                faces.Add(new Geometry.Face(from - along + across, to + along + across, to + along - across, from - along - across, 1));
             }
 
             protected override DrawNode CreateDrawNode() => new KeyboardDrawNode(this);
@@ -291,6 +380,11 @@ namespace typebeat.Game.Screens.Menu
             private static readonly Solid[] solids = createSolids();
 
             /// <summary>
+            /// The outline's model: the same keys on a plain slab, with no rim, recess or seams to draw edges for.
+            /// </summary>
+            private static readonly Solid[] slab_solids = createSlabSolids();
+
+            /// <summary>
             /// One drawn side: its corners in screen space, in order around it, and its tone from 0 (black) to 1 (white).
             /// </summary>
             public readonly struct Face
@@ -317,10 +411,13 @@ namespace typebeat.Game.Screens.Menu
             /// <param name="distance">The camera's distance from the pivot, in millimetres.</param>
             /// <param name="focal">The focal length in output units.</param>
             /// <param name="centre">Where the pivot is drawn.</param>
+            /// <param name="plainBody">Draw the case as one plain slab, for the outline.</param>
             /// <param name="output">Cleared, then filled in drawing order.</param>
-            public static void Project(float spinDegrees, float tiltDegrees, float elevationDegrees, float distance, float focal, Vector2 centre, List<Face> output)
+            public static void Project(float spinDegrees, float tiltDegrees, float elevationDegrees, float distance, float focal, Vector2 centre, bool plainBody, List<Face> output)
             {
                 output.Clear();
+
+                var set = plainBody ? slab_solids : solids;
 
                 float cs = MathF.Cos(float.DegreesToRadians(spinDegrees)), ss = MathF.Sin(float.DegreesToRadians(spinDegrees));
                 float ct = MathF.Cos(float.DegreesToRadians(tiltDegrees)), st = MathF.Sin(float.DegreesToRadians(tiltDegrees));
@@ -340,12 +437,12 @@ namespace typebeat.Game.Screens.Menu
                     return centre + new Vector2(wx, -(wy * se + wz * ce)) * (focal / depth);
                 }
 
-                var drawn = new List<DrawnSolid>(solids.Length);
-                var corners = new List<Vector2>(solids.Length * 12);
+                var drawn = new List<DrawnSolid>(set.Length);
+                var corners = new List<Vector2>(set.Length * 12);
 
-                for (int i = 0; i < solids.Length; i++)
+                for (int i = 0; i < set.Length; i++)
                 {
-                    var solid = solids[i];
+                    var solid = set[i];
                     var item = new DrawnSolid { Solid = i, FirstCorner = corners.Count, Min = new Vector2(float.MaxValue), Max = new Vector2(float.MinValue) };
 
                     for (int f = 0; f < 6; f++)
@@ -385,8 +482,8 @@ namespace typebeat.Game.Screens.Menu
                         if (drawn[i].Max.X < drawn[j].Min.X || drawn[j].Max.X < drawn[i].Min.X || drawn[i].Max.Y < drawn[j].Min.Y || drawn[j].Max.Y < drawn[i].Min.Y)
                             continue;
 
-                        var a = solids[drawn[i].Solid];
-                        var b = solids[drawn[j].Solid];
+                        var a = set[drawn[i].Solid];
+                        var b = set[drawn[j].Solid];
                         int vote = 0;
 
                         for (int k = 0; k < 3; k++)
@@ -445,7 +542,7 @@ namespace typebeat.Game.Screens.Menu
                     }
 
                     var item = drawn[pick];
-                    var solid = solids[item.Solid];
+                    var solid = set[item.Solid];
                     int c = item.FirstCorner;
 
                     for (int f = 0; f < 6; f++)
@@ -490,6 +587,15 @@ namespace typebeat.Game.Screens.Menu
                     }
                 }
 
+                return list.ToArray();
+            }
+
+            private static Solid[] createSlabSolids()
+            {
+                const float case_x = 6 * unit + case_margin, case_y = 2 * unit + case_margin;
+
+                var list = new List<Solid> { new Solid(-case_x, case_x, -case_y, case_y, 0, case_height, 0, grey, white, -1) };
+                list.AddRange(solids[5..]);
                 return list.ToArray();
             }
 
