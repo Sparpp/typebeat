@@ -5,7 +5,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using JetBrains.Annotations;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
@@ -14,13 +13,10 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
-using osu.Framework.Graphics.Textures;
 using osu.Framework.Screens;
 using osu.Framework.Timing;
-using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics;
-using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using osuTK;
 using osuTK.Graphics;
@@ -91,8 +87,6 @@ namespace typebeat.Game.Screens.Menu
             private OsuSpriteText lyricText;
             private IReadOnlyList<SungWord> lyricWords;
             private double lyricsFrom;
-            private Container logoContainerSecondary;
-            private LazerLogo lazerLogo;
 
             public Action LoadMenu;
 
@@ -151,17 +145,6 @@ namespace typebeat.Game.Screens.Menu
                         Size = new Vector2(3, 34),
                         Alpha = 0,
                     },
-                    logoContainerSecondary = new Container
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        Child = lazerLogo = new LazerLogo
-                        {
-                            Anchor = Anchor.Centre,
-                            Origin = Anchor.Centre
-                        }
-                    },
                 };
             }
 
@@ -199,9 +182,13 @@ namespace typebeat.Game.Screens.Menu
             /// </summary>
             private const double keyboard_rest = keyboard_spin + IntroKeyboard.SPIN_DURATION;
 
-            private const double logo_scale_duration = 920;
+            /// <summary>
+            /// Frame 124.8, where the old intro's logo outline started tracing in. The words show from here for a map without enough
+            /// singing before it, and run on alone to the reveal.
+            /// </summary>
             private const double logo_1 = 2080;
-            private const double logo_2 = logo_1 + logo_scale_duration;
+
+            private const double logo_2 = logo_1 + 920;
 
             /// <summary>
             /// Time (ms from sequence start) at which <see cref="LoadMenu"/> fires, the menu
@@ -212,11 +199,6 @@ namespace typebeat.Game.Screens.Menu
             protected override void LoadComplete()
             {
                 base.LoadComplete();
-
-                const float scale_start = 1.2f;
-                const float scale_adjust = 0.8f;
-
-                lazerLogo.Hide();
 
                 using (BeginAbsoluteSequence(0))
                 {
@@ -242,24 +224,11 @@ namespace typebeat.Game.Screens.Menu
                         lyricText.FadeIn();
                     }
 
-                    using (BeginDelayedSequence(logo_1))
-                    {
-
-                        // matching flyte curve y = 0.25x^2 + (max(0, x - 0.7) / 0.3) ^ 5
-                        lazerLogo.FadeIn().ScaleTo(scale_start).Then().Delay(logo_scale_duration * 0.7f).ScaleTo(scale_start - scale_adjust, logo_scale_duration * 0.3f, Easing.InQuint);
-
-                        lazerLogo.TransformTo(nameof(LazerLogo.Progress), 1f, logo_scale_duration);
-
-                        logoContainerSecondary.ScaleTo(scale_start).Then().ScaleTo(scale_start - scale_adjust * 0.25f, logo_scale_duration, Easing.InQuad);
-                    }
-
                     using (BeginDelayedSequence(logo_2))
                     {
-                        lyricText.FadeOut().Expire();
-
-                        lazerLogo.FadeOut().OnComplete(_ =>
+                        lyricText.FadeOut().OnComplete(_ =>
                         {
-                            logoContainerSecondary.Remove(lazerLogo, true);
+                            lyricText.Expire();
 
                             logo.FadeIn();
 
@@ -306,46 +275,6 @@ namespace typebeat.Game.Screens.Menu
                 {
                     base.LoadComplete();
                     this.FadeOutFromOne(flash_length, Easing.Out);
-                }
-            }
-
-            private partial class LazerLogo : CompositeDrawable
-            {
-                private LogoAnimation highlight, background;
-
-                public float Progress
-                {
-                    get => background.AnimationProgress;
-                    set
-                    {
-                        background.AnimationProgress = value;
-                        highlight.AnimationProgress = value;
-                    }
-                }
-
-                public LazerLogo()
-                {
-                    Size = new Vector2(960);
-                }
-
-                [BackgroundDependencyLoader]
-                private void load(LargeTextureStore textures)
-                {
-                    InternalChildren = new Drawable[]
-                    {
-                        highlight = new LogoAnimation
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            Texture = textures.Get(@"Intro/Triangles/logo-highlight"),
-                            Colour = Color4.White,
-                        },
-                        background = new LogoAnimation
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            Texture = textures.Get(@"Intro/Triangles/logo-background"),
-                            Colour = OsuColour.Gray(0.6f),
-                        },
-                    };
                 }
             }
         }
