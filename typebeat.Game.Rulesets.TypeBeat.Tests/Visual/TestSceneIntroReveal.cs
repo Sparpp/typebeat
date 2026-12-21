@@ -1,0 +1,97 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Shapes;
+using osu.Framework.Testing;
+using typebeat.Game.Overlays;
+using typebeat.Game.Screens;
+using typebeat.Game.Screens.Menu;
+using typebeat.Game.Tests.Visual;
+using osuTK;
+
+namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
+{
+    /// <summary>
+    /// The end of the intro: the logo comes up under the white flash, never on its own for a frame before it.
+    /// </summary>
+    public partial class TestSceneIntroReveal : OsuTestScene
+    {
+        [Resolved]
+        private OsuGameBase game { get; set; } = null!;
+
+        private OsuLogo? logo;
+
+        /// <summary>
+        /// For each frame from the one the logo first shows in: how strong the flash drawn over it is.
+        /// </summary>
+        private readonly List<float> flashOverLogo = new List<float>();
+
+        protected override void UpdateAfterChildren()
+        {
+            base.UpdateAfterChildren();
+
+            // What this frame draws is settled by now. Something added to the game during it is not alive, so not drawn, until
+            // the next.
+            if (logo == null || logo.Alpha == 0)
+                return;
+
+            flashOverLogo.Add(game.ChildrenOfType<Box>()
+                                  .Where(b => b.GetType().Name == "GameWideFlash" && b.IsLoaded && b.IsAlive)
+                                  .Select(b => b.Alpha)
+                                  .DefaultIfEmpty(0)
+                                  .Max());
+        }
+
+        [Test]
+        public void TestLogoNeverShowsBeforeTheFlash()
+        {
+            AddStep("run the intro", () =>
+            {
+                flashOverLogo.Clear();
+
+                logo = new OsuLogo
+                {
+                    Alpha = 0,
+                    RelativePositionAxes = Axes.Both,
+                    Position = new Vector2(0.5f),
+                };
+                var notifications = new NotificationOverlay();
+                OsuScreenStack stack;
+
+                Child = new DependencyProvidingContainer
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    CachedDependencies = new (Type, object)[]
+                    {
+                        (typeof(OsuLogo), logo),
+                        (typeof(INotificationOverlay), notifications),
+                    },
+                    Children = new Drawable[]
+                    {
+                        stack = new OsuScreenStack { RelativeSizeAxes = Axes.Both },
+                        logo,
+                        notifications,
+                    },
+                };
+
+                stack.Push(new IntroTriangles());
+            });
+
+            AddUntilStep("the logo comes up", () => flashOverLogo.Count, () => Is.GreaterThan(1));
+            AddAssert("under the flash at full strength from its first frame", () => flashOverLogo[0], () => Is.EqualTo(1).Within(0.01));
+
+            AddStep("restore the game", () =>
+            {
+                logo = null;
+                game.FadeIn();
+                Beatmap.Disabled = false;
+            });
+        }
+    }
+}

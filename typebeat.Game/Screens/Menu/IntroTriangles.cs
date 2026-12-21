@@ -200,6 +200,11 @@ namespace typebeat.Game.Screens.Menu
             {
                 base.LoadComplete();
 
+                // Waits over the game, hidden, from the start. Added at the reveal itself it would first be drawn a frame late,
+                // and the logo would show on its own for that frame.
+                var flash = new GameWideFlash { Alpha = 0 };
+                game.Add(flash);
+
                 using (BeginAbsoluteSequence(0))
                 {
                     for (int i = 1; i <= typed_word.Length; i++)
@@ -234,7 +239,7 @@ namespace typebeat.Game.Screens.Menu
 
                             showBackgroundAction();
 
-                            game.Add(new GameWideFlash());
+                            flash.Flash();
 
                             LoadMenu();
                         });
@@ -271,11 +276,7 @@ namespace typebeat.Game.Screens.Menu
                     Blending = BlendingParameters.Additive;
                 }
 
-                protected override void LoadComplete()
-                {
-                    base.LoadComplete();
-                    this.FadeOutFromOne(flash_length, Easing.Out);
-                }
+                public void Flash() => this.FadeOutFromOne(flash_length, Easing.Out);
             }
         }
     }
