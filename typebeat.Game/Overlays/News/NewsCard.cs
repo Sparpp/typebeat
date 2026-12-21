@@ -44,12 +44,7 @@ namespace typebeat.Game.Overlays.News
         [BackgroundDependencyLoader]
         private void load(OverlayColourProvider colourProvider, OsuGame? game)
         {
-            if (post.Slug != null)
-            {
-                TooltipText = CommonStrings.ViewInBrowser;
-                Action = () => game?.OpenUrlExternally(@"/home/news/" + post.Slug);
-            }
-
+            // No click: typebeat.sh has no news pages to open.
             AddRange(new Drawable[]
             {
                 background = new Box

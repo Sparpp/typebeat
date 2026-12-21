@@ -22,15 +22,11 @@ namespace typebeat.Game.Overlays.AccountCreation
     public partial class ScreenWarning : AccountCreationScreen
     {
         private OsuTextFlowContainer multiAccountExplanationText = null!;
-        private LinkFlowContainer furtherAssistance = null!;
-
         [Resolved]
         private IAPIProvider? api { get; set; }
 
         [Resolved]
         private OsuGame? game { get; set; }
-
-        private const string help_centre_url = "/help/wiki/Help_Centre#login";
 
         public override void OnEntering(ScreenTransitionEvent e)
         {
@@ -98,23 +94,12 @@ namespace typebeat.Game.Overlays.AccountCreation
                             RelativeSizeAxes = Axes.X,
                             AutoSizeAxes = Axes.Y
                         },
-                        new SettingsButton
-                        {
-                            Text = AccountCreationStrings.MultiAccountWarningHelp,
-                            Margin = new MarginPadding { Top = 50 },
-                            Action = () => game?.OpenUrlExternally(help_centre_url)
-                        },
+                        // The help button and the "support system" line opened osu's help centre; typebeat.sh has none.
                         new DangerousSettingsButton
                         {
                             Text = AccountCreationStrings.MultiAccountWarningAccept,
+                            Margin = new MarginPadding { Top = 50 },
                             Action = () => this.Push(new ScreenEntry())
-                        },
-                        furtherAssistance = new LinkFlowContainer(cp => cp.Font = cp.Font.With(size: 12))
-                        {
-                            Margin = new MarginPadding { Top = 20 },
-                            Anchor = Anchor.TopCentre,
-                            Origin = Anchor.TopCentre,
-                            AutoSizeAxes = Axes.Both
                         },
                     }
                 }
@@ -126,9 +111,6 @@ namespace typebeat.Game.Overlays.AccountCreation
             multiAccountExplanationText.AddText("one account per person!", cp => cp.Colour = colours.Yellow);
             multiAccountExplanationText.AddText(" Please be aware that creating more than one account per person may result in ");
             multiAccountExplanationText.AddText("permanent deactivation of accounts", cp => cp.Colour = colours.Yellow);
-
-            furtherAssistance.AddText("Need further assistance? Contact us via our ");
-            furtherAssistance.AddLink("support system", help_centre_url);
         }
     }
 }

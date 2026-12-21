@@ -130,7 +130,8 @@ namespace typebeat.Game.Overlays.News.Sidebar
             {
                 RelativeSizeAxes = Axes.X;
                 AutoSizeAxes = Axes.Y;
-                AddLink(post.Title, LinkAction.External, @"/home/news/" + post.Slug, "view in browser");
+                // Plain text: typebeat.sh has no news pages to open.
+                AddText(post.Title);
             }
         }
 
