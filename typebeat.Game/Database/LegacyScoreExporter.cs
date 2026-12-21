@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using osu.Framework.Platform;
 using typebeat.Game.Extensions;
+using typebeat.Game.IO;
 using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Scoring;
 
@@ -26,7 +27,7 @@ namespace typebeat.Game.Database
             return filename;
         }
 
-        protected override string FileExtension => @".osr";
+        protected override string FileExtension => TypeBeatFileExtensions.REPLAY;
 
         public override void ExportToStream(ScoreInfo model, Stream outputStream, ProgressNotification? notification, CancellationToken cancellationToken = default)
         {

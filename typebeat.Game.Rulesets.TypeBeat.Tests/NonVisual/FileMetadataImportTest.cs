@@ -85,6 +85,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
+        /// <summary>
+        /// type!beat's own name for a difficulty file (<see cref="typebeat.Game.IO.TypeBeatFileExtensions.DIFFICULTY"/>) imports
+        /// like osu!'s, which every map made so far uses.
+        /// </summary>
+        [TestCase(".tbd")]
+        [TestCase(".TBD")]
+        [TestCase(".osu")]
+        public async Task ADifficultyFileImportsUnderEitherName(string extension)
+        {
+            var stored = await importAndRead(encode(map(BeatmapLanguage.English, audioGain: 1, lyricFont: "Noto Sans", lyricFontFile: "fonts/noto.ttf")), extension)
+                .ConfigureAwait(false);
+
+            Assert.That(stored.Title, Is.EqualTo("Neon Nights"));
+        }
+
         [Test]
         public async Task AFileThatStatesNothingImportsTheDefaults()
         {
@@ -233,7 +248,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// Packs <paramref name="osu"/> into an .osz, imports it through <see cref="BeatmapImporter"/> into a fresh realm,
         /// and returns a detached copy of the single imported row's metadata.
         /// </summary>
-        private async Task<BeatmapMetadata> importAndRead(string osu)
+        private async Task<BeatmapMetadata> importAndRead(string osu, string difficultyExtension = ".osu")
         {
             using var context = new SynchronousRealmTestContext();
             var storage = new NativeStorage(Path.Combine(directory, "data"));
@@ -242,7 +257,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             using (var zip = ZipFile.Open(oszPath, ZipArchiveMode.Create))
             {
-                using (var writer = new StreamWriter(zip.CreateEntry("Synth Rider - Neon Nights (mapper) [Normal].osu").Open(), new UTF8Encoding(false)))
+                using (var writer = new StreamWriter(zip.CreateEntry($"Synth Rider - Neon Nights (mapper) [Normal]{difficultyExtension}").Open(), new UTF8Encoding(false)))
                     await writer.WriteAsync(osu).ConfigureAwait(false);
 
                 using (var writer = new StreamWriter(zip.CreateEntry("audio.mp3").Open()))

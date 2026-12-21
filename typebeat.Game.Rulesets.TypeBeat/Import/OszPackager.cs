@@ -102,7 +102,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                 using (var archive = ZipFile.Open(oszPath, ZipArchiveMode.Create))
                 {
-                    string osuName = $"{LyricMapImporter.SanitizeFolderName(artist)} - {LyricMapImporter.SanitizeFolderName(title)} ({CREATOR}) [typebeat].osu";
+                    string osuName = $"{LyricMapImporter.SanitizeFolderName(artist)} - {LyricMapImporter.SanitizeFolderName(title)} ({CREATOR}) [typebeat]{typebeat.Game.IO.TypeBeatFileExtensions.DIFFICULTY_WRITTEN}";
 
                     var osuEntry = archive.CreateEntry(osuName);
                     using (var writer = new StreamWriter(osuEntry.Open()))

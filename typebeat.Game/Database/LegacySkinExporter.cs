@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Platform;
+using typebeat.Game.IO;
 using typebeat.Game.Skinning;
 
 namespace typebeat.Game.Database
@@ -15,6 +16,6 @@ namespace typebeat.Game.Database
 
         protected override bool UseFixedEncoding => false;
 
-        protected override string FileExtension => @".osk";
+        protected override string FileExtension => TypeBeatFileExtensions.SKIN;
     }
 }

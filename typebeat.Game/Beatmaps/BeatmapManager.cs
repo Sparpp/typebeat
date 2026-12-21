@@ -21,6 +21,7 @@ using typebeat.Game.Beatmaps.Formats;
 using typebeat.Game.Database;
 using typebeat.Game.Extensions;
 using typebeat.Game.IO.Archives;
+using typebeat.Game.IO;
 using typebeat.Game.Localisation;
 using typebeat.Game.Models;
 using typebeat.Game.Online.API;
@@ -673,7 +674,7 @@ namespace typebeat.Game.Beatmaps
             static string createBeatmapFilenameFromMetadata(BeatmapInfo beatmapInfo)
             {
                 var metadata = beatmapInfo.Metadata;
-                return $"{metadata.Artist} - {metadata.Title} ({metadata.Author.Username}) [{beatmapInfo.DifficultyName}].osu".GetValidFilename();
+                return $"{metadata.Artist} - {metadata.Title} ({metadata.Author.Username}) [{beatmapInfo.DifficultyName}]{TypeBeatFileExtensions.DIFFICULTY_WRITTEN}".GetValidFilename();
             }
         }
 

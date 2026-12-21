@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.IO;
 using typebeat.Game.Models;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.Leaderboards;
@@ -21,15 +22,14 @@ namespace typebeat.Game.Scoring
         public static string GetDisplayTitle(this IScoreInfo scoreInfo) => $"{scoreInfo.User.Username} playing {scoreInfo.Beatmap?.GetDisplayTitle() ?? "unknown"}";
 
         /// <summary>
-        /// The filename extension every stored replay uses.
+        /// The filename extension a stored replay is given (older ones keep osu!'s, see <see cref="TypeBeatFileExtensions"/>).
         /// </summary>
-        public const string REPLAY_FILE_EXTENSION = @".osr";
+        public const string REPLAY_FILE_EXTENSION = TypeBeatFileExtensions.REPLAY;
 
         /// <summary>
         /// Whether a file attached to a local score is its replay.
         /// </summary>
-        public static bool IsReplayFile(RealmNamedFileUsage file)
-            => file.Filename.EndsWith(REPLAY_FILE_EXTENSION, StringComparison.OrdinalIgnoreCase);
+        public static bool IsReplayFile(RealmNamedFileUsage file) => TypeBeatFileExtensions.IsReplay(file.Filename);
 
         /// <summary>
         /// Orders an array of <see cref="ScoreInfo"/>s by total score.

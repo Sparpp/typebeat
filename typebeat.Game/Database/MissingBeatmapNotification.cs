@@ -9,6 +9,7 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.Drawables.Cards;
 using typebeat.Game.Configuration;
 using typebeat.Game.IO.Archives;
+using typebeat.Game.IO;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Overlays.Notifications;
@@ -92,7 +93,7 @@ namespace typebeat.Game.Database
             {
                 if (scoreArchive != null)
                 {
-                    string name = scoreArchive.Filenames.First(f => f.EndsWith(".osr", StringComparison.OrdinalIgnoreCase));
+                    string name = scoreArchive.Filenames.First(TypeBeatFileExtensions.IsReplay);
                     var importTask = new ImportTask(scoreArchive.GetStream(name), name);
                     scoreManager.Import(new[] { importTask });
                 }

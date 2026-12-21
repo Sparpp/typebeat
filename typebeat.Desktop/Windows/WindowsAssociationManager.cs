@@ -9,6 +9,7 @@ using System.Runtime.Versioning;
 using Microsoft.Win32;
 using osu.Framework.Localisation;
 using osu.Framework.Logging;
+using typebeat.Game.IO;
 using typebeat.Game.Localisation;
 
 namespace typebeat.Desktop.Windows
@@ -47,8 +48,11 @@ namespace typebeat.Desktop.Windows
         {
             new FileAssociation(@".osz", WindowsAssociationManagerStrings.OsuBeatmap, Icons.Beatmap),
             new FileAssociation(@".typb", WindowsAssociationManagerStrings.OsuBeatmap, Icons.TypeBeat, claimDefault: true),
-            new FileAssociation(@".osr", WindowsAssociationManagerStrings.OsuReplay, Icons.Beatmap),
-            new FileAssociation(@".osk", WindowsAssociationManagerStrings.OsuSkin, Icons.Beatmap),
+            // type!beat's own replay and skin extensions, claimed like .typb; osu!'s stay open-with entries only.
+            new FileAssociation(TypeBeatFileExtensions.REPLAY, WindowsAssociationManagerStrings.OsuReplay, Icons.Beatmap, claimDefault: true),
+            new FileAssociation(TypeBeatFileExtensions.SKIN, WindowsAssociationManagerStrings.OsuSkin, Icons.Beatmap, claimDefault: true),
+            new FileAssociation(TypeBeatFileExtensions.OSU_REPLAY, WindowsAssociationManagerStrings.OsuReplay, Icons.Beatmap),
+            new FileAssociation(TypeBeatFileExtensions.OSU_SKIN, WindowsAssociationManagerStrings.OsuSkin, Icons.Beatmap),
         };
 
         private static readonly UriAssociation[] uri_associations =
@@ -254,7 +258,7 @@ namespace typebeat.Desktop.Windows
 
             /// <summary>
             /// When true, this extension's default ProgID is claimed as ours so Explorer shows our
-            /// icon for the file. Only safe for extensions type!beat owns outright (.typb); for
+            /// icon for the file. Only safe for extensions type!beat owns outright (.typb, .tbr, .tbs); for
             /// shared formats (.osz/.osr/.osk that osu!stable may also handle) we must NOT hijack
             /// the user's default handler, so those stay open-with-only.
             /// </summary>

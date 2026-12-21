@@ -212,7 +212,7 @@ namespace typebeat.Game.Database
         public Task ExportAsync(Live<BeatmapInfo> beatmap) => Task.Run(() =>
         {
             string itemFilename = Path.GetFileNameWithoutExtension(beatmap.PerformRead(s => s.File!.Filename.GetValidFilename()));
-            const string osu_extension = @".osu";
+            const string osu_extension = TypeBeatFileExtensions.DIFFICULTY_WRITTEN;
 
             if (itemFilename.Length > MAX_FILENAME_LENGTH - osu_extension.Length)
                 itemFilename = itemFilename.Remove(MAX_FILENAME_LENGTH - osu_extension.Length);

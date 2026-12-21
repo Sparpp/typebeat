@@ -1370,7 +1370,7 @@ namespace typebeat.Game.Screens.Play
 
                     byte[] replayData = stream.ToArray();
 
-                    replayReader = new ByteArrayArchiveReader(replayData, "replay.osr");
+                    replayReader = new ByteArrayArchiveReader(replayData, $"replay{typebeat.Game.Scoring.ScoreInfoExtensions.REPLAY_FILE_EXTENSION}");
                     OnReplayEncoded(score, replayData);
                 }
             }

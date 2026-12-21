@@ -9,6 +9,7 @@ using osu.Framework.Logging;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Extensions;
 using typebeat.Game.IO.Legacy;
+using typebeat.Game.IO;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
@@ -500,7 +501,7 @@ namespace typebeat.Game.Database
         /// </param>
         public static void PopulateFromReplay(this ScoreInfo score, RealmFileStore files, Action<SerializationReader> populationFunc)
         {
-            string? replayFilename = score.Files.FirstOrDefault(f => f.Filename.EndsWith(@".osr", StringComparison.InvariantCultureIgnoreCase))?.File.GetStoragePath();
+            string? replayFilename = score.Files.FirstOrDefault(f => TypeBeatFileExtensions.IsReplay(f.Filename))?.File.GetStoragePath();
             if (replayFilename == null)
                 return;
 

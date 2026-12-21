@@ -8,6 +8,7 @@ using System.Linq;
 using osu.Framework.IO.Stores;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Extensions;
+using typebeat.Game.IO;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Scoring.Legacy;
 
@@ -19,7 +20,7 @@ namespace typebeat.Game.Scoring
         {
             ScoreInfo = score;
 
-            string replayFilename = score.Files.FirstOrDefault(f => f.Filename.EndsWith(".osr", StringComparison.InvariantCultureIgnoreCase))?.File.GetStoragePath();
+            string replayFilename = score.Files.FirstOrDefault(f => TypeBeatFileExtensions.IsReplay(f.Filename))?.File.GetStoragePath();
 
             if (replayFilename == null)
                 return;

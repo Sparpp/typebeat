@@ -32,7 +32,7 @@ namespace typebeat.Game.Beatmaps
     {
         public override IEnumerable<string> HandledExtensions => new[] { ".osz", ".typb" };
 
-        protected override string[] HashableFileTypes => new[] { ".osu" };
+        protected override string[] HashableFileTypes => TypeBeatFileExtensions.DIFFICULTIES;
 
         public ProcessBeatmapDelegate? ProcessBeatmap { private get; set; }
 
@@ -318,7 +318,7 @@ namespace typebeat.Game.Beatmaps
         protected override BeatmapSetInfo? CreateModel(ArchiveReader reader, ImportParameters parameters)
         {
             // let's make sure there are actually .osu files to import.
-            string? mapName = reader.Filenames.FirstOrDefault(f => f.EndsWith(".osu", StringComparison.OrdinalIgnoreCase));
+            string? mapName = reader.Filenames.FirstOrDefault(TypeBeatFileExtensions.IsDifficulty);
 
             if (string.IsNullOrEmpty(mapName))
             {
@@ -332,7 +332,7 @@ namespace typebeat.Game.Beatmaps
             {
                 if (stream.PeekLine() == null)
                 {
-                    Logger.Log($"No content found in first .osu file of beatmap archive ({reader.Name} / {mapName})", LoggingTarget.Database);
+                    Logger.Log($"No content found in first difficulty file of beatmap archive ({reader.Name} / {mapName})", LoggingTarget.Database);
                     return null;
                 }
 
@@ -356,7 +356,7 @@ namespace typebeat.Game.Beatmaps
 
             if (reader is DirectoryArchiveReader legacyReader)
             {
-                var beatmaps = reader.Filenames.Where(f => f.EndsWith(".osu", StringComparison.OrdinalIgnoreCase));
+                var beatmaps = reader.Filenames.Where(TypeBeatFileExtensions.IsDifficulty);
 
                 dateAdded = File.GetLastWriteTimeUtc(legacyReader.GetFullPath(beatmaps.First()));
 
@@ -383,7 +383,7 @@ namespace typebeat.Game.Beatmaps
             // the logic that achieves this is very difficult to make sense of, but appears to be located somewhere around
             // https://github.com/peppy/osu-stable-reference/blob/67795dba3c308e7d0493b296149dcb073ca47ecb/type!beat/GameplayElements/Beatmaps/BeatmapManager.cs#L207-L208
             // only testing the `/` path separator character is sufficient as `RealmNamedFileUsage`s are normalised to use the front slash unix path separator convention
-            foreach (var file in beatmapSet.Files.Where(f => !f.Filename.Contains('/') && f.Filename.EndsWith(@".osu", StringComparison.OrdinalIgnoreCase)))
+            foreach (var file in beatmapSet.Files.Where(f => !f.Filename.Contains('/') && TypeBeatFileExtensions.IsDifficulty(f.Filename)))
             {
                 using (var memoryStream = new MemoryStream(Files.Store.Get(file.File.GetStoragePath()))) // we need a memory stream so we can seek
                 {

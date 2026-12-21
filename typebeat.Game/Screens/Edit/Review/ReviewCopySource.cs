@@ -11,6 +11,7 @@ using osu.Framework.Extensions;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using typebeat.Game.Database;
+using typebeat.Game.IO;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
@@ -420,9 +421,9 @@ namespace typebeat.Game.Screens.Edit.Review
         });
 
         /// <summary>
-        /// Difficulties sit at the top of a set; a <c>.osu</c> in a folder is only a file (as on import).
+        /// Difficulties sit at the top of a set; a difficulty file in a folder is only a file (as on import).
         /// </summary>
-        private static bool isChart(string filename) => !filename.Contains('/') && filename.EndsWith(@".osu", StringComparison.OrdinalIgnoreCase);
+        private static bool isChart(string filename) => !filename.Contains('/') && TypeBeatFileExtensions.IsDifficulty(filename);
 
         private static bool sameUpload(APIMapReviewList a, APIMapReviewList b)
         {

@@ -8,6 +8,7 @@ using System.Text;
 using osu.Framework.Platform;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.Formats;
+using typebeat.Game.IO;
 
 namespace typebeat.Game.Database
 {
@@ -26,7 +27,7 @@ namespace typebeat.Game.Database
         {
             var source = base.GetFileContents(model, file);
 
-            if (source == null || !file.Filename.EndsWith(".osu", StringComparison.OrdinalIgnoreCase))
+            if (source == null || !TypeBeatFileExtensions.IsDifficulty(file.Filename))
                 return source;
 
             var beatmapInfo = model.Beatmaps.SingleOrDefault(b => b.Hash == file.File.Hash);

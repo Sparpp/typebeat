@@ -13,6 +13,7 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
 using typebeat.Game.Extensions;
 using typebeat.Game.IO.Archives;
+using typebeat.Game.IO;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Scoring.Legacy;
 using typebeat.Game.Online.API;
@@ -25,9 +26,9 @@ namespace typebeat.Game.Scoring
 {
     public class ScoreImporter : RealmArchiveModelImporter<ScoreInfo>
     {
-        public override IEnumerable<string> HandledExtensions => new[] { ".osr" };
+        public override IEnumerable<string> HandledExtensions => TypeBeatFileExtensions.REPLAYS;
 
-        protected override string[] HashableFileTypes => new[] { ".osr" };
+        protected override string[] HashableFileTypes => TypeBeatFileExtensions.REPLAYS;
 
         private readonly RulesetStore rulesets;
         private readonly Func<BeatmapManager> beatmaps;
@@ -44,7 +45,7 @@ namespace typebeat.Game.Scoring
 
         protected override ScoreInfo? CreateModel(ArchiveReader archive, ImportParameters parameters)
         {
-            string name = archive.Filenames.First(f => f.EndsWith(".osr", StringComparison.OrdinalIgnoreCase));
+            string name = archive.Filenames.First(TypeBeatFileExtensions.IsReplay);
 
             using (var stream = archive.GetStream(name))
             {

@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using typebeat.Game.IO;
 using typebeat.Game.Scoring;
 
 namespace typebeat.Game.Online.API.Requests
@@ -20,7 +21,7 @@ namespace typebeat.Game.Online.API.Requests
         {
         }
 
-        protected override string FileExtension => ".osr";
+        protected override string FileExtension => TypeBeatFileExtensions.REPLAY;
 
         /// <summary>
         /// The API target path for a given score. Exposed so the wire shape can be pinned by tests

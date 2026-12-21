@@ -36,11 +36,11 @@ namespace typebeat.Game.Skinning
             modelManager = new ModelManager<SkinInfo>(storage, realm);
         }
 
-        public override IEnumerable<string> HandledExtensions => new[] { ".osk" };
+        public override IEnumerable<string> HandledExtensions => TypeBeatFileExtensions.SKINS;
 
         protected override string[] HashableFileTypes => new[] { ".ini", ".json" };
 
-        protected override bool ShouldDeleteArchive(string path) => string.Equals(Path.GetExtension(path), @".osk", StringComparison.OrdinalIgnoreCase);
+        protected override bool ShouldDeleteArchive(string path) => TypeBeatFileExtensions.IsSkin(path);
 
         protected override SkinInfo CreateModel(ArchiveReader archive, ImportParameters parameters) => new SkinInfo { Name = archive.Name ?? @"No name" };
 
@@ -134,7 +134,7 @@ namespace typebeat.Game.Skinning
             // `Skin` will parse the skin.ini and populate `Skin.Configuration` during construction above.
             string skinIniSourcedName = instance.Configuration.SkinInfo.Name;
             string skinIniSourcedCreator = instance.Configuration.SkinInfo.Creator;
-            string archiveName = item.Name.Replace(@".osk", string.Empty, StringComparison.OrdinalIgnoreCase);
+            string archiveName = TypeBeatFileExtensions.WithoutSkinExtension(item.Name);
 
             bool isImport = !item.IsManaged;
 
