@@ -4,8 +4,6 @@
 #nullable disable
 
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using JetBrains.Annotations;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
@@ -85,12 +83,7 @@ namespace typebeat.Game.Screens.Menu
 
             private IntroKeyboard keyboard;
 
-            private readonly IntroKeyPicker keyPicker = new IntroKeyPicker(RNG.Next);
-
-            /// <summary>
-            /// The keycaps lit up so far, in order.
-            /// </summary>
-            private readonly List<int> keysLit = new List<int>();
+            private readonly IntroKeyLights keyLights = new IntroKeyLights(MENU_LOAD_TIME - keyboard_rest, RNG.Next);
 
             public Action LoadMenu;
 
@@ -156,17 +149,10 @@ namespace typebeat.Game.Screens.Menu
             private const double keyboard_spin = 900;
 
             /// <summary>
-            /// The keyboard lands in pose 2 (frame 79.5), and its keycaps start lighting up.
+            /// The keyboard lands in pose 2 (frame 79.5), and its keycaps start lighting up: a few at first, building up to the
+            /// reveal.
             /// </summary>
             private const double keyboard_rest = keyboard_spin + IntroKeyboard.SPIN_DURATION;
-
-            /// <summary>
-            /// A new keycap lights up this often, each for <see cref="key_light"/> with no fade, so one or two are lit at a time.
-            /// Which ones is random: see <see cref="IntroKeyPicker"/>.
-            /// </summary>
-            private const double key_interval = 44;
-
-            private const double key_light = 66;
 
             /// <summary>
             /// Time (ms from sequence start) at which <see cref="LoadMenu"/> fires, the menu
@@ -234,22 +220,7 @@ namespace typebeat.Game.Screens.Menu
                     caret.Alpha = 0;
 
                 if (now >= keyboard_rest && now < MENU_LOAD_TIME)
-                    keyboard.LitKeys = keysLitAt(now - keyboard_rest);
-            }
-
-            /// <summary>
-            /// The keycaps lit <paramref name="time"/> ms after the first one lights up.
-            /// </summary>
-            private List<int> keysLitAt(double time)
-            {
-                int first = Math.Max(0, (int)Math.Floor((time - key_light) / key_interval) + 1);
-                int last = (int)(time / key_interval);
-
-                // One that lights up while others are still lit is never one of those.
-                while (keysLit.Count <= last)
-                    keysLit.Add(keyPicker.Pick(keysLit.TakeLast((int)Math.Ceiling(key_light / key_interval) - 1).ToList()));
-
-                return keysLit.GetRange(first, last - first + 1);
+                    keyboard.LitKeys = keyLights.LitAt(now - keyboard_rest);
             }
 
             private partial class GameWideFlash : Box
