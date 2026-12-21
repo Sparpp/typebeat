@@ -4,15 +4,12 @@
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Platform;
 using typebeat.Game.Graphics;
-using typebeat.Game.Graphics.Containers;
-using typebeat.Game.Localisation;
 using typebeat.Game.Online.API.Requests.Responses;
 
 namespace typebeat.Game.Overlays.Dashboard.Home.News
 {
-    public partial class NewsTitleLink : OsuHoverContainer
+    public partial class NewsTitleLink : Container
     {
         private readonly APINewsPost post;
 
@@ -25,7 +22,7 @@ namespace typebeat.Game.Overlays.Dashboard.Home.News
         }
 
         [BackgroundDependencyLoader]
-        private void load(GameHost host, OverlayColourProvider colourProvider)
+        private void load()
         {
             Child = new TextFlowContainer(t =>
             {
@@ -36,11 +33,6 @@ namespace typebeat.Game.Overlays.Dashboard.Home.News
                 AutoSizeAxes = Axes.Y,
                 Text = post.Title
             };
-
-            HoverColour = colourProvider.Light1;
-
-            TooltipText = CommonStrings.ViewInBrowser;
-            Action = () => host.OpenUrlExternally("https://osu.ppy.sh/home/news/" + post.Slug);
         }
     }
 }

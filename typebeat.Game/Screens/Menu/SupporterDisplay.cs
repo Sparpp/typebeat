@@ -73,8 +73,7 @@ namespace typebeat.Game.Screens.Menu
                 },
             };
 
-            const string url = @"https://osu.ppy.sh/home/support";
-            considerBecomingASupporterText = localisation.GetLocalisedBindableString(SupporterDisplayStrings.ConsiderBecomingASupporter(url));
+            considerBecomingASupporterText = localisation.GetLocalisedBindableString(SupporterDisplayStrings.ConsiderBecomingASupporter);
         }
 
         protected override void LoadComplete()

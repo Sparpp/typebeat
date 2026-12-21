@@ -8,15 +8,11 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
-using osu.Framework.Platform;
 using typebeat.Game.Graphics;
-using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
-using typebeat.Game.Localisation;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Overlays.News;
 using osuTK;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Overlays.Dashboard.Home.News
 {
@@ -41,7 +37,7 @@ namespace typebeat.Game.Overlays.Dashboard.Home.News
                     Direction = FillDirection.Vertical,
                     Children = new Drawable[]
                     {
-                        new ClickableNewsBackground(post),
+                        new NewsBackground(post),
                         new GridContainer
                         {
                             RelativeSizeAxes = Axes.X,
@@ -104,11 +100,11 @@ namespace typebeat.Game.Overlays.Dashboard.Home.News
             };
         }
 
-        private partial class ClickableNewsBackground : OsuHoverContainer
+        private partial class NewsBackground : Container
         {
             private readonly APINewsPost post;
 
-            public ClickableNewsBackground(APINewsPost post)
+            public NewsBackground(APINewsPost post)
             {
                 this.post = post;
 
@@ -117,7 +113,7 @@ namespace typebeat.Game.Overlays.Dashboard.Home.News
             }
 
             [BackgroundDependencyLoader]
-            private void load(GameHost host)
+            private void load()
             {
                 Child = new DelayedLoadUnloadWrapper(() => new NewsPostBackground(post.FirstImage)
                 {
@@ -129,11 +125,6 @@ namespace typebeat.Game.Overlays.Dashboard.Home.News
                 {
                     RelativeSizeAxes = Axes.Both
                 };
-
-                TooltipText = CommonStrings.ViewInBrowser;
-                Action = () => host.OpenUrlExternally("https://osu.ppy.sh/home/news/" + post.Slug);
-
-                HoverColour = Color4.White;
             }
         }
 

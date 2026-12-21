@@ -30,7 +30,7 @@ namespace typebeat.Game.Overlays.MedalSplash
 
         private readonly Medal medal;
         private readonly Container medalContainer;
-        private readonly Sprite medalSprite, medalGlow;
+        private readonly Sprite medalGlow;
         private readonly OsuSpriteText unlocked, name;
         private readonly TextFlowContainer description;
         private DisplayState state;
@@ -51,12 +51,6 @@ namespace typebeat.Game.Overlays.MedalSplash
                     Alpha = 0f,
                     Children = new Drawable[]
                     {
-                        medalSprite = new Sprite
-                        {
-                            Anchor = Anchor.Centre,
-                            Origin = Anchor.Centre,
-                            Scale = new Vector2(0.41f),
-                        },
                         medalGlow = new Sprite
                         {
                             Anchor = Anchor.Centre,
@@ -117,9 +111,8 @@ namespace typebeat.Game.Overlays.MedalSplash
         }
 
         [BackgroundDependencyLoader]
-        private void load(OsuColour colours, TextureStore textures, LargeTextureStore largeTextures)
+        private void load(OsuColour colours, TextureStore textures)
         {
-            medalSprite.Texture = largeTextures.Get(medal.ImageUrl);
             medalGlow.Texture = textures.Get(@"MedalSplash/medal-glow");
             description.Colour = colours.BlueLight;
         }

@@ -8,25 +8,20 @@ using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using osu.Framework.Development;
-using osu.Framework.IO.Network;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using typebeat.Game.Database;
-using SharpCompress.Compressors;
-using SharpCompress.Compressors.BZip2;
 using SQLitePCL;
 
 namespace typebeat.Game.Beatmaps
 {
     /// <summary>
     /// Performs online metadata lookups using a copy of a database containing metadata for a large subset of beatmaps (stored to <see cref="cache_database_name"/>).
-    /// The database will be asynchronously downloaded - if not already present locally - when this component is constructed.
+    /// Nothing downloads that database (see <see cref="shouldFetchCache"/>), so this source is never available.
     /// </summary>
     public class LocalCachedBeatmapMetadataSource : IOnlineBeatmapMetadataSource
     {
         private readonly Storage storage;
-
-        private FileWebRequest? cacheDownloadRequest;
 
         private const string cache_database_name = @"online.db";
 
@@ -108,10 +103,6 @@ namespace typebeat.Game.Beatmaps
                 {
                     case 26: // SQLITE_NOTADB
                     case 11: // SQLITE_CORRUPT
-                        // only attempt purge & re-download if there is no other refetch in progress
-                        if (cacheDownloadRequest != null)
-                            return false;
-
                         tryPurgeCache();
                         FetchCache();
                         return false;
@@ -156,78 +147,6 @@ namespace typebeat.Game.Beatmaps
             // invoke this directly (e.g. BackgroundDataStoreProcessor's user-tags
             // backpopulation) already handle the "still unavailable afterwards" case.
             return Task.CompletedTask;
-
-#pragma warning disable CS0162 // unreachable, kept intact for a future typebeat-web cache file.
-            bool isRefetch = storage.Exists(cache_database_name);
-
-            string cacheFilePath = storage.GetFullPath(cache_database_name);
-            string compressedCacheFilePath = $@"{cacheFilePath}.bz2";
-
-            cacheDownloadRequest = new FileWebRequest(compressedCacheFilePath, $@"https://assets.ppy.sh/client-resources/{cache_database_name}.bz2?{DateTimeOffset.UtcNow:yyyyMMdd}");
-
-            cacheDownloadRequest.Failed += ex =>
-            {
-                File.Delete(compressedCacheFilePath);
-
-                // don't clobber the cache when refetching if the download didn't succeed. seems excessive.
-                // consequently, also null the download request to allow the existing cache to be used (see `Available`).
-                if (isRefetch)
-                    cacheDownloadRequest = null;
-                else
-                    File.Delete(cacheFilePath);
-
-                log($@"Online cache download failed: {ex}");
-            };
-
-            cacheDownloadRequest.Finished += () =>
-            {
-                try
-                {
-                    // `SqliteConnection` by default uses pooling.
-                    // disposing an `SqliteConnection` is not enough to get `Microsoft.Data.Sqlite` to close the database file.
-                    // this means that overwriting the file may fail if the pools are not cleared before trying.
-                    // this fails especially loudly on Windows because of Windows file delete semantics being exclusive-write
-                    // rather than Unix's "file is marked for deletion after last reader closes the fd".
-                    SqliteConnection.ClearAllPools();
-
-                    using (var stream = File.OpenRead(cacheDownloadRequest.Filename))
-                    using (var outStream = File.OpenWrite(cacheFilePath))
-                    {
-                        // ensure to clobber any and all existing data to avoid accidental corruption.
-                        outStream.SetLength(0);
-
-                        using (var bz2 = BZip2Stream.Create(stream, CompressionMode.Decompress, false))
-                            bz2.CopyTo(outStream);
-                    }
-
-                    // set to null on completion to allow lookups to begin using the new source
-                    cacheDownloadRequest = null;
-                    log(@"Local cache fetch completed successfully.");
-                }
-                catch (Exception ex)
-                {
-                    log($@"Online cache extraction failed: {ex}");
-                    // at this point clobber the cache regardless of whether we're refetching, because by this point who knows what state the cache file is in.
-                    File.Delete(cacheFilePath);
-                }
-                finally
-                {
-                    File.Delete(compressedCacheFilePath);
-                }
-            };
-
-            return Task.Run(async () =>
-            {
-                try
-                {
-                    await cacheDownloadRequest.PerformAsync().ConfigureAwait(false);
-                }
-                catch
-                {
-                    // Prevent throwing unobserved exceptions, as they will be logged from the network request to the log file anyway.
-                }
-            });
-#pragma warning restore CS0162
         }
 
         public bool IsAtLeastVersion(int version)
@@ -397,7 +316,6 @@ namespace typebeat.Game.Beatmaps
 
         public void Dispose()
         {
-            cacheDownloadRequest?.Dispose();
         }
     }
 }

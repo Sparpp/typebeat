@@ -32,11 +32,10 @@ namespace typebeat.Game.Overlays.News
 
         private string createUrl(string source)
         {
-            if (string.IsNullOrEmpty(source))
+            // A site-relative image path was one on osu!'s website, which is never fetched from,
+            // and the type!beat website has no news images, so it gets the default header too.
+            if (string.IsNullOrEmpty(source) || source.StartsWith('/'))
                 return "Headers/news";
-
-            if (source.StartsWith('/'))
-                return "https://osu.ppy.sh" + source;
 
             return source;
         }

@@ -86,7 +86,7 @@ namespace typebeat.Game.Online.Chat
                    && host.EndsWith(TypebeatEndpointConfiguration.LEGACY_PRODUCTION_HOST, StringComparison.OrdinalIgnoreCase);
         }
 
-        private static string websiteRootUrl = "osu.ppy.sh";
+        private static string websiteRootUrl = new Uri(TypebeatEndpointConfiguration.PRODUCTION_ROOT).Host;
 
         private static void handleMatches(Regex regex, string display, string link, MessageFormatterResult result, int startIndex = 0, LinkAction? linkActionOverride = null,
                                           char[]? escapeChars = null)

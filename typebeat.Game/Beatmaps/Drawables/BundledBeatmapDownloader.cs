@@ -119,13 +119,13 @@ namespace typebeat.Game.Beatmaps.Drawables
             public override void Download(IBeatmapSetInfo model, bool isAutomaticDownload = false, bool? noVideoOverride = null)
             {
                 // Bundled beatmap downloads bypass safeties and always include video.
-                // They also use a custom endpoint which does not require login or authentication.
+                // They also use the website's own download route, which serves a published set without login or authentication.
                 base.Download(new BundledBeatmapDownloadRequest(model), null);
             }
 
             public class BundledBeatmapDownloadRequest : DownloadBeatmapSetRequest
             {
-                protected override string Uri => $"https://assets.ppy.sh/client-resources/bundled/{Model.OnlineID}.osz";
+                protected override string Uri => $@"{API.Endpoints.WebsiteUrl}/beatmapsets/{Model.OnlineID}/download";
 
                 public BundledBeatmapDownloadRequest(IBeatmapSetInfo beatmapSetInfo)
                     : base(beatmapSetInfo, false)

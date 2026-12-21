@@ -1,7 +1,6 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
@@ -13,7 +12,6 @@ using osu.Framework.Graphics.Textures;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
-using typebeat.Game.Online.Chat;
 using typebeat.Game.Resources.Localisation.Web;
 using osuTK;
 using osuTK.Graphics;
@@ -39,7 +37,7 @@ namespace typebeat.Game.Overlays.Changelog
         [BackgroundDependencyLoader]
         private void load(OsuColour colour, TextureStore textures, OverlayColourProvider colourProvider)
         {
-            SupporterPromoLinkFlowContainer supportLinkText;
+            OsuTextFlowContainer supportText;
 
             InternalChildren = new Drawable[]
             {
@@ -86,7 +84,7 @@ namespace typebeat.Game.Overlays.Changelog
                                             Font = OsuFont.GetFont(size: 20, weight: FontWeight.Light),
                                             Margin = new MarginPadding { Bottom = 20 },
                                         },
-                                        supportLinkText = new SupporterPromoLinkFlowContainer(t =>
+                                        supportText = new OsuTextFlowContainer(t =>
                                         {
                                             t.Font = t.Font.With(size: 14);
                                             t.Colour = colour.PinkLighter;
@@ -153,34 +151,9 @@ namespace typebeat.Game.Overlays.Changelog
                 },
             };
 
-            supportLinkText.AddText("Support further development of type!beat and ");
-            supportLinkText.AddLink("become an type!beatsupporter", @"https://osu.ppy.sh/home/support", t => t.Font = t.Font.With(weight: FontWeight.Bold));
-            supportLinkText.AddText(" today!");
-        }
-
-        private partial class SupporterPromoLinkFlowContainer : LinkFlowContainer
-        {
-            public SupporterPromoLinkFlowContainer(Action<SpriteText> defaultCreationParameters)
-                : base(defaultCreationParameters)
-            {
-            }
-
-            protected override DrawableLinkCompiler CreateLinkCompiler(ITextPart textPart) => new SupporterPromoLinkCompiler(textPart);
-
-            private partial class SupporterPromoLinkCompiler : DrawableLinkCompiler
-            {
-                public SupporterPromoLinkCompiler(ITextPart part)
-                    : base(part)
-                {
-                }
-
-                [BackgroundDependencyLoader]
-                private void load(OsuColour colour)
-                {
-                    IdleColour = colour.PinkDark;
-                    HoverColour = Color4.White;
-                }
-            }
+            supportText.AddText("Support further development of type!beat and ");
+            supportText.AddText("become a type!beat supporter", t => t.Font = t.Font.With(weight: FontWeight.Bold));
+            supportText.AddText(" today!");
         }
     }
 }

@@ -15,9 +15,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString ThankYouForSupporting => new TranslatableString(getKey(@"thank_you_for_supporting"), @"Eternal thanks to you for supporting type!beat");
 
         /// <summary>
-        /// "Consider becoming an [type!beatsupporter]({0}) to help support type!beat's development"
+        /// "Consider becoming a type!beat supporter to help support type!beat's development"
         /// </summary>
-        public static LocalisableString ConsiderBecomingASupporter(string url) => new TranslatableString(getKey(@"consider_becoming_a_supporter"), @"Consider becoming an [type!beatsupporter]({0}) to help support type!beat's development", url);
+        public static LocalisableString ConsiderBecomingASupporter => new TranslatableString(getKey(@"consider_becoming_a_supporter"), @"Consider becoming a type!beat supporter to help support type!beat's development");
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
