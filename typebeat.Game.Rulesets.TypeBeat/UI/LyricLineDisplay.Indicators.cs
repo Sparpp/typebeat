@@ -133,8 +133,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             {
                 float brightnessAmount = textHighlightAmount(index);
                 cells[index].Colour = Line.Cells[index].IsOnset
-                    ? TypeBeatStyle.ShorthandOnsetCharForBrightness(sungBrightness * brightnessAmount)
-                    : TypeBeatStyle.SungCharForBrightness(sungBrightness * brightnessAmount);
+                    ? textColours.ShorthandOnset(sungBrightness * brightnessAmount)
+                    : textColours.Sung(sungBrightness * brightnessAmount);
             }
         }
 
@@ -365,7 +365,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 Scale = source.Scale;
                 if (!glyph.Text.Equals(source.Text))
                     glyph.Text = source.Text;
-                glyph.Colour = TypeBeatStyle.SungCharForBrightness(owner.sungBrightness * owner.indicatorRelease[index]);
+                glyph.Colour = owner.textColours.Sung(owner.sungBrightness * owner.indicatorRelease[index]);
 
                 // The fill rises over the letter's INK, not its box: the box is the font's whole line
                 // height, so a lowercase letter looked completely filled at about half progress, long

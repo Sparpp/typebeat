@@ -17,6 +17,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Logging;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
@@ -115,6 +116,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         private readonly BindableFloat timingTintMaxStrength = new BindableFloat(TypeBeatRulesetConfigManager.DEFAULT_TIMING_TINT_MAX_STRENGTH);
         private readonly Bindable<string> timingTintEarlyColour = new Bindable<string>(TypeBeatRulesetConfigManager.FormatTintColour(TypeBeatStyle.EarlyTint));
         private readonly Bindable<string> timingTintLateColour = new Bindable<string>(TypeBeatRulesetConfigManager.FormatTintColour(TypeBeatStyle.LateTint));
+
+        // The game's Text colour setting, bound live so a change repaints the lyrics without re-entering gameplay.
+        private readonly Bindable<string> textColour = new Bindable<string>(OsuConfigManager.DEFAULT_GAMEPLAY_TEXT_COLOUR);
+        private LyricTextColours textColours = LyricTextColours.Default;
 
         // The "get ready" cue: two depleting bars under the upcoming line's first char. A solid
         // bar lands on the line BOUNDARY (StartTime) and a 50%-opaque bar lands on the FIRST
@@ -235,7 +240,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         }
 
         [BackgroundDependencyLoader(true)]
-        private void load(TypeBeatRulesetConfigManager? config, LyricFontManager? fontManager)
+        private void load(TypeBeatRulesetConfigManager? config, LyricFontManager? fontManager, OsuConfigManager? osuConfig)
         {
             var lines = engine.Lines;
             displays = new LyricLineDisplay?[lines.Count];
@@ -331,6 +336,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 d.SetTimingTintStrength(timingTintMinStrength.Value, timingTintMaxStrength.Value);
                 d.SetTimingTintColours(TypeBeatRulesetConfigManager.TintColour(timingTintEarlyColour.Value, TypeBeatStyle.EarlyTint),
                     TypeBeatRulesetConfigManager.TintColour(timingTintLateColour.Value, TypeBeatStyle.LateTint));
+                d.SetTextColours(textColours);
 
                 if (availableLineWidth > 0)
                     d.SetMaximumWidth(availableLineWidth);
@@ -506,6 +512,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             timingTintEarlyColour.BindValueChanged(_ => pushTimingTintColours());
             timingTintLateColour.BindValueChanged(_ => pushTimingTintColours(), true);
 
+            // The lyric text colour is a GAME setting (it sits beside the solid background colour), stored as
+            // #rrggbb; every other lyric text colour is derived from it (see LyricTextColours).
+            osuConfig?.BindWith(OsuSetting.GameplayTextColour, textColour);
+            textColour.BindValueChanged(e =>
+            {
+                textColours = LyricTextColours.For(OsuConfigManager.ParseGameplayTextColour(e.NewValue));
+
+                foreach (int index in mounted)
+                    displays[index]!.SetTextColours(textColours);
+
+                if (imeCompositionText.IsNotNull())
+                    imeCompositionText.Colour = textColours.Untyped;
+            }, true);
+
             // Line spacing is user-adjustable and applies live: a change invalidates the laid-out
             // focus so the next Update re-runs the layout with the new gap.
             config?.BindWith(TypeBeatRulesetSetting.LineSpacing, lineSpacing);
@@ -558,7 +578,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 Anchor = Anchor.TopLeft,
                 Origin = engine.UsesJapaneseRomaji ? Anchor.TopLeft : Anchor.BottomCentre,
                 Font = TypeBeatStyle.Lyric(FontSize * (engine.UsesJapaneseRomaji ? 0.36f : 0.75f), lyricFont),
-                Colour = TypeBeatStyle.UntypedChar,
+                Colour = textColours.Untyped,
                 Alpha = 0f,
                 ShadowColour = TypeBeatStyle.TextShadow,
                 ShadowOffset = TypeBeatStyle.TEXT_SHADOW_OFFSET,

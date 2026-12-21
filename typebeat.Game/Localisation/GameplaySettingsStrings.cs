@@ -50,6 +50,11 @@ namespace typebeat.Game.Localisation
         public static LocalisableString BackgroundFillColour => new TranslatableString(getKey(@"background_fill_colour"), @"Solid background colour");
 
         /// <summary>
+        /// "Text colour"
+        /// </summary>
+        public static LocalisableString GameplayTextColour => new TranslatableString(getKey(@"gameplay_text_colour"), @"Text colour");
+
+        /// <summary>
         /// "HUD overlay visibility mode"
         /// </summary>
         public static LocalisableString HUDVisibilityMode => new TranslatableString(getKey(@"hud_visibility_mode"), @"HUD overlay visibility mode");

@@ -98,6 +98,7 @@ namespace typebeat.Game.Configuration.Presets
 
             // Added after the frozen schemas; left out so every existing code keeps decoding exactly as before.
             [$"{GAME_SOURCE}:{nameof(OsuSetting.BackgroundFillColour)}"] = "added after the frozen schemas",
+            [$"{GAME_SOURCE}:{nameof(OsuSetting.GameplayTextColour)}"] = "added after the frozen schemas",
             ["typebeat:AnimatedFreestyle"] = "added after the frozen schemas",
         };
 

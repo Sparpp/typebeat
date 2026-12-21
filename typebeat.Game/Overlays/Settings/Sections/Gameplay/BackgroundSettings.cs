@@ -1,6 +1,7 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -49,23 +50,25 @@ namespace typebeat.Game.Overlays.Settings.Sections.Gameplay
                     Caption = GraphicsSettingsStrings.StoryboardVideo,
                     Current = config.GetBindable<bool>(OsuSetting.ShowStoryboard)
                 }),
-                backgroundFillColourRow(config),
+                colourRow(config, OsuSetting.BackgroundFillColour, GameplaySettingsStrings.BackgroundFillColour, OsuConfigManager.ParseBackgroundFillColour,
+                    new[] { "colour", "color", "solid", "fill", "grey", "gray" }),
+                colourRow(config, OsuSetting.GameplayTextColour, GameplaySettingsStrings.GameplayTextColour, OsuConfigManager.ParseGameplayTextColour,
+                    new[] { "colour", "color", "text", "lyrics", "font", "letters" }),
             };
         }
 
         /// <summary>
-        /// The colour gameplay fills the screen with when there is no image or video to show, next to the
-        /// switch that turns the video off. The setting is a <c>#rrggbb</c> string (see
-        /// <see cref="OsuConfigManager.FormatBackgroundFillColour"/>) and <see cref="FormColourSwatch"/> edits a
-        /// <see cref="Colour4"/>, so the row keeps the two in step both ways. Gameplay presets leave it alone
-        /// (see <c>GameplayPresetSchemas.EXCLUDED</c>).
+        /// A colour setting row: the solid fill gameplay shows when there is no image or video, and the lyric text
+        /// colour. Each setting is a <c>#rrggbb</c> string (see <see cref="OsuConfigManager.FormatOpaqueColour"/>)
+        /// and <see cref="FormColourSwatch"/> edits a <see cref="Colour4"/>, so the row keeps the two in step both
+        /// ways. Gameplay presets leave both alone (see <c>GameplayPresetSchemas.EXCLUDED</c>).
         /// </summary>
-        private static SettingsItemV2 backgroundFillColourRow(OsuConfigManager config)
+        private static SettingsItemV2 colourRow(OsuConfigManager config, OsuSetting setting, LocalisableString caption, Func<string?, Colour4> parse, string[] keywords)
         {
-            var stored = config.GetBindable<string>(OsuSetting.BackgroundFillColour);
-            var colour = new Bindable<Colour4>(OsuConfigManager.ParseBackgroundFillColour(stored.Default))
+            var stored = config.GetBindable<string>(setting);
+            var colour = new Bindable<Colour4>(parse(stored.Default))
             {
-                Value = OsuConfigManager.ParseBackgroundFillColour(stored.Value),
+                Value = parse(stored.Value),
             };
 
             bool syncing = false;
@@ -75,7 +78,7 @@ namespace typebeat.Game.Overlays.Settings.Sections.Gameplay
                 if (syncing) return;
 
                 syncing = true;
-                stored.Value = OsuConfigManager.FormatBackgroundFillColour(e.NewValue);
+                stored.Value = OsuConfigManager.FormatOpaqueColour(e.NewValue);
                 syncing = false;
             });
 
@@ -84,17 +87,17 @@ namespace typebeat.Game.Overlays.Settings.Sections.Gameplay
                 if (syncing) return;
 
                 syncing = true;
-                colour.Value = OsuConfigManager.ParseBackgroundFillColour(e.NewValue);
+                colour.Value = parse(e.NewValue);
                 syncing = false;
             });
 
             return new SettingsItemV2(new FormColourSwatch
             {
-                Caption = GameplaySettingsStrings.BackgroundFillColour,
+                Caption = caption,
                 Current = colour,
             })
             {
-                Keywords = new[] { "colour", "color", "solid", "fill", "grey", "gray" }
+                Keywords = keywords
             };
         }
     }

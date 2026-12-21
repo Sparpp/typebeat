@@ -42,16 +42,34 @@ namespace typebeat.Game.Configuration
         /// <paramref name="value"/> is not a hex colour, so a hand-edited or corrupted line degrades to the
         /// original look rather than to black.
         /// </summary>
-        public static Colour4 ParseBackgroundFillColour(string? value)
+        public static Colour4 ParseBackgroundFillColour(string? value) => parseOpaqueColour(value, DEFAULT_BACKGROUND_FILL_COLOUR);
+
+        /// <summary>
+        /// The stored default of <see cref="OsuSetting.GameplayTextColour"/>: the off-white typed lyrics have always
+        /// worn (the ruleset's <c>TypeBeatStyle.TypedChar</c>, #d1d0c5).
+        /// </summary>
+        public const string DEFAULT_GAMEPLAY_TEXT_COLOUR = "#d1d0c5";
+
+        /// <summary>
+        /// A stored <see cref="OsuSetting.GameplayTextColour"/> as an opaque colour, or the default off-white when
+        /// <paramref name="value"/> is not a hex colour.
+        /// </summary>
+        public static Colour4 ParseGameplayTextColour(string? value) => parseOpaqueColour(value, DEFAULT_GAMEPLAY_TEXT_COLOUR);
+
+        private static Colour4 parseOpaqueColour(string? value, string fallback)
         {
             if (string.IsNullOrEmpty(value) || !Colour4.TryParseHex(value, out var colour))
-                colour = Colour4.FromHex(DEFAULT_BACKGROUND_FILL_COLOUR);
+                colour = Colour4.FromHex(fallback);
 
+            // 1f, not 1: Colour4.Opacity has a byte overload, and Opacity(1) is an alpha of 1/255.
             return colour.Opacity(1f);
         }
 
-        /// <summary>The stored spelling of a <see cref="OsuSetting.BackgroundFillColour"/>: opaque <c>#rrggbb</c>.</summary>
-        public static string FormatBackgroundFillColour(Colour4 colour) => colour.Opacity(1f).ToHex().ToLowerInvariant();
+        /// <summary>
+        /// The stored spelling of a colour setting (<see cref="OsuSetting.BackgroundFillColour"/>,
+        /// <see cref="OsuSetting.GameplayTextColour"/>): opaque <c>#rrggbb</c>.
+        /// </summary>
+        public static string FormatOpaqueColour(Colour4 colour) => colour.Opacity(1f).ToHex().ToLowerInvariant();
 
         /// <summary>
         /// Starts the hitsound volume from the volume gameplay samples played at before it existed, the
@@ -178,6 +196,7 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.BlurLevel, 0, 0, 1, 0.01);
             SetDefault(OsuSetting.LightenDuringBreaks, true);
             SetDefault(OsuSetting.BackgroundFillColour, DEFAULT_BACKGROUND_FILL_COLOUR);
+            SetDefault(OsuSetting.GameplayTextColour, DEFAULT_GAMEPLAY_TEXT_COLOUR);
 
             SetDefault(OsuSetting.StarFountains, true);
 
@@ -543,6 +562,14 @@ namespace typebeat.Game.Configuration
         /// <see cref="OsuConfigManager.ParseBackgroundFillColour"/>.
         /// </summary>
         BackgroundFillColour,
+
+        /// <summary>
+        /// The colour gameplay lyrics are typed in, stored as <c>#rrggbb</c> and read through
+        /// <see cref="OsuConfigManager.ParseGameplayTextColour"/>. The ruleset derives the rest of the lyric text
+        /// from it (letters still to type, the sung highlight); mistakes, freestyle letters and the caret keep
+        /// their own colours.
+        /// </summary>
+        GameplayTextColour,
 
         /// <summary>
         /// The beatmap change feed's queue position this install has caught up to (backlog 560): on every

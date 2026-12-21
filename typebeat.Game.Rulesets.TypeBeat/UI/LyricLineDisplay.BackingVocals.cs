@@ -91,7 +91,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     Font = TypeBeatStyle.Lyric(requestedFontSize * BACKING_FONT_RATIO, fontFamily),
                     // An untyped character's grey: a backing word is lyric nobody types, and inside the
                     // line's content it dims with the line exactly as the untyped text does.
-                    Colour = TypeBeatStyle.UntypedChar,
+                    Colour = textColours.Untyped,
                     Anchor = Anchor.TopLeft,
                     Origin = Anchor.BottomCentre,
                     Alpha = 0,

@@ -174,6 +174,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         private Color4 timingTintEarly = TypeBeatStyle.EarlyTint;
         private Color4 timingTintLate = TypeBeatStyle.LateTint;
 
+        // The lyric text palette, from the game's Text colour setting (see SetTextColours).
+        private LyricTextColours textColours = LyricTextColours.Default;
+
         // --- Freestyle cells (see FreestyleGlyphs) ---
         // Display indices of this line's freestyle cells (empty for the overwhelming majority of
         // lines, which then pay nothing per frame), the width-matched glyph pool their shimmer
@@ -543,7 +546,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // Only the future portion stays gray; arrived segments retain their pace opacity.
             content.Add(unrevealedPaceBar = new Box
             {
-                Colour = TypeBeatStyle.UntypedChar.Opacity(0.25f),
+                Colour = textColours.Untyped.Opacity(0.25f),
                 Alpha = 0,
                 AlwaysPresent = true,
                 BypassAutoSizeAxes = Axes.Both,
@@ -615,7 +618,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 {
                     Font = TypeBeatStyle.Lyric(requestedFontSize, fontFamily),
                     Text = InitialGlyph(Line, i),
-                    Colour = TypeBeatStyle.UntypedChar,
+                    Colour = textColours.Untyped,
                     Anchor = Anchor.TopLeft,
                     Origin = Anchor.Centre,
                     // The measured layoutBounds reserves every slot, even while glyphs are hidden.
@@ -661,7 +664,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     Font = TypeBeatStyle.Lyric(requestedFontSize * 0.36f, fontFamily),
                     Anchor = Anchor.TopLeft,
                     Origin = Anchor.BottomCentre,
-                    Colour = TypeBeatStyle.UntypedChar,
+                    Colour = textColours.Untyped,
                     AlwaysPresent = true,
                     ShadowColour = TypeBeatStyle.TextShadow,
                     ShadowOffset = TypeBeatStyle.TEXT_SHADOW_OFFSET,
@@ -672,7 +675,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     Font = ruby.Font,
                     Anchor = Anchor.TopLeft,
                     Origin = Anchor.BottomLeft,
-                    Colour = TypeBeatStyle.TypedChar,
+                    Colour = textColours.Typed,
                     AlwaysPresent = true,
                     ShadowColour = TypeBeatStyle.TextShadow,
                     ShadowOffset = TypeBeatStyle.TEXT_SHADOW_OFFSET,
@@ -895,7 +898,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             {
                 var marker = new Triangle
                 {
-                    Colour = TypeBeatStyle.UntypedChar,
+                    Colour = textColours.Untyped,
                     Anchor = Anchor.TopLeft,
                     Origin = Anchor.TopCentre,
                     BypassAutoSizeAxes = Axes.Both,
@@ -1608,17 +1611,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// this ramp existed. Out-of-range and NaN qualities clamp. Pure, so it is
         /// unit-testable.</para>
         /// </summary>
-        public static Color4 CorrectCharColour(double syncQuality)
+        public static Color4 CorrectCharColour(double syncQuality, LyricTextColours? text = null)
         {
+            var palette = text ?? LyricTextColours.Default;
             double q = double.IsNaN(syncQuality) ? 0 : Math.Clamp(syncQuality, 0, 1);
 
             // Exactness at the top of the ramp is a contract, not an optimisation: a componentwise
             // lerp at t = 1 is only float-approximately the end colour.
             if (q >= 1)
-                return TypeBeatStyle.TypedChar;
+                return palette.Typed;
 
             return Interpolation.ValueAt(SYNC_TINT_FLOOR + (1 - SYNC_TINT_FLOOR) * q,
-                TypeBeatStyle.UntypedChar, TypeBeatStyle.TypedChar, 0d, 1d);
+                palette.Untyped, palette.Typed, 0d, 1d);
         }
 
         /// <summary>
@@ -1661,8 +1665,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// </summary>
         public static Color4 TimingTintColour(double delta, SyncWindows windows, bool pastRushCap = false,
                                               double minStrength = TIMING_TINT_MIN, double maxStrength = TIMING_TINT_MAX,
-                                              Color4? earlyColour = null, Color4? lateColour = null)
+                                              Color4? earlyColour = null, Color4? lateColour = null, LyricTextColours? text = null)
         {
+            Color4 typed = (text ?? LyricTextColours.Default).Typed;
             Color4 earlyHue = earlyColour ?? TypeBeatStyle.EarlyTint;
             Color4 lateHue = lateColour ?? TypeBeatStyle.LateTint;
 
@@ -1670,10 +1675,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             maxStrength = double.IsNaN(maxStrength) ? TIMING_TINT_MAX : Math.Clamp(maxStrength, minStrength, 1);
 
             if (pastRushCap)
-                return Interpolation.ValueAt(maxStrength, TypeBeatStyle.TypedChar, earlyHue, 0d, 1d);
+                return Interpolation.ValueAt(maxStrength, typed, earlyHue, 0d, 1d);
 
             if (double.IsNaN(delta))
-                return TypeBeatStyle.TypedChar;
+                return typed;
 
             bool early = delta < 0;
             double distance = Math.Abs(delta);
@@ -1681,12 +1686,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             double mehEdge = early ? windows.MehEarly : windows.MehLate;
 
             if (distance <= greatEdge)
-                return TypeBeatStyle.TypedChar;
+                return typed;
 
             double t = Math.Clamp((distance - greatEdge) / (mehEdge - greatEdge), 0, 1);
 
             return Interpolation.ValueAt(minStrength + (maxStrength - minStrength) * t,
-                TypeBeatStyle.TypedChar, early ? earlyHue : lateHue, 0d, 1d);
+                typed, early ? earlyHue : lateHue, 0d, 1d);
         }
 
         /// <summary>
@@ -1729,8 +1734,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// ramp.</para>
         /// </summary>
         public static Color4 CellFillColour(CellState state, bool isFreestyle, bool inSungSyllable, double? syncQuality, float sungBrightness = 50f,
-                                            Color4? freestyleColour = null, Color4? timingTint = null)
+                                            Color4? freestyleColour = null, Color4? timingTint = null, LyricTextColours? text = null)
         {
+            var palette = text ?? LyricTextColours.Default;
+
             if (isFreestyle)
                 return freestyleColour ?? TypeBeatStyle.FreestyleChar;
 
@@ -1742,7 +1749,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     if (timingTint is Color4 tint)
                         return tint;
 
-                    return syncQuality is double q ? CorrectCharColour(q) : TypeBeatStyle.TypedChar;
+                    return syncQuality is double q ? CorrectCharColour(q, palette) : palette.Typed;
 
                 case CellState.Wrong:
                     // Error red, over the expected glyph on a lyric cell and over the TYPED one on a
@@ -1753,12 +1760,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     // The one addition to the classic painting: the group the vocals are on lifts to
                     // a lighter grey, so where the song is up to stays legible from the characters
                     // even when the playhead is switched off, without claiming they were typed.
-                    return inSungSyllable ? TypeBeatStyle.SungCharForBrightness(sungBrightness) : TypeBeatStyle.UntypedChar;
+                    return inSungSyllable ? palette.Sung(sungBrightness) : palette.Untyped;
 
                 default: // Missed, Abandoned, AutoSkipped
                     // Lost or given up, and the highlight is only for characters that can still be
                     // typed on time, so the sung group must not light them; their alphas say the rest.
-                    return TypeBeatStyle.UntypedChar;
+                    return palette.Untyped;
             }
         }
 
@@ -2065,6 +2072,37 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// <see cref="TimingTintColour"/>, which clamps them). Repaints only when the tint is drawn and
         /// the range actually moved.
         /// </summary>
+        /// <summary>
+        /// Sets the lyric text palette (the game's Text colour setting) and repaints whatever is already built:
+        /// every cell, the furigana, the syllable markers, the backing vocals and the unrevealed pace bar.
+        /// </summary>
+        public void SetTextColours(LyricTextColours colours)
+        {
+            if (textColours == colours)
+                return;
+
+            textColours = colours;
+
+            for (int i = 0; i < cells.Length; i++)
+                RefreshCell(i);
+
+            foreach (var run in furigana)
+            {
+                run.Progress.Colour = colours.Typed;
+                run.HighlightedKana = -1;
+                refreshFurigana(run);
+            }
+
+            foreach (var marker in syllableMarkers)
+                marker.Colour = colours.Untyped;
+
+            foreach (var text in backingTexts)
+                text.Colour = colours.Untyped;
+
+            if (unrevealedPaceBar.IsNotNull())
+                unrevealedPaceBar.Colour = colours.Untyped.Opacity(0.25f);
+        }
+
         public void SetTimingTintColours(Color4 early, Color4 late)
         {
             if (timingTintEarly == early && timingTintLate == late)
@@ -2142,17 +2180,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // engine's effective ladder rather than the default one (see TimingTintColour). It is
             // resolved only while its setting is on and wins over the sync ramp above when both are.
             Color4? timingTint = timingTintEnabled && source.State == CellState.Correct && source.JudgedDelta is double judged
-                ? TimingTintColour(judged, timingWindows(), source.JudgedPastRushCap, timingTintMin, timingTintMax, timingTintEarly, timingTintLate)
+                ? TimingTintColour(judged, timingWindows(), source.JudgedPastRushCap, timingTintMin, timingTintMax, timingTintEarly, timingTintLate, textColours)
                 : null;
 
             bool inSungSyllable = litCells[cellIndex];
             float brightnessAmount = textHighlightAmount(cellIndex);
 
             if (source.IsOnset && source.State == CellState.Untyped)
-                return TypeBeatStyle.ShorthandOnsetCharForBrightness(inSungSyllable ? sungBrightness * brightnessAmount : 0);
+                return textColours.ShorthandOnset(inSungSyllable ? sungBrightness * brightnessAmount : 0);
 
             return CellFillColour(source.State, isFreestyle: false, inSungSyllable, syncQuality, sungBrightness * brightnessAmount,
-                timingTint: timingTint);
+                timingTint: timingTint, text: textColours);
         }
 
         public void RefreshCell(int cellIndex)
@@ -2424,7 +2462,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 return;
             run.HighlightedKana = count;
             bool complete = count == run.Group.Reading.Length;
-            run.Text.Colour = complete ? TypeBeatStyle.TypedChar : TypeBeatStyle.UntypedChar;
+            run.Text.Colour = complete ? textColours.Typed : textColours.Untyped;
             run.Progress.Text = !complete && count > 0 ? run.Group.Reading[..count] : string.Empty;
             positionFuriganaProgress(run);
         }
