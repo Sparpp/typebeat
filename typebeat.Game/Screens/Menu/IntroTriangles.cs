@@ -172,11 +172,11 @@ namespace typebeat.Game.Screens.Menu
             private const double keyboard_rest = keyboard_spin + IntroKeyboard.SPIN_DURATION;
 
             /// <summary>
-            /// A new flash every 22 ms, the rate the old intro's glitch squares appeared at, so there is one flash for each
-            /// square it would have shown. Each lights up one keycap for 66 ms with no fade, so three are lit at a time.
+            /// A new flash every 44 ms, half the rate the old intro's glitch squares appeared at. Each lights up one keycap for
+            /// 66 ms with no fade, so one or two are lit at a time.
             /// Which keycap, and how bright, follows the square: see <see cref="flashKeycap"/>.
             /// </summary>
-            private const double flash_interval = 22;
+            private const double flash_interval = 44;
 
             private const double flash_length = 66;
 
@@ -294,8 +294,8 @@ namespace typebeat.Game.Screens.Menu
             }
 
             /// <summary>
-            /// The keycap the <paramref name="n"/>th flash lights up, standing for the glitch square the old intro would have
-            /// shown in its place. Like those squares, it is (random + 0.2) * 80 units wide, so 16 to 96, and an outline or
+            /// The keycap the <paramref name="n"/>th flash lights up, standing for a glitch square like the old intro's. Like
+            /// those squares, it is (random + 0.2) * 80 units wide, so 16 to 96, and an outline or
             /// filled at even odds, so the flashes keep the squares' even mix of big and small, bright and dim. It lights the
             /// keycap nearest the spot of its cell that no flash has lit yet and that keeps clear of the keycaps still lit,
             /// drawn at the point of the comp's range of keycap sizes (a quarter of full size to full) that the square's size
