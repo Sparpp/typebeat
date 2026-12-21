@@ -3,7 +3,6 @@
 
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Containers;
 using osu.Framework.Screens;
 using typebeat.Game.Graphics.Containers;
 
@@ -16,12 +15,6 @@ namespace typebeat.Game.Screens
 
         private readonly ParallaxContainer parallaxContainer;
 
-        /// <summary>
-        /// Drawn in front of the screens' backgrounds and behind the screens themselves: where the footer's buttons are drawn while
-        /// they sit behind a screen's content (see <see cref="OsuScreen.FooterBehindScreenWhileIn"/>).
-        /// </summary>
-        public readonly Container UnderScreens;
-
         protected float ParallaxAmount => parallaxContainer.ParallaxAmount;
 
         public new MarginPadding Padding
@@ -32,15 +25,10 @@ namespace typebeat.Game.Screens
 
         public OsuScreenStack()
         {
-            InternalChildren = new Drawable[]
+            InternalChild = parallaxContainer = new ParallaxContainer
             {
-                parallaxContainer = new ParallaxContainer
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    Child = backgroundScreenStack = new BackgroundScreenStack { RelativeSizeAxes = Axes.Both },
-                },
-                // Added before any screen, so the screens are drawn in front of it.
-                UnderScreens = new Container { RelativeSizeAxes = Axes.Both },
+                RelativeSizeAxes = Axes.Both,
+                Child = backgroundScreenStack = new BackgroundScreenStack { RelativeSizeAxes = Axes.Both },
             };
 
             ScreenPushed += screenPushed;

@@ -11,6 +11,7 @@ using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Screens;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Overlays;
@@ -42,10 +43,11 @@ namespace typebeat.Game.Screens
         public virtual bool ShowFooter => false;
 
         /// <summary>
-        /// Whether the footer's buttons sit behind this screen's content while they are in, and come in front of it only while they are
-        /// out (the mouse near them, or their overlay open).
+        /// Where in this screen's content the footer's buttons are drawn while they sit in, so what is drawn after it covers them, or
+        /// null to draw them in front of the screen. They come in front while they are out (the mouse near them, or their overlay open).
         /// </summary>
-        public virtual bool FooterBehindScreenWhileIn => false;
+        [CanBeNull]
+        public virtual Container FooterButtonsBehindContent => null;
 
         public virtual bool AllowExternalScreenChange => false;
 

@@ -11,7 +11,6 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
-using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays.Mods;
 using typebeat.Game.Rulesets.Mods;
@@ -126,8 +125,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// While the buttons are in, they are drawn behind song select's content (in front of its background), so the details panel
-        /// covers them; they come in front while out, which the mouse makes happen over the panel too.
+        /// While the buttons are in, they are drawn behind song select's panels (in front of the rest of it, as when out), so the
+        /// details panel covers them; they come in front while out, which the mouse makes happen over the panel too.
         /// </summary>
         [Test]
         public void TestColumnSitsBehindSongSelectUntilItComesOut()
@@ -135,13 +134,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             enterSongSelect();
 
             AddUntilStep("behind the screen while in", footerInFront, () => Is.False);
-            AddAssert("in front of the background", () =>
-            {
-                var stack = (OsuScreenStack)Game.ScreenStack;
-                var proxy = stack.UnderScreens.Children.Single();
-                var children = stack.ChildrenOfType<Drawable>().Where(d => d.Parent == stack).ToList();
-                return children.IndexOf(stack.UnderScreens) > children.FindIndex(d => d is ParallaxContainer) && proxy.IsProxy;
-            });
+            AddAssert("drawn inside song select", () => ((OsuScreen)Game.ScreenStack.CurrentScreen).FooterButtonsBehindContent!.Children.SingleOrDefault()?.IsProxy == true);
 
             moveMouseTo("onto the top of mods, where the details panel covers it", () => new Vector2(15, (top(modsButton) + bottom(modsButton)) / 2));
             AddUntilStep("both come out", () => widthInView(modsButton) > 60 && widthInView(randomButton) > 60);

@@ -145,7 +145,13 @@ namespace typebeat.Game.Screens.Select
         public override bool ShowFooter => true;
 
         // The column at the left edge would otherwise cover the details panel's typing pace graph.
-        public override bool FooterBehindScreenWhileIn => true;
+        public override Container FooterButtonsBehindContent => footerButtonsBehindPanels;
+
+        private readonly Container footerButtonsBehindPanels = new Container
+        {
+            Name = "Footer buttons behind the panels",
+            RelativeSizeAxes = Axes.Both,
+        };
 
         private Sample? errorSample;
 
@@ -255,6 +261,8 @@ namespace typebeat.Game.Screens.Select
                                     Padding = new MarginPadding { Bottom = -ScreenFooter.HEIGHT },
                                     Child = carousel,
                                 },
+                                // In front of the darkening gradients and the hand, as the footer's column is when out.
+                                footerButtonsBehindPanels,
                                 // The panels are in front of the hand. They never reach down to its cards (see Update), but the band
                                 // of the screen the hand takes input in reaches up beside them.
                                 leftWing = new Container
