@@ -67,7 +67,7 @@ namespace typebeat.Game.Screens.OnlinePlay
                 Rotation = -90,
                 Shear = OsuGame.SHEAR,
                 CornerRadius = CORNER_RADIUS,
-                Size = new Vector2(BUTTON_WIDTH, FooterButtonMods.BAR_HEIGHT),
+                Size = new Vector2(FooterButtonMods.BAR_WIDTH, FooterButtonMods.BAR_HEIGHT),
                 Masking = true,
                 EdgeEffect = new EdgeEffectParameters
                 {

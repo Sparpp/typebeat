@@ -13,9 +13,12 @@ using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays.Mods;
+using typebeat.Game.Database;
+using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Screens;
+using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Footer;
 using typebeat.Game.Screens.Play.HUD;
 using typebeat.Game.Screens.Play.Leaderboards;
@@ -27,14 +30,18 @@ using osuTK.Input;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// Song select's footer buttons as the whole game places them: mods and random in a column down the left edge of the screen,
-    /// turned a quarter turn clockwise with their icons and text upright, in until the mouse comes near.
+    /// Song select's footer buttons as the whole game places them: mods, random and options in a column down the left edge of the
+    /// screen, turned a quarter turn clockwise with their icons and text upright, in until the mouse comes near.
     /// </summary>
     public partial class TestSceneSongSelectFooterButtons : OsuGameTestScene
     {
         private FooterButtonMods modsButton => Game.ChildrenOfType<FooterButtonMods>().Single();
 
         private FooterButtonRandom randomButton => Game.ChildrenOfType<FooterButtonRandom>().Single();
+
+        private FooterButtonOptions optionsButton => Game.ChildrenOfType<FooterButtonOptions>().Single();
+
+        private ScreenFooterButton[] allButtons => new ScreenFooterButton[] { modsButton, randomButton, optionsButton };
 
         private ModSelectOverlay modOverlay => Game.ChildrenOfType<ModSelectOverlay>().Single();
 
@@ -80,7 +87,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             moveMouseTo("to the middle of the screen", () => screen.DrawSize / 2);
             AddUntilStep("the footer buttons are there", () => Game.ChildrenOfType<FooterButtonMods>().SingleOrDefault() is { IsLoaded: true }
-                                                               && Game.ChildrenOfType<FooterButtonRandom>().SingleOrDefault() is { IsLoaded: true });
+                                                               && Game.ChildrenOfType<FooterButtonRandom>().SingleOrDefault() is { IsLoaded: true }
+                                                               && Game.ChildrenOfType<FooterButtonOptions>().SingleOrDefault() is { IsLoaded: true });
             AddWaitStep("let them come in", 10);
         }
 
@@ -89,33 +97,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             enterSongSelect();
 
-            AddAssert("only the two buttons", () => footer.ChildrenOfType<ScreenFooterButton>().Count(), () => Is.EqualTo(2));
-            AddUntilStep("mods above random, the spacing between them", () => top(randomButton) - bottom(modsButton), () => Is.EqualTo(7).Within(0.5f));
-            AddUntilStep("as tall as they were wide", () => bottom(modsButton) - top(modsButton), () => Is.EqualTo(116).Within(0.5f));
-            AddAssert("the column in the middle of the screen's height", () => (top(modsButton) + bottom(randomButton)) / 2, () => Is.EqualTo(screen.DrawHeight / 2).Within(0.5f));
+            AddAssert("the three buttons", () => footer.ChildrenOfType<ScreenFooterButton>().Count(), () => Is.EqualTo(3));
+            AddUntilStep("mods above random above options, the spacing between them", () => top(randomButton) - bottom(modsButton) is > 6.5f and < 7.5f
+                                                                                          && top(optionsButton) - bottom(randomButton) is > 6.5f and < 7.5f);
+            AddUntilStep("as tall as they are wide", () => bottom(modsButton) - top(modsButton), () => Is.EqualTo(ScreenFooterButton.BUTTON_WIDTH).Within(0.5f));
+            AddAssert("the column starts where the column of two, 116 each, started", () => top(modsButton), () => Is.EqualTo(screen.DrawHeight / 2 - (2 * 116 + 7) / 2f).Within(0.5f));
+            AddAssert("the three take little more than those two did", () => bottom(optionsButton) - top(modsButton), () => Is.LessThan(2 * 116 + 7 + 36));
             AddAssert("no bar behind them", () => footerBackground.IsPresent, () => Is.False);
-            AddUntilStep("both in, with their tops out of the left edge", () => widthInView(modsButton) is > 20 and < 45 && widthInView(randomButton) is > 20 and < 45);
-            AddAssert("their icons and text upright", () => new ScreenFooterButton[] { modsButton, randomButton }.All(b =>
-                b.ChildrenOfType<SpriteIcon>().All(upright) && b.ChildrenOfType<SpriteText>().All(upright)));
+            AddUntilStep("all in, with their tops out of the left edge", () => allButtons.All(b => widthInView(b) is > 20 and < 45));
+            AddAssert("their icons and text upright", () => allButtons.All(b => b.ChildrenOfType<SpriteIcon>().All(upright) && b.ChildrenOfType<SpriteText>().All(upright)));
 
             foreach (var (name, position) in new (string, Func<Vector2>)[]
                      {
                          ("right of mods", () => new Vector2(100, (top(modsButton) + bottom(modsButton)) / 2)),
                          ("above mods", () => new Vector2(30, top(modsButton) - 40)),
-                         ("below random", () => new Vector2(30, bottom(randomButton) + 40)),
+                         ("below options", () => new Vector2(30, bottom(optionsButton) + 40)),
                      })
             {
                 moveMouseTo(name, position);
-                AddUntilStep("both come out", () => widthInView(modsButton) > 60 && widthInView(randomButton) > 60);
-                AddAssert("their icons and text still upright", () => modsButton.ChildrenOfType<SpriteText>().All(upright) && randomButton.ChildrenOfType<SpriteText>().All(upright));
+                AddUntilStep("all come out", () => allButtons.All(b => widthInView(b) > 60));
+                AddAssert("their icons and text still upright", () => allButtons.All(b => b.ChildrenOfType<SpriteText>().All(upright)));
 
                 moveMouseTo("away", () => screen.DrawSize / 2);
-                AddUntilStep("both go back in", () => widthInView(modsButton) < 45 && widthInView(randomButton) < 45);
+                AddUntilStep("all go back in", () => allButtons.All(b => widthInView(b) < 45));
             }
 
             moveMouseTo("well above them", () => new Vector2(30, top(modsButton) - 150));
             AddWaitStep("wait", 10);
-            AddAssert("both stay in", () => widthInView(modsButton) < 45 && widthInView(randomButton) < 45);
+            AddAssert("all stay in", () => allButtons.All(b => widthInView(b) < 45));
 
             moveMouseTo("near them again", () => new Vector2(100, (top(modsButton) + bottom(modsButton)) / 2));
             AddUntilStep("both come out", () => widthInView(randomButton), () => Is.GreaterThan(60));
@@ -157,6 +166,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// Whether the buttons are drawn in front of the screen, rather than behind its content.
         /// </summary>
         private bool footerInFront() => !footer.ButtonsBehindScreen;
+
+        [Test]
+        public void TestOptionsListOpensTheEditorFromTheKeyboard()
+        {
+            AddStep("a map", () =>
+            {
+                var ruleset = Game.Realm.Run(r => r.Find<RulesetInfo>(new TypeBeatRuleset().RulesetInfo.ShortName)!.Detach());
+                var working = Game.BeatmapManager.CreateNew(ruleset, API.LocalUser.Value);
+                Game.BeatmapManager.Save(working.BeatmapInfo, working.Beatmap);
+            });
+
+            enterSongSelect();
+
+            AddUntilStep("it is selected", () => Game.Beatmap.IsDefault, () => Is.False);
+            AddUntilStep("options can be used", () => optionsButton.Enabled.Value);
+            AddStep("press the options key", () => InputManager.Key(Key.F3));
+            AddUntilStep("its list is open", () => Game.ChildrenOfType<FooterButtonOptions.Popover>().SingleOrDefault()?.State.Value, () => Is.EqualTo(Visibility.Visible));
+            AddStep("press 4, edit", () => InputManager.Key(Key.Number4));
+            AddUntilStep("the editor opens", () => Game.ScreenStack.CurrentScreen is Editor);
+        }
 
         [Test]
         public void TestSelectedModsShowUprightBesideTheModsButton()
@@ -208,7 +237,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("press the mods key", () => InputManager.Key(Key.F1));
             AddUntilStep("the mod overlay closes", () => modOverlay.State.Value, () => Is.EqualTo(Visibility.Hidden));
             AddUntilStep("the bar is gone", () => footerBackground.IsPresent, () => Is.False);
-            AddUntilStep("both are in again", () => widthInView(modsButton) is > 20 and < 45 && widthInView(randomButton) is > 20 and < 45);
+            AddUntilStep("all are in again", () => allButtons.All(b => widthInView(b) is > 20 and < 45));
         }
 
         [Test]

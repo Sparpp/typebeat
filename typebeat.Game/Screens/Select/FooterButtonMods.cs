@@ -40,6 +40,11 @@ namespace typebeat.Game.Screens.Select
 
         public const float BAR_HEIGHT = 30f;
 
+        /// <summary>
+        /// The selected-mods bar's width: what the button's was when the bar sat above it.
+        /// </summary>
+        public const float BAR_WIDTH = 116;
+
         private const float mod_display_portion = 0.65f;
 
         private readonly BindableWithCurrent<IReadOnlyList<Mod>> mods = new BindableWithCurrent<IReadOnlyList<Mod>>(Array.Empty<Mod>());
@@ -111,7 +116,7 @@ namespace typebeat.Game.Screens.Select
                     Rotation = -90,
                     Shear = shear,
                     CornerRadius = CORNER_RADIUS,
-                    Size = new Vector2(BUTTON_WIDTH, BAR_HEIGHT),
+                    Size = new Vector2(BAR_WIDTH, BAR_HEIGHT),
                     Masking = true,
                     EdgeEffect = new EdgeEffectParameters
                     {

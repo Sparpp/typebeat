@@ -29,7 +29,11 @@ namespace typebeat.Game.Screens.Footer
         public const int CORNER_RADIUS = 10;
 
         public const int HEIGHT = 75;
-        public const int BUTTON_WIDTH = 116;
+        /// <summary>
+        /// The button's width before the footer turns it (see <see cref="ScreenFooterButtonRow"/>), so its length down the column. Three
+        /// fit, with the spacing between them, in the space two buttons 116 long took, and a little below it (the owner's marked area).
+        /// </summary>
+        public const int BUTTON_WIDTH = 86;
 
         /// <summary>
         /// If this footer button controls the visibility of an overlay, it will be bound to this bindable.
@@ -213,7 +217,8 @@ namespace typebeat.Game.Screens.Footer
                             Anchor = Anchor.BottomCentre,
                             Origin = Anchor.Centre,
                             Y = -CORNER_RADIUS,
-                            Size = new Vector2(100, 5),
+                            // As far in from the ends as when the button was 116 wide and this 100.
+                            Size = new Vector2(BUTTON_WIDTH - 16, 5),
                             Masking = true,
                             CornerRadius = 3,
                             Child = bar = new Box

@@ -389,7 +389,7 @@ namespace typebeat.Game.Input.Bindings
         [LocalisableDescription(typeof(GlobalActionKeyBindingStrings), nameof(GlobalActionKeyBindingStrings.SelectPreviousRandom))]
         SelectPreviousRandom,
 
-        // The classic song select's Options button (see SongSelectChoice); the current song select has none.
+        // Song select's Options button, in the current song select and the classic one (see SongSelectChoice).
         [LocalisableDescription(typeof(GlobalActionKeyBindingStrings), nameof(GlobalActionKeyBindingStrings.ToggleBeatmapOptions))]
         ToggleBeatmapOptions,
 

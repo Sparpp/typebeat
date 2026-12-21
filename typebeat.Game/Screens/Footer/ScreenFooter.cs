@@ -37,6 +37,11 @@ namespace typebeat.Game.Screens.Footer
         private const float content_left = OsuGame.SCREEN_EDGE_MARGIN + 300;
 
         private const float delay_per_button = 30;
+
+        /// <summary>
+        /// How far above the middle of the screen's height the column of buttons starts.
+        /// </summary>
+        private const float column_top_above_middle = (2 * 116 + ScreenFooterButtonRow.SPACING) / 2;
         private const double transition_duration = 500;
 
         // Disable masking because it breaks due to the height of this container being less than the displayed content.
@@ -138,11 +143,10 @@ namespace typebeat.Game.Screens.Footer
 
             overlayContentContainer.Padding = new MarginPadding { Left = content_left + buttonRow.ButtonsWidth };
 
-            // The column of buttons down the left edge, in the middle of the screen's height. Counted from every button the screen gave,
-            // those an overlay hides for a while included, so it stays put while one is open.
-            int count = visibleButtons.Count + temporarilyHiddenButtons.Count;
-            float length = count * ScreenFooterButton.BUTTON_WIDTH + Math.Max(0, count - 1) * ScreenFooterButtonRow.SPACING;
-            buttonRow.Y = -((Parent?.DrawHeight ?? DrawHeight) + length) / 2;
+            // The column of buttons down the left edge, from a fixed point above the middle of the screen's height: the top of the
+            // column when it held two buttons 116 long, centred. More buttons reach further down, and the column never moves while an
+            // overlay hides some of them.
+            buttonRow.Y = -((Parent?.DrawHeight ?? DrawHeight) / 2 + column_top_above_middle);
 
             updateButtonsPlacement();
         }

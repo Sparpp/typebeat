@@ -406,6 +406,11 @@ namespace typebeat.Game.Screens.Select
                     if (!carousel.PreviousRandom())
                         errorSample?.Play();
                 }
+            },
+            new FooterButtonOptions
+            {
+                StraightEdges = true,
+                Hotkey = GlobalAction.ToggleBeatmapOptions,
             }
         };
 
@@ -1393,6 +1398,8 @@ namespace typebeat.Game.Screens.Select
 
             yield return new OsuMenuItem(CommonStrings.Collections) { Items = collectionItems };
         }
+
+        public void ManageCollections() => manageCollectionsDialog?.Show();
 
         public void Delete(BeatmapSetInfo beatmapSet) => dialogOverlay?.Push(new BeatmapDeleteDialog(beatmapSet));
 
