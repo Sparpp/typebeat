@@ -44,7 +44,6 @@ using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Input;
 using typebeat.Game.Input.Bindings;
-using typebeat.Game.IO;
 using typebeat.Game.IPC;
 using typebeat.Game.IPC.DataSources;
 using typebeat.Game.Localisation;
@@ -168,8 +167,6 @@ namespace typebeat.Game
         private readonly ScreenshotManager screenshotManager = new ScreenshotManager();
 
         private SentryLogger sentryLogger;
-
-        public virtual StableStorage GetStorageForStableInstall() => null;
 
         private float toolbarOffset => (Toolbar?.Position.Y ?? 0) + (Toolbar?.DrawHeight ?? 0);
 

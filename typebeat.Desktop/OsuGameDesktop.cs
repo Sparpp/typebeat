@@ -4,8 +4,6 @@
 using System;
 using System.IO;
 using System.Reflection;
-using System.Runtime.Versioning;
-using Microsoft.Win32;
 using typebeat.Desktop.IPC;
 using typebeat.Desktop.Performance;
 using typebeat.Desktop.Security;
@@ -18,7 +16,6 @@ using typebeat.Game.Updater;
 using typebeat.Desktop.MacOS;
 using typebeat.Desktop.Windows;
 using osu.Framework.Allocation;
-using typebeat.Game.IO;
 using typebeat.Game.IPC;
 using typebeat.Game.Performance;
 using typebeat.Game.Rulesets.TypeBeat.Import;
@@ -50,68 +47,6 @@ namespace typebeat.Desktop
         public OsuGameDesktop(string[]? args = null)
             : base(args)
         {
-        }
-
-        public override StableStorage? GetStorageForStableInstall()
-        {
-            try
-            {
-                if (Host is DesktopGameHost desktopHost)
-                {
-                    string? stablePath = getStableInstallPath();
-                    if (!string.IsNullOrEmpty(stablePath))
-                        return new StableStorage(stablePath, desktopHost);
-                }
-            }
-            catch (Exception)
-            {
-                Logger.Log("Could not find a stable install", LoggingTarget.Runtime, LogLevel.Important);
-            }
-
-            return null;
-        }
-
-        private string? getStableInstallPath()
-        {
-            static bool checkExists(string p) => Directory.Exists(Path.Combine(p, "Songs")) || File.Exists(Path.Combine(p, "type!beat.cfg"));
-
-            string? stableInstallPath;
-
-            if (OperatingSystem.IsWindows())
-            {
-                try
-                {
-                    stableInstallPath = getStableInstallPathFromRegistry("osustable.File.osz");
-
-                    if (!string.IsNullOrEmpty(stableInstallPath) && checkExists(stableInstallPath))
-                        return stableInstallPath;
-
-                    stableInstallPath = getStableInstallPathFromRegistry("type!beat");
-
-                    if (!string.IsNullOrEmpty(stableInstallPath) && checkExists(stableInstallPath))
-                        return stableInstallPath;
-                }
-                catch
-                {
-                }
-            }
-
-            stableInstallPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"type!beat");
-            if (checkExists(stableInstallPath))
-                return stableInstallPath;
-
-            stableInstallPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".osu");
-            if (checkExists(stableInstallPath))
-                return stableInstallPath;
-
-            return null;
-        }
-
-        [SupportedOSPlatform("windows")]
-        private string? getStableInstallPathFromRegistry(string progId)
-        {
-            using (RegistryKey? key = Registry.ClassesRoot.OpenSubKey(progId))
-                return key?.OpenSubKey(WindowsAssociationManager.SHELL_OPEN_COMMAND)?.GetValue(string.Empty)?.ToString()?.Split('"')[1].Replace("type!beat.exe", "");
         }
 
         public static bool IsPackageManaged => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OSU_EXTERNAL_UPDATE_PROVIDER"));
