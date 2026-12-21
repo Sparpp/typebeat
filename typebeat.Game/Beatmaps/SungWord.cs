@@ -4,10 +4,12 @@
 namespace typebeat.Game.Beatmaps
 {
     /// <summary>
-    /// One word of a map's lyrics and when it is sung, as the mapper timed it (see <see cref="Rulesets.Ruleset.GetSungWords"/>).
+    /// One word of a map's lyrics and when it is sung, as the mapper timed it (see <see cref="Rulesets.Ruleset.GetSungWords"/>),
+    /// or one syllable of a word the mapper split into syllables.
     /// </summary>
-    /// <param name="Text">The word as the lyrics write it.</param>
-    /// <param name="StartTime">When the word starts being sung (ms).</param>
+    /// <param name="Text">The word, or the syllable, as the lyrics write it.</param>
+    /// <param name="StartTime">When it starts being sung (ms).</param>
     /// <param name="EndTime">When it stops being sung (ms).</param>
-    public readonly record struct SungWord(string Text, double StartTime, double EndTime);
+    /// <param name="ContinuesWord">Whether this is a later syllable of the word before it, rather than a word of its own.</param>
+    public readonly record struct SungWord(string Text, double StartTime, double EndTime, bool ContinuesWord = false);
 }

@@ -9,28 +9,54 @@ using typebeat.Game.Beatmaps;
 namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
-    /// Picks the beatdrop map's words the intro shows in place of its resting keyboard. Words go by when they start: each one shows
-    /// from its start until the next one starts, so a word stays up through a pause until the next replaces it.
+    /// Picks the beatdrop map's words the intro shows. Words go by when they start: each one shows from its start until the
+    /// next one starts, so a word stays up through a pause until the next replaces it. A word split into syllables fills in
+    /// one syllable at a time.
     /// </summary>
     public static class IntroLyrics
     {
         /// <summary>
-        /// How much of the stretch a word has to be showing for the words to show at all.
+        /// How much of the stretch a word has to be showing for <see cref="Between"/> to show the words at all.
         /// </summary>
         public const double MIN_SHOWN_SHARE = 0.5;
 
         /// <summary>
-        /// The words to show between <paramref name="from"/> and <paramref name="to"/>, in order, each timed from its start
-        /// to the next one's start (the last to <paramref name="to"/>), or null when a word would show for less than
-        /// <see cref="MIN_SHOWN_SHARE"/> of the stretch, which is when the first word starts too late into it. A word still
-        /// being sung as the stretch begins shows from its beginning; words sung before that are left out.
+        /// The words (and syllables) to show between <paramref name="from"/> and <paramref name="to"/>, in order, each timed
+        /// from its start to the next one's start (the last to <paramref name="to"/>). A word still being sung as the stretch
+        /// begins shows from its beginning, with the syllables it has reached by then; words sung before that are left out.
         /// </summary>
-        public static IReadOnlyList<SungWord>? Between(IEnumerable<SungWord> words, double from, double to)
+        public static IReadOnlyList<SungWord> Shown(IEnumerable<SungWord> words, double from, double to)
         {
-            var starts = words.Where(w => w.StartTime < to && (w.StartTime >= from || w.EndTime > from))
-                              .Select(w => w with { StartTime = Math.Max(w.StartTime, from) })
-                              .OrderBy(w => w.StartTime)
-                              .ToList();
+            // Each piece with the word it belongs to, so a word's syllables stand or fall together.
+            var pieces = new List<(SungWord Piece, int Word)>();
+            int word = -1;
+
+            foreach (var piece in words)
+            {
+                if (!piece.ContinuesWord || word < 0)
+                    word++;
+
+                pieces.Add((piece, word));
+            }
+
+            var starts = new List<SungWord>();
+
+            foreach (var group in pieces.GroupBy(p => p.Word))
+            {
+                var wordPieces = group.Select(p => p.Piece).Where(p => p.StartTime < to).ToList();
+
+                if (wordPieces.Count == 0 || wordPieces.Max(p => p.EndTime) <= from)
+                    continue;
+
+                // What has been sung of the word by the time the stretch begins shows at once, as one piece.
+                var begun = wordPieces.Where(p => p.StartTime <= from).ToList();
+                if (begun.Count > 0)
+                    starts.Add(new SungWord(string.Concat(begun.Select(p => p.Text)), from, from, begun[0].ContinuesWord));
+
+                starts.AddRange(wordPieces.Where(p => p.StartTime > from));
+            }
+
+            starts = starts.OrderBy(p => p.StartTime).ToList();
 
             var shown = new List<SungWord>();
 
@@ -43,6 +69,17 @@ namespace typebeat.Game.Screens.Menu
                     shown.Add(starts[i] with { EndTime = until });
             }
 
+            return shown;
+        }
+
+        /// <summary>
+        /// <see cref="Shown"/>, or null when a word would show for less than <see cref="MIN_SHOWN_SHARE"/> of the stretch,
+        /// which is when the first word starts too late into it.
+        /// </summary>
+        public static IReadOnlyList<SungWord>? Between(IEnumerable<SungWord> words, double from, double to)
+        {
+            var shown = Shown(words, from, to);
+
             if (shown.Count == 0 || to - shown[0].StartTime < MIN_SHOWN_SHARE * (to - from))
                 return null;
 
@@ -50,24 +87,28 @@ namespace typebeat.Game.Screens.Menu
         }
 
         /// <summary>
-        /// The word showing at <paramref name="time"/>, or null before the first.
+        /// The text showing at <paramref name="time"/>: the word, as far as its syllables have got. Null before the first.
         /// </summary>
-        /// <param name="words">The words as <see cref="Between"/> gives them.</param>
+        /// <param name="words">The words as <see cref="Shown"/> gives them.</param>
         /// <param name="time">The moment, on the same clock as the words.</param>
         public static string? SungAt(IReadOnlyList<SungWord> words, double time)
         {
-            string? sung = null;
+            int current = -1;
 
-            foreach (var word in words)
+            for (int i = 0; i < words.Count && words[i].StartTime <= time; i++)
             {
-                if (word.StartTime > time)
-                    break;
-
-                if (time < word.EndTime)
-                    sung = word.Text;
+                if (time < words[i].EndTime)
+                    current = i;
             }
 
-            return sung;
+            if (current < 0)
+                return null;
+
+            int first = current;
+            while (first > 0 && words[first].ContinuesWord)
+                first--;
+
+            return string.Concat(words.Skip(first).Take(current - first + 1).Select(w => w.Text));
         }
     }
 }

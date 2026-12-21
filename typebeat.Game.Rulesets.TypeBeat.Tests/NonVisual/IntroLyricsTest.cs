@@ -72,6 +72,67 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void SyllablesFillInOneAtATime()
+        {
+            var words = IntroLyrics.Shown(new[] { new SungWord("ap", 1100, 1300), new SungWord("ple", 1300, 1500, true), new SungWord("pie", 1600, 1700) }, from, to);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(IntroLyrics.SungAt(words, 1200), Is.EqualTo("ap"));
+                Assert.That(IntroLyrics.SungAt(words, 1300), Is.EqualTo("apple"));
+                Assert.That(IntroLyrics.SungAt(words, 1550), Is.EqualTo("apple"));
+                Assert.That(IntroLyrics.SungAt(words, 1600), Is.EqualTo("pie"));
+            });
+        }
+
+        [Test]
+        public void WordHalfSungAsTheStretchBeginsShowsTheSyllablesReached()
+        {
+            var words = IntroLyrics.Shown(new[] { new SungWord("ba", 800, 900), new SungWord("na", 900, 1100, true), new SungWord("na", 1100, 1300, true) }, from, to);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(IntroLyrics.SungAt(words, from), Is.EqualTo("bana"));
+                Assert.That(IntroLyrics.SungAt(words, 1200), Is.EqualTo("banana"));
+                Assert.That(IntroLyrics.SungAt(words, 1999), Is.EqualTo("banana"));
+            });
+        }
+
+        [Test]
+        public void ShownHasNoShareRule()
+        {
+            Assert.That(IntroLyrics.Shown(new[] { new SungWord("late", 1900, 1950) }, from, to), Is.EqualTo(new[] { new SungWord("late", 1900, to) }));
+        }
+
+        [Test]
+        public void SungWordsComeSyllableBySyllable()
+        {
+            var beatmap = new Beatmap();
+            beatmap.HitObjects.Add(new TypeBeatHitObject
+            {
+                Line = new LyricLine
+                {
+                    RawText = "apple pie",
+                    StartTime = 100,
+                    EndTime = 900,
+                    SingEndTime = 900,
+                    Units = new[]
+                    {
+                        new TimedUnit { Text = "apple", StartTime = 100, EndTime = 500, SyllableBoundaries = new[] { 300.0 }, SyllableSplits = new[] { 2 } },
+                        new TimedUnit { Text = "pie", StartTime = 500, EndTime = 900 },
+                    },
+                },
+            });
+
+            Assert.That(new TypeBeatRuleset().GetSungWords(beatmap), Is.EqualTo(new[]
+            {
+                new SungWord("ap", 100, 300),
+                new SungWord("ple", 300, 500, true),
+                new SungWord("pie", 500, 900),
+            }));
+        }
+
+        [Test]
         public void SungWordsDropFreestyleMarks()
         {
             var beatmap = new Beatmap();

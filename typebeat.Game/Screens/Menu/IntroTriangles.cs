@@ -90,6 +90,7 @@ namespace typebeat.Game.Screens.Menu
             private IntroKeyboard keyboard;
             private OsuSpriteText lyricText;
             private IReadOnlyList<SungWord> lyricWords;
+            private double lyricsFrom;
             private Container logoContainerSecondary;
             private LazerLogo lazerLogo;
 
@@ -112,7 +113,14 @@ namespace typebeat.Game.Screens.Menu
             [BackgroundDependencyLoader]
             private void load()
             {
-                lyricWords = IntroLyrics.Between(SungWords, keyboard_rest, logo_1);
+                // Words sung over at least half of frames 79.5 to 124.8 take the keyboard's place there and run on to the reveal.
+                // Otherwise the keyboard stays, and the words show from the logo on.
+                if (IntroLyrics.Between(SungWords, keyboard_rest, logo_1) != null)
+                    lyricsFrom = keyboard_rest;
+                else
+                    lyricsFrom = logo_1;
+
+                lyricWords = IntroLyrics.Shown(SungWords, lyricsFrom, logo_2);
 
                 InternalChildren = new Drawable[]
                 {
@@ -184,9 +192,10 @@ namespace typebeat.Game.Screens.Menu
             private const double keyboard_spin = 900;
 
             /// <summary>
-            /// The keyboard lands in pose 2 (frame 79.5). Until <see cref="logo_1"/> the beatdrop map's lyrics show in its place,
-            /// each word in the middle of the screen from when it starts being sung until the next one does, when a word shows
-            /// for at least half that stretch (see <see cref="IntroLyrics"/>). Otherwise the keyboard stays, at rest in pose 2.
+            /// The keyboard lands in pose 2 (frame 79.5). From here to the reveal the beatdrop map's lyrics show in its place,
+            /// each word in the middle of the screen from when it starts being sung until the next one does, filling in syllable by
+            /// syllable, when a word shows for at least half of the stretch to <see cref="logo_1"/> (see <see cref="IntroLyrics"/>).
+            /// Otherwise the keyboard stays at rest in pose 2 until <see cref="logo_1"/>, and the words show from there.
             /// </summary>
             private const double keyboard_rest = keyboard_spin + IntroKeyboard.SPIN_DURATION;
 
@@ -227,21 +236,14 @@ namespace typebeat.Game.Screens.Menu
                         keyboard.SpinIn();
                     }
 
-                    // With the lyrics showing, they take the keyboard's place; without, the keyboard stays until the logo.
-                    Drawable resting = lyricWords != null ? lyricText : keyboard;
-
-                    if (lyricWords != null)
+                    using (BeginDelayedSequence(lyricsFrom))
                     {
-                        using (BeginDelayedSequence(keyboard_rest))
-                        {
-                            keyboard.FadeOut().Expire();
-                            lyricText.FadeIn();
-                        }
+                        keyboard.FadeOut().Expire();
+                        lyricText.FadeIn();
                     }
 
                     using (BeginDelayedSequence(logo_1))
                     {
-                        resting.FadeOut().Expire();
 
                         // matching flyte curve y = 0.25x^2 + (max(0, x - 0.7) / 0.3) ^ 5
                         lazerLogo.FadeIn().ScaleTo(scale_start).Then().Delay(logo_scale_duration * 0.7f).ScaleTo(scale_start - scale_adjust, logo_scale_duration * 0.3f, Easing.InQuint);
@@ -253,6 +255,8 @@ namespace typebeat.Game.Screens.Menu
 
                     using (BeginDelayedSequence(logo_2))
                     {
+                        lyricText.FadeOut().Expire();
+
                         lazerLogo.FadeOut().OnComplete(_ =>
                         {
                             logoContainerSecondary.Remove(lazerLogo, true);
@@ -283,10 +287,7 @@ namespace typebeat.Game.Screens.Menu
                 else
                     caret.Alpha = 0;
 
-                if (now < keyboard_rest || now >= logo_1)
-                    return;
-
-                if (lyricWords != null)
+                if (now >= lyricsFrom && now < logo_2)
                     lyricText.Text = IntroLyrics.SungAt(lyricWords, now) ?? string.Empty;
             }
 
