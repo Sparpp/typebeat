@@ -257,14 +257,19 @@ namespace typebeat.Game.Screens.Menu
             }
 
             /// <summary>
-            /// The cell of the <paramref name="n"/>th flash in the 5 by 3 grid. Fake random, like a music shuffle: every cell
-            /// is used once before any repeats, never one still showing, and each is one of the five cells farthest from the
-            /// last three, so the flashes spread out instead of bunching up on one side.
+            /// The cell of the <paramref name="n"/>th flash in the 5 by 3 grid. Fake random, balanced around the centre: no cell
+            /// repeats before every cell has shown (there are fewer flashes than that, so in practice none repeats), none
+            /// lands where the last one still shows, and each is one of the three cells that best centre the last few flashes
+            /// on the screen, with a lean towards cells far from the last one. Runs no longer drift to one side.
             /// </summary>
             private int flashCell(int n)
             {
                 const int cells = 15;
                 int busyCount = Math.Max(1, (int)Math.Ceiling(flash_length / flash_interval) - 1);
+
+                // A cell's offset from the middle of the screen, in proportion to a 16:9 screen.
+                static double x(int c) => (c % 5 - 2) * 0.2 * 16 / 9;
+                static double y(int c) => (c / 5 - 1) * 0.3;
 
                 while (flashCells.Count <= n)
                 {
@@ -272,18 +277,27 @@ namespace typebeat.Game.Screens.Menu
                         flashBag.AddRange(Enumerable.Range(0, cells));
 
                     var busy = flashCells.TakeLast(busyCount).ToList();
-                    var recent = flashCells.TakeLast(3).ToList();
 
                     var candidates = flashBag.Where(c => !busy.Contains(c)).ToList();
                     if (candidates.Count == 0)
                         candidates = Enumerable.Range(0, cells).Where(c => !busy.Contains(c)).ToList();
 
-                    double distance(int c) => recent.Count == 0
-                        ? 0
-                        : recent.Min(r => Math.Sqrt(Math.Pow(c % 5 - r % 5, 2) + Math.Pow((c / 5 - r / 5) * 1.2, 2)));
+                    int pick;
 
-                    var ordered = candidates.OrderByDescending(distance).ThenBy(c => c).ToList();
-                    int pick = ordered[RNG.Next(Math.Min(5, ordered.Count))];
+                    if (flashCells.Count == 0)
+                        pick = candidates[RNG.Next(candidates.Count)];
+                    else
+                    {
+                        var recent = flashCells.TakeLast(3).ToList();
+                        double sumX = recent.Sum(x), sumY = recent.Sum(y);
+                        int last = flashCells[^1];
+
+                        double score(int c) => Math.Sqrt(Math.Pow(sumX + x(c), 2) + Math.Pow(sumY + y(c), 2))
+                                               - 0.35 * Math.Sqrt(Math.Pow(x(c) - x(last), 2) + Math.Pow(y(c) - y(last), 2));
+
+                        var ordered = candidates.OrderBy(score).ThenBy(c => c).ToList();
+                        pick = ordered[RNG.Next(Math.Min(3, ordered.Count))];
+                    }
 
                     flashCells.Add(pick);
                     flashBag.Remove(pick);
