@@ -877,16 +877,15 @@ namespace typebeat.Game.Screens.Menu
             };
         }
 
-        private static double distanceToOutline(Vector2 p, IReadOnlyList<Vector2> outline)
+        private static double distanceToOutline(double x, double y, IReadOnlyList<Vector2> outline)
         {
             bool inside = true;
             double sign = 0, nearest = double.PositiveInfinity;
 
             for (int i = 0; i < outline.Count; i++)
             {
-                var a = outline[i];
-                var b = outline[(i + 1) % outline.Count];
-                double ex = b.X - a.X, ey = b.Y - a.Y, px = p.X - a.X, py = p.Y - a.Y;
+                double ax = outline[i].X, ay = outline[i].Y, bx = outline[(i + 1) % outline.Count].X, by = outline[(i + 1) % outline.Count].Y;
+                double ex = bx - ax, ey = by - ay, px = x - ax, py = y - ay;
                 double cross = ex * py - ey * px;
 
                 if (cross != 0)
@@ -912,7 +911,7 @@ namespace typebeat.Game.Screens.Menu
             for (int y = 0; y < grid_height; y++)
             {
                 for (int x = 0; x < grid_width; x++)
-                    keyboard[y * grid_width + x] = distanceToOutline(new Vector2((float)((x + 0.5) * grid), (float)((y + 0.5) * grid)), outline) <= keyboard_gap;
+                    keyboard[y * grid_width + x] = distanceToOutline((x + 0.5) * grid, (y + 0.5) * grid, outline) <= keyboard_gap;
             }
 
             var rnd = random(unchecked(seed * 7919 + boxes.Count));
