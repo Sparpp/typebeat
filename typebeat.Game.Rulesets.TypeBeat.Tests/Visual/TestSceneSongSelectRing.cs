@@ -87,8 +87,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             waitForHand();
         }
 
-        [TearDownSteps]
-        public void TearDownSteps() => AddStep("difficulties behind off", () => config.SetValue(OsuSetting.SongSelectRingDifficultiesBehind, false));
+        public override void TearDownSteps()
+        {
+            base.TearDownSteps();
+            AddStep("difficulties behind off", () => config.SetValue(OsuSetting.SongSelectRingDifficultiesBehind, false));
+        }
 
         [Test]
         public void TestWedgesComeInFromTheSides()

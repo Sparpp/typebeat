@@ -415,11 +415,6 @@ namespace typebeat.Game.Screens.Select
     public readonly record struct HandPose(Vector2 Position, float Rotation);
 
     /// <summary>
-    /// Where and how a card in the ring is drawn (see <see cref="HandGeometry.Ring"/>): <see cref="Position"/> is its top centre,
-    /// <see cref="Scale"/> its size, <see cref="Brightness"/> and <see cref="Opacity"/> how it is shaded, and <see cref="Facing"/>
-    /// how far round the ring it is, from 1 at the front to -1 at the back.
-    /// </summary>
-    /// <summary>
     /// The shape of the ring of cards (see <see cref="HandGeometry.RingShapeFor"/>).
     /// </summary>
     /// <param name="Space">How far either side of the middle it may reach.</param>
@@ -435,5 +430,10 @@ namespace typebeat.Game.Screens.Select
         public float VisibleSlots => SlotsPerTurn / 2 - 0.5f;
     }
 
+    /// <summary>
+    /// Where and how a card in the ring is drawn (see <see cref="HandGeometry.Ring"/>): <see cref="Position"/> is its top centre,
+    /// <see cref="Scale"/> its size, <see cref="Brightness"/> and <see cref="Opacity"/> how it is shaded, and <see cref="Facing"/>
+    /// how far round the ring it is, from 1 at the front to -1 at the back.
+    /// </summary>
     public readonly record struct RingPose(Vector2 Position, Vector2 Scale, float Brightness, float Opacity, float Facing);
 }
