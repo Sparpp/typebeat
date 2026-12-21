@@ -53,6 +53,15 @@ namespace typebeat.Game.Screens.Menu
         public const double SPIN_DURATION = 425;
 
         /// <summary>
+        /// The keyboard's width in pose 2, and where <see cref="SpinIn"/> starts it: it shrinks from 20% of the screen
+        /// to 10% as it turns.
+        /// </summary>
+        public const float REST_WIDTH = 0.1f;
+
+        /// <inheritdoc cref="REST_WIDTH"/>
+        public const float START_WIDTH = 0.2f;
+
+        /// <summary>
         /// The focal length, in on-screen keyboard widths, at which the keyboard in pose 2 is exactly one keyboard width across.
         /// </summary>
         private const float focal_per_width = 3.931113f;
@@ -134,15 +143,18 @@ namespace typebeat.Game.Screens.Menu
 
         /// <summary>
         /// Puts the keyboard in its start pose and turns it to pose 2: counterclockwise seen from above through 110.62 degrees
-        /// while the view rises from 6 to 12.02 degrees, fast at first and slowing down.
+        /// while the view rises from 6 to 12.02 degrees and the keyboard shrinks from 20% to 10% of the width, all fast at first
+        /// and slowing down.
         /// </summary>
         public void SpinIn(double duration = SPIN_DURATION)
         {
             Spin = START_SPIN;
             Elevation = START_ELEVATION;
+            KeyboardWidth = START_WIDTH;
 
             this.TransformTo(nameof(Spin), REST_SPIN, duration, Easing.OutCubic);
             this.TransformTo(nameof(Elevation), REST_ELEVATION, duration, Easing.OutCubic);
+            this.TransformTo(nameof(KeyboardWidth), REST_WIDTH, duration, Easing.OutCubic);
         }
 
         private partial class KeyboardShape : Drawable
@@ -150,7 +162,7 @@ namespace typebeat.Game.Screens.Menu
             private float spin = REST_SPIN;
             private float tilt = REST_TILT;
             private float elevation = REST_ELEVATION;
-            private float keyboardWidth = 0.1f;
+            private float keyboardWidth = REST_WIDTH;
             private bool outlined = true;
             private readonly List<Vector2> positions = new List<Vector2> { new Vector2(0.5f) };
 

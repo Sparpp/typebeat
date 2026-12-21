@@ -39,7 +39,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("keyboard loaded", () => keyboard?.IsLoaded == true);
 
             AddStep("spin in", () => keyboard?.SpinIn());
-            AddUntilStep("settled in pose 2", () => keyboard?.Spin == IntroKeyboard.REST_SPIN && keyboard.Elevation == IntroKeyboard.REST_ELEVATION);
+            AddUntilStep("settled in pose 2", () => keyboard?.Spin == IntroKeyboard.REST_SPIN && keyboard.Elevation == IntroKeyboard.REST_ELEVATION && keyboard.KeyboardWidth == IntroKeyboard.REST_WIDTH);
             AddStep("spin in, ten times slower", () => keyboard?.SpinIn(IntroKeyboard.SPIN_DURATION * 10));
             AddStep("copies across the flash grid", () =>
             {
