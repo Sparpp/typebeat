@@ -507,10 +507,10 @@ namespace typebeat.Game.Screens.Select
         public abstract MenuItem[]? ContextMenuItems { get; }
 
         /// <summary>
-        /// The menu of a card for one difficulty whose mapset has no card of its own in the hand: what can be done with the difficulty,
-        /// then with the mapset.
+        /// The menu of a card for one difficulty (or the top of one, see <see cref="HandDifficultyTab"/>): what can be done with the
+        /// difficulty, then with its mapset.
         /// </summary>
-        protected static MenuItem[] CreateDifficultyMenu(BeatmapInfo beatmap, ISongSelect? songSelect, BeatmapManager beatmaps)
+        protected internal static MenuItem[] CreateDifficultyMenu(BeatmapInfo beatmap, ISongSelect? songSelect, BeatmapManager beatmaps)
         {
             if (songSelect == null)
                 return Array.Empty<MenuItem>();

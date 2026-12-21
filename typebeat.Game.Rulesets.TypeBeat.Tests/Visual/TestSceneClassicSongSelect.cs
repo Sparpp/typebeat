@@ -62,7 +62,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestAllThreeAreInTheSettings()
+        public void TestClassicIsInTheSettings()
         {
             AddUntilStep("open the settings", () =>
             {
@@ -70,25 +70,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 settings?.Show();
                 return settings != null;
             });
-            AddUntilStep("the classic song select and the difficulties behind the mapset can be turned on there", () =>
-            {
-                var captions = Game.ChildrenOfType<FormCheckBox>().Select(c => c.Caption.ToString()).ToHashSet();
-                return captions.Contains(SongSelectExperimentalSettings.CLASSIC_CAPTION) && captions.Contains(SongSelectExperimentalSettings.DIFFICULTIES_BEHIND_CAPTION);
-            });
+            AddUntilStep("the classic song select can be turned on there",
+                () => Game.ChildrenOfType<FormCheckBox>().Any(c => c.Caption.ToString() == SongSelectExperimentalSettings.CLASSIC_CAPTION));
         }
 
-        [TestCase(false, false)]
-        [TestCase(false, true)]
-        [TestCase(true, false)]
-        [TestCase(true, true)]
-        public void TestEachSongSelect(bool classic, bool behind)
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestEachSongSelect(bool classic)
         {
             addMapsets();
-            AddStep($"classic {(classic ? "on" : "off")}, difficulties behind {(behind ? "on" : "off")}", () =>
-            {
-                Game.LocalConfig.SetValue(OsuSetting.ClassicSongSelect, classic);
-                Game.LocalConfig.SetValue(OsuSetting.SongSelectRingDifficultiesBehind, behind);
-            });
+            AddStep($"classic {(classic ? "on" : "off")}", () => Game.LocalConfig.SetValue(OsuSetting.ClassicSongSelect, classic));
 
             PushAndConfirm(() => SongSelectChoice.Create(Game.LocalConfig));
 
@@ -105,11 +96,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 AddUntilStep("the cards", () => Game.ChildrenOfType<HandCard>().Any(c => c.IsPresent));
                 AddUntilStep("the four wedges", () => Game.ChildrenOfType<HandWedge>().Count(w => w.Shown), () => Is.EqualTo(4));
                 AddAssert("in place of the footer's mods and random", () => footerButtonsHidden());
-
-                if (behind)
-                    AddUntilStep("the difficulty tops behind", () => Game.ChildrenOfType<HandDifficultyTab>().Any(t => t.IsPresent));
-                else
-                    AddAssert("no difficulty tops", () => !Game.ChildrenOfType<HandDifficultyTab>().Any());
+                AddUntilStep("the difficulty tops behind", () => Game.ChildrenOfType<HandDifficultyTab>().Any(t => t.IsPresent));
             }
         }
 

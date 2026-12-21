@@ -76,19 +76,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("load song select", () => LoadScreen(songSelect = new StartRecordingSongSelect()));
             AddUntilStep("song select loaded", () => songSelect.IsLoaded);
-            AddUntilStep("hand dealt with a selection", () => carousel.CurrentBeatmap != null && liveCards<HandCardMapset>().Count() == set_count - 1);
-            AddUntilStep("its difficulties are spread out", () => spreadDifficulties().Length, () => Is.EqualTo(2));
+            AddUntilStep("hand dealt with a selection", () => carousel.CurrentBeatmap != null && liveCards<HandCardMapset>().Count() == set_count);
+            AddUntilStep("its difficulties stand behind it", () => tops().Length, () => Is.EqualTo(2));
             waitForHand();
         }
 
         [Test]
-        public void TestSelectingAMapsetSpreadsItOutAndGathersTheOneBefore()
+        public void TestSelectingAMapsetKeepsItOneCardWithItsDifficultiesBehind()
         {
             Guid before = Guid.Empty;
             Guid target = Guid.Empty;
 
-            AddAssert("the selected mapset's difficulties are in the hand", () => spreadDifficulties().Select(setOf).Distinct(), () => Is.EqualTo(new[] { selectedSet }));
-            AddAssert("so is every other mapset", () => liveCards<HandCardMapset>().Select(setOf), () => Is.EquivalentTo(ourSets.Except(new[] { selectedSet })));
+            AddAssert("the selected mapset's difficulties stand behind it", () => tops().Select(t => t.Beatmap.BeatmapSet!.ID).Distinct(), () => Is.EqualTo(new[] { selectedSet }));
+            AddAssert("every mapset is one card, the selected one too", () => liveCards<HandCardMapset>().Select(setOf), () => Is.EquivalentTo(ourSets));
+            AddAssert("no difficulty has a card of its own", () => liveCards<HandCardDifficulty>(), () => Is.Empty);
 
             AddStep("click another mapset", () =>
             {
@@ -100,8 +101,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
 
             AddAssert("it is selected", () => selectedSet, () => Is.EqualTo(target));
-            AddUntilStep("only its difficulties are in the hand", () => spreadDifficulties().Length == 2 && spreadDifficulties().All(c => setOf(c) == target));
-            AddUntilStep("every other mapset is, the one before with them", () => liveCards<HandCardMapset>().Select(setOf), () => Is.EquivalentTo(ourSets.Except(new[] { target })));
+            AddUntilStep("only its difficulties stand behind", () => tops().Length == 2 && tops().All(t => t.Beatmap.BeatmapSet!.ID == target));
+            AddUntilStep("every mapset is still one card", () => liveCards<HandCardMapset>().Select(setOf), () => Is.EquivalentTo(ourSets));
+            AddUntilStep("it is in the middle", () => liveCards<HandCardMapset>().Single(c => setOf(c) == target).X, () => Is.EqualTo(handMiddle).Within(1));
             AddAssert("that was not the one selected now", () => before, () => Is.Not.EqualTo(target));
             AddAssert("nothing was started", () => songSelect.Started, () => Is.Null);
 
@@ -110,29 +112,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// A click on another of the difficulties selects it, turning the ring to bring it to the front; a click on it there starts it.
+        /// A click on the top of another of the difficulties selects it, turning the second ring to bring it to the front; a click on
+        /// the mapset's card then starts it.
         /// </summary>
         [TestCase(0, 1)]
         [TestCase(1, 0)]
-        public void TestClickingADifficultySelectsItAndAgainStartsIt(int from, int to)
+        public void TestClickingADifficultySelectsItAndTheMapsetStartsIt(int from, int to)
         {
             BeatmapInfo target = null!;
 
-            AddStep($"select difficulty {from}", () => carousel.CurrentBeatmap = beatmapOf(spreadDifficulties()[from]));
+            AddStep($"select difficulty {from}", () => carousel.CurrentBeatmap = tops()[from].Beatmap);
             waitForHand();
 
-            AddStep($"click difficulty {to}", () =>
+            AddStep($"click the top of difficulty {to}", () =>
             {
-                target = beatmapOf(spreadDifficulties()[to]);
-                clickAt(spreadDifficulties()[to], HandGeometry.CARD_WIDTH / 2);
+                target = tops()[to].Beatmap;
+                var quad = tops()[to].ScreenSpaceDrawQuad;
+                InputManager.MoveMouseTo(new osuTK.Vector2(quad.Centre.X, quad.TopLeft.Y + 12));
+                InputManager.Click(MouseButton.Left);
             });
             AddAssert("it is selected", () => carousel.CurrentBeatmap, () => Is.EqualTo(target));
             AddAssert("it is not started", () => songSelect.Started, () => Is.Null);
 
+            AddUntilStep("it is at the front", () => tops().Single(t => t.Beatmap.Equals(target)).X, () => Is.EqualTo(handMiddle).Within(1));
             waitForHand();
-            AddAssert("it is in the middle", () => spreadDifficulties()[to].X, () => Is.EqualTo(carousel.DrawWidth / 2).Within(1));
 
-            AddStep("click it again", () => clickAt(spreadDifficulties()[to], HandGeometry.CARD_WIDTH / 2));
+            AddStep("click the mapset's card", () => clickAt(liveCards<HandCardMapset>().Single(c => setOf(c) == selectedSet), HandGeometry.CARD_WIDTH / 2));
             AddUntilStep("it is started", () => songSelect.Started, () => Is.EqualTo(target));
         }
 
@@ -155,32 +160,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             AddAssert("everything that can be done with the difficulty", () =>
             {
-                var card = spreadDifficulties()[0];
-                return songSelect.GetForwardActions(beatmapOf(card)).Select(i => i.Text.Value.ToString()).Except(card.ContextMenuItems.Select(i => i.Text.Value.ToString()));
+                var top = tops()[0];
+                return songSelect.GetForwardActions(top.Beatmap).Select(i => i.Text.Value.ToString()).Except(top.ContextMenuItems.Select(i => i.Text.Value.ToString()));
             }, () => Is.Empty);
-            AddAssert("and deleting the mapset", () => spreadDifficulties()[0].ContextMenuItems.Last().Text.Value.ToString(), () => Is.EqualTo(CommonStrings.DeleteWithConfirmation.ToString()));
-        }
-
-        [Test]
-        public void TestUpAndDownGoThroughTheDifficultiesAndOnToTheMapsets()
-        {
-            AddStep("select the first difficulty of a mapset that has another right of it", () =>
-            {
-                var order = carousel.GetCarouselItems()!.Select(i => i.Model).OfType<GroupedBeatmap>().ToArray();
-                carousel.CurrentBeatmap = order[0].Beatmap;
-            });
-            AddUntilStep("it is spread out", () => spreadDifficulties().Length == 2 && beatmapOf(spreadDifficulties()[0]).Equals(carousel.CurrentBeatmap));
-
-            AddStep("press down", () => InputManager.Key(Key.Down));
-            AddUntilStep("the next difficulty is selected", () => spreadDifficulties()[1].Selected.Value && beatmapOf(spreadDifficulties()[1]).Equals(carousel.CurrentBeatmap));
-
-            AddStep("press down", () => InputManager.Key(Key.Down));
-            AddUntilStep("the mapset after it is highlighted", () => handInOrder()[2] is HandCardMapset { KeyboardSelected.Value: true });
-            AddAssert("the selection did not change", () => spreadDifficulties()[1].Selected.Value);
-
-            AddStep("press enter", () => InputManager.Key(Key.Enter));
-            AddUntilStep("that one is spread out", () => spreadDifficulties().Length == 2 && handInOrder()[0] is HandCardMapset && handInOrder()[1] is HandCardDifficulty);
-            AddAssert("nothing was started", () => songSelect.Started, () => Is.Null);
+            AddAssert("and deleting the mapset", () => tops()[0].ContextMenuItems.Last().Text.Value.ToString(), () => Is.EqualTo(CommonStrings.DeleteWithConfirmation.ToString()));
         }
 
         [Test]
@@ -200,13 +183,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private HandCard[] handInOrder() => liveCards<HandCard>().OrderBy(c => c.Item!.CarouselYPosition).ToArray();
 
-        private HandCardDifficulty[] spreadDifficulties() => handInOrder().OfType<HandCardDifficulty>().ToArray();
+        /// <summary>
+        /// The tops of the selected mapset's difficulties in the second ring, in the carousel's order.
+        /// </summary>
+        private HandDifficultyTab[] tops()
+            => carousel.ChildrenOfType<HandDifficultyTab>().OrderBy(t => carousel.GetCarouselItems()!.ToList().IndexOf(t.DifficultyItem)).ToArray();
 
         private float handMiddle => carousel.DrawWidth / 2;
 
         private Guid selectedSet => carousel.CurrentBeatmap!.BeatmapSet!.ID;
 
-        private HandCardMapset nearestMapset() => liveCards<HandCardMapset>().OrderBy(c => Math.Abs(c.X - handMiddle)).First();
+        private HandCardMapset nearestMapset() => liveCards<HandCardMapset>().Where(c => !c.Selected.Value).OrderBy(c => Math.Abs(c.X - handMiddle)).First();
 
         private static Guid setOf(HandCard card) => card.Item!.Model is GroupedBeatmapSet set ? set.BeatmapSet.ID : beatmapOf(card).BeatmapSet!.ID;
 

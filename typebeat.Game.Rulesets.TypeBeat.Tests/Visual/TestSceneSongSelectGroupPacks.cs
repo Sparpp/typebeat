@@ -84,7 +84,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("group by artist", () => config.SetValue(OsuSetting.SongSelectGroupMode, GroupMode.Artist));
             AddStep("load song select", () => LoadScreen(songSelect = new SoloSongSelect()));
             AddUntilStep("song select loaded", () => songSelect.IsLoaded);
-            AddUntilStep("hand dealt with a grouped selection", () => carousel.CurrentGroupedBeatmap?.Group != null && spreadDifficulties().Any());
+            AddUntilStep("hand dealt with a grouped selection", () => carousel.CurrentGroupedBeatmap?.Group != null && difficultyTops().Any());
         }
 
         public override void TearDownSteps()
@@ -113,7 +113,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("click the open pack", () => clickPack(selectedGroup));
             AddUntilStep("every pack is closed", () => packs().Count() == 3 && packs().All(p => !p.Expanded.Value));
-            AddUntilStep("no songs are out", () => liveMapsetCards().Any() || spreadDifficulties().Any(), () => Is.False);
+            AddUntilStep("no songs are out", () => liveMapsetCards().Any(), () => Is.False);
+            AddUntilStep("nor the selection's difficulties behind", () => difficultyTops().All(t => t.Alpha < 0.05f));
             AddUntilStep("the pack is in the middle", () => Precision.AlmostEquals(pack(selectedGroup).X, carousel.DrawWidth / 2, 1));
             AddAssert("the selection did not change", () => carousel.CurrentBeatmap, () => Is.EqualTo(selected));
 
@@ -181,7 +182,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private IEnumerable<HandCardMapset> liveMapsetCards() => carousel.ChildrenOfType<HandCardMapset>().Where(c => c.Item != null);
 
-        private IEnumerable<HandCardDifficulty> spreadDifficulties() => carousel.ChildrenOfType<HandCardDifficulty>().Where(c => c.Item != null);
+        private IEnumerable<HandDifficultyTab> difficultyTops() => carousel.ChildrenOfType<HandDifficultyTab>();
 
         private static GroupDefinition? groupOf(HandCardMapset card) => ((GroupedBeatmapSet)card.Item!.Model).Group;
     }

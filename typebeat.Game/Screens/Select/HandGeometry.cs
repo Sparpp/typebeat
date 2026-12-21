@@ -84,7 +84,7 @@ namespace typebeat.Game.Screens.Select
 
         /// <summary>
         /// How much higher the group label stands (see <see cref="HandGroupLabel"/>) while the selected mapset's difficulties stand in a
-        /// second ring behind it (see <see cref="Configuration.OsuSetting.SongSelectRingDifficultiesBehind"/>), in the hand's units: clear of
+        /// second ring behind it (see <see cref="HandDifficultyTab"/>), in the hand's units: clear of
         /// their tops, hovered.
         /// </summary>
         public const float GROUP_LABEL_RING_CLEARANCE = DIFFICULTY_RING_PEEK + HandDifficultyTab.SELECTED_LIFT + 8;
@@ -353,8 +353,8 @@ namespace typebeat.Game.Screens.Select
         }
 
         /// <summary>
-        /// How big the second ring (of the selected mapset's difficulties, behind the first; see
-        /// <see cref="Configuration.OsuSetting.SongSelectRingDifficultiesBehind"/>) is, against the first.
+        /// How big the second ring (of the selected mapset's difficulties, behind the first; see <see cref="HandDifficultyTab"/>) is,
+        /// against the first.
         /// </summary>
         public const float DIFFICULTY_RING_RADIUS = 0.55f;
 

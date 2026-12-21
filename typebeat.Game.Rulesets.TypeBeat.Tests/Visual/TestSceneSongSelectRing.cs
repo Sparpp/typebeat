@@ -87,12 +87,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             waitForHand();
         }
 
-        public override void TearDownSteps()
-        {
-            base.TearDownSteps();
-            AddStep("difficulties behind off", () => config.SetValue(OsuSetting.SongSelectRingDifficultiesBehind, false));
-        }
-
         [Test]
         public void TestWedgesComeInFromTheSides()
         {
@@ -185,8 +179,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// Left and right turn the ring by one card: through the difficulties of the selected mapset, then into the next mapset at the
-        /// end nearer to where the selection was, so the ring never jumps across a mapset.
+        /// Left and right turn the ring by one card, into the next mapset at the end nearer to where the selection was, so the second ring
+        /// never jumps across its difficulties.
         /// </summary>
         [Test]
         public void TestLeftAndRightTurnTheRingByOneCard()
@@ -195,18 +189,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             waitForHand();
 
             AddStep("press right", () => InputManager.Key(Key.Right));
-            AddUntilStep("the next difficulty of the same mapset is selected", () => carousel.CurrentBeatmap, () => Is.EqualTo(difficultiesInOrder()[3]));
-
-            AddStep("press right", () => InputManager.Key(Key.Right));
             AddUntilStep("the next mapset is entered at its first difficulty", () => carousel.CurrentBeatmap, () => Is.EqualTo(difficultiesInOrder()[4]));
             waitForHand();
             selectedIsInTheMiddle();
 
             AddStep("press left", () => InputManager.Key(Key.Left));
             AddUntilStep("back to the mapset before, at its last difficulty", () => carousel.CurrentBeatmap, () => Is.EqualTo(difficultiesInOrder()[3]));
-
-            AddStep("press left", () => InputManager.Key(Key.Left));
-            AddUntilStep("its first difficulty", () => carousel.CurrentBeatmap, () => Is.EqualTo(difficultiesInOrder()[2]));
+            waitForHand();
+            selectedIsInTheMiddle();
 
             AddStep("press left", () => InputManager.Key(Key.Left));
             AddUntilStep("the mapset before that, at its last difficulty", () => carousel.CurrentBeatmap, () => Is.EqualTo(difficultiesInOrder()[1]));
@@ -264,7 +254,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestDifficultiesInASecondRingBehind()
         {
-            AddStep("difficulties behind", () => config.SetValue(OsuSetting.SongSelectRingDifficultiesBehind, true));
             AddStep("select the first difficulty of a mapset", () => carousel.CurrentBeatmap = difficultiesInOrder()[4]);
             waitForHand();
 
@@ -331,10 +320,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the next mapset is selected", () => carousel.CurrentBeatmap!.BeatmapSet, () => Is.EqualTo(difficultiesInOrder()[6].BeatmapSet));
             waitForHand();
             AddUntilStep("its card is in the middle", () => selectedCard() is HandCardMapset card && Precision.AlmostEquals(card.X, carousel.DrawWidth / 2, 1));
-
-            AddStep("difficulties in the first ring again", () => config.SetValue(OsuSetting.SongSelectRingDifficultiesBehind, false));
-            AddUntilStep("the selected mapset spreads out", () => liveCards().OfType<HandCardDifficulty>().Count(), () => Is.EqualTo(2));
-            AddUntilStep("the second ring is gone", () => !tabs().Any());
         }
 
         [Test]
@@ -357,7 +342,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 });
                 single = single.Detach();
             });
-            AddStep("difficulties behind", () => config.SetValue(OsuSetting.SongSelectRingDifficultiesBehind, true));
             AddUntilStep("select it", () =>
             {
                 if (carousel.GetCarouselItems()?.Select(i => i.Model).OfType<GroupedBeatmap>().Any(g => g.Beatmap.Equals(single)) != true)

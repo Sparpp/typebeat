@@ -7,7 +7,9 @@ using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Effects;
+using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics;
@@ -20,11 +22,10 @@ using osuTK.Graphics;
 namespace typebeat.Game.Screens.Select
 {
     /// <summary>
-    /// Experimental (see <see cref="Configuration.OsuSetting.SongSelectRingDifficultiesBehind"/>): one difficulty of the selected
-    /// mapset as a card in the second ring, behind the mapset's own card, of which only the top shows: its star rating and name, as a
-    /// difficulty's card has them.
+    /// One difficulty of the selected mapset as a card in the second ring, behind the mapset's own card, of which only the top shows: its star rating and name, as a
+    /// difficulty's card has them. A right click on it has what can be done with that difficulty.
     /// </summary>
-    public partial class HandDifficultyTab : OsuClickableContainer, ICarouselPanel
+    public partial class HandDifficultyTab : OsuClickableContainer, ICarouselPanel, IHasContextMenu
     {
         /// <summary>
         /// How much higher the selected difficulty's card stands than the others.
@@ -59,6 +60,11 @@ namespace typebeat.Game.Screens.Select
 
         [Resolved]
         private BeatmapManager beatmaps { get; set; } = null!;
+
+        [Resolved]
+        private ISongSelect? songSelect { get; set; }
+
+        public MenuItem[] ContextMenuItems => HandCard.CreateDifficultyMenu(Beatmap, songSelect, beatmaps);
 
         public HandDifficultyTab(CarouselItem item)
         {

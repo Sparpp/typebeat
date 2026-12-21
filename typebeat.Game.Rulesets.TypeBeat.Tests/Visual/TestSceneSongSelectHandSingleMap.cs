@@ -103,7 +103,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the selected card has risen", () => risenCard() != null);
             AddStep("press enter", () => InputManager.Key(Key.Enter));
             AddUntilStep("the selected map is started", () => songSelect.Started != null && songSelect.Started.Equals(carousel.CurrentBeatmap));
-            AddAssert("no difficulties were spread out", () => carousel.SpreadBeatmapSet, () => Is.Null);
+            AddAssert("no difficulties were spread out", () => carousel.ChildrenOfType<HandCardDifficulty>().Count(c => c.Item != null), () => Is.Zero);
         }
 
         /// <summary>

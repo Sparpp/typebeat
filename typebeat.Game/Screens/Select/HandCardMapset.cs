@@ -37,8 +37,8 @@ namespace typebeat.Game.Screens.Select
 {
     /// <summary>
     /// A mapset in the hand: its picture, title, artist, status, update button and difficulty spread, on a stack of as many cards as it
-    /// has difficulties. When the mapset is selected they are spread out in its place (see <see cref="HandCardDifficulty"/>), unless there
-    /// is only one: then this card shows the star rating as the card of a difficulty does.
+    /// has difficulties. When the mapset is selected it stays this one card, showing the selected difficulty's star rating, with its
+    /// difficulties in a second ring behind it (see <see cref="HandDifficultyTab"/>).
     /// </summary>
     public partial class HandCardMapset : HandCard
     {
@@ -208,8 +208,7 @@ namespace typebeat.Game.Screens.Select
         private BeatmapInfo? shownDifficulty;
 
         /// <summary>
-        /// Experimental (see <see cref="Configuration.OsuSetting.SongSelectRingDifficultiesBehind"/>): the selected difficulty of this
-        /// mapset of several, which stays this one card while its difficulties stand behind it. Its star rating shows on the card, as the
+        /// The selected difficulty of this mapset of several, which stays this one card while its difficulties stand behind it. Its star rating shows on the card, as the
         /// only map's does on the card of a mapset of one.
         /// </summary>
         public BeatmapInfo? ShownDifficulty
@@ -426,7 +425,7 @@ namespace typebeat.Game.Screens.Select
 
                 var beatmapSet = groupedBeatmapSet.BeatmapSet;
 
-                // A mapset of a single map does not spread out when selected, so this card is the only one there is for that map.
+                // A mapset of a single map has no other card for that map, so this one has its menu.
                 if (VisibleBeatmaps.Value is { Count: 1 } single)
                     return CreateDifficultyMenu(single.Single(), songSelect, beatmaps);
 
