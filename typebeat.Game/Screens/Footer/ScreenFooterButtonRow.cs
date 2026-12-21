@@ -110,6 +110,11 @@ namespace typebeat.Game.Screens.Footer
         public IReadOnlyList<ScreenFooterButton> VisibleButtons => visibleFlow.Children;
 
         /// <summary>
+        /// Whether the buttons are out or on their way, rather than sitting in.
+        /// </summary>
+        public bool Out => up || buttons.Y < ScreenFooterButton.HEIGHT - low_height - 0.5f;
+
+        /// <summary>
         /// The width the visible buttons take.
         /// </summary>
         public float ButtonsWidth => visibleFlow.LayoutSize.X;

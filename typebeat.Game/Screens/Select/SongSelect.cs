@@ -144,6 +144,9 @@ namespace typebeat.Game.Screens.Select
 
         public override bool ShowFooter => true;
 
+        // The column at the left edge would otherwise cover the details panel's typing pace graph.
+        public override bool FooterBehindScreenWhileIn => true;
+
         private Sample? errorSample;
 
         [Resolved]

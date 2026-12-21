@@ -107,6 +107,7 @@ namespace typebeat.Game.Screens.Footer
         {
             if (screen is OsuScreen { ShowFooter: true } classicScreen and IClassicFooterScreen classic)
             {
+                Footer.BehindScreenWhileIn = null;
                 ((BindableBool)backButtonVisibility).Value = false;
 
                 Footer.SetButtons([]);
@@ -139,6 +140,8 @@ namespace typebeat.Game.Screens.Footer
             ClassicFooter.SetButtons([]);
             ClassicFooter.Hide();
             routeBackKey(Footer.TriggerBack);
+
+            Footer.BehindScreenWhileIn = screen is OsuScreen { ShowFooter: true, FooterBehindScreenWhileIn: true } behindScreen ? behindScreen : null;
 
             if (screen is not OsuScreen osuScreen)
             {

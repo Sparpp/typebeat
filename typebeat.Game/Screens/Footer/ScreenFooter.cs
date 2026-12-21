@@ -58,6 +58,22 @@ namespace typebeat.Game.Screens.Footer
 
         private IReadOnlyList<ScreenFooterButton> visibleButtons => buttonRow.VisibleButtons;
 
+        /// <summary>
+        /// The screen whose content the buttons are drawn behind while they sit in, so its panels cover them; in front of it while
+        /// they are out or an overlay is open. Set for a screen that asks for it (<see cref="OsuScreen.FooterBehindScreenWhileIn"/>).
+        /// </summary>
+        public OsuScreen? BehindScreenWhileIn { get; set; }
+
+        /// <summary>
+        /// Draws the buttons, which do not draw themselves (<see cref="Drawable.CreateProxy"/>): from <see cref="frontSlot"/>, where
+        /// they would be anyway, or behind <see cref="BehindScreenWhileIn"/>. Either way they take input here, in front of the
+        /// screen, which makes no difference while they are behind it: the mouse that could reach them is near enough to bring
+        /// them out.
+        /// </summary>
+        private Drawable buttonRowProxy = null!;
+
+        private Container frontSlot = null!;
+
         // TODO: This has some weird update logic local in this class, but it only works for overlay containers.
         // This is not what we want. The footer is to be displayed on *screens* with different colour schemes.
         // It needs to update on screen switch.
@@ -99,7 +115,10 @@ namespace typebeat.Game.Screens.Footer
                     Y = -OsuGame.SCREEN_EDGE_MARGIN,
                 },
                 buttonRow = new ScreenFooterButtonRow(),
+                frontSlot = new Container { RelativeSizeAxes = Axes.Both },
             };
+
+            frontSlot.Add(buttonRowProxy = buttonRow.CreateProxy());
         }
 
         protected override void Update()
@@ -113,7 +132,24 @@ namespace typebeat.Game.Screens.Footer
             int count = visibleButtons.Count + temporarilyHiddenButtons.Count;
             float length = count * ScreenFooterButton.BUTTON_WIDTH + Math.Max(0, count - 1) * ScreenFooterButtonRow.SPACING;
             buttonRow.Y = -((Parent?.DrawHeight ?? DrawHeight) + length) / 2;
+
+            // Behind the screen and in front of its background, in whichever stack holds it (multiplayer's song select is in one of
+            // its own).
+            var underScreens = (BehindScreenWhileIn?.Parent as OsuScreenStack)?.UnderScreens;
+            bool under = underScreens != null && !buttonRow.Out && ActiveOverlay == null && State.Value == Visibility.Visible;
+            var slot = under ? underScreens! : frontSlot;
+
+            if (buttonRowProxy.Parent != slot)
+            {
+                (buttonRowProxy.Parent as Container)?.Remove(buttonRowProxy, false);
+                slot.Add(buttonRowProxy);
+            }
         }
+
+        /// <summary>
+        /// Whether the buttons are being drawn behind the screen's content.
+        /// </summary>
+        public bool ButtonsBehindScreen => buttonRowProxy.Parent != frontSlot;
 
         protected override void PopIn()
         {

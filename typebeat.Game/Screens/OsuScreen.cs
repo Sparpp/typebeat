@@ -41,6 +41,12 @@ namespace typebeat.Game.Screens
 
         public virtual bool ShowFooter => false;
 
+        /// <summary>
+        /// Whether the footer's buttons sit behind this screen's content while they are in, and come in front of it only while they are
+        /// out (the mouse near them, or their overlay open).
+        /// </summary>
+        public virtual bool FooterBehindScreenWhileIn => false;
+
         public virtual bool AllowExternalScreenChange => false;
 
         public virtual bool HideOverlaysOnEnter => false;

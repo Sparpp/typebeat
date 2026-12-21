@@ -11,10 +11,12 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
+using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays.Mods;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Mods;
+using typebeat.Game.Screens;
 using typebeat.Game.Screens.Footer;
 using typebeat.Game.Screens.Play.HUD;
 using typebeat.Game.Screens.Play.Leaderboards;
@@ -122,6 +124,46 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddWaitStep("wait", 10);
             AddAssert("it stays out", () => widthInView(randomButton), () => Is.GreaterThan(60));
         }
+
+        /// <summary>
+        /// While the buttons are in, they are drawn behind song select's content (in front of its background), so the details panel
+        /// covers them; they come in front while out, which the mouse makes happen over the panel too.
+        /// </summary>
+        [Test]
+        public void TestColumnSitsBehindSongSelectUntilItComesOut()
+        {
+            enterSongSelect();
+
+            AddUntilStep("behind the screen while in", footerInFront, () => Is.False);
+            AddAssert("in front of the background", () =>
+            {
+                var stack = (OsuScreenStack)Game.ScreenStack;
+                var proxy = stack.UnderScreens.Children.Single();
+                var children = stack.ChildrenOfType<Drawable>().Where(d => d.Parent == stack).ToList();
+                return children.IndexOf(stack.UnderScreens) > children.FindIndex(d => d is ParallaxContainer) && proxy.IsProxy;
+            });
+
+            moveMouseTo("onto the top of mods, where the details panel covers it", () => new Vector2(15, (top(modsButton) + bottom(modsButton)) / 2));
+            AddUntilStep("both come out", () => widthInView(modsButton) > 60 && widthInView(randomButton) > 60);
+            AddAssert("in front while out", footerInFront);
+
+            moveMouseTo("away", () => screen.DrawSize / 2);
+            AddUntilStep("both go back in", () => widthInView(modsButton) < 45 && widthInView(randomButton) < 45);
+            AddUntilStep("behind the screen again", footerInFront, () => Is.False);
+
+            AddStep("open the mods", () => modOverlay.Show());
+            AddUntilStep("in front while the overlay is open", footerInFront);
+            AddStep("close the mods", () => modOverlay.Hide());
+            AddUntilStep("behind once the button is back in", footerInFront, () => Is.False);
+
+            AddStep("leave song select", () => Game.ScreenStack.CurrentScreen.Exit());
+            AddUntilStep("in front on a screen that did not ask", footerInFront);
+        }
+
+        /// <summary>
+        /// Whether the buttons are drawn in front of the screen, rather than behind its content.
+        /// </summary>
+        private bool footerInFront() => !footer.ButtonsBehindScreen;
 
         [Test]
         public void TestSelectedModsShowUprightBesideTheModsButton()
