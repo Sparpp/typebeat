@@ -43,8 +43,7 @@ namespace typebeat.Game.Online.Chat
         /// </summary>
         private readonly string[] defaultChannels =
         {
-            @"#lazer",
-            @"#osu",
+            @"#typebeat",
             @"#lobby"
         };
 

@@ -120,12 +120,16 @@ namespace typebeat.Game.Localisation
         /// brand on hundreds of strings. The rewrite happens here, once, where translations are read.
         /// <para>
         /// Every occurrence is rewritten, compounds included (osu!stable, osu!direct, osu!lazer,
-        /// osu!supporter, osu!store): the English fallbacks keep none of them, they were renamed the
-        /// same way ("type!beatstable", "type!beatsupporter"), so a translation now reads exactly as the
-        /// English it translates. The match is case-insensitive because a few translations capitalise
-        /// the brand at the start of a sentence ("Osu!"), and it ignores what follows, because many
-        /// languages inflect the brand in place ("osu!n", "osu!-Installation") or run it straight into
-        /// the next word (CJK), and a "standing alone" rule would leave those saying osu!.
+        /// osu!supporter, osu!store). Two of them read as two words, as the English fallbacks do
+        /// ("type!beat stable", "type!beat supporter"); the rest run on as upstream's do. The match is
+        /// case-insensitive because a few translations capitalise the brand at the start of a sentence
+        /// ("Osu!"), and it ignores what follows, because many languages inflect the brand in place
+        /// ("osu!n", "osu!-Installation") or run it straight into the next word (CJK), and a "standing
+        /// alone" rule would leave those saying osu!.
+        /// </para>
+        /// <para>
+        /// A line that sends the player to ppy's email (abuse@ppy.sh in the chat report confirmation) is
+        /// dropped, as it is from the English.
         /// </para>
         /// </summary>
         public static string? Rebrand(string? translated)
@@ -133,8 +137,21 @@ namespace typebeat.Game.Localisation
             if (string.IsNullOrEmpty(translated))
                 return translated;
 
+            if (translated.Contains(ppy_email_domain, StringComparison.OrdinalIgnoreCase))
+                translated = string.Join('\n', translated.Split('\n').Where(line => !line.Contains(ppy_email_domain, StringComparison.OrdinalIgnoreCase)));
+
+            foreach (string word in spaced_compounds)
+                translated = translated.Replace(UPSTREAM_BRAND + word, $"{BRAND} {word}", StringComparison.OrdinalIgnoreCase);
+
             return translated.Replace(UPSTREAM_BRAND, BRAND, StringComparison.OrdinalIgnoreCase);
         }
+
+        /// <summary>
+        /// The compounds that read as two words once rebranded.
+        /// </summary>
+        private static readonly string[] spaced_compounds = { @"stable", @"supporter" };
+
+        private const string ppy_email_domain = @"@ppy.sh";
 
         public Task<string?> GetAsync(string lookup, CancellationToken cancellationToken = default)
         {

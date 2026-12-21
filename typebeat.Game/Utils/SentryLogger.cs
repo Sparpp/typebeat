@@ -44,6 +44,12 @@ namespace typebeat.Game.Utils
 
         private readonly OsuGame game;
 
+        /// <summary>
+        /// The Sentry project crash reports go to: its DSN, from the project's settings (Client Keys). Empty, as now, means
+        /// crash reporting stays off.
+        /// </summary>
+        private const string dsn = @"";
+
         public SentryLogger(OsuGame game, Storage? storage = null)
         {
             this.game = game;
@@ -54,18 +60,18 @@ namespace typebeat.Game.Utils
             if (DebugUtils.IsNUnitRunning)
                 return;
 
-            if (!game.IsDeployedBuild || !game.Endpoints.WebsiteUrl.EndsWith(@".ppy.sh", StringComparison.Ordinal))
+            // Only released builds report, and only once a project to report to is set (see dsn).
+            if (!game.IsDeployedBuild || string.IsNullOrEmpty(dsn))
                 return;
 
             sentrySession = SentrySdk.Init(options =>
             {
-                options.Dsn = string.Empty;
+                options.Dsn = dsn;
                 options.AutoSessionTracking = true;
                 options.IsEnvironmentUser = false;
                 options.IsGlobalModeEnabled = true;
                 options.CacheDirectoryPath = storage?.GetFullPath(string.Empty);
-                // The reported release needs to match version as reported to Sentry in .github/workflows/sentry-release.yml
-                options.Release = $"osu@{game.Version.Split('-').First()}";
+                options.Release = $"typebeat@{game.Version.Split('-').First()}";
             });
 
             Logger.NewEntry += processLogEntry;

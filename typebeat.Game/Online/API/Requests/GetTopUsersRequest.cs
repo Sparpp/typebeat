@@ -5,6 +5,6 @@ namespace typebeat.Game.Online.API.Requests
 {
     public class GetTopUsersRequest : APIRequest<GetTopUsersResponse>
     {
-        protected override string Target => @"rankings/osu/performance";
+        protected override string Target => @"rankings/typebeat/performance";
     }
 }
