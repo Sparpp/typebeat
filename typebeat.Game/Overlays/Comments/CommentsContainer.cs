@@ -22,7 +22,6 @@ using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using typebeat.Game.Extensions;
 using typebeat.Game.Graphics.Sprites;
-using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Users.Drawables;
 using osuTK;
@@ -324,9 +323,6 @@ namespace typebeat.Game.Overlays.Comments
             [Resolved]
             private CommentsContainer commentsContainer { get; set; }
 
-            [Resolved(canBeNull: true)]
-            private INotificationOverlay notifications { get; set; }
-
             public Action<CommentBundle> OnPost;
 
             //TODO should match web, left empty due to no multiline support
@@ -344,12 +340,7 @@ namespace typebeat.Game.Overlays.Comments
                 req.Failure += e => Schedule(() =>
                 {
                     ShowLoadingSpinner = false;
-
-                    // a refusal is the server's own message to the player.
-                    if (e is APIException)
-                        notifications?.Post(new SimpleErrorNotification { Text = e.Message });
-                    else
-                        Logger.Error(e, "Posting comment failed.");
+                    Logger.Error(e, "Posting comment failed.");
                 });
                 req.Success += cb => Schedule(() =>
                 {

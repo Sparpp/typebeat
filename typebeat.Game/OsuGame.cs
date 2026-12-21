@@ -1203,7 +1203,6 @@ namespace typebeat.Game
             Add(new MusicKeyBindingHandler());
             Add(new OnlineStatusNotifier(() => ScreenStack.CurrentScreen));
             Add(new FriendPresenceNotifier());
-            Add(new DiscordRequiredNotifier());
 
             // Tells a map's owner when one of their maps is reviewed (backlog 556, the NotifyOnMapReview setting), and a
             // reviewer when the owner answers their review (backlog 572, NotifyOnMapReviewAnswer).

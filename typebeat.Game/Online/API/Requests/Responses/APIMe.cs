@@ -17,13 +17,6 @@ namespace typebeat.Game.Online.API.Requests.Responses
         /// </summary>
         [JsonProperty("score_processing_notice_url")]
         public string ScoreProcessingNoticeUrl { get; set; } = string.Empty;
-
-        /// <summary>
-        /// Whether this account has to link a Discord account before its scores rank and before it can upload maps,
-        /// comment, chat and play multiplayer.
-        /// </summary>
-        [JsonProperty("discord_required")]
-        public bool DiscordRequired { get; set; }
     }
 
     public enum SessionVerificationMethod
