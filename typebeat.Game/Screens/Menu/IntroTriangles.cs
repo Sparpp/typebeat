@@ -188,8 +188,8 @@ namespace typebeat.Game.Screens.Menu
 
             /// <summary>
             /// The keyboard lands in pose 2 and goes (frame 79.5). Until <see cref="logo_1"/> the beatdrop map's lyrics show
-            /// there, each word in the middle of the screen while it is sung, when singing fills at least half that stretch
-            /// (see <see cref="IntroLyrics"/>). Otherwise the keycaps start flashing into view: they wait behind the scene,
+            /// there, each word in the middle of the screen from when it starts being sung until the next one does, when a word
+            /// shows for at least half that stretch (see <see cref="IntroLyrics"/>). Otherwise the keycaps start flashing into view: they wait behind the scene,
             /// hidden and held still at the first moment of their fall, and each flash lights up one of them.
             /// </summary>
             private const double keyboard_rest = keyboard_spin + IntroKeyboard.SPIN_DURATION;

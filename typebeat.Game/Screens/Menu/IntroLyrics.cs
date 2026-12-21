@@ -9,46 +9,50 @@ using typebeat.Game.Beatmaps;
 namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
-    /// Picks the beatdrop map's words the intro shows in place of its flashes: the words sung in that stretch of the intro,
-    /// when there is enough singing in it.
+    /// Picks the beatdrop map's words the intro shows in place of its flashes. Words go by when they start: each one shows
+    /// from its start until the next one starts, so a word stays up through a pause until the next replaces it.
     /// </summary>
     public static class IntroLyrics
     {
         /// <summary>
-        /// How much of the stretch has to be sung for its words to show.
+        /// How much of the stretch a word has to be showing for the words to show at all.
         /// </summary>
-        public const double MIN_SUNG_SHARE = 0.5;
+        public const double MIN_SHOWN_SHARE = 0.5;
 
         /// <summary>
-        /// The words sung between <paramref name="from"/> and <paramref name="to"/>, each cut to that stretch and in the
-        /// order they start, or null when singing fills less than <see cref="MIN_SUNG_SHARE"/> of it. Only singing inside
-        /// the stretch counts, so a word that starts just as the stretch ends adds next to nothing, and words sung over each
-        /// other count once.
+        /// The words to show between <paramref name="from"/> and <paramref name="to"/>, in order, each timed from its start
+        /// to the next one's start (the last to <paramref name="to"/>), or null when a word would show for less than
+        /// <see cref="MIN_SHOWN_SHARE"/> of the stretch, which is when the first word starts too late into it. A word still
+        /// being sung as the stretch begins shows from its beginning; words sung before that are left out.
         /// </summary>
         public static IReadOnlyList<SungWord>? Between(IEnumerable<SungWord> words, double from, double to)
         {
-            var inside = words.Where(w => w.StartTime < to && w.EndTime > from)
-                              .Select(w => w with { StartTime = Math.Max(w.StartTime, from), EndTime = Math.Min(w.EndTime, to) })
+            var starts = words.Where(w => w.StartTime < to && (w.StartTime >= from || w.EndTime > from))
+                              .Select(w => w with { StartTime = Math.Max(w.StartTime, from) })
                               .OrderBy(w => w.StartTime)
                               .ToList();
 
-            double sung = 0;
-            double sungUntil = from;
+            var shown = new List<SungWord>();
 
-            foreach (var word in inside)
+            for (int i = 0; i < starts.Count; i++)
             {
-                sung += Math.Max(0, word.EndTime - Math.Max(word.StartTime, sungUntil));
-                sungUntil = Math.Max(sungUntil, word.EndTime);
+                double until = i + 1 < starts.Count ? starts[i + 1].StartTime : to;
+
+                // A word replaced the moment it starts (two starting together) never shows.
+                if (until > starts[i].StartTime)
+                    shown.Add(starts[i] with { EndTime = until });
             }
 
-            return sung >= MIN_SUNG_SHARE * (to - from) ? inside : null;
+            if (shown.Count == 0 || to - shown[0].StartTime < MIN_SHOWN_SHARE * (to - from))
+                return null;
+
+            return shown;
         }
 
         /// <summary>
-        /// The word being sung at <paramref name="time"/>, or null between words. When two words are sung at once, the one
-        /// that started later.
+        /// The word showing at <paramref name="time"/>, or null before the first.
         /// </summary>
-        /// <param name="words">The words, in the order they start (as <see cref="Between"/> gives them).</param>
+        /// <param name="words">The words as <see cref="Between"/> gives them.</param>
         /// <param name="time">The moment, on the same clock as the words.</param>
         public static string? SungAt(IReadOnlyList<SungWord> words, double time)
         {
