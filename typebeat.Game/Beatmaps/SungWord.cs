@@ -11,5 +11,6 @@ namespace typebeat.Game.Beatmaps
     /// <param name="StartTime">When it starts being sung (ms).</param>
     /// <param name="EndTime">When it stops being sung (ms).</param>
     /// <param name="ContinuesWord">Whether this is a later syllable of the word before it, rather than a word of its own.</param>
-    public readonly record struct SungWord(string Text, double StartTime, double EndTime, bool ContinuesWord = false);
+    /// <param name="Line">Which line of the lyrics it is in.</param>
+    public readonly record struct SungWord(string Text, double StartTime, double EndTime, bool ContinuesWord = false, int Line = 0);
 }

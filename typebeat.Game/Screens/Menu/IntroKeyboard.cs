@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
@@ -133,6 +134,27 @@ namespace typebeat.Game.Screens.Menu
         }
 
         /// <summary>
+        /// A keycap: what is on it, and where its middle is from the middle of the keyboard, in key widths (right and away from
+        /// the typist).
+        /// </summary>
+        public readonly record struct Key(string Name, Vector2 Position);
+
+        /// <summary>
+        /// Every keycap, row by row from the back, each row left to right.
+        /// </summary>
+        public static readonly IReadOnlyList<Key> Keys = Geometry.CreateKeys();
+
+        /// <summary>
+        /// The keycaps that are lit up, by their place in <see cref="Keys"/>. In the outline a lit one is filled in, white on top
+        /// and grey on its sides.
+        /// </summary>
+        public IReadOnlyCollection<int> LitKeys
+        {
+            get => shape.LitKeys;
+            set => shape.LitKeys = value;
+        }
+
+        /// <summary>
         /// Puts the keyboard in its start pose and turns it to pose 2: counterclockwise seen from above through 110.62 degrees
         /// while the view rises from 6 to 12.02 degrees, fast at first and slowing down.
         /// </summary>
@@ -153,6 +175,21 @@ namespace typebeat.Game.Screens.Menu
             private float keyboardWidth = 0.1f;
             private bool outlined = true;
             private readonly List<Vector2> positions = new List<Vector2> { new Vector2(0.5f) };
+            private readonly HashSet<int> litKeys = new HashSet<int>();
+
+            public IReadOnlyCollection<int> LitKeys
+            {
+                get => litKeys;
+                set
+                {
+                    if (litKeys.SetEquals(value))
+                        return;
+
+                    litKeys.Clear();
+                    litKeys.UnionWith(value);
+                    facesValid = false;
+                }
+            }
 
             public bool Outlined
             {
@@ -248,7 +285,7 @@ namespace typebeat.Game.Screens.Menu
 
                     foreach (var face in projected)
                     {
-                        var moved = new Geometry.Face(face.A + offset, face.B + offset, face.C + offset, face.D + offset, outlined ? 0 : face.Tone);
+                        var moved = new Geometry.Face(face.A + offset, face.B + offset, face.C + offset, face.D + offset, outlined && !litKeys.Contains(face.Key) ? 0 : face.Tone, face.Key);
                         faces.Add(moved);
 
                         if (!outlined)
@@ -280,7 +317,7 @@ namespace typebeat.Game.Screens.Menu
                 along = along.Normalized() * (width / 2);
                 var across = new Vector2(-along.Y, along.X);
 
-                faces.Add(new Geometry.Face(from - along + across, to + along + across, to + along - across, from - along - across, 1));
+                faces.Add(new Geometry.Face(from - along + across, to + along + across, to + along - across, from - along - across, 1, -1));
             }
 
             protected override DrawNode CreateDrawNode() => new KeyboardDrawNode(this);
@@ -385,20 +422,23 @@ namespace typebeat.Game.Screens.Menu
             private static readonly Solid[] slab_solids = createSlabSolids();
 
             /// <summary>
-            /// One drawn side: its corners in screen space, in order around it, and its tone from 0 (black) to 1 (white).
+            /// One drawn side: its corners in screen space, in order around it, its tone from 0 (black) to 1 (white), and the
+            /// place in <see cref="Keys"/> of the keycap it is on, or -1.
             /// </summary>
             public readonly struct Face
             {
                 public readonly Vector2 A, B, C, D;
                 public readonly float Tone;
+                public readonly int Key;
 
-                public Face(Vector2 a, Vector2 b, Vector2 c, Vector2 d, float tone)
+                public Face(Vector2 a, Vector2 b, Vector2 c, Vector2 d, float tone, int key)
                 {
                     A = a;
                     B = b;
                     C = c;
                     D = d;
                     Tone = tone;
+                    Key = key;
                 }
             }
 
@@ -418,6 +458,9 @@ namespace typebeat.Game.Screens.Menu
                 output.Clear();
 
                 var set = plainBody ? slab_solids : solids;
+
+                // The case comes first in either set, then the keycaps in order.
+                int caseParts = set.Length - layout.Sum(row => row.Length);
 
                 float cs = MathF.Cos(float.DegreesToRadians(spinDegrees)), ss = MathF.Sin(float.DegreesToRadians(spinDegrees));
                 float ct = MathF.Cos(float.DegreesToRadians(tiltDegrees)), st = MathF.Sin(float.DegreesToRadians(tiltDegrees));
@@ -550,10 +593,28 @@ namespace typebeat.Game.Screens.Menu
                         if ((item.Sides & (1 << f)) == 0)
                             continue;
 
-                        output.Add(new Face(corners[c], corners[c + 1], corners[c + 2], corners[c + 3], solid.Tones[f]));
+                        output.Add(new Face(corners[c], corners[c + 1], corners[c + 2], corners[c + 3], solid.Tones[f], Math.Max(-1, item.Solid - caseParts)));
                         c += 4;
                     }
                 }
+            }
+
+            public static Key[] CreateKeys()
+            {
+                var keys = new List<Key>();
+
+                for (int row = 0; row < layout.Length; row++)
+                {
+                    float x = -6;
+
+                    foreach (var (name, keyWidth) in layout[row])
+                    {
+                        keys.Add(new Key(name, new Vector2(x + keyWidth / 2, 1.5f - row)));
+                        x += keyWidth;
+                    }
+                }
+
+                return keys.ToArray();
             }
 
             private static Solid[] createSolids()

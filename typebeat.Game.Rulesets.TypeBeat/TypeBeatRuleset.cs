@@ -213,7 +213,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
         {
             var sung = new List<SungWord>();
 
-            foreach (var unit in beatmap.HitObjects.OfType<TypeBeatHitObject>().OrderBy(h => h.LineIndex).SelectMany(h => h.Line.Units))
+            foreach (var (unit, line) in beatmap.HitObjects.OfType<TypeBeatHitObject>().OrderBy(h => h.LineIndex).SelectMany(h => h.Line.Units.Select(u => (u, h.LineIndex))))
             {
                 var texts = SyllableSegments.SegmentTexts(unit.Text, SyllableSegments.SplitsFor(unit));
                 var pieces = new List<SungWord>();
@@ -227,7 +227,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
 
                     double start = i == 0 ? unit.StartTime : unit.SyllableBoundaries[i - 1];
                     double end = i + 1 < texts.Count ? unit.SyllableBoundaries[i] : unit.EndTime;
-                    pieces.Add(new SungWord(text, start, end, pieces.Count > 0));
+                    pieces.Add(new SungWord(text, start, end, pieces.Count > 0, line));
                 }
 
                 if (pieces.Any(p => p.Text.Any(char.IsLetterOrDigit)))

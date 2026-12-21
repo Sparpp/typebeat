@@ -18,7 +18,8 @@ using osuTK;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// The end of the intro: the logo comes up under the white flash, never on its own for a frame before it.
+    /// The end of the intro: the keyboard stays until the logo comes up, under the white flash and never on its own for a frame
+    /// before it.
     /// </summary>
     public partial class TestSceneIntroReveal : OsuTestScene
     {
@@ -26,6 +27,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private OsuGameBase game { get; set; } = null!;
 
         private OsuLogo? logo;
+        private OsuScreenStack? stack;
+
+        /// <summary>
+        /// Whether the keyboard showed in the last frame before the logo did.
+        /// </summary>
+        private bool keyboardBeforeLogo;
 
         /// <summary>
         /// For each frame from the one the logo first shows in: how strong the flash drawn over it is.
@@ -38,8 +45,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             // What this frame draws is settled by now. Something added to the game during it is not alive, so not drawn, until
             // the next.
-            if (logo == null || logo.Alpha == 0)
+            if (logo == null)
                 return;
+
+            if (logo.Alpha == 0)
+            {
+                keyboardBeforeLogo = stack.ChildrenOfType<IntroKeyboard>().Any(k => k.IsPresent);
+                return;
+            }
 
             flashOverLogo.Add(game.ChildrenOfType<Box>()
                                   .Where(b => b.GetType().Name == "GameWideFlash" && b.IsLoaded && b.IsAlive)
@@ -62,7 +75,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     Position = new Vector2(0.5f),
                 };
                 var notifications = new NotificationOverlay();
-                OsuScreenStack stack;
 
                 Child = new DependencyProvidingContainer
                 {
@@ -84,6 +96,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
 
             AddUntilStep("the logo comes up", () => flashOverLogo.Count, () => Is.GreaterThan(1));
+            AddAssert("with the keyboard there until then", () => keyboardBeforeLogo);
             AddAssert("under the flash at full strength from its first frame", () => flashOverLogo[0], () => Is.EqualTo(1).Within(0.01));
 
             AddStep("restore the game", () =>

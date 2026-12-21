@@ -5,6 +5,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using JetBrains.Annotations;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
@@ -15,6 +16,7 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Screens;
 using osu.Framework.Timing;
+using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
@@ -84,9 +86,19 @@ namespace typebeat.Game.Screens.Menu
             private Box caret;
 
             private IntroKeyboard keyboard;
+
+            /// <summary>
+            /// The line being typed, as far as it has got.
+            /// </summary>
             private OsuSpriteText lyricText;
-            private IReadOnlyList<SungWord> lyricWords;
-            private double lyricsFrom;
+
+            /// <summary>
+            /// The same line as it ends up. Never shown: the line is placed by its width.
+            /// </summary>
+            private OsuSpriteText lyricWhole;
+
+            private IReadOnlyList<IntroLyrics.TypedLine> lyrics;
+            private IReadOnlyList<(double Time, int Key)> keyLights;
 
             public Action LoadMenu;
 
@@ -107,14 +119,8 @@ namespace typebeat.Game.Screens.Menu
             [BackgroundDependencyLoader]
             private void load()
             {
-                // Words sung over at least half of frames 79.5 to 124.8 take the keyboard's place there and run on to the reveal.
-                // Otherwise the keyboard stays, and the words show from the logo on.
-                if (IntroLyrics.Between(SungWords, keyboard_rest, logo_1) != null)
-                    lyricsFrom = keyboard_rest;
-                else
-                    lyricsFrom = logo_1;
-
-                lyricWords = IntroLyrics.Shown(SungWords, lyricsFrom, logo_2);
+                lyrics = IntroLyrics.Lines(SungWords, keyboard_rest, MENU_LOAD_TIME, typing_gaps);
+                keyLights = lightKeys(lyrics);
 
                 InternalChildren = new Drawable[]
                 {
@@ -122,8 +128,13 @@ namespace typebeat.Game.Screens.Menu
                     lyricText = new OsuSpriteText
                     {
                         Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        Padding = new MarginPadding { Bottom = 10 },
+                        Origin = Anchor.CentreLeft,
+                        Y = -5,
+                        Font = OsuFont.GetFont(weight: FontWeight.Light, size: 42),
+                        Spacing = new Vector2(5),
+                    },
+                    lyricWhole = new OsuSpriteText
+                    {
                         Font = OsuFont.GetFont(weight: FontWeight.Light, size: 42),
                         Alpha = 0,
                         Spacing = new Vector2(5),
@@ -170,31 +181,44 @@ namespace typebeat.Game.Screens.Menu
             private static readonly double[] typing_rhythm = { 0, 165, 268, 355, 585, 782, 870, 942, 959 };
 
             /// <summary>
-            /// The text goes and the keyboard spins in (frame 54 at 60 fps).
+            /// The time from each letter of "type!beat" to the next. The lyrics are typed with the same gaps.
+            /// </summary>
+            private static readonly double[] typing_gaps = typing_rhythm.Zip(typing_rhythm.Skip(1), (letter, next) => (next - letter) / typing_rhythm[^1] * (typing_end - typing_start)).ToArray();
+
+            /// <summary>
+            /// The text goes and the keyboard spins in (frame 54 at 60 fps), and stays to the reveal.
             /// </summary>
             private const double keyboard_spin = 900;
 
             /// <summary>
-            /// The keyboard lands in pose 2 (frame 79.5). From here to the reveal the beatdrop map's lyrics show in its place,
-            /// each word in the middle of the screen from when it starts being sung until the next one does, filling in syllable by
-            /// syllable, when a word shows for at least half of the stretch to <see cref="logo_1"/> (see <see cref="IntroLyrics"/>).
-            /// Otherwise the keyboard stays at rest in pose 2 until <see cref="logo_1"/>, and the words show from there.
+            /// The keyboard lands in pose 2 (frame 79.5). From here to the reveal the beatdrop map's lyrics are typed out as they
+            /// are sung, a line at a time, where "type!beat" was and in the same way (see <see cref="IntroLyrics"/>). The keyboard
+            /// moves down to make room as the first line starts. With nothing sung it stays in the middle.
             /// </summary>
             private const double keyboard_rest = keyboard_spin + IntroKeyboard.SPIN_DURATION;
 
             /// <summary>
-            /// Frame 124.8, where the old intro's logo outline started tracing in. The words show from here for a map without enough
-            /// singing before it, and run on alone to the reveal.
+            /// How far down the keyboard moves for the lyrics, and how long it takes.
             /// </summary>
-            private const double logo_1 = 2080;
+            private const float keyboard_bump = 80;
 
-            private const double logo_2 = logo_1 + 920;
+            private const double keyboard_bump_duration = 200;
+
+            /// <summary>
+            /// How long a keycap stays lit for a character typed, with no fade.
+            /// </summary>
+            private const double key_light = 66;
+
+            /// <summary>
+            /// The most of the screen's width a line of the lyrics takes up: a longer one is shrunk to fit.
+            /// </summary>
+            private const float line_width = 0.9f;
 
             /// <summary>
             /// Time (ms from sequence start) at which <see cref="LoadMenu"/> fires, the menu
             /// reveal. The intro beatdrop is timed to land exactly here.
             /// </summary>
-            public const double MENU_LOAD_TIME = logo_2;
+            public const double MENU_LOAD_TIME = 3000;
 
             protected override void LoadComplete()
             {
@@ -223,17 +247,18 @@ namespace typebeat.Game.Screens.Menu
                         keyboard.SpinIn();
                     }
 
-                    using (BeginDelayedSequence(lyricsFrom))
+                    if (lyrics.Count > 0)
                     {
-                        keyboard.FadeOut().Expire();
-                        lyricText.FadeIn();
+                        using (BeginDelayedSequence(lyrics[0].Start))
+                            keyboard.MoveToY(keyboard_bump, keyboard_bump_duration, Easing.OutQuint);
                     }
 
-                    using (BeginDelayedSequence(logo_2))
+                    using (BeginDelayedSequence(MENU_LOAD_TIME))
                     {
-                        lyricText.FadeOut().OnComplete(_ =>
+                        lyricText.FadeOut().Expire();
+                        keyboard.FadeOut().OnComplete(_ =>
                         {
-                            lyricText.Expire();
+                            keyboard.Expire();
 
                             logo.FadeIn();
 
@@ -258,11 +283,50 @@ namespace typebeat.Game.Screens.Menu
                     caret.Alpha = now >= typing_start && (now < typing_end || (now - typing_end) % (caret_blink * 2) < caret_blink) ? 1 : 0;
                     caret.X = welcomeText.DrawWidth / 2 + 6;
                 }
+                else if (now < MENU_LOAD_TIME && lyrics.LastOrDefault(l => l.Start <= now) is IntroLyrics.TypedLine line)
+                    typeLyrics(line, now);
                 else
                     caret.Alpha = 0;
+            }
 
-                if (now >= lyricsFrom && now < logo_2)
-                    lyricText.Text = IntroLyrics.SungAt(lyricWords, now) ?? string.Empty;
+            private void typeLyrics(IntroLyrics.TypedLine line, double now)
+            {
+                int typed = line.TypedBy(now);
+
+                lyricText.Text = line.Text[..typed];
+                lyricWhole.Text = line.Text;
+
+                // The whole line is centred from its first character on, so what is typed stays where it is as more comes.
+                float scale = Math.Min(1, DrawWidth * line_width / lyricWhole.DrawWidth);
+
+                lyricText.Scale = caret.Scale = new Vector2(scale);
+                lyricText.X = -lyricWhole.DrawWidth * scale / 2;
+                caret.X = lyricText.X + (lyricText.DrawWidth + 6) * scale;
+
+                // On while typing, then blinking, as after "type!beat".
+                caret.Alpha = (now - line.Times[typed - 1]) % (caret_blink * 2) < caret_blink ? 1 : 0;
+
+                keyboard.LitKeys = keyLights.Where(l => l.Time <= now && now < l.Time + key_light).Select(l => l.Key).ToList();
+            }
+
+            /// <summary>
+            /// Which keycap lights up for each character of the lyrics, and when: as it lands.
+            /// </summary>
+            private static List<(double Time, int Key)> lightKeys(IEnumerable<IntroLyrics.TypedLine> lines)
+            {
+                var picker = new IntroKeyPicker(RNG.Next);
+                var lights = new List<(double Time, int Key)>();
+
+                foreach (var line in lines)
+                {
+                    for (int i = 0; i < line.Text.Length; i++)
+                    {
+                        double time = line.Times[i];
+                        lights.Add((time, picker.Pick(line.Text[i], lights.Where(l => l.Time + key_light > time).Select(l => l.Key).ToHashSet())));
+                    }
+                }
+
+                return lights;
             }
 
             private partial class GameWideFlash : Box
