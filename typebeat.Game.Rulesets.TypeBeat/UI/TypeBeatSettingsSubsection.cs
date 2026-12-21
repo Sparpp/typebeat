@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Linq;
 using System.Collections.Generic;
 using osu.Framework.Allocation;
@@ -382,7 +383,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             var items = new List<string> { TypeBeatRulesetConfigManager.LYRIC_FONT_DEFAULT };
 
             if (fontManager?.IsOpenDyslexicAvailable == true) items.Add(LyricFontManager.OPEN_DYSLEXIC);
-            if (fontManager != null) items.AddRange(fontManager.GetSystemFontFamilies().Where(f => !f.Equals(LyricFontManager.OPEN_DYSLEXIC, StringComparison.OrdinalIgnoreCase))););
+            if (fontManager != null) items.AddRange(fontManager.GetSystemFontFamilies().Where(f => !f.Equals(LyricFontManager.OPEN_DYSLEXIC, StringComparison.OrdinalIgnoreCase)));
 
             if (!string.IsNullOrEmpty(currentValue) && !items.Contains(currentValue)) items.Add(currentValue);
             return items;
