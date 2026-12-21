@@ -86,7 +86,7 @@ namespace typebeat.Game.Screens.Menu
             private Box caret;
 
             private IntroKeyboard keyboard;
-            private IntroKeyboard flashes;
+            private IntroKeycapFall fall;
             private Container logoContainerSecondary;
             private LazerLogo lazerLogo;
 
@@ -107,7 +107,7 @@ namespace typebeat.Game.Screens.Menu
                 InternalChildren = new Drawable[]
                 {
                     keyboard = new IntroKeyboard { Alpha = 0 },
-                    flashes = new IntroKeyboard { Alpha = 0 },
+                    fall = new IntroKeycapFall { Alpha = 0 },
                     welcomeText = new OsuSpriteText
                     {
                         Anchor = Anchor.Centre,
@@ -166,14 +166,16 @@ namespace typebeat.Game.Screens.Menu
             private const double keyboard_spin = 900;
 
             /// <summary>
-            /// The keyboard lands in pose 2 and goes, and its copies start flashing (frame 79.5).
+            /// The keyboard lands in pose 2 and goes, and the falling keycaps start flashing into view (frame 79.5). They fall
+            /// from here, hidden, and each flash lights up one of them.
             /// </summary>
             private const double keyboard_rest = keyboard_spin + IntroKeyboard.SPIN_DURATION;
 
             /// <summary>
-            /// A new copy every 66 ms, each shown for 66 ms with no fade, so one is on screen at a time.
+            /// A new flash every 22 ms, the rate the old intro's glitch squares appeared at, so there is one flash for each
+            /// square it would have shown. Each lights up one keycap for 66 ms with no fade, so three are lit at a time.
             /// </summary>
-            private const double flash_interval = 66;
+            private const double flash_interval = 22;
 
             private const double flash_length = 66;
 
@@ -217,12 +219,12 @@ namespace typebeat.Game.Screens.Menu
                     using (BeginDelayedSequence(keyboard_rest))
                     {
                         keyboard.FadeOut().Expire();
-                        flashes.FadeIn();
+                        fall.FadeIn();
                     }
 
                     using (BeginDelayedSequence(logo_1))
                     {
-                        flashes.FadeOut().Expire();
+                        fall.FadeOut().Expire();
 
                         // matching flyte curve y = 0.25x^2 + (max(0, x - 0.7) / 0.3) ^ 5
                         lazerLogo.FadeIn().ScaleTo(scale_start).Then().Delay(logo_scale_duration * 0.7f).ScaleTo(scale_start - scale_adjust, logo_scale_duration * 0.3f, Easing.InQuint);
@@ -255,7 +257,8 @@ namespace typebeat.Game.Screens.Menu
 
             private readonly List<int> flashCells = new List<int>();
             private readonly List<int> flashBag = new List<int>();
-            private readonly List<Vector2> flashPositions = new List<Vector2>();
+            private readonly List<int> flashKeycaps = new List<int>();
+            private readonly List<int> litKeycaps = new List<int>();
 
             protected override void Update()
             {
@@ -274,7 +277,7 @@ namespace typebeat.Game.Screens.Menu
                 if (now < keyboard_rest || now >= logo_1)
                     return;
 
-                flashPositions.Clear();
+                litKeycaps.Clear();
 
                 for (int n = Math.Max(0, (int)Math.Floor((now - keyboard_rest - flash_length) / flash_interval)); n <= (int)((now - keyboard_rest) / flash_interval); n++)
                 {
@@ -283,18 +286,37 @@ namespace typebeat.Game.Screens.Menu
                     if (now < shown || now >= shown + flash_length || shown >= logo_1)
                         continue;
 
-                    int cell = flashCell(n);
-                    flashPositions.Add(new Vector2(flash_columns[cell % 5], flash_rows[cell / 5]));
+                    litKeycaps.Add(flashKeycap(n));
                 }
 
-                flashes.Positions = flashPositions;
+                fall.Shown = litKeycaps;
+                fall.FallTime = (now - keyboard_rest) / 1000;
+            }
+
+            /// <summary>
+            /// The keycap the <paramref name="n"/>th flash lights up: the one nearest the spot of its cell as it starts, other
+            /// than those the flashes still showing have lit.
+            /// </summary>
+            private int flashKeycap(int n)
+            {
+                int stillShowing = Math.Max(1, (int)Math.Ceiling(flash_length / flash_interval) - 1);
+
+                while (flashKeycaps.Count <= n)
+                {
+                    int k = flashKeycaps.Count;
+                    int cell = flashCell(k);
+
+                    flashKeycaps.Add(fall.NearestKeycap(new Vector2(flash_columns[cell % 5], flash_rows[cell / 5]), k * flash_interval / 1000, flashKeycaps.TakeLast(stillShowing)));
+                }
+
+                return flashKeycaps[n];
             }
 
             /// <summary>
             /// The cell of the <paramref name="n"/>th flash in the 5 by 3 grid. Fake random, balanced around the centre: no cell
-            /// repeats before every cell has shown (there are fewer flashes than that, so in practice none repeats), none
-            /// lands where the last one still shows, and each is one of the three cells that best centre the last few flashes
-            /// on the screen, with a lean towards cells far from the last one. Runs no longer drift to one side.
+            /// repeats before every cell has shown, none lands where an earlier one still shows, and each is one of the three
+            /// cells that best centre the last few flashes on the screen, with a lean towards cells far from the last one. Runs
+            /// no longer drift to one side.
             /// </summary>
             private int flashCell(int n)
             {
