@@ -83,6 +83,7 @@ namespace typebeat.Game.Screens.Menu
             private readonly OsuLogo logo;
             private readonly Action showBackgroundAction;
             private OsuSpriteText welcomeText;
+            private Box caret;
 
             private IntroKeyboard keyboard;
             private IntroKeyboard flashes;
@@ -116,6 +117,14 @@ namespace typebeat.Game.Screens.Menu
                         Alpha = 1,
                         Spacing = new Vector2(5),
                     },
+                    caret = new Box
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.CentreLeft,
+                        Y = -5,
+                        Size = new Vector2(3, 34),
+                        Alpha = 0,
+                    },
                     logoContainerSecondary = new Container
                     {
                         RelativeSizeAxes = Axes.Both,
@@ -131,12 +140,17 @@ namespace typebeat.Game.Screens.Menu
             }
 
             /// <summary>
-            /// "type!beat" types out one letter at a time from frame 12 to frame 35, in the owner's own typing rhythm, then
-            /// holds until the keyboard spins in.
+            /// "type!beat" types out one letter at a time from frame 12 to frame 27, in the owner's own typing rhythm, then
+            /// holds until the keyboard spins in. A caret after the text stays on while it types and then blinks.
             /// </summary>
             private const double typing_start = 200;
 
-            private const double typing_end = 1750.0 / 3;
+            private const double typing_end = 450;
+
+            /// <summary>
+            /// Once the typing stops, the caret is on for this long, then off for this long, and so on.
+            /// </summary>
+            private const double caret_blink = 200;
 
             private const string typed_word = "type!beat";
 
@@ -248,6 +262,14 @@ namespace typebeat.Game.Screens.Menu
                 base.Update();
 
                 double now = Time.Current;
+
+                if (now < keyboard_spin)
+                {
+                    caret.Alpha = now >= typing_start && (now < typing_end || (now - typing_end) % (caret_blink * 2) < caret_blink) ? 1 : 0;
+                    caret.X = welcomeText.DrawWidth / 2 + 6;
+                }
+                else
+                    caret.Alpha = 0;
 
                 if (now < keyboard_rest || now >= logo_1)
                     return;
