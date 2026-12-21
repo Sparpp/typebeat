@@ -84,7 +84,6 @@ namespace typebeat.Game.Screens.Menu
             private Box caret;
 
             private IntroKeyboard keyboard;
-            private IntroLogoOutline logoOutline;
 
             private readonly IntroKeyPicker keyPicker = new IntroKeyPicker(RNG.Next);
 
@@ -110,7 +109,6 @@ namespace typebeat.Game.Screens.Menu
                 InternalChildren = new Drawable[]
                 {
                     keyboard = new IntroKeyboard { Alpha = 0 },
-                    logoOutline = new IntroLogoOutline { Alpha = 0 },
                     welcomeText = new OsuSpriteText
                     {
                         Anchor = Anchor.Centre,
@@ -171,12 +169,6 @@ namespace typebeat.Game.Screens.Menu
             private const double key_light = 66;
 
             /// <summary>
-            /// The logo's outline comes up round the keyboard (frame 124.8) and closes in until it is the logo at the reveal. It
-            /// collapses over the last 17 frames.
-            /// </summary>
-            private const double outline_start = 2080;
-
-            /// <summary>
             /// Time (ms from sequence start) at which <see cref="LoadMenu"/> fires, the menu
             /// reveal. The intro beatdrop is timed to land exactly here.
             /// </summary>
@@ -209,15 +201,8 @@ namespace typebeat.Game.Screens.Menu
                         keyboard.SpinIn();
                     }
 
-                    using (BeginDelayedSequence(outline_start))
-                    {
-                        logoOutline.FadeIn();
-                        logoOutline.Converge(MENU_LOAD_TIME - outline_start);
-                    }
-
                     using (BeginDelayedSequence(MENU_LOAD_TIME))
                     {
-                        logoOutline.FadeOut().Expire();
                         keyboard.FadeOut().OnComplete(_ =>
                         {
                             keyboard.Expire();
