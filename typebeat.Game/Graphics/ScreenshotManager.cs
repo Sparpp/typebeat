@@ -286,13 +286,13 @@ namespace typebeat.Game.Graphics
                 DateTime dt = DateTime.Now;
                 string fileExt = format.ToString().ToLowerInvariant();
 
-                string withoutIndex = $"osu_{dt:yyyy-MM-dd_HH-mm-ss}.{fileExt}";
+                string withoutIndex = $"typebeat_{dt:yyyy-MM-dd_HH-mm-ss}.{fileExt}";
                 if (!storage.Exists(withoutIndex))
                     return (withoutIndex, storage.GetStream(withoutIndex, FileAccess.Write, FileMode.Create));
 
                 for (ulong i = 1; i < ulong.MaxValue; i++)
                 {
-                    string indexedName = $"osu_{dt:yyyy-MM-dd_HH-mm-ss}-{i}.{fileExt}";
+                    string indexedName = $"typebeat_{dt:yyyy-MM-dd_HH-mm-ss}-{i}.{fileExt}";
                     if (!storage.Exists(indexedName))
                         return (indexedName, storage.GetStream(indexedName, FileAccess.Write, FileMode.Create));
                 }
