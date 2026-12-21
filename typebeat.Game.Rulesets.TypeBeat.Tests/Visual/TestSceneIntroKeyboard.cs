@@ -56,7 +56,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 if (keyboard != null)
                     keyboard.Elevation = v;
             });
-            AddSliderStep("width", 0.1f, 1f, 0.55f, v =>
+            AddSliderStep("width", 0.05f, 1f, 0.1f, v =>
             {
                 if (keyboard != null)
                     keyboard.KeyboardWidth = v;

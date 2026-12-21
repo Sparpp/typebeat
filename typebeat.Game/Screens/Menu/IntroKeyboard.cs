@@ -47,9 +47,9 @@ namespace typebeat.Game.Screens.Menu
         public const float START_ELEVATION = 6.0f;
 
         /// <summary>
-        /// Frames 54 to 63.6 of the intro clock at 60 fps, 900 to 1060 ms.
+        /// Frames 54 to 79.5 of the intro clock at 60 fps, 900 to 1325 ms.
         /// </summary>
-        public const double SPIN_DURATION = 160;
+        public const double SPIN_DURATION = 425;
 
         /// <summary>
         /// The focal length, in on-screen keyboard widths, at which the keyboard in pose 2 is exactly one keyboard width across.
@@ -125,7 +125,7 @@ namespace typebeat.Game.Screens.Menu
             private float spin = REST_SPIN;
             private float tilt = REST_TILT;
             private float elevation = REST_ELEVATION;
-            private float keyboardWidth = 0.55f;
+            private float keyboardWidth = 0.1f;
 
             public float Spin
             {
