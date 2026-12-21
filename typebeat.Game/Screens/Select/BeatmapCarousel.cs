@@ -114,7 +114,15 @@ namespace typebeat.Game.Screens.Select
                 }
             };
 
-            AddInternal(groupLabel = new HandGroupLabel());
+            AddInternal(groupLabel = new HandGroupLabel
+            {
+                // As a click on the group's pack does: opens it, or closes it while it is open.
+                Clicked = group =>
+                {
+                    if (grouping.ItemMap.TryGetValue(group, out var groupItem))
+                        Activate(groupItem.item);
+                },
+            });
 
             // Only over the band the hand occupies: the carousel covers the whole screen, and a loading layer blocks input.
             AddInternal(loadingBand = new Container

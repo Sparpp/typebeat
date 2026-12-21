@@ -11,6 +11,7 @@ using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;
+using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Screens.Select.Filter;
 using typebeat.Game.Tests.Visual;
@@ -140,6 +141,47 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the edges of its first cards poke out from under it", () => pack(other).ChildrenOfType<PanelSetBackground>().Any()
                                                                                        && peekingCardsOut(pack(other)));
             AddUntilStep("its songs went back into it", () => liveMapsetCards().Any(), () => Is.False);
+        }
+
+        [Test]
+        public void TestClickingTheLabelClosesAndOpensItsGroup()
+        {
+            GroupDefinition selectedGroup = null!;
+            BeatmapInfo? selected = null;
+
+            AddStep("remember selection", () =>
+            {
+                selectedGroup = carousel.CurrentGroupedBeatmap!.Group!;
+                selected = carousel.CurrentBeatmap;
+            });
+            AddUntilStep("the label names its group", () => label().ShownGroup, () => Is.EqualTo(selectedGroup));
+            AddUntilStep("which is open", () => pack(selectedGroup).Expanded.Value);
+
+            AddStep("click the label", clickLabel);
+            AddUntilStep("every pack is closed", () => packs().Count() == 3 && packs().All(p => !p.Expanded.Value));
+            AddUntilStep("no songs are out", () => liveMapsetCards().Any(), () => Is.False);
+            AddUntilStep("its pack is in the middle", () => Precision.AlmostEquals(pack(selectedGroup).X, carousel.DrawWidth / 2, 1));
+            AddUntilStep("the label still names it", () => label().ShownGroup, () => Is.EqualTo(selectedGroup));
+            AddAssert("the selection did not change", () => carousel.CurrentBeatmap, () => Is.EqualTo(selected));
+
+            AddStep("click the label again", clickLabel);
+            AddUntilStep("it opens again", () => packs().Where(p => p.Expanded.Value).Select(p => p.Group), () => Is.EqualTo(new[] { selectedGroup }));
+            AddUntilStep("its songs come out", () => liveMapsetCards().Any() && liveMapsetCards().All(c => selectedGroup.Equals(groupOf(c))));
+
+            AddStep("click beside the label", () =>
+            {
+                var quad = label().ChildrenOfType<OsuSpriteText>().First().ScreenSpaceDrawQuad;
+                InputManager.MoveMouseTo(quad.TopLeft - new osuTK.Vector2(150, 0));
+                InputManager.Click(MouseButton.Left);
+            });
+            AddWaitStep("wait", 5);
+            AddAssert("it stays open", () => pack(selectedGroup).Expanded.Value);
+        }
+
+        private void clickLabel()
+        {
+            InputManager.MoveMouseTo(label().ChildrenOfType<OsuSpriteText>().First());
+            InputManager.Click(MouseButton.Left);
         }
 
         private IEnumerable<HandCardGroup> packs()
