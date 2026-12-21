@@ -71,6 +71,12 @@ namespace typebeat.Game.Online.Rooms
         public bool Ranked { get; set; }
 
         /// <summary>
+        /// Sent for a submitted score that would have ranked, and will once the player links a Discord account.
+        /// </summary>
+        [JsonProperty("discord_required")]
+        public bool DiscordRequired { get; set; }
+
+        /// <summary>
         /// Any scores in the room around this score.
         /// </summary>
         [JsonProperty("scores_around")]

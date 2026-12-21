@@ -25,6 +25,11 @@ namespace typebeat.Game.Localisation
         public static LocalisableString RunningTasks => new TranslatableString(getKey(@"running_tasks"), @"Running Tasks");
 
         /// <summary>
+        /// "Link your Discord account to access all features"
+        /// </summary>
+        public static LocalisableString DiscordRequired => new TranslatableString(getKey(@"discord_required"), @"Link your Discord account to access all features");
+
+        /// <summary>
         /// "Clear All"
         /// </summary>
         public static LocalisableString ClearAll => new TranslatableString(getKey(@"clear_all"), @"Clear All");

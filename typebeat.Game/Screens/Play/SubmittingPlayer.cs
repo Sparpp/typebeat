@@ -441,6 +441,9 @@ namespace typebeat.Game.Screens.Play
                 // asserted.
                 score.ScoreInfo.PP = s.PP;
 
+                if (s.DiscordRequired)
+                    notifications?.Post(new DiscordRequiredNotification());
+
                 scoreSubmissionSource.SetResult(true);
                 Logger.Log($"Score submission completed! (token:{token.Value} id:{s.ID})");
             };
