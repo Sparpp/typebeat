@@ -28,7 +28,7 @@ namespace typebeat.Game.Screens.Menu
     /// rotations of the Blender object, and <see cref="Elevation"/> is how far above it the camera looks down from.
     /// The point it turns about, the middle of the case's underside, is drawn at the centre of this drawable.
     /// The defaults are pose 2: the keyboard tilted 38.765 degrees, seen from 140.66 degrees round and 12.02 degrees up
-    /// at 840 mm, as fitted to the Blender screenshot. <see cref="SpinIn"/> turns it there from pose 1.
+    /// at 840 mm, as fitted to the Blender screenshot. <see cref="SpinIn"/> turns it there.
     /// </remarks>
     public partial class IntroKeyboard : CompositeDrawable
     {
@@ -38,13 +38,13 @@ namespace typebeat.Game.Screens.Menu
         public const float CAMERA_DISTANCE = 840;
 
         /// <summary>
-        /// Pose 1, where <see cref="SpinIn"/> starts: the Blender screenshot of the keyboard seen from 13.21 degrees round
-        /// and 3.65 degrees up, low and from behind its right end, so mostly its underside shows.
+        /// Where <see cref="SpinIn"/> starts: seen from the front right and 6 degrees up, the owner's pick of the
+        /// frames of an earlier, longer spin.
         /// </summary>
-        public const float START_SPIN = -103.21f;
+        public const float START_SPIN = -59.96f;
 
         /// <inheritdoc cref="START_SPIN"/>
-        public const float START_ELEVATION = 3.65f;
+        public const float START_ELEVATION = 6.0f;
 
         /// <summary>
         /// Frames 54 to 63.6 of the intro clock at 60 fps, 900 to 1060 ms.
@@ -108,8 +108,8 @@ namespace typebeat.Game.Screens.Menu
         }
 
         /// <summary>
-        /// Puts the keyboard in pose 1 and turns it to pose 2: counterclockwise seen from above through 153.87 degrees
-        /// while the view rises from 3.65 to 12.02 degrees, fast at first and slowing down.
+        /// Puts the keyboard in its start pose and turns it to pose 2: counterclockwise seen from above through 110.62 degrees
+        /// while the view rises from 6 to 12.02 degrees, fast at first and slowing down.
         /// </summary>
         public void SpinIn(double duration = SPIN_DURATION)
         {
