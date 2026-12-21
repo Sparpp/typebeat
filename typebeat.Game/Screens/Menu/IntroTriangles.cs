@@ -17,7 +17,6 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Screens;
 using osu.Framework.Timing;
 using osu.Framework.Utils;
-using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
 using osuTK;
@@ -49,7 +48,6 @@ namespace typebeat.Game.Screens.Menu
                     RelativeSizeAxes = Axes.Both,
                     Clock = new InterpolatingFramedClock(decouplingClock),
                     LoadMenu = LoadMenu,
-                    SungWords = BeatdropWords(TrianglesIntroSequence.MENU_LOAD_TIME),
                 }, _ =>
                 {
                     AddInternal(intro);
@@ -87,25 +85,14 @@ namespace typebeat.Game.Screens.Menu
 
             private IntroKeyboard keyboard;
 
-            /// <summary>
-            /// The line being typed, as far as it has got.
-            /// </summary>
-            private OsuSpriteText lyricText;
+            private readonly IntroKeyPicker keyPicker = new IntroKeyPicker(RNG.Next);
 
             /// <summary>
-            /// The same line as it ends up. Never shown: the line is placed by its width.
+            /// The keycaps lit up so far, in order.
             /// </summary>
-            private OsuSpriteText lyricWhole;
-
-            private IReadOnlyList<IntroLyrics.TypedLine> lyrics;
-            private IReadOnlyList<(double Time, int Key)> keyLights;
+            private readonly List<int> keysLit = new List<int>();
 
             public Action LoadMenu;
-
-            /// <summary>
-            /// The words sung in the beatdrop map, on this sequence's clock (see <see cref="IntroScreen.BeatdropWords"/>).
-            /// </summary>
-            public IReadOnlyList<SungWord> SungWords = Array.Empty<SungWord>();
 
             public TrianglesIntroSequence(OsuLogo logo, Action showBackgroundAction)
             {
@@ -119,26 +106,9 @@ namespace typebeat.Game.Screens.Menu
             [BackgroundDependencyLoader]
             private void load()
             {
-                lyrics = IntroLyrics.Lines(SungWords, keyboard_rest, MENU_LOAD_TIME, typing_gaps);
-                keyLights = lightKeys(lyrics);
-
                 InternalChildren = new Drawable[]
                 {
                     keyboard = new IntroKeyboard { Alpha = 0 },
-                    lyricText = new OsuSpriteText
-                    {
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.CentreLeft,
-                        Y = -5,
-                        Font = OsuFont.GetFont(weight: FontWeight.Light, size: 42),
-                        Spacing = new Vector2(5),
-                    },
-                    lyricWhole = new OsuSpriteText
-                    {
-                        Font = OsuFont.GetFont(weight: FontWeight.Light, size: 42),
-                        Alpha = 0,
-                        Spacing = new Vector2(5),
-                    },
                     welcomeText = new OsuSpriteText
                     {
                         Anchor = Anchor.Centre,
@@ -181,38 +151,22 @@ namespace typebeat.Game.Screens.Menu
             private static readonly double[] typing_rhythm = { 0, 165, 268, 355, 585, 782, 870, 942, 959 };
 
             /// <summary>
-            /// The time from each letter of "type!beat" to the next. The lyrics are typed with the same gaps.
-            /// </summary>
-            private static readonly double[] typing_gaps = typing_rhythm.Zip(typing_rhythm.Skip(1), (letter, next) => (next - letter) / typing_rhythm[^1] * (typing_end - typing_start)).ToArray();
-
-            /// <summary>
             /// The text goes and the keyboard spins in (frame 54 at 60 fps), and stays to the reveal.
             /// </summary>
             private const double keyboard_spin = 900;
 
             /// <summary>
-            /// The keyboard lands in pose 2 (frame 79.5). From here to the reveal the beatdrop map's lyrics are typed out as they
-            /// are sung, a line at a time, where "type!beat" was and in the same way (see <see cref="IntroLyrics"/>). The keyboard
-            /// moves down to make room as the first line starts. With nothing sung it stays in the middle.
+            /// The keyboard lands in pose 2 (frame 79.5), and its keycaps start lighting up.
             /// </summary>
             private const double keyboard_rest = keyboard_spin + IntroKeyboard.SPIN_DURATION;
 
             /// <summary>
-            /// How far down the keyboard moves for the lyrics, and how long it takes.
+            /// A new keycap lights up this often, each for <see cref="key_light"/> with no fade, so one or two are lit at a time.
+            /// Which ones is random: see <see cref="IntroKeyPicker"/>.
             /// </summary>
-            private const float keyboard_bump = 80;
+            private const double key_interval = 44;
 
-            private const double keyboard_bump_duration = 200;
-
-            /// <summary>
-            /// How long a keycap stays lit for a character typed, with no fade.
-            /// </summary>
             private const double key_light = 66;
-
-            /// <summary>
-            /// The most of the screen's width a line of the lyrics takes up: a longer one is shrunk to fit.
-            /// </summary>
-            private const float line_width = 0.9f;
 
             /// <summary>
             /// Time (ms from sequence start) at which <see cref="LoadMenu"/> fires, the menu
@@ -247,15 +201,8 @@ namespace typebeat.Game.Screens.Menu
                         keyboard.SpinIn();
                     }
 
-                    if (lyrics.Count > 0)
-                    {
-                        using (BeginDelayedSequence(lyrics[0].Start))
-                            keyboard.MoveToY(keyboard_bump, keyboard_bump_duration, Easing.OutQuint);
-                    }
-
                     using (BeginDelayedSequence(MENU_LOAD_TIME))
                     {
-                        lyricText.FadeOut().Expire();
                         keyboard.FadeOut().OnComplete(_ =>
                         {
                             keyboard.Expire();
@@ -283,50 +230,26 @@ namespace typebeat.Game.Screens.Menu
                     caret.Alpha = now >= typing_start && (now < typing_end || (now - typing_end) % (caret_blink * 2) < caret_blink) ? 1 : 0;
                     caret.X = welcomeText.DrawWidth / 2 + 6;
                 }
-                else if (now < MENU_LOAD_TIME && lyrics.LastOrDefault(l => l.Start <= now) is IntroLyrics.TypedLine line)
-                    typeLyrics(line, now);
                 else
                     caret.Alpha = 0;
-            }
 
-            private void typeLyrics(IntroLyrics.TypedLine line, double now)
-            {
-                int typed = line.TypedBy(now);
-
-                lyricText.Text = line.Text[..typed];
-                lyricWhole.Text = line.Text;
-
-                // The whole line is centred from its first character on, so what is typed stays where it is as more comes.
-                float scale = Math.Min(1, DrawWidth * line_width / lyricWhole.DrawWidth);
-
-                lyricText.Scale = caret.Scale = new Vector2(scale);
-                lyricText.X = -lyricWhole.DrawWidth * scale / 2;
-                caret.X = lyricText.X + (lyricText.DrawWidth + 6) * scale;
-
-                // On while typing, then blinking, as after "type!beat".
-                caret.Alpha = (now - line.Times[typed - 1]) % (caret_blink * 2) < caret_blink ? 1 : 0;
-
-                keyboard.LitKeys = keyLights.Where(l => l.Time <= now && now < l.Time + key_light).Select(l => l.Key).ToList();
+                if (now >= keyboard_rest && now < MENU_LOAD_TIME)
+                    keyboard.LitKeys = keysLitAt(now - keyboard_rest);
             }
 
             /// <summary>
-            /// Which keycap lights up for each character of the lyrics, and when: as it lands.
+            /// The keycaps lit <paramref name="time"/> ms after the first one lights up.
             /// </summary>
-            private static List<(double Time, int Key)> lightKeys(IEnumerable<IntroLyrics.TypedLine> lines)
+            private List<int> keysLitAt(double time)
             {
-                var picker = new IntroKeyPicker(RNG.Next);
-                var lights = new List<(double Time, int Key)>();
+                int first = Math.Max(0, (int)Math.Floor((time - key_light) / key_interval) + 1);
+                int last = (int)(time / key_interval);
 
-                foreach (var line in lines)
-                {
-                    for (int i = 0; i < line.Text.Length; i++)
-                    {
-                        double time = line.Times[i];
-                        lights.Add((time, picker.Pick(line.Text[i], lights.Where(l => l.Time + key_light > time).Select(l => l.Key).ToHashSet())));
-                    }
-                }
+                // One that lights up while others are still lit is never one of those.
+                while (keysLit.Count <= last)
+                    keysLit.Add(keyPicker.Pick(keysLit.TakeLast((int)Math.Ceiling(key_light / key_interval) - 1).ToList()));
 
-                return lights;
+                return keysLit.GetRange(first, last - first + 1);
             }
 
             private partial class GameWideFlash : Box

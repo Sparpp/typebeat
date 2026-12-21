@@ -10,44 +10,18 @@ using typebeat.Game.Screens.Menu;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
     /// <summary>
-    /// Which keycap lights up for a character the intro types.
+    /// Which keycap of the intro's keyboard lights up next.
     /// </summary>
     [TestFixture]
     public class IntroKeyPickerTest
     {
-        private static readonly int[] none = Array.Empty<int>();
-
-        private static string name(int key) => IntroKeyboard.Keys[key].Name;
-
-        [TestCase("qwertasdfgzxcvbQB1!", "QWERTASDFGZXCVB")]
-        [TestCase("yuiophjklnmPN9?,.'", "Y U I O P H J K L N M Comma Period")]
-        public void ACharacterLightsAKeyOnItsHalf(string characters, string half)
-        {
-            string[] expected = half.Contains(' ') ? half.Split(' ') : half.Select(c => c.ToString()).ToArray();
-            var picker = new IntroKeyPicker(new Random(1).Next);
-
-            foreach (char character in characters)
-                Assert.That(expected, Does.Contain(name(picker.Pick(character, none))), character.ToString());
-        }
-
         [Test]
-        public void ASpaceLightsTheSpaceBar()
-        {
-            Assert.That(name(new IntroKeyPicker(new Random(1).Next).Pick(' ', none)), Is.EqualTo("Space"));
-        }
-
-        [Test]
-        public void AnAccentedLetterCountsAsItsPlainOne()
-        {
-            Assert.That(IntroKeyboard.Keys[new IntroKeyPicker(new Random(1).Next).Pick('é', none)].Position.X, Is.LessThan(0.2f));
-        }
-
-        [Test]
-        public void NoKeyRepeatsBeforeItsHalfHasAllLit([Values(1, 2, 3)] int seed)
+        public void NoKeyRepeatsBeforeAllHaveLit([Values(1, 2, 3)] int seed)
         {
             var picker = new IntroKeyPicker(new Random(seed).Next);
+            int keys = IntroKeyboard.KeyPositions.Count;
 
-            Assert.That(Enumerable.Range(0, 15).Select(_ => picker.Pick('a', none)).Distinct().Count(), Is.EqualTo(15));
+            Assert.That(Enumerable.Range(0, keys).Select(_ => picker.Pick(Array.Empty<int>())), Is.EquivalentTo(Enumerable.Range(0, keys)));
         }
 
         [Test]
@@ -58,7 +32,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             for (int i = 0; i < 500; i++)
             {
-                int key = picker.Pick(i % 3 == 0 ? 'p' : 'a', lit);
+                int key = picker.Pick(lit);
 
                 Assert.That(lit, Does.Not.Contain(key));
 

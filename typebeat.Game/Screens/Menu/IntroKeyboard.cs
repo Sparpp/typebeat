@@ -134,18 +134,13 @@ namespace typebeat.Game.Screens.Menu
         }
 
         /// <summary>
-        /// A keycap: what is on it, and where its middle is from the middle of the keyboard, in key widths (right and away from
-        /// the typist).
+        /// Where the middle of every keycap is from the middle of the keyboard, in key widths (right and away from the typist):
+        /// row by row from the back, each row left to right.
         /// </summary>
-        public readonly record struct Key(string Name, Vector2 Position);
+        public static readonly IReadOnlyList<Vector2> KeyPositions = Geometry.CreateKeyPositions();
 
         /// <summary>
-        /// Every keycap, row by row from the back, each row left to right.
-        /// </summary>
-        public static readonly IReadOnlyList<Key> Keys = Geometry.CreateKeys();
-
-        /// <summary>
-        /// The keycaps that are lit up, by their place in <see cref="Keys"/>. In the outline a lit one is filled in, white on top
+        /// The keycaps that are lit up, by their place in <see cref="KeyPositions"/>. In the outline a lit one is filled in, white on top
         /// and grey on its sides.
         /// </summary>
         public IReadOnlyCollection<int> LitKeys
@@ -423,7 +418,7 @@ namespace typebeat.Game.Screens.Menu
 
             /// <summary>
             /// One drawn side: its corners in screen space, in order around it, its tone from 0 (black) to 1 (white), and the
-            /// place in <see cref="Keys"/> of the keycap it is on, or -1.
+            /// place in <see cref="KeyPositions"/> of the keycap it is on, or -1.
             /// </summary>
             public readonly struct Face
             {
@@ -599,22 +594,22 @@ namespace typebeat.Game.Screens.Menu
                 }
             }
 
-            public static Key[] CreateKeys()
+            public static Vector2[] CreateKeyPositions()
             {
-                var keys = new List<Key>();
+                var positions = new List<Vector2>();
 
                 for (int row = 0; row < layout.Length; row++)
                 {
                     float x = -6;
 
-                    foreach (var (name, keyWidth) in layout[row])
+                    foreach (var (_, keyWidth) in layout[row])
                     {
-                        keys.Add(new Key(name, new Vector2(x + keyWidth / 2, 1.5f - row)));
+                        positions.Add(new Vector2(x + keyWidth / 2, 1.5f - row));
                         x += keyWidth;
                     }
                 }
 
-                return keys.ToArray();
+                return positions.ToArray();
             }
 
             private static Solid[] createSolids()

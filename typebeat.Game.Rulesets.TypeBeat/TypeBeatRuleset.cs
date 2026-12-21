@@ -203,40 +203,6 @@ namespace typebeat.Game.Rulesets.TypeBeat
             return lines.Count == 0 ? base.CalculateDrainLength(beatmap) : InstrumentalGaps.DrainLengthMs(lines);
         }
 
-        /// <summary>
-        /// The words of the lyric lines with their sung times, in line order. A word with syllable boundaries comes as one entry
-        /// per syllable (its text cut as <see cref="SyllableSegments"/> cuts it), each from its boundary to the next. A freestyle
-        /// mark (<see cref="Typeability.FREESTYLE_MARKER"/>) stands for no written lyric and is dropped, and a word left with no
-        /// letter or digit is skipped.
-        /// </summary>
-        public override IReadOnlyList<SungWord> GetSungWords(IBeatmap beatmap)
-        {
-            var sung = new List<SungWord>();
-
-            foreach (var (unit, line) in beatmap.HitObjects.OfType<TypeBeatHitObject>().OrderBy(h => h.LineIndex).SelectMany(h => h.Line.Units.Select(u => (u, h.LineIndex))))
-            {
-                var texts = SyllableSegments.SegmentTexts(unit.Text, SyllableSegments.SplitsFor(unit));
-                var pieces = new List<SungWord>();
-
-                for (int i = 0; i < texts.Count; i++)
-                {
-                    string text = new string(texts[i].Where(c => !Typeability.IsFreestyle(c)).ToArray());
-
-                    if (text.Length == 0)
-                        continue;
-
-                    double start = i == 0 ? unit.StartTime : unit.SyllableBoundaries[i - 1];
-                    double end = i + 1 < texts.Count ? unit.SyllableBoundaries[i] : unit.EndTime;
-                    pieces.Add(new SungWord(text, start, end, pieces.Count > 0, line));
-                }
-
-                if (pieces.Any(p => p.Text.Any(char.IsLetterOrDigit)))
-                    sung.AddRange(pieces);
-            }
-
-            return sung;
-        }
-
         private static string normaliseForStatus(string encoded) =>
             LyricOsuFormat.StripBacking(LyricOsuFormat.StripUnassignedOnlineIds(LyricOsuFormat.StripOriginals(LyricOsuFormat.StripFormatVersion(LyricOsuFormat.StripVideoOffset(LyricOsuFormat.StripBeatdrop(encoded))))));
 
