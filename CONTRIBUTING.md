@@ -20,10 +20,10 @@ A **bug** is a situation in which there is something clearly *and objectively* w
 To track bug reports, we primarily use GitHub **issues**. When opening an issue, please keep in mind the following:
 
 - Before opening the issue, please search for any similar existing issues using the text search bar and the issue labels. This includes both open and closed issues (we may have already fixed something, but the fix hasn't yet been released).
-- When opening the issue, please fill out as much of the issue template as you can. In particular, please make sure to include logs and screenshots as much as possible. The instructions on how to find the log files are included in the issue template.
+- When opening the issue, please make sure to include logs and screenshots as much as possible.
 - We may ask you for follow-up information to reproduce or debug the problem. Please look out for this and provide follow-up info if we request it.
 
-If we cannot reproduce the issue, it is deemed low priority, or it is deemed to be specific to your setup in some way, the issue may be downgraded to a discussion. This will be done by a maintainer for you.
+If we cannot reproduce the issue, it is deemed low priority, or it is deemed to be specific to your setup in some way, the issue may be moved to the Discord. This will be done by a maintainer for you.
 
 ## Providing general feedback
 
@@ -33,21 +33,21 @@ If you wish to:
 - suggest a new feature to be added to the game,
 - report a non-specific problem with the game that you think may be connected to your hardware or operating system specifically,
 
-then it is generally best to start with a **discussion** first. Discussions are a good avenue to group subjective feedback on a single topic, or gauge interest in a particular feature request.
+then it is generally best to start in the [type!beat Discord](https://discord.gg/yAR2PDPgBB) first. The Discord is a good avenue to group subjective feedback on a single topic, or gauge interest in a particular feature request.
 
-When opening a discussion, please keep in mind the following:
+When posting in the Discord, please keep in mind the following:
 
 - Use the search function to see if your idea has been proposed before, or if there is already a thread about a particular issue you wish to raise.
 - If proposing a feature, please try to explain the feature in as much detail as possible.
 - If you're reporting a non-specific problem, please provide applicable logs, screenshots, or video that illustrate the issue.
 
-If a discussion gathers enough traction, then it may be converted into an issue. This will be done by a maintainer for you.
+If an idea gathers enough traction, then it may be turned into an issue. This will be done by a maintainer for you.
 
-## Issue or discussion?
+## Issue or Discord?
 
-We realise that the line between an issue and a discussion may be fuzzy, so while we ask you to use your best judgement based on the description above, please don't think about it too hard either. Feedback in a slightly wrong place is better than no feedback at all.
+We realise that the line between an issue and a Discord post may be fuzzy, so while we ask you to use your best judgement based on the description above, please don't think about it too hard either. Feedback in a slightly wrong place is better than no feedback at all.
 
-When in doubt, it's probably best to start with a discussion first. We will escalate to issues as needed.
+When in doubt, it's probably best to start in the Discord first. We will escalate to issues as needed.
 
 ## Submitting pull requests
 
@@ -55,4 +55,4 @@ Pull requests are welcome, please ensure "Allow edits by maintainers." is enable
 
 The [issue tracker](https://github.com/Sparpp/typebeat/issues) should provide plenty of issues to start with. 
 
-If you'd like to propose a subjective change to one of the visual aspects of the game, or there is a bigger task you'd like to work on, but there is no corresponding issue or discussion thread yet for it, **please open a discussion or issue first** to avoid wasted effort.
+If you'd like to propose a subjective change to one of the visual aspects of the game, or there is a bigger task you'd like to work on, but there is no corresponding issue or Discord thread yet for it, **please bring it up in the Discord or open an issue first** to avoid wasted effort.
