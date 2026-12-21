@@ -145,9 +145,9 @@ namespace typebeat.Game.Screens.Menu
             private const double keyboard_rest = keyboard_spin + IntroKeyboard.SPIN_DURATION;
 
             /// <summary>
-            /// A new copy every 44 ms, each shown for 66 ms with no fade.
+            /// A new copy every 66 ms, each shown for 66 ms with no fade, so one is on screen at a time.
             /// </summary>
-            private const double flash_interval = 44;
+            private const double flash_interval = 66;
 
             private const double flash_length = 66;
 
