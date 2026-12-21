@@ -131,9 +131,12 @@ namespace typebeat.Game.Screens.Menu
             }
 
             /// <summary>
-            /// "type!beat" types out one letter at a time, evenly spaced, from here (frame 12) until the keyboard spins in.
+            /// "type!beat" types out one letter at a time, evenly spaced, from frame 12 to frame 40, then holds until the
+            /// keyboard spins in.
             /// </summary>
             private const double typing_start = 200;
+
+            private const double typing_end = 2000.0 / 3;
 
             private const string typed_word = "type!beat";
 
@@ -175,8 +178,8 @@ namespace typebeat.Game.Screens.Menu
 
                 using (BeginAbsoluteSequence(0))
                 {
-                    // A letter every 77.8 ms; the whole word shows for the last step before the spin.
-                    double letterInterval = (keyboard_spin - typing_start) / typed_word.Length;
+                    // A letter every 58.3 ms, the last one on frame 40.
+                    double letterInterval = (typing_end - typing_start) / (typed_word.Length - 1);
 
                     for (int i = 1; i <= typed_word.Length; i++)
                     {
