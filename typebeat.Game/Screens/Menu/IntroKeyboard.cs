@@ -133,6 +133,53 @@ namespace typebeat.Game.Screens.Menu
         }
 
         /// <summary>
+        /// The outline of the keyboard at rest in pose 2, drawn in the middle of an area of <paramref name="size"/> and
+        /// <paramref name="keyboardWidth"/> of its width across: the corners of the convex shape round everything it draws,
+        /// in order round it. The intro's lyrics are laid out to keep clear of it (see <see cref="IntroLockup"/>).
+        /// </summary>
+        public static IReadOnlyList<Vector2> RestOutline(float keyboardWidth, Vector2 size)
+        {
+            var faces = new List<Geometry.Face>();
+            Geometry.Project(REST_SPIN, REST_TILT, REST_ELEVATION, CAMERA_DISTANCE, focal_per_width * keyboardWidth * size.X, size / 2, true, faces);
+
+            var corners = new List<Vector2>();
+
+            foreach (var face in faces)
+            {
+                corners.Add(face.A);
+                corners.Add(face.B);
+                corners.Add(face.C);
+                corners.Add(face.D);
+            }
+
+            corners.Sort((a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y));
+
+            // Andrew's monotone chain: the lower side left to right, then the upper side back.
+            static float turn(Vector2 o, Vector2 a, Vector2 b) => (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
+
+            var outline = new List<Vector2>();
+
+            for (int pass = 0; pass < 2; pass++)
+            {
+                int start = outline.Count;
+
+                for (int i = 0; i < corners.Count; i++)
+                {
+                    var corner = corners[pass == 0 ? i : corners.Count - 1 - i];
+
+                    while (outline.Count - start >= 2 && turn(outline[^2], outline[^1], corner) <= 0)
+                        outline.RemoveAt(outline.Count - 1);
+
+                    outline.Add(corner);
+                }
+
+                outline.RemoveAt(outline.Count - 1);
+            }
+
+            return outline;
+        }
+
+        /// <summary>
         /// Puts the keyboard in its start pose and turns it to pose 2: counterclockwise seen from above through 110.62 degrees
         /// while the view rises from 6 to 12.02 degrees, fast at first and slowing down.
         /// </summary>

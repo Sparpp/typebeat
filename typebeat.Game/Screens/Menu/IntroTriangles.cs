@@ -5,16 +5,23 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using JetBrains.Annotations;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Primitives;
+using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Graphics.Textures;
+using osu.Framework.Logging;
+using osu.Framework.Platform;
 using osu.Framework.Screens;
 using osu.Framework.Timing;
+using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
@@ -27,9 +34,84 @@ namespace typebeat.Game.Screens.Menu
     {
         private TrianglesIntroSequence intro;
 
+        /// <summary>
+        /// The beatdrop map's lyrics, laid out round the keyboard and drawn while this screen loads, so that the intro itself
+        /// starts without a wait.
+        /// </summary>
+        private readonly List<TrianglesIntroSequence.LyricLetter> lyricLetters = new List<TrianglesIntroSequence.LyricLetter>();
+
         public IntroTriangles([CanBeNull] Func<MainMenu> createNextScreen = null)
             : base(createNextScreen)
         {
+        }
+
+        [BackgroundDependencyLoader]
+        private void load(IRenderer renderer, GameHost host)
+        {
+            try
+            {
+                prepareLyrics(renderer, host);
+            }
+            catch (Exception e)
+            {
+                // The intro then plays with its keyboard alone rather than holding up startup.
+                Logger.Log($"The intro's lyrics could not be laid out, so it plays without them: {e.Message}");
+                freeLyrics();
+            }
+        }
+
+        /// <summary>
+        /// Lays out the words sung from the keyboard's landing to the reveal as one block of type round the keyboard (see
+        /// <see cref="IntroLockup"/>), and draws each letter at the size it lands on screen.
+        /// </summary>
+        private void prepareLyrics(IRenderer renderer, GameHost host)
+        {
+            var words = IntroLyrics.Words(BeatdropWords(TrianglesIntroSequence.MENU_LOAD_TIME), TrianglesIntroSequence.LYRICS_START, TrianglesIntroSequence.MENU_LOAD_TIME);
+
+            if (words.Count == 0)
+                return;
+
+            var font = IntroLockupFont.Load();
+
+            if (font == null)
+                return;
+
+            var stage = new Vector2(IntroLockup.STAGE_WIDTH, IntroLockup.STAGE_HEIGHT);
+            var outline = IntroKeyboard.RestOutline(TrianglesIntroSequence.KEYBOARD_WIDTH, stage);
+            var letters = IntroLockup.Layout(words.Select(w => string.Concat(w.Select(p => p.Text))).ToList(), font.Glyph, outline, RNG.Next());
+
+            // Drawn at the size they land in this window, up to twice the stage's own size: past that the letters are so large
+            // that scaling them up loses nothing, and their pictures would take a lot of memory.
+            var window = host.Window?.ClientSize ?? new System.Drawing.Size(1920, 1080);
+            float pixelsPerUnit = Math.Clamp(Math.Min(window.Width / stage.X, window.Height / stage.Y), 0.75f, 2);
+
+            foreach (var letter in letters)
+            {
+                // The upload takes the picture over and frees it once it is on the graphics card.
+                var image = font.Draw(letter, pixelsPerUnit, out float x, out float y, out float width, out float height);
+                var texture = renderer.CreateTexture(image.Width, image.Height);
+                texture.SetData(new TextureUpload(image));
+
+                lyricLetters.Add(new TrianglesIntroSequence.LyricLetter(texture, new RectangleF(x / stage.X, y / stage.Y, width / stage.X, height / stage.Y), startOf(words[letter.Word], letter.Character)));
+            }
+        }
+
+        /// <summary>
+        /// When the piece of <paramref name="word"/> that holds its <paramref name="character"/>th character starts being sung.
+        /// </summary>
+        private static double startOf(IReadOnlyList<SungWord> word, int character)
+        {
+            int reached = 0;
+
+            foreach (var piece in word)
+            {
+                reached += piece.Text.Length;
+
+                if (character < reached)
+                    return piece.StartTime;
+            }
+
+            return word[^1].StartTime;
         }
 
         protected override void LogoArriving(OsuLogo logo, bool resuming)
@@ -47,7 +129,8 @@ namespace typebeat.Game.Screens.Menu
                     RelativeSizeAxes = Axes.Both,
                     Clock = new InterpolatingFramedClock(decouplingClock),
                     LoadMenu = LoadMenu,
-                    SungWords = BeatdropWords(TrianglesIntroSequence.MENU_LOAD_TIME),
+                    Lyrics = lyricLetters.ToArray(),
+                    FreeLyrics = freeLyrics,
                 }, _ =>
                 {
                     AddInternal(intro);
@@ -76,6 +159,24 @@ namespace typebeat.Game.Screens.Menu
             intro.Expire();
         }
 
+        /// <summary>
+        /// Frees the letters' pictures. The sequence does this as it goes, which is when the menu comes up: this screen stays
+        /// under the menu for as long as the game runs, so they cannot wait for it.
+        /// </summary>
+        private void freeLyrics()
+        {
+            foreach (var letter in lyricLetters)
+                letter.Texture.Dispose();
+
+            lyricLetters.Clear();
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            base.Dispose(isDisposing);
+            freeLyrics();
+        }
+
         private partial class TrianglesIntroSequence : CompositeDrawable
         {
             private readonly OsuLogo logo;
@@ -83,17 +184,30 @@ namespace typebeat.Game.Screens.Menu
             private OsuSpriteText welcomeText;
             private Box caret;
 
+            private Container stage;
             private IntroKeyboard keyboard;
-            private OsuSpriteText lyricText;
-            private IReadOnlyList<SungWord> lyricWords;
-            private double lyricsFrom;
+            private IntroLyricLetter[] lyricLetters;
 
             public Action LoadMenu;
 
             /// <summary>
-            /// The words sung in the beatdrop map, on this sequence's clock (see <see cref="IntroScreen.BeatdropWords"/>).
+            /// One letter of the lyrics, already drawn.
             /// </summary>
-            public IReadOnlyList<SungWord> SungWords = Array.Empty<SungWord>();
+            /// <param name="Texture">The letter, white on clear.</param>
+            /// <param name="Area">Where it goes, as fractions of the stage.</param>
+            /// <param name="Time">When it appears, on this sequence's clock: when its word, or its syllable of the word, starts
+            /// being sung. It then stays to the reveal.</param>
+            public readonly record struct LyricLetter(Texture Texture, RectangleF Area, double Time);
+
+            /// <summary>
+            /// The beatdrop map's lyrics from <see cref="LYRICS_START"/> to the reveal, laid out round the keyboard.
+            /// </summary>
+            public IReadOnlyList<LyricLetter> Lyrics = Array.Empty<LyricLetter>();
+
+            /// <summary>
+            /// Frees the pictures of <see cref="Lyrics"/>, called once this sequence is gone and nothing draws them any more.
+            /// </summary>
+            public Action FreeLyrics;
 
             public TrianglesIntroSequence(OsuLogo logo, Action showBackgroundAction)
             {
@@ -107,26 +221,37 @@ namespace typebeat.Game.Screens.Menu
             [BackgroundDependencyLoader]
             private void load()
             {
-                // Words sung over at least half of frames 79.5 to 124.8 take the keyboard's place there and run on to the reveal.
-                // Otherwise the keyboard stays, and the words show from the logo on.
-                if (IntroLyrics.Between(SungWords, keyboard_rest, logo_1) != null)
-                    lyricsFrom = keyboard_rest;
-                else
-                    lyricsFrom = logo_1;
-
-                lyricWords = IntroLyrics.Shown(SungWords, lyricsFrom, logo_2);
+                lyricLetters = Lyrics.Select(letter => new IntroLyricLetter
+                {
+                    Texture = letter.Texture,
+                    RelativePositionAxes = Axes.Both,
+                    RelativeSizeAxes = Axes.Both,
+                    Position = letter.Area.TopLeft,
+                    Size = letter.Area.Size,
+                    Alpha = 0,
+                    AppearsAt = letter.Time,
+                }).ToArray();
 
                 InternalChildren = new Drawable[]
                 {
-                    keyboard = new IntroKeyboard { Alpha = 0 },
-                    lyricText = new OsuSpriteText
+                    // The keyboard and the lyrics round it share one 16:9 stage, the shape the lyrics are laid out for, so the
+                    // two keep their places against each other in a window of any shape.
+                    stage = new Container
                     {
                         Anchor = Anchor.Centre,
                         Origin = Anchor.Centre,
-                        Padding = new MarginPadding { Bottom = 10 },
-                        Font = OsuFont.GetFont(weight: FontWeight.Light, size: 42),
-                        Alpha = 0,
-                        Spacing = new Vector2(5),
+                        RelativeSizeAxes = Axes.Both,
+                        FillMode = FillMode.Fit,
+                        FillAspectRatio = IntroLockup.STAGE_WIDTH / IntroLockup.STAGE_HEIGHT,
+                        Children = new Drawable[]
+                        {
+                            new Container
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Children = lyricLetters,
+                            },
+                            keyboard = new IntroKeyboard { Alpha = 0, KeyboardWidth = KEYBOARD_WIDTH },
+                        },
                     },
                     welcomeText = new OsuSpriteText
                     {
@@ -170,31 +295,28 @@ namespace typebeat.Game.Screens.Menu
             private static readonly double[] typing_rhythm = { 0, 165, 268, 355, 585, 782, 870, 942, 959 };
 
             /// <summary>
-            /// The text goes and the keyboard spins in (frame 54 at 60 fps).
+            /// The text goes and the keyboard spins in (frame 54 at 60 fps), and stays to the reveal.
             /// </summary>
             private const double keyboard_spin = 900;
 
             /// <summary>
-            /// The keyboard lands in pose 2 (frame 79.5). From here to the reveal the beatdrop map's lyrics show in its place,
-            /// each word in the middle of the screen from when it starts being sung until the next one does, filling in syllable by
-            /// syllable, when a word shows for at least half of the stretch to <see cref="logo_1"/> (see <see cref="IntroLyrics"/>).
-            /// Otherwise the keyboard stays at rest in pose 2 until <see cref="logo_1"/>, and the words show from there.
+            /// How wide the keyboard is in pose 2, as a fraction of the stage.
             /// </summary>
-            private const double keyboard_rest = keyboard_spin + IntroKeyboard.SPIN_DURATION;
+            public const float KEYBOARD_WIDTH = 0.25f;
 
             /// <summary>
-            /// Frame 124.8, where the old intro's logo outline started tracing in. The words show from here for a map without enough
-            /// singing before it, and run on alone to the reveal.
+            /// The keyboard lands in pose 2 (frame 79.5). From here to the reveal the beatdrop map's lyrics build up round it:
+            /// each word appears when it starts being sung, a word the map splits into syllables one syllable at a time, and
+            /// stays. They are laid out beforehand as one block of type that fills the stage and keeps clear of the keyboard
+            /// (see <see cref="IntroLockup"/>). With nothing sung, the keyboard is alone.
             /// </summary>
-            private const double logo_1 = 2080;
-
-            private const double logo_2 = logo_1 + 920;
+            public const double LYRICS_START = keyboard_spin + IntroKeyboard.SPIN_DURATION;
 
             /// <summary>
             /// Time (ms from sequence start) at which <see cref="LoadMenu"/> fires, the menu
-            /// reveal. The intro beatdrop is timed to land exactly here.
+            /// reveal (frame 180). The intro beatdrop is timed to land exactly here.
             /// </summary>
-            public const double MENU_LOAD_TIME = logo_2;
+            public const double MENU_LOAD_TIME = 3000;
 
             protected override void LoadComplete()
             {
@@ -218,17 +340,17 @@ namespace typebeat.Game.Screens.Menu
                         keyboard.SpinIn();
                     }
 
-                    using (BeginDelayedSequence(lyricsFrom))
+                    foreach (var letter in lyricLetters)
                     {
-                        keyboard.FadeOut().Expire();
-                        lyricText.FadeIn();
+                        using (BeginDelayedSequence(letter.AppearsAt))
+                            letter.FadeIn();
                     }
 
-                    using (BeginDelayedSequence(logo_2))
+                    using (BeginDelayedSequence(MENU_LOAD_TIME))
                     {
-                        lyricText.FadeOut().OnComplete(_ =>
+                        stage.FadeOut().OnComplete(_ =>
                         {
-                            lyricText.Expire();
+                            stage.Expire();
 
                             logo.FadeIn();
 
@@ -255,9 +377,12 @@ namespace typebeat.Game.Screens.Menu
                 }
                 else
                     caret.Alpha = 0;
+            }
 
-                if (now >= lyricsFrom && now < logo_2)
-                    lyricText.Text = IntroLyrics.SungAt(lyricWords, now) ?? string.Empty;
+            protected override void Dispose(bool isDisposing)
+            {
+                base.Dispose(isDisposing);
+                FreeLyrics?.Invoke();
             }
 
             private partial class GameWideFlash : Box
