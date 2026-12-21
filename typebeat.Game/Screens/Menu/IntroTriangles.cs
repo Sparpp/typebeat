@@ -171,8 +171,8 @@ namespace typebeat.Game.Screens.Menu
             private const double key_light = 66;
 
             /// <summary>
-            /// The logo's outline starts drawing itself in round the keyboard (frame 124.8), closing in until it is the logo at the
-            /// reveal. It collapses over the last 17 frames.
+            /// The logo's outline comes up round the keyboard (frame 124.8) and closes in until it is the logo at the reveal. It
+            /// collapses over the last 17 frames.
             /// </summary>
             private const double outline_start = 2080;
 

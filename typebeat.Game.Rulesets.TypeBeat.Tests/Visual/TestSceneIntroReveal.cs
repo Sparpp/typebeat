@@ -116,7 +116,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("with the keyboard there until then", () => keyboardBeforeLogo);
             // It moves fast at the end, so how far in it gets by the last frame depends on when that frame falls.
             AddAssert("and the outline closing in round it", () => outlineBeforeLogo, () => Is.InRange(1f, 3f));
-            AddAssert("to the logo's own size", () => logo!.DrawWidth * OsuLogo.SCALE_ADJUST.X / 2, () => Is.EqualTo(IntroLogoOutline.CIRCLE_RADIUS).Within(0.1));
+            AddAssert("to the logo's own size", () => logo!.LogoElements.DrawWidth * OsuLogo.SCALE_ADJUST.X / 2, () => Is.EqualTo(IntroLogoOutline.CIRCLE_RADIUS).Within(0.1));
             AddAssert("and its keycaps lighting up all over it", () => keysLit.Count, () => Is.GreaterThan(30));
             AddAssert("under the flash at full strength from its first frame", () => flashOverLogo[0], () => Is.EqualTo(1).Within(0.01));
 

@@ -31,7 +31,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // The picture is drawn at half its size in pixels, about its middle.
             bool solid(Vector2 point) => picture[(int)(picture.Width / 2f + point.X * 2), (int)(picture.Height / 2f + point.Y * 2)].A > 127;
 
-            var points = IntroLogoOutline.EDGES.Where(e => !e.Points.All(onCircle)).SelectMany(e => e.Points).ToList();
+            var points = IntroLogoOutline.EDGES.Where(e => !e.All(onCircle)).SelectMany(e => e).ToList();
 
             Assert.Multiple(() =>
             {
@@ -45,37 +45,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void TheOuterSquareShowsOnlyWhereItSticksOutFromTheCircle()
         {
-            var circle = IntroLogoOutline.EDGES.Where(e => e.Points.All(onCircle)).ToList();
-            var corners = IntroLogoOutline.EDGES.Except(circle).Where(e => e.Points.Any(p => p.Length > IntroLogoOutline.CIRCLE_RADIUS + 1)).ToList();
+            var circle = IntroLogoOutline.EDGES.Where(e => e.All(onCircle)).ToList();
+            var corners = IntroLogoOutline.EDGES.Except(circle).Where(e => e.Any(p => p.Length > IntroLogoOutline.CIRCLE_RADIUS + 1)).ToList();
 
             Assert.Multiple(() =>
             {
-                Assert.That(circle, Has.Count.EqualTo(2), "both halves of the circle");
+                Assert.That(circle, Has.Count.EqualTo(1));
                 Assert.That(corners, Has.Count.EqualTo(4));
-                Assert.That(corners.All(c => c.Points.All(p => p.Length > IntroLogoOutline.CIRCLE_RADIUS - 0.01f)), "none of it inside the circle");
-                Assert.That(corners.All(c => onCircle(c.Points[0]) && onCircle(c.Points[^1])), "and each meets it at both ends");
+                Assert.That(corners.All(c => c.All(p => p.Length > IntroLogoOutline.CIRCLE_RADIUS - 0.01f)), "none of it inside the circle");
+                Assert.That(corners.All(c => onCircle(c[0]) && onCircle(c[^1])), "and each meets it at both ends");
             });
         }
 
         [Test]
-        public void ItEndsWholeAndAtTheLogosSize()
+        public void ItEndsAtTheLogosSize()
         {
             var outline = new IntroLogoOutline();
 
             outline.Converge(1000);
             outline.FinishTransforms();
 
-            Assert.That((outline.Trace, outline.Approach * outline.Collapse), Is.EqualTo((1f, 1f)));
-        }
-
-        [Test]
-        public void EachLineIsDrawnInOneDirectionAndFinishes()
-        {
-            foreach (var edge in IntroLogoOutline.EDGES)
-            {
-                Assert.That(edge.Reached, Is.Ordered.Ascending);
-                Assert.That(edge.Reached[^1], Is.LessThan(1));
-            }
+            Assert.That(outline.Approach * outline.Collapse, Is.EqualTo(1));
         }
     }
 }

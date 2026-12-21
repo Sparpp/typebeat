@@ -11,8 +11,8 @@ using osuTK;
 namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
-    /// The edges of the logo as white lines on black, like the <see cref="IntroKeyboard"/>'s outline, which draw themselves round
-    /// the middle of the screen and close in on where the <see cref="OsuLogo"/> comes up. Only the logo's shape is drawn, with
+    /// The edges of the logo as white lines on black, like the <see cref="IntroKeyboard"/>'s outline, which close in from round the
+    /// middle of the screen on where the <see cref="OsuLogo"/> comes up. Only the logo's shape is drawn, with
     /// none of its lettering: the circle, the corners of the square that stick out from behind it, and the square inside.
     /// </summary>
     public partial class IntroLogoOutline : CompositeDrawable
@@ -43,15 +43,6 @@ namespace typebeat.Game.Screens.Menu
         }
 
         /// <summary>
-        /// How far the lines have been drawn, from 0 to 1.
-        /// </summary>
-        public float Trace
-        {
-            get => shape.Trace;
-            set => shape.Trace = value;
-        }
-
-        /// <summary>
         /// How many times the size of the logo at rest the outline is, but for <see cref="Collapse"/>.
         /// </summary>
         public float Approach
@@ -70,110 +61,73 @@ namespace typebeat.Game.Screens.Menu
         }
 
         /// <summary>
-        /// Draws the lines in while closing in on the logo: slowly at first, then sharply over the last three tenths. It is
-        /// exactly the logo's size when it ends.
+        /// Closes in on the logo: slowly at first, then sharply over the last three tenths. It is exactly the logo's size when it
+        /// ends.
         /// </summary>
         public void Converge(double duration)
         {
             const double collapse_start = 0.7;
 
-            Trace = 0;
             Approach = 1.2f;
             Collapse = 3;
 
-            this.TransformTo(nameof(Trace), 1f, duration);
             this.TransformTo(nameof(Approach), 1f, duration, Easing.InQuad);
             this.Delay(duration * collapse_start).TransformTo(nameof(Collapse), 1f, duration * (1 - collapse_start), Easing.InQuint);
         }
 
         /// <summary>
-        /// One line of the outline, from the logo's middle at its size at rest: its points in order, and how far the trace is
-        /// when each is reached, which only ever goes up.
+        /// The lines of the outline, each its points in order, from the logo's middle and at its size at rest.
         /// </summary>
-        internal readonly record struct Edge(Vector2[] Points, float[] Reached);
+        internal static readonly IReadOnlyList<Vector2[]> EDGES = createEdges();
 
-        internal static readonly IReadOnlyList<Edge> EDGES = createEdges();
-
-        private static Edge[] createEdges()
+        private static Vector2[][] createEdges()
         {
             // Measured from the logo's picture (Menu/logo).
-            var outer = roundedSquare(-100.43f, -101.51f, 100.5f, 94.41f, 30.25f);
-            var inner = roundedSquare(-86.7f, -90.53f, 86.91f, 75.28f, 27.5f);
+            var outer = roundedCorners(-100.43f, -101.51f, 100.5f, 94.41f, 30.25f);
+            var inner = roundedCorners(-86.7f, -90.53f, 86.91f, 75.28f, 27.5f);
 
-            const int circle_points = 97;
-            var edges = new List<Edge>();
+            const int circle_points = 192;
+            var circle = Enumerable.Range(0, circle_points + 1).Select(i => MathF.Tau * i / circle_points).Select(a => new Vector2(MathF.Cos(a), MathF.Sin(a)) * CIRCLE_RADIUS).ToArray();
 
-            // Every line starts on the left and is drawn both over the top and underneath, to close on the right. The inner square
-            // is there almost at once; the rest takes most of the time.
-            const float inner_time = 0.15f, outer_time = 0.9f;
+            var square = inner.SelectMany(corner => corner).ToArray();
 
-            foreach (int side in new[] { -1, 1 })
+            return new[] { circle, square.Append(square[0]).ToArray() }.Concat(outer.Select(corner =>
             {
-                edges.Add(edge(Enumerable.Range(0, circle_points).Select(i =>
-                {
-                    float angle = MathF.PI * i / (circle_points - 1);
-                    return new Vector2(-MathF.Cos(angle), side * MathF.Sin(angle)) * CIRCLE_RADIUS;
-                }), outer_time));
+                // From where the square's edge comes out from behind the circle to where it goes back.
+                Vector2 first = corner[0], last = corner[^1];
+                return corner.Prepend(whereItMeetsTheCircle(first, last)).Append(whereItMeetsTheCircle(last, first)).ToArray();
+            })).ToArray();
 
-                // Half the inner square, cut at its left and right.
-                edges.Add(edge(new[] { new Vector2(-86.7f, 0) }.Concat(inner.Where(p => p.Y * side > 0)).Append(new Vector2(86.91f, 0)), inner_time));
-
-                foreach (int half in new[] { -1, 1 })
-                {
-                    // The corner, from where the square's edge comes out from behind the circle to where it goes back.
-                    var corner = outer.Where(p => p.X * half > 0 && p.Y * side > 0).ToArray();
-                    float x = corner.MaxBy(p => MathF.Abs(p.X)).X, y = corner.MaxBy(p => MathF.Abs(p.Y)).Y;
-                    var onSide = new Vector2(x, side * MathF.Sqrt(CIRCLE_RADIUS * CIRCLE_RADIUS - x * x));
-                    var onEnd = new Vector2(half * MathF.Sqrt(CIRCLE_RADIUS * CIRCLE_RADIUS - y * y), y);
-
-                    edges.Add(edge(corner.Append(onSide).Append(onEnd), outer_time));
-                }
-            }
-
-            return edges.ToArray();
-
-            static Edge edge(IEnumerable<Vector2> points, float time)
-            {
-                // By the angle from the left, which every line runs along in one direction.
-                var ordered = points.Select(p => (Point: p, Reached: (1 - MathF.Abs(MathF.Atan2(p.Y, p.X)) / MathF.PI) * time)).OrderBy(p => p.Reached).ToArray();
-                return new Edge(ordered.Select(p => p.Point).ToArray(), ordered.Select(p => p.Reached).ToArray());
-            }
+            // The side from the corner's end runs straight on, away from the other end.
+            static Vector2 whereItMeetsTheCircle(Vector2 end, Vector2 other)
+                => MathF.Abs(end.X) > MathF.Abs(other.X)
+                    ? new Vector2(end.X, MathF.CopySign(MathF.Sqrt(CIRCLE_RADIUS * CIRCLE_RADIUS - end.X * end.X), end.Y))
+                    : new Vector2(MathF.CopySign(MathF.Sqrt(CIRCLE_RADIUS * CIRCLE_RADIUS - end.Y * end.Y), end.X), end.Y);
         }
 
         /// <summary>
-        /// The points of a square's four rounded corners. Its straight sides are the lines between them.
+        /// The points of a square's four rounded corners, in order round it. Its straight sides are the lines between them.
         /// </summary>
-        private static Vector2[] roundedSquare(float x0, float y0, float x1, float y1, float radius)
+        private static Vector2[][] roundedCorners(float x0, float y0, float x1, float y1, float radius)
         {
             const int corner_points = 21;
 
-            return new[] { (x1, y1, 0), (x0, y1, 1), (x0, y0, 2), (x1, y0, 3) }.SelectMany(corner => Enumerable.Range(0, corner_points).Select(i =>
+            return new[] { (x1, y1, 0), (x0, y1, 1), (x0, y0, 2), (x1, y0, 3) }.Select(corner => Enumerable.Range(0, corner_points).Select(i =>
             {
                 var (x, y, quarter) = corner;
                 float angle = MathF.PI / 2 * (quarter + (float)i / (corner_points - 1));
                 var middle = new Vector2(x == x0 ? x0 + radius : x1 - radius, y == y0 ? y0 + radius : y1 - radius);
                 return middle + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * radius;
-            })).ToArray();
+            }).ToArray()).ToArray();
         }
 
         private partial class OutlineShape : IntroQuads
         {
-            private float trace = 1;
             private float approach = 1;
             private float collapse = 1;
 
             private bool valid;
             private Vector2 validSize;
-
-            public float Trace
-            {
-                get => trace;
-                set
-                {
-                    trace = value;
-                    valid = false;
-                }
-            }
 
             public float Approach
             {
@@ -210,17 +164,8 @@ namespace typebeat.Game.Screens.Menu
 
                 foreach (var edge in EDGES)
                 {
-                    for (int i = 1; i < edge.Points.Length && edge.Reached[i - 1] < trace; i++)
-                    {
-                        var from = edge.Points[i - 1];
-                        var to = edge.Points[i];
-
-                        // The line being drawn ends part of the way along.
-                        if (edge.Reached[i] > trace)
-                            to = Vector2.Lerp(from, to, (trace - edge.Reached[i - 1]) / (edge.Reached[i] - edge.Reached[i - 1]));
-
-                        AddLine(middle + from * scale, middle + to * scale, width);
-                    }
+                    for (int i = 1; i < edge.Length; i++)
+                        AddLine(middle + edge[i - 1] * scale, middle + edge[i] * scale, width);
                 }
 
                 valid = true;
