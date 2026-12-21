@@ -15,7 +15,6 @@ using typebeat.Game.Screens.Menu;
 using osu.Framework.Screens;
 using osu.Framework.Threading;
 using typebeat.Game.Graphics.UserInterface;
-using typebeat.Game.Seasonal;
 
 namespace typebeat.Game.Screens
 {
@@ -38,9 +37,6 @@ namespace typebeat.Game.Screens
         {
             // Headless tests run too fast to load non-circles intros correctly.
             // They will hit the "audio can't play" notification and cause random test failures.
-            if (SeasonalUIConfig.ENABLED && !DebugUtils.IsNUnitRunning)
-                return new IntroChristmas(createMainMenu);
-
             // The intro is always Triangles (2026-10-25: the Intro sequence setting was removed). It is
             // also the one sequence an editor beatdrop demo (IntroBeatdropDemo) needs, since only it
             // times its track so the drop lands on the menu reveal. Headless tests keep Circles, for the

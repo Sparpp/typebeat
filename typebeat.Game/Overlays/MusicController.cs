@@ -21,7 +21,6 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;
 using typebeat.Game.Rulesets.Mods;
-using typebeat.Game.Seasonal;
 
 namespace typebeat.Game.Overlays
 {
@@ -460,8 +459,7 @@ namespace typebeat.Game.Overlays
             realm.Realm.All<BeatmapSetInfo>().Where(s => !s.DeletePending)
                  .AsEnumerable()
                  .Select(s => new RealmLive<BeatmapSetInfo>(s, realm))
-                 .Where(i => (allowProtectedTracks || !i.Value.Protected)
-                             && (SeasonalUIConfig.ENABLED || i.Value.Hash != IntroChristmas.CHRISTMAS_BEATMAP_SET_HASH));
+                 .Where(i => allowProtectedTracks || !i.Value.Protected);
 
         private void changeBeatmap(WorkingBeatmap newWorking)
         {
