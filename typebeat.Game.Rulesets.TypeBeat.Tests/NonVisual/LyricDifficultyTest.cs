@@ -160,9 +160,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(Shipped(map, 0.75), Is.EqualTo(6.8512192811076789), "sr_ht");
-                Assert.That(Shipped(map), Is.EqualTo(8.6903668295584655), "difficulty_rating");
-                Assert.That(Shipped(map, 1.50), Is.EqualTo(12.738265542265243), "sr_dt");
+                Assert.That(Shipped(map, 0.75), Is.EqualTo(5.4777437176780737), "sr_ht");
+                Assert.That(Shipped(map), Is.EqualTo(6.9481942340101881), "difficulty_rating");
+                Assert.That(Shipped(map, 1.50), Is.EqualTo(10.184603817990372), "sr_dt");
             });
         }
 
@@ -182,8 +182,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             double noMod = Shipped(map);
             double doubleTime = Shipped(map, 1.50);
 
-            Assert.That(noMod, Is.EqualTo(9.7738950146424912).Within(1e-9));
-            Assert.That(doubleTime, Is.EqualTo(14.110578133445392).Within(1e-9), "under the old ceiling this read exactly 10.00");
+            Assert.That(noMod, Is.EqualTo(7.3304212609818684).Within(1e-9));
+            Assert.That(doubleTime, Is.EqualTo(10.582933600084044).Within(1e-9), "under the old ceiling this read exactly 10.00");
         }
 
         [Test]
@@ -193,8 +193,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // Same-pace continuation appended contiguously after the base map.
             var extended = baseMap.Concat(buildMap(lineCount: 8, wordsPerLine: 4, lineMs: 2400, startAt: 8 * 2400)).ToArray();
 
-            double baseSr = Shipped(baseMap);
-            double extendedSr = Shipped(extended);
+            // Read off the axis, before the repetition cut: the added half is the same twelve words
+            // again, which the cut prices on purpose (see RepetitionCutTest).
+            double baseSr = WithoutTypability(baseMap);
+            double extendedSr = WithoutTypability(extended);
 
             // The defining property: the same pace for twice as long is never easier.
             Assert.GreaterOrEqual(extendedSr, baseSr);
@@ -390,6 +392,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// also carries the backlog 211 claim it was written for: none of these fixtures holds a
         /// single freestyle marker, and the freestyle weight is a cell COUNT, so all of them are
         /// bit-identical whatever that weight is set to.
+        ///
+        /// <para>Every fixture repeats a pool of twelve words, so each reading carries the repetition cut
+        /// (the whole quarter on the two long ones, about a fifth on the short one).</para>
         /// </summary>
         [Test]
         public void AMapWithNoFreestyleSlotsRatesBitIdenticallyToBeforeTheyWerePriced()
@@ -400,14 +405,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(Shipped(big), Is.EqualTo(20.989384416358078));
-                Assert.That(Shipped(big, 1.50), Is.EqualTo(30.813485280756332));
-                Assert.That(Shipped(realistic), Is.EqualTo(5.1418377347840236));
-                Assert.That(Shipped(mid, 0.75), Is.EqualTo(6.8512192811076789));
-                Assert.That(Shipped(mid), Is.EqualTo(8.6903668295584655));
-                Assert.That(Shipped(mid, 1.50), Is.EqualTo(12.738265542265243));
+                Assert.That(Shipped(big), Is.EqualTo(15.742038312268559));
+                Assert.That(Shipped(big, 1.50), Is.EqualTo(23.110113960567247));
+                Assert.That(Shipped(realistic), Is.EqualTo(3.8563783010880179));
+                Assert.That(Shipped(mid, 0.75), Is.EqualTo(5.4777437176780737));
+                Assert.That(Shipped(mid), Is.EqualTo(6.9481942340101881));
+                Assert.That(Shipped(mid, 1.50), Is.EqualTo(10.184603817990372));
                 // No mark and no capital in the pool, so the Literate stream is the same stream.
-                Assert.That(Shipped(mid, 1, literate: true), Is.EqualTo(8.6903668295584655));
+                Assert.That(Shipped(mid, 1, literate: true), Is.EqualTo(6.9481942340101881));
             });
         }
 

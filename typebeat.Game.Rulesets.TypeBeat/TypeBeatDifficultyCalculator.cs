@@ -98,7 +98,8 @@ namespace typebeat.Game.Rulesets.TypeBeat
         // v15 refreshes cached maximum combo for minimum-romaji Japanese scoring; SR calibration is unchanged.
         // v16 refreshes Japanese ratings after aligning each valid cut with the authored reading.
         // v17 refreshes target pace from the chunked axis after the envelope model was retired.
-        public override int Version => 17;
+        // v18 cuts the rating of short maps that type the same few lyrics over and over, by up to a quarter.
+        public override int Version => 18;
 
         protected override DifficultyAttributes CreateDifficultyAttributes(IBeatmap beatmap, Mod[] mods, Skill[] skills)
         {

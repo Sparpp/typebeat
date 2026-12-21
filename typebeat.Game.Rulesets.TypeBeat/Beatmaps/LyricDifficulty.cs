@@ -74,6 +74,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// </summary>
         private const double hold_release_weight = 0.5;
 
+        /// <summary>How long a piece of the lyrics the repetition cut compares is, in typed characters (see <see cref="RepetitionMultiplier(IReadOnlyList{LyricLine})"/>).</summary>
+        private const int repetition_piece_chars = 8;
+
+        /// <summary>The most a short, repetitive map loses: a quarter of its rating.</summary>
+        private const double repetition_max_cut = 0.25;
+
+        /// <summary>The share of different pieces nothing is cut from, and the share the whole cut applies at.</summary>
+        private const double repetition_free_share = 0.25, repetition_full_share = 0.15;
+
+        /// <summary>The number of different pieces nothing is cut from, and the number the whole cut applies at.</summary>
+        private const double repetition_free_pieces = 400, repetition_full_pieces = 150;
+
         private const double density_epsilon = 1e-9;
 
         /// <summary>Maps longer than this (at the selected rate) are refused rather than rated.</summary>
@@ -149,7 +161,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// </summary>
         public readonly struct ModelResult
         {
-            /// <summary>Final star rating: the chunked axis's figure, its rhythm boost and length bonus included.</summary>
+            /// <summary>Final star rating: the chunked axis's figure, its rhythm boost and length bonus included, after the repetition cut.</summary>
             public required double Stars { get; init; }
 
             /// <summary>
@@ -534,6 +546,50 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             => double.IsFinite(meanZ) ? 1 + Math.Max(0, -meanZ) / 100 : 1;
 
         /// <summary>
+        /// THE REPETITION CUT: the share of its rating a SHORT map keeps when it types the same few
+        /// lyrics over and over. 1 for every ordinary map, and never under 0.75.
+        ///
+        /// <para>The axis reads each window of typing on its own, so a line rates the same the tenth time
+        /// as the first, although the player has learned it by then. This reads what no window can: how
+        /// much of the map is different text. The lyrics are cut into every run of eight typed characters,
+        /// and two readings of those pieces decide the cut. The SHARE of them that are different: nothing
+        /// is cut from 25% up, where a passage is typed about four times on average and which songs with
+        /// ordinary choruses stay well above, and the whole cut applies from 15% down. And HOW MANY are
+        /// different: the cut fades out between 150 and 400, so a long song keeps its rating however often
+        /// its chorus returns.</para>
+        ///
+        /// <para>It is a property of the map rather than of the play, so it reads the default stream
+        /// without its freestyle slots, and every rate, judgement arm and Literate play takes the same
+        /// cut. The lines are read in the order they are sung, whatever order they were stored in.</para>
+        /// </summary>
+        internal static double RepetitionMultiplier(IReadOnlyList<LyricLine> lines)
+        {
+            string text = string.Join(' ', lines.OrderBy(line => line.StartTime)
+                                                .Select(line => TypabilityIndex.Normalise(Typeability.ToDefaultStream(line.RawText).Replace("&", string.Empty)))
+                                                .Where(typed => typed.Length > 0));
+            int pieces = text.Length - repetition_piece_chars + 1;
+
+            if (pieces <= 0)
+                return 1;
+
+            var different = new HashSet<string>();
+
+            for (int i = 0; i < pieces; i++)
+                different.Add(text.Substring(i, repetition_piece_chars));
+
+            return RepetitionMultiplier(different.Count, pieces);
+        }
+
+        /// <summary>The cut for a map with <paramref name="different"/> different pieces of lyrics among its <paramref name="pieces"/>.</summary>
+        internal static double RepetitionMultiplier(int different, int pieces)
+        {
+            double repetitive = Math.Clamp((repetition_free_share - (double)different / pieces) / (repetition_free_share - repetition_full_share), 0, 1);
+            double small = Math.Clamp((repetition_free_pieces - different) / (repetition_free_pieces - repetition_full_pieces), 0, 1);
+
+            return 1 - repetition_max_cut * repetitive * small;
+        }
+
+        /// <summary>
         /// The map's words in timeline order, plus the first onset and the last sung end, or null
         /// when there is nothing to rate (no typeable word, or a rate that is not a clock). Shared by
         /// the rating and the Target WPM scan so the two lay out one timeline.
@@ -684,7 +740,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
             return new ModelResult
             {
-                Stars = Math.Max(rating.Report.Stars, 0),
+                // The last step: the axis rates windows, and this reads the lyrics as a whole.
+                Stars = Math.Max(rating.Report.Stars, 0) * RepetitionMultiplier(lines),
                 DifficultCharacters = rating.Report.LengthCharacters,
                 Fill = 1 - Math.Exp(-rating.Report.LengthCharacters / settings.chars),
                 Cells = rating.Cells,
