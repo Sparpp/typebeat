@@ -203,6 +203,19 @@ namespace typebeat.Game.Rulesets.TypeBeat
             return lines.Count == 0 ? base.CalculateDrainLength(beatmap) : InstrumentalGaps.DrainLengthMs(lines);
         }
 
+        /// <summary>
+        /// The words of the lyric lines with their sung times, in line order. A freestyle mark
+        /// (<see cref="Typeability.FREESTYLE_MARKER"/>) stands for no written lyric and is dropped, and a word left with no
+        /// letter or digit is skipped.
+        /// </summary>
+        public override IReadOnlyList<SungWord> GetSungWords(IBeatmap beatmap)
+            => beatmap.HitObjects.OfType<TypeBeatHitObject>()
+                      .OrderBy(h => h.LineIndex)
+                      .SelectMany(h => h.Line.Units)
+                      .Select(u => new SungWord(new string(u.Text.Where(c => !Typeability.IsFreestyle(c)).ToArray()), u.StartTime, u.EndTime))
+                      .Where(w => w.Text.Any(char.IsLetterOrDigit))
+                      .ToList();
+
         private static string normaliseForStatus(string encoded) =>
             LyricOsuFormat.StripBacking(LyricOsuFormat.StripUnassignedOnlineIds(LyricOsuFormat.StripOriginals(LyricOsuFormat.StripFormatVersion(LyricOsuFormat.StripVideoOffset(LyricOsuFormat.StripBeatdrop(encoded))))));
 

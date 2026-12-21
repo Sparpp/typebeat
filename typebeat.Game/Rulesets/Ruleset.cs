@@ -402,6 +402,12 @@ namespace typebeat.Game.Rulesets
         /// </summary>
         public virtual double CalculateDrainLength(IBeatmap beatmap) => beatmap.CalculateDrainLength();
 
+        /// <summary>
+        /// Every word sung in <paramref name="beatmap"/> with the times it is sung, in the order of the lyrics. The game intro
+        /// shows the ones sung while it plays (see <see cref="Screens.Menu.IntroLyrics"/>). Empty for a ruleset with no lyrics.
+        /// </summary>
+        public virtual IReadOnlyList<SungWord> GetSungWords(IBeatmap beatmap) => Array.Empty<SungWord>();
+
         public virtual Drawable CreateIcon() => new SpriteIcon { Icon = FontAwesome.Solid.QuestionCircle };
 
         public virtual IResourceStore<byte[]> CreateResourceStore() => new NamespacedResourceStore<byte[]>(new DllResourceStore(GetType().Assembly), @"Resources");

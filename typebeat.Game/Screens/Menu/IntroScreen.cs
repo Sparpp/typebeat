@@ -57,6 +57,11 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         protected bool HasBeatdropTrack => beatdropTime != null;
 
+        /// <summary>
+        /// The words sung in <see cref="initialBeatmap"/>, on the song's clock. Empty with no beatdrop map, or one without lyrics.
+        /// </summary>
+        private IReadOnlyList<SungWord> beatdropWords = Array.Empty<SungWord>();
+
         protected ITrack Track { get; private set; }
 
         private const int exit_delay = 3000;
@@ -199,7 +204,37 @@ namespace typebeat.Game.Screens.Menu
                     Logger.Log("No intro pool candidates; intro will run silent.");
             }
 
+            if (initialBeatmap != null)
+                beatdropWords = sungWordsOf(initialBeatmap);
+
             AddInternal(new ScrollAdjustsVolume());
+        }
+
+        private static IReadOnlyList<SungWord> sungWordsOf(WorkingBeatmap working)
+        {
+            try
+            {
+                return working.BeatmapInfo.Ruleset.CreateInstance().GetSungWords(working.Beatmap);
+            }
+            catch (Exception e)
+            {
+                // The intro then plays without the lyrics rather than holding up startup.
+                Logger.Log($"Could not read the intro beatdrop map's lyrics: {e.Message}");
+                return Array.Empty<SungWord>();
+            }
+        }
+
+        /// <summary>
+        /// The words sung in the beatdrop map, on the intro's own clock when it starts the track with
+        /// <see cref="StartBeatdropTrack"/> and the same <paramref name="dropTime"/>. Empty when no beatdrop map was
+        /// selected, or it has no lyrics.
+        /// </summary>
+        protected IReadOnlyList<SungWord> BeatdropWords(double dropTime)
+        {
+            if (beatdropTime is not double drop)
+                return Array.Empty<SungWord>();
+
+            return beatdropWords.Select(w => w with { StartTime = w.StartTime + dropTime - drop, EndTime = w.EndTime + dropTime - drop }).ToList();
         }
 
         /// <summary>

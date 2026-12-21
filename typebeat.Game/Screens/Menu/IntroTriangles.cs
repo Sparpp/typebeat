@@ -18,6 +18,7 @@ using osu.Framework.Graphics.Textures;
 using osu.Framework.Screens;
 using osu.Framework.Timing;
 using osu.Framework.Utils;
+using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
@@ -49,7 +50,8 @@ namespace typebeat.Game.Screens.Menu
                 {
                     RelativeSizeAxes = Axes.Both,
                     Clock = new InterpolatingFramedClock(decouplingClock),
-                    LoadMenu = LoadMenu
+                    LoadMenu = LoadMenu,
+                    SungWords = BeatdropWords(TrianglesIntroSequence.MENU_LOAD_TIME),
                 }, _ =>
                 {
                     AddInternal(intro);
@@ -87,10 +89,17 @@ namespace typebeat.Game.Screens.Menu
 
             private IntroKeyboard keyboard;
             private IntroKeycapFall fall;
+            private OsuSpriteText lyricText;
+            private IReadOnlyList<SungWord> lyricWords;
             private Container logoContainerSecondary;
             private LazerLogo lazerLogo;
 
             public Action LoadMenu;
+
+            /// <summary>
+            /// The words sung in the beatdrop map, on this sequence's clock (see <see cref="IntroScreen.BeatdropWords"/>).
+            /// </summary>
+            public IReadOnlyList<SungWord> SungWords = Array.Empty<SungWord>();
 
             public TrianglesIntroSequence(OsuLogo logo, Action showBackgroundAction)
             {
@@ -104,10 +113,22 @@ namespace typebeat.Game.Screens.Menu
             [BackgroundDependencyLoader]
             private void load()
             {
+                lyricWords = IntroLyrics.Between(SungWords, keyboard_rest, logo_1);
+
                 InternalChildren = new Drawable[]
                 {
                     keyboard = new IntroKeyboard { Alpha = 0 },
-                    fall = new IntroKeycapFall { Alpha = 0 },
+                    lyricWords != null
+                        ? (Drawable)(lyricText = new OsuSpriteText
+                        {
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
+                            Padding = new MarginPadding { Bottom = 10 },
+                            Font = OsuFont.GetFont(weight: FontWeight.Light, size: 42),
+                            Alpha = 0,
+                            Spacing = new Vector2(5),
+                        })
+                        : fall = new IntroKeycapFall { Alpha = 0 },
                     welcomeText = new OsuSpriteText
                     {
                         Anchor = Anchor.Centre,
@@ -166,8 +187,10 @@ namespace typebeat.Game.Screens.Menu
             private const double keyboard_spin = 900;
 
             /// <summary>
-            /// The keyboard lands in pose 2 and goes, and the keycaps start flashing into view (frame 79.5). They wait behind
-            /// the scene, hidden and held still at the first moment of their fall, and each flash lights up one of them.
+            /// The keyboard lands in pose 2 and goes (frame 79.5). Until <see cref="logo_1"/> the beatdrop map's lyrics show
+            /// there, each word in the middle of the screen while it is sung, when singing fills at least half that stretch
+            /// (see <see cref="IntroLyrics"/>). Otherwise the keycaps start flashing into view: they wait behind the scene,
+            /// hidden and held still at the first moment of their fall, and each flash lights up one of them.
             /// </summary>
             private const double keyboard_rest = keyboard_spin + IntroKeyboard.SPIN_DURATION;
 
@@ -217,15 +240,17 @@ namespace typebeat.Game.Screens.Menu
                         keyboard.SpinIn();
                     }
 
+                    Drawable flashes = (Drawable)fall ?? lyricText;
+
                     using (BeginDelayedSequence(keyboard_rest))
                     {
                         keyboard.FadeOut().Expire();
-                        fall.FadeIn();
+                        flashes.FadeIn();
                     }
 
                     using (BeginDelayedSequence(logo_1))
                     {
-                        fall.FadeOut().Expire();
+                        flashes.FadeOut().Expire();
 
                         // matching flyte curve y = 0.25x^2 + (max(0, x - 0.7) / 0.3) ^ 5
                         lazerLogo.FadeIn().ScaleTo(scale_start).Then().Delay(logo_scale_duration * 0.7f).ScaleTo(scale_start - scale_adjust, logo_scale_duration * 0.3f, Easing.InQuint);
@@ -277,6 +302,12 @@ namespace typebeat.Game.Screens.Menu
 
                 if (now < keyboard_rest || now >= logo_1)
                     return;
+
+                if (lyricWords != null)
+                {
+                    lyricText.Text = IntroLyrics.SungAt(lyricWords, now) ?? string.Empty;
+                    return;
+                }
 
                 litKeycaps.Clear();
 
