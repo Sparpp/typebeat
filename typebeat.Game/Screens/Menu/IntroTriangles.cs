@@ -130,9 +130,12 @@ namespace typebeat.Game.Screens.Menu
                 };
             }
 
-            private const double text_1 = 200;
-            private const double text_2 = 400;
-            private const double text_3 = 700;
+            /// <summary>
+            /// "type!beat" types out one letter at a time, evenly spaced, from here (frame 12) until the keyboard spins in.
+            /// </summary>
+            private const double typing_start = 200;
+
+            private const string typed_word = "type!beat";
 
             /// <summary>
             /// The text goes and the keyboard spins in (frame 54 at 60 fps).
@@ -172,14 +175,16 @@ namespace typebeat.Game.Screens.Menu
 
                 using (BeginAbsoluteSequence(0))
                 {
-                    using (BeginDelayedSequence(text_1))
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "ty");
+                    // A letter every 77.8 ms; the whole word shows for the last step before the spin.
+                    double letterInterval = (keyboard_spin - typing_start) / typed_word.Length;
 
-                    using (BeginDelayedSequence(text_2))
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "type");
+                    for (int i = 1; i <= typed_word.Length; i++)
+                    {
+                        string shown = typed_word[..i];
 
-                    using (BeginDelayedSequence(text_3))
-                        welcomeText.FadeIn().OnComplete(t => t.Text = "type!beat");
+                        using (BeginDelayedSequence(typing_start + (i - 1) * letterInterval))
+                            welcomeText.FadeIn().OnComplete(t => t.Text = shown);
+                    }
 
                     using (BeginDelayedSequence(keyboard_spin))
                     {
