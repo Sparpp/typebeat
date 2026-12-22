@@ -274,6 +274,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
     /// at its hold's start, and the letters leading into it from the start of its syllable segment are
     /// re-spread to meet it (backlog 494, see <c>TypingEngine.HoldLeadIn</c>). Absent on existing
     /// replays, which re-derive on the even-spread targets their holds were played against.</para>
+    ///
+    /// <para><b>Second word, bit 16 (value 65536): <see cref="JapaneseAuthoredReadings"/>.</b> A Japanese
+    /// Polyglot word's reading spells the mapper's romaji wherever the line's dictionary parts, the word
+    /// read on its own or the romaji itself can (see <c>TypingEngine.JapaneseAuthoredReadings</c>). Absent
+    /// on existing replays, which re-derive on the readings they were played on. It is the LAST bit this
+    /// word can carry (a fully set word is 131071), so the next era moves to the third carrier.</para>
     /// </summary>
     public class TypeBeatReplayFrame : ReplayFrame, IConvertibleReplayFrame
     {
@@ -688,6 +694,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// </summary>
         public bool HoldLeadIn;
 
+        /// <summary>
+        /// Extended bit 16 (value 65536): a Japanese word's reading spelled the mapper's romaji (see
+        /// <see cref="Gameplay.TypingEngine.JapaneseAuthoredReadings"/>). Absent on existing replays.
+        /// </summary>
+        public bool JapaneseAuthoredReadings;
+
 
 
         /// <summary>
@@ -800,7 +812,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// Parameters are append-only and named, as <see cref="CreateConfigFrame"/>'s are; each one
         /// defaults to clear, which is what a replay with no extended frame decodes to.
         /// </summary>
-        public static TypeBeatReplayFrame CreateExtendedConfigFrame(double time, bool rushCapCostsAccuracy = false, bool inputEra2 = false, bool authoredSyllablesOnly = false, bool alignSubdivisionTargets = false, bool earlyFinish = false, bool japaneseRomajiInput = false, bool japaneseWordTiming = false, bool japaneseInputEra2 = false, bool japaneseInputEra3 = false, bool keyTimeJudgement = false, bool japaneseCharacterTiming = false, bool japaneseInputScoring = false, bool japaneseKanaInput = false, bool bestRetypeJudgement = false, bool stacksDisplacedClaims = false, bool holdLeadIn = false) => new TypeBeatReplayFrame(time, CONFIG_EXTENDED)
+        public static TypeBeatReplayFrame CreateExtendedConfigFrame(double time, bool rushCapCostsAccuracy = false, bool inputEra2 = false, bool authoredSyllablesOnly = false, bool alignSubdivisionTargets = false, bool earlyFinish = false, bool japaneseRomajiInput = false, bool japaneseWordTiming = false, bool japaneseInputEra2 = false, bool japaneseInputEra3 = false, bool keyTimeJudgement = false, bool japaneseCharacterTiming = false, bool japaneseInputScoring = false, bool japaneseKanaInput = false, bool bestRetypeJudgement = false, bool stacksDisplacedClaims = false, bool holdLeadIn = false, bool japaneseAuthoredReadings = false) => new TypeBeatReplayFrame(time, CONFIG_EXTENDED)
         {
             EarlyFinish = earlyFinish,
             RushCapCostsAccuracy = rushCapCostsAccuracy,
@@ -818,6 +830,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
             BestRetypeJudgement = bestRetypeJudgement,
             StacksDisplacedClaims = stacksDisplacedClaims,
             HoldLeadIn = holdLeadIn,
+            JapaneseAuthoredReadings = japaneseAuthoredReadings,
 
         };
 

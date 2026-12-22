@@ -288,6 +288,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // the stored replay before this beatmap was built (TypeBeatModPolyglot.ApplyToStoredReplay).
             bool legacyJapaneseSpaces = polyglot && lineObjects.Any(h => h.LegacyJapaneseSpaces);
 
+            // The Japanese AUTHORED READING era (bit 16 of the second CONFIG word) arrives in the replay header
+            // like the other eras, but the readings also set the minimum inputs the nested scoring objects were
+            // built with and the furigana the stage draws at load, so the engine starts on the stamp those
+            // objects carry (TypeBeatModPolyglot.ApplyToStoredReplay): the live era for a live run, the run's
+            // own era for a stored replay, which its header then confirms.
+            bool legacyJapaneseReadings = polyglot && lineObjects.Any(h => h.LegacyJapaneseReadings);
+
             // SHORTHAND changes the cell list too, and so does SPACELESS.
             bool shorthand = Mods?.Any(m => m is TypeBeatModShorthand) == true;
             bool spaceless = Mods?.Any(m => m is TypeBeatModSpaceless) == true;
@@ -523,6 +530,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 JapaneseWordTiming = true,
                 JapaneseInputEra2 = true,
                 JapaneseInputEra3 = true,
+
+                // THE AUTHORED READING ERA (bit 16 of the second CONFIG word): a Japanese word's reading spells the
+                // mapper's romaji. Set for every live run; a stored replay starts on its own era (see above).
+                JapaneseAuthoredReadings = !legacyJapaneseReadings,
 
                 // KEY-TIME JUDGEMENT (bit 9 of the second CONFIG word): a Latin or Japanese-romaji
                 // press is judged at its key's time even when the OS commits its text frames later,

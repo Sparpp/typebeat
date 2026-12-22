@@ -8,8 +8,10 @@ using NUnit.Framework;
 using osu.Framework;
 using osu.Framework.Input;
 using osu.Framework.Testing;
+using osuTK.Graphics;
 using osuTK.Input;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Replays.Legacy;
 using typebeat.Game.Rulesets.Scoring;
@@ -40,6 +42,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// <summary>The recorded engine frames; the key frames (KEY_DOWN, KEY_UP) record the keyboard and are TestSceneTypeBeatReplayRecording's.</summary>
         private List<TypeBeatReplayFrame> frames => Player.GameplayState.Score.Replay.Frames.OfType<TypeBeatReplayFrame>().Where(f => !f.IsKeyEvent).ToList();
         private OsuSpriteText ruby(string text) => display.ChildrenOfType<OsuSpriteText>().Single(t => t.Text.ToString() == text);
+
+        /// <summary>Whether the romaji guide is centred under the same characters as the furigana <paramref name="reading"/> is over.</summary>
+        private bool guideUnder(string reading) => Math.Abs(stage.JapaneseRomajiGuideScreenCentreX - ruby(reading).ScreenSpaceDrawQuad.Centre.X) < 1.5f;
 
         public override void SetUpSteps()
         {
@@ -74,16 +79,43 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("Japanese input uses Code with IME disabled", () => os.ActiveProperties,
                 () => Is.EqualTo(new TextInputProperties(TextInputType.Code, AllowIme: false)));
             AddAssert("furigana is present", () => ruby("つき").IsLoaded && ruby("てんし").IsLoaded);
+            AddUntilStep("the mapper's romaji is shown before the first key", () => stage.JapaneseRomajiGuide == (string.Empty, "tsuki"));
+            AddUntilStep("the guide is centred under 月, like its furigana", () => guideUnder("つき"));
             press("t");
-            AddUntilStep("partial romaji is visible", () => engine.JapanesePending == "t" && stage.ImeComposition == "t");
-            press(moon[1..]);
+            AddUntilStep("typed and remaining romaji are shown apart", () => engine.JapanesePending == "t" && stage.JapaneseRomajiGuide == ("t", "suki"));
+            AddUntilStep("it stays centred under 月 while typing", () => guideUnder("つき"));
+            press(moon[1..2]);
+            AddUntilStep("the guide follows the player's spelling", () => stage.JapaneseRomajiGuide == (moon[..2], moon == "tuki" ? "ki" : "uki"));
+            press(moon[2..]);
+            AddUntilStep("the next character's romaji is shown", () => stage.JapaneseRomajiGuide == (string.Empty, "to"));
             AddAssert("月 converted without enter", () => engine.CaretIndex == 1 && engine.Lines[0].Cells[0].State == CellState.Correct);
-            press("to" + angel);
+            press("to");
+            AddUntilStep("天's romaji is shown", () => stage.JapaneseRomajiGuide, () => Is.EqualTo((string.Empty, "ten")));
+            AddUntilStep("the guide moved to sit centred under 天", () => Math.Abs(stage.JapaneseRomajiGuideScreenCentreX - display.CellScreenPosition(2).X) < 1.5f);
+            press(angel);
             AddAssert("whole Japanese line typed correctly", () => engine.Lines[0].Cells.All(c => c.State == CellState.Correct) && engine.Mistypes == 0);
             AddAssert("replay stores raw romaji and its input flag", () =>
                 frames.Single(f => f.IsConfigExtended).JapaneseRomajiInput
                 && new string(frames.Where(f => !f.IsConfig && !f.IsConfigExtended).Select(f => f.Character).ToArray()) == moon + "to" + angel);
             AddAssert("legacy replay reproduces the play", reDerivedMatchesLive);
+        }
+
+        [Test]
+        public void TestRomajiGuideFollowsTheTextColour()
+        {
+            load();
+            AddUntilStep("the guide is shown", () => stage.JapaneseRomajiGuide == (string.Empty, "tsuki"));
+            AddAssert("it wears the default lyric colours", () => stage.JapaneseRomajiGuideColours,
+                () => Is.EqualTo(guideColoursFor(OsuConfigManager.DEFAULT_GAMEPLAY_TEXT_COLOUR)));
+            AddStep("pick an orange text colour", () => LocalConfig.SetValue(OsuSetting.GameplayTextColour, "#ff8000"));
+            AddUntilStep("the guide repaints in it at once", () => stage.JapaneseRomajiGuideColours == guideColoursFor("#ff8000"));
+            AddStep("restore the text colour", () => LocalConfig.SetValue(OsuSetting.GameplayTextColour, OsuConfigManager.DEFAULT_GAMEPLAY_TEXT_COLOUR));
+        }
+
+        private static (Color4 Typed, Color4 Remaining) guideColoursFor(string setting)
+        {
+            var colours = LyricTextColours.For(OsuConfigManager.ParseGameplayTextColour(setting));
+            return (colours.Typed, colours.Untyped);
         }
 
         [Test]

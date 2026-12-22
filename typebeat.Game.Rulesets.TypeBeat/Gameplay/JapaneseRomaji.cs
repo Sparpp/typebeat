@@ -168,6 +168,93 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             }
         }
 
+        /// <summary>
+        /// The romaji the guide under a Japanese lyric shows for <paramref name="kana"/>: <paramref name="typed"/>,
+        /// the player's valid input so far, then the rest of one complete spelling. The rest keeps to
+        /// <paramref name="preferred"/> (the mapper's own romaji) wherever the typed letters allow it, and
+        /// otherwise takes the most familiar spelling: the most kana per syllable, Hepburn (shi, tsu, ja), and n
+        /// for a ん the grammar lets n finish. Display only: it judges nothing.
+        /// </summary>
+        /// <returns>The whole spelling, starting with <paramref name="typed"/>; null when no spelling starts with it.</returns>
+        internal static string? GuideInput(string kana, string typed, string following = "", string? preferred = null, bool allowKana = false)
+        {
+            if (kana.Length == 0)
+                return null;
+            int[]? preferredEnds = preferred == null ? null : InputEnds(kana, preferred, following);
+            int tried = 0;
+            foreach (string spelling in guide(0, 0))
+            {
+                // Every candidate is checked against the grammar itself (a final n, say, still needs a consonant
+                // after it), and a reading that matches nothing cannot spin through every combination.
+                if (++tried > 512)
+                    break;
+                if ((Matches(kana, spelling, following, allowKana) & Match.Complete) != 0)
+                    return spelling;
+            }
+            return null;
+
+            // Complete spellings of kana[at..] that begin with typed[t..], best first.
+            IEnumerable<string> guide(int at, int t)
+            {
+                if (t == typed.Length)
+                {
+                    foreach (string rest in untyped(at))
+                        yield return rest;
+                    yield break;
+                }
+                if (at == kana.Length)
+                    yield break;
+                foreach (var (length, spelling) in ranked(at, allowKana))
+                {
+                    int count = Math.Min(typed.Length - t, spelling.Length);
+                    if (!typed.AsSpan(t, count).SequenceEqual(spelling.AsSpan(0, count)))
+                        continue;
+                    foreach (string tail in count < spelling.Length ? untyped(at + length) : guide(at + length, t + spelling.Length))
+                        yield return spelling + tail;
+                }
+            }
+
+            // Complete spellings of kana[at..] with nothing typed: the rest of the preferred spelling first.
+            IEnumerable<string> untyped(int at)
+            {
+                if (at == kana.Length)
+                {
+                    yield return string.Empty;
+                    yield break;
+                }
+                if (preferred != null && preferredEnds != null)
+                    yield return preferred[(at == 0 ? 0 : preferredEnds[at - 1])..];
+                foreach (var (length, spelling) in ranked(at, false))
+                {
+                    foreach (string tail in untyped(at + length))
+                        yield return spelling + tail;
+                }
+            }
+
+            IEnumerable<(int Length, string Spelling)> ranked(int at, bool kanaKeys) => inputEdges(kana, at, following, kanaKeys)
+                .Select((edge, index) => (Edge: edge, Index: index))
+                .OrderByDescending(e => e.Edge.Length)
+                .ThenBy(e => familiarity(kana[at], e.Edge.Spelling))
+                .ThenBy(e => e.Index)
+                .Select(e => e.Edge);
+        }
+
+        private static readonly HashSet<string> hepburn = new HashSet<string>
+        {
+            "shi", "chi", "tsu", "fu", "ji", "sha", "shu", "sho", "she", "ja", "ju", "jo", "je", "cha", "chu", "cho", "che",
+        };
+
+        // Lower is more familiar. A doubled consonant ranks by the syllable it doubles, and Hepburn doubles ch as tch.
+        private static int familiarity(char kana, string spelling)
+        {
+            if (kana == 'ん')
+                return spelling == "n" ? 0 : spelling == "nn" ? 1 : 2;
+            if (kana == 'っ' && spelling.StartsWith("tch", StringComparison.Ordinal))
+                return -1;
+            string syllable = kana == 'っ' && spelling.Length > 1 && spelling[0] is not ('x' or 'l') ? spelling[1..] : spelling;
+            return hepburn.Contains(syllable) ? 0 : 1;
+        }
+
         // Kana is an input alternative only. Keep shortest-romaji and authored reading decoding
         // independent of keyboard layout, and leave earlier replay grammars unchanged.
         private static IEnumerable<(int Length, string Spelling)> inputEdges(string kana, int at, string following, bool allowKana)

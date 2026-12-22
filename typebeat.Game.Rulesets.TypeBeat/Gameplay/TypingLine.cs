@@ -266,7 +266,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         private LyricLine? japaneseAuthoredLine;
         private JapaneseInputPlan? japaneseInput;
         private bool japaneseInputEra3 = true;
-        internal JapaneseInputPlan? JapaneseInput => japanese ? japaneseInput ??= JapaneseInputPlan.Create(DisplayText, japaneseAuthoredLine, japaneseWordTiming, era3: japaneseInputEra3, characterTiming: japaneseCharacterTiming) : null;
+        private bool japaneseAuthoredReadings = true;
+        internal JapaneseInputPlan? JapaneseInput => japanese ? japaneseInput ??= JapaneseInputPlan.Create(DisplayText, japaneseAuthoredLine, japaneseWordTiming, era3: japaneseInputEra3, characterTiming: japaneseCharacterTiming,
+                                                                    authoredReadings: japaneseAuthoredReadings) : null;
 
         /// <summary>Select the romaji input plan's era (see <see cref="TypingEngine.JapaneseInputEra3"/>) on the same cells.</summary>
         internal void SetJapaneseInputEra3(bool enabled)
@@ -276,6 +278,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
             japaneseInputEra3 = enabled;
             japaneseInput = null;
+        }
+
+        /// <summary>
+        /// Select the authored reading era (see <see cref="TypingEngine.JapaneseAuthoredReadings"/>) on the same
+        /// cells. The plan's readings set each character's minimum romaji inputs and end target, so those are laid
+        /// again from the new plan, starting from the blank state a build starts them in.
+        /// </summary>
+        internal void SetJapaneseAuthoredReadings(bool enabled)
+        {
+            if (japaneseAuthoredReadings == enabled)
+                return;
+
+            japaneseAuthoredReadings = enabled;
+            japaneseInput = null;
+            if (!japanese || !japaneseCharacterTiming)
+                return;
+
+            foreach (var cell in Cells)
+            {
+                cell.EndTargetTime = null;
+                cell.MinimumRomajiInputs = 0;
+            }
+
+            configureJapaneseEndpoints();
         }
 
         public IReadOnlyList<TypingCell> Cells { get; }
@@ -911,8 +937,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// <see cref="TypingEngine.Spaceless"/>), so a stack claiming both still cuts one cell list.</param>
         /// <param name="holdLeadIn">The hold lead-in era (see <see cref="FromLyricLine"/>). Inert under
         /// Polyglot, which plays no hold.</param>
+        /// <param name="japaneseAuthoredReadings">The Japanese authored reading era (see
+        /// <see cref="TypingEngine.JapaneseAuthoredReadings"/>), which every Japanese timing era swap keeps.</param>
         public static TypingLine ForMods(LyricLine line, bool literate, bool polyglot, string? language, bool alignSubdivisionTargets = false, bool japaneseWordTiming = true, bool japaneseCharacterTiming = false,
-                                         bool legacyJapaneseSpaces = false, bool shorthand = false, bool spaceless = false, bool holdLeadIn = false)
+                                         bool legacyJapaneseSpaces = false, bool shorthand = false, bool spaceless = false, bool holdLeadIn = false, bool japaneseAuthoredReadings = true)
         {
             if (!polyglot)
                 return FromLyricLine(line, literate, alignSubdivisionTargets, shorthand, spaceless, holdLeadIn);
@@ -923,9 +951,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             result.japaneseAuthoredLine = line;
             result.japaneseWordTiming = japaneseWordTiming;
             result.japaneseCharacterTiming = japaneseCharacterTiming;
+            result.japaneseAuthoredReadings = japaneseAuthoredReadings;
             if (result.japanese)
                 result.japaneseTimingFactory = (wordTiming, characterTiming) => ForMods(line, literate, true, language, japaneseWordTiming: wordTiming, japaneseCharacterTiming: characterTiming,
-                    legacyJapaneseSpaces: legacyJapaneseSpaces);
+                    legacyJapaneseSpaces: legacyJapaneseSpaces, japaneseAuthoredReadings: result.japaneseAuthoredReadings);
             result.configureJapaneseEndpoints();
             return result;
         }

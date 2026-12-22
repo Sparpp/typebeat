@@ -537,6 +537,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 if (imeCompositionText.IsNotNull())
                     imeCompositionText.Colour = textColours.Untyped;
+
+                if (romajiTyped.IsNotNull())
+                {
+                    romajiTyped.Colour = textColours.Typed;
+                    romajiRemaining.Colour = textColours.Untyped;
+                }
             }, true);
 
             // Line spacing is user-adjustable and applies live: a change invalidates the laid-out
@@ -597,8 +603,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 ShadowOffset = TypeBeatStyle.TEXT_SHADOW_OFFSET,
             };
 
+            romajiGuide = new FillFlowContainer
+            {
+                Anchor = Anchor.TopLeft,
+                Origin = Anchor.TopCentre,
+                AutoSizeAxes = Axes.Both,
+                Direction = FillDirection.Horizontal,
+                Alpha = 0f,
+                Children = new Drawable[]
+                {
+                    romajiTyped = romajiText(textColours.Typed),
+                    romajiRemaining = romajiText(textColours.Untyped),
+                },
+            };
+
             ensureWindow(0);
-            InternalChildren = new Drawable[] { lineContainer, approachBar, boundaryBar, pushBar, sungCaret, playerCaret, wrongKeyLayer, imeCompositionText };
+            InternalChildren = new Drawable[] { lineContainer, approachBar, boundaryBar, pushBar, sungCaret, playerCaret, wrongKeyLayer, imeCompositionText, romajiGuide };
+
+            OsuSpriteText romajiText(Color4 colour) => new OsuSpriteText
+            {
+                Font = TypeBeatStyle.Lyric(FontSize * 0.36f, lyricFont),
+                Colour = colour,
+                ShadowColour = TypeBeatStyle.TextShadow,
+                ShadowOffset = TypeBeatStyle.TEXT_SHADOW_OFFSET,
+            };
         }
 
         private LyricLineDisplay mount(int index)
@@ -752,11 +780,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// </summary>
         private OsuSpriteText imeCompositionText = null!;
 
-        /// <summary>Shows <paramref name="composition"/> above the caret, or hides it when empty.</summary>
+        /// <summary>
+        /// Shows <paramref name="composition"/> above the caret, or hides it when empty. A Japanese romaji play
+        /// shows its romaji in the guide (see <see cref="romajiGuide"/>) instead, so its pending romaji, which
+        /// the key handler still passes here, is not drawn twice.
+        /// </summary>
         public void SetImeComposition(string composition)
         {
             if (imeCompositionText.IsNull())
                 return;
+
+            if (engine.UsesJapaneseRomaji && engine.JapaneseRomajiInput)
+                composition = string.Empty;
 
             imeCompositionText.Text = composition;
             imeCompositionText.Alpha = string.IsNullOrEmpty(composition) ? 0f : 1f;
@@ -768,6 +803,73 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
         /// <summary>The composition currently shown (empty when none).</summary>
         public string ImeComposition => imeCompositionText.IsNotNull() && imeCompositionText.Alpha > 0 ? imeCompositionText.Text.ToString() : string.Empty;
+
+        /// <summary>
+        /// THE ROMAJI GUIDE of a Japanese Polyglot play, below the lyric rail: the romaji of the character the
+        /// caret is on (or of the pair, such as って, that types together), centred under it as the furigana are
+        /// centred over their kanji, so it stays put while the caret glides. Its typed letters are in the typed
+        /// lyric colour and the rest in the untyped one. It shows before the first key, so no character's
+        /// letters are missing, and it follows the player's spelling: it starts as the mapper's romaji and
+        /// switches to another valid spelling (si for shi, tu for tsu) from its first differing letter. Under
+        /// Recite it shows only the typed letters. Display only: it judges nothing.
+        /// </summary>
+        private FillFlowContainer romajiGuide = null!;
+
+        private OsuSpriteText romajiTyped = null!;
+        private OsuSpriteText romajiRemaining = null!;
+
+        private (int Line, int Cell, string Pending, JapaneseInputPlan? Plan) romajiGuideShown = (-1, -1, string.Empty, null);
+
+        /// <summary>The cells the romaji guide spells, start inclusive and end exclusive.</summary>
+        private (int Start, int End) romajiGuideCells;
+
+        /// <summary>The romaji guide currently shown, as typed and remaining letters (both empty when hidden).</summary>
+        public (string Typed, string Remaining) JapaneseRomajiGuide => romajiGuide.IsNotNull() && romajiGuide.Alpha > 0
+            ? (romajiTyped.Text.ToString(), romajiRemaining.Text.ToString())
+            : (string.Empty, string.Empty);
+
+        /// <summary>The romaji guide's horizontal centre in screen space.</summary>
+        public float JapaneseRomajiGuideScreenCentreX => romajiGuide.ScreenSpaceDrawQuad.Centre.X;
+
+        /// <summary>The colours of the romaji guide's typed and remaining letters, for tests.</summary>
+        public (Color4 Typed, Color4 Remaining) JapaneseRomajiGuideColours => (romajiTyped.Colour.AverageColour, romajiRemaining.Colour.AverageColour);
+
+        private void updateRomajiGuide(LyricLineDisplay display, int line, int caret)
+        {
+            var cells = engine.Lines[line].Cells;
+            var plan = engine.UsesJapaneseRomaji && engine.JapaneseRomajiInput && !engine.MashingEnabled && caret < cells.Count && !cells[caret].IsFreestyle
+                ? engine.Lines[line].JapaneseInput
+                : null;
+            string pending = engine.JapanesePending;
+
+            if (romajiGuideShown.Line != line || romajiGuideShown.Cell != caret || romajiGuideShown.Pending != pending || !ReferenceEquals(romajiGuideShown.Plan, plan))
+            {
+                romajiGuideShown = (line, caret, pending, plan);
+                var guide = plan?.RomajiGuide(caret, pending, engine.JapaneseInputEra2, engine.JapaneseKanaInput);
+                var group = engine.JapaneseInputEra2 ? plan?.AtForInput(caret) : plan?.At(caret);
+                romajiGuideCells = group == null ? (caret, caret + 1) : (group.StartCell, Math.Max(group.StartCell + 1, group.EndCellExclusive));
+                // Recite hides what the player has not typed, so the guide shows only the typed letters there.
+                bool recite = drawableRuleset?.HideUpcomingText == true;
+                romajiTyped.Text = guide?.Typed ?? string.Empty;
+                romajiRemaining.Text = recite ? string.Empty : guide?.Remaining ?? string.Empty;
+                romajiGuide.Alpha = guide == null || (recite && pending.Length == 0) ? 0f : 1f;
+            }
+
+            // Below the rail, clear of the furigana, centred under the characters it spells. Placed from the line
+            // every frame rather than from the caret, so it moves only with the line itself.
+            if (romajiGuide.Alpha > 0)
+            {
+                int last = romajiGuideCells.End - 1;
+                float centre = (display.PositionOfCell(romajiGuideCells.Start).X + display.PositionOfCell(last).X + display.CellWidthAt(last)) / 2;
+                romajiGuide.Position = display.ToSpaceOfOtherDrawable(new Vector2(centre, 0), this) + new Vector2(0, display.LineHeight + 16 * sizeRatio);
+            }
+        }
+
+        private void hideRomajiGuide()
+        {
+            romajiGuideShown = (-1, -1, string.Empty, null);
+            romajiGuide.Alpha = 0f;
+        }
 
         /// <summary>
         /// A rejected wrong key (Gatekeeper) never enters the line; instead the offending letter pops
@@ -1007,6 +1109,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     playerCaret.MoveToTarget(playerPoint);
                 }
 
+                updateRomajiGuide(d, active, caretIndex);
+
                 // Sung caret + underline sweep follow the vocal position, on the line the SONG is on.
                 // With a pinned caret that is the active line and this is exactly the old behaviour.
                 // Unpinned the two come apart, which is the entire point: the sweep is the song, the
@@ -1078,6 +1182,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 // still be inside its early or late Great window.
                 setSungSyllable(upcoming, Time.Current);
                 setCaretsVisible(false, false);
+                hideRomajiGuide();
             }
             else
             {
@@ -1090,6 +1195,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 setSungSyllable(-1, double.NaN);
                 setCaretsVisible(false, false);
+                hideRomajiGuide();
             }
 
             updateApproachCue();

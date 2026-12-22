@@ -260,6 +260,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
             // re-spread to meet it (backlog 494).
             bit(EraWord.ConfigExtended, 1 << 15, nameof(TypeBeatReplayFrame.HoldLeadIn), f => f.HoldLeadIn, (f, v) => f.HoldLeadIn = v,
                 e => e.HoldLeadIn, (e, v) => e.HoldLeadIn = v),
+            // Second word, bit 16: a Japanese word's reading spells the mapper's romaji. The last bit this
+            // word can carry (see TypeBeatReplayFrame).
+            bit(EraWord.ConfigExtended, 1 << 16, nameof(TypeBeatReplayFrame.JapaneseAuthoredReadings), f => f.JapaneseAuthoredReadings, (f, v) => f.JapaneseAuthoredReadings = v,
+                e => e.JapaneseAuthoredReadings, (e, v) => e.JapaneseAuthoredReadings = v),
         };
 
         private static readonly ReplayEraBit[] config_bits = ALL.Where(b => b.Word == EraWord.Config).ToArray();

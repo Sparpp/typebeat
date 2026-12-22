@@ -19,15 +19,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         internal IReadOnlyList<Group> Groups { get; }
         internal readonly record struct Word(int StartCell, int EndCellExclusive);
         private readonly IReadOnlyList<Word> authoredWords;
+        private readonly IReadOnlyList<(Word Word, string Spelling)> authoredSpellings;
         private readonly IReadOnlyList<Word> dictionaryWords;
         private readonly Group?[] cells;
         private readonly string?[] characterReadings;
         private readonly string text;
 
-        private JapaneseInputPlan(string text, List<Group> groups, List<Word> authoredWords, List<Word> dictionaryWords, bool characterTiming)
+        private JapaneseInputPlan(string text, List<Group> groups, List<Word> authoredWords, List<Word> dictionaryWords, bool characterTiming,
+                                  List<(Word Word, string Spelling)> authoredSpellings)
         {
             this.text = text;
             this.authoredWords = authoredWords;
+            this.authoredSpellings = authoredSpellings;
             this.dictionaryWords = dictionaryWords;
             Groups = groups;
             if (characterTiming)
@@ -107,6 +110,70 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             return remaining;
         }
 
+        /// <summary>
+        /// The romaji guide for the character at <paramref name="cell"/> (see <c>LyricStage</c>): the player's
+        /// <paramref name="pending"/> romaji, then the rest of the spelling it is heading for, which starts as the
+        /// mapper's own (see <see cref="PreferredInput"/>) and follows the player's from their first letter. Null
+        /// off a Japanese character. Display only: it judges nothing.
+        /// </summary>
+        internal (string Typed, string Remaining)? RomajiGuide(int cell, string pending, bool forInput = true, bool allowKana = false)
+        {
+            var group = forInput ? AtForInput(cell) : At(cell);
+            if (group == null)
+                return null;
+            string? spelling = JapaneseRomaji.GuideInput(group.Reading, pending, Following(group), PreferredInput(group), allowKana);
+            return (pending, spelling == null ? string.Empty : spelling[pending.Length..]);
+        }
+
+        /// <summary>
+        /// The mapper's own romaji for <paramref name="group"/>: the part of its word's authored spelling that
+        /// types the group's reading. Null when that spelling does not type the word's reading, or a group
+        /// crosses the word's edge.
+        /// </summary>
+        internal string? PreferredInput(Group group)
+        {
+            foreach (var (word, spelling) in authoredSpellings)
+            {
+                if (group.StartCell < word.StartCell || group.StartCell >= word.EndCellExclusive)
+                    continue;
+
+                // The word's reading, from its own input groups, and where the group's reading sits in it.
+                var reading = new StringBuilder();
+                int offset = -1;
+                for (int cell = word.StartCell; cell < word.EndCellExclusive;)
+                {
+                    var at = At(cell);
+                    if (at == null)
+                    {
+                        cell++;
+                        continue;
+                    }
+                    if (at.StartCell < word.StartCell || at.EndCellExclusive > word.EndCellExclusive)
+                        return null;
+                    if (group.StartCell >= at.StartCell && group.StartCell < at.EndCellExclusive)
+                    {
+                        // The group may be the rest of this one, after a direct input or skip inside it.
+                        if (group.EndCellExclusive != at.EndCellExclusive || !at.Reading.EndsWith(group.Reading, StringComparison.Ordinal))
+                            return null;
+                        offset = reading.Length + at.Reading.Length - group.Reading.Length;
+                    }
+                    reading.Append(at.Reading);
+                    cell = at.EndCellExclusive;
+                }
+                if (offset < 0)
+                    return null;
+
+                string input = new string(spelling.ToLowerInvariant().Where(c => c is >= 'a' and <= 'z' or '-' or '\'').ToArray());
+                int end = word.EndCellExclusive;
+                string following = end < cells.Length ? cells[end]?.Reading ?? text[end].ToString() : string.Empty;
+                int[]? ends = JapaneseRomaji.InputEnds(reading.ToString(), input, following);
+                if (ends == null)
+                    return null;
+                return input[(offset == 0 ? 0 : ends[offset - 1])..ends[offset + group.Reading.Length - 1]];
+            }
+            return null;
+        }
+
         internal bool IsJapaneseCell(int cell)
         {
             if (cell < 0 || cell >= text.Length || char.IsSurrogate(text[cell]))
@@ -142,12 +209,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// authored word windows are recorded for the word skip. Clear, this is exactly the plan
         /// every replay recorded before that era was played on.</param>
         /// <param name="characterTiming">Split reading groups into separately judged characters (extended replay bit 9).</param>
-        internal static JapaneseInputPlan Create(string text, LyricLine? authored = null, bool respectWordBoundaries = true, bool era3 = true, bool characterTiming = false)
+        /// <param name="authoredReadings">The authored reading era (extended replay bit 16, see
+        /// <see cref="TypingEngine.JapaneseAuthoredReadings"/>): a word's reading spells the mapper's romaji
+        /// whenever the line's dictionary parts, the word read on its own or the romaji itself can. Clear,
+        /// this is exactly the plan every replay recorded before that era was played on.</param>
+        internal static JapaneseInputPlan Create(string text, LyricLine? authored = null, bool respectWordBoundaries = true, bool era3 = true, bool characterTiming = false,
+                                                 bool authoredReadings = true)
         {
             var groups = new List<Group>();
             var parts = JapaneseReading.Read(text).ToList();
             var dictionaryWords = parts.Select(p => new Word(p.Start, p.Start + p.Length)).ToList();
             var authoredWords = new List<Word>();
+            var authoredSpellings = new List<(Word Word, string Spelling)>();
             var units = authored?.Units ?? Array.Empty<TimedUnit>();
             string[] originalWords = era3 ? LyricOriginals.CollapseWhitespace(authored?.Original).Split(' ', StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>();
             if (originalWords.Length == 1 && units.Count > 1
@@ -187,7 +260,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 nextOriginal = start + surface.Length;
                 int readingEnd = nextOriginal;
                 if (era3)
+                {
                     authoredWords.Add(new Word(start, nextOriginal));
+                    authoredSpellings.Add((new Word(start, nextOriginal), unit.Text));
+                }
                 if (!surface.Any(Utilities.IsKanji))
                     continue;
 
@@ -209,13 +285,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                         .Select(p => new JapaneseReading.Reading(start + p.Start, p.Length, p.Kana)));
 
                 string spelling = unit.Text.ToLowerInvariant();
-                var dictionary = JapaneseReading.Romanise(original, "japanese");
-                if (dictionary?.Text == spelling)
-                    continue;
-                var inside = parts.Where(p => p.Start >= start && p.Start + p.Length <= readingEnd).ToArray();
-                string existing = string.Concat(inside.Select(p => JapaneseRomaji.Hiragana(p.Kana)));
-                if (existing.Length > 0 && (JapaneseRomaji.Matches(existing, spelling) & JapaneseRomaji.Match.Complete) != 0)
-                    continue;
+                if (authoredReadings)
+                {
+                    // The mapper's romaji IS the word's reading. The line's dictionary parts stay when they
+                    // already spell it; otherwise the word is read on its own, and failing that the romaji's
+                    // own kana are used. The word alone reading right is no reason to keep the parts: the line
+                    // reads 力持ち as 力持 (ちからも) and ち, the cut at the mapper's word leaves 持 to be read
+                    // on its own (じ), and a repeated 力もち reads its second 力 as りょく.
+                    if (spells(parts.Where(p => p.Start >= start && p.Start + p.Length <= readingEnd).ToArray(), spelling))
+                        continue;
+                    var own = JapaneseReading.Read(surface).Select(p => new JapaneseReading.Reading(start + p.Start, p.Length, p.Kana)).ToArray();
+                    if (spells(own, spelling))
+                    {
+                        replaceParts(start, readingEnd, own);
+                        continue;
+                    }
+                }
+                else
+                {
+                    var dictionary = JapaneseReading.Romanise(original, "japanese");
+                    if (dictionary?.Text == spelling)
+                        continue;
+                    if (typed(parts.Where(p => p.Start >= start && p.Start + p.Length <= readingEnd), spelling))
+                        continue;
+                }
                 string? reading = JapaneseRomaji.ReadAuthored(spelling);
                 if (reading == null)
                     continue;
@@ -240,6 +333,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             {
                 foreach (var part in JapaneseReading.Read(text.Substring(start, end - start)))
                     parts.Add(new JapaneseReading.Reading(start + part.Start, part.Length, part.Kana));
+            }
+
+            // Whether the readings, in order, take the mapper's romaji as complete typed input.
+            static bool typed(IEnumerable<JapaneseReading.Reading> readings, string spelling)
+            {
+                string kana = string.Concat(readings.Select(p => JapaneseRomaji.Hiragana(p.Kana)));
+                return kana.Length > 0 && (JapaneseRomaji.Matches(kana, spelling) & JapaneseRomaji.Match.Complete) != 0;
+            }
+
+            // Whether the readings, in order, spell the mapper's romaji: as typed input, or as the romaniser
+            // writes them (which spells a long vowel mark out, カレー as "karee", where typed input takes "-").
+            static bool spells(IReadOnlyList<JapaneseReading.Reading> readings, string spelling)
+            {
+                if (typed(readings, spelling))
+                    return true;
+                string kana = string.Concat(readings.Select(p => JapaneseRomaji.Hiragana(p.Kana)));
+                if (kana.Length == 0)
+                    return false;
+                var romanised = Romaniser.Romanise(kana, "japanese");
+                return romanised.IsComplete && romanised.Text == spelling;
             }
 
             foreach (JapaneseReading.Reading part in parts.OrderBy(p => p.Start))
@@ -277,7 +390,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             }
             addKana(freeStart, text[freeStart..]);
             groups.Sort((a, b) => a.StartCell.CompareTo(b.StartCell));
-            return new JapaneseInputPlan(text, groups, authoredWords, dictionaryWords, characterTiming);
+            return new JapaneseInputPlan(text, groups, authoredWords, dictionaryWords, characterTiming, authoredSpellings);
 
             void addKana(int start, string source)
             {

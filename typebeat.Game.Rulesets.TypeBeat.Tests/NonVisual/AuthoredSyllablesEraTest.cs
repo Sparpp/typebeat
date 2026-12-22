@@ -113,16 +113,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// A second-word bit this build has never heard of decodes to nothing: the known bits read as
-        /// written and the unknown one is not mistaken for any of them, so a later client's header
-        /// replays here under the rules this build knows.
+        /// Bit 16 is the last bit the second word can carry, so this build knows every bit the word can
+        /// hold: the top one decodes to its own field and is not mistaken for any other, beside the known
+        /// bits read as written.
         /// </summary>
         [Test]
-        public void AnUnknownSecondWordBitDecodesToNothing()
+        public void TheLastSecondWordBitDecodesToItsOwnField()
         {
             var frame = new TypeBeatReplayFrame();
             frame.FromLegacy(new LegacyReplayFrame(0, TypeBeatReplayFrame.CONFIG_EXTENDED, 65536 | 4, ReplayButtonState.None), new Beatmap());
 
+            Assert.IsTrue(frame.JapaneseAuthoredReadings);
             Assert.IsTrue(frame.AuthoredSyllablesOnly);
             Assert.IsFalse(frame.RushCapCostsAccuracy);
             Assert.IsFalse(frame.InputEra2);
@@ -130,7 +131,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.IsFalse(frame.JapaneseInputEra2);
             Assert.IsFalse(frame.JapaneseInputEra3);
             Assert.IsFalse(frame.KeyTimeJudgement);
-            Assert.AreEqual(4, (int)frame.ToLegacy(new Beatmap()).MouseY!.Value, "re-encoding writes the bits it knows");
+            Assert.IsFalse(frame.HoldLeadIn);
+            Assert.AreEqual(65536 | 4, (int)frame.ToLegacy(new Beatmap()).MouseY!.Value, "re-encoding writes the bits it knows");
         }
 
         [Test]
