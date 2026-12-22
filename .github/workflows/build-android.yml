@@ -19,7 +19,8 @@
 # THE UPDATE NOTICE
 #   releases.android.json is read by the app itself (MobileUpdateNotifier), which then says there is a
 #   new version. It has the shape of the desktop feeds next to it but is not one of them: the prune in
-#   the other workflows and in ship-client.ps1 leaves it alone.
+#   the other workflows and in ship-client.ps1 leaves it alone. It also names the commit the app was
+#   built from, as the version of the game's library does in the desktop packages.
 # ---------------------------------------------------------------------------------------------
 
 name: Build & Deploy (Android)
@@ -127,8 +128,8 @@ jobs:
           SSH="ssh -i ~/.ssh/deploy_key ${DEPLOY_USER}@${DEPLOY_HOST}"
           REMOTE_TMP="/tmp/typebeat-android-${VERSION}"
 
-          printf '{"Assets":[{"PackageId":"typebeat","Version":"%s","Type":"Full","FileName":"%s","SHA256":"%s","Size":%s}]}\n' \
-            "$VERSION" "$APK_NAME" "$(sha256sum "$APK_NAME" | cut -d' ' -f1)" "$(stat -c %s "$APK_NAME")" > releases.android.json
+          printf '{"Assets":[{"PackageId":"typebeat","Version":"%s","Type":"Full","FileName":"%s","SHA256":"%s","Size":%s,"Commit":"%s"}]}\n' \
+            "$VERSION" "$APK_NAME" "$(sha256sum "$APK_NAME" | cut -d' ' -f1)" "$(stat -c %s "$APK_NAME")" "$GITHUB_SHA" > releases.android.json
           cat releases.android.json
 
           $SSH "rm -rf ${REMOTE_TMP} && mkdir -p ${REMOTE_TMP}"
