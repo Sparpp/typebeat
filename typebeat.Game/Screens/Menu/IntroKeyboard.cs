@@ -68,7 +68,7 @@ namespace typebeat.Game.Screens.Menu
                 FrameBufferScale = new Vector2(2),
                 Children = new Drawable[]
                 {
-                    Rays = new IntroRays { RelativeSizeAxes = Axes.Both },
+                    Lines = new IntroLines { RelativeSizeAxes = Axes.Both },
                     shape = new KeyboardShape { RelativeSizeAxes = Axes.Both },
                 },
             };
@@ -147,15 +147,15 @@ namespace typebeat.Game.Screens.Menu
         }
 
         /// <summary>
-        /// Which way every keycap sends out its lines, in turns clockwise from the right. They go round in the order the keycaps
+        /// Which way every keycap shoots out its lines, in turns clockwise from the right. They go round in the order the keycaps
         /// are in about the middle of the keyboard on screen in pose 2, but evenly spaced: few keycaps are above or below it.
         /// </summary>
         public static readonly IReadOnlyList<float> KeyDirections = Geometry.CreateKeyDirections();
 
         /// <summary>
-        /// The lines the keycaps send out, behind the keyboard.
+        /// The lines the keycaps shoot out, behind the keyboard.
         /// </summary>
-        public IntroRays Rays { get; }
+        public IntroLines Lines { get; }
 
         /// <summary>
         /// The keycaps that are lit up, by their place in <see cref="KeyPositions"/>. In the outline a lit one is filled in, white on top

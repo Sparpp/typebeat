@@ -17,7 +17,7 @@ namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
     /// A shape made of flat quads from black to white, each drawn over the ones before it: how the intro draws its keyboard and
-    /// the <see cref="IntroRays"/> behind it.
+    /// the <see cref="IntroLines"/> behind it.
     /// </summary>
     public abstract partial class IntroQuads : Drawable
     {

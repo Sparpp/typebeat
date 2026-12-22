@@ -36,7 +36,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(lit, Has.Some.Empty, "with nothing lit for a while after it");
                 Assert.That(atATime, Is.Ordered.Ascending, "more at a time");
                 Assert.That(newOnes, Is.Ordered.Ascending, "and more often");
-                Assert.That(lit[^1].Count, Is.InRange(IntroKeyboard.KeyPositions.Count / 2, IntroKeyboard.KeyPositions.Count - 1), "until most are lit, but never all");
+                Assert.That(lit[^1].Count, Is.InRange(IntroKeyboard.KeyPositions.Count / 2, IntroKeyboard.KeyPositions.Count - 1), "until about half are lit or more, but never all");
                 Assert.That(lit.All(keys => keys.Distinct().Count() == keys.Count), "each lit once at a time");
             });
         }
@@ -56,25 +56,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void EachTimeOneLightsUpItSendsOutARayOfItsOwnUntilTheyCoverTheScreen([Values(1, 2, 3)] int seed)
+        public void EachTimeOneLightsUpItShootsOutALineInADirectionOfItsOwn([Values(1, 2, 3)] int seed)
         {
             var lights = new IntroKeyLights(duration, new Random(seed).Next);
-            var sent = new List<int>();
+            IReadOnlyList<(float Direction, float Travelled)> sent = Array.Empty<(float, float)>();
 
             for (int time = 0; time < duration; time++)
             {
-                var rays = lights.RaysAt(time);
+                var lines = lights.LinesAt(time);
 
-                Assert.That(rays.Take(sent.Count).Select(r => r.Ray), Is.EqualTo(sent), "those that are out stay");
-                sent = rays.Select(r => r.Ray).ToList();
+                Assert.That(lines.Take(sent.Count).Select(line => line.Direction), Is.EqualTo(sent.Select(line => line.Direction)), "they fly straight");
+                Assert.That(lines.Zip(sent, (now, before) => now.Travelled > before.Travelled), Is.All.True, "and keep going");
+                sent = lines;
             }
 
-            Assert.Multiple(() =>
-            {
-                Assert.That(lights.RaysAt(duration).Select(r => r.Ray), Is.EquivalentTo(Enumerable.Range(0, lights.Count)));
-                Assert.That(lights.RaysAt(duration).Select(r => r.Reach), Is.All.EqualTo(1));
-                Assert.That(lights.RayBrightnessAt(duration), Is.GreaterThan(lights.RayBrightnessAt(0)), "brighter than they started");
-            });
+            Assert.That(lights.LinesAt(duration).Select(line => line.Direction).Distinct().Count(), Is.EqualTo(lights.Count));
         }
 
         [Test]
@@ -85,10 +81,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             for (int time = 0; time < duration; time++)
             {
-                var expected = (smooth.LitAt(time), smooth.RaysAt(time));
+                var expected = (smooth.LitAt(time), smooth.LinesAt(time));
 
                 if (time % 250 == 249)
-                    Assert.That((choppy.LitAt(time), choppy.RaysAt(time)), Is.EqualTo(expected));
+                    Assert.That((choppy.LitAt(time), choppy.LinesAt(time)), Is.EqualTo(expected));
             }
         }
     }
