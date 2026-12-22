@@ -640,14 +640,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             return byKey;
         }
 
+        /// <summary>How deep into a line <see cref="collectPieces"/> follows nested elements; text below that is left out.</summary>
+        private const int max_nesting = 64;
+
         /// <summary>
         /// Flattens a line into timed pieces. Text nodes inherit the span above them; a &lt;span&gt;
         /// carries its own begin/end and recurses into its children when it has any, so a word group
         /// whose syllables are themselves spans keeps the syllables' own stamps while a plain span
         /// is one piece. A backing-vocal span is skipped with everything under it.
         /// </summary>
-        private static void collectPieces(XElement element, double? inheritedStart, double? inheritedEnd, List<Piece> pieces, List<Piece>? backing = null)
+        private static void collectPieces(XElement element, double? inheritedStart, double? inheritedEnd, List<Piece> pieces, List<Piece>? backing = null, int depth = 0)
         {
+            // This recurses once per level of nesting, and a stack overflow cannot be caught: a file of a
+            // few thousand nested elements ended the game. A real line nests two or three deep.
+            if (depth > max_nesting)
+                return;
+
             foreach (XNode node in element.Nodes())
             {
                 switch (node)
@@ -668,7 +676,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                             if (backing != null)
                             {
                                 if (span.Elements().Any(e => e.Name.LocalName == "span"))
-                                    collectPieces(span, start, end, backing, backing);
+                                    collectPieces(span, start, end, backing, backing, depth + 1);
                                 else
                                     backing.Add(new Piece(span.Value, start, end));
 
@@ -680,7 +688,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                         }
 
                         if (span.Elements().Any(e => e.Name.LocalName == "span"))
-                            collectPieces(span, start, end, pieces, backing);
+                            collectPieces(span, start, end, pieces, backing, depth + 1);
                         else
                             pieces.Add(new Piece(span.Value, start, end));
 
@@ -689,7 +697,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     // Any other element (<br/>, an unknown wrapper) is transparent: carry the
                     // ambient stamps through it rather than losing the text beneath.
                     case XElement other:
-                        collectPieces(other, inheritedStart, inheritedEnd, pieces, backing);
+                        collectPieces(other, inheritedStart, inheritedEnd, pieces, backing, depth + 1);
                         break;
                 }
             }

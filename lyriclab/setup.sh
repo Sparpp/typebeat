@@ -10,8 +10,8 @@
 # back to "any python3": torch 2.5.1 publishes wheels for CPython 3.9 to 3.12 only, so a 3.13+
 # venv can never install it, while the uv-managed 3.11 works everywhere (backlog 349).
 #
-# The pinned uv is checked twice: a uv on PATH is used only when it reports UV_VERSION (otherwise
-# the pinned copy is), and a downloaded archive is unpacked only when its sha256 is the one pinned
+# The pinned uv is checked twice: a uv on PATH or in .uv/ is used only when it reports UV_VERSION
+# (otherwise the pinned one is downloaded), and a downloaded archive is unpacked only when its sha256 is the one pinned
 # for it below (the release's own .sha256 files). Both change with UV_VERSION, as do setup.ps1's.
 #
 # Usage: setup.sh [cpu|cuda] [--component=aligner|--component=demucs] [--plan-only] [--update]
@@ -68,14 +68,14 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-UV_VERSION='0.5.14'
+UV_VERSION='0.13.13'
 # The sha256 of uv-$1.tar.gz, the UV_VERSION archive for one target (see the header).
 uv_sha256() {
     case "$1" in
-        x86_64-unknown-linux-musl)  echo 'e1ccdfe1691c1f791d84bb6e1697e49416ca4b62103dcdf3b63772f03834f113' ;;
-        aarch64-unknown-linux-musl) echo '64c5321f5141db39e04209d170db34fcef5c8de3f561346dc0c1d132801c4f88' ;;
-        x86_64-apple-darwin)        echo '8caf91b936ede1167abaebae07c2a1cbb22473355fa0ad7ebb2580307e84fb47' ;;
-        aarch64-apple-darwin)       echo 'd548dffc256014c4c8c693e148140a3a21bcc2bf066a35e1d5f0d24c91d32112' ;;
+        x86_64-unknown-linux-musl)  echo '926d1122d4033fc7ff0d710d65430d98fdb2fad1fd527ee7fb78ad244910a271' ;;
+        aarch64-unknown-linux-musl) echo 'f6eab0649a3544e687ef5ecacac27130054fbbb53251f9bc97302bd10cd95fbe' ;;
+        x86_64-apple-darwin)        echo '3d03adbdd9f943190a6cc21042396d084f5389a2f2fdeea947616ed8f39d90f5' ;;
+        aarch64-apple-darwin)       echo '9e859ab62a9ad9a37ad8f33bb6982fd1529f1d6cd166355b77eb30fec703a5e5' ;;
     esac
 }
 PYTHON_VERSION='3.11'
@@ -83,9 +83,9 @@ SENTINEL='.venv/.typebeat-setup-ok'
 # The required packages besides torch for each component, and the aligner's optional fused-evidence
 # pair (see the header). The same lists, spelled the same way, are in setup.ps1; the game's tests
 # pin both. Expanded unquoted, so each splits into one argument per package.
-ALIGNER_PACKAGES='soundfile pyphen num2words tqdm transformers==4.49.0 imageio-ffmpeg'
-DEMUCS_PACKAGES='demucs==4.0.1 soundfile tqdm imageio-ffmpeg'
-FUSED_PACKAGES='phonemizer espeakng-loader'
+ALIGNER_PACKAGES='soundfile==0.14.0 pyphen==0.19.0 num2words==0.5.14 tqdm==4.70.1 transformers==4.49.0 imageio-ffmpeg==0.8.2'
+DEMUCS_PACKAGES='demucs==4.0.1 soundfile==0.14.0 tqdm==4.70.1 imageio-ffmpeg==0.8.2'
+FUSED_PACKAGES='phonemizer==3.6.0 espeakng-loader==0.2.4'
 # ONNX Runtime (aligner version 14, processor installs only; see setup.ps1's header): best effort,
 # not in the import check, and when it went in the converted model files are fetched instead of the
 # published weights. Its WebGPU build, which also runs the model on the graphics card, where one exists
@@ -138,6 +138,10 @@ esac
 # Exits 0 when torch computes on the card, 3 when it sees no card at all, anything else when it sees one it cannot use.
 GPU_CHECK="import sys, torch; sys.exit(3 if not torch.cuda.is_available() else 0 if float((torch.ones(8, device='cuda') * 2).sum()) == 16 else 1)"
 
+# uv installs only files whose hash is in the lock files beside this script (see setup.ps1). Expanded unquoted.
+TORCH_LOCK="torch-$DEVICE.lock"
+LOCKED="--require-hashes --require-build-hashes --preview-features build-dependency-hashes -c packages.lock -b packages.lock"
+
 PY=".venv/bin/python"
 
 # The failure report (see the header): fail WHAT [ADVICE] [DETAIL...] prints the sentence, then up
@@ -170,7 +174,7 @@ uv_runs() {
     return 1
 }
 
-# True when $1 reports the pinned UV_VERSION ("uv 0.5.14", perhaps with a build note after it);
+# True when $1 reports the pinned UV_VERSION ("uv 0.13.13", perhaps with a build note after it);
 # says so when it does not, for the log.
 uv_is_pinned() {
     local version
@@ -178,7 +182,7 @@ uv_is_pinned() {
     case "$version" in
         "uv $UV_VERSION"|"uv $UV_VERSION "*) return 0 ;;
     esac
-    echo "uv at $1 is not the pinned $UV_VERSION ($version), using the pinned copy instead"
+    echo "uv at $1 is not the pinned $UV_VERSION ($version)"
     return 1
 }
 
@@ -195,8 +199,16 @@ sha256_of() {
     echo "${sum%% *}"
 }
 
+# Torch and what it depends on (see setup.ps1 on the index strategy).
 install_torch() {
-    "$UV" pip install --python "$PY" --index-url "$TORCH_INDEX" "torch==$TORCH_VERSION" "torchaudio==$TORCH_VERSION" || fail 'installing torch failed' "$RETRY_NETWORK" "exit code $?; the tool's own output is above"
+    # shellcheck disable=SC2086
+    "$UV" pip install --python "$PY" $LOCKED --index "$TORCH_INDEX" --index-strategy unsafe-best-match -r "$TORCH_LOCK" || fail 'installing torch failed' "$RETRY_NETWORK" "exit code $?; the tool's own output is above"
+}
+
+# An update calls this too: a new imageio-ffmpeg names its binary after ffmpeg's version, and the old one is gone.
+provision_ffmpeg() {
+    echo 'provisioning ffmpeg into the venv...'
+    "$PY" -c "import imageio_ffmpeg, os; src = imageio_ffmpeg.get_ffmpeg_exe(); dst = '.venv/bin/ffmpeg'; os.path.lexists(dst) and os.remove(dst); os.symlink(src, dst)" || fail 'provisioning ffmpeg failed' "$RETRY_PLAIN" "exit code $?; the tool's own output is above"
 }
 
 # The sentinel the game reads as "installed".
@@ -210,7 +222,7 @@ install_fused_evidence() {
     local rc=0
     echo 'installing the fused-evidence packages...'
     # shellcheck disable=SC2086
-    "$UV" pip install --python "$PY" $FUSED_PACKAGES || rc=$?
+    "$UV" pip install --python "$PY" $LOCKED --excludes "$TORCH_LOCK" $FUSED_PACKAGES || rc=$?
     if [ "$rc" -ne 0 ]; then
         echo "WARNING: the fused-evidence packages could not be installed (exit code $rc); the aligner runs its version 9 path without them"
         return 1
@@ -227,10 +239,11 @@ install_runtime() {
         "$UV" pip uninstall --python "$PY" onnxruntime onnxruntime-webgpu || true
     fi
     echo 'installing ONNX Runtime...'
+    # shellcheck disable=SC2086
     if [ "$COMPONENT" = 'demucs' ]; then
-        "$UV" pip install --python "$PY" "$RUNTIME_GPU" || rc=$?
+        "$UV" pip install --python "$PY" $LOCKED --excludes "$TORCH_LOCK" "$RUNTIME_GPU" || rc=$?
     else
-        "$UV" pip install --python "$PY" "$RUNTIME_GPU" "$RUNTIME_CPU" || rc=$?
+        "$UV" pip install --python "$PY" $LOCKED --excludes "$TORCH_LOCK" "$RUNTIME_GPU" "$RUNTIME_CPU" || rc=$?
     fi
     if [ "$rc" -ne 0 ]; then
         if [ "$COMPONENT" = 'demucs' ]; then
@@ -299,16 +312,16 @@ if [ "$PLAN_ONLY" -eq 0 ] && [ "$UPDATING" -eq 0 ] && [ -e .venv ]; then
 fi
 
 # Prefer an existing uv; otherwise the pinned local copy; otherwise download that copy. A real run
-# only keeps a candidate that actually runs, and a uv on PATH only at the pinned version (see
+# only keeps a candidate that actually runs and is the pinned version (see
 # --plan-only in the header).
 UV=''
 if command -v uv >/dev/null 2>&1 && { [ "$PLAN_ONLY" -eq 1 ] || { uv_runs "$(command -v uv)" && uv_is_pinned "$(command -v uv)"; }; }; then
     UV="$(command -v uv)"
 elif [ -x .uv/uv ]; then
-    if [ "$PLAN_ONLY" -eq 1 ] || uv_runs "$PWD/.uv/uv"; then
+    if [ "$PLAN_ONLY" -eq 1 ] || { uv_runs "$PWD/.uv/uv" && uv_is_pinned "$PWD/.uv/uv"; }; then
         UV="$PWD/.uv/uv"
     else
-        echo 'the pinned uv copy is damaged, downloading it again...'
+        echo 'the uv copy in .uv is damaged or an older one, downloading the pinned one...'
         rm -rf .uv
     fi
 fi
@@ -363,8 +376,8 @@ if [ -z "$UV" ]; then
 fi
 echo "using uv at $UV"
 
-# --update on a completed install: the dependency lines again (uv leaves what is already satisfied,
-# torch included, alone) and the weights, then out. Nothing below this block runs. Unlike a full
+# --update on a completed install: the dependency lines again (uv leaves what is already satisfied
+# alone, and torch is kept out of them) and the weights, then out. Nothing below this block runs. Unlike a full
 # setup, the update reports the fused-evidence pair failing: installing it is what it is for.
 if [ "$UPDATING" -eq 1 ]; then
     # The one time an update touches torch (see -Update in setup.ps1): it sees the card and cannot use it.
@@ -380,7 +393,8 @@ if [ "$UPDATING" -eq 1 ]; then
     fi
     echo 'updating the aligner dependencies in the existing environment...'
     # shellcheck disable=SC2086
-    "$UV" pip install --python "$PY" $PACKAGES || fail "updating $DEPS failed" "$RETRY_NETWORK" "exit code $?; the tool's own output is above"
+    "$UV" pip install --python "$PY" $LOCKED --excludes "$TORCH_LOCK" $PACKAGES || fail "updating $DEPS failed" "$RETRY_NETWORK" "exit code $?; the tool's own output is above"
+    provision_ffmpeg
     if [ "$COMPONENT" = 'aligner' ]; then
         install_fused_evidence || fail 'installing the fused-evidence packages failed' "$RETRY_NETWORK" 'the aligner keeps working on its version 9 path'
     fi
@@ -396,12 +410,11 @@ echo "installing torch ($DEVICE), this is the big download..."
 install_torch
 echo 'installing aligner dependencies...'
 # shellcheck disable=SC2086
-"$UV" pip install --python "$PY" $PACKAGES || fail "installing $DEPS failed" "$RETRY_NETWORK" "exit code $?; the tool's own output is above"
+"$UV" pip install --python "$PY" $LOCKED --excludes "$TORCH_LOCK" $PACKAGES || fail "installing $DEPS failed" "$RETRY_NETWORK" "exit code $?; the tool's own output is above"
 
 [ -x "$PY" ] || fail 'the Python environment was not created' "$RETRY_PLAIN" "no $PY after uv venv"
 
-echo 'provisioning ffmpeg into the venv...'
-"$PY" -c "import imageio_ffmpeg, os; src = imageio_ffmpeg.get_ffmpeg_exe(); dst = '.venv/bin/ffmpeg'; os.path.lexists(dst) and os.remove(dst); os.symlink(src, dst)" || fail 'provisioning ffmpeg failed' "$RETRY_PLAIN" "exit code $?; the tool's own output is above"
+provision_ffmpeg
 
 echo 'verifying the installed packages import...'
 "$PY" -c "import $IMPORTS" || fail 'the installed packages do not import' "$RETRY_PLAIN" "exit code $?; the tool's own output is above"

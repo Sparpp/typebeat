@@ -9,6 +9,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using osu.Framework.Logging;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 
@@ -69,6 +70,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 return timingJson;
             }
         }
+
+        /// <summary>
+        /// The timing.json as it is stored in a map, whose files are uploaded with it. The aligner's note on a failed
+        /// pass ("failed: Type: message") names files by full path, the OS user name included: only "failed: Type" is kept.
+        /// </summary>
+        public static string DropLocalDetail(string timingJson)
+            => Regex.Replace(timingJson, @"(""evidence_note"":\s*""failed:[^:""\\]*)(?:[^""\\]|\\.)*", "$1");
 
         /// <summary>
         /// THE ORIGINAL TEXT for an ALIGNER-produced timing.json (backlog 330): every line (and word)

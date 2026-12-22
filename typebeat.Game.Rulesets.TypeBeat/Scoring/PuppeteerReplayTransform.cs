@@ -128,11 +128,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         }
 
         /// <summary>
+        /// The most wall ticks one derivation runs: 24 hours of unpaused play, which no run reaches.
+        /// The co-simulation costs one pass per tick up to the next frame's stamp, and the stamps come
+        /// from a score file or from another player's stream. Unbounded, one frame stamped 2^31 ms out
+        /// held it for the better part of an hour, and one stamped NaN held it for good. Frames past
+        /// the bound are emitted where the tape stands at it, so every real stream derives as before.
+        /// </summary>
+        public const int MAX_WALL_TICKS = 24 * 60 * 60 * 1000;
+
+        /// <summary>
         /// The co-simulation itself. Returns one derived frame per input frame, in order, so a
         /// caller's frame accounting (the scorer's <c>UnconsumedFrames</c>, for one) means the same
-        /// thing on either side of it.
+        /// thing on either side of it. <paramref name="maxWallTicks"/> is <see cref="MAX_WALL_TICKS"/>
+        /// everywhere but in its test.
         /// </summary>
-        public static IReadOnlyList<TypeBeatReplayFrame> Derive(IBeatmap playable, IReadOnlyList<Mod> mods, Replay replay)
+        public static IReadOnlyList<TypeBeatReplayFrame> Derive(IBeatmap playable, IReadOnlyList<Mod> mods, Replay replay, int maxWallTicks = MAX_WALL_TICKS)
         {
             ArgumentNullException.ThrowIfNull(playable);
             ArgumentNullException.ThrowIfNull(replay);
@@ -148,14 +158,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
 
             var derived = new List<TypeBeatReplayFrame>(frames.Count);
 
-            var derivation = new Derivation(playable, mods, derived.Add);
+            var derivation = new Derivation(playable, mods, derived.Add, maxWallTicks);
             derivation.Add(frames);
 
             return derived;
         }
 
         /// <summary>
-        /// The replay a SPECTATOR runs for a wall-stamped stream that is still arriving: a replay of
+        /// The replay a WATCHER runs for a wall-stamped one, still arriving or whole: a replay of
         /// derived track-time frames that grows as <paramref name="source"/> does, as far as
         /// <see cref="LiveDerivation.Pump"/> has been asked to take it.
         /// </summary>
@@ -171,7 +181,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         ///
         /// <para>The derived replay is held back exactly where the source is: it claims every frame
         /// only once the source does, and only after the last of them has been derived, so a
-        /// watcher's clock waits on it the way it waits on any other incomplete replay.</para>
+        /// watcher's clock waits on it the way it waits on any other incomplete replay. One pump runs
+        /// at most <see cref="TICKS_PER_PUMP"/> ticks, as it is called on the update thread and the
+        /// stamps are someone else's: a whole <see cref="MAX_WALL_TICKS"/> at once stops the game for
+        /// half a minute.</para>
         ///
         /// <para>The source is read as APPEND ONLY. A wall-stamped stream is sorted by construction
         /// (the anchor is its first frame and the tick count only grows), so a spectator's
@@ -179,6 +192,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// </summary>
         public sealed class LiveDerivation
         {
+            /// <summary>Half a minute of play: longer than nearly any pause between two keys, and some 20 ms of work.</summary>
+            internal const int TICKS_PER_PUMP = 30_000;
+
             /// <summary>The derived replay. Its frame list is read, not cached, on every pump, since a
             /// replay input handler replaces it with a sorted copy when it is created.</summary>
             public Replay Replay { get; }
@@ -199,18 +215,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
                 Pump();
             }
 
-            /// <summary>Derive every source frame that has arrived since the last pump.</summary>
+            /// <summary>Derive the source frames that have arrived, as far as one pump goes.</summary>
             public void Pump()
             {
                 var frames = source.Frames;
 
-                if (frames.Count > taken)
+                if (frames.Count > taken || !derivation.CaughtUp)
                 {
-                    derivation.Add(frames.Skip(taken).OfType<TypeBeatReplayFrame>());
+                    derivation.Add(frames.Skip(taken).OfType<TypeBeatReplayFrame>(), TICKS_PER_PUMP);
                     taken = frames.Count;
                 }
 
-                Replay.HasReceivedAllFrames = source.HasReceivedAllFrames;
+                Replay.HasReceivedAllFrames = source.HasReceivedAllFrames && derivation.CaughtUp;
             }
         }
 
@@ -226,15 +242,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             private readonly Action<TypeBeatReplayFrame> sink;
             private readonly List<TypeBeatReplayFrame> frames = new List<TypeBeatReplayFrame>();
 
+            private readonly int maxWallTicks;
+
             private PuppeteerState tape;
             private double wall;
+            private int ticks;
 
             /// <summary>The index of the first frame not yet emitted, or -1 before the CONFIG frame.</summary>
             private int next = -1;
 
-            public Derivation(IBeatmap playable, IReadOnlyList<Mod> mods, Action<TypeBeatReplayFrame> sink)
+            /// <summary>Whether every frame it was given is emitted (or none can be, with no CONFIG frame).</summary>
+            public bool CaughtUp => next < 0 || next == frames.Count;
+
+            public Derivation(IBeatmap playable, IReadOnlyList<Mod> mods, Action<TypeBeatReplayFrame> sink, int maxWallTicks = MAX_WALL_TICKS)
             {
                 this.sink = sink;
+                this.maxWallTicks = maxWallTicks;
 
                 var lineObjects = playable.HitObjects.OfType<TypeBeatHitObject>().OrderBy(h => h.LineIndex).ToList();
 
@@ -257,8 +280,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
                 tuning = TypeBeatModPuppeteer.TuningFor(mods);
             }
 
-            /// <summary>Take <paramref name="more"/> frames and derive as far as they go.</summary>
-            public void Add(IEnumerable<TypeBeatReplayFrame> more)
+            /// <summary>Take <paramref name="more"/> frames and derive as far as they, or that many ticks, go.</summary>
+            public void Add(IEnumerable<TypeBeatReplayFrame> more, int maxTicks = int.MaxValue)
             {
                 frames.AddRange(more);
 
@@ -270,7 +293,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
                     if (config == null)
                         return;
 
-                    double anchor = config.AnchorMs;
+                    // A recorder's anchor is a track time. One that is not a number would make every derived time one.
+                    double anchor = double.IsFinite(config.AnchorMs) ? config.AnchorMs : 0;
                     tape = PuppeteerState.AnchoredAt(anchor);
 
                     int configIndex = frames.IndexOf(config);
@@ -298,12 +322,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
                 // derivation would have emitted at that same tick and position.
                 emitDue(tape.PositionMs);
 
-                while (next < frames.Count)
+                for (; next < frames.Count && maxTicks > 0; maxTicks--)
                 {
                     engine.Update(tape.PositionMs);
                     tape = PuppeteerClock.Step(tape, TypeBeatModPuppeteer.ArmFor(engine, tape.PositionMs), tuning);
 
                     wall += PuppeteerClock.TICK_MS;
+                    ticks++;
 
                     emitDue(tape.PositionMs);
                 }
@@ -316,7 +341,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             /// </summary>
             private void emitDue(double position)
             {
-                while (next < frames.Count && frames[next].Time <= wall)
+                // "Not after the wall" rather than "at or before it": the same for every number, and a
+                // stamp of NaN is due at once instead of never. Past the bound, everything is due.
+                while (next < frames.Count && (ticks >= maxWallTicks || !(frames[next].Time > wall)))
                 {
                     emit(frames[next], Math.Round(position));
                     next++;

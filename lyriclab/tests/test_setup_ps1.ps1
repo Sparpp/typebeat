@@ -115,6 +115,11 @@ Write-Output "probe survived LASTEXITCODE=$LASTEXITCODE"
         Where-Object { $_ -match '2>\s*(\$null|&1)' -or $_ -match '(^|[\s&])py(\.exe)?\s+-' }
     Check 'setup.ps1: no py launcher call and no redirected native stderr' (-not $bad) ($bad -join "`n")
 
+    # An older copy in .uv is not used either. Read from the source: a run would download the pinned one for real
+    # (test_setup_sh.sh runs this case, with a fake curl).
+    Check 'setup.ps1: the copy in .uv must be the pinned version' (
+        (Get-Content $setup -Raw).Contains('((Test-Uv $pinned) -and (Test-UvPinned $pinned))')) ''
+
     # ---- Setup sentinel (backlog 353): full runs against a FAKE uv, nothing downloaded. ----
     # uv.cmd answers 'venv' by creating .venv\Scripts\python.exe as a copy of doskey.exe (which
     # exits 0 whatever it is given, so every python -c step "succeeds") or, with FAKE_PY_BROKEN,
@@ -157,7 +162,7 @@ Write-Output "probe survived LASTEXITCODE=$LASTEXITCODE"
         'if not errorlevel 1 exit /b 1'
         ':torch'
         'if not defined FAKE_UV_FAIL_TORCH exit /b 0'
-        'echo %* | findstr /c:"torch==" >nul'
+        'echo %* | findstr /c:" -r torch-" >nul'
         'if errorlevel 1 exit /b 0'
         'exit /b 1'
     ) -join "`r`n") + "`r`n")
@@ -186,11 +191,16 @@ Write-Output "probe survived LASTEXITCODE=$LASTEXITCODE"
     # aligner dependencies, never with torch, then ONNX Runtime (version 14, a processor install), and
     # fetches the converted model files before the sentinel.
     $calls = @(Get-Content (Join-Path $l 'uv-calls.txt'))
-    $pips = @($calls | Where-Object { $_ -match '^pip install' -and $_ -notmatch 'torch==' })
+    $pips = @($calls | Where-Object { $_ -match '^pip install' -and $_ -notmatch ' -r torch-' })
     Check 'fused: a full setup installs the pair by its own call after the aligner dependencies' (
-        $pips.Count -eq 3 -and $pips[0] -match ' soundfile pyphen num2words tqdm transformers==4\.49\.0 imageio-ffmpeg$' -and $pips[0] -notmatch 'demucs' -and
-        $pips[1] -match ' phonemizer espeakng-loader$' -and
+        $pips.Count -eq 3 -and $pips[0] -match ' soundfile==0\.14\.0 pyphen==0\.19\.0 num2words==0\.5\.14 tqdm==4\.70\.1 transformers==4\.49\.0 imageio-ffmpeg==0\.8\.2$' -and $pips[0] -notmatch 'demucs' -and
+        $pips[1] -match ' phonemizer==3\.6\.0 espeakng-loader==0\.2\.4$' -and
         $r.Output -match 'fetching the model files') (($calls -join "`n") + "`n" + $r.Output)
+    $locked = '^pip install --python \S+ --require-hashes --require-build-hashes --preview-features build-dependency-hashes -c packages\.lock -b packages\.lock '
+    Check 'hashes: every install, torch''s too, takes only what the lock files hold' (
+        @($calls -match '^pip install').Count -eq 4 -and @($calls -match $locked).Count -eq 4) ($calls -join "`n")
+    Check 'hashes: every install but torch''s leaves torch alone' (
+        @($pips -match ' --excludes torch-cpu\.lock ').Count -eq 3) ($calls -join "`n")
     Check 'runtime: a processor setup installs ONNX Runtime last and fetches the converted model' (
         $pips[2] -match 'onnxruntime-webgpu==1\.27\.0; platform_machine == ''AMD64''.*onnxruntime==1\.27\.0; platform_machine != ''AMD64''' -and
         -not ($calls -match '^pip uninstall') -and
@@ -214,11 +224,11 @@ Write-Output "probe survived LASTEXITCODE=$LASTEXITCODE"
     $pips = @($calls | Where-Object { $_ -match '^pip install' })
     Check 'update: -Update installs both dependency calls in place, nothing rebuilt' (
         $r.ExitCode -eq 0 -and $r.Output -match 'lyriclab environment updated' -and $r.Output -match 'fetching the model files' -and
-        $r.Output -notmatch 'creating venv|already present' -and
-        $pips.Count -eq 3 -and $pips[0] -match 'imageio-ffmpeg$' -and $pips[1] -match ' phonemizer espeakng-loader$' -and
+        $r.Output -match 'provisioning ffmpeg' -and $r.Output -notmatch 'creating venv|already present' -and
+        $pips.Count -eq 3 -and $pips[0] -match 'imageio-ffmpeg==0\.8\.2$' -and $pips[1] -match ' phonemizer==3\.6\.0 espeakng-loader==0\.2\.4$' -and
         $pips[2] -match 'onnxruntime-webgpu==1\.27\.0; platform_machine == ''AMD64''.*onnxruntime==1\.27\.0; platform_machine != ''AMD64''' -and
         @($calls -match '^pip uninstall --python \S+ onnxruntime onnxruntime-webgpu$').Count -eq 1 -and $r.Output -match 'its converted model' -and
-        -not ($pips -match 'torch') -and -not ($calls -match '^venv') -and
+        -not ($pips -match ' -r torch-') -and -not ($calls -match '^venv') -and
         (Test-Path (Join-Path $l '.venv\canary.txt')) -and [IO.File]::ReadAllText($sentinelPath) -eq $before) (($calls -join "`n") + "`n" + $r.Output)
 
     # ONNX Runtime that cannot be installed is a WARNING in an update too: the aligner keeps running the
@@ -246,7 +256,7 @@ Write-Output "probe survived LASTEXITCODE=$LASTEXITCODE"
     $r = Invoke-Child (Join-Path $l 'setup.ps1') '-Device cuda' $fakeUv
     $calls = @(if (Test-Path (Join-Path $l 'uv-calls.txt')) { Get-Content (Join-Path $l 'uv-calls.txt') })
     $content = if (Test-Path (Join-Path $l $sentinelName)) { [IO.File]::ReadAllText((Join-Path $l $sentinelName)) } else { '' }
-    $torchLine = '--index-url https://download\.pytorch\.org/whl/cu128 torch==2\.7\.1 torchaudio==2\.7\.1'
+    $torchLine = '--index https://download\.pytorch\.org/whl/cu128 --index-strategy unsafe-best-match -r torch-cuda\.lock'
     Check 'cuda: a full setup installs torch 2.7.1 with CUDA 12.8' (
         $r.ExitCode -eq 0 -and @($calls -match $torchLine).Count -eq 1 -and $content -match '(?m)^torch=2\.7\.1$' -and
         $content -match '(?m)^device=cuda$') (($calls -join "`n") + "`n" + $r.Output)
@@ -259,7 +269,7 @@ Write-Output "probe survived LASTEXITCODE=$LASTEXITCODE"
     Remove-Item (Join-Path $l 'uv-calls.txt')
     $r = Invoke-Child (Join-Path $l 'setup.ps1') '-Device cuda -Update' $fakeUv
     Check 'cuda: -Update leaves a torch that works on the card alone' (
-        $r.ExitCode -eq 0 -and -not ((Get-Content (Join-Path $l 'uv-calls.txt')) -match 'torch==') -and
+        $r.ExitCode -eq 0 -and -not ((Get-Content (Join-Path $l 'uv-calls.txt')) -match ' -r torch-') -and
         [IO.File]::ReadAllText((Join-Path $l $sentinelName)) -eq $old) $r.Output
 
     Copy-Item (Join-Path $env:SystemRoot 'System32\where.exe') (Join-Path $l '.venv\Scripts\python.exe') -Force
@@ -299,11 +309,11 @@ Write-Output "probe survived LASTEXITCODE=$LASTEXITCODE"
     $l = New-Lab 'run-demucs'
     $r = Invoke-Child (Join-Path $l 'setup.ps1') '-Component demucs' $fakeUv
     $calls = @(if (Test-Path (Join-Path $l 'uv-calls.txt')) { Get-Content (Join-Path $l 'uv-calls.txt') })
-    $pips = @($calls | Where-Object { $_ -match '^pip install' -and $_ -notmatch 'torch==' })
+    $pips = @($calls | Where-Object { $_ -match '^pip install' -and $_ -notmatch ' -r torch-' })
     $content = if (Test-Path (Join-Path $l $sentinelName)) { [IO.File]::ReadAllText((Join-Path $l $sentinelName)) } else { '' }
     Check 'demucs: -Component demucs installs Demucs alone, none of the aligner''s packages' (
         $r.ExitCode -eq 0 -and $r.Output -match 'lyriclab environment ready' -and
-        $pips.Count -eq 2 -and $pips[0] -match ' demucs==4\.0\.1 soundfile tqdm imageio-ffmpeg$' -and
+        $pips.Count -eq 2 -and $pips[0] -match ' demucs==4\.0\.1 soundfile==0\.14\.0 tqdm==4\.70\.1 imageio-ffmpeg==0\.8\.2$' -and
         -not ($calls -match 'pyphen|transformers|phonemizer') -and
         $r.Output -match 'fetching the model files Demucs needs' -and $content -match '(?m)^component=demucs$') (($calls -join "`n") + "`n" + $r.Output)
     Check 'demucs: a processor install adds the WebGPU build alone and fetches the converted network' (

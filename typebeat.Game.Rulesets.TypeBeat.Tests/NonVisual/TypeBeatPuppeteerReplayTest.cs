@@ -574,6 +574,63 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         };
 
         /// <summary>
+        /// The wall stamps come from a score file or another player's stream, and the co-simulation
+        /// runs one pass per tick up to each: a stamp no run could reach (2^31 ms out, infinite, not a
+        /// number) must not hold it. Those frames land where the tape stands at the bound, and the
+        /// frames of a real stream land exactly where they did.
+        /// </summary>
+        [Test]
+        public void AStampNoRunCouldReachDoesNotHoldTheDerivation()
+        {
+            const int bound = 6000;
+
+            Replay stream(params double[] stamps)
+            {
+                var replay = new Replay();
+                replay.Frames.Add(TypeBeatReplayFrame.CreateConfigFrame(0, true, wallClockFrames: true));
+                foreach (double stamp in stamps)
+                    replay.Frames.Add(new TypeBeatReplayFrame(stamp, 'a'));
+                return replay;
+            }
+
+            var real = PuppeteerReplayTransform.Derive(twoLineMap(), puppeteer(true), stream(4200, 5100));
+            var hostile = PuppeteerReplayTransform.Derive(twoLineMap(), puppeteer(true), stream(4200, 5100, double.NaN, int.MaxValue, double.PositiveInfinity), bound);
+
+            Assert.That(hostile, Has.Count.EqualTo(6), "one derived frame per stored frame");
+            Assert.That(hostile.Take(3).Select(f => f.Time), Is.EqualTo(real.Select(f => f.Time)), "frames inside the bound are untouched");
+            Assert.That(hostile.Select(f => f.Time), Is.Ordered.And.All.InRange(0, bound * TypeBeatModPuppeteer.V_MAX));
+
+            var nanAnchor = stream(4200);
+            nanAnchor.Frames[0].Time = double.NaN;
+            Assert.That(PuppeteerReplayTransform.Derive(twoLineMap(), puppeteer(true), nanAnchor, bound).Select(f => f.Time), Is.All.Matches<double>(double.IsFinite));
+        }
+
+        /// <summary>
+        /// The watch path derives on the update thread, so one pump may not run to a far stamp in one go. It carries on
+        /// at the next, gives the frames a whole derivation does, and is not complete before the last of them.
+        /// </summary>
+        [Test]
+        public void AWatchedReplayIsDerivedHalfAMinuteOfPlayAtATime()
+        {
+            var stored = new Replay();
+            stored.Frames.Add(TypeBeatReplayFrame.CreateConfigFrame(0, true, wallClockFrames: true));
+            stored.Frames.Add(new TypeBeatReplayFrame(4200, 'a'));
+            stored.Frames.Add(new TypeBeatReplayFrame(2.5 * PuppeteerReplayTransform.LiveDerivation.TICKS_PER_PUMP, 'b'));
+
+            var live = PuppeteerReplayTransform.DerivedLive(twoLineMap(), puppeteer(true), stored);
+
+            for (int pumps = 1; pumps < 3; pumps++)
+            {
+                Assert.That(live.Replay.Frames, Has.Count.EqualTo(2), $"after pump {pumps}");
+                Assert.That(live.Replay.HasReceivedAllFrames, Is.False);
+                live.Pump();
+            }
+
+            Assert.That(live.Replay.HasReceivedAllFrames, Is.True);
+            Assert.That(live.Replay.Frames.Select(f => f.Time), Is.EqualTo(PuppeteerReplayTransform.Derive(twoLineMap(), puppeteer(true), stored).Select(f => f.Time)));
+        }
+
+        /// <summary>
         /// The mod stack for a run in one mode. Since backlog 258 the toggle selects the model
         /// preset, so it is an input to every harness here rather than a cosmetic setting.
         /// </summary>

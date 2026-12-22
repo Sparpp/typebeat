@@ -115,7 +115,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                     // Provenance: original inputs travel inside the set (ignored by the game, kept for re-alignment).
                     using (var writer = new StreamWriter(archive.CreateEntry("timing.json").Open()))
-                        writer.Write(timingJson);
+                        writer.Write(TimingJsonPostProcess.DropLocalDetail(timingJson));
 
                     using (var writer = new StreamWriter(archive.CreateEntry("lyrics.txt").Open()))
                         writer.Write(lyricsContent);

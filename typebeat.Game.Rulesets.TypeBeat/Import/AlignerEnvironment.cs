@@ -13,6 +13,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using osu.Framework.Development;
 using osu.Framework.Logging;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Screens.ImportLyrics;
@@ -50,11 +51,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// Locates the aligner component. An explicitly configured valid path always wins. Otherwise
         /// walk up from each start directory collecting "lyriclab" (vendored, sits at the fork's repo
         /// root) and "typebeat-lyriclab" (sibling checkout) candidates, preferring one whose venv is
-        /// already set up. Start directories are probed in order (game runtime base dir, then any
-        /// extras such as the working directory), so the closest ready environment wins.
+        /// already set up. Start directories are probed in order, so the closest ready environment wins.
+        /// <paramref name="maxAscendLevels"/> defaults to <see cref="DefaultAscendLevels"/>.
         /// </summary>
-        public static string? ResolveLyricLabDir(string? configuredPath, IEnumerable<string> startDirectories, int maxAscendLevels = 6)
+        public static string? ResolveLyricLabDir(string? configuredPath, IEnumerable<string> startDirectories, int? maxAscendLevels = null)
         {
+            int levels = maxAscendLevels ?? DefaultAscendLevels(DebugUtils.IsDebugBuild);
+
             if (!string.IsNullOrWhiteSpace(configuredPath) && IsLyricLabDir(configuredPath))
                 return Path.GetFullPath(configuredPath);
 
@@ -76,7 +79,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     continue;
                 }
 
-                for (int i = 0; i <= maxAscendLevels && dir != null; i++)
+                for (int i = 0; i <= levels && dir != null; i++)
                 {
                     foreach (string name in LyricLabFolderNames)
                     {
@@ -98,8 +101,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         }
 
         /// <summary>Single-start-directory convenience overload (test parity with the standalone).</summary>
-        public static string? ResolveLyricLabDir(string? configuredPath, string startDirectory, int maxAscendLevels = 6)
+        public static string? ResolveLyricLabDir(string? configuredPath, string startDirectory, int? maxAscendLevels = null)
             => ResolveLyricLabDir(configuredPath, new[] { startDirectory }, maxAscendLevels);
+
+        /// <summary>
+        /// How far above a start directory the component is looked for. A release build ships it beside
+        /// the executable and looks nowhere else: whatever is found gets its python, ffmpeg and setup
+        /// script run, and the folders above an install (<c>C:\lyriclab</c>, <c>/tmp/lyriclab</c>,
+        /// Downloads) are ones other people can write to. A debug build walks up to its checkout.
+        /// </summary>
+        public static int DefaultAscendLevels(bool debugBuild) => debugBuild ? 6 : 0;
 
         /// <summary>
         /// The setup sentinel (backlog 353), inside <c>.venv</c>: the setup scripts write it as the
@@ -142,7 +153,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// The REQUIRED packages the setup scripts install besides torch, in the order and spelling
         /// both scripts carry (a test pins them). A failure to install them fails the setup.
         /// </summary>
-        public const string ALIGNER_PACKAGES = "soundfile pyphen num2words tqdm transformers==4.49.0 imageio-ffmpeg";
+        public const string ALIGNER_PACKAGES = "soundfile==0.14.0 pyphen==0.19.0 num2words==0.5.14 tqdm==4.70.1 transformers==4.49.0 imageio-ffmpeg==0.8.2";
 
         /// <summary>
         /// The modules the DEMUCS install imports (aligner version 12, where Demucs became an install of
@@ -151,7 +162,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         public const string DEMUCS_IMPORTS = "torch, torchaudio, demucs, soundfile";
 
         /// <summary>The packages the Demucs install puts in besides torch, as both setup scripts spell them (a test pins them).</summary>
-        public const string DEMUCS_PACKAGES = "demucs==4.0.1 soundfile tqdm imageio-ffmpeg";
+        public const string DEMUCS_PACKAGES = "demucs==4.0.1 soundfile==0.14.0 tqdm==4.70.1 imageio-ffmpeg==0.8.2";
 
         /// <summary>The import check of <paramref name="component"/>'s install.</summary>
         public static string ImportsOf(LocalComponent component) => component == LocalComponent.Demucs ? DEMUCS_IMPORTS : ALIGNER_IMPORTS;
@@ -269,7 +280,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// effort; the update path (<see cref="BootstrapEnvironmentAsync"/> with
         /// <c>updateExisting</c>) is how an existing venv gets it, and reports when it could not.
         /// </summary>
-        public const string FUSED_EVIDENCE_PACKAGES = "phonemizer espeakng-loader";
+        public const string FUSED_EVIDENCE_PACKAGES = "phonemizer==3.6.0 espeakng-loader==0.2.4";
 
         /// <summary>
         /// ONNX Runtime (aligner version 14), installed on PROCESSOR installs only (NVIDIA installs keep CUDA), by its

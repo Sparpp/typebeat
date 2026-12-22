@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using osu.Framework.Extensions;
 using osu.Framework.IO.Stores;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
@@ -180,7 +181,12 @@ namespace typebeat.Game.Graphics.Fonts
                         if (stream != null && stream.CanSeek && stream.Length > MAX_BUNDLED_FONT_BYTES)
                             Logger.Log($"Skipped the bundled lyric font '{name}': {stream.Length} bytes is over the {MAX_BUNDLED_FONT_BYTES} byte limit; falling back.");
                         else if (stream != null)
-                            family = streamCollection.Add(stream, CultureInfo.InvariantCulture);
+                        {
+                            byte[] font = stream.ReadAllBytesToArray();
+
+                            if (MapFontSafety.MakeSafe(font))
+                                family = streamCollection.Add(new MemoryStream(font), CultureInfo.InvariantCulture);
+                        }
                     }
 
                     if (family == null || fonts == null)

@@ -18,6 +18,7 @@ using typebeat.Game.Database;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Screens.Play;
 using osuTK;
+using SixLabors.ImageSharp;
 
 namespace typebeat.Game.Storyboards.Drawables
 {
@@ -94,7 +95,7 @@ namespace typebeat.Game.Storyboards.Drawables
                 Clock = clock;
 
             dependencies.CacheAs(typeof(TextureStore),
-                new TextureStore(host.Renderer, host.CreateTextureLoaderStore(
+                new TextureStore(host.Renderer, new LimitedTextureLoaderStore(
                     CreateResourceLookupStore()
                 ), false, scaleAdjust: 1));
 
@@ -139,6 +140,30 @@ namespace typebeat.Game.Storyboards.Drawables
         {
             foreach (var layer in Children)
                 layer.Enabled = passing.Value ? layer.Layer.VisibleWhenPassing : layer.Layer.VisibleWhenFailing;
+        }
+
+        /// <summary>
+        /// All images of a storyboard are in memory at once, so those after the first 2 GB are not shown.
+        /// </summary>
+        public class LimitedTextureLoaderStore : TextureLoaderStore
+        {
+            private long pixelsLeft = 8L * 8192 * 8192;
+
+            public LimitedTextureLoaderStore(IResourceStore<byte[]> store)
+                : base(store)
+            {
+            }
+
+            protected override Image<TPixel> ImageFromStream<TPixel>(Stream stream)
+            {
+                // The framework takes any exception here for a missing image.
+                if (Interlocked.Read(ref pixelsLeft) <= 0)
+                    throw new InvalidDataException("The storyboard has too many large images.");
+
+                var image = base.ImageFromStream<TPixel>(stream);
+                Interlocked.Add(ref pixelsLeft, -(long)image.Width * image.Height);
+                return image;
+            }
         }
 
         public class StoryboardResourceLookupStore : IResourceStore<byte[]>

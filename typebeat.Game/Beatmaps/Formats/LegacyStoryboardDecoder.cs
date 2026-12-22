@@ -23,6 +23,15 @@ namespace typebeat.Game.Beatmaps.Formats
 
         private Storyboard storyboard = null!;
 
+        /// <summary>For all animations together, as each frame becomes an object when the storyboard loads.</summary>
+        private int framesLeft = 100_000;
+
+        /// <summary>For all looped commands together. The time to go through a loop grows with the square of its passes.</summary>
+        private long loopCostLeft = 10L * StoryboardLoopingGroup.MAX_PASSES * StoryboardLoopingGroup.MAX_PASSES;
+
+        /// <summary>Each video has a decoder of its own, which can take half a gigabyte.</summary>
+        private int videosLeft = 4;
+
         private readonly Dictionary<string, string> variables = new Dictionary<string, string>();
 
         public LegacyStoryboardDecoder(int version = LATEST_VERSION)
@@ -144,7 +153,7 @@ namespace typebeat.Game.Beatmaps.Formats
                         //
                         // This avoids potential weird crashes when ffmpeg attempts to parse an image file as a video
                         // (see https://github.com/ppy/osu/issues/22829#issuecomment-1465552451).
-                        if (!SupportedExtensions.VIDEO_EXTENSIONS.Contains(Path.GetExtension(path).ToLowerInvariant()))
+                        if (!SupportedExtensions.VIDEO_EXTENSIONS.Contains(Path.GetExtension(path).ToLowerInvariant()) || --videosLeft < 0)
                             break;
 
                         storyboard.GetLayer("Video").Add(storyboardSprite = new StoryboardVideo(source, path, offset));
@@ -170,7 +179,8 @@ namespace typebeat.Game.Beatmaps.Formats
                         string path = CleanFilename(split[3]);
                         float x = Parsing.ParseFloat(split[4], Parsing.MAX_COORDINATE_VALUE);
                         float y = Parsing.ParseFloat(split[5], Parsing.MAX_COORDINATE_VALUE);
-                        int frameCount = Parsing.ParseInt(split[6]);
+                        int frameCount = Parsing.ParseInt(split[6], framesLeft);
+                        framesLeft -= Math.Max(0, frameCount);
                         double frameDelay = Parsing.ParseDouble(split[7]);
 
                         if (FormatVersion < 6)
@@ -224,6 +234,9 @@ namespace typebeat.Game.Beatmaps.Formats
 
                     default:
                     {
+                        if (currentCommandsGroup is StoryboardLoopingGroup loop && (loopCostLeft -= (long)loop.Passes * loop.Passes) < 0)
+                            break;
+
                         if (string.IsNullOrEmpty(split[3]))
                             split[3] = split[2];
 

@@ -3,6 +3,7 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using System.Runtime.Versioning;
 using typebeat.Desktop.Windows;
 using osu.Framework;
@@ -32,6 +33,12 @@ namespace typebeat.Desktop
         [STAThread]
         public static void Main(string[] args)
         {
+            // Before anything looks a program or a library up by name (NVAPI below is the first).
+            string cwd = GameRelaunch.LeaveLaunchDirectory();
+
+            if (OsuSchemeLinkIPCChannel.IsLinkCommandLine(args))
+                args = args[..1];
+
             // A restart the game started itself (see OsuGameDesktop.RestartAppWhenExited) hands us the id of
             // the process being replaced. NOTHING may touch the data directory until that one is gone: it
             // still holds realm and the storage lock, and in a debug build a second instance is not even
@@ -95,9 +102,6 @@ namespace typebeat.Desktop
             // This is a safe default. Localised usages should specify lower values as required.
             AppDomain.CurrentDomain.SetData("REGEX_DEFAULT_MATCH_TIMEOUT", TimeSpan.FromMilliseconds(1000));
 
-            // Back up the cwd before DesktopGameHost changes it
-            string cwd = Environment.CurrentDirectory;
-
             string gameName = base_game_name;
 
             foreach (string arg in args)
@@ -156,7 +160,7 @@ namespace typebeat.Desktop
 
                 applyPlatformRendererDefault(gameName, host);
 
-                host.Run(new OsuGameDesktop(args)
+                host.Run(new OsuGameDesktop(args.Select(a => GameRelaunch.AgainstLaunchDirectory(a, cwd)).ToArray())
                 {
                     IsFirstRun = isFirstRun,
                     EnableWebSocketServer = Environment.GetEnvironmentVariable("OSU_WEBSOCKET_SERVER") == "1",
@@ -205,7 +209,7 @@ namespace typebeat.Desktop
 
         private static bool trySendIPCMessage(IIpcHost host, string cwd, string[] args)
         {
-            if (args.Length == 1 && args[0].StartsWith(OsuGameBase.OSU_PROTOCOL, StringComparison.Ordinal))
+            if (OsuSchemeLinkIPCChannel.IsLinkCommandLine(args))
             {
                 var osuSchemeLinkHandler = new OsuSchemeLinkIPCChannel(host);
                 if (!osuSchemeLinkHandler.HandleLinkAsync(args[0]).Wait(3000))

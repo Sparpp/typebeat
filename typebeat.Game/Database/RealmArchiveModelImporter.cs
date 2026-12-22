@@ -68,6 +68,14 @@ namespace typebeat.Game.Database
 
         protected readonly RealmFileStore Files;
 
+        /// <summary>
+        /// The most the files of one archive may add up to once unpacked, in bytes. Each entry has its own
+        /// limit, but nothing bounded their sum, so a few megabytes of archive could write many gigabytes
+        /// into the store. 1 GiB is well above what the server allows a submitted set, so anything it holds imports.
+        /// Counted as unpacked, not as the archive declares.
+        /// </summary>
+        public long MaximumArchiveSize { get; set; } = 1L << 30;
+
         protected readonly RealmAccess Realm;
 
         /// <summary>
@@ -362,32 +370,45 @@ namespace typebeat.Game.Database
                 LogForModel(item, $@"Beginning import from {archive?.Name ?? "unknown"}...");
 
                 List<RealmNamedFileUsage> files = new List<RealmNamedFileUsage>();
+                long unpacked = 0;
 
-                if (archive != null)
+                try
                 {
-                    // Import files to the disk store.
-                    // We intentionally delay adding to realm to avoid blocking on a write during disk operations.
-                    foreach (var filenames in getShortenedFilenames(archive))
+                    if (archive != null)
                     {
-                        if (FilesystemSanityCheckHelpers.IncursPathTraversalRisk(filenames.shortened))
-                            throw new InvalidOperationException($@"Filename ""{filenames.original}"" is not allowed.");
+                        // Import files to the disk store.
+                        // We intentionally delay adding to realm to avoid blocking on a write during disk operations.
+                        foreach (var filenames in getShortenedFilenames(archive))
+                        {
+                            if (FilesystemSanityCheckHelpers.IncursPathTraversalRisk(filenames.shortened))
+                                throw new InvalidOperationException($@"Filename ""{filenames.original}"" is not allowed.");
 
-                        using (Stream s = archive.GetStream(filenames.original))
-                            files.Add(new RealmNamedFileUsage(Files.Add(s, realm, false, parameters.PreferHardLinks), filenames.shortened));
+                            using (Stream s = archive.GetStream(filenames.original))
+                            {
+                                if ((unpacked += s.Length) > MaximumArchiveSize)
+                                    throw new InvalidOperationException($@"The files of ""{archive.Name}"" unpack to more than the limit of {MaximumArchiveSize} bytes.");
+
+                                files.Add(new RealmNamedFileUsage(Files.Add(s, realm, false, parameters.PreferHardLinks), filenames.shortened));
+                            }
+                        }
                     }
                 }
-
-                using (var transaction = realm.BeginWrite())
+                finally
                 {
-                    // Add all files to realm in one go.
-                    // This is done ahead of the main transaction to ensure we can correctly cleanup the files, even if the import fails.
-                    foreach (var file in files)
+                    using (var transaction = realm.BeginWrite())
                     {
-                        if (!file.File.IsManaged)
-                            realm.Add(file.File, true);
-                    }
+                        // Add all files to realm in one go.
+                        // This is done ahead of the main transaction to ensure we can correctly cleanup the files, even if the import fails.
+                        // In a finally because the loop above can fail too (a refused name, an entry that does not decompress):
+                        // a file written with no row here is one cleanup never finds, left on disk for good.
+                        foreach (var file in files)
+                        {
+                            if (!file.File.IsManaged)
+                                realm.Add(file.File, true);
+                        }
 
-                    transaction.Commit();
+                        transaction.Commit();
+                    }
                 }
 
                 item.Files.AddRange(files);

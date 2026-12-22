@@ -14,15 +14,13 @@ namespace typebeat.Game.Online.API.Requests
         private readonly CommentableType type;
         private readonly CommentsSortCriteria sort;
         private readonly int page;
-        private readonly long? parentId;
 
-        public GetCommentsRequest(long commentableId, CommentableType type, CommentsSortCriteria sort = CommentsSortCriteria.New, int page = 1, long? parentId = null)
+        public GetCommentsRequest(long commentableId, CommentableType type, CommentsSortCriteria sort = CommentsSortCriteria.New, int page = 1)
         {
             this.commentableId = commentableId;
             this.type = type;
             this.sort = sort;
             this.page = page;
-            this.parentId = parentId;
         }
 
         protected override WebRequest CreateWebRequest()
@@ -33,9 +31,6 @@ namespace typebeat.Game.Online.API.Requests
             req.AddParameter("commentable_type", type.ToString().ToSnakeCase().ToLowerInvariant());
             req.AddParameter("page", page.ToString());
             req.AddParameter("sort", sort.ToString().ToLowerInvariant());
-
-            if (parentId != null)
-                req.AddParameter("parent_id", parentId.ToString());
 
             return req;
         }

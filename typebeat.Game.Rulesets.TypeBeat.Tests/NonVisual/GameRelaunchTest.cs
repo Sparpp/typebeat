@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.IO;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using osu.Framework;
@@ -168,6 +169,46 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
 
             Assert.That(waited.Wait(TimeSpan.FromSeconds(5)), Is.True, "waiting must not hold startup up");
+        }
+
+        #endregion
+
+        #region The launch directory
+
+        [Test]
+        [NonParallelizable]
+        public void TheGameLeavesTheDirectoryItWasLaunchedIn()
+        {
+            // An unpacked map pack's folder, say: nothing in it may be found by name (a planted
+            // nvidia-smi.exe or ffmpeg.exe, a planted nvapi64.dll).
+            string before = Environment.CurrentDirectory;
+            string launch = Directory.CreateTempSubdirectory("tb_launch_").FullName;
+
+            try
+            {
+                Environment.CurrentDirectory = launch;
+
+                Assert.That(GameRelaunch.LeaveLaunchDirectory(), Is.EqualTo(launch));
+                Assert.That(Path.TrimEndingDirectorySeparator(Environment.CurrentDirectory), Is.EqualTo(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)));
+            }
+            finally
+            {
+                Environment.CurrentDirectory = before;
+                Directory.Delete(launch);
+            }
+        }
+
+        [Test]
+        public void ARelativePathOnTheCommandLineStillMeansTheLaunchDirectory()
+        {
+            string launch = Path.Combine(Path.GetTempPath(), "maps");
+            string absolute = Path.Combine(Path.GetTempPath(), "elsewhere", "song.osz");
+
+            Assert.That(GameRelaunch.AgainstLaunchDirectory("song.osz", launch), Is.EqualTo(Path.Combine(launch, "song.osz")));
+            Assert.That(GameRelaunch.AgainstLaunchDirectory(absolute, launch), Is.EqualTo(absolute));
+            Assert.That(GameRelaunch.AgainstLaunchDirectory("--debug-client-id=1", launch), Is.EqualTo("--debug-client-id=1"));
+            Assert.That(GameRelaunch.AgainstLaunchDirectory("typebeat://b/1", launch), Is.EqualTo("typebeat://b/1"));
+            Assert.That(GameRelaunch.AgainstLaunchDirectory(string.Empty, launch), Is.Empty);
         }
 
         #endregion

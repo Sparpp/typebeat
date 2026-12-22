@@ -145,7 +145,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
         /// <summary>
         /// THE WATCH SEAM for a wall-stamped run (backlog 256). A Puppeteer replay stores WALL
-        /// stamps, so its track times are re-derived here, ONCE, before anything reads a frame.
+        /// stamps, so its track times are re-derived here, before anything reads a frame.
         /// This is the right seam and the input handler is not: two consumers read these frames
         /// independently, the handler (which paces the clock through them, and re-sorts them) and
         /// <c>TypeBeatPlayfield.EngineTicker</c> (which reads <c>ReplayScore.Replay</c> straight),
@@ -157,8 +157,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// and submission must see the real one, while the caller's own replay keeps its stored
         /// wall stamps and stays exportable as what it is.</para>
         ///
-        /// <para>Untouched for every other replay, where <c>Derived</c> hands back the very object it
-        /// was given and no clone is made at all.</para>
+        /// <para>Untouched for every other replay, which is handed on as it is.</para>
         /// </summary>
         [Resolved(CanBeNull = true)]
         private typebeat.Game.Rulesets.Scoring.ScoreProcessor? phaseScoreProcessor { get; set; }
@@ -177,25 +176,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             if (replayScore != null)
             {
                 var replay = replayScore.Replay;
-                Replay derived;
 
                 // A wall-stamped stream that is still ARRIVING (a spectated Conductor play) cannot be
                 // derived once and handed over: a snapshot would never grow, and a watcher's clock
                 // would wait on it forever. It is derived as it comes instead, pumped every frame
                 // ahead of the clock (Update below), into the same frames a whole derivation gives.
-                if (!replay.HasReceivedAllFrames && PuppeteerReplayTransform.IsWallClockStamped(replay))
-                    derived = (liveDerivation = PuppeteerReplayTransform.DerivedLive(Beatmap, Mods.ToList(), replay)).Replay;
-                else
-                    derived = PuppeteerReplayTransform.Derived(Beatmap, Mods.ToList(), replay);
-
-                if (!ReferenceEquals(derived, replay))
-                    replayScore = new Score { ScoreInfo = replayScore.ScoreInfo, Replay = derived };
+                // A stored one takes the same way, as this is the update thread (see LiveDerivation).
+                if (PuppeteerReplayTransform.IsWallClockStamped(replay))
+                {
+                    liveDerivation = PuppeteerReplayTransform.DerivedLive(Beatmap, Mods.ToList(), replay);
+                    replayScore = new Score { ScoreInfo = replayScore.ScoreInfo, Replay = liveDerivation.Replay };
+                }
             }
 
             base.SetReplayScore(replayScore);
         }
 
-        /// <summary>The live derivation of an arriving wall-stamped stream, if one is attached.</summary>
+        /// <summary>The live derivation of a wall-stamped replay, if one is attached.</summary>
         private PuppeteerReplayTransform.LiveDerivation? liveDerivation;
 
         protected override void Update()

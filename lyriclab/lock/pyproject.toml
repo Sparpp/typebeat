@@ -1,0 +1,50 @@
+# What the three lock files beside setup.ps1 and setup.sh are made from; those install only files whose hash is in them.
+# Not shipped, and in a folder of its own because uv would otherwise read its settings from here.
+#
+# To change a pin: change it here and in both scripts, move exclude-newer (keep it a week old, so that a release somebody
+# took over has had time to be found out), run the command at the top of each lock file in this folder with a current uv,
+# and delete the uv.lock it leaves. Torch and what only it needs are apart: they differ per device, and an update leaves
+# them alone. setuptools is what the packages that come as source (Demucs, docopt) are built with. The macOS lines in
+# torch-cuda.lock are never used.
+
+[project]
+name = "lyriclab"
+version = "0"
+requires-python = "==3.11.*"
+dependencies = [
+    "soundfile==0.14.0", "pyphen==0.19.0", "num2words==0.5.14", "tqdm==4.70.1", "transformers==4.49.0", "imageio-ffmpeg==0.8.2",
+    "demucs==4.0.1",
+    "phonemizer==3.6.0", "espeakng-loader==0.2.4",
+    "setuptools",
+]
+
+[project.optional-dependencies]
+cpu = [
+    "torch==2.5.1", "torchaudio==2.5.1",
+    "onnxruntime-webgpu==1.27.0; (sys_platform == 'win32' and platform_machine == 'AMD64') or (sys_platform == 'darwin' and platform_machine == 'arm64') or (sys_platform == 'linux' and platform_machine == 'x86_64')",
+    "onnxruntime==1.27.0; (sys_platform != 'win32' or platform_machine != 'AMD64') and (sys_platform != 'darwin' or platform_machine != 'arm64') and (sys_platform != 'linux' or platform_machine != 'x86_64')",
+]
+# The aarch64 build of triton is only on PyTorch's index, which gives no upload dates.
+cuda = ["torch==2.7.1; sys_platform != 'darwin'", "torchaudio==2.7.1; sys_platform != 'darwin'", "triton==3.3.1; sys_platform == 'linux'"]
+
+[tool.uv]
+package = false
+conflicts = [[{ extra = "cpu" }, { extra = "cuda" }]]
+exclude-newer = "2026-12-14T00:00:00Z"
+exclude-newer-package = { torch = false, torchaudio = false, triton = false }
+environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'", "sys_platform == 'linux'", "sys_platform == 'darwin' and platform_machine == 'arm64'"]
+
+[tool.uv.sources]
+torch = [{ index = "torch-cpu", extra = "cpu" }, { index = "torch-cuda", extra = "cuda" }]
+triton = [{ index = "torch-cuda", extra = "cuda" }]
+torchaudio = [{ index = "torch-cpu", extra = "cpu" }, { index = "torch-cuda", extra = "cuda" }]
+
+[[tool.uv.index]]
+name = "torch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "torch-cuda"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true

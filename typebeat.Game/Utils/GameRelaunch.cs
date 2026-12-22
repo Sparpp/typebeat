@@ -8,6 +8,7 @@ using System.Globalization;
 using System.IO;
 using osu.Framework;
 using osu.Framework.Logging;
+using typebeat.Game.IPC;
 
 namespace typebeat.Game.Utils
 {
@@ -133,6 +134,29 @@ namespace typebeat.Game.Utils
 
         /// <summary>The directory separators either platform may have written a path with.</summary>
         private static readonly char[] separators = { '/', '\\' };
+
+        /// <summary>
+        /// Moves the process into its install directory, returning the directory it was launched in
+        /// (relative paths on the command line are still read against that one). The launch directory
+        /// can be one someone else filled, such as an unpacked map pack, and Windows looks in the
+        /// working directory for a program started by bare name (nvidia-smi, ffmpeg, powershell) and,
+        /// where System32 has none, for a DLL loaded by bare name (nvapi64.dll): a file planted there
+        /// would be run.
+        /// </summary>
+        public static string LeaveLaunchDirectory()
+        {
+            string launchDirectory = Environment.CurrentDirectory;
+            Environment.CurrentDirectory = AppContext.BaseDirectory;
+            return launchDirectory;
+        }
+
+        /// <summary>
+        /// A command-line argument as the game reads it after <see cref="LeaveLaunchDirectory"/>: a
+        /// relative file path is made absolute against the launch directory it was typed in. Options
+        /// and links are left alone.
+        /// </summary>
+        public static string AgainstLaunchDirectory(string arg, string launchDirectory)
+            => arg.Length == 0 || arg.StartsWith('-') || OsuSchemeLinkIPCChannel.IsLink(arg) ? arg : Path.GetFullPath(arg, launchDirectory);
 
         /// <summary>
         /// The argument telling a freshly started game to wait for <paramref name="processId"/> to exit.

@@ -40,7 +40,7 @@ namespace typebeat.Game.Graphics
             this.onlineStore = onlineStore;
             fileStore = new RealmFileStore(realmAccess, host.Storage);
             // largeTextureStore = new LargeTextureStore(host.Renderer, host.CreateTextureLoaderStore(new StorageBackedResourceStore(fileStore.Storage)));
-            largeTextureStore = new LargeTextureStore(host.Renderer, host.CreateTextureLoaderStore(onlineStore));
+            largeTextureStore = new LargeTextureStore(host.Renderer, new TextureLoaderStore(onlineStore));
         }
 
         public Texture? Get(string url)

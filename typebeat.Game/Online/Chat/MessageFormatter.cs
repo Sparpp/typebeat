@@ -162,6 +162,11 @@ namespace typebeat.Game.Online.Chat
         public static LinkDetails GetLinkDetails(string url)
         {
             string[] args = url.Split('/', StringSplitOptions.RemoveEmptyEntries);
+
+            // An empty link, as a comment's "[text]()" has: indexing it threw on every click.
+            if (args.Length == 0)
+                return new LinkDetails(LinkAction.External, url);
+
             args[0] = args[0].TrimEnd(':');
 
             switch (args[0])

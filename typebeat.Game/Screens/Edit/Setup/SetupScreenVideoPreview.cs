@@ -48,7 +48,7 @@ namespace typebeat.Game.Screens.Edit.Setup
         private void load(GameHost host, RealmAccess realmAccess)
         {
             var lookupStore = new DrawableStoryboard.StoryboardResourceLookupStore(working.Value.Storyboard, realmAccess, host);
-            dependencies.CacheAs(textureStore = new TextureStore(host.Renderer, host.CreateTextureLoaderStore(lookupStore), false, scaleAdjust: 1));
+            dependencies.CacheAs(textureStore = new TextureStore(host.Renderer, new TextureLoaderStore(lookupStore), false, scaleAdjust: 1));
 
             UpdateVideo();
         }

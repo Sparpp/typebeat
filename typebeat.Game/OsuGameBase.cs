@@ -114,13 +114,21 @@ namespace typebeat.Game
             // default, but a debug build never submits scores to it (ScoreSubmissionGate).
             // To develop against a local server instead, submission included, point the
             // override at it:
-            //   TYPEBEAT_API_URL=http://localhost:5089 type!beat.exe
-            string envOverride = Environment.GetEnvironmentVariable("TYPEBEAT_API_URL");
-            if (!string.IsNullOrEmpty(envOverride))
-                return new TypebeatEndpointConfiguration(envOverride.TrimEnd('/'));
+            //   TYPEBEAT_API_URL=http://localhost:5089 dotnet run --project typebeat.Desktop
+            string envOverride = ApiUrlOverride(Environment.GetEnvironmentVariable("TYPEBEAT_API_URL"), DebugUtils.IsDebugBuild);
+            if (envOverride != null)
+                return new TypebeatEndpointConfiguration(envOverride);
 
             return new TypebeatEndpointConfiguration();
         }
+
+        /// <summary>
+        /// The server a <c>TYPEBEAT_API_URL</c> value selects, or null for the default. Only a debug build
+        /// takes one: a release build sends the player's saved sign-in to the server it is configured
+        /// against (over plain HTTP if that is loopback), so its server is not the environment's to choose.
+        /// </summary>
+        internal static string ApiUrlOverride(string value, bool debugBuild)
+            => debugBuild && !string.IsNullOrEmpty(value) ? value.TrimEnd('/') : null;
 
         private EndpointConfiguration sharedEndpoints;
 
@@ -305,8 +313,9 @@ namespace typebeat.Game
         {
             Name = GAME_NAME;
 
-            // Before any texture loads: no TIFF decoding (see ImageDecodingGuard).
+            // Before any texture loads. What others made loads through a plain TextureLoaderStore, since the Mac host's own one skips this.
             ImageDecodingGuard.Apply();
+            VideoDecodingGuard.Apply();
 
             allowableExceptions = UnhandledExceptionsBeforeCrash;
         }
@@ -350,7 +359,7 @@ namespace typebeat.Game
             dependencies.CacheAs(Storage);
 
             var largeStore = new LargeTextureStore(Host.Renderer, Host.CreateTextureLoaderStore(new NamespacedResourceStore<byte[]>(Resources, @"Textures")));
-            largeStore.AddTextureSource(Host.CreateTextureLoaderStore(createOnlineResourceStore()));
+            largeStore.AddTextureSource(new TextureLoaderStore(createOnlineResourceStore()));
             dependencies.Cache(largeStore);
 
             dependencies.Cache(onlineAssetStore = new OnlineAssetCachingStore(Host, realm, createOnlineResourceStore()));

@@ -137,9 +137,11 @@ namespace typebeat.Desktop.Updater
         {
             IUpdateSource updateSource = new SimpleWebSource(feedUrl);
 
+            // No downgrades: the feed is trusted for what the newest build is, not to put players back on
+            // an older one with known holes. There is one release stream, so nothing switches down to it.
             return new Velopack.UpdateManager(updateSource, new UpdateOptions
             {
-                AllowVersionDowngrade = true
+                AllowVersionDowngrade = false
             });
         }
 

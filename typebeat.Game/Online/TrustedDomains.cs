@@ -9,8 +9,8 @@ namespace typebeat.Game.Online
     /// Pure URL trust checks against the configured type!beat endpoint hosts, shared by
     /// <see cref="TrustedDomainOnlineStore"/> (online resource lookups) and
     /// <see cref="Chat.ExternalLinkOpener"/> (external link warning suppression).
-    /// A URL is trusted when it is an absolute http(s) URL whose host is loopback (local development),
-    /// an exact match of a configured endpoint host, a subdomain of a configured endpoint's apex domain,
+    /// A URL is trusted when it is an absolute http(s) URL whose host is loopback (only while the
+    /// configured endpoint is a local development server), an exact match of a configured endpoint host, a subdomain of a configured endpoint's apex domain,
     /// or (when production is the configured endpoint) the host production used to live on.
     /// </summary>
     public static class TrustedDomains
@@ -40,8 +40,11 @@ namespace typebeat.Game.Online
             if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
                 return false;
 
+            // Loopback is the local development server, so only a client configured against one trusts it.
+            // On production, a server-supplied http://127.0.0.1:port/... image or link would have the game
+            // call services on the player's own machine, over plain HTTP (LoopbackAwareStore).
             if (uri.IsLoopback)
-                return true;
+                return apiUri?.IsLoopback == true || websiteUri?.IsLoopback == true;
 
             return hostMatches(uri, apiUri) || hostMatches(uri, websiteUri) || isLegacyProductionHost(uri, apiUri, websiteUri);
         }

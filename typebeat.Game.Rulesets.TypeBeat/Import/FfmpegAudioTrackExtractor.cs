@@ -132,6 +132,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 psi.ArgumentList.Add("-y");
                 psi.ArgumentList.Add("-v");
                 psi.ArgumentList.Add("error");
+                // A file named .mp4 can be a playlist, which opens any path it names, a network share included.
+                psi.ArgumentList.Add("-format_whitelist");
+                psi.ArgumentList.Add("mov,matroska");
                 psi.ArgumentList.Add("-i");
                 psi.ArgumentList.Add(videoPath);
                 psi.ArgumentList.Add("-vn");

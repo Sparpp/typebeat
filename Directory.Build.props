@@ -56,17 +56,21 @@
     <PackageTags>typebeat rhythm typing game</PackageTags>
   </PropertyGroup>
   <ItemGroup Label="NuGet audit">
-    <!-- SixLabors.ImageSharp 3.1.11 comes in through osu-framework, which pins it. No 3.x release fixes
-         these; the only fixed version is 4.1.2, a major version osu-framework does not use. Reviewed
-         2026-10-17. Remove these lines once osu-framework moves to a fixed ImageSharp.
+    <!-- SixLabors.ImageSharp 3.1.11 comes in through osu-framework, which pins it. 3.2.0 and later fix
+         all of these, but 3.2.1 is the version to pin: it also fixes four newer advisories the audit does
+         not list yet. ImageDecodingGuard.cs handles all four (a crafted PNG, a crafted BMP and two in TIFF).
+         From 3.2.0 a project that references ImageSharp directly needs a Six Labors licence key at build
+         time (free for open source, as a community key tied to the assembly names), so a pin here waits on
+         that key. Reviewed 2026-12-21. Remove these lines once the game or osu-framework is on a fixed ImageSharp.
          - Encoder and filter bugs the game never calls (it saves no TIFF, uses no histogram equalisation): -->
     <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-j9gm-c75j-xc9q" />
     <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-jjfr-hcj7-qf5w" />
     <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-j3p4-wp97-rph4" />
     <!-- - BigTIFF decoder endless loop: TIFF decoding is switched off (typebeat.Game/Graphics/ImageDecodingGuard.cs). -->
     <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-wmxv-xphr-5c9g" />
-    <!-- - ICC profile CLUT allocation: NOT mitigated. Moderate (memory use from a crafted image's colour
-           profile); accepted until osu-framework updates. -->
+    <!-- - Tiled fax TIFF buffer overrun: the same, TIFF decoding is switched off. -->
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-v76p-62qx-wwq2" />
+    <!-- - ICC profile CLUT allocation: on 3.x only when a caller reads a profile's entries, which the game never does. -->
     <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-gwg2-r3hj-4w44" />
   </ItemGroup>
 </Project>

@@ -37,6 +37,12 @@ namespace typebeat.Game.IO.Legacy
         public byte[] ReadByteArray()
         {
             int len = ReadInt32();
+
+            // the length is the file's own claim and ReadBytes allocates all of it before reading:
+            // a few bytes of file could otherwise ask for 2 GB.
+            if (BaseStream.CanSeek && len > BaseStream.Length - BaseStream.Position)
+                throw new EndOfStreamException($"A byte array of {len} bytes is longer than what is left of the stream.");
+
             if (len > 0) return ReadBytes(len);
             if (len < 0) return null;
 
