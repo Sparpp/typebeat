@@ -12,6 +12,7 @@ using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Platform;
 using typebeat.Game;
 using typebeat.Game.Input;
+using typebeat.Game.Online.API;
 using typebeat.Game.Performance;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Import;
@@ -20,6 +21,7 @@ using typebeat.Game.Screens.ImportLyrics;
 using typebeat.Game.Updater;
 using typebeat.Game.Utils;
 using osuTK;
+using AndroidSettings = Android.Provider.Settings.Secure;
 
 namespace typebeat.Android
 {
@@ -51,6 +53,7 @@ namespace typebeat.Android
             gameActivity = activity;
             OnScreenKeyboard = new AndroidOnScreenKeyboard(action => Scheduler.Add(action));
             JapaneseDictionary.Unpack = AndroidJapaneseDictionary.Unpack;
+            DeviceIdentifier.ReadAndroid = () => AndroidSettings.GetString(Application.Context.ContentResolver, AndroidSettings.AndroidId);
             packageInfo = Application.Context.ApplicationContext!.PackageManager!.GetPackageInfo(Application.Context.ApplicationContext.PackageName!, 0).AsNonNull();
         }
 

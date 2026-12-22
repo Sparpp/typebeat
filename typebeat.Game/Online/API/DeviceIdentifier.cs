@@ -13,12 +13,13 @@ using osu.Framework.Logging;
 namespace typebeat.Game.Online.API
 {
     /// <summary>
-    /// An id for the computer the game runs on, sent with API requests for account security and described in the
-    /// website's privacy policy. It comes from the id the operating system gives itself when it is installed, so
-    /// it stays the same when the game is reinstalled or its data is deleted.
+    /// An id for the computer or phone the game runs on, sent with API requests for account security and described
+    /// in the website's privacy policy. It comes from the id the operating system gives itself when it is installed,
+    /// or the one Android gives this app, so it stays the same when the game is reinstalled or its data is deleted.
+    /// An iPhone has no such id.
     ///
     /// <para>
-    /// The system's own id never leaves the computer: what is sent is a one-way hash of it that is particular to
+    /// The system's own id never leaves the device: what is sent is a one-way hash of it that is particular to
     /// this game (<see cref="Derive"/>), so it cannot be turned back or matched against another program's.
     /// </para>
     /// </summary>
@@ -28,7 +29,10 @@ namespace typebeat.Game.Online.API
 
         private static readonly Lazy<string> current = new Lazy<string>(read);
 
-        /// <summary>This computer's id (32 hexadecimal characters), or an empty string if the system has none to read.</summary>
+        /// <summary>Set by the Android app, as only it can ask for the system's id.</summary>
+        public static Func<string?>? ReadAndroid { get; set; }
+
+        /// <summary>This device's id (32 hexadecimal characters), or an empty string if the system has none to read.</summary>
         public static string Current => current.Value;
 
         private static string read()
@@ -43,6 +47,8 @@ namespace typebeat.Game.Online.API
                     systemId = readLinux();
                 else if (OperatingSystem.IsMacOS())
                     systemId = readMacOS();
+                else if (OperatingSystem.IsAndroid())
+                    systemId = ReadAndroid?.Invoke();
 
                 return Derive(systemId);
             }
@@ -55,12 +61,13 @@ namespace typebeat.Game.Online.API
         }
 
         /// <summary>
-        /// The id sent for a computer whose system id is <paramref name="systemId"/>. Empty for a missing system id
-        /// or a placeholder one (a system that has not been given its own yet), which would be shared by many computers.
+        /// The id sent for a device whose system id is <paramref name="systemId"/>. Empty for a missing system id
+        /// or a placeholder one (a system that has not been given its own yet), which would be shared by many devices.
         /// </summary>
         public static string Derive(string? systemId)
         {
-            string normalised = (systemId ?? string.Empty).Trim().Replace(@"-", string.Empty).ToLowerInvariant();
+            // Android's has 16 digits, half of a computer's.
+            string normalised = (systemId ?? string.Empty).Trim().Replace(@"-", string.Empty).ToLowerInvariant().PadLeft(32, '0');
 
             if (!Guid.TryParseExact(normalised, @"N", out var id) || id == Guid.Empty)
                 return string.Empty;

@@ -64,7 +64,7 @@ namespace typebeat.Game.Online.API
         public string ClientInstance { get; }
 
         /// <summary>
-        /// This computer's id, empty if it has none (<see cref="DeviceIdentifier"/>).
+        /// This device's id, empty if it has none (<see cref="DeviceIdentifier"/>).
         /// </summary>
         public string ClientDevice { get; } = DeviceIdentifier.Current;
 

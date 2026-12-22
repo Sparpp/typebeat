@@ -8,8 +8,8 @@ using typebeat.Game.Online.API;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
     /// <summary>
-    /// <see cref="DeviceIdentifier"/>: the same computer always gets the same id, the system's own id is never in
-    /// it, and a placeholder shared by many computers gives none.
+    /// <see cref="DeviceIdentifier"/>: the same device always gets the same id, the system's own id is never in
+    /// it, and a placeholder shared by many devices gives none.
     /// </summary>
     [TestFixture]
     public class DeviceIdentifierTest
@@ -31,10 +31,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
+        [Test]
+        public void AnAndroidPhonesShorterIdGivesOneToo()
+        {
+            string id = DeviceIdentifier.Derive("8f2b1c0d4e5a6978");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(id, Does.Match("^[0-9a-f]{32}$"));
+                Assert.That(DeviceIdentifier.Derive("8f2b1c0d4e5a6979"), Is.Not.EqualTo(id));
+            });
+        }
+
         [TestCase(null)]
         [TestCase("")]
         [TestCase("\n")]
         [TestCase("uninitialized")]
+        [TestCase("0000000000000000")]
         [TestCase("00000000-0000-0000-0000-000000000000")]
         public void AMissingOrPlaceholderSystemIdGivesNone(string? systemId)
             => Assert.That(DeviceIdentifier.Derive(systemId), Is.Empty);
