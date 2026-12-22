@@ -50,7 +50,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
 
         /// <summary>
         /// What differs on one difficulty. Both charts are decoded maps of this ruleset; their lines are taken in the
-        /// editor's order (<see cref="TypeBeatEditorOperations.OrderedLines(IEnumerable{Objects.HitObject})"/>), which is
+        /// editor's order (<see cref="TypeBeatEditorOperations.OrderedLines(IEnumerable{Rulesets.Objects.HitObject})"/>), which is
         /// the order the anchors count in.
         /// </summary>
         public static ReviewDifficultyChanges Convert(IBeatmap upload, Storyboard? uploadStoryboard, IBeatmap copy, Storyboard? copyStoryboard)
