@@ -16,6 +16,7 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Backgrounds;
+using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.UI;
@@ -43,7 +44,9 @@ namespace typebeat.Game.Screens.Play.Preview
     /// back in after it.</para>
     ///
     /// <para>A STILL (<see cref="Still"/>) shows one moment of a real map instead, held there: its clock never runs, and the
-    /// map's own background and files (a lyric font it bundles) come from the working beatmap it is a copy of.</para>
+    /// map's own background and files (a lyric font it bundles) come from the working beatmap it is a copy of. It stands in for
+    /// the whole screen, so its gameplay is laid out in the container <see cref="Player"/> lays gameplay out in: not scaled by the
+    /// "UI scaling" setting, as the screens around it are, and in the part of the screen the player gives gameplay.</para>
     /// </summary>
     public partial class GameplayPreviewPlayback : CompositeDrawable
     {
@@ -152,19 +155,18 @@ namespace typebeat.Game.Screens.Play.Preview
             config.BindWith(OsuSetting.DimLevel, dimLevel);
             config.BindWith(OsuSetting.BlurLevel, blurLevel);
 
+            gameplay = still ? new ScalingContainer(ScalingMode.Gameplay) : new Container { RelativeSizeAxes = Axes.Both };
+            gameplay.Child = new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Clock = new FramedClock(stopwatch),
+                Child = DrawableRuleset,
+            };
+
             InternalChildren = new Drawable[]
             {
                 background = new BeatmapBackground(working, BACKGROUND_TEXTURE),
-                gameplay = new Container
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    Child = new Container
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Clock = new FramedClock(stopwatch),
-                        Child = DrawableRuleset,
-                    },
-                },
+                gameplay,
             };
         }
 
