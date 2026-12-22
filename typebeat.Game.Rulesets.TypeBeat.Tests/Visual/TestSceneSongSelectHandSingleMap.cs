@@ -71,7 +71,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("load song select", () => LoadScreen(songSelect = new StartRecordingSongSelect()));
             AddUntilStep("song select loaded", () => songSelect.IsLoaded);
-            AddUntilStep("hand dealt with a selection", () => carousel.CurrentBeatmap != null && liveCards().Count() == set_count && !carousel.IsShuffling);
+            AddUntilStep("hand dealt with a selection", () => carousel.CurrentBeatmap != null && liveCards().Count() == set_count);
         }
 
         [Test]
@@ -103,7 +103,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the selected card has risen", () => risenCard() != null);
             AddStep("press enter", () => InputManager.Key(Key.Enter));
             AddUntilStep("the selected map is started", () => songSelect.Started != null && songSelect.Started.Equals(carousel.CurrentBeatmap));
-            AddAssert("no difficulties were spread out", () => carousel.SpreadBeatmapSet, () => Is.Null);
+            AddAssert("no difficulties were spread out", () => carousel.ChildrenOfType<HandCardDifficulty>().Count(c => c.Item != null), () => Is.Zero);
         }
 
         /// <summary>

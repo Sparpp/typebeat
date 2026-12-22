@@ -624,7 +624,8 @@ namespace typebeat.Game.Graphics.Carousel
             switch (traversal.Type)
             {
                 case TraversalType.Keyboard:
-                    traverseKeyboardSelection(traversal.Direction);
+                    if (!HandleKeyboardTraversal(traversal.Direction))
+                        traverseKeyboardSelection(traversal.Direction);
                     break;
 
                 case TraversalType.Page:
@@ -636,7 +637,8 @@ namespace typebeat.Game.Graphics.Carousel
                     break;
 
                 case TraversalType.Set:
-                    traverseSetSelection(traversal.Direction);
+                    if (!HandleSetTraversal(traversal.Direction))
+                        traverseSetSelection(traversal.Direction);
                     break;
 
                 case TraversalType.Group:
@@ -658,6 +660,31 @@ namespace typebeat.Game.Graphics.Carousel
         }
 
         private record TraversalOperation(TraversalType Type, int Direction);
+
+        /// <summary>
+        /// Lets a carousel move to the previous or next set its own way.
+        /// </summary>
+        /// <param name="direction">Positive for downwards, negative for upwards.</param>
+        /// <returns>Whether it did, so the usual set traversal is not done.</returns>
+        protected virtual bool HandleSetTraversal(int direction) => false;
+
+        /// <summary>
+        /// Lets a carousel move the keyboard selection to the previous or next item its own way.
+        /// </summary>
+        /// <param name="direction">Positive for downwards, negative for upwards.</param>
+        /// <returns>Whether it did, so the usual traversal is not done.</returns>
+        protected virtual bool HandleKeyboardTraversal(int direction) => false;
+
+        /// <summary>
+        /// Moves the keyboard selection to the previous or next visible item, as the arrow keys usually do.
+        /// </summary>
+        /// <param name="direction">Positive for downwards, negative for upwards.</param>
+        protected void TraverseKeyboardSelection(int direction) => traverseKeyboardSelection(direction);
+
+        /// <summary>
+        /// Moves the keyboard selection to <paramref name="model"/>'s item, without selecting it.
+        /// </summary>
+        protected void SetKeyboardSelection(object? model) => setKeyboardSelection(model);
 
         public void OnReleased(KeyBindingReleaseEvent<GlobalAction> e)
         {
@@ -913,6 +940,11 @@ namespace typebeat.Game.Graphics.Carousel
         protected CarouselItem? CurrentKeyboardSelectionItem => currentKeyboardSelection.CarouselItem;
 
         /// <summary>
+        /// The model keyboard selection is on, if any. Known right after a change, before <see cref="CurrentKeyboardSelectionItem"/> is.
+        /// </summary>
+        protected object? CurrentKeyboardSelectionModel => currentKeyboardSelection.Model;
+
+        /// <summary>
         /// The index in <see cref="GetCarouselItems"/> of the current selection, if available.
         /// </summary>
         protected int? CurrentSelectionIndex => currentSelection.Index;
@@ -941,7 +973,9 @@ namespace typebeat.Game.Graphics.Carousel
         /// <summary>
         /// The middle of the visible item whose middle is nearest to <paramref name="position"/> along the axis, if there is any.
         /// </summary>
-        protected double? GetNearestVisibleMiddle(double position)
+        /// <param name="position">The position along the axis.</param>
+        /// <param name="passOver">Which visible items not to consider, if any. The first and the last item always are.</param>
+        protected double? GetNearestVisibleMiddle(double position, Func<CarouselItem, bool>? passOver = null)
         {
             if (carouselItems == null || firstVisibleMiddle is not double first || lastVisibleMiddle is not double last)
                 return null;
@@ -962,7 +996,7 @@ namespace typebeat.Game.Graphics.Carousel
             // There is a visible item on either side, so these stop at the nearest ones.
             for (int i = Math.Min(start, carouselItems.Count - 1); i >= 0; i--)
             {
-                if (!carouselItems[i].IsVisible)
+                if (!carouselItems[i].IsVisible || passOver?.Invoke(carouselItems[i]) == true)
                     continue;
 
                 double middle = middleOf(carouselItems[i]);
@@ -978,7 +1012,7 @@ namespace typebeat.Game.Graphics.Carousel
 
             for (int i = start; i < carouselItems.Count; i++)
             {
-                if (!carouselItems[i].IsVisible)
+                if (!carouselItems[i].IsVisible || passOver?.Invoke(carouselItems[i]) == true)
                     continue;
 
                 double middle = middleOf(carouselItems[i]);
@@ -1062,15 +1096,15 @@ namespace typebeat.Game.Graphics.Carousel
                 double length = lastVisibleMiddle!.Value + GetPanelExtent(lastVisible).After - start;
 
                 // The list starts and ends with its panels, so that those are where scrolling ends. One too short to fill the view lies in
-                // the middle of it.
-                double offset = Math.Max(0, (DrawWidth - length) / 2) - start;
+                // the middle of it. Or, where the ends reach the middle, with half a view either side of its first and last panel's middles.
+                double offset = EndsReachTheMiddle ? DrawWidth / 2 - firstVisibleMiddle!.Value : Math.Max(0, (DrawWidth - length) / 2) - start;
 
                 foreach (var item in carouselItems)
                     item.CarouselYPosition += offset;
 
                 firstVisibleMiddle += offset;
                 lastVisibleMiddle += offset;
-                listLength = Math.Max(DrawWidth, length);
+                listLength = EndsReachTheMiddle ? lastVisibleMiddle!.Value - firstVisibleMiddle!.Value + DrawWidth : Math.Max(DrawWidth, length);
             }
 
             if (currentKeyboardSelection.CarouselItem is CarouselItem currentKeyboardSelectionItem)
@@ -1153,6 +1187,25 @@ namespace typebeat.Game.Graphics.Carousel
         /// </summary>
         private double listLength;
 
+        private bool endsReachTheMiddle;
+
+        /// <summary>
+        /// Whether the list scrolls on until its first and its last panel are in the middle of the view, rather than stopping with them at
+        /// the ends of the view.
+        /// </summary>
+        protected bool EndsReachTheMiddle
+        {
+            get => endsReachTheMiddle;
+            set
+            {
+                if (endsReachTheMiddle == value)
+                    return;
+
+                endsReachTheMiddle = value;
+                selectionValid.Invalidate();
+            }
+        }
+
         /// <summary>
         /// How far an item's panel reaches from its middle along the axis, towards the start and towards the end of the list.
         /// </summary>
@@ -1178,6 +1231,13 @@ namespace typebeat.Game.Graphics.Carousel
         /// The signed distance along the axis from the middle of the view to the middle of a displayed panel.
         /// </summary>
         protected double GetDistanceFromMiddle(ICarouselPanel panel) => panel.DrawYPosition + (panel.Item?.DrawHeight ?? 0) / 2 - ViewMiddle;
+
+        /// <summary>
+        /// Moves a displayed panel along the axis towards where it belongs, by one frame.
+        /// </summary>
+        /// <returns>Where along the axis it is now.</returns>
+        protected virtual double MovePanel(ICarouselPanel panel, double target)
+            => Interpolation.DampContinuously(panel.DrawYPosition, target, MOVE_HALF_TIME, Time.Elapsed);
 
         protected override void Update()
         {
@@ -1229,7 +1289,7 @@ namespace typebeat.Game.Graphics.Carousel
                     continue;
 
                 if (c.DrawYPosition != c.Item.CarouselYPosition)
-                    c.DrawYPosition = Interpolation.DampContinuously(c.DrawYPosition, c.Item.CarouselYPosition, MOVE_HALF_TIME, Time.Elapsed);
+                    c.DrawYPosition = MovePanel(c, c.Item.CarouselYPosition);
 
                 c.Selected.Value = currentSelection?.CarouselItem != null && CheckModelEquality(c.Item, currentSelection.CarouselItem);
                 c.KeyboardSelected.Value = c.Item == currentKeyboardSelection?.CarouselItem;

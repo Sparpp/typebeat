@@ -90,6 +90,13 @@ namespace typebeat.Game.Screens.Footer
 
         private Container frontSlot = null!;
 
+        /// <summary>
+        /// In front of everything on the footer, and so of the overlay whose content it shows: for what a screen keeps where it is while
+        /// such an overlay is open, such as the button that closes it. As big as the footer and at the bottom of the screen, though what
+        /// is put here may stand anywhere.
+        /// </summary>
+        public Container InFront { get; private set; } = null!;
+
         // TODO: This has some weird update logic local in this class, but it only works for overlay containers.
         // This is not what we want. The footer is to be displayed on *screens* with different colour schemes.
         // It needs to update on screen switch.
@@ -132,6 +139,7 @@ namespace typebeat.Game.Screens.Footer
                 },
                 buttonRow = new ScreenFooterButtonRow(),
                 frontSlot = new Container { RelativeSizeAxes = Axes.Both },
+                InFront = new Container { RelativeSizeAxes = Axes.Both },
             };
 
             frontSlot.Add(buttonRowProxy = buttonRow.CreateProxy());

@@ -25,6 +25,7 @@ using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Input.StateChanges;
+using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Screens;
 using osu.Framework.Threading;
@@ -134,6 +135,42 @@ namespace typebeat.Game.Screens.Select
         private Container centreColumn = null!;
         private FillFlowContainer rightCluster = null!;
         private Container middleArea = null!;
+
+        // Mods, random and what else the screen has as wedges from the sides of the screen, beside the ring of cards.
+        private Container wedgeLayer = null!;
+
+        /// <summary>
+        /// The wedges on each side of the screen, from the bottom up.
+        /// </summary>
+        private HandWedge[] leftWedges = null!;
+
+        private HandWedge[] rightWedges = null!;
+        private FooterButtonMods? modsButton;
+        private FooterButtonRandom? randomButton;
+
+        /// <summary>
+        /// Whether the mods and random buttons turn into wedges from the sides of the screen while the cards stand in a ring.
+        /// </summary>
+        protected virtual bool ShowsRingWedges => false;
+
+        /// <summary>
+        /// The wedge below mods on the left side of the screen.
+        /// </summary>
+        protected virtual HandWedge CreateLowerLeftWedge() => new HandWedgeBack
+        {
+            Action = () => Footer?.TriggerBack(),
+        };
+
+        /// <summary>
+        /// The wedge above random on the right side of the screen.
+        /// </summary>
+        protected virtual HandWedge CreateUpperRightWedge() => new HandWedgeOptions();
+
+        /// <summary>
+        /// What the mods button says when hovered, if anything.
+        /// </summary>
+        protected virtual LocalisableString ModsTooltip => default;
+
         private Box rightGradientBackground = null!;
         private Container mainContent = null!;
         private SkinnableContainer skinnableContent = null!;
@@ -201,6 +238,31 @@ namespace typebeat.Game.Screens.Select
                 NewItemsPresented = newItemsPresented,
             };
 
+            modSelectOverlay = CreateModSelectOverlay();
+
+            leftWedges =
+            [
+                CreateLowerLeftWedge(),
+                new HandWedgeMods
+                {
+                    Mods = Mods,
+                    Ruleset = Ruleset,
+                    Overlay = modSelectOverlay,
+                    RequestDeselectAllMods = deselectAllMods,
+                    TooltipText = ModsTooltip,
+                },
+            ];
+
+            rightWedges =
+            [
+                new HandWedgeRandom
+                {
+                    NextRandom = nextRandom,
+                    PreviousRandom = previousRandom,
+                },
+                CreateUpperRightWedge(),
+            ];
+
             AddRangeInternal(new Drawable[]
             {
                 new ScrollAdjustsVolume(),
@@ -221,25 +283,35 @@ namespace typebeat.Game.Screens.Select
                             RelativeSizeAxes = Axes.Both,
                             Children = new Drawable[]
                             {
-                                new Box
-                                {
-                                    RelativeSizeAxes = Axes.Both,
-                                    Width = 0.6f,
-                                    Colour = ColourInfo.GradientHorizontal(Color4.Black.Opacity(0.3f), Color4.Black.Opacity(0f)),
-                                },
-                                // Over the right half of the screen, as wide as the column that held the beatmap list.
+                                // The shading over the background, down to the bottom edge of the screen as the hand is, so the strip
+                                // behind the footer is no brighter than the rest.
                                 new Container
                                 {
-                                    Anchor = Anchor.TopRight,
-                                    Origin = Anchor.TopRight,
                                     RelativeSizeAxes = Axes.Both,
-                                    Width = 0.5f,
-                                    Child = rightGradientBackground = new Box
+                                    Padding = new MarginPadding { Bottom = -ScreenFooter.HEIGHT },
+                                    Children = new Drawable[]
                                     {
-                                        Anchor = Anchor.TopRight,
-                                        Origin = Anchor.TopRight,
-                                        Colour = ColourInfo.GradientHorizontal(Color4.Black.Opacity(0.0f), Color4.Black.Opacity(0.5f)),
-                                        RelativeSizeAxes = Axes.Both,
+                                        new Box
+                                        {
+                                            RelativeSizeAxes = Axes.Both,
+                                            Width = 0.6f,
+                                            Colour = ColourInfo.GradientHorizontal(Color4.Black.Opacity(0.3f), Color4.Black.Opacity(0f)),
+                                        },
+                                        // Over the right half of the screen, as wide as the column that held the beatmap list.
+                                        new Container
+                                        {
+                                            Anchor = Anchor.TopRight,
+                                            Origin = Anchor.TopRight,
+                                            RelativeSizeAxes = Axes.Both,
+                                            Width = 0.5f,
+                                            Child = rightGradientBackground = new Box
+                                            {
+                                                Anchor = Anchor.TopRight,
+                                                Origin = Anchor.TopRight,
+                                                Colour = ColourInfo.GradientHorizontal(Color4.Black.Opacity(0.0f), Color4.Black.Opacity(0.5f)),
+                                                RelativeSizeAxes = Axes.Both,
+                                            },
+                                        },
                                     },
                                 },
                                 // Over the empty space between the panels, the mouse wheel still turns the hand.
@@ -263,6 +335,13 @@ namespace typebeat.Game.Screens.Select
                                 },
                                 // In front of the darkening gradients and the hand, as the footer's column is when out.
                                 footerButtonsBehindPanels,
+                                // In front of the hand (see updateRingWedges).
+                                wedgeLayer = new Container
+                                {
+                                    RelativeSizeAxes = Axes.Both,
+                                    Padding = new MarginPadding { Bottom = -ScreenFooter.HEIGHT },
+                                    Children = [..leftWedges, ..rightWedges],
+                                },
                                 // The panels are in front of the hand. They never reach down to its cards (see Update), but the band
                                 // of the screen the hand takes input in reaches up beside them.
                                 leftWing = new Container
@@ -345,7 +424,7 @@ namespace typebeat.Game.Screens.Select
                     skinnableContent.Add(new SongSelectHand());
             };
 
-            LoadComponent(modSelectOverlay = CreateModSelectOverlay());
+            LoadComponent(modSelectOverlay);
 
             configBackgroundBlur = config.GetBindable<bool>(OsuSetting.SongSelectBackgroundBlur);
             configBackgroundBlur.BindValueChanged(_ =>
@@ -379,40 +458,42 @@ namespace typebeat.Game.Screens.Select
 
         public override IReadOnlyList<ScreenFooterButton> CreateFooterButtons() => new ScreenFooterButton[]
         {
-            new FooterButtonMods(modSelectOverlay)
+            modsButton = new FooterButtonMods(modSelectOverlay)
             {
                 StraightEdges = true,
                 Hotkey = GlobalAction.ToggleModSelection,
                 Mods = Mods,
                 Ruleset = Ruleset,
-                RequestDeselectAllMods = () =>
-                {
-                    if (modSelectOverlay.State.Value == Visibility.Visible)
-                        modSelectOverlay.DeselectAll();
-                    else
-                        Mods.Value = Array.Empty<Mod>();
-                }
+                RequestDeselectAllMods = deselectAllMods,
+                TooltipText = ModsTooltip,
             },
-            new FooterButtonRandom
+            randomButton = new FooterButtonRandom
             {
                 StraightEdges = true,
-                NextRandom = () =>
-                {
-                    if (!carousel.NextRandom())
-                        errorSample?.Play();
-                },
-                PreviousRandom = () =>
-                {
-                    if (!carousel.PreviousRandom())
-                        errorSample?.Play();
-                }
-            },
-            new FooterButtonOptions
-            {
-                StraightEdges = true,
-                Hotkey = GlobalAction.ToggleBeatmapOptions,
+                NextRandom = nextRandom,
+                PreviousRandom = previousRandom,
             }
         };
+
+        private void deselectAllMods()
+        {
+            if (modSelectOverlay.State.Value == Visibility.Visible)
+                modSelectOverlay.DeselectAll();
+            else
+                Mods.Value = Array.Empty<Mod>();
+        }
+
+        private void nextRandom()
+        {
+            if (!carousel.NextRandom())
+                errorSample?.Play();
+        }
+
+        private void previousRandom()
+        {
+            if (!carousel.PreviousRandom())
+                errorSample?.Play();
+        }
 
         protected override void LoadComplete()
         {
@@ -513,7 +594,13 @@ namespace typebeat.Game.Screens.Select
             // Each wing is a plain rectangle, as low as it may reach above the hand at its inner edge.
             if ((screenSize, handScale) != lastLayout)
             {
-                wingBottom = Math.Max(0, HandGeometry.PanelBottomAt(screenSize.X / 2 - wingWidth, screenSize, handScale));
+                wingBottom = HandGeometry.PanelBottomAt(screenSize.X / 2 - wingWidth, screenSize, handScale);
+
+                // Nor over the wedges below it.
+                if (ShowsRingWedges)
+                    wingBottom = Math.Min(wingBottom, screenSize.Y - leftWedges.Select((w, i) => i * wedge_step + w.ReachUp).Max() - HandWedge.SPACING);
+
+                wingBottom = Math.Max(0, wingBottom);
                 centreBottom = HandGeometry.PanelBottomAt(0, screenSize, handScale);
                 lastLayout = (screenSize, handScale);
             }
@@ -526,8 +613,11 @@ namespace typebeat.Game.Screens.Select
 
             float gapWidth = Math.Max(0, screenSize.X - wingWidth * 2);
 
-            // The centre column ends above the highest point of the hand (above the group tabs while they are shown).
-            float columnBottom = carousel.GroupTabsShown ? HandGeometry.PanelBottomAboveTabs(screenSize, handScale) : centreBottom;
+            // The centre column ends above the highest point of the hand.
+            float columnBottom = centreBottom;
+
+            // The leaderboard ends (and fades out) level with the bottom of the song's details beside it.
+            columnBottom = Math.Min(columnBottom, leftWing.Padding.Top + titleWedge.LayoutSize.Y + detailsArea.Height);
 
             centreColumn.Size = new Vector2(Math.Max(0, gapWidth - wing_spacing * 2), Math.Max(0, columnBottom));
 
@@ -540,7 +630,75 @@ namespace typebeat.Game.Screens.Select
             middleArea.Y = placeholderTop;
             middleArea.Size = new Vector2(rightCluster.Width, Math.Max(0, HandGeometry.RowTop(screenSize, handScale) + no_results_reach - placeholderTop));
 
-            carousel.GroupTabsSpan = (wingWidth, screenSize.X - wingWidth);
+
+            updateRingWedges(screenSize);
+        }
+
+        /// <summary>
+        /// From one wedge to the one above it.
+        /// </summary>
+        private const float wedge_step = HandWedge.HEIGHT + HandWedge.SPACING;
+
+        private void updateRingWedges(Vector2 screenSize)
+        {
+            bool wedges = ShowsRingWedges && modsButton != null && randomButton != null;
+            bool shown = wedges && this.IsCurrentScreen();
+
+            // While a wedge's overlay is open (mod select), that wedge stays where it is and is what closes it, and the others make way. It
+            // is in front of the overlay meanwhile, on the footer, which is: the footer's own button would be at another place, halfway up
+            // the side of the screen.
+            HandWedge? opened = null;
+
+            foreach (var wedge in leftWedges.Concat(rightWedges))
+            {
+                if (wedge.Overlay?.State.Value == Visibility.Visible)
+                    opened ??= wedge;
+            }
+
+            if (modsButton != null)
+                modsButton.Alpha = wedges ? 0 : 1;
+
+            if (randomButton != null)
+                randomButton.Alpha = wedges ? 0 : 1;
+
+            // At the sides of the screen, with the ring filling the space between them (see HandGeometry.RingShapeFor).
+            placeColumn(leftWedges, HandGeometry.RING_WEDGE_MARGIN);
+            placeColumn(rightWedges, screenSize.X - HandGeometry.RING_WEDGE_MARGIN - HandWedge.WIDTH);
+
+            void placeColumn(HandWedge[] column, float x)
+            {
+                for (int i = 0; i < column.Length; i++)
+                {
+                    var wedge = column[i];
+
+                    wedge.Shown = shown && (opened == null || wedge == opened);
+                    moveWedgeTo(shown && wedge == opened ? Footer?.InFront : null, wedge);
+
+                    var position = new Vector2(x, screenSize.Y - HandWedge.HEIGHT - i * wedge_step);
+
+                    // Where it would be here, wherever it is.
+                    if (wedge.Parent is Drawable parent && parent != wedgeLayer)
+                        position = parent.ToLocalSpace(wedgeLayer.ToScreenSpace(position));
+
+                    wedge.Position = position;
+                    wedge.FromEdge = HandGeometry.RING_WEDGE_MARGIN;
+                    wedge.OnBottom = i == 0;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Puts a wedge in <paramref name="layer"/>, or back with the others if null.
+        /// </summary>
+        private void moveWedgeTo(Container? layer, HandWedge wedge)
+        {
+            layer ??= wedgeLayer;
+
+            if (wedge.Parent == layer)
+                return;
+
+            (wedge.Parent as Container)?.Remove(wedge, false);
+            layer.Add(wedge);
         }
 
         #region Selection debounce
@@ -899,6 +1057,10 @@ namespace typebeat.Game.Screens.Select
             modSelectOverlay.Ruleset.UnbindFrom(Ruleset);
             modSelectOverlay.Beatmap.UnbindFrom(Beatmap);
             modSelectOverlay.Hide();
+
+            // Not left on the footer for the screens to come.
+            foreach (var wedge in leftWedges.Concat(rightWedges))
+                moveWedgeTo(null, wedge);
 
             updateWedgeVisibility();
 

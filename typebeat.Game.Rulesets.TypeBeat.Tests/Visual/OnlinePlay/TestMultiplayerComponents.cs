@@ -29,11 +29,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
     /// </list>
     /// </p>
     /// </summary>
-    public partial class TestMultiplayerComponents : OsuScreen
+    public partial class TestMultiplayerComponents : OsuScreen, IHasSubScreenStack
     {
         public Screens.OnlinePlay.Multiplayer.Multiplayer MultiplayerScreen { get; }
 
         public IScreen CurrentScreen => screenStack.CurrentScreen;
+
+        // For the footer to follow multiplayer's screens, as it does in the game.
+        ScreenStack IHasSubScreenStack.SubScreenStack => screenStack;
 
         public new bool IsLoaded => base.IsLoaded && MultiplayerScreen.IsLoaded;
 
@@ -75,7 +78,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
                     RelativeSizeAxes = Axes.Both
                 }
             };
+        }
 
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            // Not before this screen is on its stack, as the footer only follows the screens pushed from then on.
             screenStack.Push(MultiplayerScreen);
         }
 

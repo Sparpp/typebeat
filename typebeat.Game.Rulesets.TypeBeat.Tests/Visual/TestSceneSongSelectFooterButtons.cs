@@ -83,7 +83,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private void enterSongSelect()
         {
-            PushAndConfirm(() => new SoloSongSelect());
+            // The column is the footer's mods and random wherever song select has no wedges in their place (online play's song selects).
+            PushAndConfirm(() => new SongSelectWithoutWedges());
 
             moveMouseTo("to the middle of the screen", () => screen.DrawSize / 2);
             AddUntilStep("the footer buttons are there", () => Game.ChildrenOfType<FooterButtonMods>().SingleOrDefault() is { IsLoaded: true }
@@ -315,5 +316,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private SectionHeading[] barHeadings() => Game.Toolbar.ChildrenOfType<SectionHeading>().ToArray();
 
         private Drawable columnHeading => Game.ChildrenOfType<BeatmapRankingArea>().Single().ChildrenOfType<SectionHeading>().Single().Parent!;
+
+        private partial class SongSelectWithoutWedges : SoloSongSelect
+        {
+            protected override bool ShowsRingWedges => false;
+        }
     }
 }

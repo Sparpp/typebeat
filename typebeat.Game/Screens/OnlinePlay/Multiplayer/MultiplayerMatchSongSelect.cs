@@ -11,6 +11,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Screens;
 using typebeat.Game.Beatmaps;
@@ -24,7 +25,6 @@ using typebeat.Game.Overlays.Mods;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Scoring;
-using typebeat.Game.Screens.Footer;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Users;
 using typebeat.Game.Utils;
@@ -146,7 +146,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
 
             freeModSelectOverlayRegistration = overlayManager?.RegisterBlockingOverlay(freeModSelect);
 
-            updateFooterButtons();
+            updateFreeModSelect();
             updateValidMods();
 
             operationInProgress.BindTo(operationTracker.InProgress);
@@ -161,7 +161,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
 
         private void onFreestyleChanged(ValueChangedEvent<bool> enabled)
         {
-            updateFooterButtons();
+            updateFreeModSelect();
             updateValidMods();
 
             if (enabled.NewValue)
@@ -185,7 +185,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             FreeMods.Value = [];
         }
 
-        private void updateFooterButtons()
+        private void updateFreeModSelect()
         {
             if (freestyle.Value)
                 freeModSelect.Hide();
@@ -295,27 +295,23 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             IsValidMod = isValidRequiredMod,
         };
 
-        public override IReadOnlyList<ScreenFooterButton> CreateFooterButtons()
+        protected override bool ShowsRingWedges => true;
+
+        protected override LocalisableString ModsTooltip => MultiplayerMatchStrings.RequiredModsButtonTooltip;
+
+        // In place of back, which the back key still does.
+        protected override HandWedge CreateLowerLeftWedge() => new HandWedgeFreeMods
         {
-            var buttons = base.CreateFooterButtons().ToList();
+            Overlay = freeModSelect,
+            FreeMods = { BindTarget = FreeMods },
+            Freestyle = { BindTarget = freestyle },
+        };
 
-            buttons.Single(i => i is FooterButtonMods).TooltipText = MultiplayerMatchStrings.RequiredModsButtonTooltip;
-
-            buttons.InsertRange(buttons.FindIndex(b => b is FooterButtonMods) + 1,
-            [
-                new FooterButtonFreeMods(freeModSelect)
-                {
-                    FreeMods = { BindTarget = FreeMods },
-                    Freestyle = { BindTarget = freestyle }
-                },
-                new FooterButtonFreestyle
-                {
-                    Freestyle = { BindTarget = freestyle }
-                }
-            ]);
-
-            return buttons;
-        }
+        // In place of the options, which are for the player's own maps.
+        protected override HandWedge CreateUpperRightWedge() => new HandWedgeFreestyle
+        {
+            Freestyle = { BindTarget = freestyle },
+        };
 
         /// <summary>
         /// Checks whether a given <see cref="Mod"/> is valid to be selected as a required mod.

@@ -4,11 +4,15 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
+using typebeat.Game.Graphics.UserInterfaceV2;
+using typebeat.Game.Overlays;
+using typebeat.Game.Overlays.Settings.Sections;
 using typebeat.Game.Overlays.Mods;
 using typebeat.Game.Screens.Footer;
 using typebeat.Game.Screens.Menu;
@@ -41,6 +45,80 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestTurningItOnOrOffSwapsAnOpenSongSelect()
+        {
+            addMapsets();
+            AddStep("classic off", () => Game.LocalConfig.SetValue(OsuSetting.ClassicSongSelect, false));
+            PushAndConfirm(() => SongSelectChoice.Create(Game.LocalConfig));
+
+            AddStep("turn classic on", () => Game.LocalConfig.SetValue(OsuSetting.ClassicSongSelect, true));
+            AddUntilStep("the classic one is open in its place", () => Game.ScreenStack.CurrentScreen, () => Is.InstanceOf<Classic.SoloSongSelect>());
+            AddUntilStep("with its list", () => Game.ChildrenOfType<Classic.PanelBeatmapSet>().Any());
+            AddAssert("over the main menu, as from it", () => Game.ScreenStack.CurrentScreen.GetParentScreen(), () => Is.InstanceOf<MainMenu>());
+
+            AddStep("turn classic off", () => Game.LocalConfig.SetValue(OsuSetting.ClassicSongSelect, false));
+            AddUntilStep("the current one is open again", () => Game.ScreenStack.CurrentScreen, () => Is.InstanceOf<SoloSongSelect>());
+            AddUntilStep("with its cards", () => Game.ChildrenOfType<HandCard>().Any(c => c.IsPresent));
+        }
+
+        [Test]
+        public void TestClassicIsInTheSettings()
+        {
+            AddUntilStep("open the settings", () =>
+            {
+                var settings = Game.ChildrenOfType<SettingsOverlay>().SingleOrDefault();
+                settings?.Show();
+                return settings != null;
+            });
+            AddUntilStep("the classic song select can be turned on there",
+                () => Game.ChildrenOfType<FormCheckBox>().Any(c => c.Caption.ToString() == SongSelectExperimentalSettings.CLASSIC_CAPTION));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestEachSongSelect(bool classic)
+        {
+            addMapsets();
+            AddStep($"classic {(classic ? "on" : "off")}", () => Game.LocalConfig.SetValue(OsuSetting.ClassicSongSelect, classic));
+
+            PushAndConfirm(() => SongSelectChoice.Create(Game.LocalConfig));
+
+            if (classic)
+            {
+                // The classic song select: nothing of the carousel's in it.
+                AddUntilStep("its list of panels", () => Game.ChildrenOfType<Classic.PanelBeatmapSet>().Any());
+                AddAssert("no cards, wedges, packs or difficulty tops", () => !Game.ChildrenOfType<HandCard>().Any() && !Game.ChildrenOfType<HandWedge>().Any()
+                                                                               && !Game.ChildrenOfType<HandDifficultyTab>().Any());
+                AddUntilStep("the classic footer, with its options", () => classicFooter.ChildrenOfType<Classic.FooterButtonOptions>().SingleOrDefault() is { IsPresent: true });
+            }
+            else
+            {
+                AddUntilStep("the cards", () => Game.ChildrenOfType<HandCard>().Any(c => c.IsPresent));
+                AddUntilStep("the four wedges", () => Game.ChildrenOfType<HandWedge>().Count(w => w.Shown), () => Is.EqualTo(4));
+                AddAssert("in place of the footer's mods and random", () => footerButtonsHidden());
+                AddUntilStep("the difficulty tops behind", () => Game.ChildrenOfType<HandDifficultyTab>().Any(t => t.IsPresent));
+            }
+        }
+
+        private bool footerButtonsHidden()
+            => footer.ChildrenOfType<FooterButtonMods>().Concat<Drawable>(footer.ChildrenOfType<FooterButtonRandom>()).All(b => b.Alpha == 0);
+
+        private void addMapsets() => AddStep("add mapsets", () => Game.Realm.Write(r =>
+        {
+            var ruleset = r.Find<RulesetInfo>("typebeat")!;
+
+            for (int m = 0; m < 6; m++)
+            {
+                var set = new BeatmapSetInfo();
+
+                for (int i = 0; i < 2; i++)
+                    set.Beatmaps.Add(new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata { Title = $"each {m}", Artist = "test" }) { DifficultyName = $"{i}", BeatmapSet = set });
+
+                r.Add(set);
+            }
+        }));
+
+        [Test]
         public void TestTheClassicSongSelectWithItsFooter()
         {
             AddStep("add mapsets", () => Game.Realm.Write(r =>
@@ -58,6 +136,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 }
             }));
 
+            // Chosen, or the game would swap it for the current one.
+            AddStep("classic on", () => Game.LocalConfig.SetValue(OsuSetting.ClassicSongSelect, true));
             PushAndConfirm(() => new Classic.SoloSongSelect());
 
             AddUntilStep("its list of panels", () => Game.ChildrenOfType<Classic.PanelBeatmapSet>().Any());

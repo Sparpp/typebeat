@@ -82,7 +82,7 @@ namespace typebeat.Game.Screens.Select
 
                         addItem(groupItem = new CarouselItem(group)
                         {
-                            DrawHeight = HandGeometry.SLOT_LENGTH,
+                            DrawHeight = HandGeometry.SLEEVE_LENGTH,
                         });
                     }
 

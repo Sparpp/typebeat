@@ -11,11 +11,13 @@ using typebeat.Game.Localisation;
 namespace typebeat.Game.Overlays.Settings.Sections
 {
     /// <summary>
-    /// The experimental song select setting: the classic song select, as it was before the song select rework, in place of the
-    /// current one (<see cref="Screens.Select.SongSelectChoice"/>). Taken up the next time song select opens.
+    /// The experimental song select settings: the classic song select, as it was before the song select rework, in place of the
+    /// current one (<see cref="Screens.Select.SongSelectChoice"/>), swapped in at once.
     /// </summary>
     public partial class SongSelectExperimentalSettings : SettingsSubsection
     {
+        public const string CLASSIC_CAPTION = @"Classic song select";
+
         protected override LocalisableString Header => UserInterfaceStrings.SongSelectHeader;
 
         [BackgroundDependencyLoader]
@@ -25,7 +27,7 @@ namespace typebeat.Game.Overlays.Settings.Sections
             {
                 new SettingsItemV2(new FormCheckBox
                 {
-                    Caption = @"Classic song select",
+                    Caption = CLASSIC_CAPTION,
                     Current = config.GetBindable<bool>(OsuSetting.ClassicSongSelect),
                 })
                 {

@@ -102,7 +102,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddStep("load song select", () => LoadScreen(songSelect = new SoloSongSelect()));
             AddUntilStep("song select loaded", () => songSelect.IsLoaded);
-            AddUntilStep("hand dealt with a selection", () => carousel.CurrentBeatmap != null && liveMapsetCards().Count() == set_count && !carousel.IsShuffling);
+            AddUntilStep("hand dealt with a selection", () => carousel.CurrentBeatmap != null && liveMapsetCards().Count() == set_count);
             AddUntilStep("panels came in", () => new Drawable[] { songInfo, details, ranking }.All(p => p.Alpha == 1 && p.X == 0));
         }
 

@@ -37,8 +37,8 @@ namespace typebeat.Game.Screens.Select
 {
     /// <summary>
     /// A mapset in the hand: its picture, title, artist, status, update button and difficulty spread, on a stack of as many cards as it
-    /// has difficulties. When the mapset is selected they are spread out in its place (see <see cref="HandCardDifficulty"/>), unless there
-    /// is only one: then this card shows the star rating as the card of a difficulty does.
+    /// has difficulties. When the mapset is selected it stays this one card, showing the selected difficulty's star rating, with its
+    /// difficulties in a second ring behind it (see <see cref="HandDifficultyTab"/>).
     /// </summary>
     public partial class HandCardMapset : HandCard
     {
@@ -200,9 +200,29 @@ namespace typebeat.Game.Screens.Select
         private float starRatingShare { get; set; }
 
         /// <summary>
-        /// The map whose star rating the card shows: the only one of the mapset, while that is selected.
+        /// The map whose star rating the card shows: the only one of the mapset, or the selected difficulty of it (see
+        /// <see cref="ShownDifficulty"/>), while that is selected.
         /// </summary>
         private BeatmapInfo? ratedBeatmap;
+
+        private BeatmapInfo? shownDifficulty;
+
+        /// <summary>
+        /// The selected difficulty of this mapset of several, which stays this one card while its difficulties stand behind it. Its star rating shows on the card, as the
+        /// only map's does on the card of a mapset of one.
+        /// </summary>
+        public BeatmapInfo? ShownDifficulty
+        {
+            get => shownDifficulty;
+            set
+            {
+                if (EqualityComparer<BeatmapInfo?>.Default.Equals(shownDifficulty, value))
+                    return;
+
+                shownDifficulty = value;
+                updateStarRating();
+            }
+        }
 
         private void updateStarRating()
         {
@@ -210,7 +230,9 @@ namespace typebeat.Game.Screens.Select
             if (Item == null)
                 return;
 
-            var beatmap = Selected.Value && VisibleBeatmaps.Value is { Count: 1 } single ? single.Single() : null;
+            var beatmap = !Selected.Value ? null
+                : VisibleBeatmaps.Value is { Count: 1 } single ? single.Single()
+                : shownDifficulty;
 
             if (beatmap != null && !beatmap.Equals(ratedBeatmap))
                 starRating.ShowRatingOf(beatmap);
@@ -328,12 +350,12 @@ namespace typebeat.Game.Screens.Select
         // The edges are a part of the card.
         public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
         {
-            if (FaceDown)
-                return base.ReceivePositionalInputAt(screenSpacePos);
-
             var position = ToLocalSpace(screenSpacePos);
 
-            return position.X >= 0 && position.X <= DrawWidth + HandGeometry.StackWidth(StackSize)
+            // In the ring the stack is not shown.
+            float stackWidth = RingBlend < 0.5f ? HandGeometry.StackWidth(StackSize) : 0;
+
+            return position.X >= 0 && position.X <= DrawWidth + stackWidth
                                    && position.Y >= 0 && position.Y <= DrawHeight;
         }
 
@@ -383,6 +405,7 @@ namespace typebeat.Game.Screens.Select
             starRating.ShowRatingOf(null);
             ClearTransforms(false, nameof(starRatingShare));
             starRatingShare = 0;
+            shownDifficulty = null;
 
             spreadDisplay.BeatmapSet.Value = null;
         }
@@ -402,7 +425,7 @@ namespace typebeat.Game.Screens.Select
 
                 var beatmapSet = groupedBeatmapSet.BeatmapSet;
 
-                // A mapset of a single map does not spread out when selected, so this card is the only one there is for that map.
+                // A mapset of a single map has no other card for that map, so this one has its menu.
                 if (VisibleBeatmaps.Value is { Count: 1 } single)
                     return CreateDifficultyMenu(single.Single(), songSelect, beatmaps);
 
