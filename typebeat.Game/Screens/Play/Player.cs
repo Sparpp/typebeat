@@ -799,10 +799,8 @@ namespace typebeat.Game.Screens.Play
         /// <para>Refused while the gameplay clock is paused, which is also why <see cref="SkipOverlay"/>
         /// offers no skip then. A live play's frame-stable container processes no frame while paused, so the
         /// one frame of dropped stability would pass unseen: the gameplay clock would wait at the target
-        /// while the frame-stable clock stayed where the pause left it, seconds behind. On resume every
-        /// frame-stable step would then land over 500 ms from the gameplay clock, which a release build's
-        /// <see cref="FrameStabilityContainer"/> throws away as a bad BASS time on EVERY frame: gameplay
-        /// frozen for good (nothing moves, no key is read) while the song plays on.</para>
+        /// while the frame-stable clock stayed where the pause left it, seconds behind. On resume gameplay
+        /// would then have to run through all of the gap to catch up with the song.</para>
         /// </remarks>
         /// <param name="skipTarget">The destination time to seek to.</param>
         protected void PerformSkipTo(double skipTarget)

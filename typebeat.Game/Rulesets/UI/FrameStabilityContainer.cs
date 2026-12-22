@@ -26,6 +26,8 @@ namespace typebeat.Game.Rulesets.UI
     {
         public ReplayInputHandler? ReplayInputHandler { get; set; }
 
+        private readonly ReferenceClockGuard referenceClockGuard = new ReferenceClockGuard();
+
         private int invalidBassTimeLogCount;
 
         /// <summary>
@@ -134,6 +136,7 @@ namespace typebeat.Game.Rulesets.UI
             else if (IsPaused.Value && !hasReplayAttached)
             {
                 // time should not advance while paused, nor should anything run.
+                referenceClockGuard.Reset();
                 state = PlaybackState.NotValid;
                 return;
             }
@@ -162,11 +165,10 @@ namespace typebeat.Game.Rulesets.UI
 
             // This is a hotfix for ongoing bass issues we are trying to resolve (see https://www.un4seen.com/forum/?topic=20482.msg145474#msg145474)
             //
-            // In testing this triggers *very* rarely even when set to super low values (10 ms). The cases we're worried about involve multi-second jumps.
-            // A difference of more than 500 ms seems like a sane number we should never exceed.
-            //
-            // Double-checking against the parent clock ensures we don't accidentally freeze time when the game stutters due to a long running frame.
-            if (!allowReferenceClockSeeks && Math.Abs(proposedTime - referenceClock.CurrentTime) > 500 && game?.Clock.ElapsedFrameTime <= 500)
+            // The cases we're worried about involve multi-second jumps.
+            if (allowReferenceClockSeeks || game == null)
+                referenceClockGuard.Reset();
+            else if (referenceClockGuard.IsWrong(referenceClock.CurrentTime, referenceClock.Rate, proposedTime, game.Clock.CurrentTime))
             {
                 if (invalidBassTimeLogCount < 10)
                 {
