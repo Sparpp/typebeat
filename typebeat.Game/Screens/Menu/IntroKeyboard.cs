@@ -51,24 +51,14 @@ namespace typebeat.Game.Screens.Menu
         public const float START_WIDTH = 0.1f;
 
         /// <summary>
-        /// How wide it would grow by the reveal if it did not shrink again.
+        /// How wide it has grown by the reveal.
         /// </summary>
-        private const float largest_width = 0.17f;
+        public const float END_WIDTH = 0.35f;
 
         /// <summary>
-        /// How wide it has shrunk to at the reveal.
+        /// The power it grows by from one to the other. The higher it is, the slower it starts and the faster it grows at the end.
         /// </summary>
-        private const float end_width = 0.01f;
-
-        /// <summary>
-        /// The power it grows by. The higher it is, the slower it starts and the faster it grows at the end.
-        /// </summary>
-        private const double growth = 1.5;
-
-        /// <summary>
-        /// The power it shrinks by. High enough that it only does in the last few frames.
-        /// </summary>
-        private const double shrink = 100;
+        private const double growth = 100;
 
         /// <summary>
         /// The focal length, in on-screen keyboard widths, at which the keyboard in pose 2 is exactly one keyboard width across.
@@ -157,13 +147,7 @@ namespace typebeat.Game.Screens.Menu
         /// <summary>
         /// How wide the keyboard is part of the way through growing, from 0 at the start to 1 at the end.
         /// </summary>
-        public static float WidthAt(double progress)
-        {
-            progress = Math.Clamp(progress, 0, 1);
-
-            double grown = START_WIDTH + (largest_width - START_WIDTH) * Math.Pow(progress, growth);
-            return (float)(grown + (end_width - grown) * Math.Pow(progress, shrink));
-        }
+        public static float WidthAt(double progress) => (float)(START_WIDTH + (END_WIDTH - START_WIDTH) * Math.Pow(Math.Clamp(progress, 0, 1), growth));
 
         /// <summary>
         /// Where the middle of every keycap is from the middle of the keyboard, in key widths (right and away from the typist):
