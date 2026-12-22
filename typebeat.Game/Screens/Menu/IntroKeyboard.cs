@@ -58,7 +58,7 @@ namespace typebeat.Game.Screens.Menu
         /// <summary>
         /// The power it grows by from one to the other. The higher it is, the slower it starts and the faster it grows at the end.
         /// </summary>
-        private const double growth = 3;
+        private const double growth = 100;
 
         /// <summary>
         /// The focal length, in on-screen keyboard widths, at which the keyboard in pose 2 is exactly one keyboard width across.

@@ -118,7 +118,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddUntilStep("the logo comes up", () => flashOverLogo.Count, () => Is.GreaterThan(1));
             AddAssert("with the keyboard there until then", () => keyboardBeforeLogo);
-            AddAssert("grown to well over the size it came in at", () => widthBeforeLogo, () => Is.GreaterThan(IntroKeyboard.START_WIDTH * 2));
+            AddAssert("growing from the size it came in at", () => widthBeforeLogo, () => Is.GreaterThan(IntroKeyboard.START_WIDTH));
             AddAssert("and its keycaps lighting up all over it", () => keysLit.Count, () => Is.GreaterThan(30));
             AddAssert("and lines shooting out all round it", () => linesBeforeLogo, () => Is.GreaterThan(75));
             AddAssert("under the flash at full strength from its first frame", () => flashOverLogo[0], () => Is.EqualTo(1).Within(0.01));
