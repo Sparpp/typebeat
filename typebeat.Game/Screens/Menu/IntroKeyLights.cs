@@ -33,8 +33,13 @@ namespace typebeat.Game.Screens.Menu
         private const double starting_rate = lit_at_start / LIGHT_LENGTH;
 
         /// <summary>
-        /// The power the lines brighten by, from black at the start to white at the end. The higher it is, the longer they stay dark
-        /// and the faster they turn white at the end.
+        /// How bright the lines are at the start, from 0 (black) to 1 (white).
+        /// </summary>
+        private const double starting_brightness = 0.2;
+
+        /// <summary>
+        /// The power the lines brighten by, from there to white at the end. The higher it is, the longer they stay dark and the faster
+        /// they turn white at the end.
         /// </summary>
         private const double brightening = 8;
 
@@ -103,7 +108,7 @@ namespace typebeat.Game.Screens.Menu
         /// <summary>
         /// How bright the lines are at <paramref name="time"/>, from 0 (black) to 1 (white).
         /// </summary>
-        public float RayBrightnessAt(double time) => (float)Math.Pow(Math.Clamp(time / duration, 0, 1), brightening);
+        public float RayBrightnessAt(double time) => (float)(starting_brightness + (1 - starting_brightness) * Math.Pow(Math.Clamp(time / duration, 0, 1), brightening));
 
         /// <summary>
         /// Picks keycaps and their lines until there are <paramref name="count"/>.
