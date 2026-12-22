@@ -3866,7 +3866,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         /// <summary>
         /// Adds a hold on <paramref name="charIndex"/>, or when null on the first character due at or after
-        /// <paramref name="playheadTime"/>. It fits at least 100 ms inside the letter's syllable, preserving
+        /// <paramref name="playheadTime"/>. It spans 100 ms or more where the letter's syllable has room, less where it has not, preserving
         /// its press target and the existing holds, and never extends past the start of a rest that
         /// follows the letter. Null when the hold would be unusable. One undo step.
         /// </summary>

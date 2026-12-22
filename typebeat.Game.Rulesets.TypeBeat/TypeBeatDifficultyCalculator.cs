@@ -99,7 +99,8 @@ namespace typebeat.Game.Rulesets.TypeBeat
         // v16 refreshes Japanese ratings after aligning each valid cut with the authored reading.
         // v17 refreshes target pace from the chunked axis after the envelope model was retired.
         // v18 cuts the rating of short maps that type the same few lyrics over and over, by up to a quarter.
-        public override int Version => 18;
+        // v19 rates a hold as its key pressed every half beat instead of a release press.
+        public override int Version => 19;
 
         protected override DifficultyAttributes CreateDifficultyAttributes(IBeatmap beatmap, Mod[] mods, Skill[] skills)
         {
@@ -122,7 +123,8 @@ namespace typebeat.Game.Rulesets.TypeBeat
             // DifficultCharacters), and the performance calculator is handed a score and these
             // attributes rather than the lyric lines, so the count has to travel with the rating it
             // was computed under.
-            var model = LyricDifficulty.ComputeDetail(lines, rate, PerformancePoints.IsLiterate(mods), LyricDifficulty.Live, PerformancePoints.JudgementArmFor(mods));
+            var model = LyricDifficulty.ComputeDetail(lines, rate, PerformancePoints.IsLiterate(mods), LyricDifficulty.Live, PerformancePoints.JudgementArmFor(mods),
+                t => beatmap.ControlPointInfo.TimingPointAt(t).BeatLength);
 
             return new TypeBeatDifficultyAttributes(mods, model.Stars, model.DifficultCharacters, PerformancePoints.PlayedDurationFor(lines, mods),
                 PolyglotRatingSupport.Supports(objects.Select(h => h.Line), mods, Mods.TypeBeatModPolyglot.LanguageFor(beatmap)))

@@ -25,7 +25,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var ruleset = new TypeBeatRuleset();
             var beatmap = new TestWorkingBeatmap(new TypeBeatBeatmap());
             var calculator = new TypeBeatDifficultyCalculator(ruleset.RulesetInfo, beatmap);
-            Assert.That(calculator.Version, Is.EqualTo(18));
+            Assert.That(calculator.Version, Is.EqualTo(19));
         }
 
         [TestCase(1, 5.681648062227401)]

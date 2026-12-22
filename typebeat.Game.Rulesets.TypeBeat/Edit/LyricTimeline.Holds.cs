@@ -10,6 +10,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using osuTK;
+using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
@@ -39,6 +40,49 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return Array.Empty<int>();
 
             return HeldWord.UsableHolds(unit).SelectMany(h => new[] { h.Char, HoldTicks.UsableTicks(h).Length }).ToArray();
+        }
+
+        /// <summary>
+        /// <paramref name="runs"/>, which tile <paramref name="unit"/>'s text, cut again at each usable hold so its
+        /// letter sits alone over the hold, as a subdivision's letters sit over theirs.
+        /// </summary>
+        internal static IReadOnlyList<PausedWord.Run> HeldRuns(IReadOnlyList<PausedWord.Run> runs, TimedUnit unit)
+        {
+            var holds = HeldWord.UsableHolds(unit);
+
+            if (holds.Count == 0)
+                return runs;
+
+            var cut = new List<PausedWord.Run>(runs.Count + 2 * holds.Count);
+            int first = 0;
+
+            foreach (var run in runs)
+            {
+                int from = 0;
+                double start = run.StartTime;
+
+                foreach (var hold in holds)
+                {
+                    int at = hold.Char - first;
+
+                    if (at < 0 || at >= run.Text.Length)
+                        continue;
+
+                    if (at > from)
+                        cut.Add(new PausedWord.Run(run.Text[from..at], start, hold.StartTime));
+
+                    cut.Add(new PausedWord.Run(run.Text.Substring(at, 1), hold.StartTime, hold.EndTime));
+                    from = at + 1;
+                    start = hold.EndTime;
+                }
+
+                if (from < run.Text.Length)
+                    cut.Add(new PausedWord.Run(run.Text[from..], start, run.EndTime));
+
+                first += run.Text.Length;
+            }
+
+            return cut;
         }
 
         /// <summary>Whether <paramref name="unit"/>'s signature is <paramref name="chars"/>. Only called for a line that changed.</summary>
@@ -74,6 +118,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             private readonly HoldEdgeHandle endEdge;
             private readonly HoldTickHandle[] tickHandles;
 
+            // The hold's length, for a reviewer to judge.
+            private readonly OsuSpriteText duration;
+            private double shownDuration = double.NaN;
+
             internal int VisibleTickCount => Alpha > 0 ? tickHandles.Count(h => h.Alpha > 0) : 0;
 
             internal IEnumerable<Drawable> VisibleTicks => Alpha > 0 ? tickHandles.Where(h => h.Alpha > 0).Select(h => h.Dot) : Enumerable.Empty<Drawable>();
@@ -106,6 +154,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                             Colour = TypeBeatStyle.HoldChar,
                             Alpha = 0.55f,
                         },
+                        duration = new OsuSpriteText
+                        {
+                            Anchor = Anchor.BottomCentre,
+                            Origin = Anchor.BottomCentre,
+                            Font = TypeBeatStyle.Mono(13),
+                            Colour = TypeBeatStyle.TypedChar,
+                        },
                     }
                     .Concat(tickHandles)
                     .Concat(new Drawable[] { startEdge, endEdge })
@@ -132,6 +187,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 startEdge.X = 0;
                 endEdge.X = Width;
+
+                if (hold.EndTime - hold.StartTime != shownDuration)
+                {
+                    shownDuration = hold.EndTime - hold.StartTime;
+                    duration.Text = $"{shownDuration:0} ms";
+                }
+
+                // As the word's letters: hidden where too narrow, and a little dimmer.
+                duration.Alpha = Width < duration.DrawWidth ? 0 : state.ActiveLine.Value == hitObject ? 0.75f : 0.4f;
 
                 double[] ticks = HoldTicks.UsableTicks(hold);
 

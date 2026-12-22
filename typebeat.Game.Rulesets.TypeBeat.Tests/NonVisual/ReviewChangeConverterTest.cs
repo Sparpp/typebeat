@@ -793,8 +793,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void TestHoldsAreComparedAsAPlayHonoursThem()
         {
-            // Too short for a play to honour: the editor drops it when the map is opened, so its absence is no change.
-            var up = new[] { lineFrom(1000, held(word("wanna", 1000, 1600), new WordHold(1, 1150, 1200)), word("go", 1700, 2000)) };
+            // Runs past its word, so no play honours it: the editor drops it when the map is opened, so its absence is no change.
+            var up = new[] { lineFrom(1000, held(word("wanna", 1000, 1600), new WordHold(1, 1150, 1650)), word("go", 1700, 2000)) };
             var dropped = new[] { lineFrom(1000, word("wanna", 1000, 1600), word("go", 1700, 2000)) };
 
             Assert.That(convert(up, dropped).Flags, Is.Empty);

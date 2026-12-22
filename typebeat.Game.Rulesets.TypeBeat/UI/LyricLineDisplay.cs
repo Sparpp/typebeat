@@ -231,10 +231,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// <summary>One track per held cell, keyed by cell index; null on a line without holds.</summary>
         private Dictionary<int, HoldBar>? holdBars;
 
-        /// <summary>Track length per second of hold, in letter widths, when there is no pace to follow.</summary>
-        public const float HOLD_TRACK_LETTERS_PER_SECOND = 4f;
+        /// <summary>Track length per second of hold, in letter widths.</summary>
+        public const float HOLD_TRACK_LETTERS_PER_SECOND = 6f;
 
-        public const float HOLD_TRACK_MIN_LETTERS = 2f, HOLD_TRACK_MAX_LETTERS = 12f;
+        public const float HOLD_TRACK_MAX_LETTERS = 18f;
 
         /// <summary>A track's thickness at the default font size: a pixel over the sweep rail's.</summary>
         public const float HOLD_TRACK_HEIGHT = SWEEP_RAIL_HEIGHT + 1;
@@ -242,54 +242,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// <summary>A tick's size at the default font size: a thin bar crossing the track.</summary>
         public const float HOLD_TICK_WIDTH = HOLD_TRACK_HEIGHT / 2, HOLD_TICK_HEIGHT = HOLD_TRACK_HEIGHT * 3;
 
-        /// <summary>A hold's track length from its duration alone, in the font's letter widths, clamped. Pure.</summary>
+        /// <summary>A hold's track length from its duration alone, in the font's letter widths, capped. Pure.</summary>
         public static float HoldTrackWidth(double durationMs, float refAdvance)
-            => refAdvance * Math.Clamp((float)(durationMs / 1000 * HOLD_TRACK_LETTERS_PER_SECOND), HOLD_TRACK_MIN_LETTERS, HOLD_TRACK_MAX_LETTERS);
-
-        public const float HOLD_TRACK_PACED_MIN_LETTERS = 1f;
-
-        public const float HOLD_PACE_MIN_LETTERS_PER_SECOND = 1f, HOLD_PACE_MAX_LETTERS_PER_SECOND = 8f;
-
-        /// <summary>
-        /// The playhead's pace into the hold in letter widths per second: <paramref name="leadInPx"/> covered from
-        /// the previous letter's time to the hold's start, clamped. Null without a previous letter. Pure.
-        /// </summary>
-        public static double? HoldPaceLettersPerSecond(double holdStart, double? previousTime, float leadInPx, float refAdvance)
-            => previousTime is double previous && holdStart > previous && refAdvance > 0
-                ? Math.Clamp(leadInPx / refAdvance * 1000 / (holdStart - previous), HOLD_PACE_MIN_LETTERS_PER_SECOND, HOLD_PACE_MAX_LETTERS_PER_SECOND)
-                : null;
-
-        /// <summary>
-        /// A hold's track length sized so the playhead keeps the word's pace across the held letter and its
-        /// track; the duration-only rule without a pace. Pure.
-        /// </summary>
-        public static float HoldTrackWidth(double durationMs, float refAdvance, double? lettersPerSecond, float heldAdvance)
-            => lettersPerSecond is double pace
-                ? refAdvance * Math.Clamp((float)(durationMs / 1000 * pace - heldAdvance / refAdvance), HOLD_TRACK_PACED_MIN_LETTERS, HOLD_TRACK_MAX_LETTERS)
-                : HoldTrackWidth(durationMs, refAdvance);
-
-        /// <summary>The pace into held cell <paramref name="i"/> from the nearest earlier typed or completed cell.</summary>
-        private double? holdPaceAt(int i, float refAdvance)
-        {
-            var cell = Line.Cells[i];
-
-            for (int j = i - 1; j >= 0; j--)
-            {
-                var previous = Line.Cells[j];
-
-                if (!previous.IsTypeable && !previous.IsAutoCompleted)
-                    continue;
-
-                float leadInPx = 0;
-
-                for (int k = j; k < i; k++)
-                    leadInPx += advances[k] + holdGaps[k];
-
-                return HoldPaceLettersPerSecond(cell.HoldStart ?? cell.TargetTime, previous.HoldEnd ?? previous.TargetTime, leadInPx, refAdvance);
-            }
-
-            return null;
-        }
+            => refAdvance * Math.Min((float)(durationMs / 1000 * HOLD_TRACK_LETTERS_PER_SECOND), HOLD_TRACK_MAX_LETTERS);
 
         /// <summary>The track length after cell <paramref name="cellIndex"/>, or 0.</summary>
         internal float HoldTrackWidthAt(int cellIndex) => cellIndex >= 0 && cellIndex < holdGaps.Length ? holdGaps[cellIndex] : 0f;
@@ -1317,7 +1272,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     holdGaps = new float[n];
 
                 for (int i = 0; i < n; i++)
-                    holdGaps[i] = holdDurations[i] > 0 ? HoldTrackWidth(holdDurations[i], refAdvance, holdPaceAt(i, refAdvance), advances[i]) : 0f;
+                    holdGaps[i] = holdDurations[i] > 0 ? HoldTrackWidth(holdDurations[i], refAdvance) : 0f;
             }
 
             // Running sum of advances plus each hold's track gap (advances is padded to one entry for an empty line).
