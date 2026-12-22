@@ -9,15 +9,20 @@ using osuTK;
 namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
-    /// The lines the keycaps of the <see cref="IntroKeyboard"/> shoot out as they light up: straight and white, all the same length,
-    /// flying from the middle of the screen until they are off it.
+    /// The lines the keycaps of the <see cref="IntroKeyboard"/> shoot out as they light up: straight and white, flying from the
+    /// middle of the screen until they are off it, and stretching as they go, as if the screen was speeding forwards.
     /// </summary>
     public partial class IntroLines : IntroQuads
     {
         /// <summary>
-        /// How long a line is, of the height of the screen.
+        /// How long a line is as it sets out, of the height of the screen. It stretches evenly the further out it gets.
         /// </summary>
-        private const float length = 0.29f;
+        private const float starting_length = 0.03f;
+
+        /// <summary>
+        /// How long it is once its front is as far out as a corner of the screen. From there it stays that long.
+        /// </summary>
+        private const float final_length = 0.55f;
 
         private const float width = 3;
 
@@ -56,6 +61,7 @@ namespace typebeat.Game.Screens.Menu
 
                 // It comes out from the middle, behind the keyboard, front first.
                 float front = travelled * middle.Length;
+                float length = starting_length + (final_length - starting_length) * Math.Min(travelled, 1);
                 float back = Math.Max(0, front - length * DrawHeight);
 
                 Quads.Add(new FlatQuad(middle + along * back + across, middle + along * front + across, middle + along * front - across, middle + along * back - across, 1));
