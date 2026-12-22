@@ -35,9 +35,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private bool keyboardBeforeLogo;
 
         /// <summary>
-        /// How wide the keyboard was in the last frame before the logo showed.
+        /// How wide the keyboard got before the logo showed.
         /// </summary>
-        private float widthBeforeLogo;
+        private float widestBeforeLogo;
 
         /// <summary>
         /// How many lines had set out by the last frame before the logo showed.
@@ -68,7 +68,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 var keyboard = stack.ChildrenOfType<IntroKeyboard>().SingleOrDefault();
 
                 keyboardBeforeLogo = keyboard?.IsPresent == true;
-                widthBeforeLogo = keyboard?.KeyboardWidth ?? 0;
+                widestBeforeLogo = Math.Max(widestBeforeLogo, keyboard?.KeyboardWidth ?? 0);
                 linesBeforeLogo = keyboard?.Lines.Sent.Count ?? 0;
                 keysLit.UnionWith(keyboard?.LitKeys ?? Array.Empty<int>());
                 return;
@@ -88,6 +88,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             {
                 flashOverLogo.Clear();
                 keysLit.Clear();
+                widestBeforeLogo = 0;
 
                 logo = new OsuLogo
                 {
@@ -118,7 +119,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddUntilStep("the logo comes up", () => flashOverLogo.Count, () => Is.GreaterThan(1));
             AddAssert("with the keyboard there until then", () => keyboardBeforeLogo);
-            AddAssert("growing from the size it came in at", () => widthBeforeLogo, () => Is.GreaterThan(IntroKeyboard.START_WIDTH));
+            AddAssert("growing from the size it came in at", () => widestBeforeLogo, () => Is.GreaterThan(IntroKeyboard.START_WIDTH));
             AddAssert("and its keycaps lighting up all over it", () => keysLit.Count, () => Is.GreaterThan(30));
             AddAssert("and lines coming in all round it", () => linesBeforeLogo, () => Is.GreaterThan(75));
             AddAssert("under the flash at full strength from its first frame", () => flashOverLogo[0], () => Is.EqualTo(1).Within(0.01));

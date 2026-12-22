@@ -53,17 +53,17 @@ namespace typebeat.Game.Screens.Menu
         /// <summary>
         /// How wide it would grow by the reveal if it did not shrink again.
         /// </summary>
-        private const float largest_width = 0.35f;
+        private const float largest_width = 0.17f;
 
         /// <summary>
         /// How wide it has shrunk to at the reveal.
         /// </summary>
-        private const float end_width = 0.1f;
+        private const float end_width = 0.01f;
 
         /// <summary>
         /// The power it grows by. The higher it is, the slower it starts and the faster it grows at the end.
         /// </summary>
-        private const double growth = 3;
+        private const double growth = 1.5;
 
         /// <summary>
         /// The power it shrinks by. High enough that it only does in the last few frames.
