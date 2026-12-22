@@ -295,7 +295,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("line active", () => engine.ActiveLineIndex == 0);
         }
 
-        /// <summary>One edit by the phone's keyboard: <paramref name="erased"/> characters taken away, then <paramref name="text"/> added.</summary>
+        /// <summary>One edit by the phone's keyboard.</summary>
+        /// <param name="text">What it adds.</param>
+        /// <param name="erased">How many characters it takes away first.</param>
         /// <param name="textComesLate">Whether the commit is seen a frame after its keys.</param>
         private void typeOnScreen(string text, int erased = 0, bool textComesLate = false) => AddStep($"\"{text}\" on screen", () =>
         {
