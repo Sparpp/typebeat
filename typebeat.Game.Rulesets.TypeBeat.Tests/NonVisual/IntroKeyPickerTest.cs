@@ -19,9 +19,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void NoKeyRepeatsBeforeAllHaveLit([Values(1, 2, 3)] int seed)
         {
             var picker = new IntroKeyPicker(new Random(seed).Next);
-            int keys = IntroKeyboard.KeyPositions.Count;
+            var others = Enumerable.Range(0, IntroKeyboard.KeyPositions.Count).Where(key => key != IntroKeyboard.SPACE_BAR).ToList();
 
-            Assert.That(Enumerable.Range(0, keys).Select(_ => picker.Pick(Array.Empty<int>())), Is.EquivalentTo(Enumerable.Range(0, keys)));
+            Assert.That(others.Select(_ => picker.Pick(Array.Empty<int>())), Is.EquivalentTo(others), "but for the space bar, which has to be asked for");
         }
 
         [Test]

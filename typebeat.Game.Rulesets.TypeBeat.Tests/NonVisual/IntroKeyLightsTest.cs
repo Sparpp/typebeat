@@ -56,6 +56,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void TheSpaceBarLightsUpTwoToFourTimes()
+        {
+            var times = new HashSet<int>();
+
+            for (int seed = 0; seed < 100; seed++)
+            {
+                var lights = new IntroKeyLights(duration, new Random(seed).Next);
+                var lit = Enumerable.Range(0, duration).Select(time => lights.LitAt(time).Contains(IntroKeyboard.SPACE_BAR)).ToList();
+
+                Assert.That(lit[^1], Is.False, "the last time is over before the end");
+                times.Add(lit.Zip(lit.Prepend(false), (now, before) => now && !before).Count(started => started));
+            }
+
+            Assert.That(times, Is.EquivalentTo(new[] { 2, 3, 4 }));
+        }
+
+        [Test]
         public void EachLightsUpAsALineOfItsOwnReachesTheKeyboard([Values(1, 2, 3)] int seed)
         {
             var lights = new IntroKeyLights(duration, new Random(seed).Next);

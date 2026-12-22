@@ -63,6 +63,13 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         private readonly List<float> edges = new List<float>();
 
+        /// <summary>
+        /// When the space bar is still to light up: from when on, and by when at the latest.
+        /// </summary>
+        private readonly Queue<(double From, double Latest)> spaceBarTurns = new Queue<(double, double)>();
+
+        private double spaceBarLitLast = double.NegativeInfinity;
+
         /// <param name="duration">How long the build up takes, in ms.</param>
         /// <param name="random">Gives a random number from 0 up to, but not including, the number it is given.</param>
         public IntroKeyLights(double duration, Func<int, int> random)
@@ -71,6 +78,17 @@ namespace typebeat.Game.Screens.Menu
             growth = Math.Log(speed_up) / duration;
             picker = new IntroKeyPicker(random);
             Count = startedBy(duration + TRAVEL);
+
+            // The space bar lights up two to four times, at random but spread over the build up, the last of them over before the end.
+            // Each is early enough for the rest to fit in after it.
+            double lastStart = duration - LIGHT_LENGTH;
+            int times = 2 + random(3);
+
+            for (int i = 0; i < times; i++)
+            {
+                double from = lastStart * i / times;
+                spaceBarTurns.Enqueue((from + random((int)(lastStart / times)), lastStart - (times - 1 - i) * 3 * LIGHT_LENGTH));
+            }
         }
 
         /// <summary>
@@ -105,11 +123,23 @@ namespace typebeat.Game.Screens.Menu
             // One that lights up while others are still lit is never one of those.
             while (keys.Count < count)
             {
-                // Past the end, where they would no longer be seen, there can be more than there are keycaps.
-                int stillLit = Math.Max(startedBy(startOf(keys.Count) - LIGHT_LENGTH), keys.Count - (IntroKeyboard.KeyPositions.Count - 1));
-                keys.Add(picker.Pick(keys.GetRange(stillLit, keys.Count - stillLit)));
+                // Past the end, where they would no longer be seen, there can be more than there are keycaps. One besides the space bar
+                // always has to be free.
+                int stillLit = Math.Max(startedBy(startOf(keys.Count) - LIGHT_LENGTH), keys.Count - (IntroKeyboard.KeyPositions.Count - 2));
+                double start = startOf(keys.Count);
 
-                double start = startOf(keys.Count - 1);
+                // It stays out for at least as long as it was lit.
+                bool spaceBarReady = spaceBarTurns.TryPeek(out var turn) && start >= spaceBarLitLast + 2 * LIGHT_LENGTH;
+                bool spaceBarNow = spaceBarReady && startOf(keys.Count + 1) > turn.Latest;
+
+                keys.Add(picker.Pick(keys.GetRange(stillLit, keys.Count - stillLit), spaceBarReady && start >= turn.From, spaceBarNow));
+
+                if (keys[^1] == IntroKeyboard.SPACE_BAR)
+                {
+                    spaceBarTurns.Dequeue();
+                    spaceBarLitLast = start;
+                }
+
                 directions.Add(pickDirection(keys[^1]));
                 edges.Add(IntroKeyboard.EdgeAt(turnsOf(directions[^1])) * IntroKeyboard.WidthAt(start / duration));
             }

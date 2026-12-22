@@ -15,7 +15,7 @@ namespace typebeat.Game.Screens.Menu
     /// The randomness is balanced. None that is still lit is picked, nor one next to those while there is another, so they only
     /// clump together once too many are lit to avoid it. Of the rest it is one that has come up the fewest times, and one of the
     /// three that best centre the last few on the middle of the keyboard, with a lean towards keys far from the last one. So the
-    /// light keeps moving about and never drifts to one side.
+    /// light keeps moving about and never drifts to one side. The space bar is left out of that and only picked when asked for.
     /// </remarks>
     public class IntroKeyPicker
     {
@@ -33,17 +33,28 @@ namespace typebeat.Game.Screens.Menu
         /// The next key to light up, as its place in <see cref="IntroKeyboard.KeyPositions"/>.
         /// </summary>
         /// <param name="lit">The keys still lit.</param>
-        public int Pick(IReadOnlyCollection<int> lit)
+        /// <param name="spaceBarDue">Whether to pick the space bar, as soon as it can be without clumping where that can be avoided.</param>
+        /// <param name="spaceBarNow">Whether to pick it whatever is lit.</param>
+        public int Pick(IReadOnlyCollection<int> lit, bool spaceBarDue = false, bool spaceBarNow = false)
         {
             var keys = IntroKeyboard.KeyPositions;
 
-            var candidates = Enumerable.Range(0, keys.Count).Where(k => !lit.Contains(k)).ToList();
-            candidates = fewest(candidates, k => lit.Count(other => IntroKeyboard.KeysTouch(k, other)));
+            int litNextTo(int key) => lit.Count(other => IntroKeyboard.KeysTouch(key, other));
+
+            var candidates = Enumerable.Range(0, keys.Count).Where(k => k != IntroKeyboard.SPACE_BAR && !lit.Contains(k)).ToList();
+            candidates = fewest(candidates, litNextTo);
+
+            // Those next to it are left alone meanwhile, so it soon has room.
+            if (spaceBarDue)
+                candidates = fewest(candidates, k => IntroKeyboard.KeysTouch(k, IntroKeyboard.SPACE_BAR) ? 1 : 0);
+
             candidates = fewest(candidates, k => timesPicked[k]);
 
             int pick;
 
-            if (recent.Count == 0)
+            if (spaceBarNow || (spaceBarDue && (litNextTo(IntroKeyboard.SPACE_BAR) == 0 || litNextTo(candidates[0]) > 0)))
+                pick = IntroKeyboard.SPACE_BAR;
+            else if (recent.Count == 0)
                 pick = candidates[random(candidates.Count)];
             else
             {

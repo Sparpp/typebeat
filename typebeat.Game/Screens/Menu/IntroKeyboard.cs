@@ -173,6 +173,11 @@ namespace typebeat.Game.Screens.Menu
 
         private static readonly float[] key_widths = Geometry.CreateKeyWidths();
 
+        /// <summary>
+        /// The space bar's place in <see cref="KeyPositions"/>.
+        /// </summary>
+        public static readonly int SPACE_BAR = Array.IndexOf(key_widths, key_widths.Max());
+
         private static readonly IReadOnlyList<Geometry.Face> rest_faces = Geometry.CreateRestFaces();
 
         /// <summary>
