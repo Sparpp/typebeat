@@ -7,9 +7,11 @@ be merged instead of copied by hand.
 ## How it fits together
 
 - **`vendor/osu`**: upstream osu!, reshaped to look like type!beat.
-  - `osu.Game` → `typebeat.Game`, `osu.Desktop` → `typebeat.Desktop`
-  - The other rulesets, tests, mobile and tournament projects are left out
-  - `osu.Game` / `osu.Desktop` are renamed inside every text file
+  - `osu.Game` → `typebeat.Game`, `osu.Desktop` → `typebeat.Desktop`,
+    `osu.Android` → `typebeat.Android`
+  - The other rulesets, tests, iOS and tournament projects are left out, and so are
+    osu!'s icons in the Android project, which only osu! may use
+  - `osu.Game` and the others are renamed inside every text file
   - One commit per upstream commit. Trailers say which upstream commit it is,
     when it landed, and which osu! releases it completes:
     `Upstream: ppy/osu@<sha>`, `Upstream-Date:`, `Upstream-Release:`
@@ -17,6 +19,11 @@ be merged instead of copied by hand.
   as an ancestor of type!beat, without changing any type!beat file.
 - **After that**: merging vendor/osu is a normal git merge. It only conflicts
   where type!beat and osu! changed the same lines.
+- **The Android project** came in later (2026-12-21) and by hand, as osu! had it
+  at the last commit merged. The next `build_vendor.py` puts it on vendor/osu in
+  one commit, and `merge_steps.sh` records it with another "ours" merge.
+  Building it takes more than the desktop game does (see docs/phones.md), so
+  `merge_steps.sh` leaves that to you when a step touched them.
 
 ## Which osu! version are we on?
 

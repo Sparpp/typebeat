@@ -60,6 +60,7 @@ Tests (`typebeat.Game.Rulesets.TypeBeat.Tests`), for the real-map pins whose map
 | `typebeat.Game` | Game shell, menus, editor, and online client (shared osu!-framework layer) |
 | `typebeat.Game.Rulesets.TypeBeat` | The typing ruleset: scoring, lyric stage, timing engine |
 | `typebeat.Desktop` | Desktop entry point and packaging |
+| `typebeat.Android` | The phone and tablet app, see [docs/phones.md](docs/phones.md) |
 | `lyriclab/` | Standalone Python tool that auto-aligns lyrics to audio into word/syllable timing |
 
 ## Licence

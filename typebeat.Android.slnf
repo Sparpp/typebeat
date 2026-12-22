@@ -1,0 +1,10 @@
+{
+  "solution": {
+    "path": "typebeat.sln",
+    "projects": [
+      "typebeat.Android\\typebeat.Android.csproj",
+      "typebeat.Game.Rulesets.TypeBeat\\typebeat.Game.Rulesets.TypeBeat.csproj",
+      "typebeat.Game\\typebeat.Game.csproj"
+    ]
+  }
+}

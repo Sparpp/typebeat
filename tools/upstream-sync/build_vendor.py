@@ -2,9 +2,10 @@
 """Extend the vendor/osu branch with new upstream osu! commits.
 
 vendor/osu holds upstream osu!, reshaped to look like type!beat:
-  - osu.Game -> typebeat.Game, osu.Desktop -> typebeat.Desktop
-  - the other rulesets, tests, mobile and tournament projects left out
-  - `osu.Game` / `osu.Desktop` renamed to `typebeat.*` inside every text file
+  - osu.Game -> typebeat.Game, osu.Desktop -> typebeat.Desktop, and the same
+    for osu.Android, without osu!'s icons
+  - the other rulesets, tests, iOS and tournament projects left out
+  - `osu.Game` and the others renamed to `typebeat.*` inside every text file
 
 Each upstream commit on ppy/osu master becomes one vendor/osu commit, with
 trailers that merge_steps.sh copies into tools/upstream-sync/UPSTREAM:
@@ -26,8 +27,11 @@ import os, re, subprocess, sys, tempfile
 TIP = sys.argv[1] if len(sys.argv) > 1 else 'ppy/master'
 BRANCH = 'refs/heads/vendor/osu'
 
-DIR_MAP = {'osu.Game/': 'typebeat.Game/', 'osu.Desktop/': 'typebeat.Desktop/'}
+DIR_MAP = {'osu.Game/': 'typebeat.Game/', 'osu.Desktop/': 'typebeat.Desktop/',
+           'osu.Android/': 'typebeat.Android/'}
 FILE_MAP = {
+    'osu.Android.props': 'typebeat.Android.props',
+    'osu.Android.slnf': 'typebeat.Android.slnf',
     'osu.sln.DotSettings': 'typebeat.sln.DotSettings',
     'osu.TestProject.props': 'typebeat.TestProject.props',
     'osu.licenseheader': 'typebeat.licenseheader',
@@ -36,10 +40,13 @@ KEEP_ROOT = {'.config/', '.editorconfig', '.gitattributes', '.gitignore', '.run/
              'CodeAnalysis/', 'Directory.Build.props', 'FodyWeavers.xml', 'InspectCode.ps1',
              'InspectCode.sh', 'LICENCE', 'UseLocalFramework.ps1', 'UseLocalFramework.sh',
              'UseLocalResources.ps1', 'UseLocalResources.sh', 'app.manifest', 'assets/', 'global.json'}
+# osu!'s icons, which only osu! may use.
+LEFT_OUT = re.compile(r'osu\.Android/.*\.png|osu\.Android/Resources/drawable/.*')
 # Known quirk, kept for stable history: this also turns upstream's `ppy.osu.Game.Resources`
 # package into `ppy.typebeat.Game.Resources` on vendor/osu. type!beat uses its own
 # `typebeat.Game.Resources` package, so that line never applies anyway.
-REPLACE = [(b'osu.Game', b'typebeat.Game'), (b'osu.Desktop', b'typebeat.Desktop')]
+REPLACE = [(b'osu.Game', b'typebeat.Game'), (b'osu.Desktop', b'typebeat.Desktop'),
+           (b'osu.Android', b'typebeat.Android')]
 
 SIGN = ['-c', 'user.name=lauriys', '-c', 'user.email=laura@iys.io', '-c', 'gpg.format=ssh',
         '-c', 'user.signingkey=' + os.path.expanduser('~/.ssh/typebeat_signing')]
@@ -50,11 +57,12 @@ def git(*args, input=None, env=None):
 
 
 def map_path(p):
+    if LEFT_OUT.fullmatch(p):
+        return None
     for src, dst in DIR_MAP.items():
         if p.startswith(src):
             new = dst + p[len(src):]
-            return new.replace('/osu.Game.csproj', '/typebeat.Game.csproj') \
-                      .replace('/osu.Desktop.csproj', '/typebeat.Desktop.csproj')
+            return new.replace('/' + src[:-1] + '.csproj', '/' + dst[:-1] + '.csproj')
     if p in FILE_MAP:
         return FILE_MAP[p]
     for k in KEEP_ROOT:
@@ -103,6 +111,23 @@ pending_releases = []
 idx = tempfile.mktemp(prefix='vendor-index-')
 env = dict(os.environ, GIT_INDEX_FILE=idx)
 git('read-tree', parent, env=env)
+
+# type!beat took the Android project up in December 2026, by hand, as it was at the
+# last upstream commit merged. It joins vendor/osu the same way, once, in a commit
+# merge_steps.sh only records, so that upstream's later changes to it merge like any other.
+if not git('ls-tree', parent, 'typebeat.Android'):
+    lines = []
+    for entry in git('ls-tree', '-r', '-z', last_upstream).decode().split('\0')[:-1]:
+        info, path = entry.split('\t', 1)
+        mode, _, sha = info.split()
+        new = map_path(path)
+        if new and new.startswith('typebeat.Android'):
+            lines.append(f'{mode} {transform_blob(sha)}\t{new}\n')
+    git('update-index', '--add', '--index-info', input=''.join(lines).encode(), env=env)
+    tree = git('write-tree', env=env).decode().strip()
+    date = git('log', '-1', '--format=%cI', last_upstream).decode().strip()
+    body = f'Add the Android project\n\nAlready-Merged: yes\nUpstream: ppy/osu@{last_upstream}\nUpstream-Date: {date}\n'
+    parent = git(*SIGN, 'commit-tree', '-S', tree, '-p', parent, input=body.encode()).decode().strip()
 
 made = skipped = 0
 for c in git('rev-list', '--reverse', '--first-parent', f'{last_upstream}..{TIP}').decode().split():

@@ -48,3 +48,21 @@ When `sync/vendor` moves on, rebase this branch onto it.
   suppressed in Directory.Build.props, each with its reason; the colour
   profile one stays open. Drop the suppressions once osu-framework moves to
   a fixed ImageSharp.
+- **The Android app** (2026-12-21), osu.Android as of the last
+  merged commit plus #39029 (CoreCLR on Android). docs/phones.md says how it
+  works. What differs from upstream, and stays that way in a sync:
+  - The app is `sh.typebeat.game`, with type!beat's icons. osu!'s are left out
+    by build_vendor.py.
+  - Plays are typed on the phone's own keyboard, so a play follows how the
+    phone is held where upstream asks each ruleset for an orientation
+    (`MobileUtils`), and none of upstream's touch settings are in: they are for
+    tapping circles.
+  - `OsuGame.AllowEditing` hides the editor and importing on phones.
+  - `MobileUpdateNotifier` asks the website for new versions, not GitHub.
+  - The test projects for phones are not in.
+  - `HighPerformanceSessionManager` moved from typebeat.Desktop to typebeat.Game,
+    where upstream has it, because the Android app uses it too.
+- **Gameplay catches up after falling behind the song** (2026-12-21). Upstream's
+  guard against wrong times from BASS also stopped gameplay for good once it
+  was more than 500 ms late, which a slow phone manages
+  (`ReferenceClockGuard`, upstream's open ppy/osu#34733).

@@ -12,6 +12,8 @@
 # - upstream edited a file type!beat deleted: stays deleted
 # - .csproj conflicts that are only PackageReference versions: upstream's versions win
 # - anything rerere has seen before (rerere is on for every merge here)
+# - a commit marked "Already-Merged", which adds what type!beat has already: recorded,
+#   with type!beat's files kept as they are
 #
 # Every merge also rewrites tools/upstream-sync/UPSTREAM, so the version merged so far is
 # recorded in each commit.
@@ -57,7 +59,9 @@ for c in $(git rev-list --reverse HEAD.."$TIP"); do
   guard
   subj=$(git log -1 --format=%s "$c")
   echo "merge ${c:0:8} $subj" | tee -a "$LOG"
-  if ! "${G[@]}" merge -q --no-ff --no-commit "$c" >/dev/null 2>&1; then
+  strategy=()
+  git log -1 --format=%B "$c" | grep -q '^Already-Merged:' && strategy=(-s ours)
+  if ! "${G[@]}" merge -q --no-ff --no-commit "${strategy[@]}" "$c" >/dev/null 2>&1; then
     git status --porcelain | awk '$1=="DU"{print $2}' | xargs -r git rm -q
     for f in $(git diff --name-only --diff-filter=U | grep '\.csproj$'); do
       python3 "$HERE/auto_csproj.py" "$f" && git add "$f" && echo "  package versions: upstream's" | tee -a "$LOG"

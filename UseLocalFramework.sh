@@ -6,7 +6,7 @@
 # https://github.com/ppy/osu-framework/wiki/Testing-local-framework-checkout-with-other-projects
 
 GAME_CSPROJ="typebeat.Game/typebeat.Game.csproj"
-ANDROID_PROPS="osu.Android.props"
+ANDROID_PROPS="typebeat.Android.props"
 IOS_PROPS="osu.iOS.props"
 SLN="typebeat.sln"
 
@@ -24,7 +24,7 @@ dotnet add $ANDROID_PROPS reference ../osu-framework/osu.Framework.Android/osu.F
 dotnet add $IOS_PROPS reference ../osu-framework/osu.Framework.iOS/osu.Framework.iOS.csproj
 
 # workaround for dotnet add not inserting $(MSBuildThisFileDirectory) on props files
-sed -i.bak 's:"..\\osu-framework:"$(MSBuildThisFileDirectory)..\\osu-framework:g' ./osu.Android.props && rm osu.Android.props.bak
+sed -i.bak 's:"..\\osu-framework:"$(MSBuildThisFileDirectory)..\\osu-framework:g' ./typebeat.Android.props && rm typebeat.Android.props.bak
 sed -i.bak 's:"..\\osu-framework:"$(MSBuildThisFileDirectory)..\\osu-framework:g' ./osu.iOS.props && rm osu.iOS.props.bak
 
 # needed because iOS framework nupkg includes a set of properties to work around certain issues during building,
@@ -38,8 +38,8 @@ tmp=$(mktemp)
 jq '.solution.projects += ["../osu-framework/osu.Framework/osu.Framework.csproj", "../osu-framework/osu.Framework.NativeLibs/osu.Framework.NativeLibs.csproj"]' typebeat.Desktop.slnf > $tmp
 mv -f $tmp typebeat.Desktop.slnf
 
-jq '.solution.projects += ["../osu-framework/osu.Framework/osu.Framework.csproj", "../osu-framework/osu.Framework.NativeLibs/osu.Framework.NativeLibs.csproj", "../osu-framework/osu.Framework.Android/osu.Framework.Android.csproj"]' osu.Android.slnf > $tmp
-mv -f $tmp osu.Android.slnf
+jq '.solution.projects += ["../osu-framework/osu.Framework/osu.Framework.csproj", "../osu-framework/osu.Framework.NativeLibs/osu.Framework.NativeLibs.csproj", "../osu-framework/osu.Framework.Android/osu.Framework.Android.csproj"]' typebeat.Android.slnf > $tmp
+mv -f $tmp typebeat.Android.slnf
 
 jq '.solution.projects += ["../osu-framework/osu.Framework/osu.Framework.csproj", "../osu-framework/osu.Framework.NativeLibs/osu.Framework.NativeLibs.csproj", "../osu-framework/osu.Framework.iOS/osu.Framework.iOS.csproj"]' osu.iOS.slnf > $tmp
 mv -f $tmp osu.iOS.slnf

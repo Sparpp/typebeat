@@ -4,7 +4,7 @@
 # https://github.com/ppy/osu-framework/wiki/Testing-local-framework-checkout-with-other-projects
 
 $GAME_CSPROJ="typebeat.Game/typebeat.Game.csproj"
-$ANDROID_PROPS="osu.Android.props"
+$ANDROID_PROPS="typebeat.Android.props"
 $IOS_PROPS="osu.iOS.props"
 $SLN="typebeat.sln"
 
@@ -22,7 +22,7 @@ dotnet add $ANDROID_PROPS reference ../osu-framework/osu.Framework.Android/osu.F
 dotnet add $IOS_PROPS reference ../osu-framework/osu.Framework.iOS/osu.Framework.iOS.csproj;
 
 # workaround for dotnet add not inserting $(MSBuildThisFileDirectory) on props files
-(Get-Content "osu.Android.props") -replace "`"..\\osu-framework", "`"`$(MSBuildThisFileDirectory)..\osu-framework" | Set-Content "osu.Android.props"
+(Get-Content "typebeat.Android.props") -replace "`"..\\osu-framework", "`"`$(MSBuildThisFileDirectory)..\osu-framework" | Set-Content "typebeat.Android.props"
 (Get-Content "osu.iOS.props") -replace "`"..\\osu-framework", "`"`$(MSBuildThisFileDirectory)..\osu-framework" | Set-Content "osu.iOS.props"
 
 # needed because iOS framework nupkg includes a set of properties to work around certain issues during building,
@@ -44,10 +44,10 @@ $SLNF.solution.projects += ("../osu-framework/osu.Framework/osu.Framework.csproj
 ConvertTo-Json $SLNF | Out-File $TMP -Encoding UTF8
 Move-Item -Path $TMP -Destination "typebeat.Desktop.slnf" -Force
 
-$SLNF=Get-Content "osu.Android.slnf" | ConvertFrom-Json
+$SLNF=Get-Content "typebeat.Android.slnf" | ConvertFrom-Json
 $SLNF.solution.projects += ("../osu-framework/osu.Framework/osu.Framework.csproj", "../osu-framework/osu.Framework.NativeLibs/osu.Framework.NativeLibs.csproj", "../osu-framework/osu.Framework.Android/osu.Framework.Android.csproj")
 ConvertTo-Json $SLNF | Out-File $TMP -Encoding UTF8
-Move-Item -Path $TMP -Destination "osu.Android.slnf" -Force
+Move-Item -Path $TMP -Destination "typebeat.Android.slnf" -Force
 
 $SLNF=Get-Content "osu.iOS.slnf" | ConvertFrom-Json
 $SLNF.solution.projects += ("../osu-framework/osu.Framework/osu.Framework.csproj", "../osu-framework/osu.Framework.NativeLibs/osu.Framework.NativeLibs.csproj", "../osu-framework/osu.Framework.iOS/osu.Framework.iOS.csproj")

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The lime of the key's frame in the logo. -->
+    <color name="ic_launcher_background">#DAF565</color>
+</resources>

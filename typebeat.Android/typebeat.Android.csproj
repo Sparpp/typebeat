@@ -1,0 +1,25 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\typebeat.Android.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>typebeat.Android</RootNamespace>
+    <AssemblyName>typebeat.Android</AssemblyName>
+    <Version>0.0.0</Version>
+    <ApplicationVersion Condition=" '$(ApplicationVersion)' == '' ">1</ApplicationVersion>
+    <ApplicationDisplayVersion Condition=" '$(ApplicationDisplayVersion)' == '' ">$(Version)</ApplicationDisplayVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\typebeat.Game.Rulesets.TypeBeat\typebeat.Game.Rulesets.TypeBeat.csproj" />
+    <ProjectReference Include="..\typebeat.Game\typebeat.Game.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Essentials" Version="8.0.3" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The Japanese dictionary (see AndroidJapaneseDictionary). The ruleset project's reference to it, whose version this
+         must be, copies it next to a computer's game but not into the app. -->
+    <PackageReference Include="LibNMeCab.IpaDicBin" Version="0.10.0" GeneratePathProperty="true" ExcludeAssets="build" />
+    <AndroidAsset Include="$(PkgLibNMeCab_IpaDicBin)\content\IpaDic\*" Link="Assets\IpaDic\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

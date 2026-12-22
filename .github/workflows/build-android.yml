@@ -1,0 +1,148 @@
+# Builds the Android app, signs it and puts it on the website: the same box and the same way as
+# build-linux.yml, which explains the parts shared with it. Manual trigger only.
+#
+# ---------------------------------------------------------------------------------------------
+# REQUIRED GITHUB SECRETS (repo Settings -> Secrets and variables -> Actions)
+#   DEPLOY_SSH_KEY_B64         As in build-linux.yml.
+#   ANDROID_KEYSTORE_B64       Single-line base64 of the app's signing key: a keystore file (.jks)
+#                              holding one key, under the alias "typebeat".
+#   ANDROID_KEYSTORE_PASSWORD  That file's password, which is its key's too.
+#
+# KEEP THE KEYSTORE AND ITS PASSWORD, in more than one place. A phone installs an update only if it is
+# signed with the key of the version it replaces: without that key every player would have to remove
+# the game, and what they have in it, to get another version. The "Check the signing key" step
+# compares the new app with the one on the website and stops at a different key.
+#
+# SERVER CONFIG
+#   None. The website's TYPEBEAT_GAME_DOWNLOAD_ANDROID defaults to the name used here.
+#
+# THE UPDATE NOTICE
+#   releases.android.json is read by the app itself (MobileUpdateNotifier), which then says there is a
+#   new version. It has the shape of the desktop feeds next to it but is not one of them: the prune in
+#   the other workflows and in ship-client.ps1 leaves it alone.
+# ---------------------------------------------------------------------------------------------
+
+name: Build & Deploy (Android)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (yyyy.Mdd.r, e.g. 2026.1222.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency: production-android-deploy
+
+env:
+  VERSION: ${{ inputs.version }}
+  DEPLOY_HOST: 46.62.142.5
+  DEPLOY_USER: root
+  APP_CONTAINER: typebeat-web-app-1
+  APK_NAME: typebeat-android.apk
+  DOWNLOAD_URL: https://typebeat.sh/download/game-android
+
+jobs:
+  build-deploy-android:
+    # For the Java (17) and Android tools that come with it.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      # Android tells versions apart by a whole number, which must grow with every release:
+      # 2026.1222.3 is 261222003.
+      - name: Check the version
+        run: |
+          echo "$VERSION" | grep -qE '^20[0-9]{2}\.[0-9]{3,4}\.[0-9]{1,3}$' \
+            || { echo "::error::version must be yyyy.Mdd.r (e.g. 2026.1222.0)"; exit 1; }
+          IFS=. read -r year day revision <<< "$VERSION"
+          echo "VERSION_CODE=$(( (10#$year - 2000) * 10000000 + 10#$day * 1000 + 10#$revision ))" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install the .NET Android workload
+        run: dotnet workload install android
+
+      - name: Build and sign
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_B64" && test -n "$KEYSTORE_PASSWORD" \
+            || { echo "::error::ANDROID_KEYSTORE_B64 or ANDROID_KEYSTORE_PASSWORD is not set, see the top of this file"; exit 1; }
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/typebeat.jks"
+          dotnet publish typebeat.Android/typebeat.Android.csproj -c Release \
+            -p:Version="$VERSION" -p:ApplicationVersion="$VERSION_CODE" -p:ApplicationDisplayVersion="$VERSION" \
+            -p:AndroidKeyStore=true -p:AndroidSigningKeyStore="$RUNNER_TEMP/typebeat.jks" -p:AndroidSigningKeyAlias=typebeat \
+            -p:AndroidSigningStorePass=env:KEYSTORE_PASSWORD -p:AndroidSigningKeyPass=env:KEYSTORE_PASSWORD \
+            -o publish-android
+          rm "$RUNNER_TEMP/typebeat.jks"
+          mv publish-android/sh.typebeat.game-Signed.apk "$APK_NAME"
+          # What nothing else would notice the absence of: the audio library, and the Japanese dictionary.
+          unzip -l "$APK_NAME" > contents.txt
+          for f in lib/arm64-v8a/libbass.so assets/IpaDic/sys.dic; do
+            grep -qF " $f" contents.txt || { echo "::error::the app is missing $f"; exit 1; }
+          done
+          ls -l "$APK_NAME"
+
+      - name: Check the signing key
+        run: |
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          key() { "$APKSIGNER" verify --print-certs "$1" | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u; }
+          new=$(key "$APK_NAME")
+          test -n "$new" || { echo "::error::the app is not signed"; exit 1; }
+          echo "signed with the key $new"
+          rc=0
+          curl -fsSL --max-time 600 -o live.apk "$DOWNLOAD_URL" || rc=$?
+          if [ "$rc" -eq 22 ]; then
+            echo "No app on the website yet: this is the first."
+          elif [ "$rc" -ne 0 ]; then
+            echo "::error::could not get the app on the website to compare its key (curl exit $rc)"; exit 1
+          elif [ "$(key live.apk)" != "$new" ]; then
+            echo "::error::the app on the website is signed with another key, so nobody could install this one over it"; exit 1
+          else
+            echo "the same key as the app on the website"
+          fi
+
+      - name: Set up SSH
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY_B64 }}" | base64 -d > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keygen -y -f ~/.ssh/deploy_key > /dev/null && echo "deploy key parses OK"
+          echo "46.62.142.5 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPrS4lA2m05VkJuLeaodsTV42Co8p0GWCE+NeeA9Wb7E" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      # The app first and the feed after it, so that nobody is told about a version they can't get yet.
+      - name: Deploy to production
+        run: |
+          set -euo pipefail
+          SSH="ssh -i ~/.ssh/deploy_key ${DEPLOY_USER}@${DEPLOY_HOST}"
+          REMOTE_TMP="/tmp/typebeat-android-${VERSION}"
+
+          printf '{"Assets":[{"PackageId":"typebeat","Version":"%s","Type":"Full","FileName":"%s","SHA256":"%s","Size":%s}]}\n' \
+            "$VERSION" "$APK_NAME" "$(sha256sum "$APK_NAME" | cut -d' ' -f1)" "$(stat -c %s "$APK_NAME")" > releases.android.json
+          cat releases.android.json
+
+          $SSH "rm -rf ${REMOTE_TMP} && mkdir -p ${REMOTE_TMP}"
+          scp -i ~/.ssh/deploy_key "$APK_NAME" releases.android.json "${DEPLOY_USER}@${DEPLOY_HOST}:${REMOTE_TMP}/"
+
+          land() {
+            $SSH "set -e
+              docker exec ${APP_CONTAINER} mkdir -p '$2'
+              docker cp '${REMOTE_TMP}/$1' '${APP_CONTAINER}:$2/.incoming-$1'
+              docker exec ${APP_CONTAINER} mv -f '$2/.incoming-$1' '$2/$1'
+              echo 'deployed: $2/$1'"
+          }
+          land "$APK_NAME" /data/downloads
+          land releases.android.json /data/downloads/releases
+
+          $SSH "rm -rf ${REMOTE_TMP}"
+          echo "Android release ${VERSION} deployed."
