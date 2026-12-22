@@ -56,7 +56,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void EachTimeOneLightsUpItSendsOutARayOfItsOwnUntilTheScreenIsWhite([Values(1, 2, 3)] int seed)
+        public void EachTimeOneLightsUpItSendsOutARayOfItsOwnUntilTheyCoverTheScreen([Values(1, 2, 3)] int seed)
         {
             var lights = new IntroKeyLights(duration, new Random(seed).Next);
             var sent = new List<int>();
@@ -73,7 +73,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             {
                 Assert.That(lights.RaysAt(duration).Select(r => r.Ray), Is.EquivalentTo(Enumerable.Range(0, lights.Count)));
                 Assert.That(lights.RaysAt(duration).Select(r => r.Reach), Is.All.EqualTo(1));
-                Assert.That(lights.RayBrightnessAt(duration), Is.EqualTo(1));
+                Assert.That(lights.RayBrightnessAt(duration), Is.GreaterThan(lights.RayBrightnessAt(0)), "brighter than they started");
             });
         }
 

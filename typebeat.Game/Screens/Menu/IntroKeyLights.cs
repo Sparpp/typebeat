@@ -11,7 +11,7 @@ namespace typebeat.Game.Screens.Menu
     /// Which keycaps of the <see cref="IntroKeyboard"/> are lit up as the intro builds up to the reveal: one now and then at
     /// first, then steadily more at a time and more often, until most of them are lit at the end. Which ones is random: see
     /// <see cref="IntroKeyPicker"/>. Each time one lights up it also sends out a line, one of the <see cref="IntroRays"/>, which
-    /// stays. They all brighten together and cover the whole screen in white at the end.
+    /// stays. They all brighten together and cover the whole screen at the end.
     /// </summary>
     public class IntroKeyLights
     {
@@ -23,12 +23,12 @@ namespace typebeat.Game.Screens.Menu
         /// <summary>
         /// The pace they light up at to start with, as how many it would keep lit at a time.
         /// </summary>
-        private const double lit_at_start = 0.0743;
+        private const double lit_at_start = 0.1492;
 
         /// <summary>
         /// How many times as often they light up at the end as at the start. The pace grows by the same factor every moment in between.
         /// </summary>
-        private const double speed_up = 498;
+        private const double speed_up = 215;
 
         private const double starting_rate = lit_at_start / LIGHT_LENGTH;
 
@@ -38,8 +38,13 @@ namespace typebeat.Game.Screens.Menu
         private const double starting_brightness = 0.2;
 
         /// <summary>
-        /// The power the lines brighten by, from there to white at the end. The higher it is, the longer they stay dark and the faster
-        /// they turn white at the end.
+        /// How bright they are at the end, just before the flash.
+        /// </summary>
+        private const double final_brightness = 0.75;
+
+        /// <summary>
+        /// The power they brighten by from one to the other. The higher it is, the longer they stay dark and the faster they brighten at
+        /// the end.
         /// </summary>
         private const double brightening = 8;
 
@@ -108,7 +113,7 @@ namespace typebeat.Game.Screens.Menu
         /// <summary>
         /// How bright the lines are at <paramref name="time"/>, from 0 (black) to 1 (white).
         /// </summary>
-        public float RayBrightnessAt(double time) => (float)(starting_brightness + (1 - starting_brightness) * Math.Pow(Math.Clamp(time / duration, 0, 1), brightening));
+        public float RayBrightnessAt(double time) => (float)(starting_brightness + (final_brightness - starting_brightness) * Math.Pow(Math.Clamp(time / duration, 0, 1), brightening));
 
         /// <summary>
         /// Picks keycaps and their lines until there are <paramref name="count"/>.
