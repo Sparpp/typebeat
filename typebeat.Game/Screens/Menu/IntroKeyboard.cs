@@ -46,6 +46,21 @@ namespace typebeat.Game.Screens.Menu
         public const double SPIN_DURATION = 425;
 
         /// <summary>
+        /// How wide the keyboard is until it starts to grow, as <see cref="KeyboardWidth"/>.
+        /// </summary>
+        public const float START_WIDTH = 0.1f;
+
+        /// <summary>
+        /// How wide it has grown by the reveal.
+        /// </summary>
+        public const float END_WIDTH = 0.35f;
+
+        /// <summary>
+        /// The power it grows by from one to the other. The higher it is, the slower it starts and the faster it grows at the end.
+        /// </summary>
+        private const double growth = 3;
+
+        /// <summary>
         /// The focal length, in on-screen keyboard widths, at which the keyboard in pose 2 is exactly one keyboard width across.
         /// </summary>
         private const float focal_per_width = 3.931113f;
@@ -130,6 +145,11 @@ namespace typebeat.Game.Screens.Menu
         }
 
         /// <summary>
+        /// How wide the keyboard is part of the way through growing, from 0 at the start to 1 at the end.
+        /// </summary>
+        public static float WidthAt(double progress) => (float)(START_WIDTH + (END_WIDTH - START_WIDTH) * Math.Pow(Math.Clamp(progress, 0, 1), growth));
+
+        /// <summary>
         /// Where the middle of every keycap is from the middle of the keyboard, in key widths (right and away from the typist):
         /// row by row from the back, each row left to right.
         /// </summary>
@@ -185,7 +205,7 @@ namespace typebeat.Game.Screens.Menu
             private float spin = REST_SPIN;
             private float tilt = REST_TILT;
             private float elevation = REST_ELEVATION;
-            private float keyboardWidth = 0.1f;
+            private float keyboardWidth = START_WIDTH;
             private bool outlined = true;
             private readonly List<Vector2> positions = new List<Vector2> { new Vector2(0.5f) };
             private readonly HashSet<int> litKeys = new HashSet<int>();
