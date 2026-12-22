@@ -25,6 +25,7 @@ using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Input.StateChanges;
+using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Screens;
 using osu.Framework.Threading;
@@ -135,20 +136,41 @@ namespace typebeat.Game.Screens.Select
         private FillFlowContainer rightCluster = null!;
         private Container middleArea = null!;
 
-        // Back, mods, random and options as wedges from the sides of the screen, beside the ring of cards.
-        private HandWedgeMods modsWedge = null!;
-        private HandWedgeRandom randomWedge = null!;
-        private HandWedgeBack backWedge = null!;
-        private HandWedgeOptions optionsWedge = null!;
+        // Mods, random and what else the screen has as wedges from the sides of the screen, beside the ring of cards.
         private Container wedgeLayer = null!;
+
+        /// <summary>
+        /// The wedges on each side of the screen, from the bottom up.
+        /// </summary>
+        private HandWedge[] leftWedges = null!;
+
+        private HandWedge[] rightWedges = null!;
         private FooterButtonMods? modsButton;
         private FooterButtonRandom? randomButton;
 
         /// <summary>
-        /// Whether the mods and random buttons turn into wedges from the sides of the screen while the cards stand in a ring. Not on a
-        /// screen with buttons of its own beside them.
+        /// Whether the mods and random buttons turn into wedges from the sides of the screen while the cards stand in a ring.
         /// </summary>
         protected virtual bool ShowsRingWedges => false;
+
+        /// <summary>
+        /// The wedge below mods on the left side of the screen.
+        /// </summary>
+        protected virtual HandWedge CreateLowerLeftWedge() => new HandWedgeBack
+        {
+            Action = () => Footer?.TriggerBack(),
+        };
+
+        /// <summary>
+        /// The wedge above random on the right side of the screen.
+        /// </summary>
+        protected virtual HandWedge CreateUpperRightWedge() => new HandWedgeOptions();
+
+        /// <summary>
+        /// What the mods button says when hovered, if anything.
+        /// </summary>
+        protected virtual LocalisableString ModsTooltip => default;
+
         private Box rightGradientBackground = null!;
         private Container mainContent = null!;
         private SkinnableContainer skinnableContent = null!;
@@ -215,6 +237,31 @@ namespace typebeat.Game.Screens.Select
                 RequestRecommendedSelection = requestRecommendedSelection,
                 NewItemsPresented = newItemsPresented,
             };
+
+            modSelectOverlay = CreateModSelectOverlay();
+
+            leftWedges =
+            [
+                CreateLowerLeftWedge(),
+                new HandWedgeMods
+                {
+                    Mods = Mods,
+                    Ruleset = Ruleset,
+                    Overlay = modSelectOverlay,
+                    RequestDeselectAllMods = deselectAllMods,
+                    TooltipText = ModsTooltip,
+                },
+            ];
+
+            rightWedges =
+            [
+                new HandWedgeRandom
+                {
+                    NextRandom = nextRandom,
+                    PreviousRandom = previousRandom,
+                },
+                CreateUpperRightWedge(),
+            ];
 
             AddRangeInternal(new Drawable[]
             {
@@ -293,26 +340,7 @@ namespace typebeat.Game.Screens.Select
                                 {
                                     RelativeSizeAxes = Axes.Both,
                                     Padding = new MarginPadding { Bottom = -ScreenFooter.HEIGHT },
-                                    Children = new Drawable[]
-                                    {
-                                        modsWedge = new HandWedgeMods
-                                        {
-                                            Mods = Mods,
-                                            Ruleset = Ruleset,
-                                            Action = () => modSelectOverlay.ToggleVisibility(),
-                                            RequestDeselectAllMods = deselectAllMods,
-                                        },
-                                        randomWedge = new HandWedgeRandom
-                                        {
-                                            NextRandom = nextRandom,
-                                            PreviousRandom = previousRandom,
-                                        },
-                                        backWedge = new HandWedgeBack
-                                        {
-                                            Action = () => Footer?.TriggerBack(),
-                                        },
-                                        optionsWedge = new HandWedgeOptions(),
-                                    },
+                                    Children = [..leftWedges, ..rightWedges],
                                 },
                                 // The panels are in front of the hand. They never reach down to its cards (see Update), but the band
                                 // of the screen the hand takes input in reaches up beside them.
@@ -396,7 +424,7 @@ namespace typebeat.Game.Screens.Select
                     skinnableContent.Add(new SongSelectHand());
             };
 
-            LoadComponent(modSelectOverlay = CreateModSelectOverlay());
+            LoadComponent(modSelectOverlay);
 
             configBackgroundBlur = config.GetBindable<bool>(OsuSetting.SongSelectBackgroundBlur);
             configBackgroundBlur.BindValueChanged(_ =>
@@ -437,6 +465,7 @@ namespace typebeat.Game.Screens.Select
                 Mods = Mods,
                 Ruleset = Ruleset,
                 RequestDeselectAllMods = deselectAllMods,
+                TooltipText = ModsTooltip,
             },
             randomButton = new FooterButtonRandom
             {
@@ -565,7 +594,13 @@ namespace typebeat.Game.Screens.Select
             // Each wing is a plain rectangle, as low as it may reach above the hand at its inner edge.
             if ((screenSize, handScale) != lastLayout)
             {
-                wingBottom = Math.Max(0, HandGeometry.PanelBottomAt(screenSize.X / 2 - wingWidth, screenSize, handScale));
+                wingBottom = HandGeometry.PanelBottomAt(screenSize.X / 2 - wingWidth, screenSize, handScale);
+
+                // Nor over the wedges below it.
+                if (ShowsRingWedges)
+                    wingBottom = Math.Min(wingBottom, screenSize.Y - leftWedges.Select((w, i) => i * wedge_step + w.ReachUp).Max() - HandWedge.SPACING);
+
+                wingBottom = Math.Max(0, wingBottom);
                 centreBottom = HandGeometry.PanelBottomAt(0, screenSize, handScale);
                 lastLayout = (screenSize, handScale);
             }
@@ -596,20 +631,29 @@ namespace typebeat.Game.Screens.Select
             middleArea.Size = new Vector2(rightCluster.Width, Math.Max(0, HandGeometry.RowTop(screenSize, handScale) + no_results_reach - placeholderTop));
 
 
-            updateRingWedges(screenSize, handScale);
+            updateRingWedges(screenSize);
         }
 
-        private void updateRingWedges(Vector2 screenSize, float handScale)
+        /// <summary>
+        /// From one wedge to the one above it.
+        /// </summary>
+        private const float wedge_step = HandWedge.HEIGHT + HandWedge.SPACING;
+
+        private void updateRingWedges(Vector2 screenSize)
         {
-            bool overlayShown = modSelectOverlay.State.Value == Visibility.Visible;
             bool wedges = ShowsRingWedges && modsButton != null && randomButton != null;
+            bool shown = wedges && this.IsCurrentScreen();
 
-            randomWedge.Shown = backWedge.Shown = optionsWedge.Shown = wedges && !overlayShown && this.IsCurrentScreen();
+            // While a wedge's overlay is open (mod select), that wedge stays where it is and is what closes it, and the others make way. It
+            // is in front of the overlay meanwhile, on the footer, which is: the footer's own button would be at another place, halfway up
+            // the side of the screen.
+            HandWedge? opened = null;
 
-            // While mod select is open, the mods wedge stays where it is and is what closes it. It is in front of mod select meanwhile, on
-            // the footer, which is: the footer's own mods button would be at another place, halfway up the side of the screen.
-            modsWedge.Shown = wedges && this.IsCurrentScreen();
-            placeModsWedge(wedges && overlayShown && this.IsCurrentScreen() ? Footer?.InFront : null);
+            foreach (var wedge in leftWedges.Concat(rightWedges))
+            {
+                if (wedge.Overlay?.State.Value == Visibility.Visible)
+                    opened ??= wedge;
+            }
 
             if (modsButton != null)
                 modsButton.Alpha = wedges ? 0 : 1;
@@ -617,45 +661,44 @@ namespace typebeat.Game.Screens.Select
             if (randomButton != null)
                 randomButton.Alpha = wedges ? 0 : 1;
 
-            // At the sides of the screen, with the ring filling the space between them (see HandGeometry.RingShapeFor): back with
-            // mods above it on the left, and random with options above it on the right.
-            const float step = HandWedge.HEIGHT + HandWedge.SPACING;
+            // At the sides of the screen, with the ring filling the space between them (see HandGeometry.RingShapeFor).
+            placeColumn(leftWedges, HandGeometry.RING_WEDGE_MARGIN);
+            placeColumn(rightWedges, screenSize.X - HandGeometry.RING_WEDGE_MARGIN - HandWedge.WIDTH);
 
-            float left = HandGeometry.RING_WEDGE_MARGIN;
-            float right = screenSize.X - HandGeometry.RING_WEDGE_MARGIN - HandWedge.WIDTH;
-            float bottom = screenSize.Y - HandWedge.HEIGHT;
-
-            place(backWedge, left, bottom, true);
-            place(modsWedge, left, bottom - step);
-            place(randomWedge, right, bottom, true);
-            place(optionsWedge, right, bottom - step);
-
-            void place(HandWedge wedge, float x, float y, bool onBottom = false)
+            void placeColumn(HandWedge[] column, float x)
             {
-                var position = new Vector2(x, y);
+                for (int i = 0; i < column.Length; i++)
+                {
+                    var wedge = column[i];
 
-                // Where it would be here, wherever it is.
-                if (wedge.Parent is Drawable parent && parent != wedgeLayer)
-                    position = parent.ToLocalSpace(wedgeLayer.ToScreenSpace(position));
+                    wedge.Shown = shown && (opened == null || wedge == opened);
+                    moveWedgeTo(shown && wedge == opened ? Footer?.InFront : null, wedge);
 
-                wedge.Position = position;
-                wedge.FromEdge = HandGeometry.RING_WEDGE_MARGIN;
-                wedge.OnBottom = onBottom;
+                    var position = new Vector2(x, screenSize.Y - HandWedge.HEIGHT - i * wedge_step);
+
+                    // Where it would be here, wherever it is.
+                    if (wedge.Parent is Drawable parent && parent != wedgeLayer)
+                        position = parent.ToLocalSpace(wedgeLayer.ToScreenSpace(position));
+
+                    wedge.Position = position;
+                    wedge.FromEdge = HandGeometry.RING_WEDGE_MARGIN;
+                    wedge.OnBottom = i == 0;
+                }
             }
         }
 
         /// <summary>
-        /// Puts the mods wedge in <paramref name="layer"/>, or back with the other wedges if null.
+        /// Puts a wedge in <paramref name="layer"/>, or back with the others if null.
         /// </summary>
-        private void placeModsWedge(Container? layer)
+        private void moveWedgeTo(Container? layer, HandWedge wedge)
         {
             layer ??= wedgeLayer;
 
-            if (modsWedge.Parent == layer)
+            if (wedge.Parent == layer)
                 return;
 
-            (modsWedge.Parent as Container)?.Remove(modsWedge, false);
-            layer.Add(modsWedge);
+            (wedge.Parent as Container)?.Remove(wedge, false);
+            layer.Add(wedge);
         }
 
         #region Selection debounce
@@ -1016,7 +1059,8 @@ namespace typebeat.Game.Screens.Select
             modSelectOverlay.Hide();
 
             // Not left on the footer for the screens to come.
-            placeModsWedge(null);
+            foreach (var wedge in leftWedges.Concat(rightWedges))
+                moveWedgeTo(null, wedge);
 
             updateWedgeVisibility();
 

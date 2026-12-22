@@ -18,11 +18,13 @@ using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Platform;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
+using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
 using typebeat.Game.Graphics.UserInterface;
@@ -38,6 +40,7 @@ using typebeat.Game.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay;
+using typebeat.Game.Screens.Footer;
 using typebeat.Game.Screens.OnlinePlay;
 using typebeat.Game.Screens.OnlinePlay.Lounge;
 using typebeat.Game.Screens.OnlinePlay.Lounge.Components;
@@ -49,7 +52,9 @@ using typebeat.Game.Screens.OnlinePlay.Multiplayer.Participants;
 using typebeat.Game.Screens.Play;
 using typebeat.Game.Screens.Play.Leaderboards;
 using typebeat.Game.Screens.Ranking;
+using typebeat.Game.Screens.Select;
 using typebeat.Game.Tests.Visual;
+using osuTK;
 using osuTK.Input;
 using MatchType = typebeat.Game.Online.Rooms.MatchType;
 
@@ -183,8 +188,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("song select current", () => (songSelect = this.ChildrenOfType<MultiplayerMatchSongSelect>().FirstOrDefault()) != null
                                                        && songSelect.IsCurrentScreen() && !songSelect.IsFiltering);
 
-            AddAssert("free mods and freestyle buttons offered", () => songSelect!.CreateFooterButtons().Any(b => b is FooterButtonFreeMods)
-                                                                       && songSelect.CreateFooterButtons().Any(b => b is FooterButtonFreestyle));
+            AddUntilStep("free mods and freestyle offered", () => songSelect!.ChildrenOfType<HandWedgeFreeMods>().Single().Shown
+                                                                  && songSelect.ChildrenOfType<HandWedgeFreestyle>().Single().Shown);
 
             AddStep("pick the map with a required mod", () =>
             {
@@ -228,6 +233,83 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the server's current item requires the mod", () => client.ServerRoom?.Playlist.Single().RequiredMods.Select(m => m.Acronym).SequenceEqual(new[] { "NF" }) == true);
             AddAssert("with no allowed mods or freestyle", () => client.ServerRoom?.Playlist.Single() is { Freestyle: false } item && !item.AllowedMods.Any());
             AddUntilStep("players get the required mod", () => this.ChildrenOfType<MultiplayerMatchSubScreen>().Single().Mods.Value.Select(m => m.Acronym).SequenceEqual(new[] { "NF" }));
+        }
+
+        /// <summary>
+        /// The room song select has single player's wedges, with free mods in place of back and freestyle in place of options.
+        /// </summary>
+        [Test]
+        public void TestSongSelectWedges()
+        {
+            createRoom(() => createRoomModel("Wedge room"));
+            AddStep("add a map", () => this.ChildrenOfType<MultiplayerMatchSubScreen>().Single().ShowSongSelect());
+
+            // The carousel is as big as what is seen of the screen, which itself reaches out past the sides.
+            Quad visibleScreen() => this.ChildrenOfType<BeatmapCarousel>().Single().ScreenSpaceDrawQuad;
+            T wedge<T>() where T : HandWedge => this.ChildrenOfType<T>().Single();
+            FreeModSelectOverlay freeModSelect() => this.ChildrenOfType<FreeModSelectOverlay>().Single();
+            Container allowedMods() => wedge<HandWedgeFreeMods>().ChildrenOfType<Container>().Single(c => c.Name == "Allowed mods");
+            void click<T>() where T : HandWedge => AddStep($"click {typeof(T).Name}", () =>
+            {
+                InputManager.MoveMouseTo(wedge<T>());
+                InputManager.Click(MouseButton.Left);
+            });
+
+            AddUntilStep("song select current", () => this.ChildrenOfType<MultiplayerMatchSongSelect>().SingleOrDefault() is { IsLoaded: true } s && s.IsCurrentScreen() && !s.IsFiltering);
+            AddUntilStep("every wedge is in", () => this.ChildrenOfType<HandWedge>().Count(w => w.Shown), () => Is.EqualTo(4));
+
+            AddAssert("free mods and mods up the left", () => column(wedge<HandWedgeFreeMods>(), wedge<HandWedgeMods>())
+                                                              && atEdge(visibleScreen(), HandWedgeEntry.Left));
+            AddAssert("random and freestyle up the right", () => column(wedge<HandWedgeRandom>(), wedge<HandWedgeFreestyle>()) && atEdge(visibleScreen(), HandWedgeEntry.Right));
+            AddAssert("no back or options", () => !this.ChildrenOfType<HandWedge>().Any(w => w is HandWedgeBack or HandWedgeOptions));
+            AddUntilStep("no footer button is seen", () => this.ChildrenOfType<ScreenFooterButton>().All(b => b.Alpha == 0));
+
+            // A new item starts as the last one in the room, which has freestyle off.
+            AddAssert("free mods can be chosen", () => wedge<HandWedgeFreeMods>().Enabled.Value);
+            click<HandWedgeFreestyle>();
+            AddAssert("freestyle is on", () => wedge<HandWedgeFreestyle>().Freestyle.Value);
+            AddAssert("which allows every mod", () => !wedge<HandWedgeFreeMods>().Enabled.Value);
+            AddUntilStep("as the label says", () => allowedMods().Alpha == 1 && allowedMods().ChildrenOfType<SpriteText>().Any(t => t.Text.ToString() == "ALL MODS"));
+            AddAssert("above mods, within its width", () =>
+            {
+                var label = allowedMods().ScreenSpaceDrawQuad;
+                var mods = wedge<HandWedgeMods>().ScreenSpaceDrawQuad;
+                return label.BottomLeft.Y < mods.TopLeft.Y && label.TopRight.X < mods.TopRight.X + 1;
+            });
+            click<HandWedgeFreeMods>();
+            AddAssert("so free mods does nothing", () => freeModSelect().State.Value, () => Is.EqualTo(Visibility.Hidden));
+            click<HandWedgeFreestyle>();
+            AddAssert("freestyle is off", () => !wedge<HandWedgeFreestyle>().Freestyle.Value);
+
+            Vector2 before = Vector2.Zero;
+            AddStep("note where free mods is", () => before = wedge<HandWedgeFreeMods>().ScreenSpaceDrawQuad.TopLeft);
+            click<HandWedgeFreeMods>();
+            AddUntilStep("its overlay is open", () => freeModSelect().State.Value, () => Is.EqualTo(Visibility.Visible));
+            AddUntilStep("only free mods stays", () => this.ChildrenOfType<HandWedge>().Single(w => w.Shown) is HandWedgeFreeMods);
+            AddAssert("in the same place", () => Vector2.Distance(before, wedge<HandWedgeFreeMods>().ScreenSpaceDrawQuad.TopLeft), () => Is.LessThan(1));
+            click<HandWedgeFreeMods>();
+            AddUntilStep("a second click closes it", () => freeModSelect().State.Value, () => Is.EqualTo(Visibility.Hidden));
+            AddUntilStep("the others are back", () => this.ChildrenOfType<HandWedge>().All(w => w.Shown));
+
+            click<HandWedgeMods>();
+            AddUntilStep("only mods stays with mod select open", () => this.ChildrenOfType<HandWedge>().Single(w => w.Shown) is HandWedgeMods);
+            click<HandWedgeMods>();
+            AddUntilStep("the others are back", () => this.ChildrenOfType<HandWedge>().All(w => w.Shown));
+
+            AddStep("press the back key", () => InputManager.Key(Key.Escape));
+            AddUntilStep("back goes to the room", () => !this.ChildrenOfType<MultiplayerMatchSongSelect>().Any());
+            AddAssert("no wedge is left behind", () => !this.ChildrenOfType<HandWedge>().Any());
+
+            // From the bottom up, evenly spaced.
+            static bool column(params HandWedge[] wedges) => wedges.Zip(wedges.Skip(1)).All(pair =>
+                pair.First.Entry == pair.Second.Entry
+                && Precision.AlmostEquals(pair.First.X, pair.Second.X)
+                && Precision.AlmostEquals(pair.First.Y - pair.Second.Y, HandWedge.HEIGHT + HandWedge.SPACING));
+
+            bool atEdge(Quad screen, HandWedgeEntry side) => this.ChildrenOfType<HandWedge>().Where(w => w.Entry == side).All(w =>
+                side == HandWedgeEntry.Left
+                    ? Precision.AlmostEquals(w.ScreenSpaceDrawQuad.TopLeft.X, screen.TopLeft.X, 1)
+                    : Precision.AlmostEquals(w.ScreenSpaceDrawQuad.TopRight.X, screen.TopRight.X, 1));
         }
 
         [Test]

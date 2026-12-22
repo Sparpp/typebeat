@@ -94,9 +94,19 @@ namespace typebeat.Game.Screens.Select
         public bool OnBottom { get; set; }
 
         /// <summary>
-        /// Beside the wedge, on its inner side, for what else it shows.
+        /// For what else the wedge shows: beside it, on its inner side, unless it is to be above it (see <see cref="ExtraAbove"/>).
         /// </summary>
         protected readonly Container Extra;
+
+        /// <summary>
+        /// How far above the top of the wedge <see cref="Extra"/> stands, at the side of the screen, rather than beside the wedge.
+        /// </summary>
+        protected float? ExtraAbove { get; init; }
+
+        /// <summary>
+        /// How far up from the bottom of the wedge it and what it shows above it reach.
+        /// </summary>
+        public virtual float ReachUp => HEIGHT;
 
         protected readonly Container TextContainer;
 
@@ -125,6 +135,36 @@ namespace typebeat.Game.Screens.Select
         private float shownAmount;
 
         private float reach;
+
+        /// <summary>
+        /// What a click opens or closes, if that is what the wedge is for. The wedge stays where it is, in front of it, while it is open.
+        /// </summary>
+        public VisibilityContainer? Overlay
+        {
+            get => overlay;
+            init
+            {
+                overlay = value;
+                Action = () => overlay?.ToggleVisibility();
+            }
+        }
+
+        private readonly VisibilityContainer? overlay;
+
+        private bool lit;
+
+        /// <summary>
+        /// Whether the wedge is lit in its accent colour, as what it turns on and off is on.
+        /// </summary>
+        protected bool Lit
+        {
+            get => lit;
+            set
+            {
+                lit = value;
+                updateDisplay();
+            }
+        }
 
         /// <summary>
         /// The action whose key binding works the wedge as a click does.
@@ -253,7 +293,7 @@ namespace typebeat.Game.Screens.Select
         protected override void LoadComplete()
         {
             base.LoadComplete();
-            updateDisplay();
+            Enabled.BindValueChanged(_ => updateDisplay(), true);
             FinishTransforms(true);
         }
 
@@ -295,6 +335,18 @@ namespace typebeat.Game.Screens.Select
                     break;
             }
 
+            if (ExtraAbove is float above)
+            {
+                bool left = Entry == HandWedgeEntry.Left;
+
+                Extra.Anchor = left ? Anchor.TopLeft : Anchor.TopRight;
+                Extra.Origin = left ? Anchor.BottomLeft : Anchor.BottomRight;
+                Extra.Position = slide + new Vector2(left ? -FromEdge : FromEdge, -above);
+            }
+
+            // It may be wider than the wedge is moved.
+            Extra.Alpha = shownAmount;
+
             body.Position = rect.TopLeft + slide;
             body.Size = rect.Size;
             face.Position = facePosition - rect.TopLeft;
@@ -309,7 +361,9 @@ namespace typebeat.Game.Screens.Select
 
         protected override bool OnClick(ClickEvent e)
         {
-            flash.FadeOutFromOne(800, Easing.OutQuint);
+            if (Enabled.Value)
+                flash.FadeOutFromOne(800, Easing.OutQuint);
+
             return base.OnClick(e);
         }
 
@@ -341,14 +395,22 @@ namespace typebeat.Game.Screens.Select
 
         private void updateDisplay()
         {
+            if (!IsLoaded)
+                return;
+
             Color4 backgroundColour = colourProvider.Background4;
 
-            if (IsHovered)
+            if (Lit)
+                backgroundColour = Interpolation.ValueAt(0.3, backgroundColour, accentColour, 0, 1);
+
+            if (IsHovered && Enabled.Value)
                 backgroundColour = backgroundColour.Lighten(0.2f);
+
+            face.FadeTo(Enabled.Value ? 1 : 0.35f, 150, Easing.OutQuint);
 
             background.FadeColour(backgroundColour, 150, Easing.OutQuint);
             background.Alpha = 0.92f;
-            TextContainer.Colour = colourProvider.Content2;
+            TextContainer.Colour = Lit ? colourProvider.Content1 : colourProvider.Content2;
             updateGlow();
         }
 
@@ -360,7 +422,7 @@ namespace typebeat.Game.Screens.Select
             if (!IsLoaded)
                 return;
 
-            var from = accentColour.Opacity(IsHovered ? 0.18f : 0.1f);
+            var from = accentColour.Opacity(!Enabled.Value ? 0.04f : (IsHovered ? 0.18f : 0.1f) + (Lit ? 0.25f : 0));
             var to = accentColour.Opacity(0);
             glow.Colour = Entry == HandWedgeEntry.Left ? ColourInfo.GradientHorizontal(from, to) : ColourInfo.GradientHorizontal(to, from);
         }
