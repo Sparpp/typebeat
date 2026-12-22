@@ -65,6 +65,11 @@ namespace typebeat.Game.Screens.Select
         protected virtual bool HasFace => true;
 
         /// <summary>
+        /// How strongly the card lights up when it is activated.
+        /// </summary>
+        protected virtual float FlashStrength => 0.4f;
+
+        /// <summary>
         /// Whether what the card draws in <see cref="Underlay"/> still shows in the ring, where a mapset's stack does not.
         /// </summary>
         protected virtual bool UnderlayInRing => false;
@@ -133,7 +138,7 @@ namespace typebeat.Game.Screens.Select
                         activationFlash = new Box
                         {
                             RelativeSizeAxes = Axes.Both,
-                            Colour = Color4.White.Opacity(0.4f),
+                            Colour = Color4.White.Opacity(FlashStrength),
                             Blending = BlendingParameters.Additive,
                             Alpha = 0,
                         },
@@ -364,6 +369,10 @@ namespace typebeat.Game.Screens.Select
             slotOffset = 0;
             positionOffset = Vector2.Zero;
             rotationOffset = 0;
+
+            // In the ring already, if the other was.
+            ringBlend = other.ringBlend;
+            lastRingShape = other.lastRingShape;
 
             if (other.Picture is PanelSetBackground picture)
                 Picture?.ShowSameAs(picture);

@@ -7,6 +7,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
@@ -19,13 +20,24 @@ using osuTK.Input;
 namespace typebeat.Game.Screens.Select
 {
     /// <summary>
-    /// Experimental, with song select's ring of cards and its groups as packs (see <see cref="HandCardGroup"/>): the name of the group
-    /// you are in, centred above the cards, with how many songs it holds and a short underline of the group's colour. A click on it
-    /// opens or closes that group's pack, as a click on the pack does (see <see cref="Clicked"/>).
+    /// With the list grouped, in song select's ring of cards (see <see cref="HandCardGroup"/>): the name of the group in the
+    /// middle of it, centred above the cards, with how many songs it holds and a short underline of the group's colour. A click on it opens
+    /// or closes that group, as a click on its divider does (see <see cref="Clicked"/>).
     /// </summary>
     public partial class HandGroupLabel : CompositeDrawable
     {
         private readonly FillFlowContainer flow;
+
+        /// <summary>
+        /// A soft shadow in the shape of the text, under it, so it can be read on a light background too.
+        /// </summary>
+        private readonly BufferedContainer shadow;
+
+        private readonly OsuSpriteText shadowTitle;
+        private readonly OsuSpriteText shadowCount;
+
+        private const float shadow_blur = 6;
+        private const float shadow_padding = 24;
         private readonly OsuSpriteText title;
         private readonly OsuSpriteText count;
         private readonly Box underline;
@@ -60,7 +72,30 @@ namespace typebeat.Game.Screens.Select
         {
             RelativeSizeAxes = Axes.Both;
 
-            InternalChild = flow = new FillFlowContainer
+            AddInternal(shadow = new BufferedContainer(cachedFrameBuffer: true)
+            {
+                Origin = Anchor.TopCentre,
+                AutoSizeAxes = Axes.Both,
+                BlurSigma = new Vector2(shadow_blur),
+                Alpha = 0,
+                // Laid over itself, as it gets faint where it is blurred.
+                EffectColour = Color4.White.Opacity(2.2f),
+                Child = new FillFlowContainer
+                {
+                    AutoSizeAxes = Axes.Both,
+                    Direction = FillDirection.Horizontal,
+                    Spacing = new Vector2(8, 0),
+                    Margin = new MarginPadding(shadow_padding),
+                    Colour = Color4.Black,
+                    Children = new Drawable[]
+                    {
+                        shadowTitle = createTitle(),
+                        shadowCount = createCount(),
+                    },
+                },
+            });
+
+            AddInternal(flow = new FillFlowContainer
             {
                 Origin = Anchor.BottomCentre,
                 AutoSizeAxes = Axes.Both,
@@ -78,22 +113,8 @@ namespace typebeat.Game.Screens.Select
                         Spacing = new Vector2(8, 0),
                         Children = new Drawable[]
                         {
-                            title = new OsuSpriteText
-                            {
-                                Anchor = Anchor.BottomLeft,
-                                Origin = Anchor.BottomLeft,
-                                Font = OsuFont.TorusAlternate.With(size: 20, weight: FontWeight.Bold),
-                                Colour = Color4Extensions.FromHex(@"eef0f6"),
-                            },
-                            count = new OsuSpriteText
-                            {
-                                Anchor = Anchor.BottomLeft,
-                                Origin = Anchor.BottomLeft,
-                                Margin = new MarginPadding { Bottom = 2 },
-                                Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
-                                Colour = Color4Extensions.FromHex(@"eef0f6"),
-                                Alpha = 0.6f,
-                            },
+                            title = createTitle(),
+                            count = createCount(),
                         },
                     },
                     underlineContainer = new Container
@@ -103,11 +124,36 @@ namespace typebeat.Game.Screens.Select
                         Size = new Vector2(underline_width, 3),
                         Masking = true,
                         CornerRadius = 1.5f,
+                        EdgeEffect = new EdgeEffectParameters
+                        {
+                            Type = EdgeEffectType.Shadow,
+                            Colour = Color4.Black.Opacity(0.55f),
+                            Radius = 6,
+                            Offset = new Vector2(0, 1),
+                        },
                         Child = underline = new Box { RelativeSizeAxes = Axes.Both },
                     },
                 },
-            };
+            });
+
+            title.Colour = count.Colour = Color4Extensions.FromHex(@"eef0f6");
+            count.Alpha = 0.92f;
         }
+
+        private static OsuSpriteText createTitle() => new OsuSpriteText
+        {
+            Anchor = Anchor.BottomLeft,
+            Origin = Anchor.BottomLeft,
+            Font = OsuFont.TorusAlternate.With(size: 20, weight: FontWeight.Bold),
+        };
+
+        private static OsuSpriteText createCount() => new OsuSpriteText
+        {
+            Anchor = Anchor.BottomLeft,
+            Origin = Anchor.BottomLeft,
+            Margin = new MarginPadding { Bottom = 2 },
+            Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
+        };
 
         private float handScale = 1;
 
@@ -130,6 +176,8 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         public float Raise { get; set; }
 
+        public static LocalisableString CountText(int songs) => songs == 1 ? new LocalisableString("1 song") : new LocalisableString($"{songs:N0} songs");
+
         /// <summary>
         /// Names <paramref name="group"/>, holding <paramref name="songs"/> songs, or nothing.
         /// </summary>
@@ -149,8 +197,9 @@ namespace typebeat.Game.Screens.Select
                 return;
             }
 
-            title.Text = group.Title;
-            count.Text = songs == 1 ? new LocalisableString("1 song") : new LocalisableString($"{songs:N0} songs");
+            title.Text = shadowTitle.Text = group.Title;
+            count.Text = shadowCount.Text = CountText(songs);
+            shadow.ForceRedraw();
             underline.Colour = HandCardGroup.ColourFor(group, colours);
 
             if (changed)
@@ -202,6 +251,10 @@ namespace typebeat.Game.Screens.Select
         {
             base.Update();
             flow.Position = HandGeometry.TabPosition(0, DrawSize, HandScale) - new Vector2(0, Raise);
+
+            // A little below the text it is the shadow of.
+            shadow.Position = flow.Position + new Vector2(0, 2 - flow.DrawHeight - shadow_padding);
+            shadow.Alpha = flow.Alpha;
         }
     }
 }

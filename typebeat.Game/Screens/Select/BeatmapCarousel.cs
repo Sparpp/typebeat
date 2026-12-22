@@ -34,6 +34,7 @@ using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Online.API;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Scoring;
+using typebeat.Game.Screens.Select.Filter;
 using osuTK;
 using osuTK.Graphics;
 using Realms;
@@ -116,7 +117,7 @@ namespace typebeat.Game.Screens.Select
 
             AddInternal(groupLabel = new HandGroupLabel
             {
-                // As a click on the group's pack does: opens it, or closes it while it is open.
+                // As a click on the group's divider does: opens it, or closes it while it is open.
                 Clicked = group =>
                 {
                     if (grouping.ItemMap.TryGetValue(group, out var groupItem))
@@ -145,18 +146,13 @@ namespace typebeat.Game.Screens.Select
         }
 
         /// <summary>
-        /// Whether each group is a pack of cards in the ring (see <see cref="HandCardGroup"/>), standing before its songs, which come out of
-        /// it while it is open: whenever the list is grouped.
+        /// Whether the list is grouped. Each group then has a divider in the ring (see <see cref="HandCardGroup"/>), standing before its
+        /// songs, which are in the ring too while the group is open. Any number of groups may be open.
         /// </summary>
-        private bool packsInUse => grouping.GroupItems.Count > 0;
+        private bool grouped => grouping.GroupItems.Count > 0;
 
         /// <summary>
-        /// Whether the open pack was closed, so that no group is open (see <see cref="packsInUse"/>). Selecting something opens its group again.
-        /// </summary>
-        private bool groupsClosed;
-
-        /// <summary>
-        /// The name of the group of the card in the middle of the ring, above the cards, while the groups are packs.
+        /// The name of the group of the card in the middle of the ring, above the cards, while the list is grouped.
         /// </summary>
         private readonly HandGroupLabel groupLabel;
 
@@ -367,9 +363,9 @@ namespace typebeat.Game.Screens.Select
         #region Selection handling
 
         /// <summary>
-        /// The group whose items the hand shows, or <see langword="null"/> when not grouping.
+        /// The groups whose songs the hand shows. Empty when not grouping.
         /// </summary>
-        protected GroupDefinition? ExpandedGroup { get; private set; }
+        private HashSet<GroupDefinition> shownGroups = new HashSet<GroupDefinition>();
 
         /// <summary>
         /// The mapset holding the current selection.
@@ -377,9 +373,48 @@ namespace typebeat.Game.Screens.Select
         protected GroupedBeatmapSet? ExpandedBeatmapSet { get; private set; }
 
         /// <summary>
-        /// The group whose pack should be open, if any. The hand changes over to it when it can, see <see cref="syncShownState"/>.
+        /// The groups that should be open. Some may be filtered away at the moment, and are open again when they are back. The hand changes
+        /// over to these when it can, see <see cref="syncShownState"/>.
         /// </summary>
-        private GroupDefinition? desiredGroup;
+        private readonly HashSet<GroupDefinition> openGroups = new HashSet<GroupDefinition>();
+
+        /// <summary>
+        /// Whether the last open group was closed by hand, so that none is opened for want of one. Selecting something opens its group again.
+        /// </summary>
+        private bool allGroupsClosed;
+
+        /// <summary>
+        /// Whether <see cref="shownGroups"/> is up to date with <see cref="openGroups"/>.
+        /// </summary>
+        private bool shownGroupsValid;
+
+        private GroupMode? lastGroupMode;
+
+        private void openGroup(GroupDefinition group)
+        {
+            openGroups.Add(group);
+            allGroupsClosed = false;
+            shownGroupsValid = false;
+        }
+
+        /// <summary>
+        /// Opens <paramref name="group"/>, or closes it while it is open. The others stay as they are.
+        /// </summary>
+        private void toggleGroup(GroupDefinition group)
+        {
+            // One of those shown may have been opened only for want of another (see resolveShownGroups). It counts as open from here on.
+            // Not when a group was opened or closed just before, which those shown have yet to follow.
+            if (shownGroupsValid)
+                openGroups.UnionWith(shownGroups);
+
+            if (openGroups.Remove(group))
+            {
+                allGroupsClosed = !openGroups.Any(grouping.GroupItems.ContainsKey);
+                shownGroupsValid = false;
+            }
+            else
+                openGroup(group);
+        }
 
         protected override bool ShouldActivateOnKeyboardSelection(CarouselItem item) =>
             grouping.BeatmapSetsGroupedTogether && item.Model is GroupedBeatmap;
@@ -435,22 +470,8 @@ namespace typebeat.Game.Screens.Select
                 switch (item.Model)
                 {
                     case GroupDefinition group:
-                        // A pack opens its group, and closes it again while it is open. It stays in the middle either way.
-                        if (packsInUse)
-                        {
-                            groupsClosed = group.Equals(ExpandedGroup);
-                            desiredGroup = groupsClosed ? null : group;
-                            return;
-                        }
-
-                        // Group headers never get a card, so the hand always shows one group: activating the one already
-                        // shown keeps it (rather than collapsing it to an empty hand).
-                        desiredGroup = group;
-
-                        // If the active selection is within this group, it should get keyboard focus immediately.
-                        if (CurrentSelection is GroupedBeatmap gb && group.Equals(gb.Group))
-                            RequestSelection(gb);
-
+                        // The divider stays in the middle either way.
+                        toggleGroup(group);
                         return;
 
                     case GroupedBeatmapSet groupedSet:
@@ -497,9 +518,10 @@ namespace typebeat.Game.Screens.Select
 
                     // A selection made before items exist has no group yet; it is given one once filtering completes.
                     if (groupedBeatmap.Group != null)
-                        desiredGroup = groupedBeatmap.Group;
+                        openGroup(groupedBeatmap.Group);
 
-                    groupsClosed = false;
+                    allGroupsClosed = false;
+                    shownGroupsValid = false;
 
                     setExpandedSet(new GroupedBeatmapSet(groupedBeatmap.Group, set));
                     break;
@@ -601,6 +623,16 @@ namespace typebeat.Game.Screens.Select
         {
             base.HandleFilterCompleted();
 
+            // Grouped another way, the groups are others, even where they are called the same.
+            bool groupModeChanged = lastGroupMode != Criteria?.Group;
+            lastGroupMode = Criteria?.Group;
+
+            if (groupModeChanged)
+            {
+                openGroups.Clear();
+                allGroupsClosed = false;
+            }
+
             attemptSelectSingleFilteredResult();
 
             if (CurrentSelection is GroupedBeatmap selection)
@@ -624,9 +656,11 @@ namespace typebeat.Game.Screens.Select
             // Transfer the flag state across to the new models.
             if (ExpandedBeatmapSet != null) setExpandedSet(ExpandedBeatmapSet);
 
+            if (groupModeChanged && CurrentSelection is GroupedBeatmap { Group: GroupDefinition selectionGroup })
+                openGroups.Add(selectionGroup);
+
             // A filter result applies at once.
-            desiredGroup = resolveGroup(desiredGroup);
-            applyShownState(desiredGroup);
+            applyShownState(resolveShownGroups());
 
             foreach (var card in Scroll.Panels.OfType<HandCardMapset>().Where(p => p.Item != null))
                 updateVisibleBeatmaps((GroupedBeatmapSet)card.Item!.Model, card);
@@ -701,32 +735,58 @@ namespace typebeat.Game.Screens.Select
 
         /// <summary>
         /// In the ring, left and right turn it by one card, on to the next mapset, which is entered at its nearer end (see
-        /// <see cref="selectNearDifficultyForBeatmapSet"/>).
+        /// <see cref="selectNearDifficultyForBeatmapSet"/>). They go straight past the divider of an open group, from its songs to
+        /// those of the group beside it, and stop at that of a closed one, marking it: its songs are not there to go on to.
         /// </summary>
         protected override bool HandleSetTraversal(int direction)
         {
-            // Left and right stop at a pack on the way, marking it; another press goes on into it if it is open, or on to the next.
-            if (packsInUse && CurrentKeyboardSelectionItem is CarouselItem from && GetCarouselItems() is IList<CarouselItem> all)
+            if (!grouped || CurrentKeyboardSelectionItem is not CarouselItem from || GetCarouselItems() is not IList<CarouselItem> all)
+                return false;
+
+            // With the keyboard on another song than the selected one, that one is selected first.
+            if (from != CurrentSelectionItem && from.Model is not GroupDefinition && !isCardOfSelection(from))
+                return false;
+
+            int start = all.IndexOf(from);
+
+            if (start < 0)
+                return false;
+
+            int step = Math.Sign(direction);
+
+            for (int i = (start + step + all.Count) % all.Count; i != start; i = (i + step + all.Count) % all.Count)
             {
-                int step = Math.Sign(direction);
+                var item = all[i];
 
-                for (int i = all.IndexOf(from) + step; i >= 0 && i < all.Count && all.IndexOf(from) >= 0; i += step)
+                if (!item.IsVisible || (item.Model is GroupDefinition && item.IsExpanded))
+                    continue;
+
+                if (item.Model is GroupDefinition)
+                    SetKeyboardSelection(item.Model);
+                else if (!isCardOfSelection(item))
+                    Activate(item);
+                else if (from.Model is GroupDefinition)
                 {
-                    if (!all[i].IsVisible)
-                        continue;
-
-                    if (all[i].Model is GroupDefinition)
-                    {
-                        SetKeyboardSelection(all[i].Model);
-                        return true;
-                    }
-
-                    break;
+                    // Back on the selected song, from a divider. Activating it would start it.
+                    SetKeyboardSelection(CurrentSelection);
                 }
+                else
+                {
+                    // Its own card, as the keyboard is on one of its difficulties.
+                    continue;
+                }
+
+                return true;
             }
 
-            return false;
+            return true;
         }
+
+        /// <summary>
+        /// Whether <paramref name="item"/>'s card is the one standing for the current selection.
+        /// </summary>
+        private bool isCardOfSelection(CarouselItem item)
+            => CurrentSelection is GroupedBeatmap selected && CheckModelEquality(cardModelFor(selected), cardModelFor(item.Model));
 
         private void selectRecommendedDifficultyForBeatmapSet(GroupedBeatmapSet set)
         {
@@ -825,51 +885,55 @@ namespace typebeat.Game.Screens.Select
         }
 
         /// <summary>
-        /// The group to show, given the one wanted: when grouping, always one that exists (so the hand is never empty
-        /// for want of a group), else none.
+        /// Those of <see cref="openGroups"/> that exist. Unless every group was closed by hand there is always one, so the hand is not
+        /// without songs for want of an open group: that of the selection, else the first.
         /// </summary>
-        private GroupDefinition? resolveGroup(GroupDefinition? wanted)
+        private HashSet<GroupDefinition> resolveShownGroups()
         {
-            if (grouping.GroupItems.Count == 0)
-                return null;
+            var groups = openGroups.Where(grouping.GroupItems.ContainsKey).ToHashSet();
 
-            // Every pack closed.
-            if (packsInUse && groupsClosed)
-                return null;
+            if (grouped && groups.Count == 0 && !allGroupsClosed)
+            {
+                if (CurrentSelection is GroupedBeatmap { Group: GroupDefinition selectionGroup } && grouping.GroupItems.ContainsKey(selectionGroup))
+                    groups.Add(selectionGroup);
+                else if (GetCarouselItems()?.Select(i => i.Model).OfType<GroupDefinition>().FirstOrDefault() is GroupDefinition first)
+                    groups.Add(first);
+            }
 
-            if (wanted != null && grouping.GroupItems.ContainsKey(wanted))
-                return wanted;
-
-            if (ExpandedGroup != null && grouping.GroupItems.ContainsKey(ExpandedGroup))
-                return ExpandedGroup;
-
-            return GetCarouselItems()?.Select(i => i.Model).OfType<GroupDefinition>().FirstOrDefault();
+            return groups;
         }
 
-        private bool isInShownGroup(GroupDefinition? group, GroupDefinition? shownGroup)
-            => grouping.GroupItems.Count == 0 || (group != null && shownGroup != null && group.Equals(shownGroup));
+        private bool isInShownGroup(GroupDefinition? group) => !grouped || (group != null && shownGroups.Contains(group));
 
         /// <summary>
-        /// Makes the hand show <paramref name="group"/>.
+        /// Makes the hand show the songs of <paramref name="groups"/>.
         /// </summary>
-        private void applyShownState(GroupDefinition? group)
+        private void applyShownState(HashSet<GroupDefinition> groups)
         {
-            bool groupChanged = !EqualityComparer<GroupDefinition>.Default.Equals(ExpandedGroup, group);
+            var opened = groups.Except(shownGroups).ToList();
 
-            ExpandedGroup = group;
+            shownGroups = groups;
+            shownGroupsValid = true;
 
-            if (groupChanged && packsInUse && group != null)
-                packOpened = (group, Time.Current);
+            foreach (var group in opened)
+                openedAt[group] = Time.Current;
+
+            toggledAt = Time.Current;
+            followersWait = 0;
+            followersDuration = slide_out_duration;
+            panelMoves.Clear();
 
             applyVisibility();
 
-            if (groupChanged && CurrentSelection is GroupedBeatmap gb && group != null && group.Equals(gb.Group))
+            // The selection's card is there again. Not while the keyboard is on a divider, which stays in the middle as it is opened.
+            if (CurrentSelection is GroupedBeatmap { Group: GroupDefinition selectionGroup } && opened.Contains(selectionGroup)
+                                                                                             && CurrentKeyboardSelectionModel is not GroupDefinition)
                 ResetKeyboardSelection();
         }
 
         /// <summary>
-        /// Gives every item its visibility for the shown state: one card per mapset of the shown group (or per difficulty, while mapsets
-        /// are not kept together), and a pack per group. Group headers never get a card otherwise.
+        /// Gives every item its visibility for the shown state: a divider per group, and one card per mapset of the shown groups (or per
+        /// difficulty, while mapsets are not kept together).
         /// </summary>
         private void applyVisibility()
         {
@@ -879,25 +943,23 @@ namespace typebeat.Game.Screens.Select
                 return;
 
             bool setsTogether = grouping.BeatmapSetsGroupedTogether;
-            var group = ExpandedGroup;
 
             foreach (var item in items)
             {
                 switch (item.Model)
                 {
                     case GroupDefinition g:
-                        // A pack in the ring, else no card at all.
-                        item.IsVisible = packsInUse;
-                        item.IsExpanded = group != null && g.Equals(group);
+                        item.IsVisible = true;
+                        item.IsExpanded = shownGroups.Contains(g);
                         break;
 
                     case GroupedBeatmapSet s:
-                        item.IsVisible = isInShownGroup(s.Group, group);
+                        item.IsVisible = isInShownGroup(s.Group);
                         item.IsExpanded = s.Equals(ExpandedBeatmapSet);
                         break;
 
                     case GroupedBeatmap b:
-                        item.IsVisible = !setsTogether && isInShownGroup(b.Group, group);
+                        item.IsVisible = !setsTogether && isInShownGroup(b.Group);
                         break;
                 }
             }
@@ -915,14 +977,14 @@ namespace typebeat.Game.Screens.Select
             {
                 CarouselItem? targetItem = null;
 
-                if (ExpandedBeatmapSet != null && grouping.ItemMap.TryGetValue(ExpandedBeatmapSet, out var setItem) && (setItem.item.IsVisible || !packsInUse))
+                if (ExpandedBeatmapSet != null && grouping.ItemMap.TryGetValue(ExpandedBeatmapSet, out var setItem) && (setItem.item.IsVisible || !grouped))
                     targetItem = setItem.item;
 
-                // With the selection's pack closed, the pack.
-                var group = ExpandedGroup ?? (packsInUse ? ExpandedBeatmapSet?.Group : null);
-
-                if (targetItem == null && group != null && grouping.ItemMap.TryGetValue(group, out var groupItem))
+                // With the selection's group closed, its divider, or without a selection the first open group's.
+                if (targetItem == null && ExpandedBeatmapSet?.Group is GroupDefinition group && grouping.ItemMap.TryGetValue(group, out var groupItem))
                     targetItem = groupItem.item;
+
+                targetItem ??= GetCarouselItems()?.FirstOrDefault(i => i.Model is GroupDefinition && i.IsExpanded);
 
                 if (targetItem != null)
                     target = middleOf(targetItem);
@@ -936,6 +998,9 @@ namespace typebeat.Game.Screens.Select
         // As far as the cards themselves, so that the first and the last one stop right at the edge of the screen.
         protected override (float Before, float After) GetPanelExtent(CarouselItem item)
         {
+            if (item.Model is GroupDefinition)
+                return (HandGeometry.SLEEVE_WIDTH / 2, HandGeometry.SLEEVE_WIDTH / 2);
+
             const float half_card = HandGeometry.CARD_WIDTH / 2;
 
             int stackSize = item.Model is GroupedBeatmapSet set && grouping.SetItems.TryGetValue(set, out var items) ? items.Count(i => i.Model is GroupedBeatmap) : 1;
@@ -943,8 +1008,32 @@ namespace typebeat.Game.Screens.Select
             return (half_card, half_card + HandGeometry.StackWidth(stackSize));
         }
 
-        // Some card always comes to rest in the middle, except at the ends of the hand.
-        protected override double? GetSettleTarget(double targetMiddle) => GetNearestVisibleMiddle(targetMiddle);
+        // Some card always comes to rest in the middle, except at the ends of the hand. The dividers of open groups are turned past: the
+        // hand rests at a song either side of them.
+        protected override double? GetSettleTarget(double targetMiddle)
+        {
+            double? settle = GetNearestVisibleMiddle(targetMiddle, isOpenDivider);
+
+            // Turned as far as an open sleeve, it goes on to what is past that, however little further it is back to where it was.
+            if (GetNearestVisibleMiddle(targetMiddle) is double nearest && nearest != settle && nearest != restingMiddle)
+            {
+                var beyond = GetCarouselItems()!.Where(i => i.IsVisible && !isOpenDivider(i)).Select(middleOf);
+
+                settle = nearest > restingMiddle
+                    ? beyond.Where(m => m > nearest).Select(m => (double?)m).FirstOrDefault() ?? settle
+                    : beyond.Where(m => m < nearest).Select(m => (double?)m).LastOrDefault() ?? settle;
+            }
+
+            restingMiddle = settle ?? targetMiddle;
+            return settle;
+        }
+
+        private static bool isOpenDivider(CarouselItem item) => item.Model is GroupDefinition && item.IsExpanded;
+
+        /// <summary>
+        /// Where the middle of the hand last rested, or was sent to, from where the user turns it.
+        /// </summary>
+        private double restingMiddle;
 
         #endregion
 
@@ -1024,6 +1113,9 @@ namespace typebeat.Game.Screens.Select
 
             syncShownState();
 
+            if (!Scroll.UserScrolling)
+                restingMiddle = Scroll.Target + DrawWidth / 2;
+
             base.Update();
 
             selectionFocusOffset = (float)Interpolation.DampContinuously(selectionFocusOffset,
@@ -1050,7 +1142,7 @@ namespace typebeat.Game.Screens.Select
             }
 
             if (grouping.BeatmapSetsGroupedTogether && CurrentSelection is GroupedBeatmap
-                && ExpandedBeatmapSet != null && isInShownGroup(ExpandedBeatmapSet.Group, ExpandedGroup)
+                && ExpandedBeatmapSet != null && isInShownGroup(ExpandedBeatmapSet.Group)
                 && grouping.SetItems.TryGetValue(ExpandedBeatmapSet, out var setItems))
             {
                 items = setItems.Where(i => i.Model is GroupedBeatmap).OrderBy(i => grouping.ItemMap[i.Model].index).ToList();
@@ -1140,47 +1232,35 @@ namespace typebeat.Game.Screens.Select
         }
 
         /// <summary>
-        /// Names the group of the card in the middle of the ring (or, between groups, the open one) while the groups are packs, and
-        /// stands clear of the selected mapset's difficulties when they stand behind it.
+        /// Names the group of whatever is in the middle of the ring while the list is grouped, changing as the ring is turned from one
+        /// group to the next, and stands clear of the selected mapset's difficulties when they stand behind it.
         /// </summary>
         private void updateGroupLabel()
         {
             GroupDefinition? group = null;
 
-            if (packsInUse)
+            if (grouped)
             {
-                group = (CurrentKeyboardSelectionItem?.Model switch
+                group = Scroll.Panels.OfType<HandCard>()
+                              .Where(c => c.Item != null)
+                              .MinBy(c => Math.Abs(GetDistanceFromMiddle(c)))?.Item?.Model switch
                 {
                     GroupDefinition g => g,
-                    GroupedBeatmapSet s => s.Group,
-                    GroupedBeatmap b => b.Group,
+                    object model => groupOf(model),
                     _ => null,
-                }) ?? ExpandedGroup;
+                };
             }
 
             int count = group != null && grouping.ItemMap.TryGetValue(group, out var groupItem) ? groupItem.item.NestedItemCount : 0;
 
             groupLabel.Show(group, count);
-            groupLabel.Alpha = packsInUse ? 1 - selectionFocusOffset / (HandGeometry.TOP_FROM_BOTTOM + HandGeometry.CARD_HEIGHT) : 0;
+            groupLabel.Alpha = grouped ? 1 - selectionFocusOffset / (HandGeometry.TOP_FROM_BOTTOM + HandGeometry.CARD_HEIGHT) : 0;
             groupLabel.Raise = (float)Interpolation.DampContinuously(groupLabel.Raise,
                 HandGeometry.GROUP_LABEL_RING_CLEARANCE * HandScale, HandGeometry.SETTLE_HALF_TIME, Time.Elapsed);
         }
 
         /// <summary>
-        /// A pack stands a little apart from the cards either side of it, as a divider, and further from the card after it while it is
-        /// closed, for the edges of its cards poking out from under it.
-        /// </summary>
-        protected override float GetSpacingBetweenPanels(CarouselItem top, CarouselItem bottom)
-        {
-            if (!packsInUse || (top.Model is not GroupDefinition && bottom.Model is not GroupDefinition))
-                return 0;
-
-            bool closedBefore = top.Model is GroupDefinition group && !group.Equals(ExpandedGroup);
-            return HandGeometry.PACK_SPACING + (closedBefore ? HandCardGroup.PEEKING_CARDS * HandCardGroup.PEEK_STEP : 0);
-        }
-
-        /// <summary>
-        /// The mapsets whose cards poke out from under a group's pack: its first few, in the list's order.
+        /// The mapsets whose cards show in the opening of a group's sleeve: its first few, in the list's order.
         /// </summary>
         private IReadOnlyList<BeatmapSetInfo> peekingSetsOf(GroupDefinition group)
         {
@@ -1202,57 +1282,324 @@ namespace typebeat.Game.Screens.Select
             _ => null,
         };
 
-        private HandCardGroup? packOf(GroupDefinition group)
+        private HandCardGroup? dividerOf(GroupDefinition group)
             => Scroll.Panels.OfType<HandCardGroup>().FirstOrDefault(p => p.Item != null && p.Group.Equals(group));
 
         /// <summary>
-        /// The pack last opened, and when: the cards that come into view right then come out of it.
+        /// When each group was last opened: those of its cards that come into view right then come out of its divider.
         /// </summary>
-        private (GroupDefinition Group, double Time)? packOpened;
+        private readonly Dictionary<GroupDefinition, double> openedAt = new Dictionary<GroupDefinition, double>();
 
         /// <summary>
-        /// When another group's pack should be open than is, opens it in place (closing the one open before).
+        /// When groups were last opened or closed, which everything after them in the ring makes room for.
         /// </summary>
-        private void syncShownState()
+        private double toggledAt = double.NegativeInfinity;
+
+        /// <summary>
+        /// How long a card takes to slide out of the sleeve of its group, or back into it. What is after the sleeve in the ring moves with
+        /// the furthest of them.
+        /// </summary>
+        private const double slide_out_duration = 480;
+
+        private const double slide_in_duration = 420;
+
+        /// <summary>
+        /// How much later each card starts than the one before it: out of the sleeve the furthest first, and into it the nearest. The
+        /// more there are the closer together they are, so that the last starts no later than <see cref="longest_stagger"/>.
+        /// </summary>
+        private const double slide_stagger = 34;
+
+        private const double longest_stagger = 130;
+
+        private static double staggerOf(int cards) => cards < 2 ? 0 : Math.Min(slide_stagger, longest_stagger / (cards - 1));
+
+        /// <summary>
+        /// How far along a slide is, from 0 to 1, <paramref name="progress"/> of the way through its time: it gathers speed quickly and
+        /// comes gently to rest.
+        /// </summary>
+        private static double slideEasing(double progress)
+            => 1 - Math.Pow(1 - Math.Pow(Math.Clamp(progress, 0, 1), 1.6), 3.2);
+
+        /// <summary>
+        /// A card on its way out of the sleeve of its group.
+        /// </summary>
+        /// <param name="Item">The card's item. A card with another has been put to other use since.</param>
+        /// <param name="Sleeve">The sleeve.</param>
+        /// <param name="Order">The place of the card in the sleeve, from the front.</param>
+        /// <param name="From">Where along the axis it starts, from the middle of the sleeve.</param>
+        /// <param name="StartsAt">When it starts.</param>
+        private sealed record EmergingCard(CarouselItem Item, HandCardGroup Sleeve, int Order, double From, double StartsAt);
+
+        /// <summary>
+        /// A card on its way back into the sleeve of its group.
+        /// </summary>
+        /// <param name="Model">What the card is for.</param>
+        /// <param name="Sleeve">The sleeve.</param>
+        /// <param name="Order">The place of the card in the sleeve, from the front.</param>
+        /// <param name="From">Where along the axis it starts, from the middle of the sleeve.</param>
+        /// <param name="To">Where along the axis it comes to rest, from the middle of the sleeve.</param>
+        /// <param name="FromLift">How far it was lifted.</param>
+        /// <param name="StartsAt">When it starts.</param>
+        private sealed record ReturningCard(object Model, HandCardGroup Sleeve, int Order, double From, double To, float FromLift, double StartsAt);
+
+        private readonly Dictionary<HandCard, EmergingCard> emergingCards = new Dictionary<HandCard, EmergingCard>();
+
+        private readonly Dictionary<HandCard, ReturningCard> returningCards = new Dictionary<HandCard, ReturningCard>();
+
+        /// <summary>
+        /// How long what is after a sleeve that closes waits, until the furthest card of it starts.
+        /// </summary>
+        private double followersWait;
+
+        /// <summary>
+        /// How long what is after a sleeve that opens or closes takes to get to its place.
+        /// </summary>
+        private double followersDuration = slide_out_duration;
+
+        /// <summary>
+        /// The panels making room, or closing up, since groups were last opened or closed: where each goes, how far from there it was, and
+        /// when it starts.
+        /// </summary>
+        private readonly Dictionary<ICarouselPanel, (double Target, double Offset, double StartsAt)> panelMoves
+            = new Dictionary<ICarouselPanel, (double, double, double)>();
+
+        private EmergingCard? getEmerging(HandCard card)
         {
-            if (GetCarouselItems() == null || IsFiltering)
-                return;
+            if (!emergingCards.TryGetValue(card, out var emerging))
+                return null;
 
-            var group = resolveGroup(desiredGroup);
+            if (card.Item == emerging.Item && emerging.Sleeve.Item != null && Time.Current - emerging.StartsAt < slide_out_duration)
+                return emerging;
 
-            desiredGroup = group;
+            emergingCards.Remove(card);
+            return null;
+        }
 
-            if (!EqualityComparer<GroupDefinition>.Default.Equals(group, ExpandedGroup))
-                applyShownState(group);
+        private ReturningCard? getReturning(HandCard card)
+        {
+            if (!returningCards.TryGetValue(card, out var returning))
+                return null;
+
+            if (card.Item == null && card.LeavingTo != null && returning.Sleeve.Item != null)
+                return returning;
+
+            returningCards.Remove(card);
+            return null;
+        }
+
+        protected override double MovePanel(ICarouselPanel panel, double target)
+        {
+            if (panel is HandCard card && getEmerging(card) is EmergingCard emerging)
+            {
+                double from = sleeveMiddle(emerging.Sleeve) + emerging.From - emerging.Item.DrawHeight / 2;
+                return from + (target - from) * slideEasing((Time.Current - emerging.StartsAt) / slide_out_duration);
+            }
+
+            if (Time.Current - toggledAt >= followersDuration + followersWait)
+                return base.MovePanel(panel, target);
+
+            // From where it is, if that is not where it was going.
+            if (!panelMoves.TryGetValue(panel, out var move) || move.Target != target)
+                panelMoves[panel] = move = (target, panel.DrawYPosition - target, Math.Max(Time.Current, toggledAt + followersWait));
+
+            return target + move.Offset * (1 - slideEasing((Time.Current - move.StartsAt) / followersDuration));
+        }
+
+        private readonly DrawablePool<HandSleeveBack> sleeveBackPool = new DrawablePool<HandSleeveBack>(10);
+
+        /// <summary>
+        /// Gives every sleeve in the ring its back, which goes along with it, behind whatever slides out of it.
+        /// </summary>
+        private void updateSleeveBacks()
+        {
+            foreach (var back in Scroll.Panels.OfType<HandSleeveBack>().ToArray())
+            {
+                if (back.Front is HandCardGroup front && front.Parent == Scroll.Panels && front.Back == back && back.LifetimeEnd == double.MaxValue)
+                    continue;
+
+                if (back.Front?.Back == back)
+                    back.Front.Back = null;
+
+                back.Hide();
+                back.Expire();
+            }
+
+            foreach (var sleeve in Scroll.Panels.OfType<HandCardGroup>().ToArray())
+            {
+                // One that is new, and not one that is on its way out.
+                if (sleeve.Back == null)
+                {
+                    if (sleeve.Item == null)
+                        continue;
+
+                    var back = sleeveBackPool.Get();
+                    back.Attach(sleeve);
+                    AddUnmanagedPanel(back);
+                }
+
+                sleeve.Back!.Follow();
+
+                float depth = sleeve.Depth;
+
+                // The first card out of it stays over the edge of its back.
+                if (sleeve.Item?.IsExpanded == true)
+                {
+                    var first = Scroll.Panels.OfType<HandCard>()
+                                      .Where(c => c is not HandCardGroup && c.Item != null && c.Item.CarouselYPosition > sleeve.Item.CarouselYPosition)
+                                      .MinBy(c => c.Item!.CarouselYPosition);
+
+                    if (first != null && sleeve.Group.Equals(groupOf(first.Item!.Model)))
+                        depth = Math.Max(depth, first.Depth);
+                }
+
+                SetPanelDepth(sleeve.Back!, depth + 0.5f);
+            }
         }
 
         /// <summary>
-        /// The cards of a pack come out of it when it opens and go back into it when it closes; the difficulties of a mapset gather into it
+        /// The cards on their way out of or into a sleeve, which are placed once that is, as they are drawn between its pocket and its back.
+        /// </summary>
+        private readonly List<HandCard> slidingCards = new List<HandCard>();
+
+        protected override void UpdateAfterChildren()
+        {
+            slidingCards.Clear();
+
+            base.UpdateAfterChildren();
+
+            foreach (var card in slidingCards)
+            {
+                if (getReturning(card) is ReturningCard returning)
+                    placeReturningCard(card, returning);
+                else
+                    placeCard(card);
+            }
+
+            updateSleeveBacks();
+        }
+
+        /// <summary>
+        /// Moves a card on into the sleeve of its group.
+        /// </summary>
+        private void placeReturningCard(HandCard card, ReturningCard returning)
+        {
+            double progress = slideEasing((Time.Current - returning.StartsAt) / slide_in_duration);
+
+            card.LeavingMiddle = sleeveMiddle(returning.Sleeve) + returning.From + (returning.To - returning.From) * progress;
+
+            float slot = (float)((card.LeavingMiddle - ViewMiddle) / HandGeometry.SLOT_LENGTH);
+
+            card.PlaceInRow(slot, returning.FromLift + (returning.Sleeve.Lift - returning.FromLift) * (float)progress,
+                selectionFocusOffset, HandGeometry.SETTLE_HALF_TIME, Time.Elapsed, DrawSize, ringShape);
+
+            SetPanelDepth(card, depthInSleeve(card, returning.Sleeve, returning.Order, depthAt(slot)));
+        }
+
+        private static double sleeveMiddle(HandCardGroup sleeve) => sleeve.DrawYPosition + HandGeometry.SLEEVE_LENGTH / 2;
+
+        /// <summary>
+        /// The depth of a card on its way out of or into <paramref name="sleeve"/>: between its pocket and its back until it is past the
+        /// edge of the back.
+        /// </summary>
+        /// <param name="card">The card.</param>
+        /// <param name="sleeve">The sleeve.</param>
+        /// <param name="order">Its place amongst the cards in the sleeve, from the front.</param>
+        /// <param name="depth">Its depth out of the sleeve.</param>
+        private static float depthInSleeve(HandCard card, HandCardGroup sleeve, float order, float depth)
+        {
+            float cardLeft = card.X - HandGeometry.CARD_WIDTH / 2 * card.Scale.X;
+            float sleeveRight = sleeve.X + HandGeometry.SLEEVE_WIDTH / 2 * sleeve.Scale.X;
+
+            return cardLeft < sleeveRight ? sleeve.Depth + 0.01f * (1 + Math.Clamp(order, 0, 40)) : depth;
+        }
+
+        /// <summary>
+        /// Opens and closes groups in place, when others should be open than are.
+        /// </summary>
+        private void syncShownState()
+        {
+            if (shownGroupsValid || GetCarouselItems() == null || IsFiltering)
+                return;
+
+            var groups = resolveShownGroups();
+
+            if (groups.SetEquals(shownGroups))
+                shownGroupsValid = true;
+            else
+                applyShownState(groups);
+        }
+
+        /// <summary>
+        /// The cards of a group come out of its divider when it opens and go back into it when it closes; the difficulties of a mapset gather into it
         /// when mapsets are kept together again. Everything else comes and goes as the hand turns.
         /// </summary>
         protected override void HandlePanelsChanged(IReadOnlyList<Drawable> added, IReadOnlyList<(Drawable Panel, CarouselItem Item)> removed)
         {
             base.HandlePanelsChanged(added, removed);
 
-            // The cards of a pack just opened come out of it.
-            if (packsInUse && packOpened is var (openedGroup, openedAt) && Time.Current - openedAt < 250 && packOf(openedGroup) is HandCardGroup openedPack)
+            // The cards of a group just opened slide out of its sleeve, from where their edges were showing.
+            foreach (var cards in added.OfType<HandCard>().Where(c => c is not HandCardGroup && c.Item != null).GroupBy(c => groupOf(c.Item!.Model)))
             {
-                double packMiddle = openedPack.DrawYPosition + openedPack.Item!.DrawHeight / 2;
+                if (cards.Key is not GroupDefinition openedGroup || !openedAt.TryGetValue(openedGroup, out double at) || Time.Current - at >= 250
+                    || dividerOf(openedGroup) is not HandCardGroup divider)
+                    continue;
 
-                foreach (var card in added.OfType<HandCard>().Where(c => c is not HandCardGroup && c.Item != null && openedGroup.Equals(groupOf(c.Item.Model))))
+                var inOrder = cards.OrderBy(c => c.Item!.CarouselYPosition).ToList();
+
+                double stagger = staggerOf(inOrder.Count);
+
+                for (int i = 0; i < inOrder.Count; i++)
                 {
-                    card.DrawYPosition = packMiddle - card.Item!.DrawHeight / 2;
-                    card.TakePlaceOf(openedPack, atOnce: false);
+                    var card = inOrder[i];
+                    double from = HandGeometry.StowedOffset(HandCardGroup.PeekOf(i));
+                    double startsAt = Time.Current + (inOrder.Count - 1 - i) * stagger;
+
+                    card.TakePlaceOf(divider, atOnce: true);
+
+                    if (divider.Back?.PictureOf(i) is PanelSetBackground picture)
+                        card.Picture?.ShowSameAs(picture);
+
+                    // Opened again while it was still on its way in, it turns round where it is.
+                    var returning = returningCards.FirstOrDefault(r => r.Value.Sleeve == divider && r.Key.Item == null && CheckModelEquality(r.Value.Model, card.Item!.Model));
+
+                    if (returning.Key != null)
+                    {
+                        from = returning.Key.LeavingMiddle - sleeveMiddle(divider);
+                        startsAt = Time.Current;
+                        card.TakePlaceOf(returning.Key, atOnce: true);
+                    }
+
+                    card.DrawYPosition = sleeveMiddle(divider) + from - card.Item!.DrawHeight / 2;
+                    emergingCards[card] = new EmergingCard(card.Item, divider, i, from, startsAt);
+                }
+
+                // None is to be seen twice.
+                foreach (var (card, returning) in returningCards.Where(r => r.Value.Sleeve == divider && r.Key.Item == null).ToArray())
+                {
+                    card.StayBeforeLeaving(0, 0);
+                    returningCards.Remove(card);
                 }
             }
 
+            // How far the furthest card of a group just closed was from its sleeve.
+            double closedLength = 0;
+            double closedMiddle = double.PositiveInfinity;
+
+            var returned = new List<(HandCard Card, CarouselItem Item, double Middle)>();
+
             foreach (var (panel, item) in removed)
             {
-                // The cards of a pack just closed go back into it.
-                if (packsInUse && panel is HandCard leaving and not HandCardGroup && groupOf(item.Model) is GroupDefinition group && !group.Equals(ExpandedGroup)
-                    && grouping.ItemMap.TryGetValue(group, out var packEntry) && packEntry.item.IsVisible)
+                // The cards of a group just closed slide back into its sleeve, and are gone once they are in it.
+                if (panel is HandCard leaving and not HandCardGroup && groupOf(item.Model) is GroupDefinition group && !shownGroups.Contains(group)
+                    && grouping.ItemMap.TryGetValue(group, out var divider) && divider.item.IsVisible)
                 {
-                    leaving.Leave(leaving.DrawYPosition + item.DrawHeight / 2, packEntry.item, 0);
+                    double middle = leaving.DrawYPosition + item.DrawHeight / 2;
+
+                    leaving.Leave(middle, divider.item, 0);
+                    returned.Add((leaving, item, middle));
+
+                    closedLength = Math.Max(closedLength, middle - middleOf(divider.item));
+                    closedMiddle = Math.Min(closedMiddle, middleOf(divider.item));
                     continue;
                 }
 
@@ -1260,6 +1607,16 @@ namespace typebeat.Game.Screens.Select
                 if (panel is HandCard card && grouping.ItemMap.TryGetValue(item.Model, out var current) && current.item.IsVisible)
                     card.Leave(card.DrawYPosition + item.DrawHeight / 2, current.item, 0);
             }
+
+            foreach (var cards in returned.GroupBy(r => groupOf(r.Item.Model)!))
+            {
+                if (dividerOf(cards.Key) is HandCardGroup sleeve)
+                    slideIn(sleeve, cards.OrderBy(c => c.Middle).ToList());
+            }
+
+            // What comes into view after it follows its cards in.
+            foreach (var card in added.OfType<HandCard>().Where(c => c.Item != null && middleOf(c.Item) > closedMiddle))
+                card.DrawYPosition = Math.Max(card.DrawYPosition, card.Item!.CarouselYPosition + closedLength);
 
             foreach (var difficulties in removed.Where(r => r.Panel is HandCardDifficulty).GroupBy(r => setOf((GroupedBeatmap)r.Item.Model)))
             {
@@ -1270,6 +1627,37 @@ namespace typebeat.Game.Screens.Select
                         stack.item, added.OfType<HandCardMapset>().FirstOrDefault(c => c.Item == stack.item));
                 }
             }
+        }
+
+        /// <summary>
+        /// Slides the cards of a group just closed back into its sleeve, the nearest first. They are gone once they are all in, but for the
+        /// edges of the first few, which come to rest where the sleeve then shows them itself.
+        /// </summary>
+        private void slideIn(HandCardGroup sleeve, IReadOnlyList<(HandCard Card, CarouselItem Item, double Middle)> cards)
+        {
+            double stagger = staggerOf(cards.Count);
+            double wait = (cards.Count - 1) * stagger;
+            double length = wait + slide_in_duration;
+
+            var sets = cards.Select(c => c.Item.Model is GroupedBeatmapSet s ? s.BeatmapSet : ((GroupedBeatmap)c.Item.Model).Beatmap.BeatmapSet!).ToList();
+            bool edgesStayOut = sleeve.PeekingSets.All(sets.Contains);
+
+            for (int i = 0; i < cards.Count; i++)
+            {
+                var (card, item, middle) = cards[i];
+                int edge = edgesStayOut && sets.IndexOf(sets[i]) == i ? sleeve.PeekingSets.ToList().IndexOf(sets[i]) : -1;
+
+                emergingCards.Remove(card);
+                returningCards[card] = new ReturningCard(item.Model, sleeve, i, middle - sleeveMiddle(sleeve),
+                    HandGeometry.StowedOffset(edge >= 0 ? HandCardGroup.PeekOf(edge) : -4), card.Lift, Time.Current + i * stagger);
+
+                // A little longer than it takes, so that there is no moment without either.
+                card.StayBeforeLeaving(length + 30, 0);
+            }
+
+            sleeve.ExpectCards(Time.Current + length, edgesStayOut);
+            followersWait = Math.Max(followersWait, wait);
+            followersDuration = slide_in_duration;
         }
 
         private void gather(IReadOnlyList<(HandCardDifficulty Card, CarouselItem Item)> difficulties, CarouselItem stackItem, HandCardMapset? stack)
@@ -1298,20 +1686,36 @@ namespace typebeat.Game.Screens.Select
             if (panel is not HandCard card)
                 return;
 
-            double elapsed = Time.Elapsed;
-
             if (card.Item == null)
             {
                 // Fading away: it stays where it was, unless it is on its way to another card's place.
-                if (card.LeavingTo is CarouselItem destination)
+                if (getReturning(card) != null)
+                    slidingCards.Add(card);
+                else if (card.LeavingTo is CarouselItem destination)
                     updateLeavingCard(card, destination);
 
                 return;
             }
 
+            if (getEmerging(card) != null)
+                slidingCards.Add(card);
+            else
+                placeCard(card);
+        }
+
+        /// <summary>
+        /// Places a card in the ring.
+        /// </summary>
+        private void placeCard(HandCard card)
+        {
+            if (card.Item == null)
+                return;
+
+            double elapsed = Time.Elapsed;
+
             float slot = (float)(GetDistanceFromMiddle(card) / HandGeometry.SLOT_LENGTH);
 
-            bool hovered = card.IsHovered && !IsUserDragging;
+            bool hovered = (card is HandCardGroup sleeve ? sleeve.SleeveHovered : card.IsHovered) && !IsUserDragging;
             bool selected = card.Selected.Value;
 
             // With the difficulties behind it, the selected mapset's card shows the selected one's star rating.
@@ -1323,15 +1727,23 @@ namespace typebeat.Game.Screens.Select
                     : null;
             }
 
+            float lift = selected ? HandGeometry.SELECTED_LIFT : hovered ? HandGeometry.HOVER_LIFT : 0;
+            var emerging = getEmerging(card);
+
+            // In its sleeve it goes up and down with that.
+            if (emerging != null)
+                lift = emerging.Sleeve.Lift + (lift - emerging.Sleeve.Lift) * (float)slideEasing((Time.Current - emerging.StartsAt) / slide_out_duration);
+
             // The card sits in the row at its slot every frame (the view itself is what animates); only its lift, its sink
             // and whatever still separates it from the row (a card being dealt, or sliding in) are eased.
-            card.PlaceInRow(slot,
-                selected ? HandGeometry.SELECTED_LIFT : hovered ? HandGeometry.HOVER_LIFT : 0,
+            card.PlaceInRow(slot, lift,
                 selected ? 0 : selectionFocusOffset,
                 HandGeometry.SETTLE_HALF_TIME, elapsed, DrawSize, ringShape);
 
             // Front to back round the ring, so a card behind is never drawn over one in front of it, hovered or not.
-            SetPanelDepth(card, depthAt(slot) - (hovered ? 1 : 0) - (selected ? 2 : 0));
+            float depth = depthAt(slot) - (hovered ? 1 : 0) - (selected ? 2 : 0);
+
+            SetPanelDepth(card, emerging != null ? depthInSleeve(card, emerging.Sleeve, emerging.Order, depth) : depth);
         }
 
         private float depthAt(float slot) => HandGeometry.RingDepth(slot, ringShape);
@@ -1463,6 +1875,7 @@ namespace typebeat.Game.Screens.Select
             AddInternal(standaloneCardPool);
             AddInternal(mapsetCardPool);
             AddInternal(groupCardPool);
+            AddInternal(sleeveBackPool);
         }
 
         protected override bool CheckModelEquality(object? x, object? y)
@@ -1520,11 +1933,11 @@ namespace typebeat.Game.Screens.Select
                     updateVisibleBeatmaps(groupedBeatmapSet, mapsetCard);
                     return mapsetCard;
 
-                // A pack, in the ring.
+                // A divider, in the ring.
                 case GroupDefinition group:
-                    var pack = groupCardPool.Get();
-                    pack.PeekingSets = peekingSetsOf(group);
-                    return pack;
+                    var divider = groupCardPool.Get();
+                    divider.PeekingSets = peekingSetsOf(group);
+                    return divider;
             }
 
             // Group headers get no other card (see `applyVisibility`).
@@ -1600,15 +2013,18 @@ namespace typebeat.Game.Screens.Select
             return true;
         }
 
+        private IEnumerable<CarouselItem> shownGroupItems()
+            => shownGroups.SelectMany(g => grouping.GroupItems.TryGetValue(g, out var items) ? items : Enumerable.Empty<CarouselItem>());
+
         private bool nextRandomBeatmap()
         {
-            ICollection<GroupedBeatmap> visibleBeatmaps = ExpandedGroup != null && grouping.GroupItems.TryGetValue(ExpandedGroup, out var groupItems)
-                // In the case of grouping, users expect random to only operate on the expanded group.
+            ICollection<GroupedBeatmap> visibleBeatmaps = shownGroups.Count > 0
+                // In the case of grouping, users expect random to only operate on the open groups.
                 // This is going to incur some overhead as we don't have a group-beatmapset mapping currently.
                 //
                 // If this becomes an issue, we could either store a mapping, or run the random algorithm many times
                 // using the `SetItems` method until we get a group HIT.
-                ? groupItems.Select(i => i.Model).OfType<GroupedBeatmap>().ToArray()
+                ? shownGroupItems().Select(i => i.Model).OfType<GroupedBeatmap>().ToArray()
                 : GetCarouselItems()!.Select(i => i.Model).OfType<GroupedBeatmap>().ToArray();
 
             GroupedBeatmap beatmap;
@@ -1648,13 +2064,13 @@ namespace typebeat.Game.Screens.Select
 
         private bool nextRandomSet()
         {
-            ICollection<GroupedBeatmapSet> visibleGroupedSets = ExpandedGroup != null && grouping.GroupItems.TryGetValue(ExpandedGroup, out var groupItems)
-                // In the case of grouping, users expect random to only operate on the expanded group.
+            ICollection<GroupedBeatmapSet> visibleGroupedSets = shownGroups.Count > 0
+                // In the case of grouping, users expect random to only operate on the open groups.
                 // This is going to incur some overhead as we don't have a group-beatmapset mapping currently.
                 //
                 // If this becomes an issue, we could either store a mapping, or run the random algorithm many times
                 // using the `SetItems` method until we get a group HIT.
-                ? groupItems.Select(i => i.Model).OfType<GroupedBeatmapSet>().ToArray()
+                ? shownGroupItems().Select(i => i.Model).OfType<GroupedBeatmapSet>().ToArray()
                 // This is the fastest way to retrieve sets for randomisation.
                 : grouping.SetItems.Keys;
 

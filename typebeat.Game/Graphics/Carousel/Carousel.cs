@@ -940,6 +940,11 @@ namespace typebeat.Game.Graphics.Carousel
         protected CarouselItem? CurrentKeyboardSelectionItem => currentKeyboardSelection.CarouselItem;
 
         /// <summary>
+        /// The model keyboard selection is on, if any. Known right after a change, before <see cref="CurrentKeyboardSelectionItem"/> is.
+        /// </summary>
+        protected object? CurrentKeyboardSelectionModel => currentKeyboardSelection.Model;
+
+        /// <summary>
         /// The index in <see cref="GetCarouselItems"/> of the current selection, if available.
         /// </summary>
         protected int? CurrentSelectionIndex => currentSelection.Index;
@@ -968,7 +973,9 @@ namespace typebeat.Game.Graphics.Carousel
         /// <summary>
         /// The middle of the visible item whose middle is nearest to <paramref name="position"/> along the axis, if there is any.
         /// </summary>
-        protected double? GetNearestVisibleMiddle(double position)
+        /// <param name="position">The position along the axis.</param>
+        /// <param name="passOver">Which visible items not to consider, if any. The first and the last item always are.</param>
+        protected double? GetNearestVisibleMiddle(double position, Func<CarouselItem, bool>? passOver = null)
         {
             if (carouselItems == null || firstVisibleMiddle is not double first || lastVisibleMiddle is not double last)
                 return null;
@@ -989,7 +996,7 @@ namespace typebeat.Game.Graphics.Carousel
             // There is a visible item on either side, so these stop at the nearest ones.
             for (int i = Math.Min(start, carouselItems.Count - 1); i >= 0; i--)
             {
-                if (!carouselItems[i].IsVisible)
+                if (!carouselItems[i].IsVisible || passOver?.Invoke(carouselItems[i]) == true)
                     continue;
 
                 double middle = middleOf(carouselItems[i]);
@@ -1005,7 +1012,7 @@ namespace typebeat.Game.Graphics.Carousel
 
             for (int i = start; i < carouselItems.Count; i++)
             {
-                if (!carouselItems[i].IsVisible)
+                if (!carouselItems[i].IsVisible || passOver?.Invoke(carouselItems[i]) == true)
                     continue;
 
                 double middle = middleOf(carouselItems[i]);
@@ -1225,6 +1232,13 @@ namespace typebeat.Game.Graphics.Carousel
         /// </summary>
         protected double GetDistanceFromMiddle(ICarouselPanel panel) => panel.DrawYPosition + (panel.Item?.DrawHeight ?? 0) / 2 - ViewMiddle;
 
+        /// <summary>
+        /// Moves a displayed panel along the axis towards where it belongs, by one frame.
+        /// </summary>
+        /// <returns>Where along the axis it is now.</returns>
+        protected virtual double MovePanel(ICarouselPanel panel, double target)
+            => Interpolation.DampContinuously(panel.DrawYPosition, target, MOVE_HALF_TIME, Time.Elapsed);
+
         protected override void Update()
         {
             base.Update();
@@ -1275,7 +1289,7 @@ namespace typebeat.Game.Graphics.Carousel
                     continue;
 
                 if (c.DrawYPosition != c.Item.CarouselYPosition)
-                    c.DrawYPosition = Interpolation.DampContinuously(c.DrawYPosition, c.Item.CarouselYPosition, MOVE_HALF_TIME, Time.Elapsed);
+                    c.DrawYPosition = MovePanel(c, c.Item.CarouselYPosition);
 
                 c.Selected.Value = currentSelection?.CarouselItem != null && CheckModelEquality(c.Item, currentSelection.CarouselItem);
                 c.KeyboardSelected.Value = c.Item == currentKeyboardSelection?.CarouselItem;

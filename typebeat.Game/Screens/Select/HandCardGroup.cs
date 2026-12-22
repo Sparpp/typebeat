@@ -3,155 +3,230 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
-using osu.Framework.Threading;
+using osu.Framework.Localisation;
 using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
+using typebeat.Game.Overlays;
 using osuTK;
 using osuTK.Graphics;
 
 namespace typebeat.Game.Screens.Select
 {
     /// <summary>
-    /// Experimental, with song select's ring of cards: a group of the list as a deck of cards in the ring, a little taller than a card,
-    /// standing before the group's songs as a divider. While it is closed, the edges of its first few songs' cards poke out from under it
-    /// to its right. A click on it opens it: those tuck away, and its songs come out of it to its right. A click on it while open closes
-    /// it again, its songs going back into it.
+    /// A group of the list in song select's ring of cards: a card sleeve, a little larger than a card, standing before the group's
+    /// songs, with a folder, how many songs it holds and its name on it. It is open at its right side. While the group is closed, the
+    /// edges of its first few songs' cards show there. A click on it opens it: its songs slide out of the opening into the ring. Another
+    /// click closes it again, its songs sliding back in. Any number can be open at once.
+    ///
+    /// It is dark as the cards are, with an upright bar and a faint glow of the group's colour along its opening, as song select's wedges
+    /// have along the side they come from (see <see cref="HandWedge"/>).
+    ///
+    /// This is the pocket at the front of the sleeve. Its back is a <see cref="HandSleeveBack"/>, and the cards slide between the two.
     /// </summary>
     public partial class HandCardGroup : HandCard
     {
         /// <summary>
-        /// How much taller a pack is than a card. It stands on the same line as the cards, so it reaches this much higher.
+        /// How far a sleeve reaches above the cards in it.
         /// </summary>
-        public const float EXTRA_HEIGHT = 34;
+        public const float EXTRA_HEIGHT = 16;
 
         /// <summary>
-        /// How many of the group's cards poke out from under a closed pack, and how far each pokes out past the one above it.
+        /// How many of the group's cards show in the opening of a closed sleeve.
         /// </summary>
         public const int PEEKING_CARDS = 3;
 
-        public const float PEEK_STEP = 11;
+        /// <summary>
+        /// How far the <paramref name="index"/>th of the group's cards is out of the pocket while the group is closed.
+        /// </summary>
+        public static float PeekOf(int index) => 9 * (Math.Min(index, PEEKING_CARDS - 1) + 1);
+
+        private const double open_half_time = 60;
 
         /// <summary>
-        /// How far below the top of the pack the cards under it stand: as high as a card in the ring would.
+        /// How long the edges of the first few cards take to come out of a sleeve that closed with none of its cards in view.
         /// </summary>
-        private const float peek_top = EXTRA_HEIGHT * 0.45f;
-
-        private readonly PeekingCard[] peeking = new PeekingCard[PEEKING_CARDS];
+        private const double peek_duration = 260;
 
         /// <summary>
-        /// How far out from under the pack its cards are, from 0 (tucked away) to 1. Eased.
+        /// How long the sleeve gives as its cards come out of its opening.
         /// </summary>
-        private float peekAmount = 1;
+        private const double give_duration = 420;
 
-        private readonly Box tint;
-        private readonly Box band;
-        private readonly Container frame;
+        private const float padding = 22;
+        private const float title_width = HandGeometry.SLEEVE_POCKET_WIDTH - padding - 24;
+
+        /// <summary>
+        /// The longest name written large ("A", "SS").
+        /// </summary>
+        private const int longest_large_title = 3;
+
+        /// <summary>
+        /// About how many characters go on a line of the name. A longer one takes two.
+        /// </summary>
+        private const int title_line_length = 14;
+
+        /// <summary>
+        /// How far open the sleeve looks, from 0 (closed) to 1. Eased.
+        /// </summary>
+        public float OpenAmount { get; private set; }
+
+        /// <summary>
+        /// How far out of the pocket the edges of the first few cards are, from 0 (in it) to 1.
+        /// </summary>
+        public float PeekAmount { get; private set; }
+
+        /// <summary>
+        /// The group's colour.
+        /// </summary>
+        public Color4 Accent { get; private set; } = Color4.White;
+
+        /// <summary>
+        /// The colour of the sleeve's rim: brighter while hovered or marked by the keyboard.
+        /// </summary>
+        public Color4 EdgeColour { get; private set; }
+
+        /// <summary>
+        /// The back of the sleeve, while it has one in the ring.
+        /// </summary>
+        public HandSleeveBack? Back { get; internal set; }
+
+        /// <summary>
+        /// Whether the mouse is over the sleeve, its opening included.
+        /// </summary>
+        public bool SleeveHovered => IsHovered || Back?.IsHovered == true;
+
+        /// <summary>
+        /// The mapsets whose cards show in the opening: the group's first few, in the list's order.
+        /// </summary>
+        public IReadOnlyList<BeatmapSetInfo> PeekingSets { get; set; } = Array.Empty<BeatmapSetInfo>();
+
+        /// <summary>
+        /// When the cards on their way back into the sleeve are in it, and whether the first few of them come to rest with their edges
+        /// out, where <see cref="HandSleeveBack"/> then shows them.
+        /// </summary>
+        private double cardsInAt = double.NegativeInfinity;
+
+        private bool edgesStayOut;
+
+        /// <summary>
+        /// Tells the sleeve, as it closes, of cards on their way back into it.
+        /// </summary>
+        public void ExpectCards(double inAt, bool withEdgesOut)
+        {
+            cardsInAt = inAt;
+            edgesStayOut = withEdgesOut;
+        }
+
+        private bool wasOpen;
+        private double toggledAt = double.NegativeInfinity;
+
+        private readonly Box body;
+        private readonly Box glow;
+        private readonly Box bar;
         private readonly SpriteIcon icon;
-        private readonly TruncatingSpriteText title;
         private readonly OsuSpriteText count;
+        private readonly TruncatingSpriteText largeTitle;
+        private readonly TruncatingSpriteText titleTop;
+        private readonly TruncatingSpriteText titleBottom;
 
         [Resolved]
         private OsuColour colours { get; set; } = null!;
 
-        public GroupDefinition Group => (GroupDefinition)Item!.Model;
+        [Resolved]
+        private LocalisationManager localisation { get; set; } = null!;
 
-        /// <summary>
-        /// The mapsets whose cards poke out from under the pack: the group's first few, in the list's order.
-        /// </summary>
-        public IReadOnlyList<BeatmapSetInfo> PeekingSets
-        {
-            set
-            {
-                for (int i = 0; i < PEEKING_CARDS; i++)
-                    peeking[i].BeatmapSet = i < value.Count ? value[i] : null;
-            }
-        }
+        [Resolved]
+        private OverlayColourProvider colourProvider { get; set; } = null!;
+
+        private IBindable<string>? title;
+
+        public GroupDefinition Group => (GroupDefinition)Item!.Model;
 
         public HandCardGroup()
         {
-            Height = HandGeometry.CARD_HEIGHT + EXTRA_HEIGHT;
-            OriginPosition = new Vector2(HandGeometry.CARD_WIDTH / 2, EXTRA_HEIGHT);
+            Size = new Vector2(HandGeometry.SLEEVE_POCKET_WIDTH, HandGeometry.CARD_HEIGHT + EXTRA_HEIGHT);
 
-            // The deepest first, so that each is drawn under the one before it.
-            for (int i = PEEKING_CARDS - 1; i >= 0; i--)
-                Underlay.Add(peeking[i] = new PeekingCard { Y = peek_top + i * 3 });
+            // The middle of the whole sleeve is in its place in the ring, and the cards in it are level with those in the ring.
+            Origin = Anchor.Custom;
+            OriginPosition = new Vector2(HandGeometry.SLEEVE_WIDTH / 2, EXTRA_HEIGHT);
 
             Content.AddRange(new Drawable[]
             {
-                tint = new Box
+                body = new Box { RelativeSizeAxes = Axes.Both },
+                glow = new Box
                 {
+                    Anchor = Anchor.TopRight,
+                    Origin = Anchor.TopRight,
                     RelativeSizeAxes = Axes.Both,
+                    Width = 0.6f,
                 },
-                band = new Box
+                // Along the opening. It goes on past the bottom of the screen.
+                new Container
                 {
-                    RelativeSizeAxes = Axes.X,
-                    Height = STAR_BAND_HEIGHT,
-                },
-                // An inner frame, as on the back of a card.
-                frame = new Container
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    Padding = new MarginPadding { Top = STAR_BAND_HEIGHT + 8, Horizontal = 8, Bottom = 8 },
+                    Anchor = Anchor.TopRight,
+                    Origin = Anchor.TopRight,
+                    RelativeSizeAxes = Axes.Y,
+                    Padding = new MarginPadding { Vertical = 20 },
+                    X = -9,
+                    Width = 3,
                     Child = new Container
                     {
                         RelativeSizeAxes = Axes.Both,
                         Masking = true,
-                        CornerRadius = HandGeometry.CORNER_RADIUS - 4,
-                        BorderThickness = 1.5f,
-                        Child = new Box
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            Alpha = 0,
-                            AlwaysPresent = true,
-                        },
+                        CornerRadius = 1.5f,
+                        Child = bar = new Box { RelativeSizeAxes = Axes.Both },
                     },
                 },
-                // Near the top, as a card's text is: the bottom of the hand is below the edge of the screen.
-                new FillFlowContainer
+                icon = new SpriteIcon
                 {
-                    RelativeSizeAxes = Axes.X,
-                    AutoSizeAxes = Axes.Y,
-                    Direction = FillDirection.Vertical,
-                    Padding = new MarginPadding { Top = 30, Horizontal = 18 },
-                    Spacing = new Vector2(0, 6),
-                    Children = new Drawable[]
-                    {
-                        icon = new SpriteIcon
-                        {
-                            Anchor = Anchor.TopCentre,
-                            Origin = Anchor.TopCentre,
-                            Size = new Vector2(20),
-                            Margin = new MarginPadding { Bottom = 6 },
-                        },
-                        title = new TruncatingSpriteText
-                        {
-                            Anchor = Anchor.TopCentre,
-                            Origin = Anchor.TopCentre,
-                            MaxWidth = HandGeometry.CARD_WIDTH - 36,
-                            Font = OsuFont.TorusAlternate.With(size: 38, weight: FontWeight.Bold),
-                        },
-                        count = new OsuSpriteText
-                        {
-                            Anchor = Anchor.TopCentre,
-                            Origin = Anchor.TopCentre,
-                            Font = OsuFont.GetFont(size: 15, weight: FontWeight.SemiBold),
-                            Alpha = 0.75f,
-                        },
-                    },
+                    Position = new Vector2(padding, 22),
+                    Size = new Vector2(20),
+                },
+                count = new OsuSpriteText
+                {
+                    Position = new Vector2(padding + 29, 22 + 10),
+                    Origin = Anchor.CentreLeft,
+                    Font = OsuFont.GetFont(size: 15, weight: FontWeight.SemiBold),
+                },
+                largeTitle = new TruncatingSpriteText
+                {
+                    Position = new Vector2(padding - 2, 44),
+                    MaxWidth = title_width,
+                    Font = OsuFont.TorusAlternate.With(size: 58, weight: FontWeight.Bold),
+                },
+                titleTop = new TruncatingSpriteText
+                {
+                    Position = new Vector2(padding, 52),
+                    MaxWidth = title_width,
+                    Font = OsuFont.TorusAlternate.With(size: 27, weight: FontWeight.Bold),
+                },
+                titleBottom = new TruncatingSpriteText
+                {
+                    Position = new Vector2(padding, 80),
+                    MaxWidth = title_width,
+                    Font = OsuFont.TorusAlternate.With(size: 27, weight: FontWeight.Bold),
                 },
             });
+        }
+
+        [BackgroundDependencyLoader]
+        private void load()
+        {
+            // As the wedges are.
+            body.Colour = ColourInfo.GradientVertical(colourProvider.Background4, colourProvider.Background5);
+            count.Colour = colourProvider.Content2;
+            largeTitle.Colour = titleTop.Colour = titleBottom.Colour = colourProvider.Content1;
         }
 
         protected override void PrepareForUse()
@@ -159,24 +234,50 @@ namespace typebeat.Game.Screens.Select
             base.PrepareForUse();
 
             var group = Group;
-            int songs = Item!.NestedItemCount;
-            var accent = ColourFor(group, colours);
 
-            title.Text = group.Title;
-            count.Text = songs == 1 ? "1 song" : $"{songs:N0} songs";
+            Accent = ColourFor(group, colours);
+            icon.Colour = bar.Colour = Accent;
+            glow.Colour = ColourInfo.GradientHorizontal(Accent.Opacity(0), Accent.Opacity(0.17f));
 
-            band.Colour = accent;
-            icon.Colour = accent;
-            frame.Colour = accent.Opacity(0.3f);
-            tint.Colour = ColourInfo.GradientVertical(accent.Opacity(0.32f), accent.Opacity(0.05f));
+            count.Text = HandGroupLabel.CountText(Item!.NestedItemCount);
 
-            // A pack that comes into view open has nothing out from under it.
-            peekAmount = Expanded.Value ? 0 : 1;
+            title?.UnbindAll();
+            title = localisation.GetLocalisedBindableString(group.Title);
+            title.BindValueChanged(t => showTitle(t.NewValue), true);
+
+            // One that comes into view is as it is, rather than on its way there.
+            wasOpen = Item!.IsExpanded;
+            toggledAt = cardsInAt = double.NegativeInfinity;
+            edgesStayOut = true;
+            OpenAmount = wasOpen ? 1 : 0;
+            updateLook(wasOpen);
+        }
+
+        private void showTitle(string text)
+        {
+            bool large = text.Length <= longest_large_title;
+            int split = -1;
+
+            if (text.Length > title_line_length)
+            {
+                // After the last word that still fits on the first line, else after the first word.
+                split = text.LastIndexOf(' ', title_line_length);
+
+                if (split < 0)
+                    split = text.IndexOf(' ');
+            }
+
+            largeTitle.Text = large ? text : string.Empty;
+            titleTop.Text = large ? string.Empty : split < 0 ? text : text[..split];
+            titleBottom.Text = split < 0 ? string.Empty : text[(split + 1)..];
         }
 
         protected override void FreeAfterUse()
         {
             base.FreeAfterUse();
+
+            title?.UnbindAll();
+            title = null;
             PeekingSets = Array.Empty<BeatmapSetInfo>();
         }
 
@@ -184,108 +285,77 @@ namespace typebeat.Game.Screens.Select
         {
             base.Update();
 
-            bool open = Expanded.Value;
+            // On its way out it has no item, and stays as it was.
+            bool open = Item == null ? wasOpen : Item.IsExpanded;
 
-            icon.Icon = open ? FontAwesome.Regular.FolderOpen : FontAwesome.Regular.Folder;
-            band.Alpha = open ? 1 : 0.65f;
-
-            // Opened, its cards go in under it (and come out of it into the ring instead); closed, they come back out.
-            peekAmount = (float)Interpolation.DampContinuously(peekAmount, open ? 0 : 1, 50, Time.Elapsed);
-
-            for (int i = 0; i < PEEKING_CARDS; i++)
+            if (open != wasOpen)
             {
-                peeking[i].X = PEEK_STEP * (i + 1) * peekAmount;
-                peeking[i].Alpha = peeking[i].BeatmapSet == null ? 0 : Math.Clamp(peekAmount * 1.5f, 0, 1);
+                wasOpen = open;
+                toggledAt = Time.Current;
+
+                if (!open && cardsInAt < Time.Current)
+                    ExpectCards(Time.Current, false);
             }
+
+            OpenAmount = (float)Interpolation.DampContinuously(OpenAmount, open ? 1 : 0, open_half_time, Time.Elapsed);
+            updateLook(open);
         }
 
+        private void updateLook(bool open)
+        {
+            icon.Icon = open ? FontAwesome.Regular.FolderOpen : FontAwesome.Regular.Folder;
+
+            // Lit while it is open.
+            glow.Alpha = 0.45f + 0.55f * OpenAmount;
+            bar.Alpha = 0.7f + 0.3f * OpenAmount;
+
+            // The cards themselves are what slides out of it and back in. Once they are in, their edges are left out, or come out again.
+            if (open || Time.Current < cardsInAt)
+                PeekAmount = 0;
+            else
+                PeekAmount = edgesStayOut ? 1 : Interpolation.ValueAt(Math.Clamp(Time.Current - cardsInAt, 0, peek_duration), 0f, 1f, 0, peek_duration, Easing.OutCubic);
+
+            // The opening gives as the cards go through it, and stays a little wider while it is open. The sleeve is pushed back by them
+            // going out, and along by them coming in.
+            double since = Time.Current - toggledAt;
+            double duration = open ? give_duration : Math.Max(1, cardsInAt - toggledAt);
+            float give = since < duration ? MathF.Sin(MathF.PI * MathF.Pow((float)(since / duration), open ? 0.6f : 1.3f)) : 0;
+
+            Width = HandGeometry.SLEEVE_POCKET_WIDTH - 5 * OpenAmount - 6 * give;
+            OriginPosition = new Vector2(HandGeometry.SLEEVE_WIDTH / 2 + (open ? 6 : -5) * give, EXTRA_HEIGHT);
+        }
+
+        protected override void UpdateUnderlay(bool faceUp, Color4 edgeColour) => EdgeColour = edgeColour;
+
         /// <summary>
-        /// A colour of the group's own: a star rating's colour for a group of star ratings, else one picked from its title, the same each
-        /// time.
+        /// The colour of a group: a star rating's for a group of star ratings, else one of the interface's accent colours, picked from its
+        /// title, the same each time.
         /// </summary>
         public static Color4 ColourFor(GroupDefinition group, OsuColour colours)
         {
             if (group is StarDifficultyGroupDefinition stars)
                 return colours.ForStarDifficulty(stars.Difficulty.Stars);
 
-            // FNV-1a, spread round the colour wheel by the golden ratio, so that groups named alike (one letter apart) still differ.
+            // FNV-1a. Groups named one letter apart get different colours.
             uint hash = 2166136261;
 
             foreach (char c in group.Title.ToString())
                 hash = unchecked((hash ^ char.ToLowerInvariant(c)) * 16777619);
 
-            double hue = (hash * 0.6180339887) % 1;
-            return Color4.FromHsv(new Vector4((float)hue, 0.5f, 0.95f, 1));
+            return (hash % 7) switch
+            {
+                0 => colours.Blue1,
+                1 => colours.Orange1,
+                2 => colours.Purple1,
+                3 => colours.Lime1,
+                4 => colours.DarkOrange1,
+                5 => colours.Green1,
+                _ => colours.Red1,
+            };
         }
+
+        protected override float FlashStrength => 0.14f;
 
         public override MenuItem[]? ContextMenuItems => null;
-
-        // The pack's cards poke out from under it in the ring too.
-        protected override bool UnderlayInRing => true;
-
-        /// <summary>
-        /// One of the group's songs, as its card, under the pack: only its right edge shows, its picture and its rim.
-        /// </summary>
-        private partial class PeekingCard : CompositeDrawable
-        {
-            private readonly PanelSetBackground picture;
-
-            private BeatmapSetInfo? beatmapSet;
-            private ScheduledDelegate? pictureLoad;
-
-            [Resolved]
-            private BeatmapManager beatmaps { get; set; } = null!;
-
-            public BeatmapSetInfo? BeatmapSet
-            {
-                get => beatmapSet;
-                set
-                {
-                    if (ReferenceEquals(beatmapSet, value))
-                        return;
-
-                    beatmapSet = value;
-
-                    pictureLoad?.Cancel();
-                    picture.Beatmap = null;
-
-                    // As a mapset's card picks its picture.
-                    if (value != null)
-                        pictureLoad = Scheduler.AddDelayed(s => picture.Beatmap = beatmaps.GetWorkingBeatmap(s.Beatmaps.MinBy(b => b.OnlineID)), value, 50);
-                }
-            }
-
-            public PeekingCard()
-            {
-                Size = new Vector2(HandGeometry.CARD_WIDTH, HandGeometry.CARD_HEIGHT);
-                Alpha = 0;
-
-                InternalChild = new Container
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    Masking = true,
-                    CornerRadius = HandGeometry.CORNER_RADIUS,
-                    BorderThickness = 2,
-                    BorderColour = Color4.White.Opacity(0.14f),
-                    EdgeEffect = new EdgeEffectParameters
-                    {
-                        Type = EdgeEffectType.Shadow,
-                        Colour = Color4.Black.Opacity(0.4f),
-                        Radius = 8,
-                        Offset = new Vector2(2, 3),
-                    },
-                    Children = new Drawable[]
-                    {
-                        new Box
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            Colour = Color4Extensions.FromHex(@"1a1f2e"),
-                        },
-                        picture = new PanelSetBackground(),
-                        CreateScrim(),
-                    },
-                };
-            }
-        }
     }
 }

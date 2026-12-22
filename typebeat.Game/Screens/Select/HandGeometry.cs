@@ -90,9 +90,28 @@ namespace typebeat.Game.Screens.Select
         public const float GROUP_LABEL_RING_CLEARANCE = DIFFICULTY_RING_PEEK + HandDifficultyTab.SELECTED_LIFT + 8;
 
         /// <summary>
-        /// The extra space either side of a group's pack in the ring (see <see cref="HandCardGroup"/>), setting it apart as a divider.
+        /// How wide the pocket of a group's sleeve is (see <see cref="HandCardGroup"/>): enough for a card to go in out of sight.
         /// </summary>
-        public const float PACK_SPACING = 46;
+        public const float SLEEVE_POCKET_WIDTH = 222;
+
+        /// <summary>
+        /// How far the back of a sleeve shows past the opening of its pocket.
+        /// </summary>
+        public const float SLEEVE_LIP = 36;
+
+        public const float SLEEVE_WIDTH = SLEEVE_POCKET_WIDTH + SLEEVE_LIP;
+
+        /// <summary>
+        /// The length of a sleeve along the list axis: less than its width, so that neighbouring sleeves overlap as the cards do.
+        /// </summary>
+        public const float SLEEVE_LENGTH = 236;
+
+        /// <summary>
+        /// Where along the list axis, from the middle of a sleeve, the middle of a card in it is, whose right edge is
+        /// <paramref name="peek"/> out of the pocket.
+        /// </summary>
+        public static float StowedOffset(float peek)
+            => (SLEEVE_POCKET_WIDTH + peek - CARD_WIDTH / 2 - SLEEVE_WIDTH / 2) * SLOT_LENGTH / RING_FRONT_SPACING;
 
         /// <summary>
         /// The half time with which the strip moves to where it should rest, and with which a card moves to its pose.
