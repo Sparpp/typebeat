@@ -149,8 +149,8 @@ namespace typebeat.Game.Screens.Menu
             private const double keyboard_spin = 900;
 
             /// <summary>
-            /// The keyboard lands in pose 2 (frame 79.5), and its keycaps start lighting up: a few at first, building up to the
-            /// reveal.
+            /// The keyboard lands in pose 2 (frame 79.5), and its keycaps start lighting up and sending out lines: a few at
+            /// first, building up to the reveal.
             /// </summary>
             private const double keyboard_rest = keyboard_spin + IntroKeyboard.SPIN_DURATION;
 
@@ -220,7 +220,12 @@ namespace typebeat.Game.Screens.Menu
                     caret.Alpha = 0;
 
                 if (now >= keyboard_rest && now < MENU_LOAD_TIME)
-                    keyboard.LitKeys = keyLights.LitAt(now - keyboard_rest);
+                {
+                    double time = now - keyboard_rest;
+
+                    keyboard.LitKeys = keyLights.LitAt(time);
+                    keyboard.Rays.ShowRays(keyLights.Count, keyLights.RaysAt(time), keyLights.RayBrightnessAt(time));
+                }
             }
 
             private partial class GameWideFlash : Box

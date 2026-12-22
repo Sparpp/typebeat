@@ -42,6 +42,42 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void TheyKeepApartWhileThereIsRoom([Values(1, 2, 3)] int seed)
+        {
+            var lights = new IntroKeyLights(duration, new Random(seed).Next);
+
+            for (int time = 0; time < duration; time++)
+            {
+                var lit = lights.LitAt(time);
+
+                if (lit.Count <= 6)
+                    Assert.That(lit.Any(a => lit.Any(b => a != b && IntroKeyboard.KeysTouch(a, b))), Is.False, $"{string.Join(", ", lit)} at {time} ms");
+            }
+        }
+
+        [Test]
+        public void EachTimeOneLightsUpItSendsOutARayOfItsOwnUntilTheScreenIsWhite([Values(1, 2, 3)] int seed)
+        {
+            var lights = new IntroKeyLights(duration, new Random(seed).Next);
+            var sent = new List<int>();
+
+            for (int time = 0; time < duration; time++)
+            {
+                var rays = lights.RaysAt(time);
+
+                Assert.That(rays.Take(sent.Count).Select(r => r.Ray), Is.EqualTo(sent), "those that are out stay");
+                sent = rays.Select(r => r.Ray).ToList();
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(lights.RaysAt(duration).Select(r => r.Ray), Is.EquivalentTo(Enumerable.Range(0, lights.Count)));
+                Assert.That(lights.RaysAt(duration).Select(r => r.Reach), Is.All.EqualTo(1));
+                Assert.That(lights.RayBrightnessAt(duration), Is.EqualTo(1));
+            });
+        }
+
+        [Test]
         public void SkippedFramesDoNotChangeWhatIsLit([Values(1, 2, 3)] int seed)
         {
             var smooth = new IntroKeyLights(duration, new Random(seed).Next);
@@ -49,10 +85,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             for (int time = 0; time < duration; time++)
             {
-                var expected = smooth.LitAt(time);
+                var expected = (smooth.LitAt(time), smooth.RaysAt(time));
 
                 if (time % 250 == 249)
-                    Assert.That(choppy.LitAt(time), Is.EqualTo(expected));
+                    Assert.That((choppy.LitAt(time), choppy.RaysAt(time)), Is.EqualTo(expected));
             }
         }
     }

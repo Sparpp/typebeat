@@ -18,7 +18,7 @@ using osuTK;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// The end of the intro: the keyboard stays, its keycaps lighting up, until the logo comes up, under the white flash and
+    /// The end of the intro: the keyboard stays, its keycaps lighting up and sending out lines, until the logo comes up, under the white flash and
     /// never on its own for a frame before it.
     /// </summary>
     public partial class TestSceneIntroReveal : OsuTestScene
@@ -33,6 +33,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// Whether the keyboard showed in the last frame before the logo did.
         /// </summary>
         private bool keyboardBeforeLogo;
+
+        /// <summary>
+        /// How many lines the keycaps had sent out in the last frame before the logo showed.
+        /// </summary>
+        private int raysBeforeLogo;
 
         /// <summary>
         /// Every keycap that lit up before the logo showed.
@@ -58,6 +63,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 var keyboard = stack.ChildrenOfType<IntroKeyboard>().SingleOrDefault();
 
                 keyboardBeforeLogo = keyboard?.IsPresent == true;
+                raysBeforeLogo = keyboard?.Rays.Sent.Count ?? 0;
                 keysLit.UnionWith(keyboard?.LitKeys ?? Array.Empty<int>());
                 return;
             }
@@ -107,6 +113,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the logo comes up", () => flashOverLogo.Count, () => Is.GreaterThan(1));
             AddAssert("with the keyboard there until then", () => keyboardBeforeLogo);
             AddAssert("and its keycaps lighting up all over it", () => keysLit.Count, () => Is.GreaterThan(30));
+            AddAssert("and lines all round it", () => raysBeforeLogo, () => Is.GreaterThan(75));
             AddAssert("under the flash at full strength from its first frame", () => flashOverLogo[0], () => Is.EqualTo(1).Within(0.01));
 
             AddStep("restore the game", () =>

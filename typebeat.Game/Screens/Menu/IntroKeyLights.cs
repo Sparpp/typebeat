@@ -3,13 +3,17 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using osu.Framework.Graphics;
+using osu.Framework.Utils;
 
 namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
     /// Which keycaps of the <see cref="IntroKeyboard"/> are lit up as the intro builds up to the reveal: one now and then at
     /// first, then steadily more at a time and more often, until most of them are lit at the end. Which ones is random: see
-    /// <see cref="IntroKeyPicker"/>.
+    /// <see cref="IntroKeyPicker"/>. Each time one lights up it also sends out a line, one of the <see cref="IntroRays"/>, which
+    /// stays. They all brighten together and cover the whole screen in white at the end.
     /// </summary>
     public class IntroKeyLights
     {
@@ -28,6 +32,23 @@ namespace typebeat.Game.Screens.Menu
 
         private const double starting_rate = lit_at_start / LIGHT_LENGTH;
 
+        /// <summary>
+        /// How bright the lines are at the start. They brighten slowly at first, then faster and faster, to white at the end.
+        /// </summary>
+        private const float starting_brightness = 0.2f;
+
+        /// <summary>
+        /// How long a line takes to get off the screen, of the time left when it sets out. So they get faster and faster, and are
+        /// all there at the end.
+        /// </summary>
+        private const double travel = 0.2;
+
+        /// <summary>
+        /// How many times a keycap lights up in the whole build up, which is also how many lines are sent out.
+        /// </summary>
+        public int Count { get; }
+
+        private readonly double duration;
         private readonly double growth;
         private readonly IntroKeyPicker picker;
 
@@ -36,12 +57,19 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         private readonly List<int> keys = new List<int>();
 
+        /// <summary>
+        /// The line each of <see cref="keys"/> sent out.
+        /// </summary>
+        private readonly List<int> rays = new List<int>();
+
         /// <param name="duration">How long the build up takes, in ms.</param>
         /// <param name="random">Gives a random number from 0 up to, but not including, the number it is given.</param>
         public IntroKeyLights(double duration, Func<int, int> random)
         {
+            this.duration = duration;
             growth = Math.Log(lit_at_end / lit_at_start) / duration;
             picker = new IntroKeyPicker(random);
+            Count = startedBy(duration);
         }
 
         /// <summary>
@@ -52,14 +80,70 @@ namespace typebeat.Game.Screens.Menu
             int goneOut = startedBy(time - LIGHT_LENGTH);
             int started = startedBy(time);
 
+            lightUp(started);
+            return keys.GetRange(goneOut, started - goneOut);
+        }
+
+        /// <summary>
+        /// The lines sent out by <paramref name="time"/>, as <see cref="IntroRays.Sent"/>.
+        /// </summary>
+        public IReadOnlyList<(int Ray, float Reach)> RaysAt(double time)
+        {
+            int started = startedBy(time);
+
+            lightUp(started);
+            return rays.Take(started).Select((ray, i) =>
+            {
+                double start = startOf(i), arrival = start + (duration - start) * travel;
+                return (ray, time >= arrival ? 1 : (float)((time - start) / (arrival - start)));
+            }).ToArray();
+        }
+
+        /// <summary>
+        /// How bright the lines are at <paramref name="time"/>, from 0 (black) to 1 (white).
+        /// </summary>
+        public float RayBrightnessAt(double time) => Interpolation.ValueAt(time, starting_brightness, 1f, 0, duration, Easing.InCubic);
+
+        /// <summary>
+        /// Picks keycaps and their lines until there are <paramref name="count"/>.
+        /// </summary>
+        private void lightUp(int count)
+        {
             // One that lights up while others are still lit is never one of those.
-            while (keys.Count < started)
+            while (keys.Count < count)
             {
                 int stillLit = startedBy(startOf(keys.Count) - LIGHT_LENGTH);
                 keys.Add(picker.Pick(keys.GetRange(stillLit, keys.Count - stillLit)));
+                rays.Add(pickRay(keys[^1]));
             }
+        }
 
-            return keys.GetRange(goneOut, started - goneOut);
+        /// <summary>
+        /// The line <paramref name="key"/> sends out: one on its side of the screen that no other has yet, clear of the ones that are
+        /// out while there is room.
+        /// </summary>
+        private int pickRay(int key)
+        {
+            const int clear = 4;
+
+            float direction = IntroKeyboard.KeyDirections[key] * Count - 0.5f;
+
+            var free = Enumerable.Range(0, Count).Except(rays).ToList();
+            var onItsSide = free.Where(ray => apart(ray, direction) <= Count / 8f).ToList();
+
+            return (onItsSide.Count > 0 ? onItsSide : free)
+                   .OrderByDescending(ray => rays.Select(other => Math.Min(clear, apart(ray, other))).DefaultIfEmpty(clear).Min())
+                   .ThenBy(ray => apart(ray, direction))
+                   .First();
+        }
+
+        /// <summary>
+        /// How many rays lie between two, the short way round.
+        /// </summary>
+        private float apart(float a, float b)
+        {
+            float difference = Math.Abs(a - b);
+            return Math.Min(difference, Count - difference);
         }
 
         /// <summary>

@@ -4,17 +4,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using osu.Framework.Allocation;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Primitives;
-using osu.Framework.Graphics.Rendering;
-using osu.Framework.Graphics.Rendering.Vertices;
-using osu.Framework.Graphics.Shaders;
-using osu.Framework.Graphics.Textures;
 using osuTK;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Screens.Menu
 {
@@ -74,7 +66,11 @@ namespace typebeat.Game.Screens.Menu
             {
                 RelativeSizeAxes = Axes.Both,
                 FrameBufferScale = new Vector2(2),
-                Child = shape = new KeyboardShape { RelativeSizeAxes = Axes.Both },
+                Children = new Drawable[]
+                {
+                    Rays = new IntroRays { RelativeSizeAxes = Axes.Both },
+                    shape = new KeyboardShape { RelativeSizeAxes = Axes.Both },
+                },
             };
         }
 
@@ -139,6 +135,28 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         public static readonly IReadOnlyList<Vector2> KeyPositions = Geometry.CreateKeyPositions();
 
+        private static readonly float[] key_widths = Geometry.CreateKeyWidths();
+
+        /// <summary>
+        /// Whether two keycaps, by their place in <see cref="KeyPositions"/>, are next to each other, corners included.
+        /// </summary>
+        public static bool KeysTouch(int a, int b)
+        {
+            var between = KeyPositions[a] - KeyPositions[b];
+            return Math.Abs(between.Y) < 1.5f && Math.Abs(between.X) - (key_widths[a] + key_widths[b]) / 2 < 0.01f;
+        }
+
+        /// <summary>
+        /// Which way every keycap sends out its lines, in turns clockwise from the right. They go round in the order the keycaps
+        /// are in about the middle of the keyboard on screen in pose 2, but evenly spaced: few keycaps are above or below it.
+        /// </summary>
+        public static readonly IReadOnlyList<float> KeyDirections = Geometry.CreateKeyDirections();
+
+        /// <summary>
+        /// The lines the keycaps send out, behind the keyboard.
+        /// </summary>
+        public IntroRays Rays { get; }
+
         /// <summary>
         /// The keycaps that are lit up, by their place in <see cref="KeyPositions"/>. In the outline a lit one is filled in, white on top
         /// and grey on its sides.
@@ -162,7 +180,7 @@ namespace typebeat.Game.Screens.Menu
             this.TransformTo(nameof(Elevation), REST_ELEVATION, duration, Easing.OutCubic);
         }
 
-        private partial class KeyboardShape : Drawable
+        private partial class KeyboardShape : IntroQuads
         {
             private float spin = REST_SPIN;
             private float tilt = REST_TILT;
@@ -248,19 +266,8 @@ namespace typebeat.Game.Screens.Menu
             }
 
             private readonly List<Geometry.Face> projected = new List<Geometry.Face>();
-            private readonly List<Geometry.Face> faces = new List<Geometry.Face>();
             private bool facesValid;
             private Vector2 facesSize;
-
-            private IShader shader = null!;
-            private Texture texture = null!;
-
-            [BackgroundDependencyLoader]
-            private void load(IRenderer renderer, ShaderManager shaders)
-            {
-                texture = renderer.WhitePixel;
-                shader = shaders.Load(VertexShaderDescriptor.TEXTURE_2, FragmentShaderDescriptor.TEXTURE);
-            }
 
             protected override void Update()
             {
@@ -272,7 +279,7 @@ namespace typebeat.Game.Screens.Menu
                 Geometry.Project(spin, tilt, elevation, CAMERA_DISTANCE, focal_per_width * keyboardWidth * DrawWidth, Vector2.Zero, outlined, projected);
 
                 float lineWidth = Math.Max(0.5f, line_per_width * keyboardWidth * DrawWidth);
-                faces.Clear();
+                Quads.Clear();
 
                 foreach (var position in positions)
                 {
@@ -280,102 +287,23 @@ namespace typebeat.Game.Screens.Menu
 
                     foreach (var face in projected)
                     {
-                        var moved = new Geometry.Face(face.A + offset, face.B + offset, face.C + offset, face.D + offset, outlined && !litKeys.Contains(face.Key) ? 0 : face.Tone, face.Key);
-                        faces.Add(moved);
+                        var moved = new FlatQuad(face.A + offset, face.B + offset, face.C + offset, face.D + offset, outlined && !litKeys.Contains(face.Key) ? 0 : face.Tone);
+                        Quads.Add(moved);
 
                         if (!outlined)
                             continue;
 
                         // Each face hides what is behind it, then draws its own edges.
-                        addLine(moved.A, moved.B, lineWidth);
-                        addLine(moved.B, moved.C, lineWidth);
-                        addLine(moved.C, moved.D, lineWidth);
-                        addLine(moved.D, moved.A, lineWidth);
+                        AddLine(moved.A, moved.B, lineWidth);
+                        AddLine(moved.B, moved.C, lineWidth);
+                        AddLine(moved.C, moved.D, lineWidth);
+                        AddLine(moved.D, moved.A, lineWidth);
                     }
                 }
 
                 facesValid = true;
                 facesSize = DrawSize;
                 Invalidate(Invalidation.DrawNode);
-            }
-
-            /// <summary>
-            /// A white line from <paramref name="from"/> to <paramref name="to"/> as a quad, with square ends so corners meet.
-            /// </summary>
-            private void addLine(Vector2 from, Vector2 to, float width)
-            {
-                var along = to - from;
-
-                if (along.LengthSquared < 1e-6f)
-                    return;
-
-                along = along.Normalized() * (width / 2);
-                var across = new Vector2(-along.Y, along.X);
-
-                faces.Add(new Geometry.Face(from - along + across, to + along + across, to + along - across, from - along - across, 1, -1));
-            }
-
-            protected override DrawNode CreateDrawNode() => new KeyboardDrawNode(this);
-
-            private class KeyboardDrawNode : DrawNode
-            {
-                protected new KeyboardShape Source => (KeyboardShape)base.Source;
-
-                private readonly List<Geometry.Face> faces = new List<Geometry.Face>();
-
-                private IShader shader = null!;
-                private Texture texture = null!;
-                private IVertexBatch<TexturedVertex2D>? vertexBatch;
-
-                public KeyboardDrawNode(KeyboardShape source)
-                    : base(source)
-                {
-                }
-
-                public override void ApplyState()
-                {
-                    base.ApplyState();
-
-                    shader = Source.shader;
-                    texture = Source.texture;
-                    faces.Clear();
-                    faces.AddRange(Source.faces);
-                }
-
-                protected override void Draw(IRenderer renderer)
-                {
-                    base.Draw(renderer);
-
-                    if (faces.Count == 0)
-                        return;
-
-                    vertexBatch ??= renderer.CreateQuadBatch<TexturedVertex2D>(256, 2);
-
-                    shader.Bind();
-
-                    foreach (var face in faces)
-                    {
-                        ColourInfo colour = DrawColourInfo.Colour;
-                        colour.ApplyChild(new Color4(face.Tone, face.Tone, face.Tone, 1));
-
-                        // The face's corners run A, B, C, D around it; a quad's run top left, top right, bottom right, bottom left.
-                        var quad = new Quad(
-                            Vector2Extensions.Transform(face.A, DrawInfo.Matrix),
-                            Vector2Extensions.Transform(face.B, DrawInfo.Matrix),
-                            Vector2Extensions.Transform(face.D, DrawInfo.Matrix),
-                            Vector2Extensions.Transform(face.C, DrawInfo.Matrix));
-
-                        renderer.DrawQuad(texture, quad, colour, null, vertexBatch.AddAction);
-                    }
-
-                    shader.Unbind();
-                }
-
-                protected override void Dispose(bool isDisposing)
-                {
-                    base.Dispose(isDisposing);
-                    vertexBatch?.Dispose();
-                }
             }
         }
 
@@ -610,6 +538,36 @@ namespace typebeat.Game.Screens.Menu
                 }
 
                 return positions.ToArray();
+            }
+
+            public static float[] CreateKeyWidths() => layout.SelectMany(row => row.Select(key => key.width)).ToArray();
+
+            public static float[] CreateKeyDirections()
+            {
+                var faces = new List<Face>();
+                Project(REST_SPIN, REST_TILT, REST_ELEVATION, CAMERA_DISTANCE, focal_per_width, Vector2.Zero, true, faces);
+
+                int count = layout.Sum(row => row.Length);
+                float[] actual = new float[count];
+
+                for (int key = 0; key < count; key++)
+                {
+                    var middle = faces.Where(f => f.Key == key).Aggregate(Vector2.Zero, (sum, f) => sum + f.A + f.B + f.C + f.D);
+                    actual[key] = MathF.Atan2(middle.Y, middle.X) / MathF.Tau;
+                }
+
+                int[] order = Enumerable.Range(0, count).OrderBy(key => actual[key]).ToArray();
+                float even(int place) => (place + 0.5f) / count;
+
+                // Turned to where they are closest to the actual directions.
+                var off = order.Select((key, place) => MathF.Tau * (actual[key] - even(place))).Aggregate(Vector2.Zero, (sum, angle) => sum + new Vector2(MathF.Cos(angle), MathF.Sin(angle)));
+                float turn = MathF.Atan2(off.Y, off.X) / MathF.Tau;
+
+                float[] directions = new float[count];
+                for (int place = 0; place < count; place++)
+                    directions[order[place]] = (even(place) + turn + 1) % 1;
+
+                return directions;
             }
 
             private static Solid[] createSolids()

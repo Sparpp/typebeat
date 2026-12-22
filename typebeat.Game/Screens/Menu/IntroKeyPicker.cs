@@ -12,14 +12,15 @@ namespace typebeat.Game.Screens.Menu
     /// Picks which keycap of the <see cref="IntroKeyboard"/> lights up next, at random.
     /// </summary>
     /// <remarks>
-    /// The randomness is balanced: no key comes up again before every other has, none that is still lit is picked, and each is
-    /// one of the three that best centre the last few on the middle of the keyboard, with a lean towards keys far from the last
-    /// one. So the light keeps moving about and never drifts to one side.
+    /// The randomness is balanced. None that is still lit is picked, nor one next to those while there is another, so they only
+    /// clump together once too many are lit to avoid it. Of the rest it is one that has come up the fewest times, and one of the
+    /// three that best centre the last few on the middle of the keyboard, with a lean towards keys far from the last one. So the
+    /// light keeps moving about and never drifts to one side.
     /// </remarks>
     public class IntroKeyPicker
     {
         private readonly Func<int, int> random;
-        private readonly List<int> bag = new List<int>();
+        private readonly int[] timesPicked = new int[IntroKeyboard.KeyPositions.Count];
         private readonly List<Vector2> recent = new List<Vector2>();
 
         /// <param name="random">Gives a random number from 0 up to, but not including, the number it is given.</param>
@@ -36,12 +37,9 @@ namespace typebeat.Game.Screens.Menu
         {
             var keys = IntroKeyboard.KeyPositions;
 
-            if (bag.Count == 0)
-                bag.AddRange(Enumerable.Range(0, keys.Count));
-
-            var candidates = bag.Where(k => !lit.Contains(k)).ToList();
-            if (candidates.Count == 0)
-                candidates = Enumerable.Range(0, keys.Count).Where(k => !lit.Contains(k)).ToList();
+            var candidates = Enumerable.Range(0, keys.Count).Where(k => !lit.Contains(k)).ToList();
+            candidates = fewest(candidates, k => lit.Count(other => IntroKeyboard.KeysTouch(k, other)));
+            candidates = fewest(candidates, k => timesPicked[k]);
 
             int pick;
 
@@ -54,12 +52,22 @@ namespace typebeat.Game.Screens.Menu
                 pick = ordered[random(Math.Min(3, ordered.Count))];
             }
 
-            bag.Remove(pick);
+            timesPicked[pick]++;
             recent.Add(keys[pick]);
             if (recent.Count > 3)
                 recent.RemoveAt(0);
 
             return pick;
+        }
+
+        /// <summary>
+        /// The keys with the lowest count.
+        /// </summary>
+        private static List<int> fewest(List<int> keys, Func<int, int> count)
+        {
+            var counted = keys.Select(k => (key: k, count: count(k))).ToList();
+            int lowest = counted.Min(k => k.count);
+            return counted.Where(k => k.count == lowest).Select(k => k.key).ToList();
         }
     }
 }
