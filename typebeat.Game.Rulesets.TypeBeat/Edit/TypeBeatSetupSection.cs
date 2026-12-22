@@ -730,7 +730,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 if (!MapFontSafety.MakeSafe(File.ReadAllBytes(path)))
                 {
-                    notify($"{family} isn't a plain TrueType font, can't be bundled");
+                    notify($"{family} can't be used in maps, pick a .ttf font");
                     return false;
                 }
 

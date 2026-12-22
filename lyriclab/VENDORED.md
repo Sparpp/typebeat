@@ -5,7 +5,7 @@ This folder is a copy of the aligner's own repository, kept in sync with it by h
 - Upstream repository: https://github.com/Sparpp/typebeat-lyriclab
 - Upstream commit: 70b9965 (branch claude/cool-tesla-yaiby3, "Aligner version 12: a full-mix letter
   model is the default engine"), applied on top of this copy's own changes since 1e4d76ee.
-- ALIGNER_VERSION: 14
+- ALIGNER_VERSION: 15
 
 Changes made here and not upstream yet: the mirrored model table (`MODEL_FILES`, models from
 dl.typebeat.sh first), version 12's four model files in that table, the install COMPONENTS
@@ -27,6 +27,11 @@ the processor otherwise or when the card fails mid-run. Demucs likewise, in its 
 alone there on the processor (its converted network is only worth it on a card) and then fetches
 that network (the `demucs-onnx` model set), and each separation checks the card against the
 published model on a fixed clip (`demucs_on_card`), else runs Demucs on the processor as before.
+
+And version 15: setup installs exact versions checked against their hashes (`packages.lock`,
+`torch-cpu.lock` and `torch-cuda.lock`, made from `lock/pyproject.toml`; uv 0.13.13), an update renews
+ffmpeg, and `ensure_wav` lets ffmpeg read audio formats only. A sync from upstream that dropped these
+would bring back what they fixed.
 
 `ALIGNER_VERSION` above is the value `align_lyrics.py` declares. The game's tests
 (`LyricMapImporterTest.VendoredRecordNamesTheShippedAlignerVersion`) check that the two agree,

@@ -241,6 +241,11 @@ WebGPU build there too, where it exists, with the converted network). Its Fourie
 PyTorch and its own chunking drives the converted network (demucs_on_card); the card is checked on
 a fixed clip against the published model before each separation, and the separation is Demucs on
 the processor as before whenever the card is missing, fails the check or fails during the run.
+
+Version 15 (2026-12-22): setup installs exact package versions only, each checked against its hash
+(packages.lock and the torch lock files), and an update renews ffmpeg with them. ffmpeg is told to
+read audio formats only, so a file that merely calls itself a song cannot make it open other files
+(ensure_wav). The alignment is version 14's.
 """
 
 import os
@@ -295,9 +300,10 @@ if sys.stdout and hasattr(sys.stdout, "reconfigure"):
 
 # Bumped when the output of the same inputs changes, or when installed copies must be updated for
 # another reason (13: GPU failures go to the CPU, and torch 2.7.1 for NVIDIA cards; the output is
-# version 12's). The game compares the shipped copy's version with the installed one and offers a
-# reinstall; `--version` prints it.
-ALIGNER_VERSION = "14"
+# version 12's; 15: packages checked by hash, and an update renews ffmpeg; the output is version
+# 14's). The game compares the shipped copy's version with the installed one and offers a reinstall;
+# `--version` prints it.
+ALIGNER_VERSION = "15"
 
 SAMPLE_RATE = 16000
 FRAME_SAMPLES = 320          # wav2vec2 stride: 20 ms at 16 kHz

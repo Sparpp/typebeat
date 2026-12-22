@@ -20,6 +20,11 @@ namespace typebeat.Game.Graphics
 
         public static void Apply()
         {
+            // FFmpeg.AutoGen is for these three: its static constructor throws anywhere else, where the framework
+            // has a decoder of its own (Android) or none (the browser).
+            if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
+                return;
+
             replace("avcodec_open2", nameof(openDecoder));
             replace("avformat_find_stream_info", nameof(findStreamInfo));
         }
