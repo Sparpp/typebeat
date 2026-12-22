@@ -10,7 +10,6 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Microsoft.Toolkit.HighPerformance;
-using osu.Framework.Extensions;
 using osu.Framework.IO.Stores;
 using SharpCompress.Archives;
 using SharpCompress.Archives.Zip;
@@ -85,7 +84,22 @@ namespace typebeat.Game.IO.Archives
                 // this would lead to the block above reading nothing, and the game basically seeing an archive full of empty files.
                 // since the bug is years old now, and this is a rather rare situation anyways (reported once in years),
                 // work around this locally by falling back to reading as many bytes as possible and using a standard non-pooled memory stream.
-                return new MemoryStream(s.ReadAllRemainingBytesToArray());
+                // the declared size is the archive's own claim, so this read is held to the limit as it goes:
+                // an entry declaring no size would otherwise inflate into as much memory as it likes.
+                var memory = new MemoryStream();
+                byte[] buffer = new byte[81920];
+                int read;
+
+                while ((read = s.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    if (memory.Length + read > MaximumEntrySize)
+                        throw new InsufficientMemoryException($@"Size of file ""{name}"" exceeds allowable limit of {MaximumEntrySize} bytes");
+
+                    memory.Write(buffer, 0, read);
+                }
+
+                memory.Position = 0;
+                return memory;
             }
         }
 

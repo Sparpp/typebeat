@@ -193,7 +193,7 @@ namespace typebeat.Game.Overlays.Comments
             request?.Cancel();
             loadCancellation?.Cancel();
             scheduledCommentsLoad?.Cancel();
-            request = new GetCommentsRequest(id.Value, type.Value, Sort.Value, currentPage++, 0);
+            request = new GetCommentsRequest(id.Value, type.Value, Sort.Value, currentPage++);
             request.Success += res => scheduledCommentsLoad = Schedule(() => OnSuccess(res));
             api.PerformAsync(request);
         }

@@ -14,6 +14,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Containers.Markdown;
 using osu.Framework.Graphics.Containers.Markdown.Footnotes;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Logging;
 using typebeat.Game.Graphics.Containers.Markdown.Footnotes;
 using typebeat.Game.Graphics.Sprites;
 using osuTK;
@@ -26,6 +27,35 @@ namespace typebeat.Game.Graphics.Containers.Markdown
         public OsuMarkdownContainer()
         {
             LineSpacing = 21;
+        }
+
+        /// <summary>
+        /// The markdown shown. The framework parses it in its load and again in Update with nothing
+        /// around the parse, and Markdig throws on text nested past its depth limit (a few hundred
+        /// "> " or "- " in a row). The text is another player's, so it is test-parsed here first, and
+        /// text that does not parse is not shown.
+        /// </summary>
+        public new string Text
+        {
+            get => base.Text;
+            set => base.Text = parses(value) ? value : string.Empty;
+        }
+
+        private bool parses(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return true;
+
+            try
+            {
+                Markdig.Markdown.Parse(text, CreateBuilder());
+                return true;
+            }
+            catch (Exception e)
+            {
+                Logger.Log($@"Markdown text was not shown, as it does not parse: {e.Message}");
+                return false;
+            }
         }
 
         protected override void AddMarkdownComponent(IMarkdownObject markdownObject, FillFlowContainer container, int level)

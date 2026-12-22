@@ -520,6 +520,38 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void ReleaseBuildFindsTheComponentOnlyBesideTheExecutable()
+        {
+            // What discovery finds gets its python, ffmpeg and setup script run, so a folder planted
+            // above the install (C:\lyriclab, /tmp/lyriclab, Downloads) must not be found, however
+            // ready it looks.
+            string install = Path.Combine(tempRoot, "Users", "player", "typebeat", "current");
+            string shipped = Path.Combine(install, "lyriclab");
+            string planted = Path.Combine(tempRoot, "lyriclab");
+            Directory.CreateDirectory(shipped);
+            Directory.CreateDirectory(planted);
+            File.WriteAllText(Path.Combine(shipped, "align_lyrics.py"), "# stub");
+            File.WriteAllText(Path.Combine(planted, "align_lyrics.py"), "# stub");
+            writeFakePython(planted, importsLoad: true);
+            File.WriteAllText(AlignerEnvironment.SetupSentinelFor(planted), "ok");
+
+            int release = AlignerEnvironment.DefaultAscendLevels(debugBuild: false);
+
+            Assert.That(AlignerEnvironment.ResolveLyricLabDir(null, install, release), Is.EqualTo(shipped));
+            Assert.That(FfmpegAudioTrackExtractor.FfmpegExeFor(AlignerEnvironment.ResolveLyricLabDir(null, install, release)!), Does.StartWith(install));
+
+            Directory.Delete(shipped, recursive: true);
+            Assert.That(AlignerEnvironment.ResolveLyricLabDir(null, install, release), Is.Null, "a build that shipped no component finds none");
+        }
+
+        [Test]
+        public void DiscoveryNeverStartsFromTheWorkingDirectory()
+        {
+            // The working directory can be a folder someone else filled, such as an unpacked map pack.
+            Assert.That(LyricMapImportService.StartDirectories(), Is.EqualTo(new[] { AppContext.BaseDirectory }));
+        }
+
+        [Test]
         public void OszPackagingRoundTripMatchesLoader()
         {
             // Real Spectator provenance: build an .osz from the aligner timing.json, then unzip +
@@ -1053,6 +1085,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
+        [Test]
+        public async Task APlaylistNamedMp4OpensNothing()
+        {
+            string? ffmpeg = FfmpegAudioTrackExtractor.Resolve(null, new[] { tempRoot });
+            string error = "no ffmpeg";
+
+            if (ffmpeg == null || !synthesiseToneMp4(ffmpeg, Path.Combine(tempRoot, "other.mp4"), out error))
+                Assert.Ignore(error);
+
+            string playlist = Path.Combine(tempRoot, "song.mp4");
+            File.WriteAllText(playlist, "ffconcat version 1.0\nfile other.mp4\n");
+
+            var extraction = await new FfmpegAudioTrackExtractor(null, new[] { tempRoot })
+                .ExtractAsync(playlist, Path.Combine(tempRoot, "extracted"), _ => { }, CancellationToken.None).ConfigureAwait(false);
+
+            Assert.That(extraction.Success, Is.False);
+        }
+
         /// <summary>Writes a two-second tone into an mp4 (aac track) with the given ffmpeg.</summary>
         private static bool synthesiseToneMp4(string ffmpeg, string destination, out string error)
         {
@@ -1283,6 +1333,35 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             File.WriteAllText(Path.Combine(lab, "align_lyrics.py"), $"ALIGNER_VERSION = \"{AlignerEnvironment.PERSISTS_VOCALS_STEM_ALIGNER_VERSION}\"\n");
             File.Delete(stem);
             Assert.That(LyricMapImporter.FindProducedVocalsStem(lab, outDir), Is.Null);
+        }
+
+        [Test]
+        public void PackageOszKeepsTheAlignersLocalPathsOutOfTheMap()
+        {
+            // A map's files are uploaded with it and downloaded by everyone. The aligner's note on a failed
+            // fused pass is the exception's own text, which names files by full path, OS user name included.
+            string audioPath = Path.Combine(tempRoot, "audio.mp3");
+            AudioFixtures.WriteMinimalMp3(audioPath);
+            const string lines = "\"song_end_ms\":8000,\"lines\":[{\"text\":\"one two\",\"start_ms\":1000,\"end_ms\":3000}]}";
+            const string failed = "{\"version\":2,\"engine\":{\"evidence\":\"mms\",\"evidence_note\":"
+                                  + "\"failed: FileNotFoundError: [Errno 2] No such file or directory: 'C:\\\\Users\\\\alice\\\\models\\\\ep.pt'\"}," + lines;
+
+            string oszPath = Path.Combine(tempRoot, "note.osz");
+            Assert.That(OszPackager.PackageOsz(oszPath, "A", "B", audioPath, failed, "one two").Success, Is.True);
+
+            using (var archive = ZipFile.OpenRead(oszPath))
+            using (var reader = new StreamReader(archive.GetEntry("timing.json")!.Open()))
+            {
+                string stored = reader.ReadToEnd();
+
+                Assert.That(stored, Does.Not.Contain("alice"));
+                Assert.That(stored, Does.Contain("failed: FileNotFoundError"), "what failed is still recorded");
+            }
+
+            // Every other document is stored as the aligner wrote it.
+            const string ordinary = "{\"version\":2,\"engine\":{\"evidence\":\"mms\",\"evidence_note\":\"not English\"}," + lines;
+            Assert.That(TimingJsonPostProcess.DropLocalDetail(ordinary), Is.SameAs(ordinary));
+            Assert.That(TimingJsonPostProcess.DropLocalDetail("not json"), Is.EqualTo("not json"));
         }
 
         [Test]
@@ -1587,6 +1666,37 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
+        /// <summary>
+        /// The setup scripts install only files whose hash is in the lock files beside them, so every pin must be in
+        /// one, with a hash.
+        /// </summary>
+        [Test]
+        public void EveryPinnedPackageIsInTheLockFilesWithItsHash()
+        {
+            string lab = vendoredLyricLab();
+            string sh = File.ReadAllText(Path.Combine(lab, "setup.sh"));
+            const string packages = $"{AlignerEnvironment.ALIGNER_PACKAGES} {AlignerEnvironment.DEMUCS_PACKAGES} {AlignerEnvironment.FUSED_EVIDENCE_PACKAGES} {AlignerEnvironment.ONNX_RUNTIME_PACKAGE} {AlignerEnvironment.ONNX_RUNTIME_PROCESSOR_PACKAGE}";
+
+            Assert.Multiple(() =>
+            {
+                foreach (string device in new[] { "cpu", "cuda" })
+                {
+                    string torch = System.Text.RegularExpressions.Regex.Match(sh, $@"{device}\) +TORCH_VERSION='([^']+)'").Groups[1].Value;
+                    assertLocked($"torch-{device}.lock", $"torch=={torch} torchaudio=={torch}");
+                }
+
+                assertLocked("packages.lock", packages);
+            });
+
+            void assertLocked(string file, string pins)
+            {
+                string text = File.ReadAllText(Path.Combine(lab, file)).ReplaceLineEndings("\n");
+
+                foreach (string pin in pins.Split(' '))
+                    Assert.That(text, Does.Match($@"(?m)^{System.Text.RegularExpressions.Regex.Escape(pin)}(\+\w+)?( ;.*)? \\\n +--hash=sha256:[0-9a-f]{{64}}"), $"{pin} in {file}");
+            }
+        }
+
         [Test]
         public async Task ShippedSetupScriptRunAgainstAFakeUvEndsReady()
         {
@@ -1671,8 +1781,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(sh, Does.Contain($"ALIGNER_PACKAGES='{AlignerEnvironment.ALIGNER_PACKAGES}'"));
                 Assert.That(ps1, Does.Contain($"$fusedPackages = '{AlignerEnvironment.FUSED_EVIDENCE_PACKAGES}' -split ' '"));
                 Assert.That(sh, Does.Contain($"FUSED_PACKAGES='{AlignerEnvironment.FUSED_EVIDENCE_PACKAGES}'"));
-                Assert.That(ps1, Does.Contain("& $uvExe pip install --python $py $fusedPackages"));
-                Assert.That(sh, Does.Contain("\"$UV\" pip install --python \"$PY\" $FUSED_PACKAGES"));
+                Assert.That(ps1, Does.Contain("& $uvExe pip install --python $py $locked --excludes $torchLock $fusedPackages"));
+                Assert.That(sh, Does.Contain("\"$UV\" pip install --python \"$PY\" $LOCKED --excludes \"$TORCH_LOCK\" $FUSED_PACKAGES"));
                 Assert.That(ps1, Does.Contain("align_lyrics.ensure_model_files(component='$modelSet')"));
                 Assert.That(sh, Does.Contain("align_lyrics.ensure_model_files(component='$model_set')"));
                 Assert.That(ps1, Does.Contain("[switch]$Update"));
@@ -1704,10 +1814,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(sh, Does.Contain($"RUNTIME_GPU=\"{AlignerEnvironment.ONNX_RUNTIME_PACKAGE}; "));
                 Assert.That(sh, Does.Contain($"RUNTIME_CPU=\"{AlignerEnvironment.ONNX_RUNTIME_PROCESSOR_PACKAGE}; "));
                 Assert.That(ps1, Does.Contain("$runtimeList = if ($isDemucs) { @($runtimePackages[0]) } else { $runtimePackages }"));
-                Assert.That(ps1, Does.Contain("& $uvExe pip install --python $py $runtimeList"));
-                Assert.That(sh, Does.Contain("\"$UV\" pip install --python \"$PY\" \"$RUNTIME_GPU\" \"$RUNTIME_CPU\""));
+                Assert.That(ps1, Does.Contain("& $uvExe pip install --python $py $locked --excludes $torchLock $runtimeList"));
+                Assert.That(sh, Does.Contain("\"$UV\" pip install --python \"$PY\" $LOCKED --excludes \"$TORCH_LOCK\" \"$RUNTIME_GPU\" \"$RUNTIME_CPU\""));
                 // Demucs: the WebGPU build alone, where it exists.
-                Assert.That(sh, Does.Contain("\"$UV\" pip install --python \"$PY\" \"$RUNTIME_GPU\" || rc=$?"));
+                Assert.That(sh, Does.Contain("\"$UV\" pip install --python \"$PY\" $LOCKED --excludes \"$TORCH_LOCK\" \"$RUNTIME_GPU\" || rc=$?"));
                 // An update takes out whichever build is there first: the two cannot share an environment.
                 Assert.That(ps1, Does.Contain("& $uvExe pip uninstall --python $py onnxruntime onnxruntime-webgpu"));
                 Assert.That(sh, Does.Contain("\"$UV\" pip uninstall --python \"$PY\" onnxruntime onnxruntime-webgpu"));
@@ -1951,7 +2061,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     Assert.That(calls.ElementAtOrDefault(2), Does.StartWith("pip uninstall").And.EndWith(" onnxruntime onnxruntime-webgpu"));
                     Assert.That(calls.ElementAtOrDefault(3), Does.StartWith("pip install").And.Contain(AlignerEnvironment.ONNX_RUNTIME_PACKAGE + "; ")
                                                                 .And.Contain(AlignerEnvironment.ONNX_RUNTIME_PROCESSOR_PACKAGE + "; "));
-                    Assert.That(calls, Has.None.Contains("torch"));
+                    Assert.That(calls, Has.None.Contains(" -r torch-"));
                     Assert.That(File.Exists(Path.Combine(lab, ".venv", "canary.txt")), Is.True);
                     Assert.That(File.ReadAllText(AlignerEnvironment.SetupSentinelFor(lab)), Is.EqualTo(sentinelBefore));
                 });

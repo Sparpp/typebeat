@@ -91,7 +91,7 @@ case "$1" in
         if [ -n "${FAKE_UV_FAIL_DEPS:-}" ]; then case "$*" in *soundfile*) exit 1 ;; esac; fi
         if [ -n "${FAKE_UV_FAIL_FUSED:-}" ]; then case "$*" in *phonemizer*) exit 1 ;; esac; fi
         if [ -n "${FAKE_UV_FAIL_RUNTIME:-}" ]; then case "$*" in *onnxruntime*) exit 1 ;; esac; fi
-        if [ -n "${FAKE_UV_FAIL_TORCH:-}" ]; then case "$*" in *torch==*) exit 1 ;; esac; fi ;;
+        if [ -n "${FAKE_UV_FAIL_TORCH:-}" ]; then case "$*" in *' -r torch-'*) exit 1 ;; esac; fi ;;
 esac
 exit 0
 FAKE
@@ -113,14 +113,19 @@ sentinel: $content"
 # The full run installs the fused-evidence pair (aligner version 10) by its own call after the aligner
 # dependencies, never with torch, and fetches the model files before the sentinel.
 calls="$(cat "$work/run-ok/uv-calls.txt" 2>/dev/null)"
-pips="$(printf '%s\n' "$calls" | grep '^pip install' | grep -v 'torch==')"
+pips="$(printf '%s\n' "$calls" | grep '^pip install' | grep -v -- ' -r torch-')"
 [ "$(printf '%s\n' "$pips" | grep -c .)" -eq 3 ] \
-    && printf '%s\n' "$pips" | sed -n 1p | grep -qE ' soundfile pyphen num2words tqdm transformers==4\.49\.0 imageio-ffmpeg$' \
+    && printf '%s\n' "$pips" | sed -n 1p | grep -qE ' soundfile==0\.14\.0 pyphen==0\.19\.0 num2words==0\.5\.14 tqdm==4\.70\.1 transformers==4\.49\.0 imageio-ffmpeg==0\.8\.2$' \
     && ! printf '%s\n' "$pips" | grep -q demucs \
-    && printf '%s\n' "$pips" | sed -n 2p | grep -qE ' phonemizer espeakng-loader$' \
+    && printf '%s\n' "$pips" | sed -n 2p | grep -qE ' phonemizer==3\.6\.0 espeakng-loader==0\.2\.4$' \
     && printf '%s' "$out" | grep -q 'fetching the model files'
 check "fused: a full setup installs the pair by its own call after the aligner dependencies" $? "$calls
 $out"
+locked='--require-hashes --require-build-hashes --preview-features build-dependency-hashes -c packages.lock -b packages.lock'
+[ "$(printf '%s\n' "$calls" | grep -c '^pip install')" -eq 4 ] && [ "$(printf '%s\n' "$calls" | grep -cE "^pip install --python \S+ $locked ")" -eq 4 ]
+check "hashes: every install, torch's too, takes only what the lock files hold" $? "$calls"
+[ "$(printf '%s\n' "$pips" | grep -cF -- ' --excludes torch-cpu.lock ')" -eq 3 ]
+check "hashes: every install but torch's leaves torch alone" $? "$calls"
 # Then ONNX Runtime (version 14, a processor install), and the converted model's files.
 printf '%s\n' "$pips" | sed -n 3p | grep -qE "onnxruntime-webgpu==1\.27\.0; \(sys_platform == 'darwin'.*onnxruntime==1\.27\.0; \(sys_platform != 'darwin'" \
     && ! printf '%s\n' "$calls" | grep -q '^pip uninstall' \
@@ -144,13 +149,13 @@ out="$(update_lab run-ok)"; rc=$?
 calls="$(cat "$work/run-ok/uv-calls.txt" 2>/dev/null)"
 pips="$(printf '%s\n' "$calls" | grep '^pip install')"
 [ $rc -eq 0 ] && printf '%s' "$out" | grep -q 'lyriclab environment updated' \
-    && printf '%s' "$out" | grep -q 'fetching the model files' \
+    && printf '%s' "$out" | grep -q 'fetching the model files' && printf '%s' "$out" | grep -q 'provisioning ffmpeg' \
     && ! printf '%s' "$out" | grep -qE 'creating venv|already present' \
-    && [ "$(printf '%s\n' "$pips" | grep -c .)" -eq 3 ] && printf '%s\n' "$pips" | sed -n 1p | grep -qE 'imageio-ffmpeg$' \
-    && printf '%s\n' "$pips" | sed -n 2p | grep -qE ' phonemizer espeakng-loader$' \
+    && [ "$(printf '%s\n' "$pips" | grep -c .)" -eq 3 ] && printf '%s\n' "$pips" | sed -n 1p | grep -qE 'imageio-ffmpeg==0\.8\.2$' \
+    && printf '%s\n' "$pips" | sed -n 2p | grep -qE ' phonemizer==3\.6\.0 espeakng-loader==0\.2\.4$' \
     && printf '%s\n' "$pips" | sed -n 3p | grep -qE "onnxruntime-webgpu==1\.27\.0; .*onnxruntime==1\.27\.0; " && printf '%s' "$out" | grep -q 'its converted model' \
     && [ "$(printf '%s\n' "$calls" | grep -cE '^pip uninstall --python \S+ onnxruntime onnxruntime-webgpu$')" -eq 1 ] \
-    && ! printf '%s' "$pips" | grep -q torch && ! printf '%s\n' "$calls" | grep -q '^venv' \
+    && ! printf '%s' "$pips" | grep -q -- ' -r torch-' && ! printf '%s\n' "$calls" | grep -q '^venv' \
     && [ -f "$work/run-ok/.venv/canary.txt" ] && [ "$(cat "$work/run-ok/.venv/.typebeat-setup-ok")" = "$before" ]
 check "update: --update installs both dependency calls in place, nothing rebuilt" $? "$calls
 $out"
@@ -186,7 +191,7 @@ EOF2
 new_lab run-cuda
 cuda_lab() { PATH="$work/fakeuv:$base_path" bash "$work/run-cuda/setup.sh" cuda "$@" 2>&1; }
 cuda_sentinel="$work/run-cuda/.venv/.typebeat-setup-ok"
-torch_line='--index-url https://download.pytorch.org/whl/cu128 torch==2.7.1 torchaudio==2.7.1'
+torch_line='--index https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match -r torch-cuda.lock'
 out="$(cuda_lab)"; rc=$?
 [ $rc -eq 0 ] && [ "$(grep -cF -- "$torch_line" "$work/run-cuda/uv-calls.txt")" -eq 1 ] \
     && grep -qx 'torch=2.7.1' "$cuda_sentinel" && grep -qx 'device=cuda' "$cuda_sentinel"
@@ -198,7 +203,7 @@ check "runtime: a GPU setup installs no ONNX Runtime and fetches the published m
 sed 's/torch=2.7.1/torch=2.5.1/' "$cuda_sentinel" > "$work/old-sentinel"; cp "$work/old-sentinel" "$cuda_sentinel"
 rm -f "$work/run-cuda/uv-calls.txt"
 out="$(cuda_lab --update)"; rc=$?
-[ $rc -eq 0 ] && ! grep -q 'torch==' "$work/run-cuda/uv-calls.txt" && cmp -s "$work/old-sentinel" "$cuda_sentinel"
+[ $rc -eq 0 ] && ! grep -q -- ' -r torch-' "$work/run-cuda/uv-calls.txt" && cmp -s "$work/old-sentinel" "$cuda_sentinel"
 check "cuda: --update leaves a torch that works on the card alone" $? "$out"
 
 printf '#!/bin/sh\ncase "$*" in *cuda*) exit 1 ;; esac\nexit 0\n' > "$work/run-cuda/.venv/bin/python"
@@ -236,10 +241,10 @@ check "runtime: a full setup without ONNX Runtime still completes, on the publis
 new_lab run-demucs
 out="$(PATH="$work/fakeuv:$base_path" bash "$work/run-demucs/setup.sh" --component=demucs 2>&1)"; rc=$?
 calls="$(cat "$work/run-demucs/uv-calls.txt" 2>/dev/null)"
-pips="$(printf '%s\n' "$calls" | grep '^pip install' | grep -v 'torch==')"
+pips="$(printf '%s\n' "$calls" | grep '^pip install' | grep -v -- ' -r torch-')"
 [ $rc -eq 0 ] && printf '%s' "$out" | grep -q 'lyriclab environment ready' \
     && [ "$(printf '%s\n' "$pips" | grep -c .)" -eq 2 ] \
-    && printf '%s\n' "$pips" | grep -qE ' demucs==4\.0\.1 soundfile tqdm imageio-ffmpeg$' \
+    && printf '%s\n' "$pips" | grep -qE ' demucs==4\.0\.1 soundfile==0\.14\.0 tqdm==4\.70\.1 imageio-ffmpeg==0\.8\.2$' \
     && ! printf '%s\n' "$calls" | grep -qE 'pyphen|transformers|phonemizer' \
     && printf '%s' "$out" | grep -q 'fetching the model files Demucs needs' \
     && grep -qx 'component=demucs' "$work/run-demucs/.venv/.typebeat-setup-ok"
@@ -297,6 +302,14 @@ out="$(PATH="$work/olduv:$base_path" bash "$work/run-uv-other-version/setup.sh" 
     && printf '%s' "$out" | grep -q "^using uv at $work/run-uv-other-version/.uv/uv$" \
     && printf '%s' "$out" | grep -q 'lyriclab environment ready'
 check "uv: a uv on PATH at another version is passed over for the pinned copy" $? "$out"
+
+# So is an older copy in .uv: it is dropped and the pinned one downloaded (a curl that fails ends the run there).
+new_lab run-uv-old-copy
+mkdir -p "$work/run-uv-old-copy/.uv"; cp "$work/olduv/uv" "$work/run-uv-old-copy/.uv/uv"
+printf '#!/bin/sh\nexit 22\n' > "$work/fakebin/curl"; chmod +x "$work/fakebin/curl"
+out="$(PATH="$base_path" bash "$work/run-uv-old-copy/setup.sh" 2>&1)"; rc=$?; rm "$work/fakebin/curl"
+[ $rc -eq 1 ] && printf '%s' "$out" | grep -q "^setup failed: downloading uv $version failed" && [ ! -e "$work/run-uv-old-copy/.uv" ]
+check "uv: an older copy in .uv is replaced by the pinned one" $? "$out"
 
 # A fake curl "downloads" an archive that is not uv's; nothing is unpacked and no .uv/uv appears.
 new_lab run-uv-bad-sum

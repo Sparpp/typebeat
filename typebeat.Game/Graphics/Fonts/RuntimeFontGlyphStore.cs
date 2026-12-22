@@ -48,6 +48,9 @@ namespace typebeat.Game.Graphics.Fonts
         /// <summary>Transparent border (px) around every rasterised glyph so anti-aliased edges are not clipped.</summary>
         private const int glyph_padding = 1;
 
+        /// <summary>The widest or tallest ink (px) that is drawn: a hostile font can ask for a picture of gigabytes.</summary>
+        private const float max_ink = 20 * render_em;
+
         public string FontName { get; }
 
         public float? Baseline { get; private set; }
@@ -94,19 +97,27 @@ namespace typebeat.Game.Graphics.Fonts
             if (char.IsSurrogate(c))
                 return false;
 
-            ensureLoaded();
-
-            lock (renderLock)
+            try
             {
-                if (font == null)
-                    return false;
+                ensureLoaded();
 
-                // TryGetGlyphs returns the .notdef substitution (GlyphId 0) for unmapped code
-                // points, so a real glyph must additionally have a non-zero id; that is what lets
-                // the framework fall through to the default font for characters this face lacks.
-                return font.TryGetGlyphs(new CodePoint(c), out var glyphs)
-                       && glyphs.Count > 0
-                       && glyphs[0].GlyphMetrics.GlyphId != 0;
+                lock (renderLock)
+                {
+                    if (font == null)
+                        return false;
+
+                    // TryGetGlyphs returns the .notdef substitution (GlyphId 0) for unmapped code
+                    // points, so a real glyph must additionally have a non-zero id; that is what lets
+                    // the framework fall through to the default font for characters this face lacks.
+                    return font.TryGetGlyphs(new CodePoint(c), out var glyphs)
+                           && glyphs.Count > 0
+                           && glyphs[0].GlyphMetrics.GlyphId != 0;
+                }
+            }
+            catch (Exception)
+            {
+                // A damaged font throws here, or below, for the characters it is damaged in.
+                return false;
             }
         }
 
@@ -165,7 +176,7 @@ namespace typebeat.Game.Graphics.Fonts
 
                 glyphMetrics m;
 
-                if (bounds.IsEmpty || bounds.Width <= 0 || bounds.Height <= 0)
+                if (bounds.IsEmpty || !(bounds.Width > 0 && bounds.Width <= max_ink) || !(bounds.Height > 0 && bounds.Height <= max_ink))
                 {
                     // Whitespace / zero-ink glyph: no texture footprint, advance only.
                     m = new glyphMetrics(0, 0, 1, 1, advance.Width);
@@ -199,7 +210,14 @@ namespace typebeat.Game.Graphics.Fonts
                 // alpha), so SpriteText's colour tint applies cleanly. The origin is shifted by the
                 // measured ink bounds + padding so the glyph sits inside the padded image.
                 var origin = new PointF(glyph_padding - (m.XOffset + glyph_padding), glyph_padding - (m.YOffset + glyph_padding));
-                image.Mutate(ctx => ctx.DrawText(c.ToString(), font, Color.White, origin));
+
+                try
+                {
+                    image.Mutate(ctx => ctx.DrawText(c.ToString(), font, Color.White, origin));
+                }
+                catch (Exception)
+                {
+                }
 
                 return new TextureUpload(image);
             }

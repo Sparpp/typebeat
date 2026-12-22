@@ -36,7 +36,9 @@ namespace typebeat.Game.Online.API.Requests
             Ruleset = ruleset;
         }
 
-        protected override string Target => $@"users/{Lookup}/{Ruleset?.ShortName}?key={lookupType.ToString().ToLowerInvariant()}";
+        // Escaped, so the lookup stays one segment of the path: a username can come from a replay file,
+        // and one of dot segments (or holding a ? or #) would otherwise choose what the signed-in client asks for.
+        protected override string Target => $@"users/{System.Uri.EscapeDataString(Lookup)}/{Ruleset?.ShortName}?key={lookupType.ToString().ToLowerInvariant()}";
 
         // a named profile is public. An empty lookup names no profile, so it keeps the signed-in rule.
         public override bool AllowsAnonymous => !string.IsNullOrEmpty(Lookup);

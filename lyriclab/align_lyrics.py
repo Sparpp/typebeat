@@ -754,7 +754,9 @@ def ensure_wav(src: Path, dst: Path, rate: int, channels: int) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_name(f"{dst.stem}.{os.getpid()}.part{dst.suffix}")
     try:
-        run_ffmpeg(["-i", str(src), "-ac", str(channels), "-ar", str(rate),
+        # Audio only: a map's "song.mp3" can be a playlist, which opens any path it names, a network share included.
+        run_ffmpeg(["-format_whitelist", "mp3,ogg,wav,w64,flac,aac,mov,matroska",
+                    "-i", str(src), "-ac", str(channels), "-ar", str(rate),
                     "-c:a", "pcm_s16le", str(tmp)])
         os.replace(tmp, dst)
     finally:

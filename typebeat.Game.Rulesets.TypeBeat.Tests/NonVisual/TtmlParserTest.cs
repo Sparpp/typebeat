@@ -41,6 +41,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             </tt>
             """;
 
+        /// <summary>
+        /// The line walk recurses once per level of nesting and a stack overflow cannot be caught: a
+        /// 14 KB lyrics file of 2,000 nested elements ended the process that read it.
+        /// </summary>
+        [TestCase("p")]
+        [TestCase("span")]
+        public void ADeeplyNestedLineDoesNotOverflowTheStack(string element)
+        {
+            const int depth = 100000;
+
+            string nested = string.Concat(Enumerable.Repeat($"<{element}>", depth)) + "deep" + string.Concat(Enumerable.Repeat($"</{element}>", depth));
+            string ttml = line_timed.Replace("So the bar is where I go", "So the bar " + nested);
+
+            Assert.That(TtmlParser.TryParse(ttml, out var lines, out _), Is.True);
+            Assert.That(lines.Select(l => l.RawText), Does.Contain("The club isn't the best place to find a lover"), "the rest of the file is still read");
+        }
+
         /// <summary>A "Shape of You"-shaped document: line timing, no spans, and mm:ss stamps.</summary>
         private const string line_timed =
             """

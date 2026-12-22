@@ -609,6 +609,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             if (lastFed != null)
                 end = Math.Max(end, lastFed.Time + tail_ms);
 
+            // The ticks cost a pass each up to the last stamp, and the stamps come from a score file:
+            // unbounded, one frame stamped years out held a caller for days. 24 hours is the bound the
+            // Puppeteer derivation has, which no run reaches; frames past it are applied where the
+            // engine stands at it, so every real replay scores as before.
+            end = Math.Min(end, PuppeteerReplayTransform.MAX_WALL_TICKS);
+
             int next = 0;
 
             for (double now = 0; now <= end; now += frame_ms)

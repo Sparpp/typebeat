@@ -679,8 +679,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// with the reason said out loud, for: a known OS-bundled family (licence), a family whose
         /// source SixLabors cannot name, a font collection (.ttc/.otc: one file carries several
         /// families, and extracting a single face means rewriting font tables, so the honest answer
-        /// is to refuse rather than bundle every family in the collection), and a file over the
-        /// submission cap. Returns whether the file is now bundled.
+        /// is to refuse rather than bundle every family in the collection), a file over the
+        /// submission cap, and one that <see cref="MapFontSafety"/> keeps from players. Returns whether the file is now bundled.
         /// </summary>
         private bool tryBundleFont(string family)
         {
@@ -719,6 +719,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 if (source.Length > MAX_BUNDLED_FONT_BYTES)
                 {
                     notify($"{family} is too big ({source.Length / (1024.0 * 1024.0):0.#} MiB, max {MAX_BUNDLED_FONT_BYTES / (1024 * 1024)})");
+                    return false;
+                }
+
+                if (!MapFontSafety.MakeSafe(File.ReadAllBytes(path)))
+                {
+                    notify($"{family} isn't a plain TrueType font, can't be bundled");
                     return false;
                 }
 

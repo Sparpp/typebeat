@@ -448,6 +448,14 @@ namespace typebeat.Game.Database
             completeNotification(notification, processedCount, beatmapIds.Count, failedCount);
         }
 
+        /// <summary>
+        /// Whether a score has judgements but no maximum statistics. Summed as <see cref="long"/>: the counts
+        /// come from an imported score file, and one whose counts overflowed an <see cref="int"/> sum threw out
+        /// of the query, ending this and every later pass at every launch.
+        /// </summary>
+        internal static bool MissesMaximumStatistics(ScoreInfo score)
+            => score.Statistics.Sum(kvp => (long)kvp.Value) > 0 && score.MaximumStatistics.Sum(kvp => (long)kvp.Value) == 0;
+
         private void processScoresWithMissingStatistics()
         {
             HashSet<Guid> scoreIds = new HashSet<Guid>();
@@ -458,12 +466,8 @@ namespace typebeat.Game.Database
             {
                 foreach (var score in r.All<ScoreInfo>().Where(s => !s.BackgroundReprocessingFailed))
                 {
-                    if (score.BeatmapInfo != null
-                        && score.Statistics.Sum(kvp => kvp.Value) > 0
-                        && score.MaximumStatistics.Sum(kvp => kvp.Value) == 0)
-                    {
+                    if (score.BeatmapInfo != null && MissesMaximumStatistics(score))
                         scoreIds.Add(score.ID);
-                    }
                 }
             });
 

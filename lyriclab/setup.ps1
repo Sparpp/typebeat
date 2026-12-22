@@ -32,8 +32,8 @@
 # venv's imports first and writes the sentinel itself when they load, so it only hands this script
 # a venv that is actually broken; a by-hand run simply rebuilds.)
 #
-# The pinned uv is checked twice: a uv on PATH is used only when it reports $uvVersion (otherwise
-# the pinned copy is), and the downloaded zip is unpacked only when its sha256 is $uvSha256 (the
+# The pinned uv is checked twice: a uv on PATH or in .uv\ is used only when it reports $uvVersion
+# (otherwise the pinned one is downloaded), and the downloaded zip is unpacked only when its sha256 is $uvSha256 (the
 # release's own .sha256 file). Both change with $uvVersion, as do setup.sh's.
 #
 # -Component aligner (default) | demucs (aligner version 12): which INSTALL this folder becomes.
@@ -111,9 +111,9 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 Set-Location $PSScriptRoot
 
-$uvVersion = '0.5.14'
+$uvVersion = '0.13.13'
 $uvUrl = "https://github.com/astral-sh/uv/releases/download/$uvVersion/uv-x86_64-pc-windows-msvc.zip"
-$uvSha256 = 'ee2468e40320a0a2a36435e66bbd0d861228c4c06767f22d97876528138f4ba0'
+$uvSha256 = 'b656d0fee47bfac6d2656743c74131b248aaadcfa7359fa0b0c05b07d8ed576a'
 $pythonVersion = '3.11'
 $torchVersion = if ($Device -eq 'cuda') { '2.7.1' } else { '2.5.1' }
 $torchIndex = if ($Device -eq 'cuda') { 'https://download.pytorch.org/whl/cu128' } else { 'https://download.pytorch.org/whl/cpu' }
@@ -123,10 +123,14 @@ $sentinel = '.venv\.typebeat-setup-ok'
 # The required packages besides torch for each component, and the aligner's optional fused-evidence
 # pair (see the header). The same lists, spelled the same way, are in setup.sh; the game's tests pin
 # both. The import check is each component's own modules, never the optional pair.
-$alignerPackages = 'soundfile pyphen num2words tqdm transformers==4.49.0 imageio-ffmpeg' -split ' '
-$demucsPackages = 'demucs==4.0.1 soundfile tqdm imageio-ffmpeg' -split ' '
-$fusedPackages = 'phonemizer espeakng-loader' -split ' '
+$alignerPackages = 'soundfile==0.14.0 pyphen==0.19.0 num2words==0.5.14 tqdm==4.70.1 transformers==4.49.0 imageio-ffmpeg==0.8.2' -split ' '
+$demucsPackages = 'demucs==4.0.1 soundfile==0.14.0 tqdm==4.70.1 imageio-ffmpeg==0.8.2' -split ' '
+$fusedPackages = 'phonemizer==3.6.0 espeakng-loader==0.2.4' -split ' '
 $runtimePackages = @("onnxruntime-webgpu==1.27.0; platform_machine == 'AMD64'", "onnxruntime==1.27.0; platform_machine != 'AMD64'")
+# uv installs only files whose hash is in the lock files beside this script, down to what the pins above depend on
+# and what a source package is built with. They change with the pins: lock\pyproject.toml in the repo says how.
+$torchLock = "torch-$Device.lock"
+$locked = '--require-hashes', '--require-build-hashes', '--preview-features', 'build-dependency-hashes', '-c', 'packages.lock', '-b', 'packages.lock'
 $isDemucs = $Component -eq 'demucs'
 $packages = if ($isDemucs) { $demucsPackages } else { $alignerPackages }
 $imports = if ($isDemucs) { 'torch, torchaudio, demucs, soundfile' } else { 'torch, torchaudio, soundfile, pyphen, num2words, transformers' }
@@ -162,6 +166,12 @@ function Invoke-Native([string]$what, [string]$advice, [scriptblock]$command) {
     if ($LASTEXITCODE -ne 0) { Stop-Setup $what $advice "exit code $LASTEXITCODE; the tool's own output is above" }
 }
 
+# An update calls this too, or the venv keeps the ffmpeg.exe of an older imageio-ffmpeg. That one still runs, so there it may fail.
+function Copy-Ffmpeg {
+    Write-Output 'provisioning ffmpeg into the venv...'
+    & $py -c "import imageio_ffmpeg, shutil; shutil.copy(imageio_ffmpeg.get_ffmpeg_exe(), r'.venv\Scripts\ffmpeg.exe')"
+}
+
 # True when $exe runs and answers --version. Its output (the version line) passes through to the
 # log; a file that is not a runnable program throws, which counts as "does not run".
 function Test-Uv([string]$exe) {
@@ -180,7 +190,7 @@ function Test-Uv([string]$exe) {
     }
 }
 
-# True when $exe reports the pinned $uvVersion ("uv 0.5.14", perhaps with a build note after it);
+# True when $exe reports the pinned $uvVersion ("uv 0.13.13", perhaps with a build note after it);
 # says so when it does not, for the log. Only asked of a uv that Test-Uv found running.
 function Test-UvPinned([string]$exe) {
     try {
@@ -189,12 +199,14 @@ function Test-UvPinned([string]$exe) {
         return $false
     }
     if ($version -eq "uv $uvVersion" -or $version.StartsWith("uv $uvVersion ")) { return $true }
-    Write-Host "uv at $exe is not the pinned $uvVersion ($version), using the pinned copy instead"
+    Write-Host "uv at $exe is not the pinned $uvVersion ($version)"
     return $false
 }
 
+# Torch and what it depends on. "unsafe" is about an index offering its own build of a package that belongs to
+# another one: here the hashes decide what goes in, whichever index it comes from.
 function Install-Torch {
-    Invoke-Native 'installing torch failed' $retryNetwork { & $uvExe pip install --python $py --index-url $torchIndex "torch==$torchVersion" "torchaudio==$torchVersion" }
+    Invoke-Native 'installing torch failed' $retryNetwork { & $uvExe pip install --python $py $locked --index $torchIndex --index-strategy unsafe-best-match -r $torchLock }
 }
 
 # The sentinel the game reads as "installed".
@@ -208,7 +220,7 @@ function Write-Sentinel {
 $fusedInstalled = $false
 function Install-FusedEvidence {
     Write-Output 'installing the fused-evidence packages...'
-    & $uvExe pip install --python $py $fusedPackages
+    & $uvExe pip install --python $py $locked --excludes $torchLock $fusedPackages
     if ($LASTEXITCODE -ne 0) {
         Write-Output "WARNING: the fused-evidence packages could not be installed (exit code $LASTEXITCODE); the aligner runs its version 9 path without them"
         return
@@ -226,7 +238,7 @@ function Install-Runtime {
     }
     Write-Output 'installing ONNX Runtime...'
     $runtimeList = if ($isDemucs) { @($runtimePackages[0]) } else { $runtimePackages }
-    & $uvExe pip install --python $py $runtimeList
+    & $uvExe pip install --python $py $locked --excludes $torchLock $runtimeList
     if ($LASTEXITCODE -ne 0) {
         $without = if ($isDemucs) { 'Demucs runs on the processor' } else { 'the aligner runs the published model in PyTorch' }
         Write-Output "WARNING: ONNX Runtime could not be installed (exit code $LASTEXITCODE); $without"
@@ -281,7 +293,7 @@ if (-not $PlanOnly -and -not $updating -and (Test-Path '.venv')) {
 }
 
 # Prefer an existing uv; otherwise the pinned local copy; otherwise download that copy. A real
-# run only keeps a candidate that actually runs, and a uv on PATH only at the pinned version (see
+# run only keeps a candidate that actually runs and is the pinned version (see
 # -PlanOnly in the header).
 $step = 'looking for uv'
 $stepAdvice = $retryPlain
@@ -291,10 +303,10 @@ if ($uvCmd -and ($PlanOnly -or ((Test-Uv $uvCmd.Source) -and (Test-UvPinned $uvC
     $uvExe = $uvCmd.Source
 } elseif (Test-Path '.uv\uv.exe') {
     $pinned = (Resolve-Path '.uv\uv.exe').Path
-    if ($PlanOnly -or (Test-Uv $pinned)) {
+    if ($PlanOnly -or ((Test-Uv $pinned) -and (Test-UvPinned $pinned))) {
         $uvExe = $pinned
     } else {
-        Write-Output 'the pinned uv copy is damaged, downloading it again...'
+        Write-Output 'the uv copy in .uv is damaged or an older one, downloading the pinned one...'
         Remove-Item '.uv' -Recurse -Force
     }
 }
@@ -337,8 +349,8 @@ if (-not $uvExe) {
 }
 Write-Output "using uv at $uvExe"
 
-# -Update on a completed install: the dependency lines again (uv leaves what is already satisfied,
-# torch included, alone) and the weights, then out. Nothing below this block runs. Unlike a full
+# -Update on a completed install: the dependency lines again (uv leaves what is already satisfied
+# alone, and torch is kept out of them) and the weights, then out. Nothing below this block runs. Unlike a full
 # setup, the update reports the fused-evidence pair failing: installing it is what it is for.
 if ($updating) {
     if ($Device -eq 'cuda') {
@@ -356,7 +368,8 @@ if ($updating) {
     Write-Output "updating $deps in the existing environment..."
     $step = "updating $deps"
     $stepAdvice = $retryNetwork
-    Invoke-Native "updating $deps failed" $retryNetwork { & $uvExe pip install --python $py $packages }
+    Invoke-Native "updating $deps failed" $retryNetwork { & $uvExe pip install --python $py $locked --excludes $torchLock $packages }
+    Copy-Ffmpeg
     if (-not $isDemucs) {
         Install-FusedEvidence
         if (-not $fusedInstalled) { Stop-Setup 'installing the fused-evidence packages failed' $retryNetwork 'the aligner keeps working on its version 9 path' }
@@ -375,13 +388,12 @@ $step = 'installing torch'
 Install-Torch
 Write-Output $(if ($isDemucs) { 'installing Demucs...' } else { 'installing aligner dependencies...' })
 $step = "installing $deps"
-Invoke-Native "installing $deps failed" $retryNetwork { & $uvExe pip install --python $py $packages }
+Invoke-Native "installing $deps failed" $retryNetwork { & $uvExe pip install --python $py $locked --excludes $torchLock $packages }
 
 if (-not (Test-Path $py)) { Stop-Setup 'the Python environment was not created' $retryPlain "no $py after uv venv" }
 
-Write-Output 'provisioning ffmpeg into the venv...'
 $step = 'provisioning ffmpeg'
-Invoke-Native 'provisioning ffmpeg failed' $retryPlain { & $py -c "import imageio_ffmpeg, shutil; shutil.copy(imageio_ffmpeg.get_ffmpeg_exe(), r'.venv\Scripts\ffmpeg.exe')" }
+Invoke-Native 'provisioning ffmpeg failed' $retryPlain { Copy-Ffmpeg }
 
 Write-Output 'verifying the installed packages import...'
 $step = 'verifying the installed packages'

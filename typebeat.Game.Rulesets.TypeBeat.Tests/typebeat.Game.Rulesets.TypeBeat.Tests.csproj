@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <StartupObject>typebeat.Game.Rulesets.TypeBeat.Tests.VisualTestRunner</StartupObject>
   </PropertyGroup>
   <ItemGroup Label="Service">
@@ -22,6 +23,8 @@
          this same folder into its own output. -->
     <None Update="NonVisual\fixtures\romaniser\*.tsv" CopyToOutputDirectory="PreserveNewest" />
     <None Update="NonVisual\fixtures\japanese-input\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="NonVisual\fixtures\fonts\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="NonVisual\fixtures\video\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <PropertyGroup Label="Project">
     <OutputType>WinExe</OutputType>

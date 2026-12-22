@@ -5,6 +5,7 @@ using System;
 using System.IO;
 using System.Linq;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Textures;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
@@ -28,7 +29,9 @@ namespace typebeat.Game.Utils
 
         public static Colour4[] Extract(Stream imageStream)
         {
-            using var image = Image.Load<Rgba32>(imageStream);
+            // Loaded as a texture is, which ImageDecodingGuard covers: the background may be someone else's.
+            using var upload = new TextureUpload(imageStream);
+            using var image = Image.LoadPixelData(upload.Data, upload.Width, upload.Height);
 
             image.Mutate(context => context.Resize(new ResizeOptions
             {

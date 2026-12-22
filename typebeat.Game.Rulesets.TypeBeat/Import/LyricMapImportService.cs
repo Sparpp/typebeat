@@ -50,7 +50,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         public const string DEMUCS_FOLDER_NAME = "demucs";
 
         /// <summary>Component files copied from the shipped/dev checkout into the managed install.</summary>
-        private static readonly string[] component_files = { "align_lyrics.py", "setup.ps1", "setup.sh", "debug_decode.py", "README.md" };
+        private static readonly string[] component_files =
+        {
+            "align_lyrics.py", "setup.ps1", "setup.sh", "torch-cpu.lock", "torch-cuda.lock", "packages.lock", "debug_decode.py", "README.md",
+        };
 
         [Resolved(CanBeNull = true)]
         private IRulesetConfigCache? configCache { get; set; }
@@ -73,7 +76,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             string? demucsDir = isolateVocals ? await demucsDirForRunAsync(progress, token).ConfigureAwait(false) : null;
 
-            return await LyricMapImporter.BuildOszAsync(audioPath, lyricsPath, artist, title, effectiveConfiguredPath(), startDirectories(), progress, token,
+            return await LyricMapImporter.BuildOszAsync(audioPath, lyricsPath, artist, title, effectiveConfiguredPath(), StartDirectories(), progress, token,
                 useAutomaticAlignment, languages: languages, highQualityAlignment: HighQualityAlignment(config()), vocalMode: vocalMode,
                 requiredAlignerVersion: ShippedVersion, remoteAlign: useServerAligner ? ServerAligner(api) : null, isolateVocals: isolateVocals,
                 demucsDir: demucsDir).ConfigureAwait(false);
@@ -83,7 +86,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             string audioPath, string lyricsContent, string artist, string title,
             Action<string> progress, CancellationToken token, bool useAutomaticAlignment = true, string? language = null,
             AlignerVocalMode vocalMode = AlignerVocalMode.Aligned, bool allowLineFallback = true, bool requireAligner = false)
-            => LyricMapImporter.ProduceTimingJsonAsync(audioPath, lyricsContent, artist, title, effectiveConfiguredPath(), startDirectories(), progress, token, useAutomaticAlignment,
+            => LyricMapImporter.ProduceTimingJsonAsync(audioPath, lyricsContent, artist, title, effectiveConfiguredPath(), StartDirectories(), progress, token, useAutomaticAlignment,
                 language, HighQualityAlignment(config()), vocalMode, requiredAlignerVersion: ShippedVersion, allowLineFallback: allowLineFallback,
                 requireAligner: requireAligner);
 
@@ -143,14 +146,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         }
 
         /// <summary>
-        /// Where directory discovery starts walking up from: next to the running assembly (deployed
-        /// builds ship the lyriclab component beside the executable) and the process working
-        /// directory (a dev `dotnet run` from repo root has lyriclab/ a few levels up).
+        /// Where directory discovery starts: next to the running assembly (deployed builds ship the
+        /// lyriclab component beside the executable, and a dev build's checkout is a few levels up).
+        /// Never the working directory: that can be a folder someone else filled, such as an unpacked map pack.
         /// </summary>
-        private static IEnumerable<string> startDirectories()
+        internal static IEnumerable<string> StartDirectories()
         {
             yield return AppContext.BaseDirectory;
-            yield return Environment.CurrentDirectory;
         }
 
         // ---------------------------------------------------------------------------------------------
@@ -175,7 +177,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
         /// <summary>The directory an alignment run would actually use, or null.</summary>
         private string? resolvedAlignerDir()
-            => AlignerEnvironment.ResolveLyricLabDir(effectiveConfiguredPath(), startDirectories());
+            => AlignerEnvironment.ResolveLyricLabDir(effectiveConfiguredPath(), StartDirectories());
 
         public bool IsInstalled
         {
@@ -230,7 +232,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// for. <see cref="ILocalAlignerManager.VersionStatus"/> reads the same pair through the same
         /// rule for the surfaces that say so in advance.
         /// </summary>
-        public string? ShippedVersion => AlignerEnvironment.ReadAlignerVersion(AlignerEnvironment.ResolveLyricLabDir(null, startDirectories()));
+        public string? ShippedVersion => AlignerEnvironment.ReadAlignerVersion(AlignerEnvironment.ResolveLyricLabDir(null, StartDirectories()));
 
         /// <summary>
         /// Best-effort NVIDIA detection: nvidia-smi ships with the driver and is on PATH on any
@@ -335,7 +337,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         }
 
         public async Task<VocalsSeparationResult> SeparateVocalsAsync(string audioPath, Action<string> progress, CancellationToken token)
-            => await LyricMapImporter.SeparateVocalsForEditorAsync(await demucsDirForRunAsync(progress, token).ConfigureAwait(false), audioPath, startDirectories(), progress, token)
+            => await LyricMapImporter.SeparateVocalsForEditorAsync(await demucsDirForRunAsync(progress, token).ConfigureAwait(false), audioPath, StartDirectories(), progress, token)
                                      .ConfigureAwait(false);
 
         /// <summary>
@@ -354,7 +356,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (dir == null || !AlignerEnvironment.IsLyricLabDir(dir))
                 return null;
 
-            string? source = AlignerEnvironment.ResolveLyricLabDir(null, startDirectories());
+            string? source = AlignerEnvironment.ResolveLyricLabDir(null, StartDirectories());
 
             if (source != null && !string.Equals(Path.GetFullPath(source), Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase)
                                && AlignerEnvironment.ReadAlignerVersion(source) != AlignerEnvironment.ReadAlignerVersion(dir))
@@ -399,7 +401,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             // Source of the component scripts: the copy shipped beside the executable (deployed
             // builds) or a dev checkout found by discovery. The managed install itself also counts
             // (repair-after-update with the shipped copy still preferred for freshness).
-            string? source = AlignerEnvironment.ResolveLyricLabDir(null, startDirectories());
+            string? source = AlignerEnvironment.ResolveLyricLabDir(null, StartDirectories());
 
             if (source == null && !AlignerEnvironment.IsLyricLabDir(target))
                 return "this build did not ship the aligner component, update the game and try again";

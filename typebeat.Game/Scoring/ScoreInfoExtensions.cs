@@ -77,7 +77,7 @@ namespace typebeat.Game.Scoring
         /// </summary>
         /// <param name="score">The <see cref="ScoreInfo"/> to compute the maximum achievable combo for.</param>
         /// <returns>The maximum achievable combo.</returns>
-        public static int GetMaximumAchievableCombo(this IScoreInfo score) => score.MaximumStatistics.Where(kvp => kvp.Key.AffectsCombo()).Sum(kvp => kvp.Value);
+        public static int GetMaximumAchievableCombo(this IScoreInfo score) => (int)Math.Min(int.MaxValue, score.MaximumStatistics.Where(kvp => kvp.Key.AffectsCombo()).Sum(kvp => (long)kvp.Value));
 
         /// <summary>
         /// Returns whether the supplied <paramref name="score"/> is a "perfect" score (also referred to as "full combo").

@@ -2,12 +2,15 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics.Rendering.Dummy;
 using osu.Framework.IO.Stores;
+using SixLabors.Fonts;
 using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
@@ -207,6 +210,93 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(ok, Is.False, "a font file over the size cap reports unusable so the caller falls back");
         }
 
+        /// <summary>SixLabors.Fonts follows a glyph made of itself until the stack is full, which ends the game. It follows CFF subroutines so too.</summary>
+        [Test]
+        public void AFontThatCouldEndTheGameFallsBack()
+        {
+            var manager = new LyricFontManager(new FontStore(new DummyRenderer(), null, 100), null);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(manager.EnsureRegisteredFromStream("MapFont-self", () => File.OpenRead(fixture("glyph-of-itself.ttf"))), Is.False);
+                Assert.That(manager.EnsureRegisteredFromStream("MapFont-cff", openEmbeddedFont), Is.False);
+            });
+        }
+
+        /// <summary>The font's own substitution lookup names itself, with the same end. Drawing single glyphs needs none.</summary>
+        [Test]
+        public void AFontIsDrawnWithoutItsLookupsAndWithoutHugeGlyphs()
+        {
+            byte[] font = File.ReadAllBytes(fixture("lookup-of-itself.ttf"));
+
+            Assert.That(MapFontSafety.MakeSafe(font), Is.True);
+            Assert.That(font.AsSpan().IndexOf("GSUB"u8), Is.EqualTo(-1));
+            Assert.That(widthOfA(font), Is.InRange(10, 200));
+
+            // the same outline in an em of 16 units instead of 1000
+            BinaryPrimitives.WriteUInt16BigEndian(font.AsSpan(tableOffset(font, "head"u8) + 18), 16);
+            Assert.That(widthOfA(font), Is.EqualTo(1));
+        }
+
+        /// <summary>The library makes room for as many groups of characters as a font says it has: one of 776 bytes could say 12 GB.</summary>
+        [TestCase(12, 1_000_000_000, false)]
+        [TestCase(14, 1_000_000_000, false)]
+        [TestCase(14, 0, true)]
+        public void AFontDoesNotChooseHowMuchIsRead(int format, int groups, bool usable)
+        {
+            byte[] font = File.ReadAllBytes(fixture("lookup-of-itself.ttf"));
+            int cmap = tableOffset(font, "cmap"u8), end = font.Length;
+
+            // the last of its encodings leads to a new one behind the file
+            Array.Resize(ref font, end + 16);
+            BinaryPrimitives.WriteInt32BigEndian(font.AsSpan(cmap + 4 + BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(cmap + 2)) * 8 - 4), end - cmap);
+            BinaryPrimitives.WriteUInt16BigEndian(font.AsSpan(end), (ushort)format);
+            BinaryPrimitives.WriteInt32BigEndian(font.AsSpan(end + (format == 12 ? 12 : 6)), groups);
+            byte[] before = [.. font];
+
+            Assert.That(MapFontSafety.MakeSafe(font), Is.EqualTo(usable));
+
+            if (usable)
+            {
+                Assert.DoesNotThrow(() => new FontCollection().Add(new MemoryStream(font), CultureInfo.InvariantCulture));
+
+                // Writing where a font points let it change what was already checked. Only the list of tables may change.
+                Assert.That(font[(12 + 16 * font[5])..], Is.EqualTo(before[(12 + 16 * font[5])..]));
+            }
+        }
+
+        /// <summary>A few hundred bytes describe 65,535 points, and the library keeps them for every glyph that uses them.</summary>
+        [TestCase(12, true)]
+        [TestCase(40, false)]
+        public void GlyphsThatShareAnOutlineEachCount(int glyphs, bool usable)
+        {
+            byte[] font = File.ReadAllBytes(fixture("lookup-of-itself.ttf"));
+            int glyf = tableOffset(font, "glyf"u8), end = font.Length;
+
+            foreach (int outline in new[] { 0, 24 })
+                font.AsSpan(glyf + outline + 10, 2).Fill(0xFF);
+
+            // a list of places behind the file, which leads to the two outlines in turn
+            Array.Resize(ref font, end + (glyphs + 1) * 2);
+            for (int i = 0; i <= glyphs; i++)
+                font[end + i * 2 + 1] = (byte)(i % 2 * 12);
+
+            BinaryPrimitives.WriteUInt16BigEndian(font.AsSpan(tableOffset(font, "maxp"u8) + 4), (ushort)glyphs);
+            BinaryPrimitives.WriteInt32BigEndian(font.AsSpan(font.AsSpan().IndexOf("loca"u8) + 8), end);
+
+            Assert.That(MapFontSafety.MakeSafe(font), Is.EqualTo(usable));
+        }
+
+        private static int widthOfA(byte[] font)
+        {
+            using var texture = new RuntimeFontGlyphStore(new FontCollection().Add(new MemoryStream(font), CultureInfo.InvariantCulture), "font").Get("font/a");
+            return texture.Width;
+        }
+
+        private static int tableOffset(byte[] font, ReadOnlySpan<byte> tag) => (int)BinaryPrimitives.ReadUInt32BigEndian(font.AsSpan(font.AsSpan().IndexOf(tag) + 8));
+
+        private static string fixture(string name) => Path.Combine(AppContext.BaseDirectory, "NonVisual", "fixtures", "fonts", name);
+
         [Test]
         public void RegistrationIsCachedPerKey()
         {
@@ -216,7 +306,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Func<Stream?> counting = () =>
             {
                 opened++;
-                return openEmbeddedFont();
+                return File.OpenRead(fixture("lookup-of-itself.ttf"));
             };
 
             Assert.Multiple(() =>

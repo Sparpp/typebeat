@@ -118,11 +118,11 @@ namespace typebeat.Game.Scoring.Legacy
                     compressedScoreInfo = sr.ReadByteArray();
 
                 if (compressedReplay?.Length > 0)
-                    readCompressedData(compressedReplay, reader => readLegacyReplay(score.Replay, reader));
+                    ReadCompressedData(compressedReplay, reader => readLegacyReplay(score.Replay, reader));
 
                 if (compressedScoreInfo?.Length > 0)
                 {
-                    readCompressedData(compressedScoreInfo, reader =>
+                    ReadCompressedData(compressedScoreInfo, reader =>
                     {
                         LegacyReplaySoloScoreInfo readScore = JsonConvert.DeserializeObject<LegacyReplaySoloScoreInfo>(reader.ReadToEnd());
 
@@ -165,7 +165,16 @@ namespace typebeat.Game.Scoring.Legacy
             return score;
         }
 
-        private void readCompressedData(byte[] data, Action<StreamReader> readFunc)
+        /// <summary>
+        /// The most a compressed block of a replay may inflate to, and the largest dictionary it may ask for.
+        /// Both are the file's own claims: the dictionary is allocated whole before a byte is read, and the
+        /// block was inflated for as long as it went on, so a small file could ask for all the memory there is.
+        /// A key press takes about 30 bytes, so this is over a million of them, and this client writes a 2 MB
+        /// dictionary. The frames read from it take some thirty times its size in memory.
+        /// </summary>
+        internal const int MAX_DECOMPRESSED_BYTES = 32 * 1024 * 1024;
+
+        internal static void ReadCompressedData(byte[] data, Action<StreamReader> readFunc)
         {
             using (var replayInStream = new MemoryStream(data))
             {
@@ -183,6 +192,10 @@ namespace typebeat.Game.Scoring.Legacy
 
                     outSize |= (long)(byte)v << (8 * i);
                 }
+
+                // LzmaStream stops at the size it is given, and a negative one means "until the data ends".
+                if (outSize is < 0 or > MAX_DECOMPRESSED_BYTES || BitConverter.ToUInt32(properties, 1) > MAX_DECOMPRESSED_BYTES)
+                    throw new IOException($"Compressed data asks for more than the limit of {MAX_DECOMPRESSED_BYTES} bytes");
 
                 long compressedSize = replayInStream.Length - replayInStream.Position;
 

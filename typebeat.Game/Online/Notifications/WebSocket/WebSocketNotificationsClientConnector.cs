@@ -35,6 +35,9 @@ namespace typebeat.Game.Online.Notifications.WebSocket
             await api.PerformAsync(req).ConfigureAwait(false);
             string endpoint = req.Response!.Endpoint;
 
+            if (!IsTrustedEndpoint(endpoint, api.Endpoints))
+                throw new InvalidOperationException($@"The notifications socket address ""{endpoint}"" is not this client's server; not connecting.");
+
             ClientWebSocket socket = new ClientWebSocket();
             socket.Options.SetRequestHeader(@"Authorization", @$"Bearer {api.AccessToken}");
             socket.Options.Proxy = WebRequest.DefaultWebProxy;
@@ -44,6 +47,18 @@ namespace typebeat.Game.Online.Notifications.WebSocket
             client.MessageReceived += msg => MessageReceived?.Invoke(msg);
             return client;
         }
+
+        /// <summary>
+        /// Whether the socket address the server named is the server. The access token is sent to it
+        /// in a header, so it has to be: encrypted, on a host this client's links and images would be
+        /// trusted on, or the local development server's plain socket when that is what the client is
+        /// configured against. The address comes from a response, and a server behind a proxy that
+        /// loses the scheme would name a plain <c>ws://</c> one.
+        /// </summary>
+        internal static bool IsTrustedEndpoint(string endpoint, EndpointConfiguration endpoints)
+            => Uri.TryCreate(endpoint, UriKind.Absolute, out Uri? uri)
+               && (uri.Scheme == Uri.UriSchemeWss || (uri.Scheme == Uri.UriSchemeWs && uri.IsLoopback))
+               && TrustedDomains.IsTrustedUrl($@"https://{uri.Authority}/", endpoints);
 
         public Task SendAsync(SocketMessage message, CancellationToken? cancellationToken = null)
         {

@@ -70,5 +70,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(details.Argument, Is.InstanceOf<APIUser>());
             Assert.That(((APIUser)details.Argument).Id, Is.EqualTo(42));
         }
+
+        // A comment's "[text]()" is a link with nothing in it; indexing its parts threw on every click.
+        [TestCase("")]
+        [TestCase("/")]
+        [TestCase("///")]
+        public void AnEmptyLinkIsExternalAndDoesNotThrow(string url)
+        {
+            var details = MessageFormatter.GetLinkDetails(url);
+
+            Assert.That(details.Action, Is.EqualTo(LinkAction.External));
+            Assert.That(details.Argument, Is.EqualTo(url));
+        }
     }
 }

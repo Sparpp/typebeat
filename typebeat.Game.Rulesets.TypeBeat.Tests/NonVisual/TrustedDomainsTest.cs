@@ -4,6 +4,7 @@
 using NUnit.Framework;
 using osu.Framework.IO.Stores;
 using typebeat.Game.Online;
+using typebeat.Game.Online.Notifications.WebSocket;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
@@ -21,7 +22,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("https://maps.typebeat.sh/previews/123.mp3")] // subdomain of the apex (future media host)
         [TestCase("https://typebeat.mingda.sh/beatmapsets/123")] // the pre-move host: old pasted links stay trusted
         [TestCase("https://bss.typebeat.mingda.sh/releases")]
-        [TestCase("http://localhost:5089/beatmapsets/123")] // loopback local development
         public void TrustedUrls(string url)
             => Assert.That(TrustedDomains.IsTrustedUrl(url, new TypebeatEndpointConfiguration()), Is.True);
 
@@ -38,6 +38,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("typebeat://s/123")]
         [TestCase("/beatmapsets/123")] // relative: callers resolve against the website root before checking
         [TestCase("not a url")]
+        [TestCase("http://localhost:5089/beatmapsets/123")] // loopback is the dev server's, not production's
+        [TestCase("http://127.0.0.1:8080/admin/shutdown?confirm=1")] // a server-supplied avatar must not call local services
+        [TestCase("http://[::1]:8080/")]
         public void UntrustedUrls(string url)
             => Assert.That(TrustedDomains.IsTrustedUrl(url, new TypebeatEndpointConfiguration()), Is.False);
 
@@ -50,6 +53,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(TrustedDomains.IsTrustedUrl("https://evil.com/", devEndpoints), Is.False);
             // the pre-move production host is only trusted by a client configured against production.
             Assert.That(TrustedDomains.IsTrustedUrl("https://typebeat.mingda.sh/beatmapsets/123", devEndpoints), Is.False);
+        }
+
+        /// <summary>
+        /// The access token is sent in a header to the notifications socket, at an address a response
+        /// names. A production client sent it, unencrypted, to whatever that address was.
+        /// </summary>
+        [TestCase("wss://typebeat.sh/ws/notifications", true)]
+        [TestCase("wss://bss.typebeat.mingda.sh/ws/notifications", true)] // the direct-origin host answers with its own name
+        [TestCase("ws://typebeat.sh/ws/notifications", false)] // what a server behind a proxy that loses the scheme would name
+        [TestCase("wss://evil.com/ws/notifications", false)]
+        [TestCase("ws://127.0.0.1:8080/elsewhere", false)]
+        [TestCase("https://typebeat.sh/ws/notifications", false)]
+        [TestCase("not a url", false)]
+        public void TheNotificationsSocketIsTheServers(string endpoint, bool trusted)
+            => Assert.That(WebSocketNotificationsClientConnector.IsTrustedEndpoint(endpoint, new TypebeatEndpointConfiguration()), Is.EqualTo(trusted));
+
+        [Test]
+        public void TheDevelopmentServersPlainSocketIsTrustedByADevelopmentClientOnly()
+        {
+            var devEndpoints = new TypebeatEndpointConfiguration("http://localhost:5089");
+
+            Assert.That(WebSocketNotificationsClientConnector.IsTrustedEndpoint("ws://localhost:5089/ws/notifications", devEndpoints), Is.True);
+            Assert.That(WebSocketNotificationsClientConnector.IsTrustedEndpoint("ws://192.168.1.20:5089/ws/notifications", devEndpoints), Is.False);
+            Assert.That(WebSocketNotificationsClientConnector.IsTrustedEndpoint("wss://typebeat.sh/ws/notifications", devEndpoints), Is.False);
         }
 
         /// <summary>
@@ -120,6 +147,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             game.Endpoints.APIUrl = "https://fallback.test";
 
             Assert.That(((TrustedDomainOnlineStore)store).IsTrusted("https://fallback.test/covers/1.jpg"), Is.True);
+        }
+
+        /// <summary>
+        /// A release build holds the player's sign-in and sends it to its configured server, so only a
+        /// debug build lets <c>TYPEBEAT_API_URL</c> choose that server.
+        /// </summary>
+        [Test]
+        public void OnlyADebugBuildTakesTheApiUrlOverride()
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(OsuGameBase.ApiUrlOverride("http://localhost:5089/", debugBuild: true), Is.EqualTo("http://localhost:5089"));
+                Assert.That(OsuGameBase.ApiUrlOverride("http://localhost:5089/", debugBuild: false), Is.Null);
+                Assert.That(OsuGameBase.ApiUrlOverride("https://evil.example", debugBuild: false), Is.Null);
+                Assert.That(OsuGameBase.ApiUrlOverride(string.Empty, debugBuild: true), Is.Null);
+                Assert.That(OsuGameBase.ApiUrlOverride(null, debugBuild: true), Is.Null);
+            });
         }
 
         private partial class StoreProbeGame : OsuGameBase

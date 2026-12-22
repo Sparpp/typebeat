@@ -23,6 +23,11 @@ namespace typebeat.Game.Storyboards.Commands
         /// </summary>
         public readonly int TotalIterations;
 
+        /// <summary>The game goes through every pass and keeps it, so a jump in time takes seconds after too many.</summary>
+        public const int MAX_PASSES = 6000;
+
+        public int Passes => Math.Min(TotalIterations, MAX_PASSES);
+
         /// <summary>
         /// Construct a new command loop.
         /// </summary>
@@ -66,10 +71,11 @@ namespace typebeat.Game.Storyboards.Commands
             {
                 double loopingGroupDuration = loopingGroup.Duration;
 
-                if (loopingGroupDuration == 0 || loopingGroup.TotalIterations == 0)
+                // A loop of microseconds freezes the game.
+                if (loopingGroupDuration < 10 || loopingGroup.TotalIterations == 0)
                     return command.ApplyTransforms(d);
 
-                return command.ApplyTransforms(d).Loop(loopingGroupDuration - Duration, loopingGroup.TotalIterations);
+                return command.ApplyTransforms(d).Loop(loopingGroupDuration - Duration, loopingGroup.Passes);
             }
         }
     }

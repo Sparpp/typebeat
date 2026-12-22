@@ -5,6 +5,7 @@ using osu.Framework.Audio.Sample;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Textures;
 using osu.Framework.IO.Stores;
 using typebeat.Game.Audio;
 using typebeat.Game.Beatmaps;
@@ -12,6 +13,7 @@ using typebeat.Game.Beatmaps.Formats;
 using typebeat.Game.Database;
 using typebeat.Game.IO;
 using typebeat.Game.Rulesets.Objects.Types;
+using typebeat.Game.Storyboards.Drawables;
 using osuTK.Graphics;
 
 namespace typebeat.Game.Skinning
@@ -39,6 +41,10 @@ namespace typebeat.Game.Skinning
             // Disallow default colours fallback on beatmap skins to allow using parent skin combo colours. (via SkinProvidingContainer)
             Configuration.AllowDefaultComboColoursFallback = false;
         }
+
+        // A storyboard may take its images from here (UseSkinSprites), so they have the same limit.
+        protected override IResourceStore<TextureUpload> CreateTextureLoaderStore(IStorageResourceProvider resources, IResourceStore<byte[]> storage)
+            => new LegacyTextureLoaderStore(new MaxDimensionLimitedTextureLoaderStore(new DrawableStoryboard.LimitedTextureLoaderStore(storage)));
 
         private static IResourceStore<byte[]> createRealmBackedStore(BeatmapInfo beatmapInfo, IStorageResourceProvider? resources)
         {

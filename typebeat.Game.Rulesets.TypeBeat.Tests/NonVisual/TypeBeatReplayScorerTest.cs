@@ -22,7 +22,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using NUnit.Framework;
+using osu.Framework.Extensions;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Replays;
@@ -443,6 +445,43 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         #endregion
+
+        /// <summary>
+        /// The scorer ticks 60 times a second up to the last frame's stamp, and the stamp is whatever a
+        /// score file says. Unbounded, this replay's one late frame is some thirty thousand years of
+        /// ticks; bounded, the run under it scores as it does without the late frame.
+        /// </summary>
+        [Test]
+        public void AFrameStampedFarInTheFutureDoesNotHoldTheScorer()
+        {
+            var map = beatmap();
+            var targets = lineZeroTargets(map);
+
+            var frames = new List<TypeBeatReplayFrame> { TypeBeatReplayFrame.CreateConfigFrame(0, true) };
+
+            for (int i = 0; i < word.Length; i++)
+                frames.Add(new TypeBeatReplayFrame(targets[i], word[i]));
+
+            frames.Add(new TypeBeatReplayFrame(line_zero_end, 'z'));
+
+            var clean = score(map, replay(frames), TypoRule.Deferred);
+
+            frames.Add(new TypeBeatReplayFrame(1e15, 'z'));
+
+            var late = Task.Run(() => score(map, replay(frames), TypoRule.Deferred));
+
+            Assert.That(late.Wait(TimeSpan.FromSeconds(60)), Is.True, "the scorer stops ticking at its bound");
+
+            var bounded = late.GetResultSafely();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(count(bounded, HitResult.Great), Is.EqualTo(count(clean, HitResult.Great)));
+                Assert.That(count(bounded, HitResult.Miss), Is.EqualTo(count(clean, HitResult.Miss)));
+                Assert.That(bounded.MaxCombo, Is.EqualTo(clean.MaxCombo));
+                Assert.That(bounded.UnconsumedFrames, Is.Zero, "the late frame is still applied, after the ticks stop");
+            });
+        }
 
         /// <summary>
         /// A clean run: every cell struck on its target. Both rules must agree, because the rules
