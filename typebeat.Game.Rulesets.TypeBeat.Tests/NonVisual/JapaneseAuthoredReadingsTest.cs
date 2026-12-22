@@ -67,6 +67,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(JapaneseInputPlan.Create("月とカレー", source).Groups.Select(g => g.Reading), Has.None.Contains("え"));
         }
 
+        /// <summary>
+        /// Punctuation in the mapper's romaji is no part of the reading: with it compared, the word below matched
+        /// nothing and its kanji, kana and long vowel mark all went under one reading made from the romaji.
+        /// </summary>
+        [TestCase("違うがー", "chigaugaa?")]
+        [TestCase("重すぎるっつーの", "omosugiruttsuuno!")]
+        public void PunctuationInTheRomajiKeepsTheDictionaryParts(string original, string romaji)
+        {
+            var groups = JapaneseInputPlan.Create(original, lyricLine(original, romaji)).Groups;
+
+            Assert.That(groups.Select(g => g.Reading), Is.EqualTo(JapaneseInputPlan.Create(original, lyricLine(original, romaji.TrimEnd('?', '!'))).Groups.Select(g => g.Reading)));
+            Assert.That(groups.Select(g => g.Reading), Has.Member("ー"));
+        }
+
         [TestCase(true, "chikara", "mochi")]
         [TestCase(false, "chikara", "jichi")]
         public void TheEngineTypesThePlanOfItsEra(bool era, string first, string second)

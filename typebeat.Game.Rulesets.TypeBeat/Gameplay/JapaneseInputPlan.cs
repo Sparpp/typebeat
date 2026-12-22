@@ -163,7 +163,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 if (offset < 0)
                     return null;
 
-                string input = new string(spelling.ToLowerInvariant().Where(c => c is >= 'a' and <= 'z' or '-' or '\'').ToArray());
+                string input = romajiIn(spelling);
                 int end = word.EndCellExclusive;
                 string following = end < cells.Length ? cells[end]?.Reading ?? text[end].ToString() : string.Empty;
                 int[]? ends = JapaneseRomaji.InputEnds(reading.ToString(), input, following);
@@ -173,6 +173,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             }
             return null;
         }
+
+        // The mapper's romaji without its punctuation, which no reading spells ("mochi!" writes もち).
+        private static string romajiIn(string spelling) => new string(spelling.ToLowerInvariant().Where(c => c is >= 'a' and <= 'z' or '-' or '\'').ToArray());
 
         internal bool IsJapaneseCell(int cell)
         {
@@ -292,10 +295,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                     // own kana are used. The word alone reading right is no reason to keep the parts: the line
                     // reads 力持ち as 力持 (ちからも) and ち, the cut at the mapper's word leaves 持 to be read
                     // on its own (じ), and a repeated 力もち reads its second 力 as りょく.
-                    if (spells(parts.Where(p => p.Start >= start && p.Start + p.Length <= readingEnd).ToArray(), spelling))
+                    string romaji = romajiIn(spelling);
+                    if (spells(parts.Where(p => p.Start >= start && p.Start + p.Length <= readingEnd).ToArray(), romaji))
                         continue;
                     var own = JapaneseReading.Read(surface).Select(p => new JapaneseReading.Reading(start + p.Start, p.Length, p.Kana)).ToArray();
-                    if (spells(own, spelling))
+                    if (spells(own, romaji))
                     {
                         replaceParts(start, readingEnd, own);
                         continue;
