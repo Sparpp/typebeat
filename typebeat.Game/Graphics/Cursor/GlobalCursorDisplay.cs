@@ -1,11 +1,15 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Input;
 using osu.Framework.Input.StateChanges;
+using typebeat.Game.Configuration;
 
 namespace typebeat.Game.Graphics.Cursor
 {
@@ -32,6 +36,8 @@ namespace typebeat.Game.Graphics.Cursor
 
         private IProvideCursor? currentOverrideProvider;
 
+        private IBindable<bool>? touchInputActive;
+
         public GlobalCursorDisplay()
         {
             AddRangeInternal(new Drawable[]
@@ -39,6 +45,12 @@ namespace typebeat.Game.Graphics.Cursor
                 Content = new Container { RelativeSizeAxes = Axes.Both },
                 MenuCursor = new MenuCursorContainer { State = { Value = Visibility.Hidden } }
             });
+        }
+
+        [BackgroundDependencyLoader(true)]
+        private void load(SessionStatics? statics)
+        {
+            touchInputActive = statics?.GetBindable<bool>(Static.TouchInputActive);
         }
 
         protected override void LoadComplete()
@@ -56,6 +68,10 @@ namespace typebeat.Game.Graphics.Cursor
             // After touch input the cursor stays hidden until the mouse is used again (the removed "show
             // gameplay cursor during touch input" setting's default; backlog 482).
             bool hasValidInput = lastMouseSource != null && lastMouseSource is not ISourcedFromTouch;
+
+            // Phones and tablets move the cursor by themselves now and then (see TouchInputInterceptor).
+            if (RuntimeInfo.IsMobile && touchInputActive?.Value == true)
+                hasValidInput = false;
 
             if (!hasValidInput || !ShowCursor)
             {

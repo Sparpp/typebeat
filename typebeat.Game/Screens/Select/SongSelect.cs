@@ -196,6 +196,9 @@ namespace typebeat.Game.Screens.Select
         // The column at the left edge would otherwise cover the details panel's typing pace graph.
         public override Container FooterButtonsBehindContent => footerButtonsBehindPanels;
 
+        // Under the panels at the left.
+        public override float? FooterButtonsTop => ToLocalSpace(leftWingInteraction.ScreenSpaceDrawQuad.BottomLeft).Y;
+
         private readonly Container footerButtonsBehindPanels = new Container
         {
             Name = "Footer buttons behind the panels",
@@ -601,6 +604,9 @@ namespace typebeat.Game.Screens.Select
 
             // Right above the leaderboard and as wide. The bar is not drawn to the same scale as this screen.
             topBarHeader.Width = toolbar.ToLocalSpace(ToScreenSpace(new Vector2(centreColumn.DrawWidth, 0))).X - toolbar.ToLocalSpace(ToScreenSpace(Vector2.Zero)).X;
+
+            // The bar's own buttons reach into that where the screen is narrow for its height, as a phone's is.
+            topBarHeader.CoveredAtTheRight = Math.Max(0, (topBarHeader.Width - toolbar.DrawWidth) / 2 + toolbar.RightButtonsWidth);
 
             // The bar stays when the leaderboard goes out of sight, but there is nothing for the controls to do then.
             topBarHeader.ControlsShown = rankingArea.State.Value == Visibility.Visible

@@ -8,6 +8,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Input;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Rulesets.Mods;
+using typebeat.Game.Input;
 using typebeat.Game.Input.Handlers;
 using typebeat.Game.Replays;
 using typebeat.Game.Rulesets.Objects.Drawables;
@@ -132,6 +133,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         private void load() => Overlays.Add(new LinePushWarning((TypeBeatPlayfield)Playfield));
 
         protected override Playfield CreatePlayfield() => new TypeBeatPlayfield(Engine);
+
+        protected override ResumeOverlay? CreateResumeOverlay()
+            => Dependencies.TryGet<IOnScreenKeyboard>(out var keyboard) ? new OnScreenKeyboardResumeOverlay((TypeBeatPlayfield)Playfield, keyboard) : null;
 
         public override DrawableHitObject<TypeBeatHitObject> CreateDrawableRepresentation(TypeBeatHitObject h) => new DrawableTypeBeatHitObject(h);
 

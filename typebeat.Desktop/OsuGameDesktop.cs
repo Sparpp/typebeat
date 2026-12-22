@@ -5,7 +5,6 @@ using System;
 using System.IO;
 using System.Reflection;
 using typebeat.Desktop.IPC;
-using typebeat.Desktop.Performance;
 using typebeat.Desktop.Security;
 using osu.Framework.Platform;
 using typebeat.Game;

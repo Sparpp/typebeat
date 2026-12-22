@@ -22,7 +22,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
     internal static class JapaneseReading
     {
         private static readonly object gate = new object();
-        private static readonly Lazy<KawazuConverter> converter = new Lazy<KawazuConverter>(() => new KawazuConverter());
+        private static readonly Lazy<KawazuConverter> converter = new Lazy<KawazuConverter>(() => new KawazuConverter(JapaneseDictionary.UnpackedDirectory));
         private static bool loggedFailure;
 
         /// <summary>

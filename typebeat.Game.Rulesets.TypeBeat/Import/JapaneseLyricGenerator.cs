@@ -107,7 +107,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             public ReadingDictionary()
             {
-                string directory = Path.Combine(AppContext.BaseDirectory, "IpaDic");
+                string directory = JapaneseDictionary.Directory;
                 byte[] data = File.ReadAllBytes(Path.Combine(directory, "sys.dic"));
 
                 // MeCab dictionary version 102: 72-byte header, double-array trie, 16-byte

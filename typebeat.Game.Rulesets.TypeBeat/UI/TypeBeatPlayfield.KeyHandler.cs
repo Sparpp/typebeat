@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Text;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
@@ -189,9 +190,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 isPaused.BindValueChanged(paused =>
                 {
                     if (paused.NewValue)
-                        deactivateTextInput();
+                        DeactivateTextInput();
                     else
-                        activateTextInput();
+                        ActivateTextInput();
                 }, true);
             }
 
@@ -231,7 +232,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// <summary>Polyglot's activation, unchanged since backlog 331: plain text, IME allowed.</summary>
             internal static readonly TextInputProperties POLYGLOT_TEXT_INPUT = new TextInputProperties(TextInputType.Text, true);
 
-            private void activateTextInput()
+            internal void ActivateTextInput()
             {
                 // A replay's characters are the tape's, not the keyboard's: nothing is activated for playback.
                 if (textInputActive || textInput == null || drawableRuleset?.ReplayScore != null)
@@ -242,7 +243,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     textInput.OnTextInput += onTextCommitted;
                     textInput.OnImeResult += onTextCommitted;
                     textInput.OnImeComposition += onImeComposition;
-                    textInput.Activate(POLYGLOT_TEXT_INPUT, playfield.imeRectangle);
+                    textInput.Activate(POLYGLOT_TEXT_INPUT, textRectangle);
                 }
                 else
                 {
@@ -252,13 +253,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     // a composition to OnImeResult. The composition itself types nothing.
                     textInput.OnTextInput += onLatinTextCommitted;
                     textInput.OnImeResult += onLatinTextCommitted;
-                    textInput.Activate(LATIN_TEXT_INPUT, playfield.imeRectangle);
+                    textInput.Activate(LATIN_TEXT_INPUT, textRectangle);
                 }
 
                 textInputActive = true;
+                keyboardAskedForAt = Stopwatch.GetTimestamp();
             }
 
-            private void deactivateTextInput()
+            internal void DeactivateTextInput()
             {
                 if (!textInputActive || textInput == null)
                     return;
@@ -293,9 +295,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             {
                 base.Update();
 
+                // The results are shown over the play, which would keep a phone's keyboard open.
+                if (playfield.OnScreenKeys && playIsOver)
+                    DeactivateTextInput();
+
                 // The IME's candidate window follows the caret while a composition is open.
                 if (textInputActive && imeComposition.Length > 0)
-                    textInput?.SetImeRectangle(playfield.imeRectangle);
+                    textInput?.SetImeRectangle(textRectangle);
 
                 if (!usesIme)
                     pairCommittedText();
@@ -313,7 +319,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             protected override void Dispose(bool isDisposing)
             {
-                deactivateTextInput();
+                DeactivateTextInput();
                 base.Dispose(isDisposing);
             }
 
@@ -345,6 +351,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 // and nothing while another control holds focus (a chat box has activated text input too).
                 if (!engine.Polyglot || drawableRuleset?.ReplayScore != null || drawableRuleset?.IsPaused.Value == true || !HasFocus)
                     return;
+
+                // An on-screen character has no key going down to end a hold for it.
+                if (playfield.OnScreenKeys)
+                    releaseHold(time);
 
                 engine.Update(time, wpmClockRate(gameplayClock, editorPlayback));
 
@@ -482,7 +492,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     return;
 
                 lock (committedLock)
-                    committed.Add(new CommittedText(text));
+                {
+                    if (!playfield.OnScreenKeys)
+                    {
+                        committed.Add(new CommittedText(text));
+                        return;
+                    }
+
+                    // One press per character there (see typeOnScreenKeys). Enter is a key of its own.
+                    foreach (var character in text.EnumerateRunes().Where(r => !Rune.IsControl(r)))
+                        committed.Add(new CommittedText(character.ToString()));
+                }
             }
 
             /// <summary>
@@ -663,7 +683,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     return;
 
                 double now = pairingNow;
-                var resolved = pairWaitingPresses();
+                List<(PendingPress press, string? text)>? resolved = null;
+
+                if (playfield.OnScreenKeys)
+                    typeOnScreenKeys();
+                else
+                    resolved = pairWaitingPresses();
 
                 lock (committedLock)
                 {
@@ -687,7 +712,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                     waitingPresses.RemoveAt(i--);
 
-                    if (press.Plan == PressPlan.Space)
+                    // A phone sends the space as text like any other character, so it needs no fallback.
+                    if (press.Plan == PressPlan.Space && !playfield.OnScreenKeys)
                         (resolved ??= new List<(PendingPress, string?)>()).Add((press, null));
                 }
 
@@ -727,7 +753,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     return plan == PressPlan.Space && TypeLatinText(" ", time, key);
                 }
 
-                string? text = claimCommittedText();
+                // Which keyboard a press came from shows only at the end of the frame (see typeOnScreenKeys).
+                string? text = playfield.OnScreenKeys ? null : claimCommittedText();
 
                 if (text != null)
                     return resolvePress(plan, text, time, key);
@@ -754,13 +781,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (usesIme || drawableRuleset?.ReplayScore != null || drawableRuleset?.IsPaused.Value == true || !HasFocus)
                     return false;
 
+                // On-screen keys go down before any of them has typed, so one can only end the hold of
+                // another here.
+                if (playfield.OnScreenKeys && (key == null || key != heldKey))
+                    releaseHold(time);
+
                 advanceEngineTo(time);
 
                 bool typed = typeCharacters(engine.UsesJapaneseRomaji ? PolyglotText.InputCharacters(text) : TextInputFold.Fold(text, engine.Literate), time, key, text);
 
-                // The key went up before its commit resolved, so end the hold now.
                 if (heldKey is Key held && !isDown(held))
-                    releaseHold(time);
+                {
+                    if (playfield.OnScreenKeys)
+                        // An on-screen key was never down to begin with (see wasOnScreen).
+                        heldKey = null;
+                    else
+                        // The key went up before its commit resolved, so end the hold now.
+                        releaseHold(time);
+                }
 
                 return typed;
             }
@@ -908,7 +946,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 keyCameUp(e.Key, Math.Round(Time.Current));
 
                 if (heldKey != null && e.Key == heldKey)
-                    releaseHold(Math.Round(Time.Current));
+                {
+                    if (wasOnScreen(e.Key))
+                        heldKey = null;
+                    else
+                        releaseHold(Math.Round(Time.Current));
+                }
 
                 if (repeatingKey != null && e.Key == repeatingKey)
                     dropHeldKeyRepeats();
@@ -933,6 +976,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 // recorded, and what the .osr format can store exactly. Sub-ms quantisation is far
                 // below input timing noise (Time.Current is already frame-quantised).
                 double time = Math.Round(Time.Current);
+
+                if (playfield.OnScreenKeys && !e.Repeat && !isModifier(e.Key))
+                    onScreenKeyDown(e.Key);
 
                 // The key's down frame, ahead of anything its press goes on to record. The OS's own
                 // key repeat is not a press and writes none.
@@ -1010,6 +1056,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                         return true;
 
+                    case TypeBeatKeyOutcome.PositionalDigit when playfield.OnScreenKeys:
+                        // On a screen '1' and '!' are two different keys, so the character decides.
+                        pressFor(PressPlan.Type, time, route.Press.Key);
+                        return true;
+
                     case TypeBeatKeyOutcome.PositionalDigit:
                         TypingKeys.TryPositionalDigit(route.Press.Key, out char digit);
                         dropPress(true, time);
@@ -1026,8 +1077,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                         // a cell and is kept from its global binding, while an inert legend (a US '`' or
                         // '=') falls through to it as it always did; and without the mod a German 'ß' on
                         // the US Minus position types "ss" and must not also nudge the offset, while a US
-                        // hyphen there stays inert and still reaches that binding.
-                        return TypingKeys.AlwaysSwallowed(route.Press.Key) || typed;
+                        // hyphen there stays inert and still reaches that binding. On a phone nothing has
+                        // typed yet, and its keyboard has no key that means a binding: all of it is swallowed.
+                        return playfield.OnScreenKeys || TypingKeys.AlwaysSwallowed(route.Press.Key) || typed;
 
                     case TypeBeatKeyOutcome.FallThrough:
                     default:

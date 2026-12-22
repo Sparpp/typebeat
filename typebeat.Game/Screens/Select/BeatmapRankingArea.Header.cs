@@ -34,7 +34,9 @@ namespace typebeat.Game.Screens.Select
             [Cached]
             private readonly OverlayColourProvider colourProvider;
 
+            private SectionHeading heading = null!;
             private Container controls = null!;
+            private VisibilityButton visibilityButton = null!;
 
             private bool controlsShown = true;
 
@@ -56,6 +58,12 @@ namespace typebeat.Game.Screens.Select
                 }
             }
 
+            /// <summary>
+            /// How much of the header's right end, while it is in its place, something else covers. The controls stay clear of that,
+            /// and the heading leaves the middle only if they need the room.
+            /// </summary>
+            public float CoveredAtTheRight { get; set; }
+
             public Header(OverlayColourProvider colourProvider)
             {
                 this.colourProvider = colourProvider;
@@ -66,7 +74,7 @@ namespace typebeat.Game.Screens.Select
             {
                 InternalChildren = new Drawable[]
                 {
-                    new SectionHeading(SongSelectStrings.Leaderboard, colourProvider)
+                    heading = new SectionHeading(SongSelectStrings.Leaderboard, colourProvider)
                     {
                         Anchor = Anchor.Centre,
                         Origin = Anchor.Centre,
@@ -102,7 +110,7 @@ namespace typebeat.Game.Screens.Select
                                     },
                                 },
                             },
-                            new VisibilityButton
+                            visibilityButton = new VisibilityButton
                             {
                                 Anchor = Anchor.TopRight,
                                 Origin = Anchor.TopRight,
@@ -120,6 +128,16 @@ namespace typebeat.Game.Screens.Select
                 base.LoadComplete();
 
                 controls.Alpha = controlsShown ? 1 : 0;
+            }
+
+            protected override void Update()
+            {
+                base.Update();
+
+                float roomForTheButton = DrawWidth / 2 - CoveredAtTheRight - heading.DrawWidth / 2;
+
+                X = Math.Min(0, roomForTheButton - (visibilityButton.DrawWidth - visibilityButton.X));
+                controls.Padding = new MarginPadding { Right = Math.Max(0, CoveredAtTheRight + X) };
             }
         }
     }

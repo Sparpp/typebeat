@@ -49,6 +49,12 @@ namespace typebeat.Game.Screens
         [CanBeNull]
         public virtual Container FooterButtonsBehindContent => null;
 
+        /// <summary>
+        /// How far down this screen the footer's column of buttons may start on a touch screen, where the buttons are out all the time
+        /// and would cover what is at the left edge above that, or null to leave the column where it is with a mouse.
+        /// </summary>
+        public virtual float? FooterButtonsTop => null;
+
         public virtual bool AllowExternalScreenChange => false;
 
         public virtual bool HideOverlaysOnEnter => false;

@@ -25,6 +25,7 @@ using typebeat.Game.Configuration;
 using typebeat.Game.Database;
 using typebeat.Game.Extensions;
 using typebeat.Game.Graphics.Containers;
+using typebeat.Game.Input;
 using typebeat.Game.IO.Archives;
 using typebeat.Game.Online.API;
 using typebeat.Game.Overlays;
@@ -219,6 +220,9 @@ namespace typebeat.Game.Screens.Play
             ScoreProcessor.OnResetFromReplayFrame += () => ScoreProcessor.PopulateScore(Score.ScoreInfo);
 
             gameActive.BindValueChanged(_ => updatePauseOnFocusLostState(), true);
+
+            onScreenKeyboardHeight = onScreenKeyboard?.CoveredHeight.GetBoundCopy();
+            onScreenKeyboardHeight?.BindValueChanged(_ => pauseWithoutOnScreenKeyboard());
         }
 
         /// <summary>
@@ -388,6 +392,14 @@ namespace typebeat.Game.Screens.Play
             // also give the overlays the ruleset skin provider to allow rulesets to potentially override HUD elements (used to disable combo counters etc.)
             // we may want to limit this in the future to disallow rulesets from outright replacing elements the user expects to be there.
             failAnimationContainer.Add(createOverlayComponents());
+            failAnimationContainer.Add(PauseOverlay = new PauseOverlay
+            {
+                OnResume = Resume,
+                Retries = RestartCount,
+                // Same map, same mods: relaunch straight into gameplay via the quick restart path.
+                OnRetry = () => Restart(true),
+                OnQuit = () => PerformExitWithConfirmation(),
+            });
 
             // Used by ReplaySettingsOverlay for button positioning.
             dependencies.CacheAs(HUDOverlay);
@@ -484,9 +496,9 @@ namespace typebeat.Game.Screens.Play
 
         private Drawable createGameplayComponents() => new ScalingContainer(ScalingMode.Gameplay)
         {
-            Children = new Drawable[]
+            Child = new OnScreenKeyboardAvoidingContainer
             {
-                DrawableRuleset.With(r =>
+                Child = DrawableRuleset.With(r =>
                     r.FrameStableComponents.Children = new Drawable[]
                     {
                         ScoreProcessor,
@@ -505,9 +517,8 @@ namespace typebeat.Game.Screens.Play
             // screen, and a skip taken there froze the run (see PerformSkipTo).
             var instrumentalSkips = new Container { RelativeSizeAxes = Axes.Both };
 
-            var container = new Container
+            var container = new OnScreenKeyboardAvoidingContainer
             {
-                RelativeSizeAxes = Axes.Both,
                 Children = new[]
                 {
                     DimmableStoryboard.OverlayLayerContainer.CreateProxy(),
@@ -548,14 +559,6 @@ namespace typebeat.Game.Screens.Play
                     },
                     instrumentalSkips,
                     DrawableRuleset.ResumeOverlay?.CreateProxy() ?? new Container(),
-                    PauseOverlay = new PauseOverlay
-                    {
-                        OnResume = Resume,
-                        Retries = RestartCount,
-                        // Same map, same mods: relaunch straight into gameplay via the quick restart path.
-                        OnRetry = () => Restart(true),
-                        OnQuit = () => PerformExitWithConfirmation(),
-                    },
                 },
             };
 
@@ -631,6 +634,29 @@ namespace typebeat.Game.Screens.Play
                 if (!paused)
                     Scheduler.AddOnce(updatePauseOnFocusLostState);
             }
+        }
+
+        [Resolved(canBeNull: true)]
+        [CanBeNull]
+        private IOnScreenKeyboard onScreenKeyboard { get; set; }
+
+        [CanBeNull]
+        private IBindable<float> onScreenKeyboardHeight;
+
+        /// <summary>
+        /// Pauses when a phone's keyboard is closed mid-play, as nothing can be typed without it.
+        /// </summary>
+        private void pauseWithoutOnScreenKeyboard()
+        {
+            if (onScreenKeyboardHeight?.Value != 0 || !this.IsCurrentScreen() || !pausingSupportedByCurrentState)
+                return;
+
+            if (playingState.Value == LocalUserPlayingState.NotPlaying || GameplayClockContainer.IsPaused.Value)
+                return;
+
+            // The pause cooldown may be active, as in updatePauseOnFocusLostState.
+            if (!Pause())
+                Scheduler.AddOnce(pauseWithoutOnScreenKeyboard);
         }
 
         private IBeatmap loadPlayableBeatmap(Mod[] gameplayMods, CancellationToken cancellationToken)

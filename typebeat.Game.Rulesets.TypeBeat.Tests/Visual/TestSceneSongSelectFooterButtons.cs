@@ -4,6 +4,7 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -11,8 +12,11 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
+using typebeat.Game.Configuration;
+using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays.Mods;
+using typebeat.Game.Overlays.Toolbar;
 using typebeat.Game.Database;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
@@ -134,6 +138,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
+        /// A finger cannot come near the buttons to bring them out, so on a touch screen they are out all the time, under the panels,
+        /// and as large as the rest of the height allows.
+        /// </summary>
+        [TestCase(1)]
+        [TestCase(1.6f)]
+        public void TestTheColumnIsOutUnderThePanelsOnATouchScreen(float uiScale)
+        {
+            AddStep($"interface scaled by {uiScale}", () => Game.LocalConfig.SetValue(OsuSetting.UIScale, uiScale));
+            enterSongSelect();
+
+            AddStep("touch", () => Game.Dependencies.Get<SessionStatics>().SetValue(Static.TouchInputActive, true));
+            AddUntilStep("all out, in front", () => footerInFront() && allButtons.All(b => widthInView(b) > 60 * scaleOf(b)));
+            AddUntilStep("under the panels", () => top(modsButton) - Game.ChildrenOfType<BeatmapDetailsArea>().Single().ToSpaceOfOtherDrawable(Vector2.Zero, screen).Y,
+                () => Is.GreaterThan(0));
+            AddAssert("on the screen", () => bottom(optionsButton), () => Is.LessThanOrEqualTo(screen.DrawHeight - OsuGame.SCREEN_EDGE_MARGIN + 0.5f));
+
+            float size = 0;
+            AddStep("open the mods", () =>
+            {
+                size = scaleOf(modsButton);
+                modOverlay.Show();
+            });
+            AddWaitStep("wait", 10);
+            AddAssert("mods is no larger alone", () => scaleOf(modsButton), () => Is.EqualTo(size).Within(0.001f));
+            AddStep("close the mods", () => modOverlay.Hide());
+
+            AddStep("back to the mouse", () => Game.Dependencies.Get<SessionStatics>().SetValue(Static.TouchInputActive, false));
+            AddUntilStep("in, where they were", () => allButtons.All(b => widthInView(b) < 45) && Math.Abs(top(modsButton) - (screen.DrawHeight - (2 * 116 + 7)) / 2) < 0.5f);
+
+            float scaleOf(Drawable button) => (bottom(button) - top(button)) / ScreenFooterButton.BUTTON_WIDTH;
+        }
+
+        /// <summary>
         /// While the buttons are in, they are drawn behind song select's panels (in front of the rest of it, as when out), so the
         /// details panel covers them; they come in front while out, which the mouse makes happen over the panel too.
         /// </summary>
@@ -185,6 +222,56 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("its list is open", () => Game.ChildrenOfType<FooterButtonOptions.Popover>().SingleOrDefault()?.State.Value, () => Is.EqualTo(Visibility.Visible));
             AddStep("press 4, edit", () => InputManager.Key(Key.Number4));
             AddUntilStep("the editor opens", () => Game.ScreenStack.CurrentScreen is Editor);
+        }
+
+        /// <summary>
+        /// A phone held sideways is no taller than this.
+        /// </summary>
+        [Test]
+        public void TestOptionsListFitsAShortScreen()
+        {
+            AddStep("interface scaled up", () => Game.LocalConfig.SetValue(OsuSetting.UIScale, 1.6f));
+            AddStep("a map", () =>
+            {
+                var ruleset = Game.Realm.Run(r => r.Find<RulesetInfo>(new TypeBeatRuleset().RulesetInfo.ShortName)!.Detach());
+                var working = Game.BeatmapManager.CreateNew(ruleset, API.LocalUser.Value);
+                Game.BeatmapManager.Save(working.BeatmapInfo, working.Beatmap);
+            });
+
+            enterSongSelect();
+
+            AddUntilStep("options can be used", () => optionsButton.Enabled.Value);
+            AddStep("press the options key", () => InputManager.Key(Key.F3));
+            AddUntilStep("the list is on the screen", () => list() is { State.Value: Visibility.Visible } l
+                                                           && top(l.ChildrenOfType<OsuScrollContainer>().Single()) > 0
+                                                           && bottom(l.ChildrenOfType<OsuScrollContainer>().Single()) < screen.DrawHeight);
+            AddAssert("the rest can be scrolled to", () => list()!.ChildrenOfType<OsuScrollContainer>().Single().ScrollableExtent, () => Is.GreaterThan(0));
+
+            FooterButtonOptions.Popover? list() => Game.ChildrenOfType<FooterButtonOptions.Popover>().SingleOrDefault();
+        }
+
+        /// <summary>
+        /// Nor do a column's mods all fit there.
+        /// </summary>
+        [Test]
+        public void TestModColumnsAreDraggedOnAShortScreen()
+        {
+            AddStep("interface scaled up", () => Game.LocalConfig.SetValue(OsuSetting.UIScale, 1.6f));
+            enterSongSelect();
+            AddStep("open the mods", () => modOverlay.Show());
+
+            OsuScrollContainer? column = null;
+            AddUntilStep("a column with more mods than fit", () => (column = modOverlay.ChildrenOfType<ModColumn>().Where(c => c.Active.Value)
+                                                                                       .SelectMany(c => c.ChildrenOfType<OsuScrollContainer>())
+                                                                                       .FirstOrDefault(s => s.ScrollableExtent > 0)) != null);
+            AddStep("press on it", () =>
+            {
+                InputManager.MoveMouseTo(column!);
+                InputManager.PressButton(MouseButton.Left);
+            });
+            AddStep("drag it up", () => InputManager.MoveMouseTo(column!, new Vector2(0, -60)));
+            AddStep("let go", () => InputManager.ReleaseButton(MouseButton.Left));
+            AddUntilStep("the rest comes up", () => column!.Current, () => Is.GreaterThan(0));
         }
 
         [Test]
@@ -296,6 +383,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 Math.Abs(Game.ChildrenOfType<BeatmapTitleWedge>().Single().ScreenSpaceDrawQuad.TopLeft.Y - Game.ChildrenOfType<ShearedSearchTextBox>().First().ScreenSpaceDrawQuad.TopLeft.Y), () => Is.LessThan(1));
             AddUntilStep("the leaderboard starts at the bar", () =>
                 Math.Abs(leaderboard.ScreenSpaceDrawQuad.TopLeft.Y - Game.Toolbar.ScreenSpaceDrawQuad.BottomLeft.Y), () => Is.LessThan(1));
+        }
+
+        /// <summary>
+        /// Drawn larger, as it is on a phone, the bar's own buttons reach into the header.
+        /// </summary>
+        [TestCase(1)]
+        [TestCase(1.6f)]
+        public void TestTheEyeIsBetweenTheHeadingAndTheBarsButtons(float uiScale)
+        {
+            AddStep($"interface scaled by {uiScale}", () => Game.LocalConfig.SetValue(OsuSetting.UIScale, uiScale));
+            PushAndConfirm(() => new SoloSongSelect());
+
+            AddUntilStep("the header is on the bar", () => barHeader?.IsLoaded == true);
+            AddUntilStep("the eye is left of the buttons", () => eye.ScreenSpaceDrawQuad.TopRight.X <= Game.Toolbar.ChildrenOfType<ToolbarMusicButton>().Single().ScreenSpaceDrawQuad.TopLeft.X + 0.5f);
+            AddAssert("and right of the heading", () => eye.ChildrenOfType<SpriteIcon>().Single().ScreenSpaceDrawQuad.TopLeft.X > barHeadings().Single().ScreenSpaceDrawQuad.TopRight.X);
         }
 
         private BeatmapRankingArea.Header? barHeader => Game.Toolbar.ChildrenOfType<BeatmapRankingArea.Header>().SingleOrDefault();

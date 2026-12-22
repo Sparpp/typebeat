@@ -296,6 +296,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             lyricLayer.Add(keyHandler);
 
+            if (OnScreenKeys)
+                lyricLayer.Add(new KeyboardOpener(this));
+
             if (!preview)
                 lyricLayer.Add(new KeyboardHitsounds(Engine));
 

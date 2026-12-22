@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using osu.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics.Sprites;
@@ -61,7 +62,7 @@ namespace typebeat.Game.Overlays
             AddStep<ScreenUIScale>();
             AddStep<ScreenGameplayPreset>();
             AddStep<ScreenRecommendedMaps>(() => recommendedBeatmapSets.Value?.Count != 0);
-            AddStep<ScreenLocalAligner>();
+            AddStep<ScreenLocalAligner>(() => !RuntimeInfo.IsMobile);
 
             Header.Title = FirstRunSetupOverlayStrings.FirstRunSetupTitle;
             Header.Description = FirstRunSetupOverlayStrings.FirstRunSetupDescription;

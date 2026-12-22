@@ -220,8 +220,8 @@ namespace typebeat.Game.Overlays.Mods
         }
 
         /// <summary>
-        /// Holds a column's items without scrolling them: no column has more items than fit, so the mouse wheel and
-        /// drags over a column are left to the row of columns, which they move sideways.
+        /// Holds a column's items without scrolling them while they fit, so that the mouse wheel and drags over a column
+        /// are left to the row of columns, which they move sideways. On a phone they don't fit, and are dragged up and down.
         /// </summary>
         private partial class StillScrollContainer : OsuScrollContainer
         {
@@ -233,7 +233,7 @@ namespace typebeat.Game.Overlays.Mods
 
             protected override bool OnScroll(ScrollEvent e) => false;
 
-            protected override bool OnDragStart(DragStartEvent e) => false;
+            protected override bool OnDragStart(DragStartEvent e) => ScrollableExtent > 0 && base.OnDragStart(e);
         }
     }
 }

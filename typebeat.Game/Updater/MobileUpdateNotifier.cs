@@ -2,109 +2,124 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using osu.Framework;
+using Newtonsoft.Json;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
+using osu.Framework.Logging;
 using osu.Framework.Platform;
-using typebeat.Game.Configuration;
 using typebeat.Game.Localisation;
+using typebeat.Game.Online;
 using typebeat.Game.Online.API;
 
 namespace typebeat.Game.Updater
 {
     /// <summary>
-    /// An update manager that shows notifications if a newer release is detected for mobile platforms.
-    /// Installation is left up to the user.
+    /// Says when there is a newer version of the Android app. Players download it from the website and install it over
+    /// the one they have.
     /// </summary>
     public partial class MobileUpdateNotifier : UpdateManager
     {
-        public override ReleaseStream? FixedReleaseStream => stream;
+        /// <summary>
+        /// The website, and the direct host for networks that can't reach it (see <see cref="UpdateFeed"/>).
+        /// </summary>
+        private static readonly string[] sites = { TypebeatEndpointConfiguration.PRODUCTION_ROOT, TypebeatEndpointConfiguration.PRODUCTION_BSS_ROOT };
 
-        private string version = null!;
-        private ReleaseStream stream;
+        [Resolved]
+        private OsuGameBase game { get; set; } = null!;
 
         [Resolved]
         private GameHost host { get; set; } = null!;
 
-        [BackgroundDependencyLoader]
-        private void load(OsuGameBase game)
+        private volatile bool updateFound;
+
+        protected override void LoadComplete()
         {
-            version = game.Version.Split('-').First();
-            stream = Enum.TryParse(game.Version.Split('-').Last(), true, out ReleaseStream s) ? s : Configuration.ReleaseStream.Lazer;
+            base.LoadComplete();
+
+            // A phone keeps the app open in the background for days.
+            Scheduler.AddDelayed(() =>
+            {
+                // Another check would take the notification away.
+                if (!updateFound)
+                    CheckForUpdate();
+            }, 60000 * 30, true);
         }
 
         protected override async Task<bool> PerformUpdateCheck(CancellationToken cancellationToken)
         {
+            string site = sites[0];
+            Feed feed;
+
             try
             {
-                bool includePrerelease = stream == Configuration.ReleaseStream.Tachyon;
+                feed = await fetch(site, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                Logger.Log($"Update check against {site} failed ({e.Message}), trying {sites[1]}");
+                feed = await fetch(site = sites[1], cancellationToken).ConfigureAwait(false);
+            }
 
-                OsuJsonWebRequest<GitHubRelease[]> releasesRequest = new OsuJsonWebRequest<GitHubRelease[]>("https://api.github.com/repos/Sparpp/typebeat/releases?per_page=10&page=1");
-                await releasesRequest.PerformAsync(cancellationToken).ConfigureAwait(false);
+            string version = game.Version.Split('-').First();
+            string? newVersion = feed.NewerThan(version);
 
-                GitHubRelease[] releases = releasesRequest.ResponseObject;
-                GitHubRelease? latest = releases.OrderByDescending(r => r.PublishedAt).FirstOrDefault(r => includePrerelease || !r.Prerelease);
+            if (newVersion == null)
+                return false;
 
-                if (latest == null)
-                    return false;
+            updateFound = true;
 
-                string latestTagName = latest.TagName.Split('-').First();
-
-                if (latestTagName != version && tryGetBestUrl(latest, out string? url))
+            Notifications.Post(new UpdateAvailableNotification(cancellationToken)
+            {
+                Text = LocalisableString.Interpolate($"{NotificationsStrings.UpdateAvailable(version, newVersion)}\n\n{NotificationsStrings.UpdateAvailableManualInstall}"),
+                Icon = FontAwesome.Solid.Download,
+                Activated = () =>
                 {
-                    Notifications.Post(new UpdateAvailableNotification(cancellationToken)
-                    {
-                        Text = LocalisableString.Interpolate($"{NotificationsStrings.UpdateAvailable(version, latestTagName)}\n\n{NotificationsStrings.UpdateAvailableManualInstall}"),
-                        Icon = FontAwesome.Solid.Download,
-                        Activated = () =>
-                        {
-                            host.OpenUrlExternally(url);
-                            return true;
-                        }
-                    });
-
+                    // The page and not the .apk itself: opened from an app, the download of one can vanish without a word.
+                    host.OpenUrlExternally($@"{site}/download");
                     return true;
                 }
-            }
-            catch
-            {
-                // we shouldn't crash on a web failure. or any failure for the matter.
-                return true;
-            }
+            });
 
-            return false;
+            return true;
         }
 
-        private bool tryGetBestUrl(GitHubRelease release, [NotNullWhen(true)] out string? url)
+        private static async Task<Feed> fetch(string site, CancellationToken cancellationToken)
         {
-            url = null;
-            GitHubAsset? bestAsset = null;
+            var request = new OsuJsonWebRequest<Feed>($@"{site}/releases/releases.android.json");
+            await request.PerformAsync(cancellationToken).ConfigureAwait(false);
+            return request.ResponseObject;
+        }
 
-            switch (RuntimeInfo.OS)
+        /// <summary>
+        /// What the build that puts the app on the website writes next to the desktop updater's own feeds, in their shape.
+        /// </summary>
+        public class Feed
+        {
+            [JsonProperty("Assets")]
+            public Asset[] Assets { get; set; } = Array.Empty<Asset>();
+
+            public class Asset
             {
-                case RuntimeInfo.Platform.iOS:
-                    if (release.Assets?.Exists(f => f.Name.EndsWith(".ipa", StringComparison.Ordinal)) == true)
-                        // iOS releases are available via testflight. this link seems to work well enough for now.
-                        // see https://stackoverflow.com/a/32960501
-                        url = "itms-beta://beta.itunes.apple.com/v1/app/1447765923";
-
-                    break;
-
-                case RuntimeInfo.Platform.Android:
-                    if (release.Assets?.Exists(f => f.Name.EndsWith(".apk", StringComparison.Ordinal)) == true)
-                        // on our testing device using the .apk URL causes the download to magically disappear.
-                        url = release.HtmlUrl;
-
-                    break;
+                [JsonProperty("Version")]
+                public string Version { get; set; } = string.Empty;
             }
 
-            url ??= bestAsset?.BrowserDownloadUrl;
-            return url != null;
+            /// <summary>
+            /// The newest version in the feed if it is newer than <paramref name="version"/>, else null.
+            /// </summary>
+            public string? NewerThan(string version)
+            {
+                if (!Version.TryParse(version, out var current))
+                    return null;
+
+                return Assets.Select(a => Version.TryParse(a.Version, out var v) ? v : null)
+                             .Where(v => v > current)
+                             .Max()?.ToString();
+            }
         }
     }
 }

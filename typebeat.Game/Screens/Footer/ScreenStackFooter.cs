@@ -49,6 +49,9 @@ namespace typebeat.Game.Screens.Footer
 
         private readonly ScreenStackTracker screenTracker;
 
+        /// <summary>The screen <see cref="Footer"/> has the buttons of.</summary>
+        private OsuScreen? buttonsScreen;
+
         /// <param name="screenStack">The screen stack whose current screen decides what the footer shows.</param>
         /// <param name="backReceptor">Receives the back key binding; the footer makes its own when none is given.</param>
         public ScreenStackFooter(ScreenStack screenStack, ScreenFooter.BackReceptor? backReceptor = null)
@@ -177,6 +180,8 @@ namespace typebeat.Game.Screens.Footer
 
                     Footer.SetButtons(buttons);
                     Footer.Show();
+
+                    buttonsScreen = osuScreen;
                 }
             }
             else
@@ -186,6 +191,15 @@ namespace typebeat.Game.Screens.Footer
                 Footer.SetButtons([]);
                 Footer.Hide();
             }
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            // On a screen's way out the buttons leave from where they were.
+            if (buttonsScreen?.IsCurrentScreen() == true)
+                Footer.ButtonsTop = buttonsScreen.FooterButtonsTop;
         }
 
         // The game's one back key receptor goes to whichever footer is shown (the game's footer took it when it was made).

@@ -240,6 +240,11 @@ namespace typebeat.Game
         /// </summary>
         public virtual bool HideUnlicensedContent => false;
 
+        /// <summary>
+        /// Whether maps can be made and edited here. Not on a phone, where the editor does not fit.
+        /// </summary>
+        public virtual bool AllowEditing => true;
+
         private bool tabletLogNotifyOnWarning = true;
         private bool tabletLogNotifyOnError = true;
         private int generalLogRecentCount;
@@ -713,6 +718,12 @@ namespace typebeat.Game
             if (set == null)
             {
                 Logger.Log("The reviewed beatmap is not in the library.", LoggingTarget.Information);
+                return;
+            }
+
+            if (!AllowEditing)
+            {
+                PresentBeatmap(set);
                 return;
             }
 
@@ -1231,7 +1242,8 @@ namespace typebeat.Game
             Add(new MapReviewNotifier());
 
             // Routes dropped raw audio/lyrics files (and command-line paths) to the lyric import screen.
-            Add(new LyricImportManager());
+            if (AllowEditing)
+                Add(new LyricImportManager());
 
             // side overlays which cancel each other.
             var singleDisplaySideOverlays = new OverlayContainer[] { Settings, Notifications, FirstRunOverlay, loginOverlay, nowPlayingOverlay };

@@ -8,16 +8,18 @@ using typebeat.Game.Rulesets.Mods;
 namespace typebeat.Game.Rulesets.TypeBeat.Mods
 {
     /// <summary>
-    /// The synthetic "MB" (Mobile) SYSTEM MARK (backlog 513). A score carries it when it was played
-    /// in the BROWSER and at least one of its keys arrived through a phone's on-screen keyboard (the
-    /// /play page's soft-keyboard path). The server writes the acronym into the stored score's mods;
-    /// no client ever offers it, and the desktop never sends it.
+    /// The synthetic "MB" (Mobile) SYSTEM MARK (backlog 513). A score carries it when it was played in
+    /// the PHONE APP, which adds it to every play (<c>Ruleset.GetMobileMod</c>), or in the BROWSER with
+    /// at least one of its keys arriving through a phone's on-screen keyboard (the /play page's
+    /// soft-keyboard path), where the server writes it. No client ever offers it, and the desktop never
+    /// sends it.
     ///
     /// <para>IT CHANGES NO NUMBER. It is priced at exactly 1.0x everywhere a mod is priced: this
     /// ruleset's <c>TypeBeatScoreMultiplierCalculator</c> leaves it unlisted (1.0 by construction),
     /// <c>PerformancePoints.ModMultiplier</c> treats it as neutral, and the server's score-side
-    /// <c>ModMultiplier</c> and pp table carry the same 1.0. A browser play is stored unranked
-    /// whatever its mods, so the mark is a visible note on the row and nothing else.</para>
+    /// <c>ModMultiplier</c> and pp table carry the same 1.0. A play from the app ranks as a desktop one
+    /// does, and a browser play is stored unranked whatever its mods, so the mark is a visible note on
+    /// the row and nothing else.</para>
     ///
     /// <para>WHY IT MUST EXIST HERE AT ALL: everything a stored score flows through resolves its
     /// acronym against the ruleset's mod list, and an unlisted one becomes <c>UnknownMod</c> ("MB??",

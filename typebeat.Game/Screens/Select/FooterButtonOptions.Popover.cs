@@ -29,6 +29,9 @@ namespace typebeat.Game.Screens.Select
     {
         public partial class Popover : OsuPopover
         {
+            private const float width = 265;
+
+            private OsuScrollContainer scroll = null!;
             private FillFlowContainer buttonFlow = null!;
             private readonly FooterButtonOptions footerButton;
 
@@ -50,11 +53,16 @@ namespace typebeat.Game.Screens.Select
             {
                 Content.Padding = new MarginPadding(5);
 
-                Child = buttonFlow = new FillFlowContainer
+                Child = scroll = new OsuScrollContainer
                 {
-                    AutoSizeAxes = Axes.Both,
-                    Direction = FillDirection.Vertical,
-                    Spacing = new Vector2(3),
+                    Width = width,
+                    Child = buttonFlow = new FillFlowContainer
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                        Direction = FillDirection.Vertical,
+                        Spacing = new Vector2(3),
+                    },
                 };
 
                 addHeader(CommonStrings.General);
@@ -93,6 +101,14 @@ namespace typebeat.Game.Screens.Select
                 base.LoadComplete();
 
                 ScheduleAfterChildren(() => GetContainingFocusManager()!.ChangeFocus(this));
+            }
+
+            protected override void Update()
+            {
+                base.Update();
+
+                // All of the list where the screen has the height for it, which a phone's does not.
+                scroll.Height = Math.Min(buttonFlow.DrawHeight, Parent!.ChildSize.Y - Body.Margin.TotalVertical - Content.Padding.TotalVertical);
             }
 
             protected override void UpdateState(ValueChangedEvent<Visibility> state)
@@ -171,7 +187,7 @@ namespace typebeat.Game.Screens.Select
 
                 public OptionButton()
                 {
-                    Size = new Vector2(265, 50);
+                    Size = new Vector2(width, 50);
                 }
 
                 [BackgroundDependencyLoader]

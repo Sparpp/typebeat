@@ -6,9 +6,8 @@ using System.Runtime;
 using System.Threading;
 using osu.Framework.Allocation;
 using osu.Framework.Logging;
-using typebeat.Game.Performance;
 
-namespace typebeat.Desktop.Performance
+namespace typebeat.Game.Performance
 {
     public class HighPerformanceSessionManager : IHighPerformanceSessionManager
     {

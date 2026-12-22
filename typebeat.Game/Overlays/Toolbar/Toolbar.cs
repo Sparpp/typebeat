@@ -32,6 +32,13 @@ namespace typebeat.Game.Overlays.Toolbar
 
         public Action OnHome;
 
+        private Container rightButtons;
+
+        /// <summary>
+        /// How much of the bar its buttons at the right take up.
+        /// </summary>
+        public float RightButtonsWidth => rightButtons.DrawWidth;
+
         private const double transition_time = 500;
 
         protected readonly IBindable<OverlayActivation> OverlayActivationMode = new Bindable<OverlayActivation>(OverlayActivation.All);
@@ -105,7 +112,7 @@ namespace typebeat.Game.Overlays.Toolbar
                                     },
                                 }
                             },
-                            new Container
+                            rightButtons = new Container
                             {
                                 Name = "Right buttons",
                                 RelativeSizeAxes = Axes.Y,

@@ -17,6 +17,7 @@ using osu.Framework.Screens;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;
+using typebeat.Game.Input;
 using typebeat.Game.Online;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.Multiplayer;
@@ -62,6 +63,10 @@ namespace typebeat.Game.Screens.Play
         [CanBeNull]
         private ReplayUploader replayUploader { get; set; }
 
+        [Resolved(canBeNull: true)]
+        [CanBeNull]
+        private IOnScreenKeyboard onScreenKeyboard { get; set; }
+
         private readonly Lock scoreSubmissionLock = new Lock();
         private TaskCompletionSource<bool> scoreSubmissionSource;
 
@@ -80,6 +85,10 @@ namespace typebeat.Game.Screens.Play
             }
 
             AddInternal(new PlayerTouchInputDetector());
+
+            // Only the phone apps have one.
+            if (onScreenKeyboard != null && GameplayState.Ruleset.GetMobileMod() is Mod mobileMod)
+                Score.ScoreInfo.Mods = Score.ScoreInfo.Mods.Append(mobileMod).ToArray();
 
             // We probably want to move this display to something more global.
             // Probably using the OSD somehow.

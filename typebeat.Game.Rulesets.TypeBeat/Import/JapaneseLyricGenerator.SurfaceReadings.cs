@@ -30,7 +30,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             internal SurfaceDictionary()
             {
-                data = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "IpaDic", "sys.dic"));
+                data = File.ReadAllBytes(Path.Combine(JapaneseDictionary.Directory, "sys.dic"));
                 if (data.Length < 72 || (unchecked((uint)readInt(0)) ^ 0xef718f77u) != data.Length || readInt(4) != 102
                     || Encoding.ASCII.GetString(data, 40, 5) != "UTF-8")
                     throw new InvalidDataException("The bundled Japanese dictionary has an unsupported format.");

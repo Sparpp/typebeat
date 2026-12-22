@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Diagnostics;
+using osu.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.TypeExtensions;
@@ -21,9 +22,17 @@ namespace typebeat.Game.Input
     /// </summary>
     public partial class TouchInputInterceptor : Component
     {
+        /// <summary>
+        /// How many moves in a row with no touch between them are taken for a mouse on a phone or a tablet, where the
+        /// system moves the cursor by itself as the game starts and each time the screen turns.
+        /// </summary>
+        private const int moves_by_a_mouse = 6;
+
         public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => true;
 
         private readonly BindableBool touchInputActive = new BindableBool();
+
+        private int movesWithoutTouch;
 
         [BackgroundDependencyLoader]
         private void load(SessionStatics statics)
@@ -38,7 +47,7 @@ namespace typebeat.Game.Input
             switch (e)
             {
                 case MouseEvent:
-                    if (e.CurrentState.Mouse.LastSource is not ISourcedFromTouch)
+                    if (e.CurrentState.Mouse.LastSource is not ISourcedFromTouch && !movedBySystem(e))
                     {
                         if (touchInputWasActive)
                             Logger.Log($@"Touch input deactivated due to received {e.GetType().ReadableName()}", LoggingTarget.Input);
@@ -48,6 +57,8 @@ namespace typebeat.Game.Input
                     break;
 
                 case TouchEvent:
+                    movesWithoutTouch = 0;
+
                     if (!touchInputWasActive)
                         Logger.Log($@"Touch input activated due to received {e.GetType().ReadableName()}", LoggingTarget.Input);
                     touchInputActive.Value = true;
@@ -60,6 +71,25 @@ namespace typebeat.Game.Input
             }
 
             return false;
+        }
+
+        private bool movedBySystem(UIEvent e)
+        {
+            if (!RuntimeInfo.IsMobile)
+                return false;
+
+            switch (e)
+            {
+                case MouseMoveEvent:
+                    return ++movesWithoutTouch < moves_by_a_mouse;
+
+                case HoverEvent:
+                case HoverLostEvent:
+                    return true;
+
+                default:
+                    return false;
+            }
         }
 
         [Conditional("TOUCH_INPUT_DEBUG")]

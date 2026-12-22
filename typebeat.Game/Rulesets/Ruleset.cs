@@ -221,6 +221,11 @@ namespace typebeat.Game.Rulesets
         public ModTouchDevice? GetTouchDeviceMod() => CreateMod<ModTouchDevice>();
 
         /// <summary>
+        /// The mod that marks a play made in the phone app, or null when the ruleset has none.
+        /// </summary>
+        public virtual Mod? GetMobileMod() => null;
+
+        /// <summary>
         /// Creates a <see cref="ScoreMultiplierCalculator"/> relevant to this ruleset.
         /// </summary>
         public virtual ScoreMultiplierCalculator CreateScoreMultiplierCalculator(ScoreMultiplierContext context) => new ScoreMultiplierCalculator(context);

@@ -13,6 +13,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using typebeat.Game.Configuration;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Overlays;
@@ -97,6 +98,14 @@ namespace typebeat.Game.Screens.Footer
         /// </summary>
         public Container InFront { get; private set; } = null!;
 
+        /// <summary>
+        /// Where the column of buttons starts on a touch screen, from the top of the screen (<see cref="OsuScreen.FooterButtonsTop"/>).
+        /// It is made smaller where the rest of the height is too short for it, as on a phone.
+        /// </summary>
+        public float? ButtonsTop { private get; set; }
+
+        private Bindable<bool> touchActive = null!;
+
         // TODO: This has some weird update logic local in this class, but it only works for overlay containers.
         // This is not what we want. The footer is to be displayed on *screens* with different colour schemes.
         // It needs to update on screen switch.
@@ -119,8 +128,10 @@ namespace typebeat.Game.Screens.Footer
         }
 
         [BackgroundDependencyLoader]
-        private void load()
+        private void load(SessionStatics statics)
         {
+            touchActive = statics.GetBindable<bool>(Static.TouchInputActive);
+
             InternalChildren = new Drawable[]
             {
                 // Only shown behind content an overlay puts here (see RegisterActiveOverlayContainer).
@@ -151,10 +162,26 @@ namespace typebeat.Game.Screens.Footer
 
             overlayContentContainer.Padding = new MarginPadding { Left = content_left + buttonRow.ButtonsWidth };
 
-            // The column of buttons down the left edge, from a fixed point above the middle of the screen's height: the top of the
-            // column when it held two buttons 116 long, centred. More buttons reach further down, and the column never moves while an
-            // overlay hides some of them.
-            buttonRow.Y = -((Parent?.DrawHeight ?? DrawHeight) / 2 + column_top_above_middle);
+            float height = Parent?.DrawHeight ?? DrawHeight;
+
+            // A finger cannot come near the buttons to bring them out.
+            buttonRow.StayOut = touchActive.Value;
+
+            if (touchActive.Value && ButtonsTop is float top)
+            {
+                top += ScreenFooterButtonRow.SPACING;
+
+                buttonRow.Y = top - height;
+                buttonRow.Scale = new Vector2(Math.Clamp((height - OsuGame.SCREEN_EDGE_MARGIN - top) / Math.Max(1, buttonRow.FullLength), 0.5f, 1));
+            }
+            else
+            {
+                // The column of buttons down the left edge, from a fixed point above the middle of the screen's height: the top of the
+                // column when it held two buttons 116 long, centred. More buttons reach further down, and the column never moves while an
+                // overlay hides some of them.
+                buttonRow.Y = -(height / 2 + column_top_above_middle);
+                buttonRow.Scale = Vector2.One;
+            }
 
             updateButtonsPlacement();
         }

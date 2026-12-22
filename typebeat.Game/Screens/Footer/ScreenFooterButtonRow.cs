@@ -15,8 +15,8 @@ namespace typebeat.Game.Screens.Footer
     /// <summary>
     /// The footer's buttons, in a row turned a quarter turn clockwise, so it runs down the left edge of the screen with the buttons'
     /// tops facing out of it (the first button at the top; the buttons keep their icon and text upright themselves). They sit in,
-    /// with only their tops in view, and pop out while the mouse is near them. The row's origin, its bottom left before the turn, is
-    /// the top of the column.
+    /// with only their tops in view, and pop out while the mouse is near them, or stay out on a touch screen (<see cref="StayOut"/>).
+    /// The row's origin, its bottom left before the turn, is the top of the column.
     /// </summary>
     public partial class ScreenFooterButtonRow : CompositeDrawable
     {
@@ -110,6 +110,11 @@ namespace typebeat.Game.Screens.Footer
         public IReadOnlyList<ScreenFooterButton> VisibleButtons => visibleFlow.Children;
 
         /// <summary>
+        /// Whether the buttons are out whatever the mouse does.
+        /// </summary>
+        public bool StayOut { private get; set; }
+
+        /// <summary>
         /// Whether the buttons are out or on their way, rather than sitting in.
         /// </summary>
         public bool Out => up || buttons.Y < ScreenFooterButton.HEIGHT - low_height - 0.5f;
@@ -118,6 +123,11 @@ namespace typebeat.Game.Screens.Footer
         /// The width the visible buttons take.
         /// </summary>
         public float ButtonsWidth => visibleFlow.LayoutSize.X;
+
+        /// <summary>
+        /// The length of the column with all of its buttons, the ones an open overlay hides too.
+        /// </summary>
+        public float FullLength => (visibleFlow.Count + hiddenContainer.Count(b => b.LifetimeEnd == double.MaxValue)) * (ScreenFooterButton.BUTTON_WIDTH + SPACING) - SPACING;
 
         public void AddButton(ScreenFooterButton button) => visibleFlow.Add(button);
 
@@ -148,7 +158,7 @@ namespace typebeat.Game.Screens.Footer
             nearArea.Size = visibleFlow.Count == 0 ? Vector2.Zero : new Vector2(ButtonsWidth + near_distance * 2, up_height + near_distance);
 
             // The button of an open overlay is what closes it, on the bar with the overlay's other controls.
-            if (visibleFlow.Any(b => b.OverlayState.Value == Visibility.Visible))
+            if (StayOut || visibleFlow.Any(b => b.OverlayState.Value == Visibility.Visible))
                 up = true;
             // Not while something is being dragged past.
             else if (!inputManager.CurrentState.Mouse.Buttons.HasAnyButtonPressed)

@@ -2,9 +2,11 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Collections.Generic;
+using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Input;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Scoring;
@@ -40,26 +42,56 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         public static double? StarRatingFor(IBeatmap? playableBeatmap, IReadOnlyList<Mod>? mods)
             => PerformancePointsDisplay.StarRatingFor(playableBeatmap, mods, requireRankedMap: false);
 
-        private static Container createDefaultComponents() => new Container
+        private static Container createDefaultComponents() => new DefaultComponents { RelativeSizeAxes = Axes.Both };
+
+        /// <summary>
+        /// The counters on either side of the middle, at the top. On a phone held upright the health bar reaches past the middle, so
+        /// they go between it and the accuracy.
+        /// </summary>
+        private partial class DefaultComponents : Container
         {
-            RelativeSizeAxes = Axes.Both,
-            Children = new Drawable[]
+            /// <summary>Less than a phone held sideways or a tablet has, more than a phone held upright.</summary>
+            private const float narrow_width = 820;
+
+            [Resolved(canBeNull: true)]
+            private IOnScreenKeyboard? onScreenKeyboard { get; set; }
+
+            private readonly Drawable wpm;
+            private readonly Drawable pp;
+
+            private bool narrow;
+
+            public DefaultComponents()
             {
-                new TypeBeatWpmCounter
+                Children = new[]
                 {
-                    Anchor = Anchor.TopCentre,
-                    Origin = Anchor.TopCentre,
-                    Position = new Vector2(-58, 24),
-                },
+                    wpm = new TypeBeatWpmCounter
+                    {
+                        Anchor = Anchor.TopCentre,
+                        Origin = Anchor.TopCentre,
+                        Position = new Vector2(-58, 24),
+                    },
+                    pp = new TypeBeatPpCounter
+                    {
+                        Anchor = Anchor.TopCentre,
+                        Origin = Anchor.TopCentre,
+                        Position = new Vector2(58, 24),
+                    },
+                };
+            }
 
-                new TypeBeatPpCounter
-                {
-                    Anchor = Anchor.TopCentre,
-                    Origin = Anchor.TopCentre,
-                    Position = new Vector2(58, 24),
-                },
-            },
-        };
+            protected override void Update()
+            {
+                base.Update();
 
+                if (narrow == (onScreenKeyboard != null && DrawWidth < narrow_width))
+                    return;
+
+                // Only as it changes, so the layout editor can still move them.
+                narrow = !narrow;
+                wpm.X = narrow ? 42 : -58;
+                pp.X = narrow ? 130 : 58;
+            }
+        }
     }
 }

@@ -34,8 +34,9 @@ namespace typebeat.Game.IO
         /// <returns>Whether the dialog was asked for. Neither callback is called otherwise.</returns>
         public static bool Open(GameHost host, string filterName, IEnumerable<string> extensions, Action<string?> closed, Action failed)
         {
-            // Headless, or a window that is not SDL3's (macOS).
-            if (host.Window == null || !FrameworkEnvironment.UseSDL3)
+            // Headless, or a window that is not SDL3's (macOS). Tablets have the framework's, which the game's own file browser shows:
+            // SDL's answers with an address there, not with a file.
+            if (host.Window == null || !FrameworkEnvironment.UseSDL3 || RuntimeInfo.IsMobile)
                 return false;
 
             var request = new Request(filterName, string.Join(';', extensions.Select(e => e.TrimStart('.'))), closed, failed);
