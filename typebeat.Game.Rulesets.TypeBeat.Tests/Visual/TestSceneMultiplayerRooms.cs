@@ -26,6 +26,7 @@ using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Database;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
@@ -119,6 +120,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             Add(channelManager);
         }
 
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
+
+        public override void TearDownSteps()
+        {
+            base.TearDownSteps();
+            AddStep("cards in a row", () => config.SetValue(OsuSetting.SongSelectRing, false));
+        }
+
         public override void SetUpSteps()
         {
             base.SetUpSteps();
@@ -188,8 +198,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("song select current", () => (songSelect = this.ChildrenOfType<MultiplayerMatchSongSelect>().FirstOrDefault()) != null
                                                        && songSelect.IsCurrentScreen() && !songSelect.IsFiltering);
 
-            AddUntilStep("free mods and freestyle offered", () => songSelect!.ChildrenOfType<HandWedgeFreeMods>().Single().Shown
-                                                                  && songSelect.ChildrenOfType<HandWedgeFreestyle>().Single().Shown);
+            AddUntilStep("free mods and freestyle buttons offered", () => this.ChildrenOfType<FooterButtonFreeMods>().Any(b => b.IsPresent)
+                                                                          && this.ChildrenOfType<FooterButtonFreestyle>().Any(b => b.IsPresent));
+            AddAssert("no wedges", () => !this.ChildrenOfType<HandWedge>().Any());
 
             AddStep("pick the map with a required mod", () =>
             {
@@ -236,11 +247,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// The room song select has single player's wedges, with free mods in place of back and freestyle in place of options.
+        /// With its cards in a ring, the room song select has single player's wedges, with free mods in place of back and freestyle in place of options.
         /// </summary>
         [Test]
         public void TestSongSelectWedges()
         {
+            AddStep("cards in a ring", () => config.SetValue(OsuSetting.SongSelectRing, true));
             createRoom(() => createRoomModel("Wedge room"));
             AddStep("add a map", () => this.ChildrenOfType<MultiplayerMatchSubScreen>().Single().ShowSongSelect());
 

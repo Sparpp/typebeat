@@ -456,12 +456,17 @@ namespace typebeat.Game
 
             classicSongSelect = LocalConfig.GetBindable<bool>(OsuSetting.ClassicSongSelect);
             classicSongSelect.BindValueChanged(_ => Scheduler.AddOnce(swapSongSelect));
+
+            songSelectRing = LocalConfig.GetBindable<bool>(OsuSetting.SongSelectRing);
+            songSelectRing.BindValueChanged(_ => Scheduler.AddOnce(swapSongSelect));
         }
 
         private Bindable<bool> classicSongSelect;
 
+        private Bindable<bool> songSelectRing;
+
         /// <summary>
-        /// Song select turned classic, or back, in the settings while it is open (or while a map was being played from it): it is
+        /// Song select turned classic, or its cards into a ring, or back, in the settings while it is open (or while a map was being played from it): it is
         /// swapped for the one chosen, through the main menu as it was reached.
         /// </summary>
         private void swapSongSelect()

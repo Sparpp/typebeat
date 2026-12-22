@@ -24,9 +24,9 @@ using osuTK.Graphics;
 namespace typebeat.Game.Screens.Select
 {
     /// <summary>
-    /// A group of the list in song select's ring of cards: a card sleeve, a little larger than a card, standing before the group's
+    /// A group of the list in song select's hand of cards: a card sleeve, a little larger than a card, standing before the group's
     /// songs, with a folder, how many songs it holds and its name on it. It is open at its right side. While the group is closed, the
-    /// edges of its first few songs' cards show there. A click on it opens it: its songs slide out of the opening into the ring. Another
+    /// edges of its first few songs' cards show there. A click on it opens it: its songs slide out of the opening into the hand. Another
     /// click closes it again, its songs sliding back in. Any number can be open at once.
     ///
     /// It is dark as the cards are, with an upright bar and a faint glow of the group's colour along its opening, as song select's wedges
@@ -325,7 +325,7 @@ namespace typebeat.Game.Screens.Select
             OriginPosition = new Vector2(HandGeometry.SLEEVE_WIDTH / 2 + (open ? 6 : -5) * give, EXTRA_HEIGHT);
         }
 
-        protected override void UpdateUnderlay(bool faceUp, Color4 edgeColour) => EdgeColour = edgeColour;
+        protected override void UpdateUnderlay(Color4 edgeColour) => EdgeColour = edgeColour;
 
         /// <summary>
         /// The colour of a group: a star rating's for a group of star ratings, else one of the interface's accent colours, picked from its

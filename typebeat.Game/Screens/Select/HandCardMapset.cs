@@ -37,8 +37,9 @@ namespace typebeat.Game.Screens.Select
 {
     /// <summary>
     /// A mapset in the hand: its picture, title, artist, status, update button and difficulty spread, on a stack of as many cards as it
-    /// has difficulties. When the mapset is selected it stays this one card, showing the selected difficulty's star rating, with its
-    /// difficulties in a second ring behind it (see <see cref="HandDifficultyTab"/>).
+    /// has difficulties. When the mapset is selected they are spread out in its place (see <see cref="HandCardDifficulty"/>), unless there
+    /// is only one: then this card shows the star rating as the card of a difficulty does. In the ring it stays this one card, showing the
+    /// selected difficulty's star rating, with its difficulties in a second ring behind it (see <see cref="HandDifficultyTab"/>).
     /// </summary>
     public partial class HandCardMapset : HandCard
     {
@@ -200,7 +201,7 @@ namespace typebeat.Game.Screens.Select
         private float starRatingShare { get; set; }
 
         /// <summary>
-        /// The map whose star rating the card shows: the only one of the mapset, or the selected difficulty of it (see
+        /// The map whose star rating the card shows: the only one of the mapset, or the selected difficulty of it in the ring (see
         /// <see cref="ShownDifficulty"/>), while that is selected.
         /// </summary>
         private BeatmapInfo? ratedBeatmap;
@@ -208,8 +209,8 @@ namespace typebeat.Game.Screens.Select
         private BeatmapInfo? shownDifficulty;
 
         /// <summary>
-        /// The selected difficulty of this mapset of several, which stays this one card while its difficulties stand behind it. Its star rating shows on the card, as the
-        /// only map's does on the card of a mapset of one.
+        /// In the ring, the selected difficulty of this mapset of several, which stays this one card while its difficulties stand behind it.
+        /// Its star rating shows on the card, as the only map's does on the card of a mapset of one.
         /// </summary>
         public BeatmapInfo? ShownDifficulty
         {
@@ -257,10 +258,36 @@ namespace typebeat.Game.Screens.Select
 
             // The card at the back is the furthest to the right.
             for (int i = cards - 1; i > 0; i--)
-                Underlay.Add(new StackedCard { X = HandGeometry.StackOffset(i, cards) });
+                Underlay.Add(new StackedCard(i));
+
+            placeStack();
 
             updateStackPictures();
             updateStackEdges();
+        }
+
+        private float stackSpread = 1;
+
+        /// <summary>
+        /// How far the cards behind the front one show past it, from 0 (not at all) to 1. In the sleeve of its group there is no room for them.
+        /// </summary>
+        public float StackSpread
+        {
+            get => stackSpread;
+            set
+            {
+                if (stackSpread == value)
+                    return;
+
+                stackSpread = value;
+                placeStack();
+            }
+        }
+
+        private void placeStack()
+        {
+            foreach (var card in Underlay.OfType<StackedCard>())
+                card.X = HandGeometry.StackOffset(card.Index, StackSize) * stackSpread;
         }
 
         public override PanelSetBackground Picture => setBackground;
@@ -282,11 +309,8 @@ namespace typebeat.Game.Screens.Select
 
         private Color4 stackEdgeColour = Color4.White;
 
-        protected override void UpdateUnderlay(bool faceUp, Color4 edgeColour)
+        protected override void UpdateUnderlay(Color4 edgeColour)
         {
-            // Face down the card is one of the shuffle's, which have no stack of their own.
-            Underlay.Alpha = faceUp ? 1 : 0;
-
             // The edges are all there is to tell these cards apart, so they stay clear where the front card's own edge is faint.
             stackEdgeColour = edgeColour.A < 0.45f ? Color4.White.Opacity(0.45f) : edgeColour;
             updateStackEdges();
@@ -306,8 +330,14 @@ namespace typebeat.Game.Screens.Select
             public readonly PanelSetBackground Background;
             public readonly Container Edge;
 
-            public StackedCard()
+            /// <summary>
+            /// Its place in the stack, the front card being the first.
+            /// </summary>
+            public readonly int Index;
+
+            public StackedCard(int index)
             {
+                Index = index;
                 RelativeSizeAxes = Axes.Both;
 
                 InternalChildren = new Drawable[]
@@ -406,6 +436,7 @@ namespace typebeat.Game.Screens.Select
             ClearTransforms(false, nameof(starRatingShare));
             starRatingShare = 0;
             shownDifficulty = null;
+            StackSpread = 1;
 
             spreadDisplay.BeatmapSet.Value = null;
         }
@@ -425,7 +456,7 @@ namespace typebeat.Game.Screens.Select
 
                 var beatmapSet = groupedBeatmapSet.BeatmapSet;
 
-                // A mapset of a single map has no other card for that map, so this one has its menu.
+                // A mapset of a single map does not spread out when selected, so this card is the only one there is for that map.
                 if (VisibleBeatmaps.Value is { Count: 1 } single)
                     return CreateDifficultyMenu(single.Single(), songSelect, beatmaps);
 

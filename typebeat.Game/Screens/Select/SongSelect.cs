@@ -142,16 +142,28 @@ namespace typebeat.Game.Screens.Select
         /// <summary>
         /// The wedges on each side of the screen, from the bottom up.
         /// </summary>
-        private HandWedge[] leftWedges = null!;
+        private HandWedge[] leftWedges = [];
 
-        private HandWedge[] rightWedges = null!;
+        private HandWedge[] rightWedges = [];
+
         private FooterButtonMods? modsButton;
         private FooterButtonRandom? randomButton;
 
         /// <summary>
-        /// Whether the mods and random buttons turn into wedges from the sides of the screen while the cards stand in a ring.
+        /// Whether this screen has wedges from the sides of the screen in place of the footer's buttons while the cards stand in a ring.
         /// </summary>
         protected virtual bool ShowsRingWedges => false;
+
+        /// <summary>
+        /// Whether the cards stand in a ring (the experimental <see cref="OsuSetting.SongSelectRing"/>) rather than in a row, as set when this
+        /// screen was loaded.
+        /// </summary>
+        public bool Ring { get; private set; }
+
+        /// <summary>
+        /// Whether there are wedges in place of the footer's buttons.
+        /// </summary>
+        protected bool RingWedges => Ring && ShowsRingWedges;
 
         /// <summary>
         /// The wedge below mods on the left side of the screen.
@@ -227,9 +239,11 @@ namespace typebeat.Game.Screens.Select
         private void load(AudioManager audio, OsuConfigManager config)
         {
             errorSample = audio.Samples.Get(@"UI/generic-error");
+            Ring = config.Get<bool>(OsuSetting.SongSelectRing);
 
             carousel = new BeatmapCarousel
             {
+                Ring = Ring,
                 RelativeSizeAxes = Axes.Both,
                 HandScale = HandGeometry.DEFAULT_SCALE,
                 RequestPresentBeatmap = b => SelectAndRun(b, OnStart),
@@ -240,28 +254,31 @@ namespace typebeat.Game.Screens.Select
 
             modSelectOverlay = CreateModSelectOverlay();
 
-            leftWedges =
-            [
-                CreateLowerLeftWedge(),
-                new HandWedgeMods
-                {
-                    Mods = Mods,
-                    Ruleset = Ruleset,
-                    Overlay = modSelectOverlay,
-                    RequestDeselectAllMods = deselectAllMods,
-                    TooltipText = ModsTooltip,
-                },
-            ];
+            if (RingWedges)
+            {
+                leftWedges =
+                [
+                    CreateLowerLeftWedge(),
+                    new HandWedgeMods
+                    {
+                        Mods = Mods,
+                        Ruleset = Ruleset,
+                        Overlay = modSelectOverlay,
+                        RequestDeselectAllMods = deselectAllMods,
+                        TooltipText = ModsTooltip,
+                    },
+                ];
 
-            rightWedges =
-            [
-                new HandWedgeRandom
-                {
-                    NextRandom = nextRandom,
-                    PreviousRandom = previousRandom,
-                },
-                CreateUpperRightWedge(),
-            ];
+                rightWedges =
+                [
+                    new HandWedgeRandom
+                    {
+                        NextRandom = nextRandom,
+                        PreviousRandom = previousRandom,
+                    },
+                    CreateUpperRightWedge(),
+                ];
+            }
 
             AddRangeInternal(new Drawable[]
             {
@@ -283,12 +300,12 @@ namespace typebeat.Game.Screens.Select
                             RelativeSizeAxes = Axes.Both,
                             Children = new Drawable[]
                             {
-                                // The shading over the background, down to the bottom edge of the screen as the hand is, so the strip
-                                // behind the footer is no brighter than the rest.
+                                // The shading over the background. Behind the ring it goes down to the bottom edge of the screen as the
+                                // hand does, so the strip behind the footer is no brighter than the rest.
                                 new Container
                                 {
                                     RelativeSizeAxes = Axes.Both,
-                                    Padding = new MarginPadding { Bottom = -ScreenFooter.HEIGHT },
+                                    Padding = new MarginPadding { Bottom = Ring ? -ScreenFooter.HEIGHT : 0 },
                                     Children = new Drawable[]
                                     {
                                         new Box
@@ -456,24 +473,39 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         protected abstract void OnStart();
 
-        public override IReadOnlyList<ScreenFooterButton> CreateFooterButtons() => new ScreenFooterButton[]
+        public override IReadOnlyList<ScreenFooterButton> CreateFooterButtons()
         {
-            modsButton = new FooterButtonMods(modSelectOverlay)
+            var buttons = new List<ScreenFooterButton>
             {
-                StraightEdges = true,
-                Hotkey = GlobalAction.ToggleModSelection,
-                Mods = Mods,
-                Ruleset = Ruleset,
-                RequestDeselectAllMods = deselectAllMods,
-                TooltipText = ModsTooltip,
-            },
-            randomButton = new FooterButtonRandom
+                (modsButton = new FooterButtonMods(modSelectOverlay)
+                {
+                    StraightEdges = true,
+                    Hotkey = GlobalAction.ToggleModSelection,
+                    Mods = Mods,
+                    Ruleset = Ruleset,
+                    RequestDeselectAllMods = deselectAllMods,
+                    TooltipText = ModsTooltip,
+                }),
+                (randomButton = new FooterButtonRandom
+                {
+                    StraightEdges = true,
+                    NextRandom = nextRandom,
+                    PreviousRandom = previousRandom,
+                }),
+            };
+
+            // Beside the ring all of them are wedges, and these two are only there for the footer to follow this screen (see updateRingWedges).
+            if (!RingWedges)
             {
-                StraightEdges = true,
-                NextRandom = nextRandom,
-                PreviousRandom = previousRandom,
+                buttons.Add(new FooterButtonOptions
+                {
+                    StraightEdges = true,
+                    Hotkey = GlobalAction.ToggleBeatmapOptions,
+                });
             }
-        };
+
+            return buttons;
+        }
 
         private void deselectAllMods()
         {
@@ -597,7 +629,7 @@ namespace typebeat.Game.Screens.Select
                 wingBottom = HandGeometry.PanelBottomAt(screenSize.X / 2 - wingWidth, screenSize, handScale);
 
                 // Nor over the wedges below it.
-                if (ShowsRingWedges)
+                if (RingWedges)
                     wingBottom = Math.Min(wingBottom, screenSize.Y - leftWedges.Select((w, i) => i * wedge_step + w.ReachUp).Max() - HandWedge.SPACING);
 
                 wingBottom = Math.Max(0, wingBottom);
@@ -613,11 +645,12 @@ namespace typebeat.Game.Screens.Select
 
             float gapWidth = Math.Max(0, screenSize.X - wingWidth * 2);
 
-            // The centre column ends above the highest point of the hand.
-            float columnBottom = centreBottom;
+            // The centre column ends above the highest point of the hand (above the group label while that stands on it).
+            float columnBottom = carousel.GroupLabelAboveRow ? HandGeometry.PanelBottomAboveGroupLabel(screenSize, handScale) : centreBottom;
 
-            // The leaderboard ends (and fades out) level with the bottom of the song's details beside it.
-            columnBottom = Math.Min(columnBottom, leftWing.Padding.Top + titleWedge.LayoutSize.Y + detailsArea.Height);
+            // Over the ring, the leaderboard ends (and fades out) level with the bottom of the song's details beside it.
+            if (Ring)
+                columnBottom = Math.Min(columnBottom, leftWing.Padding.Top + titleWedge.LayoutSize.Y + detailsArea.Height);
 
             centreColumn.Size = new Vector2(Math.Max(0, gapWidth - wing_spacing * 2), Math.Max(0, columnBottom));
 
@@ -630,7 +663,6 @@ namespace typebeat.Game.Screens.Select
             middleArea.Y = placeholderTop;
             middleArea.Size = new Vector2(rightCluster.Width, Math.Max(0, HandGeometry.RowTop(screenSize, handScale) + no_results_reach - placeholderTop));
 
-
             updateRingWedges(screenSize);
         }
 
@@ -641,8 +673,10 @@ namespace typebeat.Game.Screens.Select
 
         private void updateRingWedges(Vector2 screenSize)
         {
-            bool wedges = ShowsRingWedges && modsButton != null && randomButton != null;
-            bool shown = wedges && this.IsCurrentScreen();
+            if (!RingWedges)
+                return;
+
+            bool shown = modsButton != null && randomButton != null && this.IsCurrentScreen();
 
             // While a wedge's overlay is open (mod select), that wedge stays where it is and is what closes it, and the others make way. It
             // is in front of the overlay meanwhile, on the footer, which is: the footer's own button would be at another place, halfway up
@@ -656,10 +690,10 @@ namespace typebeat.Game.Screens.Select
             }
 
             if (modsButton != null)
-                modsButton.Alpha = wedges ? 0 : 1;
+                modsButton.Alpha = 0;
 
             if (randomButton != null)
-                randomButton.Alpha = wedges ? 0 : 1;
+                randomButton.Alpha = 0;
 
             // At the sides of the screen, with the ring filling the space between them (see HandGeometry.RingShapeFor).
             placeColumn(leftWedges, HandGeometry.RING_WEDGE_MARGIN);

@@ -9,6 +9,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Database;
 using typebeat.Game.Overlays.SkinEditor;
 using typebeat.Game.Screens.Edit;
@@ -26,7 +27,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     [TestFixture]
     public partial class TestSceneSongSelectHandSize : ScreenTestScene
     {
+        /// <summary>
+        /// Whether the cards stand in a ring rather than a row.
+        /// </summary>
+        protected virtual bool Ring => false;
+
         private const int set_count = 25;
+
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
 
         [Resolved]
         private RealmAccess realm { get; set; } = null!;
@@ -82,6 +91,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 });
             });
 
+            AddStep("cards in a ring or a row", () => config.SetValue(OsuSetting.SongSelectRing, Ring));
             AddStep("load song select", () => LoadScreen(songSelect = new SoloSongSelect()));
             AddUntilStep("song select loaded", () => songSelect.IsLoaded);
             AddUntilStep("the skin has a hand", () => songSelect.ChildrenOfType<SongSelectHand>().Any());
@@ -92,6 +102,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 Beatmap.Value = beatmaps.GetWorkingBeatmap(beatmap);
             });
             AddUntilStep("its card is in the middle", selectedIsInTheMiddle);
+        }
+
+        public override void TearDownSteps()
+        {
+            base.TearDownSteps();
+            AddStep("cards in a row", () => config.SetValue(OsuSetting.SongSelectRing, false));
         }
 
         [Test]

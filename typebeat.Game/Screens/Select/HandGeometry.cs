@@ -108,10 +108,10 @@ namespace typebeat.Game.Screens.Select
 
         /// <summary>
         /// Where along the list axis, from the middle of a sleeve, the middle of a card in it is, whose right edge is
-        /// <paramref name="peek"/> out of the pocket.
+        /// <paramref name="peek"/> out of the pocket. At the front of the ring, cards are further apart than they are along the axis.
         /// </summary>
-        public static float StowedOffset(float peek)
-            => (SLEEVE_POCKET_WIDTH + peek - CARD_WIDTH / 2 - SLEEVE_WIDTH / 2) * SLOT_LENGTH / RING_FRONT_SPACING;
+        public static float StowedOffset(float peek, bool ring)
+            => (SLEEVE_POCKET_WIDTH + peek - CARD_WIDTH / 2 - SLEEVE_WIDTH / 2) * (ring ? SLOT_LENGTH / RING_FRONT_SPACING : 1);
 
         /// <summary>
         /// The half time with which the strip moves to where it should rest, and with which a card moves to its pose.
@@ -138,6 +138,8 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         public const float TAB_LIFT = 22;
 
+        public const float GROUP_LABEL_HEIGHT = 28;
+
         /// <summary>
         /// The pose of a card <paramref name="slot"/> slots from the middle of the hand (negative to the left),
         /// lifted straight up by <paramref name="lift"/>, on a hand of <paramref name="handSize"/>.
@@ -145,6 +147,12 @@ namespace typebeat.Game.Screens.Select
         /// <returns>The position of the top centre of the card and its rotation in degrees (clockwise), which is always none.</returns>
         public static HandPose Fan(float slot, float lift, Vector2 handSize)
             => new HandPose(new Vector2(handSize.X / 2 + slot * SLOT_LENGTH, MiddleTop(handSize) - lift), 0);
+
+        /// <summary>
+        /// How far from the middle of the hand a selected difficulty may rest on a hand <paramref name="handWidth"/> wide:
+        /// it is all on screen there, and so is most of the card after it.
+        /// </summary>
+        public static float SelectedDifficultyReach(float handWidth) => Math.Max(0, handWidth / 2 - SLOT_LENGTH * 1.5f);
 
         /// <summary>
         /// Where the bottom centre of the group label lies, <paramref name="distance"/> from the middle of the screen (negative to the left),
@@ -217,6 +225,12 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         public static float PanelBottomAt(float distanceFromCentre, Vector2 screenSize, float handScale)
             => ReachAt(distanceFromCentre / handScale, SELECTED_LIFT, screenSize / handScale) * handScale - PANEL_GAP;
+
+        /// <summary>
+        /// The lowest point a panel over the middle of the hand may reach while the group label stands above the row.
+        /// </summary>
+        public static float PanelBottomAboveGroupLabel(Vector2 screenSize, float handScale)
+            => TabPosition(0, screenSize, handScale).Y - GROUP_LABEL_HEIGHT - PANEL_GAP;
 
         #region Ring
 

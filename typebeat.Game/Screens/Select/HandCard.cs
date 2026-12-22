@@ -82,7 +82,7 @@ namespace typebeat.Game.Screens.Select
             Size = new Vector2(HandGeometry.CARD_WIDTH, HandGeometry.CARD_HEIGHT);
             Origin = Anchor.TopCentre;
 
-            // Built here rather than at load, so a card can be put face down on the shuffle's stack before it is loaded.
+            // Built here rather than at load, so a card can be given its place before it is loaded.
             InternalChildren = new Drawable[]
             {
                 // In the ring, a deeper, softer shadow than the card's own, cast down onto what is behind it: the cards stand out
@@ -284,8 +284,8 @@ namespace typebeat.Game.Screens.Select
             }
             else if (!inRow)
             {
-                // Coming from somewhere out of the row (the shuffle's stack): it moves from there into the row, and from its
-                // full size into its place in the ring.
+                // Coming from somewhere out of the row: it moves from there into the row, and from its full size into its place in the
+                // ring.
                 ringBlend = 0;
                 var from = HandGeometry.Fan(slot + slotOffset, Lift + heightOffset, screenSize);
                 positionOffset = Position - new Vector2(0, sink) - from.Position;
@@ -488,28 +488,25 @@ namespace typebeat.Game.Screens.Select
             if (!IsLoaded)
                 return;
 
-            const bool shown = true;
-
             Color4 edgeColour;
 
             // The selected card is told apart by its lift alone. The keyboard's place is only marked while it is on another card.
-            if (shown && KeyboardSelected.Value && !Selected.Value)
+            if (KeyboardSelected.Value && !Selected.Value)
                 edgeColour = Color4.White;
-            else if (shown && IsHovered)
+            else if (IsHovered)
                 edgeColour = Color4.White.Opacity(0.55f);
             else
                 edgeColour = Color4.White.Opacity(0.1f);
 
             edge.BorderColour = edgeColour;
-            UpdateUnderlay(shown, edgeColour);
+            UpdateUnderlay(edgeColour);
         }
 
         /// <summary>
         /// Called when the card's look changes, for what a card draws in <see cref="Underlay"/> to follow.
         /// </summary>
-        /// <param name="faceUp">Whether the card shows its face.</param>
         /// <param name="edgeColour">The colour of the card's edge.</param>
-        protected virtual void UpdateUnderlay(bool faceUp, Color4 edgeColour)
+        protected virtual void UpdateUnderlay(Color4 edgeColour)
         {
         }
 
@@ -588,7 +585,8 @@ namespace typebeat.Game.Screens.Select
 
                 // Without an item the card is on its way out, at the height it had.
                 if (value != null)
-                    heightOffset = HandGeometry.HeightOffset(idOf(value.Model));
+                    // The sleeve of a group is level with the row, for its cards to be at their own heights in it.
+                    heightOffset = value.Model is GroupDefinition ? 0 : HandGeometry.HeightOffset(idOf(value.Model));
 
                 // If a new item is set and we already have an item, this is a special case of reuse (see `Carousel.updateDisplayedRange`).
                 // To keep things simple, assume that we need to do a full refresh.

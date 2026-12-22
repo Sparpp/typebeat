@@ -136,9 +136,15 @@ namespace typebeat.Game.Screens.Select
             {
                 // How far its right edge is out of the pocket. Drawn in, it is out of sight.
                 peeking[i].X = HandGeometry.SLEEVE_POCKET_WIDTH - HandGeometry.CARD_WIDTH + HandCardGroup.PeekOf(i) * Front.PeekAmount;
+                peeking[i].Y = HandCardGroup.EXTRA_HEIGHT - heightOf(peeking[i].BeatmapSet);
                 peeking[i].Alpha = peeking[i].BeatmapSet != null && Front.PeekAmount > 0 ? 1 : 0;
             }
         }
+
+        /// <summary>
+        /// How far above the height of the row the card itself sits, which this one is to be seen turning into.
+        /// </summary>
+        private float heightOf(BeatmapSetInfo? set) => set == null || carousel?.Ring != false ? 0 : HandGeometry.HeightOffset(set.ID);
 
         private void showSets(IReadOnlyList<BeatmapSetInfo> sets)
         {

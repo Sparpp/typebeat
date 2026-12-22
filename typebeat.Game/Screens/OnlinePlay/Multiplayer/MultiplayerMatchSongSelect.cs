@@ -25,6 +25,7 @@ using typebeat.Game.Overlays.Mods;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Scoring;
+using typebeat.Game.Screens.Footer;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Users;
 using typebeat.Game.Utils;
@@ -294,6 +295,30 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
         {
             IsValidMod = isValidRequiredMod,
         };
+
+        public override IReadOnlyList<ScreenFooterButton> CreateFooterButtons()
+        {
+            var buttons = base.CreateFooterButtons().ToList();
+
+            // Wedges have their place otherwise (see below).
+            if (RingWedges)
+                return buttons;
+
+            buttons.InsertRange(buttons.FindIndex(b => b is FooterButtonMods) + 1,
+            [
+                new FooterButtonFreeMods(freeModSelect)
+                {
+                    FreeMods = { BindTarget = FreeMods },
+                    Freestyle = { BindTarget = freestyle }
+                },
+                new FooterButtonFreestyle
+                {
+                    Freestyle = { BindTarget = freestyle }
+                }
+            ]);
+
+            return buttons;
+        }
 
         protected override bool ShowsRingWedges => true;
 

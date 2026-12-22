@@ -1,4 +1,4 @@
-﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
@@ -10,6 +10,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Platform;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Database;
 using typebeat.Game.Models;
 using typebeat.Game.Screens.Select;
@@ -28,6 +29,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     public partial class TestSceneSongSelectHandStacks : ScreenTestScene
     {
         private static readonly int[] difficulties = { 1, 2, 3, 1, 12, 2, 1 };
+
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
 
         [Resolved]
         private RealmAccess realm { get; set; } = null!;
@@ -92,6 +96,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 });
             });
 
+            AddStep("cards in a ring or a row", () => config.SetValue(OsuSetting.SongSelectRing, false));
             AddStep("load song select", () => LoadScreen(songSelect = new SoloSongSelect()));
             AddUntilStep("song select loaded", () => songSelect.IsLoaded);
             AddUntilStep("hand dealt with a selection", () => carousel.CurrentBeatmap != null && stacks().Length > 2);
@@ -99,6 +104,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // A mapset of one map, so it stays one card; the others are all right of it.
             AddStep("select the first mapset", () => select(0));
             AddUntilStep("its card has risen", () => stacks()[0].Selected.Value && Math.Abs(stacks()[0].Lift - HandGeometry.SELECTED_LIFT) < 0.5f);
+        }
+
+        public override void TearDownSteps()
+        {
+            base.TearDownSteps();
+            AddStep("cards in a row", () => config.SetValue(OsuSetting.SongSelectRing, false));
         }
 
         [Test]
@@ -112,25 +123,87 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
         }
 
+        [Test]
+        public void TestEdgesArePartOfTheCard()
+        {
+            // Left of the middle the next card lies over them.
+            const int right_of_middle = 5;
+
+            AddStep("move the mouse to the last edge", () => InputManager.MoveMouseTo(stacks()[right_of_middle].ToScreenSpace(new Vector2(HandGeometry.CARD_WIDTH + HandGeometry.StackWidth(difficulties[right_of_middle]) - 3, 60))));
+            AddUntilStep("the card is hovered", () => stacks()[right_of_middle].IsHovered);
+        }
+
         /// <summary>
-        /// Every difficulty of a mapset of many, more than fit in the second ring at once, can be brought to its front.
+        /// More difficulties than fit on screen: the hand turns to show the selected one.
         /// </summary>
         [Test]
         public void TestEveryDifficultyCanBeReached()
         {
             AddStep("select the mapset of many difficulties", () => select(large));
-            AddUntilStep("they all stand behind it", () => tops().Length, () => Is.EqualTo(difficulties[large]));
+            AddUntilStep("they are spread out, and come to rest", () => spread().Length == difficulties[large] && isStill());
 
             for (int i = 0; i < difficulties[large]; i++)
             {
                 int index = i;
 
-                AddStep($"select difficulty {index}", () => carousel.CurrentBeatmap = tops()[index].Beatmap);
-                AddUntilStep("it is selected", () => tops()[index].Selected);
-                AddUntilStep("it is at the front", () => tops()[index].X, () => Is.EqualTo(carousel.DrawWidth / 2).Within(1));
+                AddStep($"select difficulty {index}", () => carousel.CurrentBeatmap = ((GroupedBeatmap)spread()[index].Item!.Model).Beatmap);
+                AddUntilStep("it is selected", () => spread()[index].Selected.Value);
+                AddUntilStep("all of it is on screen", () => spread()[index].X, () => Is.InRange(HandGeometry.CARD_WIDTH / 2, carousel.DrawWidth - HandGeometry.CARD_WIDTH / 2));
             }
+        }
 
-            AddAssert("its mapset is still one card", () => carousel.ChildrenOfType<HandCardDifficulty>().Count(c => c.Item != null), () => Is.Zero);
+        /// <summary>
+        /// The stack opens where it is, rather than being replaced by cards somewhere else, and with its picture on every card from the start.
+        /// </summary>
+        [Test]
+        public void TestStackOpensWhereItIs()
+        {
+            float stackBefore = 0;
+            float stackWidth = 0;
+            float[]? firstSeenAt = null;
+            bool pictureOnAll = false;
+
+            AddUntilStep("the stack has its picture", () => stacks()[small].ChildrenOfType<PanelSetBackground>().All(hasPicture));
+
+            AddStep("select it", () =>
+            {
+                stackBefore = stacks()[small].X;
+                stackWidth = HandGeometry.StackWidth(difficulties[small]);
+
+                afterFrame = () =>
+                {
+                    if (spread().Length == 0)
+                        return;
+
+                    firstSeenAt = spread().Select(c => c.X).ToArray();
+                    pictureOnAll = spread().All(c => c.Alpha == 1 && hasPicture(c.Picture));
+                    afterFrame = null;
+                };
+
+                select(small);
+            });
+
+            AddUntilStep("it opened", () => firstSeenAt != null);
+            AddAssert("with its picture on every card", () => pictureOnAll);
+            AddAssert("the first card where the stack was", () => firstSeenAt![0], () => Is.EqualTo(stackBefore).Within(HandGeometry.CARD_WIDTH / 4));
+
+            AddUntilStep("the difficulties come to rest", isStill);
+            AddAssert("the others were still on their way out of it", () => Enumerable.Range(1, difficulties[small] - 1).All(i =>
+            {
+                float first = firstSeenAt![i] - firstSeenAt![0];
+                float rest = spread()[i].X - spread()[0].X;
+                return first > 0 && first - stackWidth < (rest - stackWidth) * 0.9f;
+            }));
+        }
+
+        private Action? afterFrame;
+
+        protected override void UpdateAfterChildren()
+        {
+            base.UpdateAfterChildren();
+
+            // After the carousel has laid its cards out for this frame.
+            afterFrame?.Invoke();
         }
 
         /// <summary>
@@ -146,6 +219,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             Beatmap.Value = beatmaps.GetWorkingBeatmap(beatmap);
         }
 
+        private float lastX;
+
+        private bool isStill()
+        {
+            bool still = Math.Abs(spread()[0].X - lastX) < 0.01f;
+            lastX = spread()[0].X;
+            return still;
+        }
+
         private static bool hasPicture(PanelSetBackground background) => background.ChildrenOfType<PanelSetBackground.PanelBeatmapBackground>().Any(s => s.Texture != null && s.Alpha > 0);
 
         /// <summary>
@@ -154,8 +236,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private HandCardMapset[] stacks() => carousel.ChildrenOfType<HandCardMapset>().Where(c => c.Item != null).OrderBy(c => c.Item!.CarouselYPosition).ToArray();
 
         /// <summary>
-        /// The tops of the selected mapset's difficulties in the second ring, in the carousel's order.
+        /// The difficulties spread out in the hand, from left to right.
         /// </summary>
-        private HandDifficultyTab[] tops() => carousel.ChildrenOfType<HandDifficultyTab>().OrderBy(t => carousel.GetCarouselItems()!.ToList().IndexOf(t.DifficultyItem)).ToArray();
+        private HandCardDifficulty[] spread() => carousel.ChildrenOfType<HandCardDifficulty>().Where(c => c.Item != null).OrderBy(c => c.Item!.CarouselYPosition).ToArray();
     }
 }

@@ -82,11 +82,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 });
             });
 
+            AddStep("cards in a ring or a row", () => config.SetValue(OsuSetting.SongSelectRing, true));
             AddStep("load song select", () => LoadScreen(songSelect = new SoloSongSelect()));
             AddStep("no mods", () => SelectedMods.Value = System.Array.Empty<typebeat.Game.Rulesets.Mods.Mod>());
             AddUntilStep("song select loaded", () => songSelect.IsLoaded);
             AddUntilStep("hand dealt with a selection", () => carousel.CurrentBeatmap != null && liveCards().Count() > 4);
             waitForHand();
+        }
+
+        public override void TearDownSteps()
+        {
+            base.TearDownSteps();
+            AddStep("cards in a row", () => config.SetValue(OsuSetting.SongSelectRing, false));
         }
 
         [Test]

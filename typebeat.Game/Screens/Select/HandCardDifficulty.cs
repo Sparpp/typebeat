@@ -24,8 +24,9 @@ using osuTK;
 namespace typebeat.Game.Screens.Select
 {
     /// <summary>
-    /// A difficulty as a card of its own, while mapsets are not kept together (sorted by difficulty, say): star rating, difficulty name, mapper and
-    /// local rank, with a band in the star colour along the top.
+    /// A difficulty of the selected mapset, which has its difficulties spread out in the row (see <see cref="BeatmapCarousel.Ring"/>), or any
+    /// while mapsets are not kept together (sorted by difficulty, say): star rating, difficulty name, mapper and local rank, with a band in
+    /// the star colour along the top.
     /// </summary>
     public partial class HandCardDifficulty : HandCard
     {

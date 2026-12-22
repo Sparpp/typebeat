@@ -62,7 +62,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestClassicIsInTheSettings()
+        public void TestTurningTheRingOnOrOffSwapsAnOpenSongSelect()
+        {
+            Screens.Select.SongSelect current() => (Screens.Select.SongSelect)Game.ScreenStack.CurrentScreen;
+
+            addMapsets();
+            setRing(false);
+            PushAndConfirm(() => SongSelectChoice.Create(Game.LocalConfig));
+            AddAssert("its cards are in a row", () => !current().Ring);
+
+            setRing(true);
+            AddUntilStep("one with its cards in a ring is open in its place", () => Game.ScreenStack.CurrentScreen is SoloSongSelect { Ring: true });
+            AddUntilStep("with its cards", () => current().ChildrenOfType<HandCard>().Any(h => h.IsPresent));
+            AddAssert("over the main menu, as from it", () => Game.ScreenStack.CurrentScreen.GetParentScreen(), () => Is.InstanceOf<MainMenu>());
+
+            setRing(false);
+            AddUntilStep("the row is open again", () => Game.ScreenStack.CurrentScreen is SoloSongSelect { Ring: false });
+            AddUntilStep("with its cards", () => current().ChildrenOfType<HandCard>().Any(h => h.IsPresent));
+        }
+
+        private void setRing(bool ring) => AddStep($"ring {(ring ? "on" : "off")}", () => Game.LocalConfig.SetValue(OsuSetting.SongSelectRing, ring));
+
+        [Test]
+        public void TestBothAreInTheSettings()
         {
             AddUntilStep("open the settings", () =>
             {
@@ -72,24 +94,37 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddUntilStep("the classic song select can be turned on there",
                 () => Game.ChildrenOfType<FormCheckBox>().Any(c => c.Caption.ToString() == SongSelectExperimentalSettings.CLASSIC_CAPTION));
+            AddUntilStep("and the ring",
+                () => Game.ChildrenOfType<FormCheckBox>().Any(c => c.Caption.ToString() == SongSelectExperimentalSettings.RING_CAPTION));
         }
 
-        [TestCase(false)]
-        [TestCase(true)]
-        public void TestEachSongSelect(bool classic)
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public void TestEachSongSelect(bool classic, bool ring)
         {
             addMapsets();
+            setRing(ring);
             AddStep($"classic {(classic ? "on" : "off")}", () => Game.LocalConfig.SetValue(OsuSetting.ClassicSongSelect, classic));
 
             PushAndConfirm(() => SongSelectChoice.Create(Game.LocalConfig));
 
             if (classic)
             {
-                // The classic song select: nothing of the carousel's in it.
+                // The classic song select, whatever the ring is set to: nothing of the carousel's in it.
                 AddUntilStep("its list of panels", () => Game.ChildrenOfType<Classic.PanelBeatmapSet>().Any());
-                AddAssert("no cards, wedges, packs or difficulty tops", () => !Game.ChildrenOfType<HandCard>().Any() && !Game.ChildrenOfType<HandWedge>().Any()
+                AddAssert("no cards, wedges, sleeves or difficulty tops", () => !Game.ChildrenOfType<HandCard>().Any() && !Game.ChildrenOfType<HandWedge>().Any()
                                                                                && !Game.ChildrenOfType<HandDifficultyTab>().Any());
                 AddUntilStep("the classic footer, with its options", () => classicFooter.ChildrenOfType<Classic.FooterButtonOptions>().SingleOrDefault() is { IsPresent: true });
+            }
+            else if (!ring)
+            {
+                AddUntilStep("the cards", () => Game.ChildrenOfType<HandCard>().Any(c => c.IsPresent));
+                AddAssert("no wedges or difficulty tops", () => !Game.ChildrenOfType<HandWedge>().Any() && !Game.ChildrenOfType<HandDifficultyTab>().Any());
+                AddUntilStep("the footer's mods, random and options", () => footer.ChildrenOfType<ScreenFooterButton>()
+                                                                                     .Where(b => b is FooterButtonMods or FooterButtonRandom or FooterButtonOptions)
+                                                                                     .Count(b => b.IsPresent), () => Is.EqualTo(3));
             }
             else
             {

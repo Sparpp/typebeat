@@ -37,6 +37,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     [TestFixture]
     public partial class TestSceneSongSelectWings : ScreenTestScene
     {
+        /// <summary>
+        /// Whether the cards stand in a ring rather than a row.
+        /// </summary>
+        protected virtual bool Ring => false;
+
         private const int set_count = 10;
 
         [Resolved]
@@ -100,10 +105,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 config.GetBindable<double>(OsuSetting.DisplayStarsMaximum).SetDefault();
                 config.GetBindable<bool>(OsuSetting.SongSelectMetadataExpanded).SetDefault();
             });
+            AddStep("cards in a ring or a row", () => config.SetValue(OsuSetting.SongSelectRing, Ring));
             AddStep("load song select", () => LoadScreen(songSelect = new SoloSongSelect()));
             AddUntilStep("song select loaded", () => songSelect.IsLoaded);
             AddUntilStep("hand dealt with a selection", () => carousel.CurrentBeatmap != null && liveMapsetCards().Count() == set_count);
             AddUntilStep("panels came in", () => new Drawable[] { songInfo, details, ranking }.All(p => p.Alpha == 1 && p.X == 0));
+        }
+
+        public override void TearDownSteps()
+        {
+            base.TearDownSteps();
+            AddStep("cards in a row", () => config.SetValue(OsuSetting.SongSelectRing, false));
         }
 
         [Test]
@@ -358,6 +370,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             float before = 0;
 
+            // At one end, where it only turns one way.
+            AddStep("select the first map", () => carousel.CurrentBeatmap = carousel.GetCarouselItems()!.Select(i => i.Model).OfType<GroupedBeatmap>().First().Beatmap);
             AddWaitStep("let the hand settle", 15);
             AddStep("move the mouse over empty space", () =>
             {
@@ -392,9 +406,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// A wheel turn towards whichever side of the screen the hand goes on past: it does not turn past its ends.
+        /// A wheel turn towards the end of the hand that is further from the selected card: it does not turn past its ends.
         /// </summary>
-        private float towardsMore() => liveMapsetCards().Max(c => c.X) > carousel.DrawWidth ? -1 : 1;
+        private float towardsMore()
+        {
+            var positions = carousel.GetCarouselItems()!.Where(i => i.IsVisible).Select(i => i.CarouselYPosition).ToArray();
+            double selected = selectedMapsetCard().Item!.CarouselYPosition;
+
+            return positions.Max() - selected > selected - positions.Min() ? -1 : 1;
+        }
 
         /// <summary>
         /// Where <paramref name="drawable"/> lies in the hand's space.

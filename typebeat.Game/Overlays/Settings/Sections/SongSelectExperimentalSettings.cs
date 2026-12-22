@@ -12,11 +12,13 @@ namespace typebeat.Game.Overlays.Settings.Sections
 {
     /// <summary>
     /// The experimental song select settings: the classic song select, as it was before the song select rework, in place of the
-    /// current one (<see cref="Screens.Select.SongSelectChoice"/>), swapped in at once.
+    /// current one (<see cref="Screens.Select.SongSelectChoice"/>); and, in the current one, the cards in a ring. Swapped in at once.
     /// </summary>
     public partial class SongSelectExperimentalSettings : SettingsSubsection
     {
         public const string CLASSIC_CAPTION = @"Classic song select";
+
+        public const string RING_CAPTION = @"3D carousel of cards in song select";
 
         protected override LocalisableString Header => UserInterfaceStrings.SongSelectHeader;
 
@@ -32,6 +34,14 @@ namespace typebeat.Game.Overlays.Settings.Sections
                 })
                 {
                     Keywords = new[] { "song select", "classic", "old", "legacy" }
+                },
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = RING_CAPTION,
+                    Current = config.GetBindable<bool>(OsuSetting.SongSelectRing),
+                })
+                {
+                    Keywords = new[] { "ring", "carousel", "3d", "cards", "hand", "wedges" }
                 },
             };
         }

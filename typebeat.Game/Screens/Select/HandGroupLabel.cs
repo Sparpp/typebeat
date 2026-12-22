@@ -20,9 +20,9 @@ using osuTK.Input;
 namespace typebeat.Game.Screens.Select
 {
     /// <summary>
-    /// With the list grouped, in song select's ring of cards (see <see cref="HandCardGroup"/>): the name of the group in the
+    /// With the list grouped, in song select's hand of cards (see <see cref="HandCardGroup"/>): the name of the group in the
     /// middle of it, centred above the cards, with how many songs it holds and a short underline of the group's colour. A click on it opens
-    /// or closes that group, as a click on its divider does (see <see cref="Clicked"/>).
+    /// or closes that group, as a click on its sleeve does (see <see cref="Clicked"/>).
     /// </summary>
     public partial class HandGroupLabel : CompositeDrawable
     {
@@ -172,7 +172,7 @@ namespace typebeat.Game.Screens.Select
         }
 
         /// <summary>
-        /// How much higher than the group tabs' place (see <see cref="HandGeometry.TabPosition"/>) the label stands.
+        /// How much higher than right above the row (see <see cref="HandGeometry.TabPosition"/>) the label stands.
         /// </summary>
         public float Raise { get; set; }
 
