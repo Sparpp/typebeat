@@ -29,21 +29,38 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         public int BeatmapItemsCount { get; private set; }
 
-        public IDictionary<object, (CarouselItem item, int index)> ItemMap => itemMap;
+        /// <summary>
+        /// The three maps below, of one and the same run. They are replaced from another thread, so code which looks up in one
+        /// what it found in another has to take them from here, once.
+        /// </summary>
+        public Mappings CurrentMappings => mappings;
+
+        public IDictionary<object, (CarouselItem item, int index)> ItemMap => mappings.ItemMap;
 
         /// <summary>
         /// Beatmap sets contain difficulties as related panels. This dictionary holds the relationships between set-difficulties to allow expanding them on selection.
         /// </summary>
-        public IDictionary<GroupedBeatmapSet, HashSet<CarouselItem>> SetItems => setMap;
+        public IDictionary<GroupedBeatmapSet, HashSet<CarouselItem>> SetItems => mappings.SetItems;
 
         /// <summary>
         /// Groups contain children which are group-selectable. This dictionary holds the relationships between groups-panels to allow expanding them on selection.
         /// </summary>
-        public IDictionary<GroupDefinition, HashSet<CarouselItem>> GroupItems => groupMap;
+        public IDictionary<GroupDefinition, HashSet<CarouselItem>> GroupItems => mappings.GroupItems;
 
-        private Dictionary<object, (CarouselItem, int)> itemMap = new Dictionary<object, (CarouselItem, int)>();
-        private Dictionary<GroupedBeatmapSet, HashSet<CarouselItem>> setMap = new Dictionary<GroupedBeatmapSet, HashSet<CarouselItem>>();
-        private Dictionary<GroupDefinition, HashSet<CarouselItem>> groupMap = new Dictionary<GroupDefinition, HashSet<CarouselItem>>();
+        private volatile Mappings mappings = new Mappings(new Dictionary<object, (CarouselItem, int)>(),
+            new Dictionary<GroupedBeatmapSet, HashSet<CarouselItem>>(),
+            new Dictionary<GroupDefinition, HashSet<CarouselItem>>());
+
+        public record Mappings(
+            IDictionary<object, (CarouselItem item, int index)> ItemMap,
+            IDictionary<GroupedBeatmapSet, HashSet<CarouselItem>> SetItems,
+            IDictionary<GroupDefinition, HashSet<CarouselItem>> GroupItems)
+        {
+            /// <summary>
+            /// Orders items out of <see cref="SetItems"/> or <see cref="GroupItems"/> as they are in the list.
+            /// </summary>
+            public IEnumerable<CarouselItem> InListOrder(IEnumerable<CarouselItem> items) => items.OrderBy(i => ItemMap[i.Model].index);
+        }
 
         public required Func<FilterCriteria> GetCriteria { get; init; }
         public required Func<List<BeatmapCollection>> GetCollections { get; init; }
@@ -55,9 +72,9 @@ namespace typebeat.Game.Screens.Select
             return await Task.Run(() =>
             {
                 // preallocate space for the new mappings using last known estimates
-                var newItemMap = new Dictionary<object, (CarouselItem, int)>(itemMap.Count);
-                var newSetMap = new Dictionary<GroupedBeatmapSet, HashSet<CarouselItem>>(setMap.Count);
-                var newGroupMap = new Dictionary<GroupDefinition, HashSet<CarouselItem>>(groupMap.Count);
+                var newItemMap = new Dictionary<object, (CarouselItem, int)>(mappings.ItemMap.Count);
+                var newSetMap = new Dictionary<GroupedBeatmapSet, HashSet<CarouselItem>>(mappings.SetItems.Count);
+                var newGroupMap = new Dictionary<GroupDefinition, HashSet<CarouselItem>>(mappings.GroupItems.Count);
 
                 var criteria = GetCriteria();
                 var newItems = new List<CarouselItem>();
@@ -144,9 +161,7 @@ namespace typebeat.Game.Screens.Select
 
                 cancellationToken.ThrowIfCancellationRequested();
 
-                Interlocked.Exchange(ref itemMap, newItemMap);
-                Interlocked.Exchange(ref setMap, newSetMap);
-                Interlocked.Exchange(ref groupMap, newGroupMap);
+                mappings = new Mappings(newItemMap, newSetMap, newGroupMap);
                 BeatmapItemsCount = displayedBeatmapsCount;
                 return newItems;
             }, cancellationToken).ConfigureAwait(false);

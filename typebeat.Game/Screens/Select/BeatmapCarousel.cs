@@ -722,14 +722,15 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         private void selectNearDifficultyForBeatmapSet(GroupedBeatmapSet set, CarouselItem setItem)
         {
-            if (CurrentSelectionItem == null || !grouping.SetItems.TryGetValue(set, out var items))
+            var mappings = grouping.CurrentMappings;
+
+            if (CurrentSelectionItem == null || !mappings.SetItems.TryGetValue(set, out var items))
             {
                 selectRecommendedDifficultyForBeatmapSet(set);
                 return;
             }
 
-            var difficulties = items.Where(i => i.Model is GroupedBeatmap)
-                                    .OrderBy(i => grouping.ItemMap[i.Model].index)
+            var difficulties = mappings.InListOrder(items.Where(i => i.Model is GroupedBeatmap))
                                     .Select(i => (GroupedBeatmap)i.Model)
                                     .ToList();
 
@@ -1049,11 +1050,13 @@ namespace typebeat.Game.Screens.Select
                 }
             }
 
-            if (SpreadBeatmapSet != null && grouping.SetItems.TryGetValue(SpreadBeatmapSet, out var setItems))
-            {
-                spreadItems.AddRange(setItems.Where(i => i.Model is GroupedBeatmap).OrderBy(i => grouping.ItemMap[i.Model].index));
+            var mappings = grouping.CurrentMappings;
 
-                spreadIndices = (grouping.ItemMap[spreadItems[0].Model].index, grouping.ItemMap[spreadItems[^1].Model].index);
+            if (SpreadBeatmapSet != null && mappings.SetItems.TryGetValue(SpreadBeatmapSet, out var setItems))
+            {
+                spreadItems.AddRange(mappings.InListOrder(setItems.Where(i => i.Model is GroupedBeatmap)));
+
+                spreadIndices = (mappings.ItemMap[spreadItems[0].Model].index, mappings.ItemMap[spreadItems[^1].Model].index);
 
                 foreach (var item in spreadItems)
                     item.IsVisible = true;
@@ -1251,6 +1254,7 @@ namespace typebeat.Game.Screens.Select
                 return;
 
             List<CarouselItem>? items = null;
+            var mappings = grouping.CurrentMappings;
 
             // The carousel may have retired every panel (after a new filter), these with them.
             if (difficultyTabs.Any(t => t.LifetimeEnd != double.MaxValue || t.Parent == null))
@@ -1261,9 +1265,9 @@ namespace typebeat.Game.Screens.Select
 
             if (grouping.BeatmapSetsGroupedTogether && CurrentSelection is GroupedBeatmap
                 && ExpandedBeatmapSet != null && isInShownGroup(ExpandedBeatmapSet.Group)
-                && grouping.SetItems.TryGetValue(ExpandedBeatmapSet, out var setItems))
+                && mappings.SetItems.TryGetValue(ExpandedBeatmapSet, out var setItems))
             {
-                items = setItems.Where(i => i.Model is GroupedBeatmap).OrderBy(i => grouping.ItemMap[i.Model].index).ToList();
+                items = mappings.InListOrder(setItems.Where(i => i.Model is GroupedBeatmap)).ToList();
 
                 // A mapset of one difficulty has it behind it too.
                 if (items.Count == 0)
@@ -1389,15 +1393,16 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         private IReadOnlyList<BeatmapSetInfo> peekingSetsOf(GroupDefinition group)
         {
-            if (!grouping.GroupItems.TryGetValue(group, out var items))
+            var mappings = grouping.CurrentMappings;
+
+            if (!mappings.GroupItems.TryGetValue(group, out var items))
                 return Array.Empty<BeatmapSetInfo>();
 
-            return items.Where(i => i.Model is GroupedBeatmapSet or GroupedBeatmap)
-                        .OrderBy(i => grouping.ItemMap[i.Model].index)
-                        .Select(i => beatmapSetOf(i.Model))
-                        .Distinct()
-                        .Take(HandCardGroup.PEEKING_CARDS)
-                        .ToList();
+            return mappings.InListOrder(items.Where(i => i.Model is GroupedBeatmapSet or GroupedBeatmap))
+                           .Select(i => beatmapSetOf(i.Model))
+                           .Distinct()
+                           .Take(HandCardGroup.PEEKING_CARDS)
+                           .ToList();
         }
 
         private static GroupDefinition? groupOf(object model) => model switch
