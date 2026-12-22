@@ -4,8 +4,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using osu.Framework.Graphics;
-using osu.Framework.Utils;
 
 namespace typebeat.Game.Screens.Menu
 {
@@ -23,19 +21,22 @@ namespace typebeat.Game.Screens.Menu
         public const double LIGHT_LENGTH = 66;
 
         /// <summary>
-        /// The pace they light up at, at the start and at the end, as how many it would keep lit at a time. It grows by the same
-        /// factor every moment in between.
+        /// The pace they light up at to start with, as how many it would keep lit at a time.
         /// </summary>
-        private const double lit_at_start = 0.2;
+        private const double lit_at_start = 0.0743;
 
-        private const double lit_at_end = 30;
+        /// <summary>
+        /// How many times as often they light up at the end as at the start. The pace grows by the same factor every moment in between.
+        /// </summary>
+        private const double speed_up = 498;
 
         private const double starting_rate = lit_at_start / LIGHT_LENGTH;
 
         /// <summary>
-        /// How bright the lines are at the start. They brighten slowly at first, then faster and faster, to white at the end.
+        /// The power the lines brighten by, from black at the start to white at the end. The higher it is, the longer they stay dark
+        /// and the faster they turn white at the end.
         /// </summary>
-        private const float starting_brightness = 0.2f;
+        private const double brightening = 8;
 
         /// <summary>
         /// How long a line takes to get off the screen, of the time left when it sets out. So they get faster and faster, and are
@@ -67,7 +68,7 @@ namespace typebeat.Game.Screens.Menu
         public IntroKeyLights(double duration, Func<int, int> random)
         {
             this.duration = duration;
-            growth = Math.Log(lit_at_end / lit_at_start) / duration;
+            growth = Math.Log(speed_up) / duration;
             picker = new IntroKeyPicker(random);
             Count = startedBy(duration);
         }
@@ -102,7 +103,7 @@ namespace typebeat.Game.Screens.Menu
         /// <summary>
         /// How bright the lines are at <paramref name="time"/>, from 0 (black) to 1 (white).
         /// </summary>
-        public float RayBrightnessAt(double time) => Interpolation.ValueAt(time, starting_brightness, 1f, 0, duration, Easing.InCubic);
+        public float RayBrightnessAt(double time) => (float)Math.Pow(Math.Clamp(time / duration, 0, 1), brightening);
 
         /// <summary>
         /// Picks keycaps and their lines until there are <paramref name="count"/>.
