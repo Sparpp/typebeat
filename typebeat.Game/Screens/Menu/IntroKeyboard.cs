@@ -157,6 +157,36 @@ namespace typebeat.Game.Screens.Menu
 
         private static readonly float[] key_widths = Geometry.CreateKeyWidths();
 
+        private static readonly IReadOnlyList<Geometry.Face> rest_faces = Geometry.CreateRestFaces();
+
+        /// <summary>
+        /// How far from the middle of the screen the edge of the keyboard is in pose 2, in on-screen keyboard widths, on the side
+        /// <paramref name="direction"/> is, in turns clockwise from the right.
+        /// </summary>
+        public static float EdgeAt(float direction)
+        {
+            var along = new Vector2(MathF.Cos(direction * MathF.Tau), MathF.Sin(direction * MathF.Tau));
+            float furthest = 0;
+
+            foreach (var face in rest_faces)
+            {
+                furthest = Math.Max(furthest, crossing(face.A, face.B));
+                furthest = Math.Max(furthest, crossing(face.B, face.C));
+                furthest = Math.Max(furthest, crossing(face.C, face.D));
+                furthest = Math.Max(furthest, crossing(face.D, face.A));
+            }
+
+            return furthest;
+
+            // How far out in that direction it crosses the side from one corner to the next, if it does.
+            float crossing(Vector2 from, Vector2 to)
+            {
+                float a = along.X * from.Y - along.Y * from.X, b = along.X * to.Y - along.Y * to.X;
+
+                return a * b > 0 || a == b ? 0 : Vector2.Dot(from + (to - from) * (a / (a - b)), along);
+            }
+        }
+
         /// <summary>
         /// Whether two keycaps, by their place in <see cref="KeyPositions"/>, are next to each other, corners included.
         /// </summary>
@@ -167,13 +197,13 @@ namespace typebeat.Game.Screens.Menu
         }
 
         /// <summary>
-        /// Which way every keycap shoots out its lines, in turns clockwise from the right. They go round in the order the keycaps
+        /// Which side the lines of every keycap come from, in turns clockwise from the right. They go round in the order the keycaps
         /// are in about the middle of the keyboard on screen in pose 2, but evenly spaced: few keycaps are above or below it.
         /// </summary>
         public static readonly IReadOnlyList<float> KeyDirections = Geometry.CreateKeyDirections();
 
         /// <summary>
-        /// The lines the keycaps shoot out, behind the keyboard.
+        /// The lines the keycaps light up for, behind the keyboard.
         /// </summary>
         public IntroLines Lines { get; }
 
@@ -562,10 +592,19 @@ namespace typebeat.Game.Screens.Menu
 
             public static float[] CreateKeyWidths() => layout.SelectMany(row => row.Select(key => key.width)).ToArray();
 
-            public static float[] CreateKeyDirections()
+            /// <summary>
+            /// The outlined keyboard in pose 2 about the origin, one unit across.
+            /// </summary>
+            public static List<Face> CreateRestFaces()
             {
                 var faces = new List<Face>();
                 Project(REST_SPIN, REST_TILT, REST_ELEVATION, CAMERA_DISTANCE, focal_per_width, Vector2.Zero, true, faces);
+                return faces;
+            }
+
+            public static float[] CreateKeyDirections()
+            {
+                var faces = CreateRestFaces();
 
                 int count = layout.Sum(row => row.Length);
                 float[] actual = new float[count];

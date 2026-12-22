@@ -56,21 +56,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void EachTimeOneLightsUpItShootsOutALineInADirectionOfItsOwn([Values(1, 2, 3)] int seed)
+        public void EachLightsUpAsALineOfItsOwnReachesTheKeyboard([Values(1, 2, 3)] int seed)
         {
             var lights = new IntroKeyLights(duration, new Random(seed).Next);
-            IReadOnlyList<(float Direction, float Travelled)> sent = Array.Empty<(float, float)>();
+            IReadOnlyList<(float Direction, float Edge, float Left)> sent = Array.Empty<(float, float, float)>();
 
-            for (int time = 0; time < duration; time++)
+            for (int time = -(int)IntroKeyLights.TRAVEL; time < duration; time++)
             {
                 var lines = lights.LinesAt(time);
 
                 Assert.That(lines.Take(sent.Count).Select(line => line.Direction), Is.EqualTo(sent.Select(line => line.Direction)), "they fly straight");
-                Assert.That(lines.Zip(sent, (now, before) => now.Travelled > before.Travelled), Is.All.True, "and keep going");
+                Assert.That(lines.Zip(sent, (now, before) => now.Left < before.Left), Is.All.True, "and keep coming in");
+                Assert.That(lines.Skip(sent.Count).Select(line => line.Left), Is.All.InRange(0.99f, 1), "from off the screen");
+
+                int justArrived = lines.Count(line => line.Left <= 0 && line.Left > (float)(-IntroKeyLights.LIGHT_LENGTH / IntroKeyLights.TRAVEL));
+                Assert.That(lights.LitAt(time), Has.Count.EqualTo(justArrived), $"at {time} ms");
+
                 sent = lines;
             }
 
-            Assert.That(lights.LinesAt(duration).Select(line => line.Direction).Distinct().Count(), Is.EqualTo(lights.Count));
+            Assert.That(sent.Select(line => line.Direction).Distinct().Count(), Is.EqualTo(sent.Count));
+            Assert.That(sent.Count(line => line.Left > 0), Is.GreaterThan(30), "and more are still on their way at the end");
         }
 
         [Test]

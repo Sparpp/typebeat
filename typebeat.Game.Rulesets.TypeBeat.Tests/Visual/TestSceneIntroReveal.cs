@@ -18,7 +18,7 @@ using osuTK;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// The end of the intro: the keyboard stays and grows, its keycaps lighting up and shooting out lines, until the logo comes up, under the white flash and
+    /// The end of the intro: the keyboard stays and grows, its keycaps lighting up as lines come in, until the logo comes up, under the white flash and
     /// never on its own for a frame before it.
     /// </summary>
     public partial class TestSceneIntroReveal : OsuTestScene
@@ -40,7 +40,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private float widthBeforeLogo;
 
         /// <summary>
-        /// How many lines the keycaps had shot out in the last frame before the logo showed.
+        /// How many lines had set out by the last frame before the logo showed.
         /// </summary>
         private int linesBeforeLogo;
 
@@ -120,7 +120,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("with the keyboard there until then", () => keyboardBeforeLogo);
             AddAssert("growing from the size it came in at", () => widthBeforeLogo, () => Is.GreaterThan(IntroKeyboard.START_WIDTH));
             AddAssert("and its keycaps lighting up all over it", () => keysLit.Count, () => Is.GreaterThan(30));
-            AddAssert("and lines shooting out all round it", () => linesBeforeLogo, () => Is.GreaterThan(75));
+            AddAssert("and lines coming in all round it", () => linesBeforeLogo, () => Is.GreaterThan(75));
             AddAssert("under the flash at full strength from its first frame", () => flashOverLogo[0], () => Is.EqualTo(1).Within(0.01));
 
             AddStep("restore the game", () =>

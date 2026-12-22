@@ -10,8 +10,8 @@ namespace typebeat.Game.Screens.Menu
     /// <summary>
     /// Which keycaps of the <see cref="IntroKeyboard"/> are lit up as the intro builds up to the reveal: one now and then at
     /// first, then steadily more at a time and more often, until over half of them are lit at the end. Which ones is random: see
-    /// <see cref="IntroKeyPicker"/>. Each time one lights up it also shoots out a line, one of the <see cref="IntroLines"/>, which
-    /// flies off the screen.
+    /// <see cref="IntroKeyPicker"/>. Each lights up as a line of its own, one of the <see cref="IntroLines"/>, reaches the
+    /// keyboard.
     /// </summary>
     public class IntroKeyLights
     {
@@ -33,15 +33,18 @@ namespace typebeat.Game.Screens.Menu
         private const double starting_rate = lit_at_start / LIGHT_LENGTH;
 
         /// <summary>
-        /// How long the front of a line takes to get as far from the middle of the screen as a corner (ms).
+        /// How long before its keycap lights up a line sets out (ms). Its front has as far to go as from the middle of the screen to a
+        /// corner, so it starts off the screen.
         /// </summary>
-        private const double travel = 200;
+        public const double TRAVEL = 200;
 
         /// <summary>
-        /// How many times a keycap lights up in the whole build up, which is also how many lines are shot out.
+        /// How many lines set out in the whole build up. The last of them are still on their way at the end, so their keycaps never
+        /// light up.
         /// </summary>
         public int Count { get; }
 
+        private readonly double duration;
         private readonly double growth;
         private readonly IntroKeyPicker picker;
 
@@ -51,17 +54,23 @@ namespace typebeat.Game.Screens.Menu
         private readonly List<int> keys = new List<int>();
 
         /// <summary>
-        /// Which way each of <see cref="keys"/> shot out its line, as one of <see cref="Count"/> all round, clockwise from the right.
+        /// Which side the line of each of <see cref="keys"/> comes from, as one of <see cref="Count"/> all round, clockwise from the right.
         /// </summary>
         private readonly List<int> directions = new List<int>();
+
+        /// <summary>
+        /// How far from the middle each of those lines reaches the keyboard, as it is when it does, of the width of the screen.
+        /// </summary>
+        private readonly List<float> edges = new List<float>();
 
         /// <param name="duration">How long the build up takes, in ms.</param>
         /// <param name="random">Gives a random number from 0 up to, but not including, the number it is given.</param>
         public IntroKeyLights(double duration, Func<int, int> random)
         {
+            this.duration = duration;
             growth = Math.Log(speed_up) / duration;
             picker = new IntroKeyPicker(random);
-            Count = startedBy(duration);
+            Count = startedBy(duration + TRAVEL);
         }
 
         /// <summary>
@@ -77,14 +86,15 @@ namespace typebeat.Game.Screens.Menu
         }
 
         /// <summary>
-        /// The lines shot out by <paramref name="time"/>, as <see cref="IntroLines.Sent"/>.
+        /// The lines that have set out by <paramref name="time"/>, as <see cref="IntroLines.Sent"/>. The first do so <see cref="TRAVEL"/>
+        /// before the first keycap lights up.
         /// </summary>
-        public IReadOnlyList<(float Direction, float Travelled)> LinesAt(double time)
+        public IReadOnlyList<(float Direction, float Edge, float Left)> LinesAt(double time)
         {
-            int started = startedBy(time);
+            int setOut = startedBy(time + TRAVEL);
 
-            lightUp(started);
-            return directions.Take(started).Select((direction, i) => ((direction + 0.5f) / Count, (float)Math.Max(0, (time - startOf(i)) / travel))).ToArray();
+            lightUp(setOut);
+            return Enumerable.Range(0, setOut).Select(i => (turnsOf(directions[i]), edges[i], (float)((startOf(i) - time) / TRAVEL))).ToArray();
         }
 
         /// <summary>
@@ -95,15 +105,19 @@ namespace typebeat.Game.Screens.Menu
             // One that lights up while others are still lit is never one of those.
             while (keys.Count < count)
             {
-                int stillLit = startedBy(startOf(keys.Count) - LIGHT_LENGTH);
+                // Past the end, where they would no longer be seen, there can be more than there are keycaps.
+                int stillLit = Math.Max(startedBy(startOf(keys.Count) - LIGHT_LENGTH), keys.Count - (IntroKeyboard.KeyPositions.Count - 1));
                 keys.Add(picker.Pick(keys.GetRange(stillLit, keys.Count - stillLit)));
+
+                double start = startOf(keys.Count - 1);
                 directions.Add(pickDirection(keys[^1]));
+                edges.Add(IntroKeyboard.EdgeAt(turnsOf(directions[^1])) * IntroKeyboard.WidthAt(start / duration));
             }
         }
 
         /// <summary>
-        /// Which way <paramref name="key"/> shoots out its line: towards its side of the screen, where no other has yet, clear of the
-        /// ones that have while there is room.
+        /// Which side the line of <paramref name="key"/> comes from: its side of the screen, where no other has yet, clear of the ones
+        /// that have while there is room.
         /// </summary>
         private int pickDirection(int key)
         {
@@ -119,6 +133,8 @@ namespace typebeat.Game.Screens.Menu
                    .ThenBy(direction => apart(direction, towards))
                    .First();
         }
+
+        private float turnsOf(int direction) => (direction + 0.5f) / Count;
 
         /// <summary>
         /// How many directions lie between two, the short way round.
