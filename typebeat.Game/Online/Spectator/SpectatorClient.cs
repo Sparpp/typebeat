@@ -77,6 +77,19 @@ namespace typebeat.Game.Online.Spectator
         public event Action<int, SpectatorState>? OnUserFinishedPlaying;
 
         /// <summary>
+        /// Called when this client's connection has come back, a user who was playing when it dropped is
+        /// being watched again, and the server has sent nothing of that play: it ended while this client
+        /// was away. <see cref="WatchedUserStates"/> still has the user as playing;
+        /// <see cref="EndInterruptedSession"/> ends the play.
+        /// </summary>
+        /// <remarks>
+        /// Not certain for a play whose player lost their connection too (they may be about to stream the
+        /// rest of it as a new session, see <see cref="resumeStream"/>), so whether to end it is left to
+        /// whoever is watching.
+        /// </remarks>
+        public event Action<int>? OnInterruptedSessionNotResent;
+
+        /// <summary>
         /// Called whenever a user-submitted score has been fully processed.
         /// </summary>
         public event Action<int, long>? OnUserScoreProcessed;
@@ -144,6 +157,19 @@ namespace typebeat.Game.Online.Spectator
         /// </summary>
         private readonly Dictionary<int, SessionResumption> resumptions = new Dictionary<int, SessionResumption>();
 
+        /// <summary>
+        /// Counts the times the connection dropped, so the answer to a watch asked for on an earlier
+        /// connection is ignored.
+        /// </summary>
+        private int connectionDrops;
+
+        /// <summary>
+        /// How long after the server has answered a watch, in milliseconds, a session it did not send again
+        /// is taken to have ended. The server sends a session in progress before it answers, but the two
+        /// are not handed over in a guaranteed order.
+        /// </summary>
+        private const double resend_grace = 1000;
+
         private double lastPurgeTime;
 
         private Task? lastSend;
@@ -173,6 +199,8 @@ namespace typebeat.Game.Online.Spectator
                 }
                 else
                 {
+                    connectionDrops++;
+
                     if (isPlaying)
                         interruptStream();
 
@@ -236,6 +264,37 @@ namespace typebeat.Game.Online.Spectator
             });
 
             return Task.CompletedTask;
+        }
+
+        /// <summary>
+        /// Once the server has answered the watch of <paramref name="userId"/>: check whether it sent the
+        /// session again that they were playing when the connection dropped, if there was one.
+        /// </summary>
+        private void checkInterruptedSessionResent(int userId, int drops) => Scheduler.AddDelayed(() =>
+        {
+            if (IsConnected.Value && drops == connectionDrops && interruptedSessions.ContainsKey(userId))
+                OnInterruptedSessionNotResent?.Invoke(userId);
+        }, resend_grace);
+
+        /// <summary>
+        /// End the play <paramref name="userId"/> was in when this client's connection dropped, as one that
+        /// was quit (see <see cref="OnInterruptedSessionNotResent"/>).
+        /// </summary>
+        public void EndInterruptedSession(int userId)
+        {
+            Debug.Assert(ThreadSafety.IsUpdateThread);
+
+            if (!interruptedSessions.TryGetValue(userId, out var interrupted))
+                return;
+
+            ((ISpectatorClient)this).UserFinishedPlaying(userId, new SpectatorState
+            {
+                BeatmapID = interrupted.State.BeatmapID,
+                RulesetID = interrupted.State.RulesetID,
+                Mods = interrupted.State.Mods,
+                State = SpectatedUserState.Quit,
+                MaximumStatistics = interrupted.State.MaximumStatistics,
+            });
         }
 
         private void beginSession(int userId, SpectatorState state)
@@ -575,7 +634,8 @@ namespace typebeat.Game.Online.Spectator
                 return;
             }
 
-            WatchUserInternal(userId).FireAndForget();
+            int drops = connectionDrops;
+            WatchUserInternal(userId).FireAndForget(() => checkInterruptedSessionResent(userId, drops));
         }
 
         public void StopWatchingUser(int userId)

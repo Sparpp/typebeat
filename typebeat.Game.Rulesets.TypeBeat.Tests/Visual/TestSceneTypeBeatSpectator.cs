@@ -554,6 +554,38 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
+        /// The watcher's connection drops, and the play ends before it is back. The server has nothing to
+        /// send for a play that is over, so the watch used to hold at its newest frame for good. It ends
+        /// instead, and the user's next play is watched as any other.
+        /// </summary>
+        [TestCase(SpectatedUserState.Passed)]
+        [TestCase(SpectatedUserState.Quit)]
+        public void TestAPlayThatEndsWhileTheWatcherIsDisconnectedEndsTheWatch(SpectatedUserState how)
+        {
+            var first = stream().Take(6).ToArray();
+
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            AddStep("user plays the start of line 0", () => spectatorClient.SendFrames(streaming_user_id, first));
+
+            loadSpectatorScreen();
+            waitForPlayer();
+            AddUntilStep("watcher holds at the newest frame", () => waitingOnFrames && frameStableTime >= first[^1].Time);
+
+            AddStep("the watcher's connection drops", () => ((IStatefulUserHubClient)spectatorClient).DisconnectRequested());
+            AddUntilStep("disconnected", () => !spectatorClient.IsConnected.Value);
+            AddStep("the play ends meanwhile", () => spectatorClient.SendEndPlay(streaming_user_id, how));
+            AddAssert("still in the player", () => Stack.CurrentScreen is SoloSpectatorPlayer);
+
+            AddStep("the connection comes back", () => spectatorClient.Reconnect());
+            AddUntilStep("back on the spectator screen", () => Stack.CurrentScreen is SoloSpectatorScreen);
+            AddAssert("the user is not playing any more", () => spectatorClient.WatchedUserStates[streaming_user_id].State, () => Is.EqualTo(SpectatedUserState.Quit));
+
+            AddStep("user starts another play", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            AddStep("user plays the start", () => spectatorClient.SendFrames(streaming_user_id, first));
+            waitForPlayer();
+        }
+
+        /// <summary>
         /// A bundle with no frames is not one the game sends, and has no time to place its statistics
         /// header at: the live score (the multiplayer leaderboard's) ignores it rather than throwing on
         /// the update thread, and follows the stream on.

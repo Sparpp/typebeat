@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions;
+using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -42,6 +43,9 @@ namespace typebeat.Game.Screens.Play
 
         [Resolved]
         private BeatmapManager beatmaps { get; set; } = null!;
+
+        [Resolved]
+        private SpectatorClient spectatorClient { get; set; } = null!;
 
         [Resolved]
         private BeatmapModelDownloader beatmapDownloader { get; set; } = null!;
@@ -183,6 +187,14 @@ namespace typebeat.Game.Screens.Play
         {
             base.LoadComplete();
             automaticDownload.Current.BindValueChanged(_ => checkForAutomaticDownload());
+            spectatorClient.OnInterruptedSessionNotResent += endInterruptedSession;
+        }
+
+        // The play can't be watched on from here even if it does go on: its stream would open part-way in.
+        private void endInterruptedSession(int userId)
+        {
+            if (userId == targetUser.Id)
+                spectatorClient.EndInterruptedSession(userId);
         }
 
         protected override void OnNewPlayingUserState(int userId, SpectatorState spectatorState) => Schedule(() =>
@@ -340,6 +352,14 @@ namespace typebeat.Game.Screens.Play
         {
             previewTrackManager.StopAnyPlaying(this);
             base.OnSuspending(e);
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            base.Dispose(isDisposing);
+
+            if (spectatorClient.IsNotNull())
+                spectatorClient.OnInterruptedSessionNotResent -= endInterruptedSession;
         }
     }
 }
