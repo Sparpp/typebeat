@@ -139,7 +139,7 @@ namespace typebeat.Game.Beatmaps
         /// file list is only correct on the managed set the importer holds, which the song select card never sees.
         /// </para>
         /// <para>
-        /// Recorded by <see cref="RecordLocalFileManifest()"/> at import and on the changed update branch, and
+        /// Recorded by <see cref="RecordLocalFileManifest()"/> at import and on both update branches, and
         /// backfilled for every existing set from its own file list by realm schema 65. It is copied by the detach
         /// mapper (a plain scalar), so the carousel sees the real value.
         /// </para>
@@ -164,7 +164,7 @@ namespace typebeat.Game.Beatmaps
 
         /// <summary>
         /// Records the LOCAL copy's tracked-file manifest from the live file list. Called where the MANAGED set is
-        /// in hand (import, which the no-change update branch also lands in, and the changed update branch): it reads <see cref="Files"/>, which is only populated on
+        /// in hand (import, and both update branches): it reads <see cref="Files"/>, which is only populated on
         /// a managed set (see <see cref="LocalFileManifest"/>).
         /// </summary>
         public void RecordLocalFileManifest() => RecordLocalFileManifest(SetFileManifest.Of(this));

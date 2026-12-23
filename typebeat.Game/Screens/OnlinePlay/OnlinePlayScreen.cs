@@ -161,7 +161,8 @@ namespace typebeat.Game.Screens.OnlinePlay
             {
                 var subScreen = (Screen)screenStack.CurrentScreen;
 
-                subScreen.Exit();
+                // subScreen.Exit() does nothing while the screen is still loading.
+                screenStack.Exit();
 
                 // If it's still current after calling Exit(), it must have blocked OnExiting().
                 if (subScreen.IsCurrentScreen())

@@ -50,7 +50,7 @@ namespace typebeat.Game.Screens.Select
         [Resolved]
         private RealmAccess realm { get; set; } = null!;
 
-        private Live<BeatmapInfo> beatmap = null!;
+        private Live<BeatmapInfo>? beatmap;
 
         [BackgroundDependencyLoader]
         private void load(OsuColour colour)
@@ -78,9 +78,10 @@ namespace typebeat.Game.Screens.Select
         private void beatmapChanged()
         {
             this.HidePopover();
-            Enabled.Value = !workingBeatmap.IsDefault;
-            if (!workingBeatmap.IsDefault)
-                beatmap = realm.Run(r => r.Find<BeatmapInfo>(workingBeatmap.Value.BeatmapInfo.ID)!.ToLive(realm));
+
+            // null with no map selected, and right after an update that replaced its row.
+            beatmap = realm.Run(r => r.Find<BeatmapInfo>(workingBeatmap.Value.BeatmapInfo.ID)?.ToLive(realm));
+            Enabled.Value = beatmap != null;
         }
 
         protected override void Update()
@@ -89,7 +90,8 @@ namespace typebeat.Game.Screens.Select
             popoverTarget.Size = new Vector2(DrawHeight, DrawWidth);
         }
 
-        private osu.Framework.Graphics.UserInterface.Popover createPopover() => new Popover(this, beatmap.Value.Detach())
+        // no list in the moment between an update removing the row and song select choosing another map.
+        private osu.Framework.Graphics.UserInterface.Popover? createPopover() => beatmap!.Value is not { IsValid: true } row ? null : new Popover(this, row.Detach())
         {
             ColourProvider = colourProvider,
             SongSelect = songSelect,
@@ -106,7 +108,7 @@ namespace typebeat.Game.Screens.Select
                 this.button = button;
             }
 
-            public osu.Framework.Graphics.UserInterface.Popover GetPopover() => button.createPopover();
+            public osu.Framework.Graphics.UserInterface.Popover? GetPopover() => button.createPopover();
         }
     }
 }

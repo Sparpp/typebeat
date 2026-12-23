@@ -387,6 +387,14 @@ namespace typebeat.Game.Screens.Edit.Submission
                 return;
             }
 
+            // .NET refuses these in the header that names a changed file. Deleted names are form values, which take any.
+            if (filesToUpdate.Any(f => f.IndexOfAny(['"', '\r', '\n', '\0']) >= 0))
+            {
+                log("A changed file has a name that a patch cannot carry");
+                await replaceBeatmapSet().ConfigureAwait(true);
+                return;
+            }
+
             var changedFiles = new Dictionary<string, byte[]>();
 
             foreach (string file in filesToUpdate)

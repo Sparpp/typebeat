@@ -64,6 +64,9 @@ namespace typebeat.Game.Beatmaps
                     // Transfer local values which should be persisted across a beatmap update.
                     s.DateAdded = originalDateAdded;
 
+                    // The record can be from before vocals were added in the editor.
+                    s.RecordLocalFileManifest();
+
                     // Re-run processing even in this case. We might have outdated metadata.
                     ProcessBeatmap?.Invoke(s, MetadataLookupScope.OnlineFirst);
                 });
@@ -242,8 +245,7 @@ namespace typebeat.Game.Beatmaps
 
             // Record the local file manifest while the MANAGED set is in hand (its file list is
             // populated here; it is stripped on detach, which is what the carousel/predicate sees).
-            // Covers a fresh import and the no-change branch of ImportAsUpdate, both of which land
-            // here via Import(); the changed branch records it separately.
+            // Covers a fresh import; both branches of ImportAsUpdate record it themselves.
             model.RecordLocalFileManifest();
 
             ProcessBeatmap?.Invoke(model, parameters.Batch ? MetadataLookupScope.LocalCacheFirst : MetadataLookupScope.OnlineFirst);
