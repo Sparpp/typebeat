@@ -1572,8 +1572,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// pressed or released mid-drag cannot switch the gesture out from under the mapper's hand. The
         /// promotion lands on RELEASE, because the span it needs is only known once the divider has come
         /// to rest, and it is a no-op (leaving the plain re-time the drag already made) wherever a rest
-        /// cannot sit - which includes a word that already carries one, so a SHIFT+drag there is simply an
-        /// ordinary re-time, with no preview to promise otherwise.</para>
+        /// cannot sit, with no preview to promise otherwise.</para>
         ///
         /// <para>While such a drag sweeps, the rest it would author is DRAWN as it grows: a greyed band
         /// (the word strip's own rest fill) reaching from where the divider stood to where the cursor
@@ -1600,11 +1599,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             private BeatmapLanguage appearanceLanguage;
             private bool appearanceOriginalView;
 
-            // Shift latched at drag start, and the run of the drag the promotion needs: where the
-            // divider STARTED (the rest's near edge) and where it was last dragged to (its far edge).
+            // Shift latched at drag start, and where the divider STARTED (the rest's near edge).
             private bool promote;
             private double promotedFrom;
-            private double draggedTo;
 
             [Resolved]
             private EditorBeatmap editorBeatmap { get; set; } = null!;
@@ -1751,52 +1748,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 promotionBand.X = left - X + Width / 2;
                 promotionBand.Width = Math.Max(0, right - left);
 
-                float wanted = wouldAuthor(now) ? 0.6f : 0f;
+                float wanted = TypeBeatEditorOperations.WithPromotedRest(hitObject.Line.Units[unitIndex], boundaryIndex, promotedFrom, now) != null ? 0.6f : 0f;
 
                 // Only re-aimed when it is actually somewhere else, so the fade is not restarted every
                 // frame (which would never let it arrive).
                 if (Math.Abs(promotionBand.Alpha - wanted) > 0.01f)
                     promotionBand.FadeTo(wanted, promotion_fade_ms, wanted > 0 ? Easing.OutQuint : Easing.Out);
-            }
-
-            /// <summary>
-            /// Whether releasing here would really author a rest, which is what the preview promises: the
-            /// sweep must be long enough to be one AND the rest it makes must fit among the word's own
-            /// breaths (see <see cref="TypeBeatEditorOperations.ExtendSubdivisionIntoPause"/>). The second
-            /// half is asked through the SAME derivation the operation uses, so the preview cannot promise
-            /// a rest the release would refuse.
-            /// </summary>
-            private bool wouldAuthor(double now)
-            {
-                if (Math.Abs(now - promotedFrom) < TypeBeatEditorOperations.MIN_SYLLABLE_MS)
-                    return false;
-
-                var units = hitObject.Line.Units;
-
-                if (unitIndex < 0 || unitIndex >= units.Count)
-                    return false;
-
-                var unit = units[unitIndex];
-                double min = TypeBeatEditorOperations.MIN_SYLLABLE_MS;
-
-                if (unit.EndTime - unit.StartTime < min * 3)
-                    return false;
-
-                double start = Math.Clamp(Math.Min(promotedFrom, now), unit.StartTime + min, unit.EndTime - min * 2);
-                double end = Math.Clamp(Math.Max(promotedFrom, now), start + min, unit.EndTime - min);
-
-                if (end - start < min || boundaryTime() is not double boundary)
-                    return false;
-
-                var splits = Gameplay.SyllableSegments.SplitsFor(unit);
-
-                if (boundaryIndex >= splits.Count)
-                    return false;
-
-                var candidate = new WordPause(start, end, splits[boundaryIndex]);
-
-                return Gameplay.PausedWord.UsableRests(unit.Text, unit.StartTime, unit.EndTime, unit.Pauses.Append(candidate)).Count
-                       == unit.Pauses.Count + 1;
             }
 
             protected override bool OnHover(HoverEvent e)
@@ -1850,7 +1807,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // updatePromotionBand, which only previews a rest the release would really author.
                 promote = e.ShiftPressed && from.HasValue;
                 promotedFrom = from ?? 0;
-                draggedTo = promotedFrom;
                 state.BeginInteraction();
                 editorBeatmap.BeginChange();
                 baseline = DragBaseline.Capture(editorBeatmap);
@@ -1860,7 +1816,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             protected override void OnDrag(DragEvent e)
             {
                 baseline?.Restore();
-                draggedTo = strip.SnapToGrid(strip.TimeAt(strip.ToLocalSpace(e.ScreenSpaceMousePosition).X));
+                double draggedTo = strip.SnapToGrid(strip.TimeAt(strip.ToLocalSpace(e.ScreenSpaceMousePosition).X));
 
                 TypeBeatEditorOperations.SetSyllableBoundary(editorBeatmap, hitObject, unitIndex, boundaryIndex, draggedTo);
             }
@@ -1869,8 +1825,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             {
                 // The promotion is a modifier on the WHOLE gesture: the divider re-timed exactly as a
                 // plain drag re-times it, and only on release does the span it swept become a rest.
-                if (promote)
-                    TypeBeatEditorOperations.ExtendSubdivisionIntoPause(editorBeatmap, hitObject, unitIndex, boundaryIndex, promotedFrom, draggedTo);
+                // It ends where the divider stopped, as previewed: the cursor may have run on past a neighbour.
+                if (promote && boundaryTime() is double to)
+                    TypeBeatEditorOperations.ExtendSubdivisionIntoPause(editorBeatmap, hitObject, unitIndex, boundaryIndex, promotedFrom, to);
 
                 promote = false;
                 baseline = null;
