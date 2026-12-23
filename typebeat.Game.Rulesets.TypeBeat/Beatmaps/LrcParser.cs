@@ -89,7 +89,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 return result;
 
             // Stable sort by time so duplicated leading tags keep insertion order at ties.
-            entries.Sort((a, b) => a.Time.CompareTo(b.Time));
+            entries = entries.OrderBy(e => e.Time).ToList();
 
             // Indices of entries that carry real (non-empty normalized) text, or an ORIGINAL the
             // romaniser could not spell (backlog 330), which is a lyric line and not a terminator.

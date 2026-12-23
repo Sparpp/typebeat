@@ -561,6 +561,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         #endregion
 
         [Test]
+        public void LinesOnOneTimestampKeepTheirOrderInTheFile()
+        {
+            string[] texts = Enumerable.Range(0, 24).Select(i => $"{(i % 2 == 0 ? "first" : "second")} {(char)('a' + i / 2)}").ToArray();
+            string lrc = string.Concat(texts.Select((text, i) => $"[00:{i / 2 * 3 + 1:00}.00]{text}\n"));
+
+            Assert.That(LrcParser.Parse(lrc).Select(l => l.RawText), Is.EqualTo(texts));
+        }
+
+        [Test]
         public void LastLineWithoutTerminatorGetsDefaultDuration()
         {
             var lines = LrcParser.Parse("[00:01.00] only line without terminator\n");
