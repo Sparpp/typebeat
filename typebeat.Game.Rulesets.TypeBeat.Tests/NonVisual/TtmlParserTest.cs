@@ -133,6 +133,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(lines.Single().BackingVocals.Select(w => w.Text), Is.EqualTo(new[] { "I", "still", "see" }), "it is the line's backing vocals (backlog 445)");
         }
 
+        /// <summary>A translation or a romanisation written inside its line is never lyric text, in the line or in its backing vocals.</summary>
+        [Test]
+        public void TranslationsAndRomanisationsInsideALineAreLeftOut()
+        {
+            const string annotated =
+                """
+                <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><body><div>
+                  <p begin="1.000" end="4.000"><span begin="1.000" end="2.000">hello</span> <span begin="2.000" end="3.000">world</span><span ttm:role="x-bg"><span begin="3.000" end="3.500">(ooh)</span><span ttm:role="x-translation" xml:lang="fr">oh</span></span><span ttm:role="x-translation" xml:lang="fr">bonjour le monde</span><span ttm:role="x-roman">harou</span></p>
+                  <p begin="4.000" end="8.000">good night<span ttm:role="x-translation" xml:lang="fr">bonne nuit</span></p>
+                </div></body></tt>
+                """;
+
+            Assert.That(TtmlParser.TryParse(annotated, out IReadOnlyList<LyricLine> lines, out _), Is.True);
+            Assert.That(lines.Select(l => l.RawText), Is.EqualTo(new[] { "hello world", "good night" }));
+            Assert.That(lines[0].BackingVocals.Select(w => w.Text), Is.EqualTo(new[] { "ooh" }));
+        }
+
         [Test]
         public void LineTimedDocumentIsLeftLineLevelAndInterpolated()
         {

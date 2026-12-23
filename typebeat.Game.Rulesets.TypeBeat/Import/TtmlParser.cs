@@ -647,7 +647,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// Flattens a line into timed pieces. Text nodes inherit the span above them; a &lt;span&gt;
         /// carries its own begin/end and recurses into its children when it has any, so a word group
         /// whose syllables are themselves spans keeps the syllables' own stamps while a plain span
-        /// is one piece. A backing-vocal span is skipped with everything under it.
+        /// is one piece. A backing-vocal span is skipped with everything under it, and so is a
+        /// translation or a romanisation written inside the line (<see cref="isAnnotation"/>).
         /// </summary>
         private static void collectPieces(XElement element, double? inheritedStart, double? inheritedEnd, List<Piece> pieces, List<Piece>? backing = null, int depth = 0)
         {
@@ -663,6 +664,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     case XText text:
                         if (text.Value.Length > 0)
                             pieces.Add(new Piece(text.Value, inheritedStart, inheritedEnd));
+                        break;
+
+                    case XElement annotation when isAnnotation(annotation):
                         break;
 
                     case XElement span when span.Name.LocalName == "span":
@@ -966,6 +970,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             string? role = readAttribute(element, "role");
             return role != null && role.StartsWith("x-bg", StringComparison.OrdinalIgnoreCase);
         }
+
+        /// <summary>
+        /// Whether an element repeats its line in another language or alphabet (<c>x-translation</c>,
+        /// <c>x-roman</c>) rather than being part of what is sung.
+        /// </summary>
+        private static bool isAnnotation(XElement element)
+            => readAttribute(element, "role") is string role
+               && (role.StartsWith("x-translation", StringComparison.OrdinalIgnoreCase) || role.StartsWith("x-roman", StringComparison.OrdinalIgnoreCase));
 
         /// <summary>The first stated start (or end) among a word's fragments, for a line that states no span of its own.</summary>
         private static double? firstTime(List<WordBuffer> words, bool useStart)
