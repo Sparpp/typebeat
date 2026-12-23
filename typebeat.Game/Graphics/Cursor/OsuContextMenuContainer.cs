@@ -13,7 +13,21 @@ namespace typebeat.Game.Graphics.Cursor
     {
         private OsuContextMenu menu = null!;
 
+        /// <summary>
+        /// Whether the menu shows all of its items at once, and only scrolls when there is no room for them in this container.
+        /// A menu opened from one of its items is not affected, as that may list anything.
+        /// </summary>
+        public bool ShowWholeMenu { get; init; }
+
         protected override Menu CreateMenu() => menu = new OsuContextMenu(true);
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (ShowWholeMenu)
+                menu.MaxHeight = DrawHeight;
+        }
 
         public void CloseMenu()
         {

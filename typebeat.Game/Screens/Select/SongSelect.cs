@@ -298,6 +298,7 @@ namespace typebeat.Game.Screens.Select
                     Child = new OsuContextMenuContainer
                     {
                         RelativeSizeAxes = Axes.Both,
+                        ShowWholeMenu = true,
                         Child = new PopoverContainer
                         {
                             RelativeSizeAxes = Axes.Both,

@@ -7,11 +7,14 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;
+using typebeat.Game.Graphics.Containers;
+using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Localisation;
 using typebeat.Game.Overlays.Music;
 using typebeat.Game.Screens.Select;
@@ -63,13 +66,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
                     for (int i = 0; i < set_count; i++)
                     {
-                        var set = new BeatmapSetInfo();
+                        // Online ones, whose menus have the most items.
+                        var set = new BeatmapSetInfo { OnlineID = 100 + i };
 
                         foreach (string name in new[] { "Normal", "Hard" })
                         {
                             set.Beatmaps.Add(new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata { Title = $"hand {i}", Artist = "test" })
                             {
                                 DifficultyName = name,
+                                OnlineID = 1000 + i * 10 + set.Beatmaps.Count,
                                 BeatmapSet = set,
                             });
                         }
@@ -222,6 +227,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 return songSelect.GetForwardActions(beatmapOf(card)).Select(i => i.Text.Value.ToString()).Except(card.ContextMenuItems.Select(i => i.Text.Value.ToString()));
             }, () => Is.Empty);
             AddAssert("and deleting the mapset", () => spreadDifficulties()[0].ContextMenuItems.Last().Text.Value.ToString(), () => Is.EqualTo(CommonStrings.DeleteWithConfirmation.ToString()));
+        }
+
+        [Test]
+        public void TestRightClickMenuOfADifficultyDoesNotScroll()
+        {
+            OsuContextMenu menu() => songSelect.ChildrenOfType<OsuContextMenu>().Single(m => m.State == MenuState.Open);
+
+            AddStep("right click a difficulty", () =>
+            {
+                InputManager.MoveMouseTo(spreadDifficulties()[0].ToScreenSpace(new Vector2(30, 60)));
+                InputManager.Click(MouseButton.Right);
+            });
+            AddUntilStep("the menu is open, and a long one", () => menu().ChildrenOfType<OsuScrollContainer>().First().ScrollContent.DrawHeight, () => Is.GreaterThan(250));
+            AddUntilStep("all of it shows", () => menu().DrawHeight, () => Is.EqualTo(menu().ChildrenOfType<OsuScrollContainer>().First().ScrollContent.DrawHeight).Within(0.5f));
+            AddAssert("on the screen", () => songSelect.ScreenSpaceDrawQuad.AABBFloat.Contains(menu().ScreenSpaceDrawQuad.TopLeft)
+                                             && songSelect.ScreenSpaceDrawQuad.AABBFloat.Contains(menu().ScreenSpaceDrawQuad.BottomRight));
         }
 
         /// <summary>
