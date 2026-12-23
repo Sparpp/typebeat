@@ -9,7 +9,6 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Input.Events;
 using typebeat.Game.Configuration;
 using typebeat.Game.Graphics.UserInterface;
-using typebeat.Game.Overlays;
 
 namespace typebeat.Game.Users.Drawables
 {
@@ -28,15 +27,12 @@ namespace typebeat.Game.Users.Drawables
         }
 
         /// <summary>
-        /// Perform an action in addition to showing the country ranking.
+        /// Perform an action when the flag is clicked.
         /// This should be used to perform auxiliary tasks and not as a primary action for clicking a flag (to maintain a consistent UX).
         /// </summary>
         public Action? Action;
 
         private readonly Bindable<bool> hideFlags = new BindableBool();
-
-        [Resolved]
-        private RankingsOverlay? rankingsOverlay { get; set; }
 
         public UpdateableFlag(CountryCode countryCode = CountryCode.Unknown)
         {
@@ -69,7 +65,6 @@ namespace typebeat.Game.Users.Drawables
         protected override bool OnClick(ClickEvent e)
         {
             Action?.Invoke();
-            rankingsOverlay?.ShowCountry(CountryCode);
             return true;
         }
 

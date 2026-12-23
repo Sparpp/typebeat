@@ -113,9 +113,10 @@ namespace typebeat.Game.Overlays.Settings
             }
 
             [BackgroundDependencyLoader]
-            private void load(ChangelogOverlay? changelog)
+            private void load()
             {
-                Action = () => changelog?.ShowBuild(version);
+                // Left click has nothing to open, but the button stays lit: its context menu copies the version.
+                Enabled.Value = true;
 
                 Add(new OsuSpriteText
                 {

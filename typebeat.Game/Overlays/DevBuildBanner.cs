@@ -4,18 +4,15 @@
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Sprites;
-using osu.Framework.Graphics.Textures;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
-using osuTK;
 
 namespace typebeat.Game.Overlays
 {
     public partial class DevBuildBanner : VisibilityContainer
     {
         [BackgroundDependencyLoader]
-        private void load(OsuColour colours, TextureStore textures)
+        private void load(OsuColour colours)
         {
             AutoSizeAxes = Axes.Both;
 
@@ -24,24 +21,13 @@ namespace typebeat.Game.Overlays
 
             Alpha = 0;
 
-            AddRange(new Drawable[]
+            Add(new OsuSpriteText
             {
-                new OsuSpriteText
-                {
-                    Anchor = Anchor.BottomCentre,
-                    Origin = Anchor.BottomCentre,
-                    Font = OsuFont.Numeric.With(weight: FontWeight.Bold, size: 12),
-                    Colour = colours.YellowDark,
-                    Text = @"DEVELOPER BUILD",
-                },
-                new Sprite
-                {
-                    Anchor = Anchor.BottomCentre,
-                    Origin = Anchor.BottomCentre,
-                    Texture = textures.Get(@"Menu/dev-build-footer"),
-                    Scale = new Vector2(0.4f, 1),
-                    Y = 2,
-                },
+                Anchor = Anchor.BottomCentre,
+                Origin = Anchor.BottomCentre,
+                Font = OsuFont.Numeric.With(weight: FontWeight.Bold, size: 12),
+                Colour = colours.YellowDark,
+                Text = @"DEVELOPER BUILD",
             });
         }
 

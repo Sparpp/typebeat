@@ -100,14 +100,6 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Participants
             this.FadeIn(fade_time);
             var user = slot.User!;
 
-            if (user.Role == MultiplayerRoomUserRole.Referee)
-            {
-                text.Text = "referee";
-                icon.Icon = OsuIcon.EditorWhistle;
-                icon.Colour = colours.BlueLight;
-                return;
-            }
-
             switch (user.State)
             {
                 case MultiplayerUserState.Idle:

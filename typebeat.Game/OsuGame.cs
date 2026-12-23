@@ -1221,8 +1221,6 @@ namespace typebeat.Game
                 Origin = Anchor.TopRight,
             }, rightFloatingOverlayContent.Add, true);
 
-            loadComponentSingleFile(new AccountCreationOverlay(), topMostOverlayContent.Add, true);
-
             loadComponentSingleFile<IDialogOverlay>(dialogOverlay = new DialogOverlay(), topMostOverlayContent.Add, true);
 
             // The chat channels a multiplayer room's chat joins (MatchChatDisplay). Only room channels are served, so there

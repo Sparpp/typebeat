@@ -2,7 +2,6 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.IO.Network;
-using typebeat.Game.Overlays.Rankings;
 using typebeat.Game.Rulesets;
 
 namespace typebeat.Game.Online.API.Requests
