@@ -282,6 +282,67 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
+        /// A commit can also land a frame BEFORE its key: the update has read its keys by the time both halves arrive, and
+        /// still meets the text. When the next key is down as well by the following update, each press types its own letter.
+        /// </summary>
+        [Test]
+        public void TestACommitAheadOfItsKeyIsNotLeftToTheNextPress()
+        {
+            load();
+
+            holdThePairingGrace();
+            AddStep("commit 'a' ahead of its key", () => os.Text("a"));
+            AddWaitStep("let an update see it", 3);
+            AddStep("press A, then B over it, in one update", () =>
+            {
+                os.CommitOnNextPress(null);
+                InputManager.PressKey(Key.A);
+                InputManager.PressKey(Key.B);
+            });
+            AddAssert("typed in the order pressed", () => string.Concat(keystrokes.Select(f => f.Character)), () => Is.EqualTo("ab"));
+
+            // The same with a press that drops its text, and with the key before it still down.
+            AddStep("commit a space ahead of its key", () => os.Text(" "));
+            AddWaitStep("let an update see it", 3);
+            AddStep("press Space, then E, in one update", () =>
+            {
+                os.CommitOnNextPress(null);
+                InputManager.PressKey(Key.Space);
+                InputManager.PressKey(Key.E);
+            });
+            AddAssert("typed in the order pressed", () => string.Concat(keystrokes.Select(f => f.Character)), () => Is.EqualTo("ab e"));
+
+            releaseThePairingGrace();
+            AddStep("release the keys", () =>
+            {
+                foreach (var key in new[] { Key.A, Key.B, Key.Space, Key.E })
+                    InputManager.ReleaseKey(key);
+            });
+        }
+
+        /// <summary>What the OS commits again for a key held down is not taken by the next press, whether the key is still down or just let go.</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TestTheNextPressDoesNotTakeAHeldKeysRepeat(bool stillHeld)
+        {
+            load();
+
+            holdThePairingGrace();
+            AddStep("press and hold A", () => InputManager.PressKey(Key.A));
+            AddStep("the OS repeats it", () => os.Text("a"));
+            AddWaitStep("let an update see it", 3);
+
+            if (!stillHeld)
+                AddStep("release A", () => InputManager.ReleaseKey(Key.A));
+
+            press(Key.B);
+            AddAssert("one 'a' and one 'b'", () => string.Concat(keystrokes.Select(f => f.Character)), () => Is.EqualTo("ab"));
+
+            releaseThePairingGrace();
+            AddStep("release A", () => InputManager.ReleaseKey(Key.A));
+        }
+
+        /// <summary>
         /// A commit can land one frame after its key (the two halves of a keystroke reach the update
         /// thread on different paths, and the update thread can run between them); the press waits
         /// for it and it is typed, once, at the time its KEY went down (TypingEngine.KeyTimeJudgement,

@@ -418,8 +418,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 /// <summary>When an update first saw this commit, on <see cref="pairingClock"/>; NaN until one has.</summary>
                 public double Since = double.NaN;
 
-                /// <summary>Whether no update has seen it yet, i.e. it arrived in the same pump as the keys being handled now.</summary>
-                public bool Fresh = true;
+                /// <summary>Whether a key held down when an update first saw it commits the same, so it may be the OS repeating that key.</summary>
+                public bool Repeat;
 
                 public CommittedText(string text)
                 {
@@ -481,6 +481,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             private readonly object committedLock = new object();
 
+            /// <summary>What the last press of each key committed: what the OS commits again while the key is held.</summary>
+            private readonly Dictionary<Key, string> textOfKey = new Dictionary<Key, string>();
+
+            /// <summary>Whether a key now down commits <paramref name="text"/>, or is not known to commit something else.</summary>
+            private bool heldKeyCommits(string text) => GetContainingInputManager()?.CurrentState.Keyboard.Keys
+                                                                                    .Any(k => TypingKeys.CommitsText(k) && textOfKey.GetValueOrDefault(k, text) == text) == true;
+
             /// <summary>Fresh presses still waiting for their commit, oldest first. Update thread only.</summary>
             private readonly List<PendingPress> waitingPresses = new List<PendingPress>();
 
@@ -506,18 +513,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             }
 
             /// <summary>
-            /// The commit a NEW press produced, if it has already arrived: the oldest one that arrived
-            /// since the last update (the same pump as this key, so almost surely its own), else the
-            /// oldest one still in its grace. Preferring the fresh one is what keeps a press made while
-            /// another key is HELD from claiming a repeat of the held key, and a press after a dead key
-            /// (whose own press committed nothing and is still waiting) from leaving its character to
-            /// that older press.
+            /// The commit a NEW press produced, if it has already arrived: the oldest one that cannot be
+            /// a held key's OS repeat, else the oldest one still in its grace. The last update may have
+            /// seen it already, when both halves of the keystroke arrived after that update had read its
+            /// keys. Taking the oldest is what keeps the letters of two keys pressed close together in
+            /// their order. Taking it here, ahead of the presses already waiting, is what keeps a press
+            /// after a dead key (whose own press committed nothing and is still waiting) from leaving
+            /// its character to that older press.
             /// </summary>
             private string? claimCommittedText()
             {
                 lock (committedLock)
                 {
-                    int index = committed.FindIndex(t => t.Fresh);
+                    int index = committed.FindIndex(t => !t.Repeat);
 
                     if (index < 0 && committed.Count > 0)
                         index = 0;
@@ -540,6 +548,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 {
                     while (waitingPresses.Count > 0 && committed.Count > 0)
                     {
+                        if (waitingPresses[0].Key is Key key)
+                            textOfKey[key] = committed[0].Text;
+
                         (resolved ??= new List<(PendingPress, string?)>()).Add((waitingPresses[0], committed[0].Text));
                         waitingPresses.RemoveAt(0);
                         committed.RemoveAt(0);
@@ -694,10 +705,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 {
                     foreach (var text in committed)
                     {
-                        text.Fresh = false;
-
                         if (double.IsNaN(text.Since))
+                        {
                             text.Since = now;
+                            text.Repeat = heldKeyCommits(text.Text);
+                        }
                     }
 
                     committed.RemoveAll(t => now - t.Since > pairing_grace_ms);
@@ -744,7 +756,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// Registers one fresh press for the pairing and resolves it on the spot when its commit
             /// is already here. Returns whether anything was typed.
             /// </summary>
-            private bool pressFor(PressPlan plan, double time, Key? key = null)
+            private bool pressFor(PressPlan plan, double time, Key key)
             {
                 if (!latinTextInputActive)
                 {
@@ -757,8 +769,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 string? text = playfield.OnScreenKeys ? null : claimCommittedText();
 
                 if (text != null)
+                {
+                    textOfKey[key] = text;
                     return resolvePress(plan, text, time, key);
+                }
 
+                textOfKey.Remove(key);
                 waitingPresses.Add(new PendingPress { Plan = plan, Key = key, Since = pairingNow, KeyTime = time, WallStamp = wallStampNow, Order = keyFrames.LastOrder });
                 return false;
             }
@@ -1022,28 +1038,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// <summary>Carries out the arm the gate chose for a press at <paramref name="time"/>. Returns whether the press is swallowed.</summary>
             private bool perform(TypeBeatKeyOutcome outcome, TypeBeatKeyRoute route, double time)
             {
-                bool freshTextPress = route.FreshTextPress;
+                // The key, when this is a fresh press of one that commits text.
+                Key? textKey = route.FreshTextPress ? route.Press.Key : null;
 
                 switch (outcome)
                 {
                     case TypeBeatKeyOutcome.Swallow:
-                        return dropPress(freshTextPress, time, true);
+                        return dropPress(textKey, time, true);
 
                     case TypeBeatKeyOutcome.FallThroughTyping:
                         pressFor(PressPlan.Type, time, route.Press.Key);
                         return false;
 
                     case TypeBeatKeyOutcome.Erase:
-                        return erase(route.Gesture == TypeBeatAction.EraseWord, freshTextPress, time);
+                        return erase(route.Gesture == TypeBeatAction.EraseWord, textKey, time);
 
                     case TypeBeatKeyOutcome.SelectBackToTypo:
-                        return selectBackToTypo(freshTextPress, time);
+                        return selectBackToTypo(textKey, time);
 
                     case TypeBeatKeyOutcome.SkipLine:
-                        return skipLine(freshTextPress, time);
+                        return skipLine(textKey, time);
 
                     case TypeBeatKeyOutcome.NewLine:
-                        return newLine(route.Press.Key == Key.Space, freshTextPress, time);
+                        return newLine(route.Press.Key == Key.Space, textKey, time);
 
                     case TypeBeatKeyOutcome.TypedNewLine:
                         return pressFor(PressPlan.Type, time, route.Press.Key);
@@ -1063,7 +1080,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                     case TypeBeatKeyOutcome.PositionalDigit:
                         TypingKeys.TryPositionalDigit(route.Press.Key, out char digit);
-                        dropPress(true, time);
+                        dropPress(route.Press.Key, time);
                         TypeLatinText(digit.ToString(), time, route.Press.Key);
                         return true;
 
@@ -1083,12 +1100,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                     case TypeBeatKeyOutcome.FallThrough:
                     default:
-                        return dropPress(freshTextPress, time);
+                        return dropPress(textKey, time);
                 }
             }
 
             /// <summary>A backspace, plain or by word (<paramref name="word"/>), on a play that has something to erase. Swallowed.</summary>
-            private bool erase(bool word, bool freshTextPress, double time)
+            private bool erase(bool word, Key? textKey, double time)
             {
                 // Repeat honoured: hold to erase, monkeytype-style. Only an erase that actually
                 // changed state is recorded.
@@ -1104,11 +1121,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                         record(TypeBeatReplayFrame.BACKSPACE, time);
                 }
 
-                return dropPress(freshTextPress, time, true);
+                return dropPress(textKey, time, true);
             }
 
             /// <summary>The select-back-to-typo gesture. Swallowed, effective or not.</summary>
-            private bool selectBackToTypo(bool freshTextPress, double time)
+            private bool selectBackToTypo(Key? textKey, double time)
             {
                 // Offer the run back to the earliest unfixed mistake for retyping. NOT gated on
                 // AllowWrongInput. The query itself is the gate: it answers -1 when there is
@@ -1125,11 +1142,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (anchor >= 0)
                     playfield.applyRetypeSelection(new RetypeSelection(engine.ActiveLineIndex, anchor, engine.CaretIndex));
 
-                return dropPress(freshTextPress, time, true);
+                return dropPress(textKey, time, true);
             }
 
             /// <summary>The line skip gesture. Swallowed only when it was effective.</summary>
-            private bool skipLine(bool freshTextPress, double time)
+            private bool skipLine(Key? textKey, double time)
             {
                 // GIVE UP THE REST OF THE LINE (backlog 241). One engine call, which parks the
                 // caret past the last cell and lets the roll or the snap carry it onward; the
@@ -1147,10 +1164,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 // parked (or on a line typed out) the engine no-ops and the press falls through
                 // to its global binding, which is what it did before this gesture existed.
                 if (!engine.ProcessEnter(time))
-                    return dropPress(freshTextPress, time);
+                    return dropPress(textKey, time);
 
                 record(TypeBeatReplayFrame.ENTER, time);
-                return dropPress(freshTextPress, time, true);
+                return dropPress(textKey, time, true);
             }
 
             /// <summary>
@@ -1158,15 +1175,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// Enter, through the same engine entry point the replay feed uses for it. Swallowed when
             /// the engine took it; a press the entry window has not opened for falls through.
             /// </summary>
-            private bool newLine(bool space, bool freshTextPress, double time)
+            private bool newLine(bool space, Key? textKey, double time)
             {
                 if (space ? engine.ProcessKey(' ', time) : engine.ProcessEnter(time))
                 {
                     record(space ? ' ' : TypeBeatReplayFrame.ENTER, time);
-                    return dropPress(freshTextPress, time, true);
+                    return dropPress(textKey, time, true);
                 }
 
-                return dropPress(freshTextPress, time);
+                return dropPress(textKey, time);
             }
 
             /// <summary>
@@ -1174,10 +1191,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// its commit is claimed and discarded rather than left for the next press. Returns
             /// <paramref name="handled"/>, the key's own answer.
             /// </summary>
-            private bool dropPress(bool freshTextPress, double time, bool handled = false)
+            private bool dropPress(Key? textKey, double time, bool handled = false)
             {
-                if (freshTextPress)
-                    pressFor(PressPlan.Drop, time);
+                if (textKey is Key key)
+                    pressFor(PressPlan.Drop, time, key);
 
                 return handled;
             }
