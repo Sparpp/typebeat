@@ -97,7 +97,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
         private double beatLengthAt(double time) => ControlPointInfo.TimingPointAt(time).BeatLength;
 
-        private IReadOnlyList<LyricLine> paceLinesFor(IReadOnlyList<LyricLine> lines, bool literate)
+        private IReadOnlyList<LyricLine> polyglotLinesFor(IReadOnlyList<LyricLine> lines, bool literate, bool forPace)
         {
             var polyglot = HitObjects.FirstOrDefault(h => h.Polyglot);
             if (polyglot == null)
@@ -105,8 +105,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             Mod[] mods = literate
                 ? new Mod[] { new TypeBeatModPolyglot(), new TypeBeatModLiterate() }
                 : new Mod[] { new TypeBeatModPolyglot() };
-            return PolyglotDifficulty.LinesFor(lines, mods, polyglot.PolyglotLanguage, forPace: true);
+            return PolyglotDifficulty.LinesFor(lines, mods, polyglot.PolyglotLanguage, forPace: forPace);
         }
+
+        private IReadOnlyList<LyricLine> paceLinesFor(IReadOnlyList<LyricLine> lines, bool literate)
+            => polyglotLinesFor(lines, literate, forPace: true);
 
         public override IEnumerable<BeatmapStatistic> GetStatistics()
         {
@@ -207,9 +210,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 },
             };
 
-            // These display scales use the same text and timing model as SR, with fixed catalogue
-            // anchors. Cache only the rhythm scalar, keyed by both clock and judgement arm.
-            var baseRating = LyricDifficulty.RateChunked(lines, 1, literate, LyricDifficulty.ShippedScores, ChunkedEndurance.Active, beatLengthAt: beatLengthAt);
+            // These display scales use the same text and timing model as SR (including Polyglot
+            // projections), with fixed catalogue anchors. Cache only the rhythm scalar, keyed by
+            // both clock and judgement arm.
+            var ratingLines = polyglotLinesFor(lines, literate, forPace: false);
+            var baseRating = LyricDifficulty.RateChunked(ratingLines, 1, literate, LyricDifficulty.ShippedScores, ChunkedEndurance.Active, beatLengthAt: beatLengthAt);
             var rhythmLoads = new Dictionary<(double Rate, LyricDifficulty.JudgementArm Arm), double>
             {
                 [(1, LyricDifficulty.JudgementArm.None)] = rhythmLoad(baseRating.Report),
@@ -243,7 +248,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                                 _ => ChunkedEndurance.mod_none,
                             },
                         };
-                        var report = LyricDifficulty.RateChunked(lines, rate, literate, LyricDifficulty.ShippedScores, settings, beatLengthAt: beatLengthAt).Report;
+                        var report = LyricDifficulty.RateChunked(ratingLines, rate, literate, LyricDifficulty.ShippedScores, settings, beatLengthAt: beatLengthAt).Report;
                         rhythmLoads[(rate, arm)] = load = rhythmLoad(report);
                     }
                 }

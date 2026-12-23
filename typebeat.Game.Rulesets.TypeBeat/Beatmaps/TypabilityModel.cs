@@ -12,54 +12,43 @@ using System.Text;
 namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 {
     /// <summary>
-    /// The Typability Index COMPUTED in the client, which is what lets a map the game has never seen
-    /// be scored at all: <see cref="TypabilityIndex"/> can only look a line up in the table bundled
-    /// with the catalogue, so an imported map's own lyrics used to read as unscored (z = 0).
+    /// Language-fair QWERTY biomechanical &amp; empirical-bigram ML typability model.
     ///
-    /// <para>WHERE THE ARITHMETIC COMES FROM. The authors' own predictor calculation (Emily
-    /// Williams, <c>The-Typability-Index-main/scripts/2-calculate-predictors.Rmd</c>), the regression
-    /// the Typability Lab refits without its keystroke term, and the aids both read: the Gutenberg
-    /// bigram frequencies, the keyboard geometry, the top-1000 lemma list, quanteda/nsyllable's
-    /// syllable dictionary and the four hunspell dictionaries. The tables are emitted into this
-    /// project's resources by <c>tools/star-rating-sandbox/sync-typability-model.R</c>, which is the
-    /// single place any of them is derived; this file only reads them.</para>
+    /// <para>Trained multi-task on de-confounded keystroke speed and error rates from type!beat
+    /// replays (4.47M keystrokes across 5,261 replays) plus TypeGG's public quote complexity
+    /// ratings (20,799 quotes, domain-debiased so punctuation/Shift scales cleanly without
+    /// introducing English-vocabulary bias against Japanese romaji, Latin, or other non-English
+    /// lyrics).</para>
     ///
-    /// <para>THE SEVEN PREDICTORS, and the study's own sentence as the unit:
-    /// <c>highFreqWordProp</c> (share of words in the top-1000 lemmas, after trimming edge
-    /// punctuation and folding possessives), <c>lowercasePropNonSpace</c>, <c>meanSyllsPerWord</c>
-    /// (quanteda's word tokens, nsyllable's dictionary, vowel runs for a word it does not carry),
-    /// <c>symbolsPropNonSpace</c>, <c>biFreqMean</c> (the mean Gutenberg frequency of the line's
-    /// within-word character bigrams, unmatched ones dropped), <c>propCharsNonDictWords</c> (the
-    /// share of characters in words no dictionary recognises) and <c>propRightHand</c>. The
-    /// keystroke feature the published model also carries is DELIBERATELY absent: type!beat's own
-    /// difficulty model already charges for every keypress, so keeping it would double-charge the
-    /// same cost (see the lab's README).</para>
-    ///
-    /// <para>COVERAGE is the same figure the table's rows carry: <c>1 - propCharsNonDictWords</c>,
-    /// how much of the line is made of dictionary words. A low-coverage line is not really English,
-    /// and the index was fitted on English, so <see cref="TypabilityIndex"/> leaves it out.</para>
+    /// <para>Uses 38 strictly scale-invariant QWERTY biomechanical, orthographic, and empirical
+    /// physical-bigram features evaluated by a compact 64-tree depth-4 gradient-boosted decision
+    /// tree ensemble (<c>Resources/typability/typability_gbdt.tsv</c> and
+    /// <c>learned_bigrams.tsv</c>, ~34 KB total). Runs in pure deterministic C# with zero external
+    /// ML runtime dependencies.</para>
     /// </summary>
     internal static class TypabilityModel
     {
         private const string resource_prefix = "typebeat.Game.Rulesets.TypeBeat.Resources.typability.";
 
-        /// <summary>The seven predictors of the keystroke-free variant, in the order the model lists them.</summary>
-        internal readonly record struct Features(
-            double Characters,
-            double HighFreqWordProp,
-            double LowercasePropNonSpace,
-            double MeanSyllsPerWord,
-            double SymbolsPropNonSpace,
-            double BiFreqMean,
-            double PropCharsNonDictWords,
-            double PropRightHand);
+        /// <summary>Model output for one lyric line: z-score (positive = easier, negative = harder) and ASCII QWERTY key coverage.</summary>
+        internal readonly record struct Reading(double Z, double Coverage);
 
-        /// <summary>What the regression made of a line: its z and the coverage the gate reads.</summary>
-        internal readonly record struct Reading(double Z, double Coverage, Features Features);
+        private readonly record struct KeyInfo(int Hand, int Finger, int Row, double X, int Shifted);
+        private readonly record struct TreeNode(bool IsLeaf, double Value, int FeatIdx, double Threshold, int Left, int Right);
 
-        private static readonly Lazy<Data> data = new Lazy<Data>(Data.load);
+        private static readonly Dictionary<char, KeyInfo> key_layout = buildLayout();
 
-        /// <summary>The four dictionaries, loaded on first use (they are the bulk of the data).</summary>
+        private static readonly (int Row, double X)[] finger_home =
+        {
+            (2, 0.50), (2, 1.50), (2, 2.50), (2, 3.50),
+            (2, 6.50), (2, 7.50), (2, 8.50), (2, 9.50),
+        };
+
+        private static readonly double[] finger_effort = { 1.6, 1.25, 1.0, 1.0, 1.0, 1.0, 1.25, 1.6 };
+
+        private static readonly Lazy<ModelData> data = new Lazy<ModelData>(ModelData.Load);
+
+        /// <summary>The four English Hunspell dictionaries, retained for <see cref="anyDictionaryKnows"/> (used by Japanese English-phrase detection).</summary>
         private static readonly Lazy<HunspellDictionary[]> dictionaries = new Lazy<HunspellDictionary[]>(() => new[]
         {
             loadDictionary("en_US"),
@@ -69,10 +58,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         });
 
         /// <summary>
-        /// Scores one line: its z, its coverage, and the predictors they were built from. False when
-        /// the study's model cannot score the line at all (no words, no bigrams it has frequencies
-        /// for, even after the punctuation fallback), which the caller reads exactly as the table
-        /// would read an absent row.
+        /// Scores one line using the language-fair QWERTY biomechanical + physical-bigram GBDT.
+        /// Returns false only when the line contains no scoreable QWERTY keystrokes.
         /// </summary>
         internal static bool TryScore(string line, out Reading reading)
         {
@@ -82,34 +69,50 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 return false;
 
             string sentence = standardiseSymbols(line);
-            Features features;
+            Span<double> features = stackalloc double[39]; // 38 features + is_tgg = 0
 
-            try
-            {
-                features = extract(sentence);
-            }
-            catch (Exception)
-            {
-                return false;
-            }
-
-            double z = data.Value.predict(features);
-            double coverage = 1 - features.PropCharsNonDictWords;
-
-            if (double.IsNaN(coverage) || double.IsInfinity(coverage))
-                coverage = 0;
-
-            if (double.IsNaN(z) || double.IsInfinity(z))
+            if (!extractFeatures(sentence, data.Value.Bigrams, features, out double coverage))
                 return false;
 
-            reading = new Reading(z, Math.Min(1, Math.Max(0, coverage)), features);
+            double z = data.Value.PredictZ(features);
+
+            if (!double.IsFinite(z))
+                return false;
+
+            reading = new Reading(z, Math.Clamp(coverage, 0, 1));
             return true;
         }
 
         /// <summary>
-        /// The authors' <c>standardiseSymbols()</c>: the typographic variants a source text may
-        /// carry, folded onto the ASCII forms the rest of the calculation (and the dictionaries)
-        /// assume. It runs before ANY count, so a curly apostrophe is one character either way.
+        /// Scores one Cyrillic Polyglot line mapped onto its physical ЙЦУКЕН (JCUKEN) key positions:
+        /// uses real physical finger/hand/row/SFB/roll mechanics while treating punctuation-shaped
+        /// JCUKEN letter keys (<c>[ ] ; ' , . `</c>) as letters, checking Cyrillic vowels on
+        /// <paramref name="originalForVowels"/>, and neutralizing QWERTY-specific English bigram costs.
+        /// </summary>
+        internal static bool TryScoreCyrillic(string physicalKeys, string originalForVowels, out Reading reading)
+        {
+            reading = default;
+
+            if (string.IsNullOrWhiteSpace(physicalKeys))
+                return false;
+
+            Span<double> features = stackalloc double[39]; // 38 features + is_tgg = 0
+
+            if (!extractFeatures(physicalKeys, data.Value.Bigrams, features, out double coverage, isCyrillic: true, originalForVowels: originalForVowels))
+                return false;
+
+            double z = data.Value.PredictZ(features);
+
+            if (!double.IsFinite(z))
+                return false;
+
+            reading = new Reading(z, Math.Clamp(coverage, 0, 1));
+            return true;
+        }
+
+        /// <summary>
+        /// Folds common typographic variants (curly quotes, en/em dashes, non-breaking spaces,
+        /// ellipsis) onto ASCII forms so authored lines score consistently on QWERTY.
         /// </summary>
         internal static string standardiseSymbols(string sentence)
         {
@@ -122,21 +125,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     case '\u00A0' or '\u202F':
                         builder.Append(' ');
                         break;
+
                     case '\u2013' or '\u2014' or '\u2212':
                         builder.Append('-');
                         break;
+
                     case '\u2018' or '\u2019' or '\u02BC':
                         builder.Append('\'');
                         break;
+
                     case '\u201C' or '\u201D' or '\u00AB' or '\u00BB':
                         builder.Append('"');
                         break;
+
                     case '\u2026':
                         builder.Append("...");
                         break;
+
                     case '\u00D7':
                         builder.Append('x');
                         break;
+
                     default:
                         builder.Append(c);
                         break;
@@ -146,336 +155,397 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             return builder.ToString();
         }
 
-        /// <summary>The seven predictors of one standardised sentence.</summary>
-        private static Features extract(string sentence)
-        {
-            int characters = countCharacters(sentence);
-            int uppercase = 0, lowercase = 0, numbers = 0, spaces = 0;
-
-            foreach (char c in sentence)
-            {
-                if (c >= 'A' && c <= 'Z')
-                    uppercase++;
-                else if (c >= 'a' && c <= 'z')
-                    lowercase++;
-                else if (c >= '0' && c <= '9')
-                    numbers++;
-                else if (c == ' ')
-                    spaces++;
-            }
-
-            int letters = uppercase + lowercase;
-            int nonSpace = characters - spaces;
-            int symbols = characters - (letters + numbers + spaces);
-
-            List<(string Word, string Trimmed)> words = splitWords(sentence);
-
-            double highFreqWordProp = words.Count > 0
-                ? words.Count(w => data.Value.top1000.Contains(stripPossessive(w.Word))) / (double)words.Count
-                : double.NaN;
-
-            double propCharsNonDictWords = nonDictCharacterShare(words, characters);
-
-            return new Features(
-                characters,
-                highFreqWordProp,
-                nonSpace > 0 ? lowercase / (double)nonSpace : double.NaN,
-                meanSyllablesPerWord(sentence),
-                nonSpace > 0 ? symbols / (double)nonSpace : double.NaN,
-                meanBigramFrequency(sentence),
-                propCharsNonDictWords,
-                rightHandProportion(sentence));
-        }
-
         /// <summary>
-        /// The sentence's words as the two word-frequency predictors read them: split on spaces,
-        /// then on commas (a comma is not always followed by one), then stripped of the punctuation
-        /// that clings to either end, and lowercased. The TRIMMED form is kept because the
-        /// spell-check predictor counts its characters, while the lemma lookup strips a possessive
-        /// off it.
-        /// </summary>
-        private static List<(string Word, string Trimmed)> splitWords(string sentence)
-        {
-            var words = new List<(string, string)>();
-
-            foreach (string piece in sentence.Split(' '))
-            {
-                foreach (string part in piece.Split(','))
-                {
-                    string trimmed = trimEdgePunctuation(part);
-
-                    if (trimmed.Length > 0)
-                        words.Add((trimmed.ToLowerInvariant(), trimmed));
-                }
-            }
-
-            return words;
-        }
-
-        /// <summary>
-        /// The authors' edge trim, which is an ASCII class rather than a Unicode one: everything
-        /// that is not [A-Za-z0-9] comes off either end, so "cafe\u0301" and "caf\u00e9" both lose
-        /// their accent here, exactly as they do for the R pipeline.
-        /// </summary>
-        private static string trimEdgePunctuation(string word)
-        {
-            int start = 0, end = word.Length;
-
-            while (start < end && !isAsciiAlphanumeric(word[start]))
-                start++;
-
-            while (end > start && !isAsciiAlphanumeric(word[end - 1]))
-                end--;
-
-            return word.Substring(start, end - start);
-        }
-
-        private static bool isAsciiAlphanumeric(char c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
-
-        /// <summary>
-        /// The authors' possessive fold for the lemma lookup: the trailing "'s", "'m" or "'d" comes
-        /// off, or the trailing "'re", "'ve", "'ll" or "n't".
-        /// </summary>
-        private static string stripPossessive(string word)
-        {
-            if (word.Length > 2 && (word.EndsWith("'s", StringComparison.Ordinal) || word.EndsWith("'m", StringComparison.Ordinal) || word.EndsWith("'d", StringComparison.Ordinal)))
-                return word.Substring(0, word.Length - 2);
-
-            if (word.Length > 3 && (word.EndsWith("'re", StringComparison.Ordinal) || word.EndsWith("'ve", StringComparison.Ordinal)
-                                    || word.EndsWith("'ll", StringComparison.Ordinal) || word.EndsWith("n't", StringComparison.Ordinal)))
-                return word.Substring(0, word.Length - 3);
-
-            return word;
-        }
-
-        /// <summary>
-        /// The share of the sentence's characters that sit in words NO dictionary recognises, which
-        /// is the spell-check predictor and the inversion of the coverage the caller gates on.
-        /// </summary>
-        private static double nonDictCharacterShare(List<(string Word, string Trimmed)> words, int characters)
-        {
-            double unknownCharacters = 0;
-
-            foreach ((string word, string trimmed) in words)
-            {
-                _ = word;
-
-                if (!anyDictionaryKnows(trimmed))
-                    unknownCharacters += countCharacters(trimmed);
-            }
-
-            return characters > 0 ? unknownCharacters / characters : double.NaN;
-        }
-
-        /// <summary>
-        /// Whether ANY of the four dictionaries recognises a word, which is the authors' own test:
-        /// they ask the US, UK, Canadian and Australian dictionaries in turn and count a word known
-        /// as soon as one of them claims it. The word arrives with its edge punctuation already
-        /// trimmed, so a trailing apostrophe is not part of it.
+        /// Whether any of the four English Hunspell dictionaries recognises <paramref name="word"/>.
+        /// Retained for <c>JapaneseLyricGenerator.EnglishPhrases</c>.
         /// </summary>
         internal static bool anyDictionaryKnows(string word) => dictionaries.Value.Any(dictionary => dictionary.Contains(word));
 
-        /// <summary>
-        /// The mean Gutenberg frequency of the line's character bigrams. The authors build the
-        /// bigrams from the LOWER-CASED sentence with its spaces removed, so a bigram spans the two
-        /// words a space separated; a bigram the corpus does not carry is dropped rather than
-        /// counted as zero. When punctuation separates EVERY letter ("F. (F) B. (B) I. (I)"),
-        /// estimate this feature from the underlying character sequence instead. The other six
-        /// predictors still read the authored sentence, including its capitals and symbols.
-        /// Existing finite readings stay unchanged; a line with no known pairs even after removing
-        /// supported punctuation remains unscored.
-        /// </summary>
-        private static double meanBigramFrequency(string sentence)
+        private static bool extractFeatures(string text, Dictionary<string, double> bgCost, Span<double> f, out double coverage,
+                                            bool isCyrillic = false, string? originalForVowels = null)
         {
-            string stripped = sentence.ToLowerInvariant().Replace(" ", string.Empty);
+            coverage = 0;
 
-            double mean = knownBigramMean(stripped);
+            int nTotal = text.Length;
+            int nSpace = 0, nUpper = 0, nDigit = 0, nPunctUn = 0, nPunctSh = 0, nUnknown = 0;
+            double homeDist = 0, fingerEff = 0;
+            int nPinky = 0, nRing = 0, nRow0 = 0, nRow1 = 0, nRow3 = 0;
+            int nLeft = 0, nRight = 0, nShifted = 0, shiftTrans = 0, prevSh = 0;
+            int nKeys = 0;
 
-            if (!double.IsNaN(mean))
-                return mean;
+            int sameHandRunCount = 0, sameHandRunSum = 0, longShChars = 0;
+            int curH = -1, curRun = 0;
 
-            string underlying = string.Concat(stripped.Where(c => !Typeability.IsPunctuation(c)));
+            int nBg = 0, nSfb = 0, nSfb2u = 0, nDouble = 0, nAlt = 0;
+            int nInRoll = 0, nOutRoll = 0, nLat = 0, nRowJump = 0, nPrSh = 0;
+            double bgDist = 0, bgCSum = 0;
+            int bgCN = 0, bgCHard = 0;
+            int nTg = 0, nSfs = 0, nSfs2u = 0, nRedir = 0, nBadRedir = 0, nAltTg = 0;
 
-            return underlying.Length < stripped.Length ? knownBigramMean(underlying) : double.NaN;
-        }
-
-        private static double knownBigramMean(string stripped)
-        {
-            if (stripped.Length < 2)
-                return double.NaN;
-
-            double total = 0;
-            int matched = 0;
-
-            for (int i = 0; i + 1 < stripped.Length; i++)
-            {
-                if (data.Value.bigrams.TryGetValue(stripped.Substring(i, 2), out double frequency))
-                {
-                    total += frequency;
-                    matched++;
-                }
-            }
-
-            return matched > 0 ? total / matched : double.NaN;
-        }
-
-        /// <summary>
-        /// Mean syllables per WORD as quanteda's readability statistic reads it: the sentence is
-        /// tokenised into words, and each word contributes its nsyllable entry, or its vowel runs
-        /// when the dictionary does not carry it, or one when it has no vowel at all.
-        /// </summary>
-        private static double meanSyllablesPerWord(string sentence)
-        {
-            List<string> tokens = wordTokens(sentence);
-
-            if (tokens.Count == 0)
-                return double.NaN;
-
-            double total = 0;
-
-            foreach (string token in tokens)
-            {
-                string lower = token.ToLowerInvariant();
-
-                if (data.Value.syllables.TryGetValue(lower, out int syllables))
-                {
-                    total += syllables;
-                    continue;
-                }
-
-                int runs = vowelRuns(token);
-                total += runs > 0 ? runs : 1;
-            }
-
-            return total / tokens.Count;
-        }
-
-        /// <summary>
-        /// quanteda's word tokens as the readability statistic takes them: runs of letters and
-        /// digits, with an apostrophe or a decimal comma/point allowed inside, hyphens splitting a
-        /// word in two and a token that is nothing but punctuation disappearing. Backing vocals and
-        /// odd symbols therefore cost the sentence a word or two, exactly as they do for the authors.
-        /// </summary>
-        internal static List<string> wordTokens(string sentence)
-        {
-            var tokens = new List<string>();
-            var current = new StringBuilder();
-
-            for (int i = 0; i < sentence.Length; i++)
-            {
-                char c = sentence[i];
-
-                if (char.IsLetterOrDigit(c))
-                {
-                    current.Append(c);
-                    continue;
-                }
-
-                char next = i + 1 < sentence.Length ? sentence[i + 1] : '\0';
-                bool between = current.Length > 0 && char.IsLetterOrDigit(next);
-
-                // UAX #29's word rules, as far as English lyric text can tell them apart: an
-                // apostrophe joins letters on both sides, a point joins letters or digits on both
-                // sides, and a comma or colon joins digits on both sides.
-                bool joins = between && ((c == '\'' || c == '\u2019')
-                                         || (c == '.' && char.IsLetterOrDigit(current[current.Length - 1]))
-                                         || ((c == ',' || c == ':') && char.IsDigit(current[current.Length - 1]) && char.IsDigit(next)));
-
-                if (joins)
-                {
-                    current.Append(c);
-                    continue;
-                }
-
-                flush();
-            }
-
-            flush();
-            return tokens;
+            var wk = new List<(char Ch, int H, int F, int R, double X)>(16);
 
             void flush()
             {
-                if (current.Length > 0)
+                int m = wk.Count;
+
+                for (int i = 1; i < m; i++)
                 {
-                    tokens.Add(current.ToString());
-                    current.Clear();
+                    var (c0, h0, f0, r0, x0) = wk[i - 1];
+                    var (c1, h1, f1, r1, x1) = wk[i];
+                    nBg++;
+
+                    char l0 = char.ToLowerInvariant(c0);
+                    char l1 = char.ToLowerInvariant(c1);
+
+                    if (!isCyrillic)
+                    {
+                        string bg = string.Create(2, (l0, l1), static (sp, st) =>
+                        {
+                            sp[0] = st.l0;
+                            sp[1] = st.l1;
+                        });
+
+                        if (bgCost.TryGetValue(bg, out double bc))
+                        {
+                            bgCSum += bc;
+                            bgCN++;
+
+                            if (bc > 0.25)
+                                bgCHard++;
+                        }
+                    }
+
+                    if (h0 != h1)
+                    {
+                        nAlt++;
+                    }
+                    else
+                    {
+                        int dr = Math.Abs(r1 - r0);
+                        double dx = Math.Abs(x1 - x0);
+                        bgDist += Math.Sqrt(dr * dr + dx * dx);
+
+                        if (l0 == l1)
+                        {
+                            nDouble++;
+                        }
+                        else if (f0 == f1)
+                        {
+                            nSfb++;
+
+                            if (dr >= 2)
+                                nSfb2u++;
+                        }
+                        else
+                        {
+                            bool inward = h0 == 0 ? f1 > f0 : f1 < f0;
+
+                            if (inward)
+                                nInRoll++;
+                            else
+                                nOutRoll++;
+
+                            if (dr >= 2)
+                                nRowJump++;
+
+                            if ((f0 <= 1 && f1 <= 1) || (f0 >= 6 && f1 >= 6))
+                                nPrSh++;
+
+                            if (dx > Math.Abs(f1 - f0) + 0.65)
+                                nLat++;
+                        }
+                    }
+                }
+
+                for (int i = 2; i < m; i++)
+                {
+                    var (c0, h0, f0, r0, _) = wk[i - 2];
+                    var (_, h1, f1, _, _) = wk[i - 1];
+                    var (c2, h2, f2, r2, _) = wk[i];
+                    nTg++;
+
+                    if (h0 == h2 && h0 != h1)
+                        nAltTg++;
+
+                    if (f0 == f2 && char.ToLowerInvariant(c0) != char.ToLowerInvariant(c2))
+                    {
+                        nSfs++;
+
+                        if (Math.Abs(r2 - r0) >= 2)
+                            nSfs2u++;
+                    }
+
+                    if (h0 == h1 && h1 == h2 && f0 != f1 && f1 != f2)
+                    {
+                        int d1 = f1 - f0;
+                        int d2 = f2 - f1;
+
+                        if ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0))
+                        {
+                            nRedir++;
+
+                            if (f0 != 3 && f0 != 4 && f1 != 3 && f1 != 4 && f2 != 3 && f2 != 4)
+                                nBadRedir++;
+                        }
+                    }
+                }
+
+                wk.Clear();
+            }
+
+            void endRun()
+            {
+                if (curRun > 0)
+                {
+                    sameHandRunCount++;
+                    sameHandRunSum += curRun;
+
+                    if (curRun >= 4)
+                        longShChars += curRun;
+
+                    curRun = 0;
+                    curH = -1;
                 }
             }
-        }
 
-        /// <summary>How many vowel runs a word has, which is the nsyllable fallback for a word it does not carry.</summary>
-        private static int vowelRuns(string word)
-        {
-            int runs = 0;
-            bool previous = false;
+            int wordCount = 0, wordLenSum = 0, longWordChars = 0, shortWords = 0, curWordLen = 0;
+            int consRun = 0, ccChars = 0;
 
-            foreach (char c in word)
+            for (int i = 0; i < nTotal; i++)
             {
-                bool vowel = "aeiouy".IndexOf(char.ToLowerInvariant(c)) >= 0;
+                char ch = text[i];
+                char origCh = isCyrillic && originalForVowels != null && i < originalForVowels.Length ? originalForVowels[i] : ch;
+                char lc = char.ToLowerInvariant(origCh);
 
-                if (vowel && !previous)
-                    runs++;
+                if (char.IsLetter(lc))
+                {
+                    bool isVowel = lc is 'a' or 'e' or 'i' or 'o' or 'u' or 'y'
+                        || (isCyrillic && lc is 'а' or 'е' or 'ё' or 'и' or 'о' or 'у' or 'ы' or 'э' or 'ю' or 'я' or 'і' or 'ї' or 'є' or 'ў' or 'ә' or 'ө' or 'ү' or 'ұ');
 
-                previous = vowel;
-            }
+                    if (!isVowel)
+                    {
+                        consRun++;
 
-            return runs;
-        }
+                        if (consRun >= 3)
+                            ccChars++;
+                    }
+                    else
+                    {
+                        consRun = 0;
+                    }
+                }
+                else
+                {
+                    consRun = 0;
+                }
 
-        /// <summary>
-        /// The share of the sentence's non-space characters the keyboard's own geometry puts on the
-        /// right hand, which is what the finger-alternation predictor prices. A character the
-        /// keyboard table does not carry (an accented letter, a symbol) counts towards the total but
-        /// towards neither hand, exactly as the authors' join leaves it.
-        /// </summary>
-        private static double rightHandProportion(string sentence)
-        {
-            int total = 0, right = 0;
+                if (char.IsWhiteSpace(ch))
+                {
+                    nSpace++;
 
-            foreach (char c in sentence)
-            {
-                if (c == ' ')
+                    if (curWordLen > 0)
+                    {
+                        wordCount++;
+                        wordLenSum += curWordLen;
+
+                        if (curWordLen >= 7)
+                            longWordChars += curWordLen;
+
+                        if (curWordLen <= 3)
+                            shortWords++;
+
+                        curWordLen = 0;
+                    }
+
+                    endRun();
+                    prevSh = 0;
+                    flush();
                     continue;
+                }
 
-                total++;
+                curWordLen++;
 
-                if (data.Value.keyboard.TryGetValue(char.ToLowerInvariant(c), out string? hand) && hand == "right")
-                    right++;
+                bool isLetterChar = isCyrillic ? char.IsLetter(origCh) : char.IsLetter(ch);
+
+                if (isCyrillic ? char.IsUpper(origCh) : (ch >= 'A' && ch <= 'Z'))
+                    nUpper++;
+                else if (ch >= '0' && ch <= '9')
+                    nDigit++;
+
+                if (!key_layout.TryGetValue(ch, out KeyInfo info))
+                {
+                    nUnknown++;
+                    flush();
+                    continue;
+                }
+
+                if (!isLetterChar && !char.IsDigit(ch))
+                {
+                    if (info.Shifted != 0)
+                        nPunctSh++;
+                    else
+                        nPunctUn++;
+                }
+
+                var (hr, hx) = finger_home[info.Finger];
+                double drH = info.Row - hr;
+                double dxH = info.X - hx;
+                homeDist += Math.Sqrt(drH * drH + dxH * dxH);
+                fingerEff += finger_effort[info.Finger];
+
+                if (info.Finger is 0 or 7)
+                    nPinky++;
+                else if (info.Finger is 1 or 6)
+                    nRing++;
+
+                if (info.Row == 0)
+                    nRow0++;
+                else if (info.Row == 1)
+                    nRow1++;
+                else if (info.Row == 3)
+                    nRow3++;
+
+                if (info.Hand == 0)
+                    nLeft++;
+                else
+                    nRight++;
+
+                if (info.Shifted != 0)
+                    nShifted++;
+
+                if (info.Shifted != prevSh)
+                    shiftTrans++;
+
+                prevSh = info.Shifted;
+
+                if (info.Hand == curH)
+                {
+                    curRun++;
+                }
+                else
+                {
+                    endRun();
+                    curH = info.Hand;
+                    curRun = 1;
+                }
+
+                nKeys++;
+                wk.Add((ch, info.Hand, info.Finger, info.Row, info.X));
             }
 
-            return total > 0 ? right / (double)total : double.NaN;
+            if (curWordLen > 0)
+            {
+                wordCount++;
+                wordLenSum += curWordLen;
+
+                if (curWordLen >= 7)
+                    longWordChars += curWordLen;
+
+                if (curWordLen <= 3)
+                    shortWords++;
+            }
+
+            endRun();
+            flush();
+
+            if (nKeys == 0)
+                return false;
+
+            double nk = Math.Max(1, nKeys);
+            double nns = Math.Max(1, nTotal - nSpace);
+            double nbg = Math.Max(1, nBg);
+            double ntg = Math.Max(1, nTg);
+            double nw = Math.Max(1, wordCount);
+            double wsum = Math.Max(1, wordLenSum);
+
+            coverage = nKeys / nns;
+
+            f[0] = wordLenSum / nw;
+            f[1] = longWordChars / wsum;
+            f[2] = shortWords / nw;
+            f[3] = ccChars / nns;
+            f[4] = nUpper / nns;
+            f[5] = nDigit / nns;
+            f[6] = nPunctUn / nns;
+            f[7] = nPunctSh / nns;
+            f[8] = nShifted / nk;
+            f[9] = shiftTrans / nk;
+            f[10] = nUnknown / nns;
+            f[11] = homeDist / nk;
+            f[12] = fingerEff / nk;
+            f[13] = nPinky / nk;
+            f[14] = nRing / nk;
+            f[15] = nRow0 / nk;
+            f[16] = nRow1 / nk;
+            f[17] = nRow3 / nk;
+            f[18] = Math.Abs(nLeft - nRight) / nk;
+            f[19] = sameHandRunCount > 0 ? (double)sameHandRunSum / sameHandRunCount : 1.0;
+            f[20] = longShChars / nk;
+            f[21] = nSfb / nbg;
+            f[22] = nSfb2u / nbg;
+            f[23] = nDouble / nbg;
+            f[24] = nAlt / nbg;
+            f[25] = nInRoll / nbg;
+            f[26] = nOutRoll / nbg;
+            f[27] = nLat / nbg;
+            f[28] = nRowJump / nbg;
+            f[29] = nPrSh / nbg;
+            f[30] = bgDist / Math.Max(1, nBg - nAlt);
+            f[31] = nSfs / ntg;
+            f[32] = nSfs2u / ntg;
+            f[33] = nRedir / ntg;
+            f[34] = nBadRedir / ntg;
+            f[35] = nAltTg / ntg;
+            f[36] = isCyrillic ? 0.040 : (bgCN > 0 ? bgCSum / bgCN : 0.0);
+            f[37] = isCyrillic ? 0.088 : bgCHard / nbg;
+            f[38] = 0.0; // domain indicator is_tgg = 0 at inference
+            return true;
         }
 
-        /// <summary>
-        /// R's <c>nchar()</c>: characters rather than UTF-16 code units, so an astral symbol counts
-        /// once. Every proportion in the model is taken over this count.
-        /// </summary>
-        internal static int countCharacters(string text)
+        private static Dictionary<char, KeyInfo> buildLayout()
         {
-            int count = 0;
+            var map = new Dictionary<char, KeyInfo>();
 
-            for (int i = 0; i < text.Length; i++)
+            void addRows((string Chars, int[] Hands, int[] Fingers, double XOff)[] rows, int shifted)
             {
-                if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
-                    i++;
+                for (int r = 0; r < rows.Length; r++)
+                {
+                    var (chars, hands, fingers, xoff) = rows[r];
 
-                count++;
+                    for (int i = 0; i < chars.Length; i++)
+                        map[chars[i]] = new KeyInfo(hands[i], fingers[i], r, i + xoff, shifted);
+                }
             }
 
-            return count;
+            addRows(new[]
+            {
+                ("`1234567890-=", new[] { 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1 }, new[] { 0, 0, 1, 2, 3, 3, 4, 4, 5, 6, 7, 7, 7 }, -0.25),
+                ("qwertyuiop[]\\", new[] { 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1 }, new[] { 0, 1, 2, 3, 3, 4, 4, 5, 6, 7, 7, 7, 7 }, 0.25),
+                ("asdfghjkl;'", new[] { 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1 }, new[] { 0, 1, 2, 3, 3, 4, 4, 5, 6, 7, 7 }, 0.50),
+                ("zxcvbnm,./", new[] { 0, 0, 0, 0, 0, 1, 1, 1, 1, 1 }, new[] { 0, 1, 2, 3, 3, 4, 4, 5, 6, 7 }, 1.00),
+            }, 0);
+
+            addRows(new[]
+            {
+                ("~!@#$%^&*()_+", new[] { 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1 }, new[] { 0, 0, 1, 2, 3, 3, 4, 4, 5, 6, 7, 7, 7 }, -0.25),
+                ("QWERTYUIOP{}|", new[] { 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1 }, new[] { 0, 1, 2, 3, 3, 4, 4, 5, 6, 7, 7, 7, 7 }, 0.25),
+                ("ASDFGHJKL:\"", new[] { 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1 }, new[] { 0, 1, 2, 3, 3, 4, 4, 5, 6, 7, 7 }, 0.50),
+                ("ZXCVBNM<>?", new[] { 0, 0, 0, 0, 0, 1, 1, 1, 1, 1 }, new[] { 0, 1, 2, 3, 3, 4, 4, 5, 6, 7 }, 1.00),
+            }, 1);
+
+            return map;
         }
 
         private static HunspellDictionary loadDictionary(string language)
             => HunspellDictionary.Load(resource($"{resource_prefix}dictionaries.{language}.aff"), resource($"{resource_prefix}dictionaries.{language}.dic"));
 
-        /// <summary>Reads one embedded resource, by its name's own tail so the folder shape is not load-bearing.</summary>
         private static string resource(string name)
         {
             Assembly assembly = typeof(TypabilityModel).GetTypeInfo().Assembly;
             string? match = assembly.GetManifestResourceNames().FirstOrDefault(candidate => candidate.EndsWith(name, StringComparison.Ordinal));
 
             if (match == null)
-                throw new FileNotFoundException($"The typability model's resource '{name}' is missing; regenerate the tables with sync-typability-model.R.");
+                throw new FileNotFoundException($"The typability model's resource '{name}' is missing.");
 
             using Stream stream = assembly.GetManifestResourceStream(match)
                                   ?? throw new FileNotFoundException($"The typability model's resource '{name}' cannot be read.");
@@ -483,122 +553,103 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             return reader.ReadToEnd();
         }
 
-        /// <summary>The tables and coefficients the features and the regression read.</summary>
-        private sealed class Data
+        private sealed class ModelData
         {
-            private readonly Dictionary<string, double> coefficients = new Dictionary<string, double>(StringComparer.Ordinal);
-            private double intercept;
-            private readonly double[] coefficientOrder;
+            public readonly Dictionary<string, double> Bigrams = new Dictionary<string, double>(StringComparer.Ordinal);
+            private double baseline;
+            private double corpusMean;
+            private double corpusStd = 1.0;
+            private TreeNode[][] trees = Array.Empty<TreeNode[]>();
 
-            public readonly HashSet<string> top1000 = new HashSet<string>(StringComparer.Ordinal);
-            public readonly Dictionary<string, double> bigrams = new Dictionary<string, double>(StringComparer.Ordinal);
-            public readonly Dictionary<char, string> keyboard = new Dictionary<char, string>();
-            public readonly Dictionary<string, int> syllables = new Dictionary<string, int>(StringComparer.Ordinal);
-
-            /// <summary>The predictors the regression reads, in coefficient order.</summary>
-            public static readonly string[] predictorOrder =
+            public static ModelData Load()
             {
-                "highFreqWordProp",
-                "lowercasePropNonSpace",
-                "meanSyllsPerWord",
-                "symbolsPropNonSpace",
-                "biFreqMean",
-                "propCharsNonDictWords",
-                "propRightHand",
-            };
+                var loaded = new ModelData();
 
-            private Data()
-            {
-                coefficientOrder = new double[predictorOrder.Length];
-                intercept = 0;
-            }
-
-            public static Data load()
-            {
-                var loaded = new Data();
-
-                foreach (string line in lines($"{resource_prefix}model.tsv"))
+                foreach (string raw in lines($"{resource_prefix}learned_bigrams.tsv"))
                 {
-                    string[] parts = line.Split('\t');
-
-                    if (parts.Length < 2 || parts[0].StartsWith('#') || parts[0] == "term")
+                    if (raw.Length == 0 || raw[0] == '#')
                         continue;
 
-                    if (double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
-                        loaded.coefficients[parts[0]] = value;
+                    int tab = raw.IndexOf('\t');
+
+                    if (tab > 0 && double.TryParse(raw.AsSpan(tab + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out double v))
+                        loaded.Bigrams[raw.Substring(0, tab)] = v;
                 }
 
-                for (int i = 0; i < predictorOrder.Length; i++)
+                var treeList = new List<TreeNode[]>(64);
+                List<TreeNode>? cur = null;
+
+                foreach (string raw in lines($"{resource_prefix}typability_gbdt.tsv"))
                 {
-                    if (!loaded.coefficients.TryGetValue(predictorOrder[i], out loaded.coefficientOrder[i]))
-                        throw new InvalidDataException($"The typability model has no coefficient for {predictorOrder[i]}.");
+                    if (raw.Length == 0 || raw[0] == '#')
+                        continue;
+
+                    string[] p = raw.Split('\t');
+
+                    if (p[0] == "META" && p.Length >= 4)
+                    {
+                        loaded.baseline = double.Parse(p[1], CultureInfo.InvariantCulture);
+                        loaded.corpusMean = double.Parse(p[2], CultureInfo.InvariantCulture);
+                        loaded.corpusStd = Math.Max(1e-9, double.Parse(p[3], CultureInfo.InvariantCulture));
+                    }
+                    else if (p[0] == "T" && p.Length >= 3)
+                    {
+                        if (cur != null)
+                            treeList.Add(cur.ToArray());
+
+                        cur = new List<TreeNode>(int.Parse(p[2], CultureInfo.InvariantCulture));
+                    }
+                    else if (p[0] == "L" && p.Length >= 2 && cur != null)
+                    {
+                        cur.Add(new TreeNode(true, double.Parse(p[1], CultureInfo.InvariantCulture), -1, 0, -1, -1));
+                    }
+                    else if (p[0] == "N" && p.Length >= 5 && cur != null)
+                    {
+                        cur.Add(new TreeNode(
+                            false,
+                            0,
+                            int.Parse(p[1], CultureInfo.InvariantCulture),
+                            double.Parse(p[2], CultureInfo.InvariantCulture),
+                            int.Parse(p[3], CultureInfo.InvariantCulture),
+                            int.Parse(p[4], CultureInfo.InvariantCulture)));
+                    }
                 }
 
-                if (!loaded.coefficients.TryGetValue("(Intercept)", out loaded.intercept))
-                    throw new InvalidDataException("The typability model has no intercept.");
+                if (cur != null)
+                    treeList.Add(cur.ToArray());
 
-                foreach (string line in lines($"{resource_prefix}bigrams.tsv"))
-                {
-                    string[] parts = line.Split('\t');
-
-                    if (parts.Length >= 2 && !parts[0].StartsWith('#')
-                        && double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double frequency))
-                        loaded.bigrams[parts[0]] = frequency;
-                }
-
-                foreach (string line in lines($"{resource_prefix}keyboard.tsv"))
-                {
-                    string[] parts = line.Split('\t');
-
-                    if (parts.Length >= 2 && parts[0].Length > 0 && !parts[0].StartsWith('#'))
-                        loaded.keyboard[parts[0][0]] = parts[1];
-                }
-
-                foreach (string line in lines($"{resource_prefix}top1000.txt"))
-                {
-                    string word = line.Trim();
-
-                    if (word.Length > 0 && !word.StartsWith('#'))
-                        loaded.top1000.Add(word);
-                }
-
-                foreach (string line in lines($"{resource_prefix}syllables.tsv"))
-                {
-                    int tab = line.IndexOf('\t');
-
-                    if (tab > 0 && !line.StartsWith('#')
-                        && int.TryParse(line.AsSpan(tab + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out int count))
-                        loaded.syllables[line.Substring(0, tab)] = count;
-                }
-
+                loaded.trees = treeList.ToArray();
                 return loaded;
             }
 
-            public double predict(Features features)
+            public double PredictZ(ReadOnlySpan<double> f)
             {
-                double[] values =
+                double raw = baseline;
+
+                for (int t = 0; t < trees.Length; t++)
                 {
-                    features.HighFreqWordProp,
-                    features.LowercasePropNonSpace,
-                    features.MeanSyllsPerWord,
-                    features.SymbolsPropNonSpace,
-                    features.BiFreqMean,
-                    features.PropCharsNonDictWords,
-                    features.PropRightHand,
-                };
+                    TreeNode[] nodes = trees[t];
+                    int idx = 0;
 
-                double z = intercept;
+                    while (true)
+                    {
+                        TreeNode n = nodes[idx];
 
-                for (int i = 0; i < values.Length; i++)
-                    z += coefficientOrder[i] * values[i];
+                        if (n.IsLeaf)
+                        {
+                            raw += n.Value;
+                            break;
+                        }
 
-                return z;
+                        idx = f[n.FeatIdx] <= n.Threshold ? n.Left : n.Right;
+                    }
+                }
+
+                return -(raw - corpusMean) / corpusStd;
             }
 
             private static IEnumerable<string> lines(string name)
-            {
-                return resource(name).Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-            }
+                => resource(name).Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
         }
     }
 }

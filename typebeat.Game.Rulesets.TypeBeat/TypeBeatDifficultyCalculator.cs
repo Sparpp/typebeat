@@ -100,7 +100,11 @@ namespace typebeat.Game.Rulesets.TypeBeat
         // v17 refreshes target pace from the chunked axis after the envelope model was retired.
         // v18 cuts the rating of short maps that type the same few lyrics over and over, by up to a quarter.
         // v19 rates a hold as its key pressed every half beat instead of a release press.
-        public override int Version => 19;
+        // v20 reworks freestyle (anti-cheese + pattern/switch credit), keeps v19's holds, reads
+        // unified rhythm (no cross-break stitching, L6 direct rhythm strain), typability-based local
+        // repetition in place of v18's cut, language-fair Bio+Bigrams GBDT typability, Option 2 decay/length calibration,
+        // and carries unique memorizable characters for blended FL/RE scaling.
+        public override int Version => 20;
 
         protected override DifficultyAttributes CreateDifficultyAttributes(IBeatmap beatmap, Mod[] mods, Skill[] skills)
         {
@@ -127,7 +131,8 @@ namespace typebeat.Game.Rulesets.TypeBeat
                 t => beatmap.ControlPointInfo.TimingPointAt(t).BeatLength);
 
             return new TypeBeatDifficultyAttributes(mods, model.Stars, model.DifficultCharacters, PerformancePoints.PlayedDurationFor(lines, mods),
-                PolyglotRatingSupport.Supports(objects.Select(h => h.Line), mods, Mods.TypeBeatModPolyglot.LanguageFor(beatmap)))
+                PolyglotRatingSupport.Supports(objects.Select(h => h.Line), mods, Mods.TypeBeatModPolyglot.LanguageFor(beatmap)),
+                model.UniqueMemorizableCharacters)
             {
                 MaxCombo = TypeBeatScoreProcessor.MaximumComboFor(beatmap),
             };

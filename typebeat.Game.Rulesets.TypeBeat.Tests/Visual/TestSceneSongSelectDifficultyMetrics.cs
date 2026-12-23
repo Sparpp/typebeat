@@ -55,18 +55,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 {
                     BeatmapInfo = new BeatmapInfo { Ruleset = Ruleset.Value, DifficultyName = "Metric test" },
                 };
-                for (int i = 0; i < 12; i++)
+                double start = 0;
+                for (int i = 0; i < 16; i++)
                 {
-                    double start = i * 1000;
+                    double span = i % 2 == 0 ? 320 : 520;
                     var line = new LyricLine
                     {
                         RawText = "The bad-cat sat.",
                         StartTime = start,
-                        EndTime = start + 1000,
-                        SingEndTime = start + 1000,
-                        Units = new[] { new TimedUnit { Text = "The bad-cat sat.", StartTime = start, EndTime = start + 1000 } },
+                        EndTime = start + span,
+                        SingEndTime = start + span,
+                        Units = new[] { new TimedUnit { Text = "The bad-cat sat.", StartTime = start, EndTime = start + span } },
                     };
                     map.HitObjects.Add(new TypeBeatHitObject { Line = line, LineIndex = i, StartTime = start });
+                    start += span;
                 }
                 Beatmap.Value = CreateWorkingBeatmap(map);
                 Child = new Container

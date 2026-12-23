@@ -25,11 +25,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var ruleset = new TypeBeatRuleset();
             var beatmap = new TestWorkingBeatmap(new TypeBeatBeatmap());
             var calculator = new TypeBeatDifficultyCalculator(ruleset.RulesetInfo, beatmap);
-            Assert.That(calculator.Version, Is.EqualTo(19));
+            Assert.That(calculator.Version, Is.EqualTo(20));
         }
 
-        [TestCase(1, 5.681648062227401)]
-        [TestCase(2, 10.94708984803374)]
+        [TestCase(1, 5.0769334380555868)]
+        [TestCase(2, 9.7819586658968589)]
         public void WholeMapWindowsMatchTheSandboxAtDifferentRates(double rate, double stars)
         {
             var report = LyricDifficulty.RateChunked(steady(100), rate, false, LyricDifficulty.NoScores,
@@ -43,7 +43,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(report.WholeMapWindow.EndMs, Is.EqualTo(257000 / rate).Within(1e-9));
                 Assert.That(report.WholeMapWindow.Seconds, Is.EqualTo(report.DurationSeconds).Within(1e-9));
                 Assert.That(report.Hardest, Is.GreaterThanOrEqualTo(report.WholeMapWindow.Strain - 1e-12));
-                Assert.That(report.LengthBonusApplied, Is.EqualTo(0.15).Within(1e-12));
+                Assert.That(report.LengthBonusApplied, Is.EqualTo(ChunkedEndurance.Development.chunk_length_bonus * Math.Min(1, report.LengthCharacters / 2000)).Within(1e-12));
             });
         }
 
@@ -89,7 +89,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var oldScale = LyricDifficulty.RateChunked(lines, 1, false, LyricDifficulty.NoScores,
                 ChunkedEndurance.Development with { chunk_length_scale = 1500 }).Report;
             Assert.That(report.LengthCharacters, Is.GreaterThan(0).And.LessThan(1500));
-            Assert.That(report.LengthBonusApplied, Is.EqualTo(0.15 * report.LengthCharacters / 2000).Within(1e-12));
+            Assert.That(report.LengthBonusApplied, Is.EqualTo(ChunkedEndurance.Development.chunk_length_bonus * report.LengthCharacters / 2000).Within(1e-12));
             Assert.That(report.Score, Is.EqualTo(oldScale.Score).Within(1e-12));
             Assert.That(report.LengthCharacters, Is.EqualTo(oldScale.LengthCharacters).Within(1e-9));
             Assert.That(report.Stars, Is.LessThan(oldScale.Stars));

@@ -24,14 +24,19 @@ namespace typebeat.Game.Rulesets.TypeBeat
         /// <summary>Mapped lyric span in seconds, divided by the played clock rate.</summary>
         public double PlayedDurationSeconds { get; }
 
+        /// <summary>Unique memorizable non-freestyle characters, used to scale FL/RE memory bonuses.</summary>
+        public double? UniqueMemorizableCharacters { get; }
+
         public override bool CanCalculatePerformance { get; }
 
         public TypeBeatDifficultyAttributes(Mod[] mods, double starRating, double difficultCharacters,
-                                            double playedDurationSeconds = double.PositiveInfinity, bool canCalculatePerformance = true)
+                                            double playedDurationSeconds = double.PositiveInfinity, bool canCalculatePerformance = true,
+                                            double? uniqueMemorizableCharacters = null)
             : base(mods, starRating)
         {
             DifficultCharacters = difficultCharacters;
             PlayedDurationSeconds = playedDurationSeconds;
+            UniqueMemorizableCharacters = uniqueMemorizableCharacters;
             CanCalculatePerformance = canCalculatePerformance;
         }
     }

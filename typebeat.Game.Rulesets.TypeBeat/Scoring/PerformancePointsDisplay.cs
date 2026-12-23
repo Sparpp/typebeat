@@ -77,8 +77,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             if (Eligible(score) && DifficultyFor(playableBeatmap, score.Mods) is { } model)
             {
                 var lines = playableBeatmap!.HitObjects.OfType<TypeBeatHitObject>().Select(h => h.Line);
-                var counts = PerformancePoints.CountNotes(score)
-                    with { DifficultCharacters = model.DifficultCharacters };
+                var counts = PerformancePoints.CountNotes(score) with
+                {
+                    DifficultCharacters = model.DifficultCharacters,
+                    UniqueMemorizableCharacters = model.UniqueMemorizableCharacters,
+                };
 
                 return PerformancePoints.ForPlay(model.Stars, counts, score.Accuracy, score.MaxCombo, score.Mods, PerformancePoints.PlayedDurationFor(lines, score.Mods), TypeBeatScoreProcessor.JapaneseComboFor(playableBeatmap));
             }

@@ -111,49 +111,60 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             /// </summary>
             public double shift_cost { get; init; } = 1;
 
-            // The typability arm. The fixture carries no per-line scores, so these dials are inert on
-            // it; the reading they price arrives with the in-client index.
-            public double typability_strength { get; init; } = 0.4;
-            /// <summary>
-            /// How much a typist's own sentence speeds vary, per z. The LAB's live reference value
-            /// (typability.json's <c>cv</c>, which the lab serves and the sandbox passes to the
-            /// model), not the model file's own default: the two differ in the fourth decimal and
-            /// the reference is what both sides actually price with.
-            /// </summary>
-            public double typability_cv { get; init; } = 0.207038;
-            public double typability_min_scored_fraction { get; init; } = 0.5;
+            // The typability arm (language-fair Bio+Bigrams GBDT, asymmetric easy-text ceiling).
+            public double typability_strength { get; init; } = TypabilityIndex.Strength;
+            public double typability_easy_strength { get; init; } = TypabilityIndex.EasyStrength;
+            public double typability_cv { get; init; } = TypabilityIndex.Cv;
+            public double typability_min_scored_fraction { get; init; } = TypabilityIndex.MinScoredFraction;
 
-            // The rhythm arm: the per-window boost read off the local load. The shelter is always the
-            // live syllable arm and the scan is always the rolling one; only the strength, the
-            // tolerance and the saturation are dials.
-            public double complexity_strength { get; init; } = 0.19;
+            // The rhythm arm: unified event-stream scan (syllables + freestyle + hold repeats, no cross-break stitching).
+            public double complexity_strength { get; init; } = 0.20;
 
             /// <summary>
             /// Which judgement arm the rhythm dial reads the engine through: <see cref="mod_none"/> is
             /// the live span rule, <see cref="mod_easy"/> doubles every window and shelters the whole
-            /// word, and <see cref="mod_hardrock"/> puts every cell on its own point target. It moves
-            /// the rating because the windows are what the scan prices, exactly as it does in the
-            /// sandbox - not because the map changed.
+            /// word, and <see cref="mod_hardrock"/> puts every cell on its own point target.
             /// </summary>
             public string complexity_mod { get; init; } = mod_none;
             public double complexity_tolerance { get; init; } = 120;
             public int complexity_horizon { get; init; } = 3;
-            public double boost_scale { get; init; } = 0.002;
+            public double boost_scale { get; init; } = 2.2;
+            public double rhythm_break_ms { get; init; } = RhythmicComplexity.DefaultBreakMs;
+            public double rhythm_slack_ms { get; init; } = RhythmicComplexity.DefaultSlackMs;
+            public double rhythm_direct_scale { get; init; } = 0.32;
+            public double rhythm_direct_power { get; init; } = 0.65;
+
+            // Freestyle anti-cheese weighting (uniform spam stays 0.25; switches/counted bursts/patterns earn credit).
+            public double freestyle_switch_bonus { get; init; } = 0.30;
+            public double freestyle_interleave_bonus { get; init; } = 0.45;
+            public double freestyle_pattern_bonus { get; init; } = 0.50;
+
+            // Typability-based local repetition dials (cognitive relief + length-credit discounting).
+            public int rep_shingle_len { get; init; } = 8;
+            public double rep_grace { get; init; } = 1.0;
+            public double rep_decay_tau { get; init; } = 2.5;
+            public double rep_typ_base_boost { get; init; } = 1.05;
+            public double rep_typ_hard_relief { get; init; } = 0.85;
+            public double rep_rank_floor { get; init; } = 0.15;
+
+            // Physical single-finger same-key double-tap speed limit (exempt from repetition relief).
+            public double double_tap_cost { get; init; } = 0.55;
+            public double double_tap_center_ms { get; init; } = 92.0;
+            public double double_tap_width_ms { get; init; } = 14.0;
 
             /// <summary>The judgement-window premium: how finely a word's timing is subdivided.</summary>
             public double window_density_bonus { get; init; } = 0.06;
 
-            // The rolling scan's own press weights, fixed to the constants the scan has always used:
-            // they price how freely a keypress can give up its own timing.
+            // The rolling scan's own press weights, retained for compatibility.
             public double scan_weight_reference { get; init; } = 0.75;
             public double scan_weight_exponent { get; init; } = 2;
 
-            // The chunk dials.
+            // The chunk dials (burst-balanced + de-duplicated length calibration).
             public double chunk_seconds { get; init; } = 1.5;
             public string chunk_sizing { get; init; } = sizing_nearest;
             public double chunk_adaptive_range { get; init; } = 0.15;
-            public double chunk_decay { get; init; } = 0.9;
-            public double chunk_decay_power { get; init; } = 1.07;
+            public double chunk_decay { get; init; } = 0.90;
+            public double chunk_decay_power { get; init; } = 1.05;
             public string chunk_merge_mode { get; init; } = merge_runs;
             public int chunk_merge_passes { get; init; } = 4;
             public double chunk_length_bonus { get; init; } = 0.15;
@@ -221,6 +232,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             public readonly int BinCount;
             public readonly double BinMs;
             private readonly double[] prefix;
+            private readonly double[]? demandPrefix;
+            private readonly double[]? noveltyPrefix;
             /// <summary>
             /// THE SHIFT SURCHARGE as a second prefix, or null when nothing can be charged: the
             /// sandbox's <c>preShift</c>. It is read only by the chunk strain's demand, never by the
@@ -228,7 +241,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             /// </summary>
             private readonly double[]? shiftPrefix;
 
-            public Timeline(IReadOnlyList<LyricDifficulty.Word> words, double t0, int binCount, double binMs, double[] prefix, double[]? shiftPrefix = null)
+            public Timeline(IReadOnlyList<LyricDifficulty.Word> words, double t0, int binCount, double binMs, double[] prefix, double[]? shiftPrefix = null,
+                            double[]? demandPrefix = null, double[]? noveltyPrefix = null)
             {
                 Words = words;
                 T0 = t0;
@@ -236,10 +250,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 BinMs = binMs;
                 this.prefix = prefix;
                 this.shiftPrefix = shiftPrefix;
+                this.demandPrefix = demandPrefix;
+                this.noveltyPrefix = noveltyPrefix;
             }
 
             public double MassBetween(double aMs, double bMs)
                 => LyricDifficulty.At(prefix, (bMs - T0) / BinMs, BinCount) - LyricDifficulty.At(prefix, (aMs - T0) / BinMs, BinCount);
+
+            public double DemandBetween(double aMs, double bMs)
+                => demandPrefix == null
+                    ? MassBetween(aMs, bMs)
+                    : LyricDifficulty.At(demandPrefix, (bMs - T0) / BinMs, BinCount) - LyricDifficulty.At(demandPrefix, (aMs - T0) / BinMs, BinCount);
+
+            public double NoveltyMassBetween(double aMs, double bMs)
+                => noveltyPrefix == null
+                    ? MassBetween(aMs, bMs)
+                    : LyricDifficulty.At(noveltyPrefix, (bMs - T0) / BinMs, BinCount) - LyricDifficulty.At(noveltyPrefix, (aMs - T0) / BinMs, BinCount);
 
             /// <summary>The Shift keypresses the window asks for, on the same bin arithmetic as the characters.</summary>
             public double ShiftMassBetween(double aMs, double bMs)
@@ -528,11 +554,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         }
 
         /// <summary>
-        /// Builds the load prefix the chunked axis reads its per-window boosts from: the same press
-        /// stream the complexity scan reads (see <see cref="LyricDifficulty.BuildPresses"/>), priced
-        /// by each keypress's own demand against a FIXED reference rather than against the map's
-        /// peak, split by the rolling scan onto the keypresses it was measured on, and spread across
-        /// each word's span on the timeline's bin grid.
+        /// Builds the local rhythm load prefix from the unified event stream (word/syllable onsets,
+        /// point-timed freestyle/stretch cells, and hold repeats) without cross-break
+        /// pause stitching. Each interval's rhythm load is spread across its real-time span on the
+        /// timeline bin grid.
         /// </summary>
         internal static LoadField BuildLoadPrefix(
             IReadOnlyList<LyricDifficulty.Word> words,
@@ -542,44 +567,38 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             Func<LyricDifficulty.Word, double> lineMultiplier,
             Settings settings)
         {
+            _ = lineMultiplier;
+
             if (words.Count == 0 || binCount <= 0)
                 return new LoadField(0, Array.Empty<double>(), t0, settings.bin_ms, binCount);
 
-            (double armScale, LyricDifficulty.Shelter shelter) = Arm(settings);
-            List<RhythmicComplexity.Press> presses = LyricDifficulty.BuildPresses(
-                words,
-                literate,
-                settings.complexity_tolerance * armScale,
-                shelter,
-                word =>
-                {
-                    double demand = word.Cells / 5 / (word.Span / 60000)
-                                    / (Capability(word.Span / 1000, settings) * lineMultiplier(word));
-                    double weight = Math.Min(1, Math.Max(0, demand) / settings.scan_weight_reference);
+            double armSlackMultiplier = settings.complexity_mod switch
+            {
+                mod_easy => 2.0,
+                mod_hardrock => 0.70,
+                _ => 1.0,
+            };
 
-                    // The floor is the scan's own, shared with the complexity bonus: a keypress a
-                    // constant pace can reach still gives up its timing, but never for free, which is
-                    // what keeps the weighted bracket finite.
-                    return Math.Max(RhythmicComplexity.WeightFloor, Math.Pow(weight, settings.scan_weight_exponent));
-                });
-
-            RhythmicComplexity.Split scan = RhythmicComplexity.Scan(presses, settings.complexity_horizon);
-
-            var wordLoad = new double[words.Count];
-
-            for (int j = 0; j < presses.Count; j++)
-                wordLoad[presses[j].WordIndex] += scan.Press[j];
+            List<RhythmicComplexity.EventPoint> events = LyricDifficulty.BuildEvents(words, literate);
+            var intervals = new List<RhythmicComplexity.IntervalLoad>(events.Count);
+            RhythmicComplexity.ScanEvents(
+                events,
+                settings.rhythm_break_ms,
+                settings.rhythm_slack_ms,
+                armSlackMultiplier,
+                intervals);
 
             var loadDensity = new double[binCount];
 
-            for (int k = 0; k < words.Count; k++)
+            foreach (RhythmicComplexity.IntervalLoad interval in intervals)
             {
-                LyricDifficulty.Word word = words[k];
-                double a = (word.Start - t0) / settings.bin_ms;
-                double z = (word.End - t0) / settings.bin_ms;
-                double per = wordLoad[k] / Math.Max(1e-9, z - a);
+                double a = (interval.StartMs - t0) / settings.bin_ms;
+                double z = (interval.EndMs - t0) / settings.bin_ms;
+                double per = interval.Load / Math.Max(1e-9, z - a);
+                int iLo = Math.Max(0, (int)Math.Floor(a));
+                int iHi = Math.Min(binCount - 1, (int)Math.Floor(z));
 
-                for (int i = (int)Math.Floor(a); i <= Math.Min(binCount - 1, (int)Math.Floor(z)); i++)
+                for (int i = iLo; i <= iHi; i++)
                 {
                     double lo = Math.Max(a, i), hi = Math.Min(z, i + 1);
 
@@ -842,47 +861,55 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 if (!(seconds > 1e-9))
                     return 0;
 
-                // CHARACTERS ARE CHARACTERS; THE SHIFT SURCHARGE IS DEMAND ONLY. The surcharge is added
-                // to the pace the chunk asks for and to nothing else - deliberately not to the character
-                // counts, so the length bonus and the difficult-character figure a miss is priced
-                // against stay character-based, and not to the pace figures, which are read off the
-                // default stream.
-                double cells = timeline.MassBetween(aMs, bMs);
+                double demand = timeline.DemandBetween(aMs, bMs);
+                bool useRhythm = withRhythm && settings.complexity_strength > 0;
+                double rRate = useRhythm ? Math.Max(0, load.LoadBetween(aMs, bMs)) / seconds : 0;
 
-                if (!(cells > 1e-9))
+                if (!(demand > 1e-9) && !(rRate > 1e-9))
                     return 0;
 
-                double shiftMass = timeline.ShiftMassBetween(aMs, bMs);
-                double multiplier = typability(aMs, bMs);
-
-                // The distinct judgement windows the chunk holds, pro-rated by each word's overlap
-                // with it, per the cells it holds: the same premium the press walk charges, read at
-                // the chunk rather than at the word.
-                double windows = 0, typeable = 0;
-
-                for (int wi = FirstWordAt(aMs); wi < words.Count; wi++)
+                if (demand > 1e-9)
                 {
-                    LyricDifficulty.Word word = words[wi];
+                    double shiftMass = timeline.ShiftMassBetween(aMs, bMs);
+                    double multiplier = typability(aMs, bMs);
 
-                    if (word.Start >= bMs)
-                        break;
+                    double windows = 0, typeable = 0;
 
-                    double lo = Math.Max(aMs, word.Start), hi = Math.Min(bMs, word.End);
+                    for (int wi = FirstWordAt(aMs); wi < words.Count; wi++)
+                    {
+                        LyricDifficulty.Word word = words[wi];
 
-                    if (!(hi > lo))
-                        continue;
+                        if (word.Start >= bMs)
+                            break;
 
-                    double share = (hi - lo) / word.Span;
-                    windows += wordWindows[wi] * share;
-                    typeable += wordTypeable[wi] * share;
+                        double lo = Math.Max(aMs, word.Start), hi = Math.Min(bMs, word.End);
+
+                        if (!(hi > lo))
+                            continue;
+
+                        double share = (hi - lo) / word.Span;
+                        windows += wordWindows[wi] * share;
+                        typeable += wordTypeable[wi] * share;
+                    }
+
+                    double density = typeable > 1e-9 ? 1 + settings.window_density_bonus * (windows / typeable) : 1;
+                    double wpm = (demand + shiftMass) / 5 / (seconds / 60);
+                    plainStrain = wpm / Capability(seconds, settings) / multiplier * density;
                 }
 
-                double density = 1 + settings.window_density_bonus * (windows / Math.Max(1e-9, typeable));
-                double wpm = (cells + shiftMass) / 5 / (seconds / 60);
-                double boost = withRhythm ? RhythmBoost(load, aMs, bMs, seconds, settings) : 1;
+                if (!useRhythm || !(rRate > 1e-9))
+                    return plainStrain;
 
-                plainStrain = wpm / Capability(seconds, settings) / multiplier * density;
-                return plainStrain * boost;
+                double boost = RhythmBoost(load, aMs, bMs, seconds, settings);
+                double boostedTyping = plainStrain * boost;
+                double directRhy = settings.rhythm_direct_scale * Math.Pow(rRate / (1.0 + rRate * 0.15), settings.rhythm_direct_power);
+
+                // L6 smooth-max: a window is at least as hard as its boosted typing strain AND at
+                // least as hard as its direct rhythmic execution strain (lets syncopated freestyle +
+                // short-hold drops register without double-charging regular typing maps).
+                double a6 = Math.Pow(boostedTyping, 6.0);
+                double b6 = Math.Pow(directRhy, 6.0);
+                return Math.Pow(a6 + b6, 1.0 / 6.0);
             }
 
             // PAUSES BREAK THE GRID. A gap longer than one chunk is silence, not material: no chunk is
@@ -1577,9 +1604,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             foreach (Row row in rows)
             {
                 double mass = Math.Max(0, timeline.MassBetween(row.A, row.B));
+                double novMass = Math.Max(0, timeline.NoveltyMassBetween(row.A, row.B));
                 countedCharacters += mass;
-                lengthCharacters += mass * Credit(row.Strain, withRhythm.Score, creditFloor, lengthFalloff);
-                lengthCharactersNoRhythm += mass * Credit(row.Plain, scoreNoRhythm, creditFloorNoRhythm, lengthFalloff);
+                lengthCharacters += novMass * Credit(row.Strain, withRhythm.Score, creditFloor, lengthFalloff);
+                lengthCharactersNoRhythm += novMass * Credit(row.Plain, scoreNoRhythm, creditFloorNoRhythm, lengthFalloff);
             }
 
             // The ramp tops out at an ABSOLUTE weighted-character count, so the bonus is gentle,
