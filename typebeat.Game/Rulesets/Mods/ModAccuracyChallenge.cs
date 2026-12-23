@@ -6,10 +6,8 @@ using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.LocalisationExtensions;
-using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using typebeat.Game.Configuration;
-using typebeat.Game.Graphics;
 using typebeat.Game.Localisation.HUD;
 using typebeat.Game.Overlays.Settings;
 using typebeat.Game.Rulesets.Scoring;
@@ -26,7 +24,6 @@ namespace typebeat.Game.Rulesets.Mods
 
         public override LocalisableString Description => "Fail if your accuracy drops too low!";
 
-        public override IconUsage? Icon => OsuIcon.ModAccuracyChallenge;
 
         public override ModType Type => ModType.DifficultyIncrease;
 

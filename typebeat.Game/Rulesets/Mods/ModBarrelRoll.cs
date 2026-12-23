@@ -6,10 +6,8 @@ using System.Collections.Generic;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using typebeat.Game.Configuration;
-using typebeat.Game.Graphics;
 using typebeat.Game.Rulesets.Objects;
 using typebeat.Game.Rulesets.UI;
 using osuTK;
@@ -38,7 +36,6 @@ namespace typebeat.Game.Rulesets.Mods
 
         public override string Name => "Barrel Roll";
         public override string Acronym => "BR";
-        public override IconUsage? Icon => OsuIcon.ModBarrelRoll;
         public override LocalisableString Description => "The whole playfield is on a wheel!";
 
         public override IEnumerable<(LocalisableString setting, LocalisableString value)> SettingDescription

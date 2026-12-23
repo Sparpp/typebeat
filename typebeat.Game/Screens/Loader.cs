@@ -117,11 +117,6 @@ namespace typebeat.Game.Screens
                 loadTargets.Add(manager.Load(VertexShaderDescriptor.TEXTURE_2, @"HueSelectorBackground"));
                 loadTargets.Add(manager.Load(VertexShaderDescriptor.TEXTURE_2, "Path"));
                 loadTargets.Add(manager.Load("PathPrepass", "PathPrepass"));
-                loadTargets.Add(manager.Load(@"LogoAnimation", @"LogoAnimation"));
-
-                // Ruleset local shader usage (should probably move somewhere else).
-                loadTargets.Add(manager.Load(VertexShaderDescriptor.TEXTURE_2, @"SpinnerGlow"));
-                loadTargets.Add(manager.Load(@"CursorTrail", FragmentShaderDescriptor.TEXTURE));
             }
 
             protected virtual bool AllLoaded => loadTargets.All(s => s.IsLoaded);

@@ -99,7 +99,7 @@ namespace typebeat.Game.Screens
         {
             public ChildModeButton()
             {
-                Icon = OsuIcon.RightCircle;
+                Icon = FontAwesome.Solid.ChevronCircleRight;
                 Anchor = Anchor.BottomRight;
                 Origin = Anchor.BottomRight;
             }

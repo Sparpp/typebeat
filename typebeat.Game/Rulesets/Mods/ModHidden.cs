@@ -1,8 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using typebeat.Game.Graphics;
-using osu.Framework.Graphics.Sprites;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Scoring;
 
@@ -12,7 +10,6 @@ namespace typebeat.Game.Rulesets.Mods
     {
         public override string Name => "Hidden";
         public override string Acronym => "HD";
-        public override IconUsage? Icon => OsuIcon.ModHidden;
         public override ModType Type => ModType.DifficultyIncrease;
         public override bool Ranked => UsesDefaultConfiguration;
 

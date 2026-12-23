@@ -4,10 +4,8 @@
 using System;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using typebeat.Game.Configuration;
-using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays.Settings;
 using typebeat.Game.Rulesets.Scoring;
@@ -21,7 +19,6 @@ namespace typebeat.Game.Rulesets.Mods
         public override string Name => "No Scope";
         public override string Acronym => "NS";
         public override ModType Type => ModType.Fun;
-        public override IconUsage? Icon => OsuIcon.ModNoScope;
         public override bool Ranked => true;
 
         /// <summary>

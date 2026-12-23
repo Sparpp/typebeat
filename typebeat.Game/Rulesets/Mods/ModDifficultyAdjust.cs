@@ -4,12 +4,10 @@
 using System;
 using System.Collections.Generic;
 using osu.Framework.Bindables;
-using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Extensions;
-using typebeat.Game.Graphics;
 
 namespace typebeat.Game.Rulesets.Mods
 {
@@ -23,7 +21,6 @@ namespace typebeat.Game.Rulesets.Mods
 
         public override ModType Type => ModType.Conversion;
 
-        public override IconUsage? Icon => OsuIcon.ModDifficultyAdjust;
 
         public override bool RequiresConfiguration => true;
 

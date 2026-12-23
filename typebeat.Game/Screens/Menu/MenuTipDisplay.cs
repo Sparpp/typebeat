@@ -44,9 +44,7 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         public static readonly IReadOnlyList<MenuTip> Tips = new[]
         {
-            // FontAwesome's brand mark rather than OsuIcon.Discord: that one is a glyph of the
-            // resource package's own icon font, while this is the mark already used for a player's
-            // Discord handle on the profile header.
+            // FontAwesome's brand mark, the one already used for a player's Discord handle on the profile header.
             new MenuTip(MenuTipStrings.JoinDiscord, FontAwesome.Brands.Discord, DISCORD_URL),
         };
 
