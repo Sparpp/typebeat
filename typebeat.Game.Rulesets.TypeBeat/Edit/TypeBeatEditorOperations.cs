@@ -2821,14 +2821,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             editorBeatmap.BeginChange();
 
+            IReadOnlyList<BackingVocal> backing = Array.Empty<BackingVocal>();
+
             if (previous != null)
             {
                 var prevLine = previous.Line;
                 double prevSingEnd = Math.Clamp(prevLine.SingEndTime, prevLine.StartTime, startTime);
+
+                // The backing vocals sung from the new line's start on go with it, at their own times, as a split hands them over.
+                backing = BackingVocals.Rebase(prevLine.BackingVocals.Where(w => w.StartTime >= startTime), prevLine.StartTime, prevLine.EndTime, startTime, end);
+
                 setLine(editorBeatmap, previous, rebuild(prevLine,
                     end: startTime,
                     singEnd: prevSingEnd,
-                    units: unitsFor(previous, prevLine.RawText, prevLine.Units, prevLine.StartTime, prevSingEnd, startTime)));
+                    units: unitsFor(previous, prevLine.RawText, prevLine.Units, prevLine.StartTime, prevSingEnd, startTime),
+                    backing: prevLine.BackingVocals.Where(w => w.StartTime < startTime).ToArray()));
             }
 
             var added = new TypeBeatHitObject
@@ -2841,6 +2848,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     EndTime = end,
                     SingEndTime = singEnd,
                     Units = LrcParser.InterpolateUnits(normalized, startTime, singEnd),
+                    BackingVocals = backing,
                 },
                 Granularity = ordered.FirstOrDefault()?.Granularity ?? TimingGranularity.Line,
             };
@@ -4494,7 +4502,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (added != null)
             {
+                var handedOver = added.Line.BackingVocals;
                 replaceWithCopiedLine(editorBeatmap, added, source);
+
+                // The backing vocals AddLine took over from the line before stay beside the copied ones. A last line, whose
+                // end follows its pasted words, reaches as far as they need within the tail it may have.
+                if (handedOver.Count > 0)
+                {
+                    var line = added.Line;
+                    double end = isLastLine(editorBeatmap, added)
+                        ? Math.Max(line.EndTime, Math.Min(handedOver.Max(w => w.EndTime), line.SingEndTime + LAST_LINE_TAIL_MS))
+                        : line.EndTime;
+
+                    setLine(editorBeatmap, added, rebuild(line, end: end, backing: handedOver.Concat(line.BackingVocals).ToArray()));
+                }
+
                 syncGranularity(editorBeatmap, keepAuthoredWords: true);
             }
 

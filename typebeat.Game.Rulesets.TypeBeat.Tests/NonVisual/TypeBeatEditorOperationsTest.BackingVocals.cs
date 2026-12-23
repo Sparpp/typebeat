@@ -225,6 +225,57 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             assertReloadStable(editorBeatmap);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ALineAddedBeforeABackingWordTakesIt(bool pasted)
+        {
+            var editorBeatmap = createBeatmapWithBacking();
+            var hitObject = lineAt(editorBeatmap, 1);
+            var copied = TypeBeatEditorOperations.CopyLineTimings(new[] { hitObject }).Lines.Single();
+
+            TypeBeatEditorOperations.SetBackingVocalTiming(editorBeatmap, hitObject, 1, 5600, 5900);
+            TypeBeatEditorOperations.SetBackingVocalTiming(editorBeatmap, hitObject, 0, 3100, 3400);
+
+            var added = pasted
+                ? TypeBeatEditorOperations.InsertCopiedLine(editorBeatmap, 5000, copied)
+                : TypeBeatEditorOperations.AddLine(editorBeatmap, 5000);
+
+            Assert.That(lineAt(editorBeatmap, 2), Is.SameAs(added));
+            Assert.That(spans(lineAt(editorBeatmap, 1)), Is.EqualTo(new[] { ("ooh", 3100.0, 3400.0) }));
+
+            // Sung at its own time in the new line, beside the words a copied line brought.
+            Assert.That(spans(added!), Does.Contain(("yeah", 5600.0, 5900.0)));
+            Assert.That(added!.Line.BackingVocals, Has.Count.EqualTo(pasted ? 3 : 1));
+
+            assertReloadStable(editorBeatmap);
+
+            static (string, double, double)[] spans(TypeBeatHitObject o) => o.Line.BackingVocals.Select(w => (w.Text, w.StartTime, w.EndTime)).ToArray();
+        }
+
+        [Test]
+        public void AShortLinePastedAtTheEndStillHoldsTheBackingWordItTakes()
+        {
+            var editorBeatmap = createBeatmapWithBacking();
+            var last = lineAt(editorBeatmap, editorBeatmap.HitObjects.Count - 1);
+            double end = last.Line.EndTime;
+
+            Assert.That(TypeBeatEditorOperations.SetBackingVocalText(editorBeatmap, last, "echo"), Is.True);
+            TypeBeatEditorOperations.SetBackingVocalTiming(editorBeatmap, last, 0, end - 200, end);
+
+            var copied = new LyricTimingClipboard.LineTimings
+            {
+                Units = { new LyricTimingClipboard.UnitSpan { Start = 0, End = 100, Text = "hi" } },
+                SingEndOffset = 100,
+                Granularity = TimingGranularity.Word,
+            };
+
+            var added = TypeBeatEditorOperations.InsertCopiedLine(editorBeatmap, end - 1000, copied);
+
+            Assert.That(added!.Line.BackingVocals.Select(w => (w.Text, w.StartTime, w.EndTime)), Is.EqualTo(new[] { ("echo", end - 200, end) }));
+
+            assertReloadStable(editorBeatmap);
+        }
+
         [Test]
         public void ShiftingTheMapMovesTheBackingWordsWithIt()
         {
