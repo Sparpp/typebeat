@@ -66,9 +66,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
 
             var lines = new[] { line("bad", 0), line("longer", 5000) };
+            var gatedSettings = ChunkedEndurance.Active with { typability_min_scored_fraction = 0.50 };
             foreach (var scores in new LyricDifficulty.LyricScoreSource[] { LyricDifficulty.NoScores, PartialScores })
             {
-                var rating = LyricDifficulty.RateChunked(lines, 1, false, scores, ChunkedEndurance.Active);
+                var rating = LyricDifficulty.RateChunked(lines, 1, false, scores, gatedSettings);
                 Assert.That(rating.TypabilityApplied, Is.False);
                 Assert.That(rating.Report.WholeMapTypabilityMultiplier, Is.EqualTo(1));
             }
@@ -78,11 +79,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void LiterateUsesItsOwnAuthoredTypability()
         {
             var lines = new[] { line("F. (F) B. (B) I. (I)", 0) };
+            Assert.That(TypabilityIndex.TryScore(lines[0].RawText, out var litScore), Is.True);
+            Assert.That(TypabilityIndex.TryScore(Typeability.ToDefaultStream(lines[0].RawText), out var defScore), Is.True);
+
             foreach (bool literate in new[] { false, true })
             {
-                string played = literate ? lines[0].RawText : Typeability.ToDefaultStream(lines[0].RawText);
-                Assert.That(TypabilityIndex.TryScore(played, out var score), Is.True);
-                double expected = 1 + Math.Max(0, -TypabilityIndex.ClampZ(score.Z)) / 100;
+                double expectedZ = literate
+                    ? TypabilityIndex.SoftClampZ(defScore.Z + 0.35 * Math.Min(0.0, litScore.Z - defScore.Z))
+                    : TypabilityIndex.SoftClampZ(defScore.Z);
+                double expected = 1 + Math.Max(0, -expectedZ) / 100;
                 var rating = LyricDifficulty.ComputeDetail(lines, literate: literate);
                 var report = LyricDifficulty.RateChunked(lines, 1, literate, LyricDifficulty.ShippedScores, ChunkedEndurance.Active).Report;
                 Assert.That(report.WholeMapTypabilityMultiplier, Is.EqualTo(expected).Within(1e-12));

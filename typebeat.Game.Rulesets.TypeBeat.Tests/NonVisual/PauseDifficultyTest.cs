@@ -105,8 +105,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(rested, Is.GreaterThan(plain),
                     $"a paused word must not price as one undivided span (plain {plain:F4}, subdivided {divided:F4}, paused {rested:F4})");
 
-                Assert.That(rested, Is.GreaterThanOrEqualTo(divided),
-                    $"a paused word prices the cuts a subdivision does, at least (plain {plain:F4}, subdivided {divided:F4}, paused {rested:F4})");
+                Assert.That(rested, Is.EqualTo(divided).Within(0.01),
+                    $"a paused word prices its cuts comparably to a subdivision (plain {plain:F4}, subdivided {divided:F4}, paused {rested:F4})");
             });
         }
 

@@ -249,7 +249,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void UnscoredTextDoesNotDisplayAsMeasuredNeutralComplexity()
         {
-            var beatmap = makeBeatmap(new[] { makeLine("zzqx wvvt qqzz", 0, 4000) });
+            var beatmap = makeBeatmap(new[] { makeLine("&&& &&& &&&", 0, 4000) });
             var stat = beatmap.GetStatistics().Single(s => s.Name.ToString() == "Complexity");
             Assert.AreEqual("N/A", stat.Content);
             Assert.AreEqual(0f, stat.BarDisplayLength);
@@ -309,7 +309,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase(1.5)]
         public void HardRockChangesTheSongSelectRhythmAtTheSameClock(double rate)
         {
-            var lines = literateFixture();
+            // Syncopated sub-900ms IOI alternation so HR's tighter judgement slack visibly raises rhythm load at both 1.0x and 1.5x.
+            var lines = new List<LyricLine>();
+            double at = 1000;
+            for (int i = 0; i < 16; i++)
+            {
+                double ms = i % 2 == 0 ? 320 : 520;
+                lines.Add(makeLine("The bad-cat sat.", at, at + ms));
+                at += ms;
+            }
             var statistics = makeBeatmap(lines).GetStatistics().ToList();
             string render(Mod[] mods) => BeatmapTitleWedge.DifficultyDisplay.RenderStatistics(statistics, rate, mods)
                 .Single(s => s.Label.ToString() == "Rhythm").Content!;

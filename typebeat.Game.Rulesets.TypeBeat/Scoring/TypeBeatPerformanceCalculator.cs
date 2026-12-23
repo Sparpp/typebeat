@@ -30,8 +30,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             // can see the map's lyric lines; a stack that is not the ruleset's own (a test harness
             // handing base attributes in) has none, and 0 prices every miss as a wiped cleanliness
             // term rather than silently measuring against the cell count.
-            var counts = PerformancePoints.CountNotes(score)
-                with { DifficultCharacters = attributes is TypeBeatDifficultyAttributes typed ? typed.DifficultCharacters : 0 };
+            var counts = PerformancePoints.CountNotes(score) with
+            {
+                DifficultCharacters = attributes is TypeBeatDifficultyAttributes typed ? typed.DifficultCharacters : 0,
+                UniqueMemorizableCharacters = attributes is TypeBeatDifficultyAttributes memTyped ? memTyped.UniqueMemorizableCharacters : null,
+            };
 
             return new PerformanceAttributes
             {

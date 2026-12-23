@@ -340,18 +340,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// pp: Hard Rock is NEUTRAL at the PP Sandbox's live dials - its tighter windows are already
-        /// what the rhythm arm reads, so a flat term would charge for the same change twice - applied
-        /// once however many times it appears, and orthogonal to everything else in the table
-        /// (1.0 * 0.90 for a No Fail stack). Separate from the 1.10x SCORE multiplier, exactly as
-        /// Easy's flat term is separate from its 0.5x.
+        /// pp: Hard Rock applies an empirical 1.08x flat residual multiplier on top of the
+        /// rhythm-arm SR shift (since tighter timing windows depress accuracy beyond what SR alone
+        /// captures), applied once however many times it appears, and orthogonal to everything else
+        /// in the table (1.08 * 0.90 for a No Fail stack). Separate from the 1.10x SCORE multiplier,
+        /// exactly as Easy's flat term is separate from its 0.5x.
         /// </summary>
         [Test]
-        public void PerformancePointsPriceHardRockNeutral()
+        public void PerformancePointsPriceHardRockMultiplier()
         {
-            Assert.AreEqual(1.0, PerformancePoints.ModMultiplier(new Mod[] { new TypeBeatModHardRock() }, 500), 1e-9);
-            Assert.AreEqual(0.9, PerformancePoints.ModMultiplier(new Mod[] { new TypeBeatModHardRock(), new TypeBeatModNoFail() }, 500), 1e-9);
-            Assert.AreEqual(1.0, PerformancePoints.ModMultiplier(new Mod[] { new TypeBeatModHardRock(), new TypeBeatModHardRock() }, 500), 1e-9);
+            Assert.AreEqual(1.08, PerformancePoints.ModMultiplier(new Mod[] { new TypeBeatModHardRock() }, 500), 1e-9);
+            Assert.AreEqual(1.08 * 0.9, PerformancePoints.ModMultiplier(new Mod[] { new TypeBeatModHardRock(), new TypeBeatModNoFail() }, 500), 1e-9);
+            Assert.AreEqual(1.08, PerformancePoints.ModMultiplier(new Mod[] { new TypeBeatModHardRock(), new TypeBeatModHardRock() }, 500), 1e-9);
         }
 
         /// <summary>

@@ -23,14 +23,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
     /// </summary>
     internal static class PolyglotDifficulty
     {
+        internal enum TypabilityMode
+        {
+            Standard,
+            Cyrillic,
+        }
+
+        internal sealed record LineTypability(string DefaultText, string LiterateText, TypabilityMode Mode, string? DefaultOriginals = null, string? LiterateOriginals = null);
+
         internal sealed record InputSegment(string Text, double Start, double End, double[] Targets);
         private sealed record InputCost(double Extra, IReadOnlyList<InputSegment>? Segments = null);
         private static readonly ConditionalWeakTable<TimedUnit, InputCost> costs = new ConditionalWeakTable<TimedUnit, InputCost>();
+        private static readonly ConditionalWeakTable<LyricLine, LineTypability> line_typability = new ConditionalWeakTable<LyricLine, LineTypability>();
 
         internal static double ExtraInputs(TimedUnit unit) => costs.TryGetValue(unit, out var cost) ? cost.Extra : 0;
 
         internal static IReadOnlyList<InputSegment>? SegmentsFor(TimedUnit unit)
             => costs.TryGetValue(unit, out var cost) ? cost.Segments : null;
+
+        internal static LineTypability? TypabilityFor(LyricLine line)
+            => line_typability.TryGetValue(line, out var typ) ? typ : null;
 
         internal static IReadOnlyList<LyricLine> LinesFor(IEnumerable<LyricLine> source, IReadOnlyList<Mod>? mods, string? language = null, bool forPace = false)
         {
@@ -70,8 +82,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             if (japanese)
                 return projectJapanese(line, language, literate, forPace);
             var units = new List<TimedUnit>();
+            bool hasCyrillic = derived.Units.Any(u => u.Text.Any(isCyrillicLetter));
+            var typDef = new StringBuilder();
+            var typLit = new StringBuilder();
+            var origDef = hasCyrillic ? new StringBuilder() : null;
+            var origLit = hasCyrillic ? new StringBuilder() : null;
+
             foreach (var unit in derived.Units)
             {
+                if (typDef.Length > 0)
+                {
+                    typDef.Append(' ');
+                    origDef?.Append(' ');
+                }
+                if (typLit.Length > 0)
+                {
+                    typLit.Append(' ');
+                    origLit?.Append(' ');
+                }
+
                 var text = new StringBuilder(unit.Text.Length);
                 var positions = new int[unit.Text.Length + 1];
                 for (int i = 0; i < unit.Text.Length; i++)
@@ -83,6 +112,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     int extra = forPace && char.IsLetter(c) ? CompositionInputs(c, language) : 0;
                     text.Append(key, 1 + extra);
                     positions[i + 1] = text.Length;
+
+                    if (!forPace)
+                    {
+                        if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark)
+                            continue;
+
+                        if (hasCyrillic)
+                            appendCyrillicTypability(c, language, typDef, origDef!, typLit, origLit!);
+                        else
+                            appendLatinTypability(c, language, typDef, typLit);
+                    }
                 }
                 var projected = new TimedUnit
                 {
@@ -97,12 +137,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     costs.Add(projected, new InputCost(unit.Text.Where(c => Typeability.IsPolyglotTypeCell(c) || literate && Typeability.IsPolyglotPunctuation(c)).Sum(c => CompositionInputs(c, language))));
                 units.Add(projected);
             }
-            return new LyricLine
+            var result = new LyricLine
             {
                 RawText = string.Join(' ', units.Select(u => u.Text)), Units = units,
                 StartTime = line.StartTime, EndTime = line.EndTime, SingEndTime = line.SingEndTime,
                 SealGraceMs = line.SealGraceMs, Estimated = line.Estimated,
             };
+            if (!forPace)
+            {
+                line_typability.Add(result, new LineTypability(
+                    typDef.ToString().Trim(),
+                    typLit.ToString().Trim(),
+                    hasCyrillic ? TypabilityMode.Cyrillic : TypabilityMode.Standard,
+                    origDef?.ToString().Trim(),
+                    origLit?.ToString().Trim()));
+            }
+            return result;
         }
 
         private static LyricLine projectJapanese(LyricLine line, string? language, bool literate, bool forPace)
@@ -111,6 +161,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             var plan = typing.JapaneseInput!;
             var inputs = new List<(char Key, double Start, double End)>();
             var segments = new List<(int First, int Count, double Start, double End)>();
+            var typDef = new StringBuilder();
+            var typLit = new StringBuilder();
+            JapaneseInputPlan.Word? lastWord = null;
+
+            void ensureTypSpace()
+            {
+                if (typDef.Length > 0 && typDef[^1] != ' ')
+                    typDef.Append(' ');
+                if (typLit.Length > 0 && typLit[^1] != ' ')
+                    typLit.Append(' ');
+            }
+
             for (int cell = 0; cell < typing.Cells.Count; cell++)
             {
                 var current = typing.Cells[cell];
@@ -124,11 +186,50 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                         segments.Add((inputs.Count, 1, current.TargetTime, end));
                     char key = forPace && Typeability.IsPolyglotPunctuation(current.Expected) ? 'a' : proxy(current.Expected, language);
                     inputs.Add((key, current.TargetTime, end));
+
+                    if (!forPace)
+                    {
+                        if (current.Expected == ' ')
+                        {
+                            ensureTypSpace();
+                            lastWord = null;
+                        }
+                        else if (CharUnicodeInfo.GetUnicodeCategory(current.Expected) != UnicodeCategory.NonSpacingMark)
+                        {
+                            if (lastWord.HasValue)
+                            {
+                                ensureTypSpace();
+                                lastWord = null;
+                            }
+                            appendLatinTypability(current.Expected, language, typDef, typLit);
+                        }
+                    }
                     continue;
                 }
                 if (group.StartCell != cell)
                     continue;
+
+                if (!forPace)
+                {
+                    JapaneseInputPlan.Word? curWord = plan.WordAt(cell);
+                    if (curWord.HasValue)
+                    {
+                        if (!lastWord.HasValue || lastWord.Value != curWord.Value)
+                            ensureTypSpace();
+                        lastWord = curWord;
+                    }
+                    else if (typDef.Length > 0 && typDef[^1] != ' ')
+                    {
+                        ensureTypSpace();
+                    }
+                }
+
                 string input = JapaneseRomaji.ShortestInput(group.Reading, plan.Following(group)) ?? "a";
+                if (!forPace)
+                {
+                    typDef.Append(input);
+                    typLit.Append(input);
+                }
                 int[]? ends = JapaneseRomaji.InputEnds(group.Reading, input, plan.Following(group));
                 int kana = 0, previous = 0;
                 for (int g = group.StartCell; g < group.EndCellExclusive; g++)
@@ -198,12 +299,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 costs.Add(unit, new InputCost(0, windows));
                 units.Add(unit);
             }
-            return new LyricLine
+            var result = new LyricLine
             {
                 RawText = string.Join(' ', units.Select(u => u.Text)), Units = units,
                 StartTime = line.StartTime, EndTime = line.EndTime, SingEndTime = line.SingEndTime,
                 SealGraceMs = line.SealGraceMs, Estimated = line.Estimated,
             };
+            if (!forPace)
+                line_typability.Add(result, new LineTypability(typDef.ToString().Trim(), typLit.ToString().Trim(), TypabilityMode.Standard));
+            return result;
         }
 
         // One key's subdivision: after the key before it, and leaving room for the keys still to come.
@@ -253,6 +357,148 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             string folded = Romaniser.Romanise(c.ToString(), language).Text;
             char keyProxy = folded.FirstOrDefault(Typeability.IsTypeable, 'a');
             return char.IsUpper(c) ? char.ToUpperInvariant(keyProxy) : char.ToLowerInvariant(keyProxy);
+        }
+
+        private static bool isCyrillicLetter(char c) => c is >= '\u0400' and <= '\u052f' or >= '\ua640' and <= '\ua69f';
+
+        // Physical ЙЦУКЕН (JCUKEN) keycap for Cyrillic letters, preserving right-hand keys ([ ] ; ' , . `)
+        // so biomechanical typability measures actual finger, hand, row, and SFB load.
+        private static bool tryCyrillicPhysicalKey(char c, out char physicalKey)
+        {
+            char lc = char.ToLowerInvariant(c);
+            const string jcuken = "йцукенгшщзхъфывапролджэячсмитьбюё";
+            const string keys   = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
+            int idx = jcuken.IndexOf(lc);
+
+            if (idx >= 0)
+            {
+                physicalKey = keys[idx];
+                return true;
+            }
+
+            // Ukrainian, Belarusian, Serbian, Macedonian, Kazakh, Mongolian Cyrillic letters on standard layouts.
+            physicalKey = lc switch
+            {
+                'і' or 'ѕ' => 's',
+                'ї' or 'ђ' => ']',
+                'є' or 'ћ' or 'ќ' => '\'',
+                'ґ' => '\\',
+                'ў' => 'o',
+                'ј' => 'j',
+                'љ' => 'q',
+                'њ' => 'w',
+                'џ' => 'x',
+                'ѓ' => '[',
+                'ә' => 'f',
+                'ғ' => 'g',
+                'қ' => 'r',
+                'ң' => 'y',
+                'ө' => 'j',
+                'ұ' or 'ү' => 'e',
+                'һ' => 'h',
+                _ => '\0',
+            };
+
+            return physicalKey != '\0';
+        }
+
+        private static char shiftedPhysicalKey(char key) => key switch
+        {
+            '[' => '{', ']' => '}', ';' => ':', '\'' => '"', ',' => '<', '.' => '>', '`' => '~', '\\' => '|',
+            _ => char.ToUpperInvariant(key),
+        };
+
+        private static void appendCyrillicTypability(char c, string? language, StringBuilder typDef, StringBuilder origDef, StringBuilder typLit, StringBuilder origLit)
+        {
+            if (c == Typeability.FREESTYLE_MARKER)
+                return;
+
+            if (tryCyrillicPhysicalKey(c, out char phys))
+            {
+                typDef.Append(phys);
+                origDef.Append(char.ToLowerInvariant(c));
+                typLit.Append(char.IsUpper(c) ? shiftedPhysicalKey(phys) : phys);
+                origLit.Append(c);
+                return;
+            }
+
+            if (c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9')
+            {
+                typDef.Append(char.ToLowerInvariant(c));
+                origDef.Append(char.ToLowerInvariant(c));
+                typLit.Append(c);
+                origLit.Append(c);
+            }
+            else if (Typeability.IsPolyglotPunctuation(c))
+            {
+                if (c == '-')
+                {
+                    if (typDef.Length > 0 && typDef[^1] != ' ')
+                    {
+                        typDef.Append(' ');
+                        origDef.Append(' ');
+                    }
+                }
+
+                char mark = Typeability.FoldTypographic(c);
+                char litMark = Typeability.IsPunctuation(mark) ? mark : '.';
+                typLit.Append(litMark);
+                origLit.Append(litMark);
+            }
+            else if (Typeability.IsPolyglotTypeCell(c))
+            {
+                char unaccented = foldAccentedLetter(c, language);
+                typDef.Append(char.ToLowerInvariant(unaccented));
+                origDef.Append(char.ToLowerInvariant(unaccented));
+                typLit.Append(char.IsUpper(c) ? char.ToUpperInvariant(unaccented) : char.ToLowerInvariant(unaccented));
+                origLit.Append(char.IsUpper(c) ? char.ToUpperInvariant(unaccented) : char.ToLowerInvariant(unaccented));
+            }
+        }
+
+        private static void appendLatinTypability(char c, string? language, StringBuilder typDef, StringBuilder typLit)
+        {
+            if (c == Typeability.FREESTYLE_MARKER)
+                return;
+
+            if (c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9')
+            {
+                typDef.Append(char.ToLowerInvariant(c));
+                typLit.Append(c);
+            }
+            else if (Typeability.IsPolyglotPunctuation(c))
+            {
+                if (c == '-' && typDef.Length > 0 && typDef[^1] != ' ')
+                    typDef.Append(' ');
+
+                char mark = Typeability.FoldTypographic(c);
+                typLit.Append(Typeability.IsPunctuation(mark) ? mark : '.');
+            }
+            else if (Typeability.IsPolyglotTypeCell(c))
+            {
+                char unaccented = foldAccentedLetter(c, language);
+                typDef.Append(char.ToLowerInvariant(unaccented));
+                typLit.Append(char.IsUpper(c) ? char.ToUpperInvariant(unaccented) : char.ToLowerInvariant(unaccented));
+            }
+        }
+
+        // Equivalent unaccented ASCII letter for accented Latin characters (since Polyglot already
+        // charges a separate composition modifier surcharge via ExtraInputs).
+        private static char foldAccentedLetter(char c, string? language)
+        {
+            if (c <= 127)
+                return c;
+
+            string decomposed = c.ToString().Normalize(NormalizationForm.FormD);
+
+            foreach (char d in decomposed)
+            {
+                if (d is >= 'a' and <= 'z' or >= 'A' and <= 'Z')
+                    return char.IsUpper(c) ? char.ToUpperInvariant(d) : char.ToLowerInvariant(d);
+            }
+
+            string folded = Romaniser.Romanise(c.ToString(), language).Text;
+            char baseChar = folded.FirstOrDefault(ch => ch is >= 'a' and <= 'z' or >= 'A' and <= 'Z', 'a');
+            return char.IsUpper(c) ? char.ToUpperInvariant(baseChar) : char.ToLowerInvariant(baseChar);
         }
     }
 }

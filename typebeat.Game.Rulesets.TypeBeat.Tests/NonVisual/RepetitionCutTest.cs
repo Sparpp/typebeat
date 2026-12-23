@@ -28,32 +28,42 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             => Assert.That(LyricDifficulty.RepetitionMultiplier(different, pieces), Is.EqualTo(kept).Within(1e-12));
 
         [Test]
-        public void EveryPlayOfAMapTakesTheSameCut()
+        public void LocalTypabilityRepetitionSoftensRepeatedLinesWithoutGlobalPostCut()
         {
-            // One line of lyrics, however it is written: capitals, marks and freestyle slots are not new text.
-            string[] spellings = { "We type it once again", "we type it, once again!", "We TYPE it once again &&" };
-            var map = lyrics(Enumerable.Range(0, 12).Select(i => spellings[i % spellings.Length]));
+            string[] repeatedTexts = Enumerable.Repeat("zephyr quartz sphinx jukebox", 12).ToArray();
+            string[] uniqueTexts =
+            {
+                "zephyr quartz sphinx jukebox",
+                "bright velvet harbor lantern",
+                "silver canyon meadow bridge",
+                "crimson kettle orchard shadow",
+                "marble compass winter signal",
+                "golden pebble cedar mirror",
+                "purple anchor thunder willow",
+                "copper kettle forest canyon",
+                "velvet ribbon summer harbor",
+                "amber lantern crystal valley",
+                "scarlet feather mountain river",
+                "cobalt whistle autumn meadow",
+            };
+
+            var repeatedMap = lyrics(repeatedTexts);
+            var uniqueMap = lyrics(uniqueTexts);
+
+            var repDetail = LyricDifficulty.ComputeDetail(repeatedMap);
+            var uniqDetail = LyricDifficulty.ComputeDetail(uniqueMap);
+
+            // ComputeDetail no longer applies the old global post-SR RepetitionMultiplier cut;
+            // instead, repeated passages lift local typability z and discount length-bonus credit.
+            double rateChunkedStars = LyricDifficulty.RateChunked(repeatedMap, 1, false, LyricDifficulty.ShippedScores, ChunkedEndurance.Live).Report.Stars;
 
             Assert.Multiple(() =>
             {
-                foreach (double rate in new[] { 0.75, 1, 1.5 })
-                foreach (bool literate in new[] { false, true })
-                foreach (var arm in Enum.GetValues<LyricDifficulty.JudgementArm>())
-                {
-                    var settings = ChunkedEndurance.Live with
-                    {
-                        complexity_mod = arm switch
-                        {
-                            LyricDifficulty.JudgementArm.Easy => ChunkedEndurance.mod_easy,
-                            LyricDifficulty.JudgementArm.HardRock => ChunkedEndurance.mod_hardrock,
-                            _ => ChunkedEndurance.mod_none,
-                        },
-                    };
-                    double uncut = LyricDifficulty.RateChunked(map, rate, literate, LyricDifficulty.ShippedScores, settings).Report.Stars;
-
-                    Assert.That(uncut, Is.GreaterThan(0));
-                    Assert.That(LyricDifficulty.Compute(map, rate, literate, LyricDifficulty.Live, arm), Is.EqualTo(uncut * 0.75).Within(1e-12), $"{rate} {literate} {arm}");
-                }
+                Assert.That(repDetail.Stars, Is.EqualTo(rateChunkedStars).Within(1e-12), "ComputeDetail matches RateChunked without a post-SR global cut");
+                Assert.That(repDetail.TypabilityMeanZ, Is.GreaterThan(LyricDifficulty.ComputeDetail(lyrics(new[] { repeatedTexts[0] })).TypabilityMeanZ),
+                    "repeated occurrences lift local typability z (cognitive relief)");
+                Assert.That(repDetail.UniqueMemorizableCharacters, Is.LessThan(uniqDetail.UniqueMemorizableCharacters),
+                    "repeated map carries far fewer unique memorizable characters for FL/RE");
             });
         }
 

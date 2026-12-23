@@ -42,7 +42,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>A clean-ish reference play: 4 stars, 500 notes, no misses, 90% acc, full combo.</summary>
-        private const double reference_pp = 145.51039011765178; // pp[f.compute(4, 500, 500, 0, 0.9, 500)] at v23 dials
+        private const double reference_pp = 154.52032883115018; // v28 calibrated dials
 
         [Test]
         public void Compute_MatchesAnIndependentlyEvaluatedReferencePlay()
@@ -67,22 +67,48 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         [TestCase(1)]
         [TestCase(46)]
-        public void FlashlightMultiplier_ClampsToOneOnShortMaps(int notes)
+        [TestCase(82)]
+        public void FlashlightMultiplier_ClampsToFloorOnShortMaps(int notes)
         {
             double raw = 1 + 0.02 + 0.06 * Math.Log10(notes / 100.0); // pp:const flashlight_offset=0.02 flashlight_weight=0.06 reference_notes=100.0
 
             Assert.Multiple(() =>
             {
-                Assert.That(raw, Is.LessThan(1.0), "the raw term is below 1 here, which is what the clamp is for");
-                Assert.That(PerformancePoints.FlashlightMultiplier(notes), Is.EqualTo(1.0).Within(1e-12)); // pp[f.flashlight_floor]
+                Assert.That(raw, Is.LessThan(1.015), "the raw term is below the 1.015 floor here");
+                Assert.That(PerformancePoints.FlashlightMultiplier(notes), Is.EqualTo(1.015).Within(1e-12)); // pp[f.flashlight_floor]
+                Assert.That(PerformancePoints.ReciteMultiplierFor(notes), Is.EqualTo(1.030).Within(1e-12));
             });
         }
 
-        [TestCase(47, 1.000326)] // pp[f.flashlight(47)]
+        [TestCase(83, 1.015145)]
         [TestCase(100, 1.02)] // pp[f.flashlight(100)]
         [TestCase(500, 1.061938)] // pp[f.flashlight(500)]
         public void FlashlightMultiplier_GrowsWithLengthOnceAboveTheFloor(int notes, double expected)
             => Assert.That(PerformancePoints.FlashlightMultiplier(notes), Is.EqualTo(expected).Within(1e-6));
+
+        [Test]
+        public void EffectiveMemoryNotes_BlendsTotalAndUniqueCharacters()
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(PerformancePoints.EffectiveMemoryNotes(500, null), Is.EqualTo(500), "null falls back to notes");
+                Assert.That(PerformancePoints.EffectiveMemoryNotes(500, 500), Is.EqualTo(500), "non-repetitive map is unchanged");
+                Assert.That(PerformancePoints.EffectiveMemoryNotes(500, 600), Is.EqualTo(500), "unique chars clamped to notes");
+                Assert.That(PerformancePoints.EffectiveMemoryNotes(675, 11), Is.EqualTo(177), "repetitive map blends 25% total + 75% unique");
+                Assert.That(PerformancePoints.EffectiveMemoryNotes(100, 0), Is.EqualTo(25), "pure freestyle still retains 25% timing-memory credit");
+            });
+
+            var recite = new Mod[] { new TypeBeatModRecite() };
+            double uniquePp = PerformancePoints.Compute(6.0, 800, 500, 0, 0.98, 800, recite, uniqueMemorizableCharacters: 800);
+            double repetitivePp = PerformancePoints.Compute(6.0, 800, 500, 0, 0.98, 800, recite, uniqueMemorizableCharacters: 80);
+            double noModPp = PerformancePoints.Compute(6.0, 800, 500, 0, 0.98, 800, no_mods, uniqueMemorizableCharacters: 80);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(repetitivePp, Is.LessThan(uniquePp), "highly repetitive map earns a smaller Recite bonus");
+                Assert.That(repetitivePp, Is.GreaterThan(noModPp * 1.029), "Recite still grants at least its 1.03x floor");
+            });
+        }
 
         #endregion
 
@@ -234,7 +260,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(pp, Is.EqualTo(364.6750828359406).Within(1e-5)); // pp[f.compute(5, 1, 0, 1, 1)]
+                Assert.That(pp, Is.EqualTo(405.31382635569446).Within(1e-5)); // v28 dials
                 Assert.That(pp, Is.GreaterThan(reference_pp));
             });
         }
@@ -373,9 +399,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 // the 1.5x spotless-full-combo kicker, and the second is not. The price ratio is
                 // therefore exactly 1.03/1.02, and the v21 shape's "a few percent" bound no longer
                 // holds: the inflation costs this play 0.97%, not 2.9%.
-                double core = fullCombo / 1.03;
+                double core = fullCombo / 1.018;
 
-                Assert.That(inflated, Is.EqualTo(core * 1.02).Within(1e-9));
+                Assert.That(inflated, Is.EqualTo(core * 1.012).Within(1e-9));
                 Assert.That(inflated, Is.LessThan(fullCombo));
             });
         }
@@ -640,7 +666,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 // typos, so its typo term is exactly 1.0 whatever the power, and the whole
                 // change is max(0, 1 - 5^1.2/300)^10 = 0.97700^10 replacing 0.91667^10. Five misses
                 // is far under the 116-miss cliff on a 300-note map, so this prices comfortably.
-                Assert.That(bare, Is.EqualTo(40.32536335113692).Within(1e-5)); // pp[f.compute(3, 300, 300, 5, 0.8, 250)] at v23 dials
+                Assert.That(bare, Is.EqualTo(41.720031642308733).Within(1e-5)); // v28 dials
                 Assert.That(PerformancePoints.Compute(3, 300, difficultCharacters: 300, 5, 0.8, 250, mods(new TypeBeatModNoFail())),
                     Is.EqualTo(bare * 0.90).Within(1e-9)); // pp:const no_fail_multiplier=0.90
                 Assert.That(PerformancePoints.Compute(3, 300, difficultCharacters: 300, 5, 0.8, 250, mods(new TypeBeatModLegacyFletcher())),
@@ -777,7 +803,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // v24 = the PP Sandbox's dials re-read after the owner retuned the lab: Easy 0.9 to 0.85,
             // and the knee position written as the 0 the lab's panel holds (inert at width 0, so the
             // only live move is Easy's, which reprices Easy rows alone).
-            Assert.That(PerformancePoints.VERSION, Is.EqualTo(27)); // pp:version
+            Assert.That(PerformancePoints.VERSION, Is.EqualTo(28)); // pp:version
         }
 
         #endregion

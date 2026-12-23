@@ -440,18 +440,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// retuned for every map, and Polyglot is ranked on its own input stream, so every stored row
         /// reprices.
         /// </summary>
-        public const int VERSION = 27;
+        /// <summary>
+        /// v28 pairs with difficulty v20: scales Flashlight and Recite by blended unique memorizable
+        /// characters (25% total notes + 75% unique characters from 8-char shingles) with a 1.015
+        /// Flashlight floor (1.030 Recite floor), trims combo bonus ceiling (6% cap / 0.6% per 200
+        /// cells) to stop double-counting map length, tightens miss_exponent (15.5) and acc_steepness
+        /// (2.10), adjusts sr_exponent to 2.20 (scale 11.75), restores Hard Rock parity (1.08), and
+        /// reprices all stored rows against the reworked SR.
+        /// </summary>
+        public const int VERSION = 28;
 
-        // ---- formula constants (the PP Sandbox's active dials) ----
+        // ---- formula constants (v28 calibrated dials) ----
 
-        private const double scale = 9.0;               // C: global scale, does not affect ranking order
-        private const double sr_exponent = 2.30;
+        private const double scale = 11.75;             // C: global scale, re-anchored for sr_exponent = 2.20
+        private const double sr_exponent = 2.20;
 
         /// <summary>
-        /// <c>ln(2) / ln(1 / 0.95)</c>, rounded: the exponent that puts HALF the core price at a 5%
-        /// miss rate with <see cref="count_power"/> 1, on maps of every size.
+        /// Miss cleanliness exponent (17.0 in v28): stops 6-15 miss passes from out-pricing clean FCs.
         /// </summary>
-        private const double miss_exponent = 13.5134;
+        private const double miss_exponent = 15.5;
 
         /// <summary>
         /// The power the MISSED FRACTION carries. 1 is linear in the fraction, which is what makes the
@@ -468,7 +475,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         // and higher values hold the price low through the middle of the range before climbing
         // hard over the last few points. These are the PP Sandbox's active dials, which is where
         // the fork is tuned; see tools/pp-sandbox/pp.mjs.
-        private const double acc_steepness = 1.75;
+        private const double acc_steepness = 2.10;
         private const double acc_floor = 0.5;
 
         /// <summary>
@@ -557,12 +564,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// at 1000 and 10% at 2000, where <see cref="combo_bonus_cap"/> takes over. 0 removes the
         /// bonus exactly.
         /// </summary>
-        private const double combo_bonus_at_200_cells = 1.0;
+        private const double combo_bonus_at_200_cells = 0.6;
 
         /// <summary>
         /// The most the combo bonus can ever be worth, as a percentage of the price, on any map.
         /// </summary>
-        private const double combo_bonus_cap = 10.0;
+        private const double combo_bonus_cap = 6.0;
 
         /// <summary>
         /// What a SPOTLESS full combo (every cell typed, none dropped) multiplies its own ceiling by:
@@ -641,10 +648,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// left after that. Separate from the mod's 1.10x SCORE multiplier, exactly as Easy's flat
         /// term is separate from its 0.5x.
         /// </summary>
-        // NEUTRAL at the PP Sandbox's active dials: Hard Rock's judgement windows are what the
-        // rhythm arm reads, so the sandbox leaves the flat term at 1.0 rather than paying for the
-        // same change twice.
-        private const double hard_rock_multiplier = 1.0;
+        // Empirical same-map parity (v28): Hard Rock's point-target rule costs ~7% accuracy beyond
+        // what the rhythm arm prices in SR, so 1.08 restores HR to parity with NM plays.
+        private const double hard_rock_multiplier = 1.08;
 
         private const double fletcher_multiplier = 0.90;
         private const double no_fail_multiplier = 0.90;
@@ -660,7 +666,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
 
         private const double flashlight_offset = 0.02;
         private const double flashlight_weight = 0.06;
-        private const double flashlight_floor = 1.0;
+        private const double flashlight_floor = 1.015;
 
         /// <summary>
         /// Slack when testing a play's rate against a mod's base rate. The slider steps by 0.01 and
@@ -749,6 +755,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             /// miss as a zeroed cleanliness term rather than silently falling back to cells.
             /// </summary>
             public double DifficultCharacters { get; init; }
+
+            /// <summary>
+            /// Unique memorizable non-freestyle characters of the map (from distinct 8-char shingles),
+            /// or null for legacy callers that do not supply it (which fall back to <see cref="Notes"/>).
+            /// </summary>
+            public double? UniqueMemorizableCharacters { get; init; }
         }
 
         /// <summary>
@@ -1104,7 +1116,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             return multiplier;
         }
 
-        /// <summary>Flashlight's length-scaled bonus, floored at 1.0 (see <see cref="ModMultiplier"/>).</summary>
+        /// <summary>
+        /// Effective note count for memory mods (<c>FL</c> / <c>RE</c>): blends 25% of total played
+        /// notes (song length / timing memory) with 75% of unique memorizable characters so highly
+        /// repetitive maps earn a smaller memorization bonus while non-repetitive maps stay unchanged.
+        /// Falls back to <paramref name="notes"/> when <paramref name="uniqueMemorizableCharacters"/> is null.
+        /// </summary>
+        public static int EffectiveMemoryNotes(int notes, double? uniqueMemorizableCharacters)
+        {
+            if (notes <= 0)
+                return 0;
+
+            if (!uniqueMemorizableCharacters.HasValue || !double.IsFinite(uniqueMemorizableCharacters.Value))
+                return notes;
+
+            double unique = Math.Clamp(uniqueMemorizableCharacters.Value, 0, notes);
+            return Math.Max(1, (int)Math.Round(0.25 * notes + 0.75 * unique));
+        }
+
+        /// <summary>Flashlight's length-scaled bonus, floored at <see cref="flashlight_floor"/> (see <see cref="ModMultiplier"/>).</summary>
         public static double FlashlightMultiplier(int notes)
             => notes <= 0
                 ? flashlight_floor
@@ -1189,7 +1219,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             IReadOnlyList<Mod>? mods,
             int typos = 0,
             double playedDurationSeconds = double.PositiveInfinity,
-            int? comboNotes = null)
+            int? comboNotes = null,
+            double? uniqueMemorizableCharacters = null)
         {
             // No notes describes no play; a zero or non-finite rating prices nothing.
             if (notes <= 0 || !double.IsFinite(starRating) || starRating <= 0)
@@ -1248,7 +1279,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             // price and not a number of pp beside it: a mod stack scales it along with the core,
             // and a core zeroed by misses cannot keep a consolation bonus. That is the opposite of
             // v21's placement, which is what the version bump records.
-            double core = scale * difficulty * cleanliness * timing * ModMultiplier(mods, notes);
+            int memoryNotes = EffectiveMemoryNotes(notes, uniqueMemorizableCharacters);
+            double core = scale * difficulty * cleanliness * timing * ModMultiplier(mods, memoryNotes);
             double pp = core * (1 + comboBonus) * ShortMapMultiplier(playedDurationSeconds);
 
             return double.IsFinite(pp) && pp > 0 ? pp : 0;
@@ -1266,6 +1298,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// </summary>
         public static double ForPlay(double starRating, NoteCounts counts, double accuracy, int maxCombo, IReadOnlyList<Mod>? mods,
                                      double playedDurationSeconds = double.PositiveInfinity, int? comboNotes = null)
-            => Compute(starRating, counts.Notes, counts.DifficultCharacters, counts.Misses, accuracy, maxCombo, mods, counts.Typos, playedDurationSeconds, comboNotes);
+            => Compute(starRating, counts.Notes, counts.DifficultCharacters, counts.Misses, accuracy, maxCombo, mods, counts.Typos, playedDurationSeconds, comboNotes, counts.UniqueMemorizableCharacters);
     }
 }

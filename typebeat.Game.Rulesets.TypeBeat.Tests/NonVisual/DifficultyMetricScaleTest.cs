@@ -35,7 +35,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void FutureRhythmIsNotCappedAtTen()
         {
             double range = DifficultyMetricScale.MostHardRockRhythmLoad - DifficultyMetricScale.LeastRhythmLoad;
-            Assert.That(DifficultyMetricScale.Rhythm(DifficultyMetricScale.MostHardRockRhythmLoad + range / 9), Is.EqualTo(11).Within(1e-12));
+            Assert.That(DifficultyMetricScale.Rhythm(DifficultyMetricScale.MostHardRockRhythmLoad + range), Is.GreaterThan(10));
+            Assert.That(DifficultyMetricScale.Rhythm(DifficultyMetricScale.LeastRhythmLoad + range * 0.25), Is.EqualTo(5.5).Within(1e-12));
             Assert.That(DifficultyMetricScale.Rhythm(DifficultyMetricScale.LeastRhythmLoad - range / 9), Is.Zero.Within(1e-12));
             Assert.That(DifficultyMetricScale.Rhythm(-range), Is.Zero);
         }

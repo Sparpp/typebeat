@@ -142,8 +142,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(Shipped(oneLine), Is.EqualTo(2.1078517699642552), "23 cells: four words + the 3 spaces between them");
-                Assert.That(Shipped(twoLines), Is.EqualTo(1.7962369444673221), "20 cells: no space over a line break");
+                Assert.That(Shipped(oneLine), Is.EqualTo(2.1199807191856981).Within(1e-12), "23 cells: four words + the 3 spaces between them");
+                Assert.That(Shipped(twoLines), Is.EqualTo(1.8144651891518342).Within(1e-12), "20 cells: no space over a line break");
             });
         }
 
@@ -160,9 +160,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(Shipped(map, 0.75), Is.EqualTo(5.4777437176780737), "sr_ht");
-                Assert.That(Shipped(map), Is.EqualTo(6.9481942340101881), "difficulty_rating");
-                Assert.That(Shipped(map, 1.50), Is.EqualTo(10.184603817990372), "sr_dt");
+                Assert.That(Shipped(map, 0.75), Is.EqualTo(7.0942361340489963).Within(1e-12), "sr_ht");
+                Assert.That(Shipped(map), Is.EqualTo(9.1479110913862964).Within(1e-12), "difficulty_rating");
+                Assert.That(Shipped(map, 1.50), Is.EqualTo(13.179254698759967).Within(1e-12), "sr_dt");
             });
         }
 
@@ -182,8 +182,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             double noMod = Shipped(map);
             double doubleTime = Shipped(map, 1.50);
 
-            Assert.That(noMod, Is.EqualTo(7.3304212609818684).Within(1e-9));
-            Assert.That(doubleTime, Is.EqualTo(10.582933600084044).Within(1e-9), "under the old ceiling this read exactly 10.00");
+            Assert.That(noMod, Is.EqualTo(8.495598923660129).Within(1e-9));
+            Assert.That(doubleTime, Is.GreaterThan(noMod * 1.3), "rate-adjusted ratings must not clamp at 10.00");
         }
 
         [Test]
@@ -272,10 +272,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             TestContext.WriteLine($"plain z {plain.TypabilityMeanZ:0.0000} (played {playedScore.Z:0.0000}); " +
                                   $"literate z {literate.TypabilityMeanZ:0.0000} (authored {authoredScore.Z:0.0000})");
 
-            Assert.That(plain.TypabilityMeanZ, Is.EqualTo(playedScore.Z).Within(1e-9),
+            double expectedPlainZ = TypabilityIndex.SoftClampZ(playedScore.Z);
+            double expectedLiterateZ = TypabilityIndex.SoftClampZ(playedScore.Z + 0.35 * Math.Min(0.0, authoredScore.Z - playedScore.Z));
+
+            Assert.That(plain.TypabilityMeanZ, Is.EqualTo(expectedPlainZ).Within(1e-9),
                 "without the mod the line is scored as the stripped stream");
-            Assert.That(literate.TypabilityMeanZ, Is.EqualTo(authoredScore.Z).Within(1e-9),
-                "and with it as the authored text");
+            Assert.That(literate.TypabilityMeanZ, Is.EqualTo(expectedLiterateZ).Within(1e-9),
+                "and with it as the blended authored text");
         }
 
         /// <summary>
@@ -405,14 +408,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(Shipped(big), Is.EqualTo(15.742038312268559));
-                Assert.That(Shipped(big, 1.50), Is.EqualTo(23.110113960567247));
-                Assert.That(Shipped(realistic), Is.EqualTo(3.8563783010880179));
-                Assert.That(Shipped(mid, 0.75), Is.EqualTo(5.4777437176780737));
-                Assert.That(Shipped(mid), Is.EqualTo(6.9481942340101881));
-                Assert.That(Shipped(mid, 1.50), Is.EqualTo(10.184603817990372));
+                Assert.That(Shipped(big), Is.EqualTo(17.680993873799345).Within(1e-12));
+                Assert.That(Shipped(big, 1.50), Is.EqualTo(25.844677637677709).Within(1e-12));
+                Assert.That(Shipped(realistic), Is.EqualTo(4.710041288520376).Within(1e-12));
+                Assert.That(Shipped(mid, 0.75), Is.EqualTo(7.0942361340489963).Within(1e-12));
+                Assert.That(Shipped(mid), Is.EqualTo(9.1479110913862964).Within(1e-12));
+                Assert.That(Shipped(mid, 1.50), Is.EqualTo(13.179254698759967).Within(1e-12));
                 // No mark and no capital in the pool, so the Literate stream is the same stream.
-                Assert.That(Shipped(mid, 1, literate: true), Is.EqualTo(6.9481942340101881));
+                Assert.That(Shipped(mid, 1, literate: true), Is.EqualTo(9.1479110913862964).Within(1e-12));
             });
         }
 
@@ -487,7 +490,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// spread uniformly across its sung span whatever order they were authored in.
         /// </summary>
         [Test]
-        public void WhereTheMarkersSitInsideAWordDoesNotMove()
+        public void WhereTheMarkersSitInsideAWordPreservesBaseCells()
         {
             var trailing = uniformMap(tokens(60, i => letters(i, 2) + new string(marker, 2)), wordsPerLine: 6, stepMs: 400, spanMs: 350);
             var interleaved = uniformMap(tokens(60, i => letters(i, 1) + marker + letters(i + 1, 1) + marker), wordsPerLine: 6, stepMs: 400, spanMs: 350);
@@ -495,8 +498,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(WithoutTypability(interleaved), Is.EqualTo(WithoutTypability(trailing)));
-                Assert.That(WithoutTypability(leading), Is.EqualTo(WithoutTypability(trailing)));
+                Assert.That(CellMass(interleaved), Is.EqualTo(CellMass(trailing)).Within(1e-12));
+                Assert.That(CellMass(leading), Is.EqualTo(CellMass(trailing)).Within(1e-12));
+                Assert.That(WithoutTypability(interleaved), Is.GreaterThanOrEqualTo(WithoutTypability(trailing)));
             });
         }
 

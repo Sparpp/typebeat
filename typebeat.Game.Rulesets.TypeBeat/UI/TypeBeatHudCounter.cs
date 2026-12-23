@@ -100,6 +100,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
         private double? starRating;
         private double difficultCharacters;
+        private double? uniqueMemorizableCharacters;
         private double playedDurationSeconds;
         private IReadOnlyList<Mod>? mods;
         private PerformancePoints.NoteCounts lastCounts = new PerformancePoints.NoteCounts(-1, -1, -1);
@@ -120,6 +121,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 ? null
                 : PerformancePointsDisplay.DifficultyFor(playableBeatmap, gameplayMods, requireRankedMap: false, playbackRate: statisticsRate);
             difficultCharacters = difficulty?.DifficultCharacters ?? 0;
+            uniqueMemorizableCharacters = difficulty?.UniqueMemorizableCharacters;
             playedDurationSeconds = playableBeatmap == null
                 ? 0
                 : PerformancePoints.PlayedDurationFor(playableBeatmap.HitObjects.OfType<TypeBeatHitObject>().Select(h => h.Line), gameplayMods) / statisticsRate;
@@ -134,7 +136,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             if (scoreProcessor == null || starRating is not double stars)
                 return;
 
-            var counts = PerformancePoints.CountNotes(scoreProcessor.Statistics) with { DifficultCharacters = difficultCharacters };
+            var counts = PerformancePoints.CountNotes(scoreProcessor.Statistics) with
+            {
+                DifficultCharacters = difficultCharacters,
+                UniqueMemorizableCharacters = uniqueMemorizableCharacters,
+            };
             int maxCombo = scoreProcessor.HighestCombo.Value;
 
             if (counts == lastCounts && maxCombo == lastMaxCombo)

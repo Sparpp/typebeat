@@ -7,71 +7,182 @@ using System.Collections.Generic;
 namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 {
     /// <summary>
-    /// The rhythmic-complexity scan: the extent to which keeping perfect timing means CHANGING
-    /// typing pace, weighted toward the map's demanding passages. The chunked endurance axis reads
-    /// it as a load on its timeline and boosts each window by the load inside it.
+    /// Unified rhythmic-complexity scan over timed musical events (word/syllable onsets, point-timed
+    /// freestyle/stretch keypresses, and hold starts &amp; releases).
     ///
-    /// <para>THE QUESTION IT ASKS. Not "how fast is this map" (the window strain already prices
-    /// that) but "how much timing does one constant pace <c>t = a + b*key</c> fail to reach". A
-    /// stretch a player can cover at a single constant speed pays EXACTLY nothing, however much its
-    /// word durations wobble, because the game's judgement windows absorb the wobble. Only timing
-    /// outside the allowed intervals is charged, and it is charged through a WEIGHTED MINIMAX: the
-    /// smallest <c>E</c> for which one pace fits every interval once each is widened by
-    /// <c>E / weight</c>, with <c>weight</c> fixed before the search from that keypress's own
-    /// demand (see <see cref="ChunkedEndurance.BuildLoadPrefix"/>). An easy keypress therefore
-    /// gives up its own timing cheaply, and no single hardest word can price a whole passage.</para>
-    ///
-    /// <para>THE ROLLING METHOD (the shipped one). Every timed character is visited, and the
-    /// constraint at index <c>i</c> asks whether a STRAIGHT pace line can pass through three
-    /// Great intervals at <c>i - h</c>, <c>i</c>, <c>i + h</c>. For evenly spaced indices
-    /// straightness is <c>tL - 2*tM + tR = 0</c>, so the constraint's own residual is the best a
-    /// constant pace can do, and the weighted minimax residual of that three-point constraint is
-    /// <c>residual / (1/wL + 2/wM + 1/wR)</c>. Four distances (h, 2h, 4h, 8h) accumulate short and
-    /// long deviations, each divided by the local typing period so the same absolute error costs
-    /// the same share of the local typing time, and by <c>h^2</c> so overlapping checks average
-    /// rather than multiply. There are no sections and no split threshold: the scan is continuous,
-    /// so a rhythmically complex map with no rests is not underweighted.</para>
-    ///
-    /// <para>RESTS. A pause BETWEEN two lyric lines is deleted from the scan outright: the next
-    /// line cues its own first word, so the silence is neither a rest the pace recovers inside nor
-    /// a rhythm the pace has to cover. A pause INSIDE a line is sung time and stays in as idle
-    /// recovery, which dilutes the local contribution continuously (squared, so an arbitrarily
-    /// long rest tends to nothing) rather than through a threshold.</para>
-    ///
-    /// <para>WHAT IT IS NOT. A calibrated measurement, and not a solution to the minimum total
-    /// pace variation. It is a lower bound on the pace work a passage forces, against a chosen
-    /// experimental curve, and the strength is a dial rather than a fitted constant.</para>
+    /// <para>Unlike the legacy three-point press scan, real breaks longer than
+    /// <see cref="DefaultBreakMs"/> reset rhythmic continuity instead of stitching lines across
+    /// instrumental silence. Rhythm load comes from:
+    /// <list type="bullet">
+    /// <item><description>cadence-weighted inter-onset-interval (IOI) ratio changes (syncopation,
+    /// subdivision switches, accelerations), with judgement-window slack so steady rhythms and
+    /// small timing wobble pay nothing;</description></item>
+    /// <item><description>tap &lt;-&gt; hold state transitions and short hold releases at high cadence
+    /// (decayed by hold duration so long static holds pay essentially zero).</description></item>
+    /// </list>
+    /// </para>
     /// </summary>
     public static class RhythmicComplexity
     {
-        /// <summary>Rolling distance in characters; checks run at this distance and 2x, 4x and 8x it.</summary>
+        /// <summary>Rolling distance kept for legacy callers.</summary>
         public const int Horizon = 3;
 
-        /// <summary>Never zero, so the weighted bracket stays finite.</summary>
+        /// <summary>Floor weight kept for legacy callers.</summary>
         public const double WeightFloor = 0.02;
 
-        /// <summary>The cap on any rhythm multiplier read off the load, the one it approaches as forced change grows.</summary>
+        /// <summary>Cap on any rhythm multiplier read off the load.</summary>
         public const double MaxMultiplier = 2.0;
 
-        /// <summary>
-        /// One keypress of the scan: the interval a Great judgement allows, its own target time,
-        /// the idle time accumulated before it inside its line, its demand weight, and (for a caller
-        /// that reads the load per WORD rather than per press) the word it came from.
-        /// </summary>
+        /// <summary>Gaps longer than this (ms) reset rhythmic continuity (no cross-break stitching).</summary>
+        public const double DefaultBreakMs = 900.0;
+
+        /// <summary>Default timing slack (ms) absorbed by judgement windows before charging syncopation.</summary>
+        public const double DefaultSlackMs = 35.0;
+
+        /// <summary>Hold releases within this window (ms) before the next onset merge into a single handoff event.</summary>
+        public const double HoldHandoffMergeMs = 65.0;
+
+        /// <summary>Extra slack multiplier on plain (non-hold) freestyle pairs, matching <c>SyncWindows.FREESTYLE_WINDOW_SCALE = 2</c>.</summary>
+        public const double PlainFreestyleSlackMultiplier = 2.2;
+
+        /// <summary>One timed event in the unified rhythmic stream.</summary>
+        public readonly record struct EventPoint(
+            double TimeMs,
+            bool IsHoldStart,
+            bool IsHoldRelease,
+            bool IsFreestyle,
+            double HoldDurationMs,
+            int SpanChars = 1);
+
+        /// <summary>One interval's measured rhythm load, spread across [<see cref="StartMs"/>, <see cref="EndMs"/>].</summary>
+        public readonly record struct IntervalLoad(double StartMs, double EndMs, double Load);
+
+        /// <summary>Legacy press record retained for source compatibility.</summary>
         public readonly record struct Press(double Lo, double Hi, double Target, double Idle, double Weight, int WordIndex = -1);
 
-        /// <summary>
-        /// The scan's load AND the same load split back onto the keypresses it was measured on: each
-        /// check's contribution is shared equally by its three checkpoints and by the four distances,
-        /// so <see cref="Press"/> sums to <see cref="Load"/> and a caller can read the load at a POINT
-        /// rather than only across the whole map. The chunked endurance axis uses that to place the
-        /// load on its timeline (see <see cref="ChunkedEndurance"/>).
-        /// </summary>
+        /// <summary>Legacy split result retained for source compatibility.</summary>
         public readonly record struct Split(double Load, double[] Press, int Checks, int Changed, double Worst);
 
         /// <summary>
-        /// The rolling load of a press stream (see the type's own remarks), split onto the presses.
+        /// Scans a unified event stream and returns per-interval rhythm loads plus their total.
+        /// Events need not arrive sorted; near-simultaneous events (&lt; 5 ms) and tight hold-to-press
+        /// handoffs (&lt;= <see cref="HoldHandoffMergeMs"/>) are coalesced before measuring IOIs.
         /// </summary>
+        public static double ScanEvents(
+            IReadOnlyList<EventPoint> rawEvents,
+            double breakMs,
+            double slackMs,
+            double armSlackMultiplier,
+            double holdSwitchWeight,
+            List<IntervalLoad> into)
+        {
+            into.Clear();
+
+            if (rawEvents.Count < 2)
+                return 0;
+
+            var sorted = new List<EventPoint>(rawEvents);
+            sorted.Sort((a, b) => a.TimeMs.CompareTo(b.TimeMs));
+
+            // Coalesce near-simultaneous events (< 5 ms) and merge hold releases that hand off
+            // directly into the next press so a tight handoff is scored as a hold transition
+            // rather than a phantom micro-IOI spike.
+            var ev = new List<EventPoint>(sorted.Count);
+
+            foreach (EventPoint e in sorted)
+            {
+                if (ev.Count > 0 && Math.Abs(e.TimeMs - ev[^1].TimeMs) < 5.0)
+                {
+                    EventPoint prev = ev[^1];
+                    ev[^1] = prev with
+                    {
+                        IsHoldStart = prev.IsHoldStart || e.IsHoldStart,
+                        IsHoldRelease = prev.IsHoldRelease || e.IsHoldRelease,
+                        HoldDurationMs = Math.Max(prev.HoldDurationMs, e.HoldDurationMs),
+                        SpanChars = Math.Max(prev.SpanChars, e.SpanChars),
+                    };
+                }
+                else if (ev.Count > 0 && ev[^1].IsHoldRelease && !e.IsHoldRelease && (e.TimeMs - ev[^1].TimeMs) <= HoldHandoffMergeMs)
+                {
+                    EventPoint prev = ev[^1];
+                    ev[^1] = e with
+                    {
+                        IsHoldRelease = true,
+                        HoldDurationMs = Math.Max(prev.HoldDurationMs, e.HoldDurationMs),
+                    };
+                }
+                else
+                {
+                    ev.Add(e);
+                }
+            }
+
+            double total = 0;
+
+            for (int i = 1; i < ev.Count; i++)
+            {
+                double dt = ev[i].TimeMs - ev[i - 1].TimeMs;
+
+                if (dt <= 5.0 || dt > breakMs)
+                    continue;
+
+                double rateHz = 1000.0 / dt;
+                double cadenceWeight = Math.Pow(Math.Min(1.0, rateHz / 8.0), 1.25);
+                double rScore = 0;
+
+                // (a) IOI ratio change (syncopation / subdivision switch / acceleration).
+                // Skip cross-granularity comparisons between a multi-char regular word span and a
+                // single-key freestyle tap interval.
+                if (i >= 2)
+                {
+                    double dtPrev = ev[i - 1].TimeMs - ev[i - 2].TimeMs;
+                    bool mixedGranularity = (ev[i - 1].SpanChars >= 2 && ev[i - 2].IsFreestyle)
+                                            || (ev[i - 2].SpanChars >= 2 && ev[i - 1].IsFreestyle);
+
+                    if (!mixedGranularity && dtPrev > 5.0 && dtPrev <= breakMs)
+                    {
+                        double absDiff = Math.Abs(dt - dtPrev);
+                        bool plainFsPair = ev[i].IsFreestyle && ev[i - 1].IsFreestyle
+                                           && !ev[i].IsHoldStart && !ev[i].IsHoldRelease
+                                           && !ev[i - 1].IsHoldStart && !ev[i - 1].IsHoldRelease;
+                        double slack = (plainFsPair ? slackMs * PlainFreestyleSlackMultiplier : slackMs) * armSlackMultiplier;
+
+                        if (absDiff > slack)
+                        {
+                            double ratio = Math.Max(dt, dtPrev) / Math.Min(dt, dtPrev);
+                            double eff = (absDiff - slack) / Math.Max(dt, dtPrev);
+                            double logRatio = Math.Min(2.0, Math.Log(ratio));
+                            double pairCadence = Math.Pow(Math.Min(1.0, (2000.0 / (dt + dtPrev)) / 8.0), 1.25);
+                            rScore += logRatio * eff * pairCadence;
+                        }
+                    }
+                }
+
+                // (b) Tap <-> Hold state transition & short hold release control.
+                bool prevHold = ev[i - 1].IsHoldStart || ev[i - 1].IsHoldRelease;
+                bool curHold = ev[i].IsHoldStart || ev[i].IsHoldRelease;
+
+                if (ev[i].IsHoldRelease)
+                {
+                    double shortFactor = Math.Exp(-ev[i].HoldDurationMs / 450.0);
+                    rScore += holdSwitchWeight * shortFactor * cadenceWeight;
+                }
+                else if (prevHold != curHold)
+                {
+                    rScore += 0.5 * holdSwitchWeight * cadenceWeight;
+                }
+
+                if (rScore > 0)
+                {
+                    into.Add(new IntervalLoad(ev[i - 1].TimeMs, ev[i].TimeMs, rScore));
+                    total += rScore;
+                }
+            }
+
+            return total;
+        }
+
+        /// <summary>Legacy rolling scan retained for source compatibility.</summary>
         public static Split Scan(IReadOnlyList<Press> presses, int horizon = Horizon)
         {
             var split = new double[presses.Count];
@@ -94,19 +205,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     Press a = presses[i - h], b = presses[i], c = presses[i + h];
                     checks++;
 
-                    // For evenly spaced indices a straight pace line requires
-                    // tL - 2*tM + tR = 0; the smaller of the two bracket violations is how
-                    // far the three intervals are from admitting one.
                     double residual = Math.Max(0, Math.Max(a.Lo - 2 * b.Hi + c.Lo, 2 * b.Lo - a.Hi - c.Hi));
 
                     if (residual <= 1e-9)
                         continue;
 
                     double error = residual / (1 / a.Weight + 2 / b.Weight + 1 / c.Weight);
-
-                    // Idle time inside a line dilutes the local pace, squared so a long rest
-                    // tends to nothing. A pause across a line boundary is not in `Idle` at all:
-                    // the caller deletes it from the timeline.
                     double elapsed = Math.Max(1e-9, c.Target - a.Target);
                     double active = Math.Max(1e-9, elapsed - (c.Idle - a.Idle));
                     double recovery = Math.Pow(Math.Min(1, active / elapsed), 2);
@@ -115,9 +219,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
                     scaleLoad += contribution;
 
-                    // Each check's contribution is shared by its three checkpoints AND by the
-                    // four scales it is averaged over, so the split adds up to the reported
-                    // load exactly rather than to the unscaled per-scale total.
                     double share = contribution / 3 / distances.Length;
                     split[i - h] += share;
                     split[i] += share;
@@ -126,8 +227,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     worst = Math.Max(worst, error);
                 }
 
-                // A fixed scale count, including scales too wide for this map, so a longer map
-                // does not renormalise every existing contribution.
                 load += scaleLoad / distances.Length;
             }
 

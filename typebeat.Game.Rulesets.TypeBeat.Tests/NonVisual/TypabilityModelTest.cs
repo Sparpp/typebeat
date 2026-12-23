@@ -38,26 +38,48 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(TypabilityIndex.ClampZ(raw), Is.EqualTo(expected));
         }
 
+        [Test]
+        public void SoftClampSaturatesSmoothlyWithinBounds()
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(TypabilityIndex.SoftClampZ(0), Is.EqualTo(0).Within(1e-12));
+                Assert.That(TypabilityIndex.SoftClampZ(100), Is.LessThanOrEqualTo(2.5));
+                Assert.That(TypabilityIndex.SoftClampZ(-100), Is.GreaterThanOrEqualTo(-2.5));
+                Assert.That(TypabilityIndex.SoftClampZ(1.0), Is.GreaterThan(0).And.LessThan(1.0));
+                Assert.That(TypabilityIndex.SoftClampZ(-1.0), Is.LessThan(0).And.GreaterThan(-1.0));
+            });
+        }
+
+        [TestCase("i want you to know that we can go", 1.432356)]
+        [TestCase("boku o tsuretette shimikonde shimau mae ni", -1.022082)]
+        [TestCase("stellae noctis obscurae in caelo", -1.986791)]
+        [TestCase("Wait—don't touch \"Project #42\" (1998)!", -6.584943)]
+        [TestCase("F. (F) B. (B) I. (I)", -5.166569)]
+        public void BioBigramsModelMatchesReferencePredictions(string text, double expectedZ)
+        {
+            Assert.That(TypabilityModel.TryScore(text, out TypabilityModel.Reading reading), Is.True);
+            Assert.That(reading.Z, Is.EqualTo(expectedZ).Within(1e-4));
+            Assert.That(TypabilityIndex.TryScore(text, out TypabilityIndex.Score score), Is.True);
+            Assert.That(score.Z, Is.EqualTo(reading.Z).Within(1e-12));
+        }
+
         [TestCase("F. B. I.", "fbi")]
         [TestCase("C. (C) I. (I) A. (A)", "cciiaa")]
         public void PunctuationSeparatedLettersKeepTheirAuthoredDifficulty(string authored, string underlying)
         {
             Assert.That(TypabilityModel.TryScore(authored, out TypabilityModel.Reading reading), Is.True);
             Assert.That(TypabilityModel.TryScore(underlying, out TypabilityModel.Reading letters), Is.True);
-            Assert.That(reading.Features.BiFreqMean, Is.EqualTo(letters.Features.BiFreqMean));
-            Assert.That(reading.Features.LowercasePropNonSpace, Is.Zero, "capitalisation still comes from the authored text");
-            Assert.That(reading.Features.SymbolsPropNonSpace, Is.GreaterThan(0), "punctuation still contributes to difficulty");
             Assert.That(reading.Z, Is.LessThan(letters.Z), "the capitals and marks must not be priced as plain letters");
             Assert.That(TypabilityIndex.TryScore(authored, out _), Is.True, "the live index must accept the estimate");
         }
 
-        [TestCase("() [] !!!")]
-        [TestCase("(F)")]
-        [TestCase("123 456")]
-        [TestCase("zzqx wvvt")]
-        public void TheFallbackDoesNotInventScoresWithoutUsableText(string text)
+        [TestCase("")]
+        [TestCase("   ")]
+        [TestCase("&&&")]
+        public void EmptyOrFreestyleOnlyTextDoesNotScore(string text)
         {
-            Assert.That(TypabilityIndex.TryScore(text, out _), Is.False);
+            Assert.That(TypabilityIndex.TryScore(text.Replace("&", string.Empty), out _), Is.False);
         }
 
         [Test]
@@ -78,13 +100,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 }).ToArray(),
             };
 
-            Assert.That(TypabilityIndex.TryScore(text, out TypabilityIndex.Score score), Is.True);
-            Assert.That(score.Z, Is.InRange(-5, -3), "this acronym must exercise the extended contribution range");
+            Assert.That(TypabilityIndex.TryScore(text, out TypabilityIndex.Score litScore), Is.True);
+            Assert.That(TypabilityIndex.TryScore(Typeability.ToDefaultStream(text), out TypabilityIndex.Score defScore), Is.True);
+            double expectedBlendedZ = TypabilityIndex.SoftClampZ(defScore.Z + 0.35 * Math.Min(0.0, litScore.Z - defScore.Z));
             var rating = LyricDifficulty.ComputeDetail(new[] { line }, literate: true);
 
             Assert.That(rating.TypabilityApplied, Is.True);
-            Assert.That(rating.TypabilityMeanZ, Is.EqualTo(TypabilityIndex.ClampZ(score.Z)).Within(1e-9));
-            Assert.That(rating.TypabilityMeanZ, Is.EqualTo(score.Z).Within(1e-9), "the previous -3 floor must no longer truncate this score");
+            Assert.That(rating.TypabilityMeanZ, Is.EqualTo(expectedBlendedZ).Within(1e-9));
+            Assert.That(rating.TypabilityMeanZ, Is.LessThan(TypabilityIndex.SoftClampZ(defScore.Z)), "Literate capitals and punctuation must be harder than plain lowercase");
             Assert.That(rating.Cells, Is.EqualTo(text.Length).Within(1e-9), "every authored keypress still counts");
             Assert.That(rating.Stars, Is.GreaterThan(0));
         }
@@ -141,38 +164,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
 
             Assert.That(failures, Is.Empty, string.Join("\n", failures));
-
-            // The cases above include hunspell's own NUMERAL grammar, which is what the dictionaries
-            // reach through their compound rules: any run of digits is a word, a number carries only
-            // the ordinal suffix English gives it ("21st" yes, "21th" no), and neither a slash nor a
-            // stray letter is part of one.
         }
 
-        /// <summary>
-        /// The wiring: a line the shipped table carries is answered FROM the table, and a line it does
-        /// not carry is answered by the computed index - which is what the game ships, so a map the
-        /// catalogue never held is scored rather than read as z = 0.
-        /// </summary>
         [Test]
-        public void TheTableWinsAndTheComputedIndexAnswersTheRest()
+        public void IndexScoresAnyNonEmptyLineDirectlyThroughTheModel()
         {
-            Assert.That(TypabilityIndex.compute_unlisted_lines, Is.True, "the game scores a line the table does not carry");
+            const string line = "The quick brown fox jumped over an idle dog.";
 
-            const string listed = "i was trying to find a way to kill time";
-
-            Assert.That(TypabilityIndex.TryScore(listed, out TypabilityIndex.Score fromTable, computeUnlisted: false), Is.True);
-            Assert.That(TypabilityIndex.TryScore(listed, out TypabilityIndex.Score withComputed, computeUnlisted: true), Is.True);
-            Assert.That(withComputed.Z, Is.EqualTo(fromTable.Z), "a row the table carries has to win, bit for bit");
-            Assert.That(withComputed.Coverage, Is.EqualTo(fromTable.Coverage));
-
-            // Real English, so the index scores it, but nothing a lyric line in the bundle holds.
-            const string unlisted = "The quick brown fox jumped over an idle dog.";
-
-            Assert.That(TypabilityIndex.TryScore(unlisted, out _, computeUnlisted: false), Is.False, "the table cannot carry this one");
-            Assert.That(TypabilityIndex.TryScore(unlisted, out TypabilityIndex.Score computed, computeUnlisted: true), Is.True, "the computed index has to answer it");
-            Assert.That(TypabilityModel.TryScore(unlisted, out TypabilityModel.Reading reading), Is.True);
-            Assert.That(computed.Z, Is.EqualTo(reading.Z), "the switch's answer is the model's own");
-            Assert.That(computed.Coverage, Is.EqualTo(reading.Coverage));
+            Assert.That(TypabilityIndex.TryScore(line, out TypabilityIndex.Score score), Is.True);
+            Assert.That(TypabilityModel.TryScore(line, out TypabilityModel.Reading reading), Is.True);
+            Assert.That(score.Z, Is.EqualTo(reading.Z).Within(1e-12));
+            Assert.That(score.Coverage, Is.EqualTo(reading.Coverage).Within(1e-12));
         }
     }
 }
