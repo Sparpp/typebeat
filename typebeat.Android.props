@@ -22,6 +22,15 @@
          Since Realm objects are not declared directly in Android projects, simply disable Fody. -->
     <DisableFody>true</DisableFody>
   </PropertyGroup>
+  <!-- The computers' audio and video libraries. A phone's come in the framework's own Android package, and this one has a
+       placeholder so that Android takes nothing from it, but some builds go past that to its Linux files. Linux's libbass.so
+       then takes the place of Android's, and the app closes as it starts. -->
+  <Target Name="LeaveOutDesktopNativeLibraries" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition=" '%(ResolvedFileToPublish.NuGetPackageId)' == 'ppy.osu.Framework.NativeLibs' " />
+    </ItemGroup>
+  </Target>
+
   <!-- osu.Framework.Android depends on https://www.nuget.org/packages/Xamarin.AndroidX.Window,
        which - via a chain of transitive dependencies - also includes https://www.nuget.org/packages/Xamarin.Jetbrains.Annotations,
        which causes compile failures such as:

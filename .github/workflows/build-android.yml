@@ -91,6 +91,12 @@ jobs:
           for f in lib/arm64-v8a/libbass.so assets/IpaDic/sys.dic; do
             grep -qF " $f" contents.txt || { echo "::error::the app is missing $f"; exit 1; }
           done
+          # A library made for Linux computers has the right name too, but asks for libc.so.6 and the like. Android has none
+          # with a number at the end, so the app would close as it starts.
+          unzip -q "$APK_NAME" 'lib/*' -d contents
+          for f in contents/lib/*/*.so; do
+            if readelf -d "$f" | grep NEEDED | grep -E '\.so\.[0-9]'; then echo "::error::$f is made for Linux, not Android"; exit 1; fi
+          done
           ls -l "$APK_NAME"
 
       - name: Check the signing key
