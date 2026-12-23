@@ -321,6 +321,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestPasteWordsHereTakesCopiedBackingWords()
+        {
+            AddStep("copy a backing word of line 0", () =>
+            {
+                Assert.That(TypeBeatEditorOperations.MoveWordsToBacking(EditorBeatmap, lineAt(0), new[] { 0 }), Is.EqualTo(new[] { 0 }));
+                state().SelectLine(lineAt(0));
+                compose().ApplySelection();
+                state().SelectBackingTrack();
+                state().ToggleBackingWord(0);
+                compose().Copy();
+            });
+            showOnStrip(4800);
+
+            rightClick("right-click line 1 after pie", () => at(4800));
+            clickItem("Paste words here");
+
+            AddUntilStep("line 1 has it as a backing word", () => lineAt(1).Line.BackingVocals.Select(w => w.Text), () => Is.EqualTo(new[] { "hello" }));
+            AddAssert("at the time right-clicked", () => lineAt(1).Line.BackingVocals[0].StartTime, () => Is.EqualTo(4800).Within(2));
+            AddAssert("the typed words are as they were", () => lineAt(1).Line.RawText, () => Is.EqualTo("red apple pie"));
+            AddAssert("and it is selected", () => state().BackingTrackSelected && state().SelectedBackingIndices.SequenceEqual(new[] { 0 }));
+            AddAssert("the playhead did not move", () => EditorClock.CurrentTime, () => Is.EqualTo(playhead));
+
+            showOnStrip(8000);
+            rightClick("right-click past the last line", () => at(8000));
+            AddUntilStep("greyed, as there is no line for it", () => menuOpen() && item("Paste words here").Action.Disabled);
+        }
+
+        [Test]
         public void TestUnderReviewTheMenusOfferNoEdits()
         {
             AddStep("have a sent flag of their own", () =>

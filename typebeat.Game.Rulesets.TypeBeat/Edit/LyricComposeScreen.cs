@@ -784,9 +784,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (tapOverlay.Active || state.ReadOnly.Value || state.ActiveLine.Value is not TypeBeatHitObject line)
                 return;
 
-            if (TypeBeatEditorOperations.PasteBackingVocals(EditorBeatmap, line, editorClock.CurrentTime, run) is not int[] pasted)
+            pasteBackingRunAt(run, line, editorClock.CurrentTime);
+        }
+
+        private void pasteBackingRunAt(LyricTimingClipboard.BackingTimingsPayload run, TypeBeatHitObject line, double time)
+        {
+            if (TypeBeatEditorOperations.PasteBackingVocals(EditorBeatmap, line, time, run) is not int[] pasted)
             {
-                refuse("No room in this line for the copied backing vocals");
+                refuseBackingRun();
                 return;
             }
 
@@ -795,6 +800,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             foreach (int i in pasted)
                 state.ToggleBackingWord(i);
         }
+
+        private void refuseBackingRun() => refuse("No room in this line for the copied backing vocals");
 
         private void refuse(string message)
         {

@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 
@@ -48,6 +49,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>Whether the clipboard holds a copied run of words, which Paste inserts.</summary>
         internal bool ClipboardHoldsWords => clipboardUnits != null;
 
+        /// <summary>Whether the clipboard holds copied backing words, which Paste puts on the backing track.</summary>
+        internal bool ClipboardHoldsBackingWords => clipboardBacking != null;
+
         /// <summary>Lays the copied lines' timing over <paramref name="targets"/>, as <see cref="PasteTimings"/> does over its targets.</summary>
         internal void PasteLineTimingsOnto(IReadOnlyList<TypeBeatHitObject> targets)
         {
@@ -58,16 +62,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
-        /// The word paste (<see cref="Paste"/> with copied words) into <paramref name="line"/> at <paramref name="time"/>
-        /// instead of the active line at the playhead, with the same result: the inserted words selected, or the refusal
-        /// flashed and shown.
+        /// The word paste (<see cref="Paste"/> with copied words, of either track) into <paramref name="line"/> at
+        /// <paramref name="time"/> instead of the active line at the playhead, with the same result: the pasted words
+        /// selected, or the refusal flashed and shown.
         /// </summary>
         internal void PasteWordsAt(TypeBeatHitObject line, double time)
         {
-            if (!MenuCanEdit || clipboardUnits is not LyricTimingClipboard.UnitTimingsPayload words)
+            if (!MenuCanEdit)
                 return;
 
-            insertUnitRunAt(words, line, time);
+            if (clipboardUnits is LyricTimingClipboard.UnitTimingsPayload words)
+                insertUnitRunAt(words, line, time);
+            else if (clipboardBacking is LyricTimingClipboard.BackingTimingsPayload backing)
+            {
+                // Snapping can take a time right-clicked near an edge of the line out of it. The paste would then put the
+                // words where they sat in the line they were copied from, not here.
+                if (time >= line.Line.EndTime)
+                    refuseBackingRun();
+                else
+                    pasteBackingRunAt(backing, line, Math.Max(time, line.Line.StartTime));
+            }
         }
 
         /// <summary>The R key: replays the active line.</summary>
