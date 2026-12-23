@@ -155,6 +155,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 && Player.GameplayState.ScoreProcessor.Combo.Value == 4);
         }
 
+        /// <summary>
+        /// A number read together with a kanji is one cell typed by its reading or as the digit, with one result. It used to get a second
+        /// one for the reading's end, which its object does not take: that threw, and the play never finished.
+        /// </summary>
+        [TestCase("8月", "hachigatsu", "hachigatsu")]
+        [TestCase("8月", "hachigatsu", "8gatsu")]
+        [TestCase("1番", "ichiban", "ichibann")]
+        [TestCase("17才", "juunanasai", "juunanasai")]
+        public void TestANumberReadInJapaneseFinishesThePlay(string original, string romaji, string input)
+        {
+            AddStep($"{original} read as {romaji}", () => testLine = new LyricLine
+            {
+                RawText = romaji, Original = original, StartTime = 0, EndTime = 9000, SingEndTime = 8000,
+                Units = new[] { new TimedUnit { Text = romaji, Original = original, StartTime = 0, EndTime = 8000 } },
+            });
+            load();
+            press(input);
+            AddAssert("typed without a mistake", () => engine.Mistypes == 0 && engine.Lines[0].Cells.All(c => c.State == CellState.Correct));
+            AddStep("on to the end of the line", () => Player.GameplayClockContainer.Seek(9000));
+            AddUntilStep("the play finishes", () => Player.GameplayState.ScoreProcessor.HasCompleted.Value);
+            AddAssert("every judgement of the map was given once", () => judged(Player.GameplayState.ScoreProcessor.Statistics),
+                () => Is.EqualTo(judged(Player.GameplayState.ScoreProcessor.MaximumStatistics)));
+            AddAssert("legacy replay reproduces the play", reDerivedMatchesLive);
+
+            static int judged(IReadOnlyDictionary<HitResult, int> statistics) => statistics.Where(s => s.Key.IsScorable()).Sum(s => s.Value);
+        }
+
         [TestCase("tuki", 4)]
         [TestCase("tsuki", 5)]
         public void TestCompletedCharacterCommitsInputGradesAndMinimumComboTogether(string input, int grades)
@@ -477,6 +504,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     '\'' => Key.Quote,
                     '-' => Key.Minus,
                     ' ' => Key.Space,
+                    >= '0' and <= '9' => Key.Number0 + (c - '0'),
                     _ => Enum.Parse<Key>(char.ToUpperInvariant(c).ToString()),
                 }));
         }
