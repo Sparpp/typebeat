@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using osu.Framework.Bindables;
 using osu.Framework.Localisation;
 using typebeat.Game.Graphics.UserInterface;
 
@@ -9,6 +10,8 @@ namespace typebeat.Game.Screens.Edit.Components.Menus
 {
     public class EditorMenuItem : OsuMenuItem
     {
+        public readonly BindableBool Visible = new BindableBool(true);
+
         public EditorMenuItem(LocalisableString text, MenuItemType type = MenuItemType.Standard)
             : base(text, type)
         {

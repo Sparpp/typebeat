@@ -32,6 +32,7 @@ using typebeat.Game.Skinning;
 using typebeat.Game.Storyboards;
 using typebeat.Game.Utils;
 using Realms;
+using Decoder = typebeat.Game.Beatmaps.Formats.Decoder;
 
 namespace typebeat.Game.Beatmaps
 {
@@ -777,6 +778,74 @@ namespace typebeat.Game.Beatmaps
 
             transaction.Commit();
         });
+
+        /// <summary>
+        /// Gives every difficulty the online ID in its own chart, and keeps metadata lookups away until the set is submitted
+        /// (<see cref="BeatmapSetInfo.KeepsOnlineIds"/>). A chart without an ID of its own keeps what the lookup found. One ID in several
+        /// charts goes to the file that had it in <paramref name="before"/>. Changes nothing if a chart cannot be read.
+        /// </summary>
+        public void KeepOnlineIds(Live<BeatmapSetInfo> set, int onlineSetId, IReadOnlyCollection<(int OnlineID, string? Filename)>? before = null)
+        {
+            var onlineIds = set.PerformRead(s =>
+            {
+                var ids = s.Beatmaps.ToDictionary(b => b.ID, readOnlineId);
+
+                // a copied file has the ID of the original.
+                foreach (var original in s.Beatmaps.Where(b => before?.Contains((ids[b.ID], b.Path)) == true))
+                {
+                    foreach (var copy in s.Beatmaps.Where(b => b.ID != original.ID && ids[b.ID] == ids[original.ID]))
+                        ids[copy.ID] = 0;
+                }
+
+                return ids;
+            });
+
+            var namedOnce = onlineIds.Values.GroupBy(i => i).Where(g => g.Key > 0 && g.Count() == 1).Select(g => g.Key).ToHashSet();
+
+            set.PerformWrite(s =>
+            {
+                var taken = namedOnce.ToHashSet();
+
+                foreach (var beatmap in s.Beatmaps)
+                {
+                    int onlineId = onlineIds[beatmap.ID];
+
+                    if (!namedOnce.Contains(onlineId))
+                    {
+                        // submitting fails if two difficulties have one ID.
+                        if (!taken.Add(beatmap.OnlineID))
+                            beatmap.ResetOnlineInfo();
+                    }
+                    else if (beatmap.OnlineID != onlineId)
+                    {
+                        // what else the lookup stored is another difficulty's.
+                        beatmap.ResetOnlineInfo();
+                        beatmap.OnlineID = onlineId;
+                    }
+
+                    // not MatchesOnlineVersion, which is true when there is no online hash.
+                    if (beatmap.MD5Hash != beatmap.OnlineMD5Hash)
+                        beatmap.Status = BeatmapOnlineStatus.LocallyModified;
+                }
+
+                s.OnlineID = onlineSetId;
+                s.Status = BeatmapOnlineStatus.LocallyModified;
+                s.KeepsOnlineIds = true;
+            });
+
+            // a working beatmap made since the import has the old IDs, and the editor would save them back.
+            set.PerformRead(s => workingBeatmapCache.Invalidate(s));
+
+            // from the file: a working beatmap has the database's ID.
+            int readOnlineId(BeatmapInfo beatmap) => ReadInfo(beatmapFiles.Storage.GetStream(beatmap.File!.File.GetStoragePath())).OnlineID;
+        }
+
+        /// <summary>What a chart says of itself. It has no online ID unless that is above zero.</summary>
+        public static BeatmapInfo ReadInfo(Stream chart)
+        {
+            using var reader = new LineBufferedReader(chart);
+            return Decoder.GetDecoder<Beatmap>(reader).Decode(reader).BeatmapInfo;
+        }
 
         #region Implementation of ICanAcceptFiles
 

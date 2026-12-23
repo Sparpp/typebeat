@@ -40,6 +40,9 @@ namespace typebeat.Game.Beatmaps
         /// <param name="preferOnlineFetch">Whether metadata from an online source should be preferred. If <c>true</c>, the local cache will be skipped to ensure the freshest data state possible.</param>
         public void Update(BeatmapSetInfo beatmapSet, bool preferOnlineFetch)
         {
+            if (beatmapSet.KeepsOnlineIds)
+                return;
+
             var lookupResults = new List<OnlineBeatmapMetadata?>();
 
             foreach (var beatmapInfo in beatmapSet.Beatmaps)

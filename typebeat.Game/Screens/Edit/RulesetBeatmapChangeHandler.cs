@@ -56,7 +56,9 @@ namespace typebeat.Game.Screens.Edit
         /// <param name="withEditorSettings">Whether the editor's own setting that the file stores, the grid's beat divisor, comes
         /// back too. An undo leaves it alone, since changing the grid is not a change of the map (backlog 507), and undoing a
         /// lyric edit should not move it; edits a review held take it back, so the map comes back exactly as it was held.</param>
-        public static void ApplyState(EditorBeatmap editorBeatmap, byte[] state, bool withEditorSettings = false)
+        /// <param name="chartOnly">Whether the song metadata, lyric font, difficulty name and review edits stay as they are, since the
+        /// server refuses a set whose difficulties disagree on the song.</param>
+        public static void ApplyState(EditorBeatmap editorBeatmap, byte[] state, bool withEditorSettings = false, bool chartOnly = false)
         {
             var decoded = readBeatmap(editorBeatmap, state);
 
@@ -86,31 +88,55 @@ namespace typebeat.Game.Screens.Edit
             // The lyric font FILE is not among them: bundling or dropping one saves and reloads the editor, which starts a
             // new undo history, so no state of this editor names a font file that has since gone.
             var target = decoded.BeatmapInfo.Metadata;
-            var current = editorBeatmap.Metadata;
 
-            current.Artist = target.Artist;
-            current.ArtistUnicode = target.ArtistUnicode;
-            current.Title = target.Title;
-            current.TitleUnicode = target.TitleUnicode;
-            current.Author.Username = target.Author.Username;
-            current.Source = target.Source;
-            current.Tags = target.Tags;
-            current.Languages = target.Languages;
-            current.LyricFont = target.LyricFont;
-            current.LyricFontFile = target.LyricFontFile;
+            if (!chartOnly)
+            {
+                var current = editorBeatmap.Metadata;
 
-            editorBeatmap.BeatmapInfo.DifficultyName = decoded.BeatmapInfo.DifficultyName;
+                current.Artist = target.Artist;
+                current.ArtistUnicode = target.ArtistUnicode;
+                current.Title = target.Title;
+                current.TitleUnicode = target.TitleUnicode;
+                current.Author.Username = target.Author.Username;
+                current.Source = target.Source;
+                current.Tags = target.Tags;
+                current.Languages = target.Languages;
+                current.LyricFont = target.LyricFont;
+                current.LyricFontFile = target.LyricFontFile;
+
+                editorBeatmap.BeatmapInfo.DifficultyName = decoded.BeatmapInfo.DifficultyName;
+                editorBeatmap.ReviewEdits = decoded.ReviewEdits;
+            }
 
             editorBeatmap.PreviewTime.Value = target.PreviewTime;
             editorBeatmap.AudioLeadIn = decoded.AudioLeadIn;
             editorBeatmap.IntroBeatdrop.Value = decoded.IntroBeatdropTime;
             editorBeatmap.FreestyleColour.Value = decoded.FreestyleColour;
-            editorBeatmap.ReviewEdits = decoded.ReviewEdits;
 
             if (withEditorSettings)
                 editorBeatmap.SetBeatDivisor(decoded.BeatmapInfo.BeatDivisor);
 
             editorBeatmap.EndChange();
+        }
+
+        /// <summary>Whether the editor's map already has the chart of <paramref name="state"/>.</summary>
+        public static bool HasChart(Ruleset ruleset, EditorBeatmap editorBeatmap, byte[] state)
+        {
+            // on a copy, as on the map itself it could add an undo state (when only the grid was changed since the last one).
+            var copy = new EditorBeatmap(Snapshot(ruleset, editorBeatmap));
+            byte[] before = encode();
+
+            ApplyState(copy, state, chartOnly: true);
+            return encode().SequenceEqual(before);
+
+            byte[] encode()
+            {
+                using (var stream = new MemoryStream())
+                {
+                    WriteState(ruleset, copy, stream);
+                    return stream.ToArray();
+                }
+            }
         }
 
         /// <summary>

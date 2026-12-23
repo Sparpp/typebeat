@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
@@ -224,9 +225,18 @@ namespace typebeat.Game.Screens.Edit.Components.Menus
 
             private partial class EditorMenuItem : DrawableOsuMenuItem
             {
+                private readonly BindableBool visible = new BindableBool(true);
+
+                // not by its alpha, which the base class sets on hover.
+                public override bool IsPresent => base.IsPresent && visible.Value;
+
                 public EditorMenuItem(MenuItem item)
                     : base(item)
                 {
+                    if (item is Menus.EditorMenuItem editorItem)
+                        visible.BindTo(editorItem.Visible);
+
+                    visible.BindValueChanged(_ => Invalidate(Invalidation.Presence));
                 }
 
                 [BackgroundDependencyLoader]

@@ -16,6 +16,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Track;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
@@ -42,6 +43,7 @@ using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
+using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.Multiplayer;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Notifications;
@@ -54,6 +56,7 @@ using typebeat.Game.Screens.Backgrounds;
 using typebeat.Game.Screens.Edit.Components.Menus;
 using typebeat.Game.Screens.Edit.Compose.Components.Timeline;
 using typebeat.Game.Screens.Edit.GameplayTest;
+using typebeat.Game.Screens.Edit.History;
 using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Screens.Edit.Setup;
 using typebeat.Game.Screens.Edit.Submission;
@@ -223,6 +226,8 @@ namespace typebeat.Game.Screens.Edit
 
         private string lastSavedHash;
         private EditorMenuItem discardChangesMenuItem;
+        private EditorMenuItem versionHistoryMenuItem;
+        private VersionHistoryPanel versionHistory;
 
         private ScreenContainer screenContainer;
 
@@ -495,6 +500,18 @@ namespace typebeat.Game.Screens.Edit
                                 reviewLayer ?? Empty(),
                                 new Container
                                 {
+                                    Name = "Side panel",
+                                    RelativeSizeAxes = Axes.Both,
+                                    Padding = new MarginPadding { Top = 40, Bottom = 50 },
+                                    Child = versionHistory = new VersionHistoryPanel
+                                    {
+                                        Anchor = Anchor.TopRight,
+                                        Origin = Anchor.TopRight,
+                                        SeekTo = time => ((IEditorReviewHost)this).ShowFlags(time),
+                                    },
+                                },
+                                new Container
+                                {
                                     Name = "Top bar",
                                     RelativeSizeAxes = Axes.X,
                                     Height = 40,
@@ -654,6 +671,13 @@ namespace typebeat.Game.Screens.Edit
             AddInternal(new VocalsWaveformSeparation(timingMenuItems, timingSettings, Beatmap, reviewSession.Locked));
 
             MutationTracker.InProgress.BindValueChanged(_ => updateSaveRelatedAvailability(), true);
+
+            versionHistory.State.BindValueChanged(state => screenArea.Padding = screenArea.Padding with { Right = state.NewValue == Visibility.Visible ? VersionHistoryPanel.WIDTH : 0 });
+            versionHistoryMenuItem.Visible.BindValueChanged(visible =>
+            {
+                if (!visible.NewValue)
+                    versionHistory.Hide();
+            });
         }
 
         /// <summary>
@@ -865,6 +889,8 @@ namespace typebeat.Game.Screens.Edit
             bool unsaved = HasUnsavedChanges;
 
             discardChangesMenuItem.Action.Disabled = !unsaved || isReviewLocked;
+            versionHistoryMenuItem.Visible.Value = reviewSession.IsOwner || reviewSession.CanModerate;
+            versionHistory.GoBack.Value = canGoBack ? goBack : null;
 
             // Whether there are unsaved edits decides where a review happens; the session is told only when it changes.
             if (unsaved != unsavedChangesReported)
@@ -1220,6 +1246,9 @@ namespace typebeat.Game.Screens.Edit
             // Every exit that goes ahead passes through here; a later editor of the visit takes the session over.
             detachReviewSession();
 
+            if (dialogOverlay?.CurrentDialog is GoBackDialog or AudioChangedDialog or GoBackSetDialog)
+                dialogOverlay.CurrentDialog.Hide();
+
             return base.OnExiting(e);
         }
 
@@ -1519,6 +1548,105 @@ namespace typebeat.Game.Screens.Edit
                 switchingDifficulty = true;
                 loader?.ScheduleSwitchToExistingDifficulty(editorBeatmap.BeatmapInfo, state);
             }
+        }
+
+        // not during a tap-timing pass, which writes back the lines it began with.
+        private bool canGoBack => this.IsCurrentScreen() && reviewSession.IsOwner && !isReviewLocked && !RulesetAction.Armed.Value;
+
+        private void goBack(APIBeatmapSetVersion version)
+        {
+            if (!canGoBack || dialogOverlay == null)
+                return;
+
+            var files = versionHistory.Files!;
+            int onlineId = editorBeatmap.BeatmapInfo.OnlineID;
+            string difficultyName = editorBeatmap.BeatmapInfo.DifficultyName;
+
+            bool isLatest = versionHistory.Rows.Count > 0 && versionHistory.Rows[0].Version == version;
+
+            var dialog = new GoBackDialog(version.VersionNo, askForWholeSet);
+            var cancellation = new CancellationTokenSource();
+
+            dialog.State.BindValueChanged(state =>
+            {
+                if (state.NewValue == Visibility.Hidden)
+                    cancellation.Cancel();
+            });
+            dialogOverlay.Push(dialog);
+
+            Task.Run(async () =>
+            {
+                byte[] chart = await files.FindChartAsync(version, onlineId, difficultyName, cancellation.Token).ConfigureAwait(false);
+                return (chart, audio: chart == null ? null : VersionFiles.AudioOf(version, chart));
+            }, cancellation.Token).ContinueWith(task =>
+            {
+                // reading Exception marks it as observed.
+                bool failed = task.Exception != null || task.IsCanceled;
+
+                Schedule(() =>
+                {
+                    if (dialog.State.Value == Visibility.Hidden)
+                        return;
+
+                    if (failed)
+                    {
+                        dialog.Hide();
+                        Logger.Log($@"Version {version.VersionNo} could not be read: {task.Exception}");
+                        notifications?.Post(new SimpleErrorNotification { Text = VersionHistoryStrings.GoBackFailed(version.VersionNo) });
+                        return;
+                    }
+
+                    var (chart, audio) = task.GetResultSafely();
+                    dialog.Offer(chart == null ? null : () => ifStillAllowed(() => goBackThisDifficulty(version.VersionNo, chart, audio, askForWholeSet)));
+                });
+            }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+
+            void askForWholeSet() => ifStillAllowed(() => dialogOverlay.Push(new GoBackSetDialog(version.VersionNo, () => ifStillAllowed(() => goBackWholeSet(files, version, isLatest)))));
+        }
+
+        // the map can be locked, or its owner signed out, while a dialog is open.
+        private void ifStillAllowed(Action action)
+        {
+            if (canGoBack)
+                action();
+            else
+                notifications?.Post(new SimpleNotification { Text = VersionHistoryStrings.GoBackRefused });
+        }
+
+        private void goBackWholeSet(VersionFiles files, APIBeatmapSetVersion version, bool isLatest)
+        {
+            var set = editorBeatmap.BeatmapInfo.BeatmapSet!;
+            int onlineId = editorBeatmap.BeatmapInfo.OnlineID;
+            string creator = api.LocalUser.Value.Username;
+
+            this.Push(new GoBackScreen(version.VersionNo, restore, dropChangesAndSwitch));
+
+            async Task<BeatmapInfo> restore(Action<float> progress, CancellationToken cancellationToken)
+            {
+                var restored = await new VersionRestore(files, beatmapManager, notifications).RunAsync(set, version, isLatest, creator, progress, cancellationToken).ConfigureAwait(false);
+
+                // not on the update thread, whose realm can still be from before the IDs were given back.
+                return restored.PerformRead(s => (s.Beatmaps.FirstOrDefault(b => b.OnlineID == onlineId) ?? s.Beatmaps.First()).Detach());
+            }
+        }
+
+        private void goBackThisDifficulty(int version, byte[] chart, [CanBeNull] string audio, Action askForWholeSet)
+        {
+            if (RulesetBeatmapChangeHandler.HasChart(editorRuleset, editorBeatmap, chart))
+            {
+                notifications?.Post(new SimpleNotification { Text = VersionHistoryStrings.AlreadyTheSame(version) });
+                return;
+            }
+
+            string currentAudio = Beatmap.Value.BeatmapSetInfo.GetFile(editorBeatmap.Metadata.AudioFile)?.File.Hash;
+
+            // Unknown on either side is asked about too.
+            if (audio != null && string.Equals(audio, currentAudio, StringComparison.OrdinalIgnoreCase))
+                apply();
+            else
+                dialogOverlay.Push(new AudioChangedDialog(version, () => ifStillAllowed(apply), askForWholeSet));
+
+            void apply() => RulesetBeatmapChangeHandler.ApplyState(editorBeatmap, chart, chartOnly: true);
         }
 
         protected void SetPreviewPointToCurrentTime()
@@ -1866,6 +1994,8 @@ namespace typebeat.Game.Screens.Edit
                 saveRelatedMenuItems.Add(upload);
                 yield return upload;
             }
+
+            yield return versionHistoryMenuItem = new EditorMenuItem(VersionHistoryStrings.MenuItem, MenuItemType.Standard, () => versionHistory.Show());
 
             yield return new OsuMenuItemSpacer();
             yield return new EditorMenuItem(CommonStrings.Exit, MenuItemType.Standard, this.Exit);
@@ -2295,7 +2425,13 @@ namespace typebeat.Game.Screens.Edit
                 return;
             }
 
-            updateLastSavedHash(); // the caller has held the unsaved changes; without this the switch would ask about them.
+            dropChangesAndSwitch(target); // the caller has held the unsaved changes.
+        }
+
+        // not scheduled: under another screen, nothing this editor schedules would run.
+        private void dropChangesAndSwitch(BeatmapInfo target)
+        {
+            updateLastSavedHash(); // without this the switch would ask about the unsaved changes.
 
             // Comes back on Compose, where placing shows its banner.
             var state = GetState(target.Ruleset);

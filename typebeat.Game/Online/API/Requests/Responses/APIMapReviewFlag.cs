@@ -198,6 +198,12 @@ namespace typebeat.Game.Online.API.Requests.Responses
         [JsonProperty("converted")]
         public bool Converted { get; set; }
 
+        /// <summary>
+        /// Version history only: when what changed is sung in the newer version, if it still reads the same there. Never written.
+        /// </summary>
+        [JsonIgnore]
+        public double? NewerMs { get; set; }
+
         [JsonIgnore]
         public bool IsDraft => Id == 0;
 

@@ -176,8 +176,11 @@ namespace typebeat.Game.Database
         ///                    sorting by WPM keep working meanwhile. See StoredBeatmapFacts.
         /// 70   2026-12-20    Added FreestylePercentage to BeatmapInfo (song select's "freestyle" search filter), filled in
         ///                    the same way.
+        /// 71   2026-12-22    Added KeepsOnlineIds to BeatmapSetInfo (a set that went back to a version and is not
+        ///                    submitted yet). No migration body: the column's realm default (false) is right for every
+        ///                    existing set.
         /// </summary>
-        private const int schema_version = 70;
+        private const int schema_version = 71;
 
         /// <summary>
         /// Lock object which is held during <see cref="BlockAllOperations"/> sections, blocking realm retrieval during blocking periods.

@@ -34,13 +34,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
 
         private readonly TimingGranularity[] granularity;
 
-        private ReviewBase(IReadOnlyList<TypeBeatHitObject> lines, IReadOnlyList<ReviewEditDone> edits, IReadOnlyList<TypeBeatHitObject> copy)
+        private ReviewBase(IReadOnlyList<TypeBeatHitObject> lines, IReadOnlyList<ReviewEditDone> edits, IReadOnlyList<TypeBeatHitObject> copy, bool history = false)
         {
             Lines = lines.Select(h => h.Line).ToArray();
             Edits = edits;
             granularity = lines.Select(h => h.Granularity).ToArray();
             CopyTimesWords = copy.All(h => h.Granularity != TimingGranularity.Line);
-            Compared = new ReviewComparison(Lines, copy.Select(h => h.Line).ToArray(), i => CopyTimesWords && TimesWords(i));
+            Compared = new ReviewComparison(Lines, copy.Select(h => h.Line).ToArray(), i => CopyTimesWords && TimesWords(i), history);
         }
 
         public TimingGranularity GranularityOf(int index) => granularity[index];
@@ -50,10 +50,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
 
         /// <summary>
         /// The lines of <paramref name="upload"/> with every edit noted in <paramref name="copy"/> that brings them closer to
-        /// the copy's. The others were taken back by hand since, or are in the upload already.
+        /// the copy's. The others were taken back by hand since, or are in the upload already. For <paramref name="history"/>
+        /// none of them, since a noted edit would be said once for all the lines it was on.
         /// </summary>
-        public static ReviewBase For(IBeatmap upload, IBeatmap copy)
+        public static ReviewBase For(IBeatmap upload, IBeatmap copy, bool history = false)
         {
+            if (history)
+                return new ReviewBase(TypeBeatEditorOperations.OrderedLines(upload.HitObjects), Array.Empty<ReviewEditDone>(), TypeBeatEditorOperations.OrderedLines(copy.HitObjects), true);
+
             var edits = ReviewEditLog.Read(copy.ReviewEdits).ToList();
             var best = replay(upload, edits, copy);
 
