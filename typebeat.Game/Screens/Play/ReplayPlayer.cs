@@ -44,7 +44,12 @@ namespace typebeat.Game.Screens.Play
 
         private bool isAutoplayPlayback => GameplayState.Mods.OfType<ModAutoplay>().Any();
 
-        private double? lastFrameTime;
+        /// <summary>
+        /// The replay as it is played, with frame times on the song's clock. A ruleset may store them on another clock and
+        /// convert them when the replay is attached, so the stored frames (<see cref="Player.Score"/>) say nothing about it.
+        /// Read when needed: the converted frames can still be arriving.
+        /// </summary>
+        private Replay playedReplay => DrawableRuleset?.ReplayScore?.Replay ?? Score.Replay;
 
         private double userPlaybackRateBeforeFastForward;
 
@@ -64,7 +69,7 @@ namespace typebeat.Game.Screens.Play
             // stable replays, as well as lazer replays recorded prior to https://github.com/ppy/osu/pull/28058,
             // do not even *contain* the user's rank.
             // not to mention possible gameplay mechanics changes that could make a replay fail sooner than it really should.
-            if (GameplayClockContainer.CurrentTime >= lastFrameTime)
+            if (playedReplay.HasReceivedAllFrames && GameplayClockContainer.CurrentTime >= playedReplay.Frames.LastOrDefault()?.Time)
                 return base.CheckModsAllowFailure();
 
             return false;
@@ -157,11 +162,7 @@ namespace typebeat.Game.Screens.Play
             config.BindWith(OsuSetting.BeatmapHitsounds, rulesetSkinProvider.BeatmapHitsounds);
         }
 
-        protected override void PrepareReplay()
-        {
-            DrawableRuleset?.SetReplayScore(Score);
-            lastFrameTime = Score.Replay.Frames.LastOrDefault()?.Time;
-        }
+        protected override void PrepareReplay() => DrawableRuleset?.SetReplayScore(Score);
 
         protected override Score CreateScore(IBeatmap beatmap) => createScore(beatmap, Mods.Value);
 
@@ -220,7 +221,7 @@ namespace typebeat.Game.Screens.Play
         {
             GameplayClockContainer.Stop();
 
-            var frames = GameplayState.Score.Replay.Frames;
+            var frames = playedReplay.Frames;
 
             if (frames.Count == 0)
                 return;
