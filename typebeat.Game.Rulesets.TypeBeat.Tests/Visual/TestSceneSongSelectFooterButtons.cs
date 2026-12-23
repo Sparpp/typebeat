@@ -12,9 +12,11 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
+using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Overlays.Mods;
 using typebeat.Game.Overlays.Toolbar;
 using typebeat.Game.Database;
@@ -24,6 +26,7 @@ using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Screens;
 using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Footer;
+using typebeat.Game.Screens.Menu;
 using typebeat.Game.Screens.Play.HUD;
 using typebeat.Game.Screens.Play.Leaderboards;
 using typebeat.Game.Screens.Select;
@@ -248,6 +251,56 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the rest can be scrolled to", () => list()!.ChildrenOfType<OsuScrollContainer>().Single().ScrollableExtent, () => Is.GreaterThan(0));
 
             FooterButtonOptions.Popover? list() => Game.ChildrenOfType<FooterButtonOptions.Popover>().SingleOrDefault();
+        }
+
+        /// <summary>
+        /// The ring and the classic song select have lists of their own.
+        /// </summary>
+        [Test]
+        public void TestTheOtherOptionsListsFitToo([Values] bool classic, [Values(1.4f, 1.6f)] float uiScale)
+        {
+            AddStep("interface scaled up", () =>
+            {
+                Game.LocalConfig.SetValue(OsuSetting.UIScale, uiScale);
+                Game.LocalConfig.SetValue(OsuSetting.SongSelectRing, !classic);
+                Game.LocalConfig.SetValue(OsuSetting.ClassicSongSelect, classic);
+            });
+            // An online map has the longest list.
+            AddStep("a map", () => Game.Realm.Write(r =>
+            {
+                var set = new BeatmapSetInfo { OnlineID = 7100, Status = BeatmapOnlineStatus.Ranked };
+                set.Beatmaps.Add(new BeatmapInfo(r.Find<RulesetInfo>("typebeat")!, new BeatmapDifficulty(), new BeatmapMetadata { Title = "options", Artist = "test" })
+                {
+                    OnlineID = 71000,
+                    Status = BeatmapOnlineStatus.Ranked,
+                    BeatmapSet = set,
+                });
+                r.Add(set);
+            }));
+
+            PushAndConfirm(() => SongSelectChoice.Create(Game.LocalConfig));
+
+            AddUntilStep("a map is selected", () => Game.Beatmap.IsDefault, () => Is.False);
+            AddUntilStep("open the options", () =>
+            {
+                if (list() == null)
+                    InputManager.Key(Key.F3);
+                return list() != null;
+            });
+            AddWaitStep("let it come in", 10);
+            AddUntilStep("its first button is on the screen", () => top(list()!.ChildrenOfType<OsuButton>().First()), () => Is.GreaterThan(0));
+            AddStep("turn the wheel", () =>
+            {
+                InputManager.MoveMouseTo(list()!.ChildrenOfType<OsuButton>().ElementAt(2));
+                InputManager.ScrollVerticalBy(-20);
+            });
+            AddUntilStep("then its last is", () => bottom(list()!.ChildrenOfType<OsuButton>().Last()), () => Is.LessThan(screen.DrawHeight));
+
+            AddStep("close it", () => list()!.Hide());
+            AddStep("leave song select", () => Game.ScreenStack.CurrentScreen.Exit());
+            AddUntilStep("in the main menu", () => Game.ScreenStack.CurrentScreen is MainMenu);
+
+            OsuPopover? list() => Game.ChildrenOfType<OsuPopover>().SingleOrDefault(p => p is HandWedgeOptions.OptionsPopover or Screens.Select.Legacy.FooterButtonOptions.Popover);
         }
 
         /// <summary>
