@@ -331,6 +331,9 @@ LEAN_IMPORTS = False
 CONVERTED_FILES = None       # set by main at engine choice when LEAN_IMPORTS
 # FFMPEG_MODE "pipe": the full-mix run's two ffmpeg passes joined by a pipe, with no 44.1 kHz file.
 FFMPEG_MODE = "two"
+# DECODE_LEAN: plain lyrics are decoded target by target (decode_lean) instead of frame by frame; the
+# spans are proven equal per song, and the few songs where they cannot be go through decode after all.
+DECODE_LEAN = False
 
 SAMPLE_RATE = 16000
 FRAME_SAMPLES = 320          # wav2vec2 stride: 20 ms at 16 kHz
@@ -2585,6 +2588,491 @@ def decode(lp, char_ids, star_id, voiced, letter_u=0.0, gap_k=0, gap_g=0.0, skip
     return [(int(a), int(b)) for a, b in zip(starts, ends)]
 
 
+# --- the same decode, target by target
+#
+# decode() steps through the frames and pays the cost of dozens of numpy calls on each of them.
+# decode_lean() finds the same path the other way round: target by target, each step one operation
+# over all frames at once (a few calls per target, and a song has far fewer targets than frames).
+# Within one target the best path into frame t is a maximum over the frames it may have been entered
+# at, and every cost of the graph is a sum of cumulative sums plus a term that depends on the time
+# since the entry, so with values kept relative to those sums
+#   a letter        is a running maximum over its entries,
+#   an in-line blank is the larger of a sliding maximum over the last K entries (free) and a running
+#                   maximum over the older ones on a ramp of gap_g per frame,
+#   a '*'           is the same over VOICED frames, with the cap as a second running maximum and the
+#                   line break cost LB on entries since the last unvoiced frame.
+#
+# WHY THE SPANS ARE EQUAL. The sums are added in another order than in decode(), so values differ in
+# their last bits, and decode() settles exact ties by its own order. So nothing is taken on trust:
+# walking back, every choice on the path (where the target was entered, and from which state) must
+# beat every other choice by more than the rounding of both decoders together can move it (`eps`,
+# bounded from the song's own sums, about 1e-6 nats). Then decode() made the same choice. When one
+# choice on the path is closer than that, _decode_by_target raises Unsure and decode() does the work.
+
+class Unsure(Exception):
+    pass
+
+
+def decode_lean(lp, char_ids, star_id, voiced, **kw):
+    """decode's spans (same arguments, same Infeasible), or None when they are not certain to be
+    decode's to the frame: a choice too close to call, or this way failed (no torch, no memory, which
+    torch reports as a RuntimeError). Any failure is decode's to answer: from here it would cost the
+    song its alignment (align_auto's even layout)."""
+    try:
+        return _decode_by_target(lp, char_ids, star_id, voiced, **kw)
+    except Infeasible:
+        raise
+    except Exception:
+        return None
+
+
+def _decode_by_target(lp, char_ids, star_id, voiced, letter_u=0.0, gap_k=0, gap_g=0.0, skip_c=0.0,
+                      star_v=0, star_a=0.0, star_cap=None, edge_bonus=0.0, lead_bonus=0.0, lb=0.0, empty_edge=False,
+                      band=None, letter_voiced=None):
+    import torch                                           # its running maximum is three times numpy's speed
+    T, n = lp.shape[0], len(char_ids)
+    if n == 0:
+        return []
+    if char_ids[0] != star_id or char_ids[-1] != star_id:
+        raise ValueError("targets must start and end with '*'")
+    if T < n:
+        raise Infeasible("fewer frames than targets")
+    INF, S, tt = np.inf, 2 * n + 1, np.arange(T)
+    star = np.asarray(char_ids) == star_id
+    v = voiced_bool(voiced, T)
+    upen = unvoiced_letter_cost(v if letter_voiced is None else voiced_bool(letter_voiced, T), letter_u, np.float64)
+
+    # the constants, as decode reads them
+    K = int(max(1, gap_k)) if np.any(np.asarray(gap_g) > 0) else 1
+    V = int(max(0, star_v)) if star_a > 0 else 0
+    free = 2 if V == 1 else V                              # voiced frames a '*' swallows for nothing
+    priced = star_a > 0 and free > 0
+    capped = priced and star_cap is not None
+    cap = star_a * int(max(0, star_cap)) if capped else 0.0
+    edge = np.zeros(n, dtype=bool)
+    kind = np.zeros(n, dtype=np.int64)                     # inner, leading, trailing
+    edge[0] = edge[-1] = True
+    kind[-1] = 2
+    kind[0] = 1
+    if empty_edge:
+        near = np.zeros(n, dtype=bool)
+        near[1:] |= star[1:] & star[:-1]
+        near[:-1] |= star[1:] & star[:-1]
+        near &= ~edge
+        edge |= near
+        kind[near] = 2
+    gap = [None] * n                                       # gap_g of the blank before a letter
+    blanks = [k for k in range(1, n) if not (star[k] or star[k - 1])]
+    for j, k in enumerate(blanks):
+        gap[k] = float(gap_g[j] if np.ndim(gap_g) > 0 else gap_g)
+
+    # cumulative sums. Every value below is relative to Cb, the blank's; D[t] turns such a value into
+    # one relative to the target's own emissions (entering at t), and back (leaving before t)
+    def total(x):
+        return np.concatenate([[0.0], np.cumsum(x)])
+
+    Cb, Cs, Cv = total(lp[:, 0]), total(lp[:, star_id]), total(v.astype(np.float64))
+    Cu = total(np.broadcast_to(upen, (T,)))
+    D_star = [Cb - Cs, Cb - (Cs + lead_bonus * Cv), Cb - (Cs + edge_bonus * Cv)]
+    D_letter = {}
+    letter_max = letter_up = 0.0
+    for c in set(char_ids) - {star_id}:
+        C = total(lp[:, c])
+        letter_max = float(np.maximum(letter_max, np.abs(C).max()))     # np.maximum keeps a NaN, max() drops it
+        letter_up = max(letter_up, float(lp[:, c].max()))
+        D_letter[c] = Cb - (C - Cu)
+    # the largest sums of blanks, of '*' and of one letter, and the most a path can gain on its way
+    of_blank = float(np.abs(Cb).max())
+    of_star = float(np.abs(Cs).max() + (abs(lead_bonus) + abs(edge_bonus)) * Cv[-1])
+    of_letter = letter_max + float(np.abs(Cu).max())
+    gains = T * (letter_up + max(0.0, -skip_c)) + float((abs(lead_bonus) + abs(edge_bonus)) * Cv[-1])
+    gains += float(np.maximum(lp[:, [0, star_id]], 0.0).sum())   # 0 for log probabilities
+    if not np.isfinite(of_blank + of_star + of_letter + gains):
+        raise Unsure("emissions")
+
+    # the frames [first, last) in which each target, and the blank before it, is inside the band
+    lo = np.maximum(0, 2 * (n - T + tt) + 1)
+    hi = np.minimum(S, 2 * tt + 2)
+    if band is not None:
+        lo = np.maximum(lo, band[0])
+        hi = np.minimum(hi, band[1])
+        hi = np.maximum(hi, np.minimum(lo + 1, S))
+        if np.any(np.diff(lo) < 0) or np.any(np.diff(hi) < 0):
+            raise Unsure("band")
+    states = 2 * np.arange(n)
+    a, b = (np.searchsorted(e, states + 1, side="right").tolist() for e in (hi, lo))
+    ba, bb = (np.searchsorted(e, states, side="right").tolist() for e in (hi, lo))
+
+    # work rows over the frames with P cells of minus infinity in front, for windows that begin before 0
+    P = K + 1
+
+    def row():
+        r = np.full(P + T + 2, -INF)
+        return r, torch.from_numpy(r)
+
+    (x, tx), (w1, _), (w2, _), (z, tz), (older, t_older), (m, tm), (A, tA), (M, tM) = (row() for _ in range(8))
+    where = torch.empty(P + T + 2, dtype=torch.int64)      # cummax insists on giving the places too
+
+    def running_max(src, dst, i, j):
+        torch.cummax(src[P + i:P + j], 0, out=(dst[P + i:P + j], where[P + i:P + j]))
+
+    doublings, width = [], 1
+    while 2 * width <= K:
+        doublings.append(width)
+        width *= 2
+    if K > width:
+        doublings.append(K - width)                        # two overlapping windows make the last one
+    ramps = {g: g * np.arange(T + 2, dtype=np.float64) for g in {gap[k] for k in blanks} if g > 0}
+
+    # inner '*': the oldest entry that is still free at each frame, and the last unvoiced frame
+    simple = not priced or (capped and cap == 0)           # no voiced cost, or one that is never dearer than 0
+    quiet = np.maximum.accumulate(np.where(v, -1, tt))
+    if not simple:
+        oldest = np.searchsorted(Cv[:T], Cv[1:] - free, side="left")
+
+        def windows(at, i, j):
+            """The maxima of entries[i..j] at the frames `at`, by window length: {level: (at, end of the
+            first half, end of the second)}, the halves 2 ** level long and overlapping."""
+            ok = j >= i
+            at, i, j = at[ok], i[ok], j[ok]
+            level = np.frexp((j - i + 1).astype(np.float64))[1] - 1
+            return {int(q): (at[level == q], i[level == q] + (1 << int(q)) - 1, j[level == q]) for q in np.unique(level)}
+
+        to_now = windows(tt, oldest, tt)
+        to_quiet = windows(tt[v], oldest[v], quiet[v]) if lb > 0 else {}
+
+    def inner_star(e):
+        """Best value per frame of an inner '*' whose entries are e [T]."""
+        best = torch.cummax(torch.from_numpy(e), 0)[0].numpy()
+        if lb > 0:
+            before = np.where(quiet >= 0, best[quiet], -INF)     # entries up to the last unvoiced frame
+        if not simple:
+            now, then, half = np.full(T, -INF), np.full(T, -INF), e
+            for q in range(max([*to_now, *to_quiet]) + 1):
+                if q:
+                    s = 1 << (q - 1)
+                    half = np.concatenate([half[:s], np.maximum(half[s:], half[:-s])])
+                for plan, out in ((to_now, now), (to_quiet, then)):
+                    if q in plan:
+                        at, i, j = plan[q]
+                        out[at] = np.maximum(half[i], half[j])
+            paid = np.concatenate([[-INF], torch.cummax(torch.from_numpy(e + star_a * Cv[:T]), 0)[0].numpy()])
+            price = star_a * (Cv[1:] - free)
+            np.maximum(now, paid[oldest] - price, out=now)
+            if capped:
+                np.maximum(now, best - cap, out=now)
+            if lb > 0:
+                np.maximum(then, paid[np.minimum(oldest, quiet + 1)] - price, out=then)
+                if capped:
+                    np.maximum(then, before - cap, out=then)
+                before = then
+            best = now
+        return np.where(v, np.maximum(before, best - lb), best) if lb > 0 else best
+
+    # ---- forward. X keeps what every target is entered with: X[at[k] + t] = the value of target k - 1
+    # after frame t - 1, relative to Cb, for t in [a[k - 1] + 1, b[k - 1])
+    at, cells = [0] * (n + 1), 0
+    for k in range(1, n):
+        at[k] = cells - (a[k - 1] + 1)
+        cells += max(0, b[k - 1] - a[k - 1] - 1)
+    X = np.empty(cells)
+    clean = 0                                              # x, w1 and w2 hold minus infinity before this frame
+    for k in range(n):
+        ak, bk = a[k], b[k]
+        if bk <= ak:
+            raise Infeasible("no path")
+        u = a[k - 1] + 1 if k else 0                       # the first frame an entry can come at
+        f = max(ak, u)
+        A[P + ak:P + f] = -INF
+        if star[k]:
+            D = D_star[kind[k]]
+            if k == 0:
+                M[P + ak:P + bk] = 0.0 if ak == 0 else -INF      # entered at frame 0 or never
+            elif edge[k] or (simple and lb <= 0):
+                np.add(x[P + f:P + bk], D[f:bk], out=A[P + f:P + bk])
+                running_max(tA, tM, ak, bk)
+            else:
+                e = np.full(T, -INF)
+                np.add(x[P + f:P + bk], D[f:bk], out=e[f:bk])
+                M[P + ak:P + bk] = inner_star(e)[ak:bk]
+        else:
+            D = D_letter[char_ids[k]]
+            if star[k - 1]:
+                np.add(x[P + f:P + bk], D[f:bk], out=A[P + f:P + bk])
+            else:
+                src, t_src = x, tx
+                if ba[k] > u:                              # the band reaches the blank later than its letter
+                    src = x.copy()
+                    src[:P + ba[k]] = -INF
+                    t_src = torch.from_numpy(src)
+                g = gap[k]
+                if g <= 0:
+                    running_max(t_src, tm, u, bk)
+                else:
+                    y, spare = src, (w1, w2)
+                    for s in doublings:
+                        np.maximum(y[P + u:P + bk], y[P + u - s:P + bk - s], out=spare[0][P + u:P + bk])
+                        y, spare = spare[0], spare[::-1]
+                    np.add(src[P + u:P + bk], ramps[g][u:bk], out=z[P + u:P + bk])
+                    running_max(tz, t_older, u, bk)
+                    h = min(u + K, bk)
+                    m[P + u:P + h] = y[P + u:P + h]
+                    np.subtract(older[P + h - K:P + bk - K], ramps[g][h - K + 1:bk - K + 1], out=m[P + h:P + bk])
+                    np.maximum(y[P + h:P + bk], m[P + h:P + bk], out=m[P + h:P + bk])
+                m[P + u - 1] = -INF
+                if bb[k] < bk:
+                    m[P + max(u, bb[k] - 1):P + bk] = -INF       # the band leaves the blank before its letter
+                into = A[P + f:P + bk]
+                if char_ids[k - 1] == char_ids[k]:         # two equal letters: only through the blank
+                    np.add(m[P + f - 1:P + bk - 1], D[f:bk], out=into)
+                else:
+                    direct = x[P + f:P + bk]
+                    if skip_c != 0:
+                        direct = np.subtract(direct, skip_c, out=into)
+                    np.maximum(m[P + f - 1:P + bk - 1], direct, out=into)
+                    np.add(into, D[f:bk], out=into)
+            running_max(tA, tM, ak, bk)
+        if k < n - 1:
+            out = X[at[k + 1] + ak + 1:at[k + 1] + bk]
+            np.subtract(M[P + ak:P + bk - 1], D[ak + 1:bk], out=out)
+            for r in (x, w1, w2):
+                r[P + clean:P + ak + 1] = -INF
+            clean = ak + 1
+            x[P + ak + 1:P + bk] = out
+    final = float(M[P + T - 1]) if b[-1] >= T else -INF
+    if final == -INF:
+        raise Infeasible("no path")
+    D_end = float(Cb[T] - D_star[kind[-1]][T])             # what decode's own last value has on top of `final`
+
+    # ---- back, with proof. How far rounding can move a value, in units of 2^-53, each operation being off
+    # by at most its result. `height`: no value on a path worth looking at is larger, since from any point
+    # on it can only fall to `final`, but for the gains. decode adds twice a frame at most, once to a '*'
+    # it charges for, and a sum's own additions count once per frame; then 4 operations per blank, 8 per
+    # '*'. This function: the sums' additions once per frame, and per target 3 on the letter's sum and 4
+    # for its D, 8 with the ramps. Two values are compared, each off in both, and half as much again
+    height = abs(final + D_end) + gains
+    slope = T * float(np.max(np.abs(gap_g), initial=0.0)) + float(Cv[-1]) * abs(star_a) + cap + abs(lb) + abs(skip_c)
+    theirs = T * (4 * height + float(np.abs(lp).max()) + abs(letter_u) + of_blank + 2 * of_star) + n * (8 * height + 4 * of_blank + 8 * of_star)
+    mine = T * (of_letter + of_blank + of_star) + (n + 2) * (7 * (height + of_letter) + 12 * (height + of_blank + of_star + slope))
+    eps = 1.5 * 2 * (theirs + mine) * 2.0 ** -53
+
+    def clear_best(s):
+        """(place, value) of the largest entry of s; Unsure when another is as large but for eps."""
+        i = int(s.argmax())
+        best = s[i]
+        if best == -INF or (i and s[:i].max() >= best - eps) or (i + 1 < len(s) and s[i + 1:].max() >= best - eps):
+            raise Unsure("tie")
+        return i, float(best)
+
+    # what a blank costs by its length, laid out so that a slice of it ends at length 1
+    fades = {g: g * np.maximum(0.0, np.arange(T, 0, -1) - K) for g in ramps}
+    spans = [None] * n
+    runs = {}                                              # {first target of a run of '*': (last, entered, left)}
+    t = T - 1
+    for k in range(n - 1, 0, -1):
+        if runs and k >= min(runs):
+            continue
+        if not a[k] <= t < b[k]:
+            raise Unsure("range")
+        if star[k] and star[k - 1]:
+            # two or more '*' in a row (a line without letters between them): which of them holds a frame
+            # makes no difference to the sums, so only decode's rounding can say (see _split_runs)
+            j = k
+            while j and star[j - 1]:
+                j -= 1
+            if not (edge[j:k + 1].all() or (not priced and lb <= 0)) or (edge_bonus != 0 and np.any(kind[max(j, 1):k + 1] != kind[k])):
+                raise Unsure("run")
+            f = 0
+            if j:
+                u, e = a[j - 1] + 1, b[j - 1]
+                f, h = max(a[j], u), min(t + 1 - (k - j), e)
+                if h <= f:
+                    raise Unsure("range")
+                f += clear_best(X[at[j] + f:at[j] + h] + D_star[kind[j]][f:h])[0]
+            runs[j] = (k, f, t)
+            t = f - 1
+            continue
+        u, e = a[k - 1] + 1, b[k - 1]                      # entries come at frames [u, e)
+        came = X[at[k] + u:at[k] + e]
+        if star[k]:
+            f, h = max(a[k], u), min(t + 1, e)
+            if h <= f:
+                raise Unsure("range")
+            s = came[f - u:h - u] + D_star[kind[k]][f:h]
+            if not edge[k]:
+                if priced:
+                    c = star_a * np.maximum(0.0, Cv[t + 1] - Cv[f:h] - free)
+                    s -= np.minimum(c, cap) if capped else c
+                if lb > 0:
+                    s[max(0, int(quiet[t]) + 1 - f):] -= lb
+            tau = f + clear_best(s)[0]
+            spans[k] = (tau, t + 1)
+            t = tau - 1
+            continue
+        # a letter: its value rose for the last time when it was entered
+        D, after = D_letter[char_ids[k]], at[k + 1] + 1
+        value = X[after + t] + D[t + 1]
+        reach = 32
+        while True:
+            f = max(a[k], t - reach)
+            lower = np.nonzero(X[after + f:after + t] + D[f + 1:t + 1] < value - eps)[0]
+            if len(lower) or f == a[k]:
+                break
+            reach *= 4
+        tau = f + int(lower[-1]) + 1 if len(lower) else f
+        # from the letter or '*' before it, or from the blank between, entered at frame `blank`
+        jump = 0.0 if star[k - 1] else INF if char_ids[k - 1] == char_ids[k] else skip_c
+
+        def entry(j):
+            """Entering at frame j: (straight, through the blank, the blanks' values by their first frame,
+            that of the first of them)."""
+            straight = came[j - u] - jump if u <= j < e else -INF
+            f, h = max(u, ba[k]), min(j, e)
+            if star[k - 1] or j >= bb[k] or h <= f:
+                return straight, -INF, None, f
+            s = came[f - u:h - u]
+            if gap[k] > 0:
+                s = s - fades[gap[k]][T - j + f:T - j + h]
+            return straight, float(s.max()), s, f
+
+        direct, through, s, blank = entry(tau)
+        if abs(max(through, direct) + D[tau] - value) > eps or abs(through - direct) <= eps:
+            raise Unsure("tie")
+        if t > tau:
+            # and no later entry comes near. An upper bound of them all settles nearly every letter (old
+            # blanks at the cost they had at tau, blanks entered since then for nothing), else each is asked
+            bound = np.full(t - tau, through)
+            f, h = max(tau, u), min(t + 1, e)
+            if h > f:
+                if jump < INF and h > tau + 1 and tau + 1 >= u:
+                    np.maximum(bound[:h - tau - 1], came[tau + 1 - u:h - u] - jump, out=bound[:h - tau - 1])
+                if not star[k - 1]:
+                    new = np.full(t - tau, -INF)
+                    fresh = came[f - u:min(h, t) - u]
+                    new[f - tau:f - tau + len(fresh)] = fresh
+                    np.maximum(bound, np.maximum.accumulate(new), out=bound)
+            close = np.nonzero(bound + D[tau + 1:t + 1] >= value - eps)[0] + tau + 1
+            if any(max(entry(int(j))[:2]) + D[j] >= value - eps for j in close):
+                raise Unsure("tie")
+        spans[k] = (tau, t + 1)
+        if direct > through:
+            t = tau - 1
+        else:
+            t = blank + clear_best(s)[0] - 1
+    if 0 not in runs:
+        if not a[0] <= t < b[0]:
+            raise Unsure("range")
+        spans[0] = (0, t + 1)
+    if runs:
+        value = _split_runs(spans, runs, lp, char_ids, star, a, b, v, upen, K, gap, skip_c, star_a if priced else 0.0, free,
+                            cap if capped else None, lb, edge, [(Cs, Cs + lead_bonus * Cv, Cs + edge_bonus * Cv)[i] for i in kind], Cb, Cv, quiet)
+        if abs(value - final - D_end) > eps:
+            raise Unsure("value")
+    return spans
+
+
+def _split_runs(spans, runs, lp, char_ids, star, a, b, v, upen, K, gap, skip_c, star_a, free, cap, lb, edge, sums, Cb, Cv, quiet):
+    """Fills in the spans of runs of '*' ({first target: (last, frame entered, last frame)}), given all the
+    others. Every split of a run costs the same, so decode's own rounding chose one: the numbers it held
+    along the path are made again here, operation by operation, and its choice among equal numbers is
+    repeated. sums: per target the cumulative star emission it is priced by. Returns the path's value."""
+    value, k, n = 0.0, 0, len(spans)
+    while k < n:
+        C = sums[k]
+        if k in runs:
+            last, first, t = runs[k]
+            held, since, entries = C[first + 1:b[k] + 1] + ((value if k else 0.0) - C[first]), first, []
+            for j in range(k + 1, last + 1):               # held[i]: the value of the '*' before after frame since + i
+                C = sums[j]
+                f, h = max(a[j], since + 1), min(b[j - 1], t + 1)
+                if h <= f:
+                    raise Unsure("run")
+                e = held[f - 1 - since:h - 1 - since] - C[f:h]
+                entries.append((f, e))
+                best = np.maximum.accumulate(e)
+                best = np.concatenate([best, np.full(max(0, min(b[j], t + 1) - h), best[-1])])
+                held, since = best + C[f + 1:f + 1 + len(best)], f
+            if t - since >= len(held):
+                raise Unsure("run")
+            value = float(held[t - since])
+            for j in range(last, k, -1):
+                f, e = entries.pop()
+                e = e[:max(0, t + 1 - f)]
+                if len(e) == 0:
+                    raise Unsure("run")
+                equal = (f + np.nonzero(e == e.max())[0]).tolist()
+                tau = equal[0] if len(equal) == 1 else _first_of_equals(equal, t, v, Cv, star_a > 0, free, lb > 0, int(quiet[t]))
+                spans[j] = (tau, t + 1)
+                t = tau - 1
+            if t < first:
+                raise Unsure("run")
+            spans[k] = (first, t + 1)
+            k = last + 1
+            continue
+        f, h = spans[k]
+        if star[k]:
+            entry = kept = float((value if k else 0.0) - C[f])
+            sung = int(Cv[h] - Cv[f])
+            if star_a > 0 and not edge[k]:
+                for _ in range(sung - free):
+                    kept -= star_a
+                if cap is not None:
+                    kept = max(kept, entry - cap)
+            if lb > 0 and not edge[k] and sung == h - f:
+                kept -= lb
+            value = float(kept + C[h])
+        else:
+            blank = spans[k - 1][1]
+            if blank == f:
+                value += 0.0 if star[k - 1] else -skip_c
+            else:
+                value = float(value - Cb[blank])
+                if f - blank <= K:
+                    value = float(value + Cb[f])
+                else:
+                    value = float(value + Cb[blank + K])
+                    for x in lp[blank + K:f, 0].tolist():
+                        value = value + x - gap[k]
+            for x in (lp[f:h, char_ids[k]] - upen[f:h]).tolist():
+                value += x
+        k += 1
+    return value
+
+
+def _first_of_equals(equal, t, v, Cv, counted, free, split, quiet):
+    """Which of the entries `equal` (frames, of one value to the bit, nothing larger before frame t)
+    decode reports for a '*' at frame t. counted: it keeps them by the voiced frames since (a column
+    each, the last one for `free` or more); split: entries since the last unvoiced frame are apart (LB)."""
+    if not counted:
+        if split:
+            raise Unsure("run")
+        return equal[0]
+    at, cols, top = set(equal), ({}, {}), [None, None]     # {voiced frames before the entry: entry}, and the last column
+    for j in range(equal[0], t + 1):
+        before = int(Cv[j])
+        if v[j]:
+            for i in (0, 1):
+                moved = cols[i].pop(before + 1 - free, None)
+                top[i] = top[i] if moved is None else moved
+            if j in at:
+                cols[split].setdefault(before, j)
+        else:
+            if split:
+                for g, e in cols[1].items():
+                    cols[0].setdefault(g, e)
+                top[0] = top[1] if top[0] is None else top[0]
+                cols[1].clear()
+                top[1] = None
+            if j in at:
+                cols[0].setdefault(before, j)
+    for i in (0, 1):
+        if cols[i]:
+            return cols[i][max(cols[i])]
+        if top[i] is not None:
+            return top[i]
+    raise Unsure("run")
+
+
 def to_per_word(spans, owners, lp, char_ids):
     """One span per target (frames of lp, float64) -> per_word, via the shared read_spans."""
     return read_spans(((k, a, b) for k, (a, b) in enumerate(spans)), char_ids, owners, lp, lp.max(axis=1))
@@ -2739,6 +3227,10 @@ def decode_auto(lp, char_ids, owners, lines, vv, star_id, info, masks=None):
         left[0] -= c
         info["cells"] += c
         kw.update(band=band, letter_voiced=masks["letter"])
+        if DECODE_LEAN:
+            spans = decode_lean(lp, char_ids, star_id, masks["star"], **kw)
+            if spans is not None:
+                return spans
         return decode(lp, char_ids, star_id, masks["star"], **kw)
 
     def fits(band, reserve=0.0):
@@ -4664,6 +5156,55 @@ def self_test_lost_lines() -> int:
     except ValueError:
         cases.append(("lost lines: no third level", True, True))
     return _check_all("lost lines", cases)
+
+
+def self_test_lean() -> int:
+    """Pins decode_lean to decode: small songs with every cost of the second pass, in and out of a band.
+    Whatever decode_lean is certain of must be decode's own answer; an exact tie it must hand back.
+    Needs numpy and torch; without them it is skipped (decode_lean hands every song back there)."""
+    try:
+        import numpy  # noqa: F401
+        import torch  # noqa: F401
+    except Exception as exc:
+        print(f"lean decoder self-test: skipped ({type(exc).__name__}: {exc})")
+        return 0
+    rng, star = np.random.default_rng(7), 9
+    certain = wrong = 0
+    for k in range(120):
+        ids = [star]
+        for _ in range(rng.integers(1, 5)):
+            ids += [int(c) for c in rng.integers(1, 5, size=rng.integers(1, 7))] + [star]
+        T = int(rng.integers(len(ids), 5 * len(ids) + 30))
+        lp = -6.0 * rng.random((T, 10))
+        sung = np.repeat(rng.integers(0, 2, size=T), rng.integers(1, 9, size=T))[:T].astype(bool)
+        costs = dict(letter_u=1.5, gap_k=int(rng.integers(0, 14)), gap_g=0.15, skip_c=float(3 * (k % 2)), star_v=int(rng.integers(0, 9)),
+                     star_a=0.2, star_cap=[None, 0, 6][k % 3], edge_bonus=0.05, lb=float(3 * (k % 4 > 0)), empty_edge=True)
+        if k % 5 == 0:
+            costs = dict(letter_u=1.5)
+        if k % 2:
+            costs["band"] = make_band(np.linspace(0, len(ids) - 1, T), 4, len(ids))
+        answers = []
+        for f in (decode, decode_lean):
+            try:
+                answers.append(f(lp, ids, star, sung, **costs))
+            except Infeasible as exc:
+                answers.append(str(exc))
+        certain += answers[1] is not None
+        wrong += answers[1] not in (None, answers[0])
+    flat = np.full((12, 10), -1.0)
+    broken = -6.0 * rng.random((40, 10))
+    broken[20, 1] = np.nan
+    here, globals()["_decode_by_target"] = _decode_by_target, lambda *a, **k: [][0]
+    try:
+        failed = decode_lean(flat, [star, 1, star], star, np.zeros(12, dtype=bool))
+    finally:
+        globals()["_decode_by_target"] = here
+    cases = [("lean: no answer differs from decode's", wrong, 0),
+             ("lean: most songs are certain", certain > 60, True),
+             ("lean: an exact tie is handed back", decode_lean(flat, [star, 1, star], star, np.zeros(12, dtype=bool)), None),
+             ("lean: a NaN in a letter's column is handed back", decode_lean(broken, [star, 1, 2, star], star, np.zeros(40, dtype=bool)), None),
+             ("lean: a failure is handed back", failed, None)]
+    return _check_all("lean decoder", cases)
 
 
 def self_test_dup() -> int:
@@ -7371,7 +7912,7 @@ if __name__ == "__main__":
     if "--self-test" in sys.argv:
         sys.exit(max(self_test_syllables(), self_test_normalize(), self_test_sections(), self_test_garbage(),
                      self_test_even_letters(), self_test_estimated(), self_test_spacing(), self_test_late(), self_test_band(),
-                     self_test_dup(), self_test_vad_mask(), self_test_w2v_overrides(), self_test_lost_lines(),
+                     self_test_dup(), self_test_vad_mask(), self_test_w2v_overrides(), self_test_lost_lines(), self_test_lean(),
                      self_test_cache(), self_test_fused(), self_test_espeak(), self_test_separate_only(), self_test_ffmpeg(),
                      self_test_model_files(), self_test_gpu_fallback(), self_test_lag(),
                      self_test_attention(),
