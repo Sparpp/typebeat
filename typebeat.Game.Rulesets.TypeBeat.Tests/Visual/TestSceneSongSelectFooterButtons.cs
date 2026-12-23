@@ -261,9 +261,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("open the mods", () => modOverlay.Show());
 
             OsuScrollContainer? column = null;
-            AddUntilStep("a column with more mods than fit", () => (column = modOverlay.ChildrenOfType<ModColumn>().Where(c => c.Active.Value)
-                                                                                       .SelectMany(c => c.ChildrenOfType<OsuScrollContainer>())
-                                                                                       .FirstOrDefault(s => s.ScrollableExtent > 0)) != null);
+            // PopIn slides each column by 700 pixels. A moving target can cancel the 60-pixel drag.
+            AddUntilStep("a scrollable column has finished sliding in", () =>
+            {
+                column = modOverlay.ChildrenOfType<ModColumn>()
+                                   .Where(c => c.Active.Value && c.TopLevelContent is { Y: 0, Alpha: 1 })
+                                   .SelectMany(c => c.ChildrenOfType<OsuScrollContainer>())
+                                   .FirstOrDefault(s => s.ScrollableExtent > 0);
+                return column != null;
+            });
             AddStep("press on it", () =>
             {
                 InputManager.MoveMouseTo(column!);
