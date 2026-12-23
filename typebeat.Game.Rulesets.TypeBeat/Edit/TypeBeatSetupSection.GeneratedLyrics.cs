@@ -61,7 +61,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 if (!tryReadLyrics(file, out string content))
                     return;
                 if (OriginalLyricGenerator.HasOriginalScript(content, Beatmap.Metadata.Language))
-                    provided = content;
+                    provided = TtmlParser.LooksLikeTtml(content) ? content : LyricEscapes.Parse(content);
             }
             var targets = TypeBeatEditorOperations.OrderedLines(Beatmap);
             var snapshot = targets.Select(h => h.Line).ToArray();

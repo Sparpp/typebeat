@@ -1361,7 +1361,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                         {
                             if ((Typeability.IsTypeable(c) && c != ' ') || (literate && Typeability.IsPunctuation(c)))
                             {
-                                char lc = char.ToLowerInvariant(c);
+                                char lc = char.ToLowerInvariant(Typeability.ToPlain(c));
 
                                 if (prevTyped != '\0' && lc == prevTyped)
                                     doubleTaps++;
@@ -1880,7 +1880,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             // because that is what the syllabifier refuses on.
             for (int i = 2; i < lower.Length; i++)
             {
-                if (lower[i] == lower[i - 1] && lower[i] == lower[i - 2])
+                if (Typeability.IsSameKey(lower[i], lower[i - 1]) && Typeability.IsSameKey(lower[i], lower[i - 2]))
                     return 0;
             }
 

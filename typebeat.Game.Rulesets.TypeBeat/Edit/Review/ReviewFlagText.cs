@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using typebeat.Game.Extensions;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Rulesets.Edit;
+using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 {
@@ -181,7 +182,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             {
                 case ReviewFlagScope.Word:
                     text.Append("line ").Append((flag.LineIndex ?? 0) + 1);
-                    text.Append(" \"").Append(flag.WordText).Append('"');
+                    text.Append(" \"").Append(LyricEscapes.Escape(flag.WordText ?? string.Empty)).Append('"');
 
                     switch (part)
                     {
@@ -239,7 +240,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             var scope = ReviewFlags.ScopeOf(flag);
             var part = ReviewFlags.PartOf(flag);
 
-            string word = string.IsNullOrEmpty(flag.WordText) ? "the word" : flag.WordText;
+            string word = string.IsNullOrEmpty(flag.WordText) ? "the word" : LyricEscapes.Escape(flag.WordText);
             string cut = $"{word}'s {Ordinal((flag.BoundaryIndex ?? 0) + 1)} cut";
             bool onWord = scope == ReviewFlagScope.Word;
             bool onCut = onWord && part == ReviewFlagPart.Boundary;
@@ -294,7 +295,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
                 case ReviewFlagKind.Subdivisions:
                     if (flag.TargetSplit is string split)
-                        return $"{word} should be split as {split}";
+                        return $"{word} should be split as {LyricEscapes.Escape(split)}";
 
                     if (flag.TargetCount is int count)
                         return $"{word} should have {count} {(count == 1 ? "piece" : "pieces")}";

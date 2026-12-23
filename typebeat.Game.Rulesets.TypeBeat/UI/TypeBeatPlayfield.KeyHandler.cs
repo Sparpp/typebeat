@@ -136,6 +136,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             private readonly DrawableTypeBeatRuleset? drawableRuleset;
             private readonly TypeBeatPlayfield playfield;
 
+            /// <summary>Whether '&amp;', '=', '|' and '\' are typed: only under Literate, on a map that escapes one of them.</summary>
+            private readonly bool typesEscaped;
+
             // Cached by Player (via GameplayClockContainer / FrameStabilityContainer); absent in bare
             // drawable-ruleset test scenes, where there is no rate mod to report anyway.
             [Resolved]
@@ -149,6 +152,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 this.engine = engine;
                 this.drawableRuleset = drawableRuleset;
                 this.playfield = playfield;
+                typesEscaped = engine.Literate && engine.Lines.Any(l => TextInputFold.HasEscapedKey(l.Source.RawText));
                 RelativeSizeAxes = Axes.Both;
             }
 
@@ -788,7 +792,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 advanceEngineTo(time);
 
-                bool typed = typeCharacters(engine.UsesJapaneseRomaji ? PolyglotText.InputCharacters(text) : TextInputFold.Fold(text, engine.Literate), time, key, text);
+                bool typed = typeCharacters(engine.UsesJapaneseRomaji ? PolyglotText.InputCharacters(text) : TextInputFold.Fold(text, engine.Literate, typesEscaped), time, key, text);
 
                 if (heldKey is Key held && !isDown(held))
                 {

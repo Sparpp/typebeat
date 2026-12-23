@@ -21,6 +21,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
     /// its own sprite (so it can carry the freestyle colour and be re-lettered independently). The
     /// fixed-width readout font is what keeps the substitution from moving anything, every
     /// candidate glyph has the same advance there.</para>
+    ///
+    /// <para>Takes stored text, not box text: it draws an escaped mark as its escape, whose '&amp;' would otherwise read as a marker.</para>
     /// </summary>
     public partial class FreestyleTextFlow : FillFlowContainer
     {
@@ -108,7 +110,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     continue;
 
                 if (i > runStart)
-                    Add(sprite(text.Substring(runStart, i - runStart), textColour));
+                    Add(sprite(LyricEscapes.Escape(text.Substring(runStart, i - runStart)), textColour));
 
                 if (marker)
                 {

@@ -87,7 +87,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (slot < 0 || slot >= slots.Count)
                 return false;
 
-            var (normalized, wordPipes) = SplitMarkers.Strip(string.Concat(Typeability.Normalize(text, keepFreestyleMarkers: true, keepSplitMarkers: true).Split(' ')));
+            var (normalized, wordPipes) = SplitMarkers.Strip(string.Concat(Typeability.Normalize(LyricEscapes.Parse(text), keepFreestyleMarkers: true, keepSplitMarkers: true).Split(' ')));
             bool empty = Typeability.ToDefaultStream(normalized).Length == 0;
             var target = slots[slot];
             var entries = entriesOf(line);
@@ -142,7 +142,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (slot < 0 || slot >= slots.Count)
                 return false;
 
-            var (collapsed, originalPipes) = originalMarkers(NormalizeOriginalInput(editorBeatmap, line, original));
+            var (collapsed, originalPipes) = originalMarkers(NormalizeOriginalInput(editorBeatmap, line, LyricEscapes.Parse(original)));
             var target = slots[slot];
             var entries = entriesOf(line);
 
@@ -209,7 +209,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         public static bool SetLineOriginal(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, string original)
         {
             var line = hitObject.Line;
-            var (collapsed, pipes) = originalMarkers(NormalizeOriginalInput(editorBeatmap, line, original));
+            var (collapsed, pipes) = originalMarkers(NormalizeOriginalInput(editorBeatmap, line, LyricEscapes.Parse(original)));
             string? value = collapsed.Length == 0 || collapsed == line.RawText ? null : collapsed;
             var units = line.Units.ToArray();
             if (value != null)

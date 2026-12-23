@@ -127,13 +127,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Objects
                     LineIndex = LineIndex,
                     CellIndex = i,
                     Expected = cell.Expected,
+                    IsFreestyle = cell.IsFreestyle,
                     MinimumRomajiInputs = cell.MinimumRomajiInputs,
                     JapaneseInputScoring = cell.MinimumRomajiInputs > 0,
                 });
                 if (cell.EndTargetTime is double endTarget)
                     AddNested(new TypeBeatCharObject
                     {
-                        StartTime = endTarget, LineIndex = LineIndex, CellIndex = i, Expected = cell.Expected, Phase = 1,
+                        StartTime = endTarget, LineIndex = LineIndex, CellIndex = i, Expected = cell.Expected, IsFreestyle = cell.IsFreestyle, Phase = 1,
                         ScoringEnabled = false,
                     });
 

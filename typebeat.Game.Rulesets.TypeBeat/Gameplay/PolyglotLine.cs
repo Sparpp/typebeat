@@ -392,7 +392,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             for (int i = trailing ? kana.Length - 1 : 0; i >= 0 && i < kana.Length; i += trailing ? -1 : 1)
             {
                 char c = kana[i];
-                if (char.IsPunctuation(c) || char.IsWhiteSpace(c))
+                if (char.IsPunctuation(c) || char.IsWhiteSpace(c) || Typeability.IsStandIn(c))
                     continue;
                 return Kawazu.Utilities.IsKanji(c) || Kawazu.Utilities.IsKana(c) || c is 'ー' or '々' or '〆';
             }

@@ -44,7 +44,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         private static readonly Regex punctuation_after_bracket = new Regex(@"([,.!?;:])?\)([,.!?;:]+)(?=\s|$)", RegexOptions.Compiled | RegexOptions.Multiline);
 
         // A bracket touching a word that is not Chinese, Japanese or Korean: those write no spaces at all.
-        private const string spaced_script = @"\u0021-\u0027\u002A-\u005A\u005C\u005E-\u1FFF\u2010-\u2027";
+        private const string spaced_script = @"\u0021-\u0027\u002A-\u005A\u005C\u005E-\u1FFF\u2010-\u2027\uE000-\uE07F";
         private static readonly Regex bracket_after_word = new Regex($@"(?<=[{spaced_script}])\(", RegexOptions.Compiled);
         private static readonly Regex word_after_bracket = new Regex($@"\)(?=[({spaced_script}])", RegexOptions.Compiled);
 

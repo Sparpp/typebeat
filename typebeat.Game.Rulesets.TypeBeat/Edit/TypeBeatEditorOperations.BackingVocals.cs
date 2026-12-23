@@ -36,7 +36,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         public static bool SetBackingVocalText(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, string? text)
         {
             var line = hitObject.Line;
-            string[][] tokens = BackingVocals.Words(text).Select(BackingVocals.PiecesOf).Where(p => p.Length > 0).ToArray();
+            string[][] tokens = BackingVocals.Words(LyricEscapes.Parse(text ?? string.Empty)).Select(BackingVocals.PiecesOf).Where(p => p.Length > 0).ToArray();
             var old = line.BackingVocals;
             int[] heads = Enumerable.Range(0, old.Count).Where(i => !old[i].Joined).ToArray();
 
@@ -542,8 +542,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             return at.OrderBy(i => i).ToArray();
         }
 
-        /// <summary>The backing vocals of a line as the text the editor shows: the words joined by single spaces, a subdivided word's pieces by '|'.</summary>
-        public static string BackingVocalText(LyricLine line) => BackingVocals.SpellOut(line.BackingVocals);
+        /// <summary>
+        /// The backing vocals of a line as the text the editor shows: the words joined by single spaces, a subdivided word's
+        /// pieces by '|', and a mark in a word escaped where it would not read back as part of it.
+        /// </summary>
+        public static string BackingVocalText(LyricLine line) => LyricEscapes.Escape(BackingVocals.SpellOut(line.BackingVocals));
 
         /// <summary>
         /// How the line list shows a line's backing vocals: in round brackets after its text
@@ -561,8 +564,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// one and has no backing vocals keeps that group as its text; and a group with nothing in
         /// front of it is the line itself, not a backing part.</para>
         /// </summary>
-        /// <param name="text">The row's committed text.</param>
-        /// <param name="lineText">The line's own text as the row shows it (its pipe form), without the backing suffix.</param>
+        /// <param name="text">The row's committed text, its escapes already read.</param>
+        /// <param name="lineText">The line's own text as the row shows it (its pipe form), without the backing suffix, its escapes read too.</param>
         /// <param name="lineHasBacking">Whether the line has backing vocals now (so the row showed them).</param>
         public static (string Main, string? Backing) SplitBackingSuffix(string text, string lineText, bool lineHasBacking)
         {

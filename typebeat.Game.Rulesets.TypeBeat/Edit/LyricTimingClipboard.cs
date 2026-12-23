@@ -285,7 +285,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             /// The copied lyrics as plain text, one line per copied line, for the OS clipboard (so a
             /// copied line pastes into a text editor). Null when the payload carries no text.
             /// </summary>
-            public string? PlainText() => CarriesText ? string.Join('\n', Lines.Select(l => l.RawText)) : null;
+            public string? PlainText() => CarriesText ? LyricEscapes.Escape(string.Join('\n', Lines.Select(l => l.RawText))) : null;
         }
 
         public class UnitTimingsPayload

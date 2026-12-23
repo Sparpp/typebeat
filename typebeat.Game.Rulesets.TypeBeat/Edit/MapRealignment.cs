@@ -167,7 +167,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             foreach (char c in spelled)
             {
-                if (!char.IsWhiteSpace(c) && "()[]<>|".IndexOf(c) < 0)
+                if (!char.IsWhiteSpace(c) && "()[]<>|".IndexOf(c) < 0 && !Typeability.IsStandIn(c))
                     sb.Append(c);
             }
 

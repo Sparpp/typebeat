@@ -924,6 +924,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// tick count (backlog 447, see <see cref="HoldTickMarkers"/>). A marked letter already held keeps
         /// its hold, a newly marked one takes <see cref="DefaultHold"/>'s, and a held letter whose '=' is
         /// gone loses its hold. A '=' that cannot make a usable hold is dropped and reported.</item>
+        /// <item>a mark after a backslash is plain (see <see cref="LyricEscapes"/>).</item>
         /// </list>
         ///
         /// <para>A word count change is LOCAL (backlog 340): a word that came back spelled exactly
@@ -940,6 +941,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// usable hold, or a hold asked for more ticks than fit.</param>
         public static bool SetLineText(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, string rawUserText, Action? holdMarksRefused = null)
         {
+            rawUserText = LyricEscapes.Parse(rawUserText);
+
             // THE ORIGINAL TEXT (backlog 330): text in any other script (or with any letter the typed
             // text must respell) is romanised first and kept as the line's original.
             if (LyricOriginals.CarriesOriginal(rawUserText) || Romaniser.NeedsRomanising(rawUserText))
@@ -2003,6 +2006,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// the stored text for a line with no subdivisions and no rests at all, and for a line whose
         /// tokens and units have drifted apart (nothing there can be paired safely).</para>
         ///
+        /// <para>An escaped mark is always shown as its escape (see <see cref="LyricEscapes"/>).</para>
+        ///
         /// <para>With <paramref name="withHolds"/>, a held letter is followed by a '=' and a '*' per tick
         /// (see <see cref="HoldTickMarkers"/>).</para>
         /// </summary>
@@ -2013,7 +2018,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             bool holdsShown = withHolds && line.Units.Any(HoldTickMarkers.HasHolds);
 
             if (tokens.Length != line.Units.Count || (!pipesShown && !holdsShown))
-                return line.RawText;
+                return LyricEscapes.Escape(line.RawText);
 
             var pieces = new string[tokens.Length];
 
@@ -2029,7 +2034,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 pieces[i] = holdsShown ? HoldTickMarkers.WithMarks(piece, unit) : piece;
             }
 
-            return string.Join(' ', pieces);
+            return LyricEscapes.Escape(string.Join(' ', pieces));
         }
 
         /// <summary>
@@ -2230,7 +2235,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             // Same authoring seam as SetLineText: '&' survives as a FREESTYLE cell, everything
             // else untypeable is stripped, and brackets are literal marks (backlog 255).
-            string normalized = Typeability.Normalize(text, keepFreestyleMarkers: true);
+            string normalized = Typeability.Normalize(LyricEscapes.Parse(text), keepFreestyleMarkers: true);
 
             if (Typeability.ToDefaultStream(normalized).Length == 0 || normalized.Contains(' '))
                 return false;
@@ -2779,7 +2784,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         public static TypeBeatHitObject? AddLine(EditorBeatmap editorBeatmap, double startTime, string text = "new line")
         {
             // Brackets are literal marks here too (backlog 255): no backing-vocal strip.
-            string normalized = Typeability.Normalize(text);
+            string normalized = Typeability.Normalize(LyricEscapes.Parse(text));
 
             if (Typeability.ToDefaultStream(normalized).Length == 0)
                 return null;

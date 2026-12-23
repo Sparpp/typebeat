@@ -80,7 +80,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// line (each whole, whichever of its pieces is named) onto its TYPED track, each at its own
         /// start and end, and into the typed text in time order. A subdivided word comes down as one
         /// word whose pieces are its syllable segments, the cuts an authored split. Its text is
-        /// normalized as typed text is (<see cref="Typeability.Normalize"/>, freestyle markers kept).
+        /// normalized as typed text is (<see cref="Typeability.Normalize"/>), with every mark in it plain.
         ///
         /// <para>REFUSED (null, nothing changed): a Line-granularity map; no word named; a line whose
         /// tokens and words are out of step; a word with nothing left to type once normalized, or one
@@ -234,7 +234,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     ? null
                     : BackingVocals.RoundAnchor(0.5 - share / 2 + (offset + (from + to) / 2.0) / line.RawText.Length * share);
 
-                yield return new BackingVocal(unit.Text[from..to], start, end, anchor, p > 0);
+                yield return new BackingVocal(Typeability.ToPlain(unit.Text[from..to]), start, end, anchor, p > 0);
             }
         }
 
@@ -251,7 +251,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             for (int k = 0; k < texts.Length; k++)
             {
-                texts[k] = Typeability.Normalize(words[head + k].Text, keepFreestyleMarkers: true);
+                // Nothing in a backing word is a marker, so none becomes one in the typed text.
+                texts[k] = Typeability.Normalize(string.Concat(words[head + k].Text.Select(c => c is '&' or '=' or '|' or '\\' ? Typeability.ToStandIn(c) : c)));
 
                 if (texts[k].Length == 0 || texts[k].Contains(' '))
                     return null;

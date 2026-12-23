@@ -106,12 +106,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             if (!IsJapaneseOriginal() || added.Length == 0)
                 return;
-            string normalized = TypeBeatEditorOperations.JapaneseOriginalPunctuation(added);
-            if (normalized == added)
+            if (TypeBeatEditorOperations.JapaneseOriginalPunctuation(added) == added)
                 return;
             // Each replacement has the same UTF-16 length. Replace only the committed run,
             // preserving the caret when editing punctuation in the middle of a lyric.
             MoveCursorBy(-added.Length);
+            // A mark after a backslash is escaped, so it stays; the backslash may have been typed before this run.
+            ExpandSelectionBy(-Text.Length);
+            string before = SelectedText;
+            string mask = LyricEscapes.Mask(before + added)[before.Length..];
+            string normalized = Typeability.ToPlain(TypeBeatEditorOperations.JapaneseOriginalPunctuation(mask)).Replace('\0', '\\');
+            MoveCursorBy(before.Length);
             ExpandSelectionBy(added.Length);
             InsertString(normalized);
         }

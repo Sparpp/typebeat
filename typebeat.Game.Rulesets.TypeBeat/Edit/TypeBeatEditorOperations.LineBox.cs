@@ -31,7 +31,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             // The row shows the line's BACKING VOCALS in round brackets after its text (backlog 445),
             // so a trailing bracketed group is edited back into them rather than into the lyric.
-            string lineText = PipeDisplayText(hitObject.Line, OriginalSubdivisionLanguage(editorBeatmap, hitObject.Line));
+            // Escapes are read first: an escaped bracket belongs to no group.
+            text = LyricEscapes.Parse(text);
+            string lineText = LyricEscapes.Parse(PipeDisplayText(hitObject.Line, OriginalSubdivisionLanguage(editorBeatmap, hitObject.Line)));
             var (main, backing) = SplitBackingSuffix(text, lineText, hitObject.Line.BackingVocals.Count > 0);
 
             editorBeatmap.BeginChange();
