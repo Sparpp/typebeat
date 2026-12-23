@@ -27,6 +27,71 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     public class JapaneseCharacterTimingTest
     {
         [Test]
+        public void PartialCaptionRestoresWordTimingsAndAuthoredReadings()
+        {
+            var line = new LyricLine
+            {
+                RawText = "nakushita kotobao shiranai nara", Original = "失くした言葉を知らないなら", StartTime = 0, EndTime = 6000, SingEndTime = 4500,
+                Units = new[]
+                {
+                    new TimedUnit { Text = "nakushita", StartTime = 1000, EndTime = 1900 },
+                    new TimedUnit { Text = "kotobao", StartTime = 2000, EndTime = 3000 },
+                    new TimedUnit { Text = "shiranai", StartTime = 3000, EndTime = 4000 },
+                    new TimedUnit { Text = "nara", Original = "なら", StartTime = 4000, EndTime = 4500 },
+                },
+            };
+            var played = create(line).Lines.Single();
+            Assert.That(played.DisplayText, Is.EqualTo(line.Original));
+            Assert.That(played.JapaneseInput!.CharacterReadingAt(0), Is.EqualTo("な"));
+            Assert.That(played.Cells[4].TargetTime, Is.EqualTo(2000));
+            Assert.That(played.Cells[7].TargetTime, Is.EqualTo(3000));
+            Assert.That(played.Cells[11].TargetTime, Is.EqualTo(4000));
+            Assert.That(line.Units[0].Original, Is.Null);
+
+            var map = OriginalTextFormatTest.BuildBeatmap(new[] { line });
+            map.BeatmapInfo.Metadata.Language = BeatmapLanguage.Japanese;
+            var mod = new TypeBeatModPolyglot();
+            mod.ApplyToBeatmap(map);
+            foreach (var hit in map.HitObjects)
+                hit.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty());
+            var replay = new TypeBeatAutoGenerator(map, authoredSyllablesOnly: true, alignSubdivisionTargets: true).Generate();
+            Assert.That(TypeBeatModPolyglot.LegacyJapaneseAlignmentFor(replay), Is.False);
+            var result = TypeBeatReplayScorer.Score(map, new Mod[] { mod }, replay, TypoRule.Deferred, ComboRestoreRule.OnFix);
+            Assert.That(result.Accuracy, Is.EqualTo(1));
+
+            mod.ApplyToStoredReplay(new Replay());
+            Assert.That(mod.LegacyJapaneseAlignment, Is.True);
+            var legacy = TypingLine.ForMods(line, false, true, "japanese", japaneseCharacterTiming: true, legacyJapaneseAlignment: true);
+            Assert.That(legacy.DisplayText, Is.EqualTo("nakushita kotobao shiranai なら"));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void OneMissingReadingDoesNotExposeRomajiBetweenJapaneseWords(bool held)
+        {
+            var line = new LyricLine
+            {
+                RawText = "to nosasoi te", Original = "とのお誘いて", StartTime = 0, EndTime = 5000, SingEndTime = 4000,
+                Units = new[]
+                {
+                    new TimedUnit { Text = "to", Original = "と", StartTime = 1000, EndTime = 2000 },
+                    new TimedUnit
+                    {
+                        Text = "nosasoi", StartTime = 2000, EndTime = 3000,
+                        Objects = held ? new WordObjects { Holds = new[] { new WordHold(1, 2100, 2300) } } : WordObjects.None,
+                    },
+                    new TimedUnit { Text = "te", Original = "て", StartTime = 3000, EndTime = 4000 },
+                },
+            };
+            var played = create(line).Lines.Single();
+            Assert.That(played.DisplayText, Is.EqualTo(line.Original));
+            Assert.That(played.Cells[1].TargetTime, Is.EqualTo(2000));
+            Assert.That(played.Cells[5].TargetTime, Is.EqualTo(3000));
+            Assert.That(played.JapaneseInput!.CharacterReadingAt(2), Is.EqualTo("お"));
+            Assert.That(played.JapaneseInput.CharacterReadingAt(3), Is.EqualTo("さそ"));
+        }
+
+        [Test]
         public void SplittingAndMergingLinkedKanjiRoundTrips()
         {
             var line = source("nihon", "日本", new[] { 1300d }, new[] { 2 });

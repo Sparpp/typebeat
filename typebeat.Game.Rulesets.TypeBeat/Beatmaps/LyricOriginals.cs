@@ -199,11 +199,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             /// the "y" of the "kya" one mora produced) or the word carries no unit mapping. A unit that
             /// produced no text never answers: the cut belongs to the unit whose letters follow it.
             /// </summary>
-            public int? SourceIndexOfTextSplit(int textSplit)
+            public int? SourceIndexOfTextSplit(int textSplit, bool requireSourceBoundary = false)
             {
                 if (Flagged || result == null || textIndex == null || textSplit <= 0 || textSplit >= Text.Length)
                     return null;
 
+                int previousEnd = 0;
                 foreach (var unit in result.Units)
                 {
                     if (unit.TextLength <= 0)
@@ -211,8 +212,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
                     int at = textIndex[Math.Min(unit.TextStart, textIndex.Length - 1)];
 
+                    // Several morae can belong to the same kanji or dictionary compound. Only
+                    // its first mora opens that source span. Interior cuts need reading alignment.
                     if (at == textSplit)
-                        return unit.SourceStart;
+                        return requireSourceBoundary && unit.SourceStart < previousEnd ? null : unit.SourceStart;
+
+                    previousEnd = unit.SourceStart + unit.SourceLength;
 
                     if (at > textSplit)
                         break;

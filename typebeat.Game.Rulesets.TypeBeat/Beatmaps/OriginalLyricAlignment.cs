@@ -13,7 +13,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
     internal static class OriginalLyricAlignment
     {
         private static readonly JapaneseTextCache<(string Original, string Text, string? Language), bool> matches = new JapaneseTextCache<(string, string, string?), bool>(8192);
-        private static readonly JapaneseTextCache<(string Original, string Text, string? Language), Alignment> alignments = new JapaneseTextCache<(string, string, string?), Alignment>(4096);
+        private static readonly JapaneseTextCache<(string Original, string Text, string? Language, bool Legacy), Alignment> alignments = new JapaneseTextCache<(string, string, string?, bool), Alignment>(4096);
         private static readonly char[] readingPunctuation = Typeability.PUNCTUATION.Where(c => c is not '\'' and not '-').ToArray();
 
         internal static bool Matches(string original, string text, string? language)
@@ -21,7 +21,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
         private static bool matchesUncached(string original, string text, string? language)
         {
-            string input = new string(text.Where(c => char.IsLetterOrDigit(c) || c == '\'').Select(char.ToLowerInvariant).ToArray());
+            string input = new string(text.Replace('’', '\'').Where(c => char.IsLetterOrDigit(c) || c == '\'').Select(char.ToLowerInvariant).ToArray());
             var word = LyricOriginals.RomaniseWord(original, language);
             if (!word.Flagged && new string(word.Text.Where(c => char.IsLetterOrDigit(c) || c == '\'').Select(char.ToLowerInvariant).ToArray()) == input)
                 return true;
@@ -33,21 +33,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                    || JapaneseLyricGenerator.HasDictionaryReading(surface, input);
         }
 
-        internal static int? SourceCut(string original, string text, int cut, string? language)
+        internal static int? SourceCut(string original, string text, int cut, string? language, bool legacy = false)
             => cut <= 0 || cut >= text.Length ? null
-                : alignments.GetOrAdd((original, text, language), static key => new Alignment(key.Original, key.Text, key.Language)).SourceCut(cut);
+                : alignments.GetOrAdd((original, text, language, legacy), static key => new Alignment(key.Original, key.Text, key.Language, key.Legacy)).SourceCut(cut);
 
         private sealed class Alignment
         {
             private readonly string original;
             private readonly string text;
             private readonly string? language;
+            private readonly bool requireSourceBoundary;
             private readonly LyricOriginals.RomanisedWord word;
             private readonly Lazy<(int[] Indices, string[] Readings)> japanese;
             private readonly Dictionary<int, int?> cuts = new Dictionary<int, int?>();
 
-            internal Alignment(string original, string text, string? language)
+            internal Alignment(string original, string text, string? language, bool legacy)
             {
+                requireSourceBoundary = !legacy && JapaneseReading.IsJapanese(language);
                 this.original = original;
                 this.text = text;
                 this.language = language;
@@ -81,7 +83,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             private int? sourceCut(int cut)
             {
                 if (!word.Flagged && string.Equals(word.Text, text, StringComparison.OrdinalIgnoreCase)
-                    && word.SourceIndexOfTextSplit(cut) is int mapped && mapped > 0 && mapped < original.Length)
+                    && word.SourceIndexOfTextSplit(cut, requireSourceBoundary) is int mapped && mapped > 0 && mapped < original.Length)
                     return mapped;
                 if (JapaneseReading.IsJapanese(language))
                 {

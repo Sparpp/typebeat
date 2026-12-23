@@ -161,7 +161,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
             // tells a watcher's clock how far the play has got. A key frame records the keyboard,
             // not an engine call, so it returns here too, before the tick below: a replay carrying
             // key frames makes exactly the engine calls the same replay without them makes.
-            if (frame.IsStreamTick || frame.IsKeyEvent)
+            if (frame.IsStreamTick || frame.IsKeyEvent || frame.Character == TypeBeatReplayFrame.JAPANESE_ALIGNMENT)
                 return;
 
             engine.Update(frame.Time, clockRate);

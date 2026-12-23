@@ -151,10 +151,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         /// </summary>
         public bool LegacyJapaneseReadings { get; set; }
 
+        /// <summary>Older recordings played partially linked captions and the former subdivision projection.</summary>
+        public bool LegacyJapaneseAlignment { get; set; }
+
+        public static bool LegacyJapaneseAlignmentFor(Replay replay)
+            => !replay.Frames.OfType<TypeBeatReplayFrame>().Any(f => f.Character == TypeBeatReplayFrame.JAPANESE_ALIGNMENT);
+
         public void ApplyToStoredReplay(Replay replay)
         {
             LegacyJapaneseSpaces = LegacyJapaneseSpacesFor(replay);
             LegacyJapaneseReadings = LegacyJapaneseReadingsFor(replay);
+            LegacyJapaneseAlignment = LegacyJapaneseAlignmentFor(replay);
         }
 
         /// <summary>
@@ -181,6 +188,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
                 line.PolyglotLanguage = language;
                 line.LegacyJapaneseSpaces = LegacyJapaneseSpaces;
                 line.LegacyJapaneseReadings = LegacyJapaneseReadings;
+                line.LegacyJapaneseAlignment = LegacyJapaneseAlignment;
             }
         }
     }

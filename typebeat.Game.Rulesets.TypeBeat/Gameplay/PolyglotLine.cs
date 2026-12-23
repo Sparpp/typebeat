@@ -25,9 +25,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
     /// all), so a mixed line works. A word the romaniser could not spell
     /// (<see cref="LyricLine.UnromanisedWords"/>, no typed text at all) plays its original at its
     /// own position and span.</item>
-    /// <item>JAPANESE WORD TIMING. Each mapper-authored Japanese word has one sung span; its
-    /// romanised subdivisions are ignored. Joining words removes untyped spaces but retains word
-    /// seams and timed gaps. Older replays can select the previous subdivision-carry rule.</item>
+    /// <item>JAPANESE CHARACTER TIMING. Carry the editor's original-script subdivisions and
+    /// pauses, keeping the timing of each word when spaces are joined. Older replays may use
+    /// whole-word timing or the previous subdivision mapping.</item>
     /// <item>SYLLABLE CUTS (other languages and older Japanese replays). A stored split (<see cref="TimedUnit.SyllableSplits"/>, or the derived one)
     /// indexes the ROMANISED text, so it is carried back onto the original through the romaniser's
     /// own unit mapping run in reverse: the romanised cut lands on the unit whose text starts there,
@@ -42,8 +42,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
     /// rests.</item>
     /// <item>A word with NO subdivision is ONE syllable over its span (backlog 363: only the mapper
     /// subdivides, which is what the play does without the mod too). Nothing is carried for it and
-    /// nothing is cut per glyph. Japanese runs are cut at their word seams, with internal
-    /// authored subdivisions retained only for older replays. A stylised romanised word ("ohhh") keeps no groups, as it has none
+    /// nothing is cut per glyph. A stylised romanised word ("ohhh") keeps no groups, as it has none
     /// without the mod.</item>
     /// <item>LINE-GRANULARITY maps whose originals live on the LINE only
     /// (<see cref="LyricLine.Original"/>, no word carrying one): when the line original has exactly
@@ -66,15 +65,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// <summary>What <see cref="Derive"/> returns.</summary>
         public sealed class Result
         {
-            internal Result(LyricLine line, NaturalSplit?[]? naturalSplits, int[]? rawCluster)
+            internal Result(LyricLine line, NaturalSplit?[]? naturalSplits, int[]? rawCluster, LyricLine? inputLine = null)
             {
                 Line = line;
+                InputLine = inputLine ?? line;
                 NaturalSplits = naturalSplits;
                 RawCluster = rawCluster;
             }
 
             /// <summary>The line the cells are cut from (the input line itself when nothing changed).</summary>
             public LyricLine Line { get; }
+
+            /// <summary>The timed word spellings used to build the Japanese input plan before joining.</summary>
+            internal LyricLine InputLine { get; }
 
             /// <summary>Per token of <see cref="Line"/>, its natural split, or null for the ordinary syllabifier.</summary>
             public NaturalSplit?[]? NaturalSplits { get; }
@@ -101,12 +104,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// extended bit 8: an original-script space between Japanese words stays a typed space cell,
         /// as does a seam where either word's own original records whitespace.
         /// </summary>
-        public static Result Derive(LyricLine line, string? language, bool japaneseWordTiming = true, bool japaneseCharacterTiming = false, bool legacyJapaneseSpaces = false)
+        public static Result Derive(LyricLine line, string? language, bool japaneseWordTiming = true, bool japaneseCharacterTiming = false, bool legacyJapaneseSpaces = false, bool legacyJapaneseAlignment = false)
         {
+            if (!legacyJapaneseAlignment && isJapanese(language))
+                line = JapaneseCaption.Resolve(line);
+
+            var inputLine = line;
             if (japaneseCharacterTiming && isJapanese(language))
             {
                 japaneseWordTiming = false;
-                line = characterAlignedLine(line, language);
+                line = characterAlignedLine(line, language, legacyJapaneseAlignment);
             }
             var units = line.Units;
             bool wordLevel = line.UnromanisedWords.Count > 0 || units.Any(u => u.Original != null);
@@ -114,7 +121,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             List<Piece> pieces;
 
             if (wordLevel)
-                pieces = wordPieces(line, language, japaneseWordTiming, japaneseCharacterTiming);
+                pieces = wordPieces(line, language, japaneseWordTiming, japaneseCharacterTiming, legacyJapaneseAlignment);
             else if (line.Original != null && units.Count > 0)
                 pieces = linePieces(line, language, japaneseWordTiming, japaneseCharacterTiming);
             else
@@ -126,7 +133,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 return new Result(line, null, null);
 
             if (isJapanese(language))
-                pieces = joinJapaneseWords(line, splitJapaneseOriginalSpaces(line, pieces), legacyJapaneseSpaces);
+                pieces = joinJapaneseWords(line, splitJapaneseOriginalSpaces(line, pieces), legacyJapaneseSpaces, japaneseCharacterTiming && !legacyJapaneseAlignment);
 
             var rawCluster = new List<int>();
             int nextBlock = 0;
@@ -167,29 +174,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 BackingVocals = line.BackingVocals,
             };
 
-            return new Result(derived, pieces.Select(p => p.Natural).ToArray(), rawCluster.ToArray());
+            return new Result(derived, pieces.Select(p => p.Natural).ToArray(), rawCluster.ToArray(), inputLine);
         }
 
-        private static LyricLine characterAlignedLine(LyricLine line, string? language)
+        private static LyricLine characterAlignedLine(LyricLine line, string? language, bool legacy)
         {
-            var originals = line.Original == null ? new string?[line.Units.Count]
+            var originals = line.Original == null || line.Units.All(u => u.Original != null) ? new string?[line.Units.Count]
                 : Import.OriginalLyricGenerator.MatchWords(line, line.Original, typebeat.Game.Beatmaps.BeatmapLanguage.Japanese);
             var units = line.Units.Select((authored, index) =>
             {
                 var unit = authored.Original == null && originals[index] != null ? LrcParser.WithOriginal(authored, originals[index]) : authored;
-                if (unit.Original == null)
-                    return unit;
-                var cuts = SyllableSegments.SplitsFor(unit);
-                var mapped = cuts.Select((cut, i) => (Cut: cut, Index: i, Source: OriginalLyricSubdivisions.SourceCut(unit, cut, language)))
-                    .Where(c => c.Source.HasValue).ToArray();
-                return new TimedUnit
-                {
-                    Text = unit.Text, Original = unit.Original, OriginalSplits = unit.OriginalSplits, StartTime = unit.StartTime, EndTime = unit.EndTime,
-                    Source = unit.Source, Confidence = unit.Confidence,
-                    SyllableSplits = mapped.Select(c => c.Cut).ToArray(),
-                    SyllableBoundaries = mapped.Select(c => unit.SyllableBoundaries[c.Index]).ToArray(),
-                    Pauses = unit.Pauses,
-                };
+                return OriginalLyricSubdivisions.AlignAutomaticCuts(unit, language, legacy);
             }).ToArray();
             return new LyricLine
             {
@@ -199,7 +194,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             };
         }
 
-        private static List<Piece> wordPieces(LyricLine line, string? language, bool japaneseWordTiming, bool japaneseCharacterTiming)
+        private static List<Piece> wordPieces(LyricLine line, string? language, bool japaneseWordTiming, bool japaneseCharacterTiming, bool legacy)
         {
             var pieces = new List<Piece>();
             var unromanised = line.UnromanisedWords.OrderBy(w => w.Position).ToList();
@@ -223,7 +218,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                     var unit = line.Units[m];
 
                     pieces.Add(unit.Original != null && PolyglotText.CellText(unit.Original).Length > 0
-                        ? originalPiece(unit.Original, unit.StartTime, unit.EndTime, unit, language, japaneseWordTiming: japaneseWordTiming, japaneseCharacterTiming: japaneseCharacterTiming)
+                        ? originalPiece(unit.Original, unit.StartTime, unit.EndTime, unit, language, japaneseWordTiming: japaneseWordTiming, japaneseCharacterTiming: japaneseCharacterTiming, legacy: legacy)
                         : plainPiece(unit, tokensMatch ? tokens[m] : unit.Text));
                 }
             }
@@ -359,7 +354,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// a matching line original a seam keeps one where either word's own original records
         /// whitespace or either edge is not Japanese.
         /// </summary>
-        private static List<Piece> joinJapaneseWords(LyricLine line, List<Piece> pieces, bool legacySpaces)
+        private static List<Piece> joinJapaneseWords(LyricLine line, List<Piece> pieces, bool legacySpaces, bool keepPauses)
         {
             bool[]? authoredSpaces = originalSpaces(line.Original, pieces);
             bool[] spaces = legacySpaces
@@ -380,11 +375,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 if (!spaces[i])
                     continue;
 
-                joined.Add(mergeJapaneseRun(pieces.GetRange(from, i - from + 1)));
+                joined.Add(mergeJapaneseRun(pieces.GetRange(from, i - from + 1), keepPauses));
                 from = i + 1;
             }
 
-            joined.Add(mergeJapaneseRun(pieces.GetRange(from, pieces.Count - from)));
+            joined.Add(mergeJapaneseRun(pieces.GetRange(from, pieces.Count - from), keepPauses));
             return joined;
         }
 
@@ -439,7 +434,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// Joins original-script words into one typing token. A sung gap is an untyped pause;
         /// adjacent words meet at a subdivision. Their existing syllable cuts keep their times.
         /// </summary>
-        private static Piece mergeJapaneseRun(IReadOnlyList<Piece> run)
+        private static Piece mergeJapaneseRun(IReadOnlyList<Piece> run, bool keepPauses)
         {
             if (run.Count == 1)
                 return run[0];
@@ -487,6 +482,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                         addBoundary(piece.Unit.SyllableBoundaries[j], offset + cuts[j]);
                 }
 
+                if (keepPauses)
+                {
+                    foreach (var pause in piece.Unit.Pauses)
+                        pauses.Add(pause with { SplitChar = offset + pause.SplitChar });
+                }
+
                 offset += piece.Text.Length;
             }
 
@@ -511,7 +512,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// <paramref name="source"/> is the romanised unit it stands in for (its subdivision and its
         /// romanised spelling), or null for a word that has none.
         /// </summary>
-        private static Piece originalPiece(string original, double start, double end, TimedUnit? source, string? language, bool carryCuts = true, bool japaneseWordTiming = true, bool japaneseCharacterTiming = false)
+        private static Piece originalPiece(string original, double start, double end, TimedUnit? source, string? language, bool carryCuts = true, bool japaneseWordTiming = true, bool japaneseCharacterTiming = false, bool legacy = false)
         {
             var sourceIndex = new List<int>();
             var cluster = new List<int>();
@@ -529,7 +530,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 int segments = boundaries.Count + 1;
 
                 int[]? carried = carryCuts && source != null
-                    ? carry(SyllableSegments.SplitsFor(source), source.Text, nfc, text, sourceIndex, language, japaneseCharacterTiming ? source : null)
+                    ? carry(SyllableSegments.SplitsFor(source), source.Text, nfc, text, sourceIndex, language, japaneseCharacterTiming ? source : null, legacy)
                     : null;
 
                 if (carried != null && carried.Length == segments - 1)
@@ -557,7 +558,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             {
                 foreach (var pause in source.Pauses)
                 {
-                    int[]? mapped = carry(new[] { pause.SplitChar }, source.Text, nfc, text, sourceIndex, language, source);
+                    int[]? mapped = carry(new[] { pause.SplitChar }, source.Text, nfc, text, sourceIndex, language, source, legacy);
                     if (mapped is { Length: 1 })
                         pauses.Add(pause with { SplitChar = mapped[0] });
                 }
@@ -586,7 +587,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// NFC original, then onto the first cell that source character produced. Null when any cut
         /// cannot be carried (see the class summary), which sends the caller to its fallback.
         /// </summary>
-        internal static int[]? carry(IReadOnlyList<int> cuts, string romanised, string nfcOriginal, string cellText, IReadOnlyList<int> sourceIndex, string? language, TimedUnit? authored = null)
+        internal static int[]? carry(IReadOnlyList<int> cuts, string romanised, string nfcOriginal, string cellText, IReadOnlyList<int> sourceIndex, string? language, TimedUnit? authored = null, bool legacy = false)
         {
             if (cuts.Count == 0)
                 return Array.Empty<int>();
@@ -596,8 +597,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
             for (int k = 0; k < cuts.Count; k++)
             {
-                int? mapped = authored == null ? OriginalLyricAlignment.SourceCut(nfcOriginal, romanised, cuts[k], language)
-                    : OriginalLyricSubdivisions.SourceCut(authored, cuts[k], language);
+                int? mapped = authored == null ? OriginalLyricAlignment.SourceCut(nfcOriginal, romanised, cuts[k], language, legacy: true)
+                    : OriginalLyricSubdivisions.SourceCut(authored, cuts[k], language, legacy);
                 if (mapped is not int source)
                     return null;
 

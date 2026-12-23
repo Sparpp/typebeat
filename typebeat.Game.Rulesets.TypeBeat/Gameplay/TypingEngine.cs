@@ -489,7 +489,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         // than applied from the header; both factories read it off the hit objects the nested
         // scoring objects were built from (TypeBeatHitObject.LegacyJapaneseSpaces).
         public TypingEngine(LyricBeatmap beatmap, bool literate = false, bool polyglot = false, string? polyglotLanguage = null, bool legacyJapaneseSpaces = false, bool shorthand = false,
-                            bool spaceless = false)
+                            bool spaceless = false, bool legacyJapaneseAlignment = false)
         {
             Beatmap = beatmap ?? throw new ArgumentNullException(nameof(beatmap));
 
@@ -511,7 +511,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
             foreach (var line in beatmap.Lines)
                 lines.Add(TypingLine.ForMods(line, literate, polyglot, polyglotLanguage, japaneseCharacterTiming: true, legacyJapaneseSpaces: legacyJapaneseSpaces, shorthand: shorthand,
-                    spaceless: spaceless));
+                    spaceless: spaceless, legacyJapaneseAlignment: legacyJapaneseAlignment));
 
             lineSealed = new bool[lines.Count];
             lineAbandoned = new bool[lines.Count];

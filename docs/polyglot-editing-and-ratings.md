@@ -2,6 +2,10 @@
 
 Romanized subdivisions are authoritative on the romanized editing surface. A cut inside the input for a single original-script character stays in the map, with its timing intact, but has no marker on the original-script surface. Opening an editor, attaching generated lyrics, and editing romanized text do not discard these cuts. Moving, adding or removing markers explicitly on the original-script surface updates the shared romanized cuts. Changing only the original spelling preserves cuts when its displayed marker pattern is unchanged.
 
+Japanese Polyglot uses the same character boundaries as the original-script editor. In `ha|na|re|ba|na|re`, the cuts inside each 離 stay on the romanized surface. The three boundaries in `離|れ|離|れ` keep their mapped times. Editing a hold preserves manual links between the two surfaces. Polyglot still plays held letters as taps.
+
+When only some words are linked to a Japanese caption, gameplay tries to recover the missing originals from the caption and the timed readings. If a stretch between known words cannot be aligned, it can share a single span. This leaves the saved map unchanged. A Japanese replay header (`0x07`) selects this alignment. Older recordings retain their previous cells and timing.
+
 The import-time natural syllabification pass filters its **newly generated** cuts through the available original-script character boundaries. Existing authored subdivisions are retained. This pass never runs merely because a saved map is loaded.
 
 The editor's **Add original script** control creates empty `original` fields on words. These fields persist on save, including for a previously line-timed map. Blank fields alone do not make Polyglot available. On Japanese maps, original-script inputs convert `[ ] . ,` to `「 」 。 、` after committed input, without changing IME composition text or romanized inputs.

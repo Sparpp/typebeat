@@ -23,6 +23,45 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void Setup() => LyricBeatmapDecoder.Register();
 
         [Test]
+        public void RepeatedKanjiKeepOnlyTheThreeRealCharacterBoundaries()
+        {
+            var (_, hit) = create("hanarebanare", "離れ離れ", new[] { 2, 4, 6, 8, 10 }, new[] { 300d, 600, 800, 1200, 1400 });
+            var unit = hit.Line.Units.Single();
+            var projected = OriginalLyricSubdivisions.Project(unit, "japanese");
+            Assert.That(projected.SyllableSplits, Is.EqualTo(new[] { 1, 2, 3 }));
+            Assert.That(projected.SyllableBoundaries, Is.EqualTo(new[] { 600d, 800, 1400 }));
+            Assert.That(OriginalLyricSubdivisions.SourceCut(unit, 8, "japanese"), Is.Null, "ba|na is inside the second 離");
+
+            var played = TypingLine.ForMods(hit.Line, false, true, "japanese", alignSubdivisionTargets: true, japaneseCharacterTiming: true);
+            Assert.That(played.SyllableMarkerCells, Is.EqualTo(projected.SyllableSplits));
+            Assert.That(played.Cells.Select(c => c.TargetTime), Is.EqualTo(new[] { 0d, 600, 800, 1400 }));
+            Assert.That(played.Cells[2].EndTargetTime, Is.EqualTo(1400));
+            Assert.That(unit.SyllableSplits, Has.Count.EqualTo(5));
+
+            var legacy = TypingLine.ForMods(hit.Line, false, true, "japanese", japaneseCharacterTiming: true, legacyJapaneseAlignment: true);
+            Assert.That(legacy.SyllableMarkerCells, Is.Empty);
+        }
+
+        [Test]
+        public void EditingAHoldKeepsManualOriginalLinksThroughSaveAndPlay()
+        {
+            var (map, hit) = create("open", "オープン", new[] { 2 }, new[] { 700d });
+            TypeBeatEditorOperations.SetWordOriginal(map, hit, 0, "オー|プン");
+            Assert.That(hit.Line.Units[0].OriginalSplits, Is.Not.Empty);
+            Assert.That(TypeBeatEditorOperations.AddHold(map, hit, 0, 0, 0), Is.Not.Null);
+            var saved = OriginalTextFormatTest.Decode(OriginalTextFormatTest.Encode(map)).HitObjects.OfType<TypeBeatHitObject>().Single().Line;
+            Assert.That(saved.Units[0].Objects.Holds, Has.Count.EqualTo(1));
+            Assert.That(TypeBeatEditorOperations.OriginalPipeDisplayText(saved, "japanese"), Is.EqualTo("オー|プン"));
+            var played = TypingLine.ForMods(saved, false, true, "japanese", japaneseCharacterTiming: true);
+            Assert.That(played.SyllableMarkerCells, Is.EqualTo(new[] { 2 }));
+            Assert.That(played.Cells[2].TargetTime, Is.EqualTo(700));
+            Assert.That(played.Cells.All(c => c.HoldStart == null), Is.True);
+
+            Assert.That(TypeBeatEditorOperations.RemoveHold(map, hit, 0, 0), Is.True);
+            Assert.That(hit.Line.Units[0].OriginalSplits, Is.EqualTo(saved.Units[0].OriginalSplits));
+        }
+
+        [Test]
         public void RomajiCutsRemainAndOnlyAlignedCutsAppearInTheOriginal()
         {
             var (map, hit) = create("shika", "しか", new[] { 1, 3 }, new[] { 300d, 900d });

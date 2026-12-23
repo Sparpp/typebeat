@@ -73,6 +73,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Objects
         /// </summary>
         public bool LegacyJapaneseReadings { get; set; }
 
+        public bool LegacyJapaneseAlignment { get; set; }
+
         /// <summary>Shorthand mod, stamped like <see cref="Literate"/>. Play-time only.</summary>
         public bool Shorthand { get; set; }
 
@@ -107,7 +109,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Objects
             // with judgement reads the engine's cells instead (see TypeBeatPlayfield's seal grant).
 
             var typingLine = TypingLine.ForMods(Line, Literate, Polyglot, PolyglotLanguage, japaneseCharacterTiming: true, legacyJapaneseSpaces: LegacyJapaneseSpaces, shorthand: Shorthand,
-                spaceless: Spaceless, japaneseAuthoredReadings: !LegacyJapaneseReadings);
+                spaceless: Spaceless, japaneseAuthoredReadings: !LegacyJapaneseReadings, legacyJapaneseAlignment: LegacyJapaneseAlignment);
 
 
             for (int i = 0; i < typingLine.Cells.Count; i++)

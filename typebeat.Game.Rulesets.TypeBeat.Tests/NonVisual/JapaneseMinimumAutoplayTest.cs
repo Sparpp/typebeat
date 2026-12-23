@@ -23,6 +23,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("tenshi", "天使", 5)]
         [TestCase("gakkou", "学校", 6)]
         [TestCase("ten ten", "天 天", 6)]
+        [TestCase("hoshi", "欲しい", 5)]
         public void AutoplayUsesMinimumRomajiAndStillPlaysPerfectly(string romaji, string original, int minimum)
         {
             var words = romaji.Split(' ');
@@ -42,7 +43,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 hit.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty());
             var replay = new TypeBeatAutoGenerator(map, authoredSyllablesOnly: true, alignSubdivisionTargets: true).Generate();
             Assert.That(replay.Frames.OfType<TypeBeatReplayFrame>().Where(f => f.IsConfigExtended).Select(f => f.JapaneseInputEra3), Is.Not.Empty.And.All.EqualTo(true));
-            var keys = replay.Frames.OfType<TypeBeatReplayFrame>().Where(f => !f.IsConfig && !f.IsConfigExtended).ToArray();
+            var keys = replay.Frames.OfType<TypeBeatReplayFrame>().Where(f => f.Character >= ' ').ToArray();
             Assert.That(keys.Count(f => f.Character != ' '), Is.EqualTo(minimum));
             Assert.That(keys.Where(f => f.Character != ' ').All(f => f.Character <= 127), Is.True);
             var account = TypeBeatReplayScorer.Score(map, new Mod[] { polyglot }, replay, TypoRule.Deferred, ComboRestoreRule.OnFix);

@@ -23,7 +23,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
     internal static partial class JapaneseLyricGenerator
     {
         private static readonly Lazy<ReadingDictionary> dictionary = new Lazy<ReadingDictionary>(() => new ReadingDictionary());
-        private static readonly Regex romaji = new Regex(@"[a-zA-Z]+(?:['’-][a-zA-Z]+)*-*", RegexOptions.Compiled);
+        private static readonly Regex romaji = new Regex(@"[a-zA-ZāīūēōĀĪŪĒŌ]+(?:['’-][a-zA-ZāīūēōĀĪŪĒŌ]+)*-*", RegexOptions.Compiled);
         private const int beam_width = 32;
         private const int segmentation_cost = 2500;
         private const int particle_preference = 2500;
@@ -41,7 +41,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 token.ThrowIfCancellationRequested();
                 Match match = matches[i];
                 appendLiteral(text[copied..match.Index]);
-                string? kana = JapaneseRomaji.ReadAuthored(match.Value);
+                string? kana = readRomaji(match.Value);
                 if (kana == null || english[i])
                 {
                     appendLiteral(match.Value);
@@ -56,7 +56,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 while (i + 1 < matches.Length && !english[i + 1] && text[consumed..matches[i + 1].Index].Length > 0
                        && text[consumed..matches[i + 1].Index].All(char.IsWhiteSpace))
                 {
-                    string? next = JapaneseRomaji.ReadAuthored(matches[i + 1].Value);
+                    string? next = readRomaji(matches[i + 1].Value);
                     if (next == null)
                         break;
                     words.Add(normaliseReading(next));
@@ -83,9 +83,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             }
         }
 
+        // A macron marks a long vowel. Use the same pronunciation index as "ko-hi-"
+        // and keep the input intact if the token turns out to be literal text.
+        private static string? readRomaji(string text) => JapaneseRomaji.ReadAuthored(text.ToLowerInvariant()
+            .Replace('’', '\'').Replace("ā", "a-").Replace("ī", "i-").Replace("ū", "u-").Replace("ē", "e-").Replace("ō", "o-"));
+
         internal static bool HasDictionaryReading(string surface, string authored)
         {
-            string? kana = JapaneseRomaji.ReadAuthored(authored);
+            string? kana = readRomaji(authored);
             return kana != null && surfaces.Value.MatchesReading(normaliseReading(kana), surface);
         }
 
@@ -197,6 +202,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 readings = index.ToDictionary(p => p.Key, p => p.Value.Distinct().Select(e => e with
                 {
                     Cost = e.Cost - (PreferredLyricSurface(e.Surface, p.Key) != e.Surface ? 3500 : 0)
+                           - (lyricSpellings.Contains((e.Surface, p.Key)) ? 4500 : 0)
                            + (e.Surface.All(c => c is >= 'ァ' and <= 'ヶ' or 'ー')
                                      && p.Value.Any(other => other.Surface.Any(c => c is >= 'ぁ' and <= 'ゖ')) ? 3500 : 0)
                            + (pronunciationSpellings.Contains(p.Key) && JapaneseRomaji.Hiragana(e.Surface) == p.Key ? 3500 : 0),
@@ -277,6 +283,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                         if (boundaries.Contains(at) && boundaries.Contains(end) && length <= 2 && !entry.Particle
                             && readings.TryGetValue(kana.Substring(at, length), out var same) && same.Any(e => e.Particle))
                             preference = particle_preference;
+                        // In the auxiliary construction て/で + くれ the standalone noun 暮れ
+                        // is a poor fit. Keep the noun available elsewhere (e.g. 年の暮れ).
+                        if (entry.Surface == "くれ" && at > 0 && kana[at - 1] is 'て' or 'で')
+                            preference -= 5000;
+                        if (entry.Surface == "ホーム" && kana.AsSpan(0, at).EndsWith("えきの", StringComparison.Ordinal))
+                            preference -= 7000;
                         Conversion best = before.MinBy(p => p.Cost + Connection(p.Right, entry.Left))!;
                         // Discourage invented chains of short nouns without penalising normal
                         // verb inflection or particle sequences, which need multiple entries.

@@ -4119,6 +4119,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 Objects = unit.Objects with { Holds = holds.ToArray() },
                 Text = unit.Text,
                 Original = unit.Original,
+                OriginalSplits = unit.OriginalSplits,
                 StartTime = unit.StartTime,
                 EndTime = unit.EndTime,
                 Source = TimingSource.Explicit,
