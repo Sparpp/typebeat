@@ -263,7 +263,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 return failCleaningUp(oszDir, unsupportedAudio);
 
             string lyricsContent = lyricsRequested
-                ? await File.ReadAllTextAsync(lyricsPath!, token).ConfigureAwait(false)
+                ? LyricFileText.Decode(await File.ReadAllBytesAsync(lyricsPath!, token).ConfigureAwait(false), BeatmapLanguageExtensions.PrimaryOf(declared))
                 : string.Empty;
 
             // No words to time (no file at all, or an empty one): package the blank map straight

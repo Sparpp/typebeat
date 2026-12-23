@@ -820,7 +820,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             try
             {
-                content = File.ReadAllText(file.FullName);
+                content = LyricFileText.Decode(File.ReadAllBytes(file.FullName), Beatmap.Metadata.Language);
                 return true;
             }
             catch (Exception e)

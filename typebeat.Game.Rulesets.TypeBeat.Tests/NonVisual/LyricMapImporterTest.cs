@@ -652,6 +652,58 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
+        /// <summary>A lyrics file saved in its language's older encoding is read in it, rather than losing its letters.</summary>
+        [TestCase(1252, BeatmapLanguage.French, "je t'aime \u00e0 \u00e9t\u00e9 gar\u00e7on")]
+        [TestCase(1250, BeatmapLanguage.Polish, "za\u017c\u00f3\u0142\u0107 g\u0119\u015bl\u0105")]
+        [TestCase(1251, BeatmapLanguage.Russian, "\u043f\u0440\u0438\u0432\u0435\u0442 \u043c\u0438\u0440")]
+        [TestCase(932, BeatmapLanguage.Japanese, "\u541b\u306e\u540d\u306f")]
+        [TestCase(949, BeatmapLanguage.Korean, "\uc548\ub155 \uc138\uc0c1")]
+        [TestCase(54936, BeatmapLanguage.Chinese, "\u4f60\u597d\u4e16\u754c")]
+        public void ALyricsFileInAnOlderEncodingKeepsItsLetters(int codePage, BeatmapLanguage language, string lyric)
+        {
+            string text = $"[00:01.00]{lyric}\r\n[00:03.00]second line\r\n";
+            byte[] bytes = CodePagesEncodingProvider.Instance.GetEncoding(codePage)!.GetBytes(text);
+
+            Assert.That(LyricFileText.Decode(bytes, language), Is.EqualTo(text));
+        }
+
+        /// <summary>Everything that was read right before still is, whatever the language.</summary>
+        [Test]
+        public void ALyricsFileInUnicodeIsNeverReadAsAnythingElse([Values(BeatmapLanguage.French, BeatmapLanguage.Japanese, BeatmapLanguage.Unspecified)] BeatmapLanguage language)
+        {
+            const string text = "caf\u00e9 \u541b\u306e\u540d\u306f";
+
+            Assert.That(LyricFileText.Decode(Encoding.UTF8.GetBytes(text), language), Is.EqualTo(text));
+            Assert.That(LyricFileText.Decode(Encoding.UTF8.GetBytes("a \uFFFD b"), language), Is.EqualTo("a \uFFFD b"), "the character itself");
+            Assert.That(LyricFileText.Decode(Encoding.UTF8.GetBytes(text).Append((byte)0xE9).ToArray(), language), Is.EqualTo(text + "\uFFFD"), "one damaged byte");
+
+            foreach (var encoding in new[] { Encoding.UTF8, Encoding.Unicode, Encoding.BigEndianUnicode })
+                Assert.That(LyricFileText.Decode(encoding.GetPreamble().Concat(encoding.GetBytes(text)).ToArray(), language), Is.EqualTo(text), encoding.WebName);
+        }
+
+        [Test]
+        public async Task AnImportReadsALyricsFileInAnOlderEncoding()
+        {
+            string audioPath = Path.Combine(tempRoot, "Some Artist - Some Song.mp3");
+            AudioFixtures.WriteMinimalMp3(audioPath);
+
+            string lyricsPath = Path.Combine(tempRoot, "lyrics.lrc");
+            File.WriteAllBytes(lyricsPath, Encoding.Latin1.GetBytes("[00:01.00]je t'aime \u00e0 \u00e9t\u00e9 gar\u00e7on\n[00:03.00]\n"));
+
+            var result = await LyricMapImporter.BuildOszAsync(audioPath, lyricsPath, "Some Artist", "Some Song", null, new[] { tempRoot }, _ => { },
+                CancellationToken.None, languages: new[] { BeatmapLanguage.French }).ConfigureAwait(false);
+
+            Assert.That(result.Success, Is.True, result.Error);
+
+            using (var archive = ZipFile.OpenRead(result.OszPath!))
+            {
+                var osuEntry = archive.Entries.Single(e => e.FullName.EndsWith(".osu", StringComparison.OrdinalIgnoreCase));
+                Assert.That(decode(readEntry(osuEntry)).HitObjects.OfType<TypeBeatHitObject>().Single().Line.RawText, Is.EqualTo("je t'aime a ete garcon"));
+            }
+
+            Directory.Delete(Path.GetDirectoryName(result.OszPath!)!, true);
+        }
+
         [Test]
         public void OnlyACompletedSignInNamesTheCreator()
         {
