@@ -389,6 +389,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 state.SelectMainTrack();
         }
 
+        /// <summary>Selects typed word <paramref name="index"/> of <paramref name="hitObject"/>'s line, making that line active first when it is not.</summary>
+        private void selectWord(TypeBeatHitObject hitObject, int index)
+        {
+            if (state.ActiveLine.Value != hitObject)
+                state.SelectLineAtWord(hitObject, index);
+            else
+                state.SelectUnit(index);
+        }
+
         /// <summary>Selects backing word <paramref name="index"/> of <paramref name="hitObject"/>'s line, making that line active first when it is not.</summary>
         private void selectBackingWord(TypeBeatHitObject hitObject, int index)
         {

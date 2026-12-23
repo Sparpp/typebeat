@@ -1,9 +1,11 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Graphics;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
@@ -13,6 +15,7 @@ using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Tests.Visual;
+using osuTK;
 using osuTK.Input;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
@@ -215,6 +218,63 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("refused", () => refusals == 1 && lineAt(1).Line.Units[0].Pauses.Count == 0);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestDraggingAWordOfAnotherLineSelectsIt(bool backingTrack)
+        {
+            selectLine(1);
+            showOnStrip(2000);
+            dragBy("the second word of line 0", () => backingTrack ? strip().BackingBlockOf(lineAt(0), 1) : strip().WordBlockOf(lineAt(0), 1), new Vector2(-15, 0));
+
+            AddAssert("it moved", () => backingTrack ? backing()[1].Item1 < 2033 : timesOf(0)[2] < 2000);
+            AddUntilStep("line 0 is active", () => state().ActiveLine.Value == lineAt(0));
+            AddAssert("the word is selected", () => state().BackingTrackSelected == backingTrack
+                                                    && (backingTrack ? state().SelectedBackingIndices : state().SelectedUnitIndices).SetEquals(new[] { 1 }));
+
+            AddStep("press Delete", () => InputManager.Key(Key.Delete));
+            AddAssert("only the word went", () => (EditorBeatmap.HitObjects.Count, lineAt(0).Line.Units.Count, backing().Length), () => Is.EqualTo(backingTrack ? (2, 2, 1) : (2, 1, 2)));
+        }
+
+        [Test]
+        public void TestDraggingAWordOfAnotherLineToTheBackingTrackSelectsItThere()
+        {
+            selectLine(1);
+            showOnStrip(2000);
+            dragBy("hello up into the lane", () => strip().WordBlockOf(lineAt(0), 0),
+                () => new Vector2(0, strip().ScreenSpaceDrawQuad.TopLeft.Y + strip().ScreenSpaceDrawQuad.Height * LyricTimeline.BACKING_LANE_HEIGHT * 0.5f
+                                     - strip().WordBlockOf(lineAt(0), 0).ScreenSpaceDrawQuad.Centre.Y));
+
+            AddUntilStep("line 0 is active", () => state().ActiveLine.Value == lineAt(0));
+            AddAssert("hello is the first backing word", () => lineAt(0).Line.BackingVocals.Select(w => w.Text), () => Is.EqualTo(new[] { "hello", "ooh", "yeah" }));
+            AddAssert("and the selected one", () => state().BackingTrackSelected && state().SelectedBackingIndices.SetEquals(new[] { 0 }) && state().SelectedUnitIndices.Count == 0);
+        }
+
+        /// <summary>Drags what <paramref name="target"/> finds by <paramref name="distance"/> in screen space.</summary>
+        private void dragBy(string description, Func<Drawable> target, Vector2 distance) => dragBy(description, target, () => distance);
+
+        private void dragBy(string description, Func<Drawable> target, Func<Vector2> distance)
+        {
+            Vector2 end = Vector2.Zero;
+
+            AddStep($"grab {description}", () =>
+            {
+                end = target().ScreenSpaceDrawQuad.Centre + distance();
+                InputManager.MoveMouseTo(target());
+                InputManager.PressButton(MouseButton.Left);
+            });
+            AddStep("start the drag", () => InputManager.MoveMouseTo(InputManager.CurrentState.Mouse.Position + new Vector2(10, 0)));
+            AddStep("drag it", () => InputManager.MoveMouseTo(end));
+            AddStep("release", () => InputManager.ReleaseButton(MouseButton.Left));
+        }
+
+        private void showOnStrip(double time)
+        {
+            AddStep("hide the line list", () => Editor.ChildrenOfType<LyricComposeScreen>().Single().LineListSidebar.Expanded.Value = false);
+            AddUntilStep("hidden", () => Editor.ChildrenOfType<LyricComposeScreen>().Single().LineListSidebar.CoveredWidth <= LineListSidebar.TOGGLE_GUTTER + 1);
+            AddStep($"bring {time} into view", () => state().RequestViewSnap(time));
+            AddUntilStep("in view", () => strip().IsLoaded && Math.Abs(strip().PositionOf(time) - strip().DrawWidth / 2) < 1);
+        }
+
         private void playheadTo(double time)
         {
             AddStep($"playhead to {time}", () => EditorClock.Seek(time));
@@ -237,6 +297,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private RoundedButton button(string text)
             => Editor.ChildrenOfType<ActiveLineDetailPanel>().Single().ChildrenOfType<RoundedButton>().Single(b => b.Text.ToString() == text);
+
+        private LyricTimeline strip() => Editor.ChildrenOfType<LyricTimeline>().Single();
 
         private LyricEditState state() => Editor.ChildrenOfType<LyricComposeScreen>().Single().EditState;
 

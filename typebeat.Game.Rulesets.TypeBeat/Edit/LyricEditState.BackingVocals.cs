@@ -155,6 +155,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         public void SelectLineAtBackingWord(TypeBeatHitObject line, int index)
         {
             pendingBacking = (line, index);
+            pendingUnit = null;
             SelectedTrack.Value = LyricTrack.Backing;
             SelectedLine.Value = line;
         }

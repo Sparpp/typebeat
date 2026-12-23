@@ -302,6 +302,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         public void SelectLineAtWord(TypeBeatHitObject line, int index)
         {
             pendingUnit = (line, index);
+            pendingBacking = null;
+            SelectMainTrack();
             SelectedLine.Value = line;
         }
 

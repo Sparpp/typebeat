@@ -1313,11 +1313,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 grabEnd = unit.EndTime;
                 grabTime = strip.TimeAt(strip.ToLocalSpace(e.ScreenSpaceMouseDownPosition).X);
 
-                // Dragging a block on another line pulls the active line over first, so the edit
-                // lands with the same state a click would have produced.
-                if (state.ActiveLine.Value != hitObject)
-                    state.SelectedLine.Value = hitObject;
-
                 var sel = state.SelectedUnitIndices;
 
                 // Dragging a block that is part of a multi-selection drags the whole group; grabbing
@@ -1332,7 +1327,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 }
                 else
                 {
-                    state.SelectUnit(index);
+                    // A block on another line pulls the active line over with its word selected, the
+                    // state a click would have produced.
+                    strip.selectWord(hitObject, index);
                 }
 
                 // Shift on a shared word edge drags the BOUNDARY: both the left word's end and the
@@ -1826,10 +1823,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     return true;
 
                 // Pull selection to this word so the detail panel / subdivide button target it.
-                if (state.ActiveLine.Value != hitObject)
-                    state.SelectedLine.Value = hitObject;
-                else
-                    state.SelectUnit(unitIndex);
+                strip.selectWord(hitObject, unitIndex);
 
                 return true;
             }
@@ -2063,10 +2057,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnClick(ClickEvent e)
             {
-                if (state.ActiveLine.Value != hitObject)
-                    state.SelectedLine.Value = hitObject;
-                else
-                    state.SelectUnit(unitIndex);
+                strip.selectWord(hitObject, unitIndex);
 
                 return true;
             }

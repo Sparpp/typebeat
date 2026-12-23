@@ -285,10 +285,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnClick(ClickEvent e)
             {
-                if (state.ActiveLine.Value != HitObject)
-                    state.SelectedLine.Value = HitObject;
-                else
-                    state.SelectUnit(UnitIndex);
+                Strip.selectWord(HitObject, UnitIndex);
 
                 return true;
             }
