@@ -18,7 +18,7 @@ Also here only: the timing model's attention layers run in the cheaper equivalen
 Runtime trial found (`attention_by_distance`, no version change: the alignment is the same to the
 millisecond), the table lists the two models converted for ONNX Runtime (`ONNX_CONVERSION`), and
 version 14: on the processor the timing model runs converted, through ONNX Runtime (`ConvertedLetterNet`,
-the `aligner-onnx` model set), the published model is deleted after the first converted run
+the `aligner-onnx` model set), the published model is deleted as soon as setup or an update has the converted one in place
 (`retire_published_model`), and any failure falls back to the published model in PyTorch. Where
 setup could install ONNX Runtime's WebGPU build (`onnxruntime-webgpu==1.27.0` on Windows x64, Apple
 Silicon and Linux x64; `onnxruntime==1.27.0` elsewhere), the converted model runs on the graphics card

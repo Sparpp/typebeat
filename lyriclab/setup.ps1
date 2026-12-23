@@ -74,8 +74,8 @@
 # build already there, as the two cannot share a venv. Installed by its own uv call, best effort like the
 # fused-evidence pair and likewise NOT in the import check: without it the aligner runs the published
 # model in PyTorch, as version 13 did. When it went in, the model files fetched are the converted ones
-# (the component's "aligner-onnx" set) and not the published 2.3 GB weights; an update leaves those
-# weights where they are, and the aligner deletes them after its first run with the converted model.
+# (the component's "aligner-onnx" set) and not the published 2.3 GB weights; weights an older install
+# left are deleted as soon as the converted files are in place and checked, and kept when they are not.
 # A Demucs install on the processor gets the WebGPU build alone (the first line of the pair), since
 # its converted network is only worth running on a graphics card; where the build went in, it also
 # fetches that network beside the published model (the "demucs-onnx" set, about 174 MB more).

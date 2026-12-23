@@ -225,7 +225,7 @@ ONNX Runtime: the same weights in another format (MODEL_FILES, ONNX_CONVERSION),
 faster than the published model in PyTorch. The alignment is the same to rounding: no word of 1,012
 moved on the owner's PC and none of 6,182 in the trial's container (typebeat-lyriclab,
 bench/onnx_trial). Setup installs onnxruntime and fetches the converted model in place of the
-published one; once a run has aligned with it, the published model (2.3 GB) is deleted. Without
+published one, and once it is in place and checked the published model (2.3 GB) is deleted. Without
 onnxruntime (a platform with no wheel), or whenever the converted model cannot be fetched or fails,
 the run is the PyTorch one of version 13, fetching the published model again if it has to. A GPU
 run (--device cuda) is unchanged.
@@ -5578,7 +5578,8 @@ def ensure_model_files(keys=None, *, component: str = "aligner", verify: bool = 
     "demucs"), or exactly `keys`, in place and checked, for the setup scripts, their update mode
     and the server worker: each is hashed in full when verify, and fetched when missing or wrong.
     Tries every file before raising, so one failure does not hold the others back, then raises
-    naming the ones that failed. Returns the paths."""
+    naming the ones that failed. Once the converted timing model ("aligner-onnx") is in place, the
+    published one it replaces is deleted. Returns the paths."""
     paths, failed = [], []
     for key in (keys or MODEL_COMPONENTS[component]):
         try:
@@ -5589,6 +5590,8 @@ def ensure_model_files(keys=None, *, component: str = "aligner", verify: bool = 
         raise RuntimeError("model files not in place: " + "; ".join(failed))
     for p in paths:
         log(f"model file ready: {p}")
+    if keys is None and component == "aligner-onnx":
+        retire_published_model()
     return paths
 
 
@@ -6273,9 +6276,10 @@ def demucs_on_card(song_wav: Path, out: Path, work: Path, threads: int) -> bool:
 
 
 def retire_published_model() -> None:
-    """After a run that aligned with the converted model: deletes the published one's 2.3 GB weights,
-    which only a fallback would read (and which a fallback fetches again). Only the file with the
-    published name and size in its own folder. Best effort."""
+    """Deletes the published timing model's 2.3 GB weights, which only a fallback would read (and
+    which a fallback fetches again): as soon as setup or an update has the converted model in place
+    (ensure_model_files), and after a run that aligned with it, for weights a fallback left. Only the
+    file with the published name and size in its own folder. Best effort."""
     try:
         import torch
 

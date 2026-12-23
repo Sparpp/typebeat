@@ -1828,6 +1828,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(sh, Does.Contain("model_set='demucs-onnx'"));
                 Assert.That(aligner, Does.Contain("MODEL_COMPONENTS[\"aligner-onnx\"] = "));
                 Assert.That(aligner, Does.Contain("MODEL_COMPONENTS[\"demucs-onnx\"] = "));
+                // The published model goes as soon as setup or an update has the converted one in place.
+                Assert.That(aligner, Does.Match(@"if keys is None and component == ""aligner-onnx"":\s+retire_published_model\(\)"));
 
                 Assert.That(AlignerEnvironment.ALIGNER_IMPORTS, Does.Not.Contain("onnxruntime"));
                 Assert.That(AlignerEnvironment.ALIGNER_PACKAGES, Does.Not.Contain("onnxruntime"));
