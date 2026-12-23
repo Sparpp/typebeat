@@ -121,7 +121,8 @@ namespace typebeat.Game.Screens.Edit.Timing
         protected override void Update()
         {
             base.Update();
-            if (points == null)
+            // The boxes are loaded on another thread and must not be written to from here until that is done.
+            if (points == null || !points.IsLoaded)
                 return;
             var current = EditorBeatmap.ControlPointInfo.TimingPoints.ToArray();
             if (!current.SequenceEqual(lastPoints, ReferenceEqualityComparer.Instance))
