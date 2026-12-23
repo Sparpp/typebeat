@@ -94,9 +94,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the guide moved to sit centred under 天", () => Math.Abs(stage.JapaneseRomajiGuideScreenCentreX - display.CellScreenPosition(2).X) < 1.5f);
             press(angel);
             AddAssert("whole Japanese line typed correctly", () => engine.Lines[0].Cells.All(c => c.State == CellState.Correct) && engine.Mistypes == 0);
-            AddAssert("replay stores raw romaji and its input flag", () =>
-                frames.Single(f => f.IsConfigExtended).JapaneseRomajiInput
-                && new string(frames.Where(f => !f.IsConfig && !f.IsConfigExtended).Select(f => f.Character).ToArray()) == moon + "to" + angel);
+            AddAssert("replay enables romaji input", () => frames.Single(f => f.IsConfigExtended).JapaneseRomajiInput);
+            AddAssert("the Japanese alignment header precedes the exact romaji typed",
+                () => new string(frames.Where(f => !f.IsConfig && !f.IsConfigExtended).Select(f => f.Character).ToArray()),
+                () => Is.EqualTo(TypeBeatReplayFrame.JAPANESE_ALIGNMENT + moon + "to" + angel));
             AddAssert("legacy replay reproduces the play", reDerivedMatchesLive);
         }
 
