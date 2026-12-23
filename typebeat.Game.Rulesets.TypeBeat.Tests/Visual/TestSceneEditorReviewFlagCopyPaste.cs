@@ -218,7 +218,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddAssert("Copy and Paste read Copy flags and Paste flags", editLabels, () => Is.EqualTo(new[]
             {
-                CommonStrings.Undo.ToString(), CommonStrings.Redo.ToString(), CommonStrings.Cut.ToString(), "Copy flags", "Paste flags", "Paste timings",
+                CommonStrings.Undo.ToString(), CommonStrings.Redo.ToString(), "Copy flags", "Paste flags", "Paste timings",
                 CommonStrings.Clone.ToString(),
             }));
             AddAssert("with no flags copied, nothing to paste", () => editItem("Paste flags").Action.Disabled);
@@ -242,7 +242,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddUntilStep("its words carry no flags to copy, and the copied ones can be pasted",
                 () => editItem("Copy flags").Action.Disabled && !editItem("Paste flags").Action.Disabled);
-            AddAssert("Cut, Clone and Paste timings stay off", () => new[] { CommonStrings.Cut.ToString(), CommonStrings.Clone.ToString(), "Paste timings" }
+            AddAssert("Clone and Paste timings stay off", () => new[] { CommonStrings.Clone.ToString(), "Paste timings" }
                 .All(label => editItem(label).Action.Disabled));
 
             invokeEditItem("Paste flags");
@@ -300,9 +300,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 state().SelectUnit(0);
                 EditorClock.Seek(8000);
             });
-            AddUntilStep("Paste line is on", () => !editItem("Paste line").Action.Disabled);
-            invokeEditItem("Paste line");
-            AddUntilStep("Edit > Paste line puts the word down at the playhead", () => lineAt(2).Line.RawText, () => Is.EqualTo("seven four"));
+            AddUntilStep("with a word copied it reads Paste words, and is on", () => !editItem("Paste words").Action.Disabled);
+            invokeEditItem("Paste words");
+            AddUntilStep("Edit > Paste words puts the word down at the playhead", () => lineAt(2).Line.RawText, () => Is.EqualTo("seven four"));
             AddAssert("still no flag is placed", () => ReviewSession.UnsentCount, () => Is.Zero);
         }
 

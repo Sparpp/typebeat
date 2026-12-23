@@ -48,18 +48,6 @@ namespace typebeat.Game.Screens.Edit
 
         #region Clipboard operations
 
-        public BindableBool CanCut { get; } = new BindableBool();
-
-        /// <summary>
-        /// Performs a "cut to clipboard" operation appropriate for the given screen.
-        /// </summary>
-        /// <remarks>
-        /// Implementors are responsible for checking <see cref="CanCut"/> themselves.
-        /// </remarks>
-        public virtual void Cut()
-        {
-        }
-
         public BindableBool CanCopy { get; } = new BindableBool();
 
         /// <summary>
@@ -86,9 +74,9 @@ namespace typebeat.Game.Screens.Edit
 
         /// <summary>
         /// The Edit menu's label for <see cref="Paste"/> while this screen is current. A screen whose
-        /// default paste does something more specific than "paste" names it here.
+        /// default paste does something more specific than "paste" names it here, by what is on the clipboard if need be.
         /// </summary>
-        public virtual LocalisableString PasteLabel => CommonStrings.Paste;
+        public Bindable<LocalisableString> PasteLabel { get; } = new Bindable<LocalisableString>(CommonStrings.Paste);
 
         /// <summary>
         /// Whether <see cref="PasteTimings"/> applies. Stays false on every screen that has no
@@ -150,7 +138,7 @@ namespace typebeat.Game.Screens.Edit
         /// <summary>
         /// The Edit menu's label for <see cref="ReviewPaste"/>.
         /// </summary>
-        public virtual LocalisableString ReviewPasteLabel => PasteLabel;
+        public virtual LocalisableString ReviewPasteLabel => PasteLabel.Value;
 
         #endregion
     }

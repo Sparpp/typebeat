@@ -415,6 +415,41 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void StampingABackingWordMovesItsStartOrPastItsEndAllOfIt()
+        {
+            var editorBeatmap = beatmapWithHa(out var hitObject);
+
+            Assert.That(TypeBeatEditorOperations.StampBackingVocalStart(editorBeatmap, hitObject, 0, 3300), Is.Zero);
+            Assert.That(hitObject.Line.BackingVocals, Is.EqualTo(new[] { new BackingVocal("ha", 3300, 4000) }), "the end stays");
+
+            TypeBeatEditorOperations.SubdivideBackingVocal(editorBeatmap, hitObject, 0, 3600);
+            TypeBeatEditorOperations.StampBackingVocalStart(editorBeatmap, hitObject, 1, 4100);
+            Assert.That(hitObject.Line.BackingVocals.Select(w => (w.StartTime, w.EndTime, w.Joined)), Is.EqualTo(new[] { (4100.0, 4400.0, false), (4400.0, 4800.0, true) }));
+
+            Assert.That(hitObject.Line.RawText, Is.EqualTo("gamma delta"), "the typed line is untouched");
+            assertReloadStable(editorBeatmap);
+        }
+
+        [Test]
+        public void QuantizingBackingWordsSnapsEdgesAndDividers()
+        {
+            var editorBeatmap = beatmapWithHa(out var hitObject);
+            double snap(double time) => Math.Round(time / 250) * 250;
+
+            TypeBeatEditorOperations.SetBackingVocalText(editorBeatmap, hitObject, "ha ooh");
+            TypeBeatEditorOperations.SetBackingVocalTiming(editorBeatmap, hitObject, 0, 3210, 4030);
+            TypeBeatEditorOperations.SetBackingVocalTiming(editorBeatmap, hitObject, 1, 4410, 4700);
+            TypeBeatEditorOperations.SubdivideBackingVocal(editorBeatmap, hitObject, 0, 3480);
+
+            Assert.That(TypeBeatEditorOperations.QuantizeBackingVocals(editorBeatmap, hitObject, new[] { 0 }, snap), Is.EqualTo(new[] { 0 }));
+            Assert.That(hitObject.Line.BackingVocals.Select(w => (w.StartTime, w.EndTime, w.Joined)),
+                Is.EqualTo(new[] { (3250.0, 3500.0, false), (3500.0, 4000.0, true), (4410.0, 4700.0, false) }), "only the selected word");
+
+            Assert.That(hitObject.Line.Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (3000.0, 4200.0), (4300.0, 5500.0) }), "the typed words are untouched");
+            assertReloadStable(editorBeatmap);
+        }
+
+        [Test]
         public void SubdividingCutsTheWordAtTheCaret()
         {
             var editorBeatmap = beatmapWithHa(out var hitObject);

@@ -166,6 +166,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             bool here = state.ActiveLine.Value == hitObject;
             bool editable = here && compose.MenuCanEdit;
             bool wordTiming = hitObject.Granularity != TimingGranularity.Line;
+            var lineActions = panel.AvailableLineActions();
             var actions = panel.AvailableWordActions();
             int words = state.SelectedUnitsInOrder(line.Units.Count).Length;
             int backingWords = state.SelectedBackingInOrder(line.BackingVocals.Count).Length;
@@ -183,15 +184,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 Item("Delete", here && compose.CanDeleteSelection, onThisLine(compose.DeleteSelection), new Hotkey(PlatformAction.Delete), MenuItemType.Destructive),
                 Separator(),
                 Item("Subdivide", editable && actions.Subdivide, onThisLine(panel.SubdivideSelectedWords), Shortcut(InputKey.D)),
-                Item("Unsubdivide", editable && actions.Unsubdivide && panel.HasSubdivisionToRemove(), onThisLine(panel.UnsubdivideSelectedWords)),
+                Item("Unsubdivide", editable && actions.Unsubdivide, onThisLine(panel.UnsubdivideSelectedWords)),
                 Item("Insert pause", editable && actions.InsertPause, onThisLine(panel.InsertPauseOnSelectedWords), Shortcut(InputKey.P)),
                 Item("Ripple trim", editable && !backing && panel.RippleTrimTarget() >= 0, onThisLine(panel.RippleTrim), Shortcut(InputKey.W)),
                 Item("Freestyle", editable && actions.Freestyle, onThisLine(panel.ConvertSelectedWordsToFreestyle)),
-                Item("Quantize", editable && !backing && words > 0, onThisLine(panel.QuantizeSelectedWords), Shortcut(InputKey.Q)),
+                Item("Quantize", editable && actions.Quantize, onThisLine(panel.QuantizeSelectedWords), Shortcut(InputKey.Q)),
                 Separator(),
-                Item("Split line here", editable && TypeBeatEditorOperations.CanSplitLine(hitObject, state.SelectedUnitIndex.Value),
-                    onThisLine(panel.SplitAtSelectedWord), Shortcut(InputKey.S)),
-                Item("Merge next line", editable && TypeBeatEditorOperations.CanMergeWithNext(editorBeatmap, hitObject), onThisLine(panel.MergeNext), Shortcut(InputKey.M)),
+                Item("Split line here", editable && lineActions.SplitLine, onThisLine(panel.SplitAtSelectedWord), Shortcut(InputKey.S)),
+                Item("Merge next line", editable && lineActions.MergeNext, onThisLine(panel.MergeNext), Shortcut(InputKey.M)),
                 Separator(),
                 // The drag across the tracks, with the words kept where they are sung. A line needs a word left to type.
                 backing

@@ -4505,8 +4505,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// Whether <see cref="AddLine"/> would accept <paramref name="time"/>: no existing line starts
         /// within <see cref="MIN_SPAN_MS"/> of it.
         /// </summary>
-        public static bool CanAddLineAt(EditorBeatmap editorBeatmap, double time)
-            => !orderedLines(editorBeatmap).Any(o => Math.Abs(o.Line.StartTime - time) < MIN_SPAN_MS);
+        public static bool CanAddLineAt(EditorBeatmap editorBeatmap, double time) => CanAddLineAt(orderedLines(editorBeatmap), time);
+
+        /// <summary><see cref="CanAddLineAt(EditorBeatmap, double)"/> in a map whose lines are <paramref name="lines"/>.</summary>
+        public static bool CanAddLineAt(IEnumerable<TypeBeatHitObject> lines, double time) => !lines.Any(o => Math.Abs(o.Line.StartTime - time) < MIN_SPAN_MS);
 
         /// <summary>
         /// One target of the text paste: its words become <paramref name="source"/>'s, timed as the

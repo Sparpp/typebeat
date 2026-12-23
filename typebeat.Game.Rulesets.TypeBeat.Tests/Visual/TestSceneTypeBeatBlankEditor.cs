@@ -120,7 +120,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("select the first word", () => state().SelectUnit(0));
             AddUntilStep("remove word live with a word selected", () => panelButton("remove word").Enabled.Value);
             AddAssert("subdivide live with a word selected", () => panelButton("subdivide (D)").Enabled.Value);
-            AddAssert("unsubdivide live with a word selected", () => panelButton("unsubdivide").Enabled.Value);
+            AddAssert("unsubdivide greyed, as the word has no subdivision", () => !panelButton("unsubdivide").Enabled.Value);
             AddAssert("insert pause live with a word selected", () => panelButton("insert pause (P)").Enabled.Value);
         }
 

@@ -257,6 +257,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestARowMenuPastesCopiedLines()
+        {
+            AddStep("show the line list", () => compose().LineListSidebar.Expanded.Value = true);
+            AddStep("nothing copied", () => Editor.Clipboard.Content.Value = string.Empty);
+
+            rightClick("right-click line 0's row", () => rowOf(0).ScreenSpaceDrawQuad.Centre);
+            AddUntilStep("nothing to paste", () => menuOpen() && item("Paste line").Action.Disabled);
+            clickItem("Copy");
+
+            rightClick("right-click line 2's row", () => rowOf(2).ScreenSpaceDrawQuad.Centre);
+            clickItem("Paste line");
+
+            AddUntilStep("line 2 reads as line 0", () => TypeBeatEditorOperations.OrderedLines(EditorBeatmap).Select(l => l.Line.RawText),
+                () => Is.EqualTo(new[] { "hello world", "red apple pie", "hello world" }));
+            AddAssert("where line 2 was", () => lineAt(2).Line.StartTime, () => Is.EqualTo(5000));
+        }
+
+        [Test]
         public void TestAddLineHereAddsAtTheTimeRightClicked()
         {
             showOnStrip(8000);

@@ -56,14 +56,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     return new MenuItem[]
                     {
                         copy,
+                        Item("Paste line", editable && compose.ClipboardHoldsLines, () => compose.PasteLinesOnto(live()), new Hotkey(GlobalAction.EditorPaste)),
                         Item("Paste timings", editable && compose.ClipboardHoldsLines, () => compose.PasteLineTimingsOnto(live()), new Hotkey(GlobalAction.EditorPasteTimings)),
-                        // Always greyed: the editor's Clone copies the selection and pastes it straight back, and a copied
-                        // line pastes onto the selected lines it came from, which changes nothing.
-                        Item(CommonStrings.Clone, false, () =>
-                        {
-                            compose.Copy();
-                            compose.Paste();
-                        }, new Hotkey(GlobalAction.EditorCloneSelection)),
                         Separator(),
                         Item("Merge next line", editable && lines.Count == 1 && TypeBeatEditorOperations.CanMergeWithNext(editorBeatmap, lines[0]), () =>
                         {

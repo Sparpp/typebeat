@@ -128,8 +128,6 @@ namespace typebeat.Game.Tests.Visual
 
             public new bool Save() => base.Save();
 
-            public new void Cut() => base.Cut();
-
             public new void Copy() => base.Copy();
 
             public new void Paste() => base.Paste();

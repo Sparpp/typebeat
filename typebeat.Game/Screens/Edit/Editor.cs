@@ -519,7 +519,6 @@ namespace typebeat.Game.Screens.Edit
                                                         undoMenuItem = new EditorMenuItem(CommonStrings.Undo, MenuItemType.Standard, Undo) { Hotkey = new Hotkey(PlatformAction.Undo) },
                                                         redoMenuItem = new EditorMenuItem(CommonStrings.Redo, MenuItemType.Standard, Redo) { Hotkey = new Hotkey(PlatformAction.Redo) },
                                                         new OsuMenuItemSpacer(),
-                                                        cutMenuItem = new EditorMenuItem(CommonStrings.Cut, MenuItemType.Standard, Cut) { Hotkey = new Hotkey(PlatformAction.Cut) },
                                                         copyMenuItem = new EditorMenuItem(CommonStrings.Copy, MenuItemType.Standard, Copy) { Hotkey = new Hotkey(PlatformAction.Copy) },
                                                         pasteMenuItem = new EditorMenuItem(CommonStrings.Paste, MenuItemType.Standard, Paste) { Hotkey = new Hotkey(GlobalAction.EditorPaste) },
                                                         pasteTimingsMenuItem = new EditorMenuItem("Paste timings", MenuItemType.Standard, PasteTimings) { Hotkey = new Hotkey(GlobalAction.EditorPasteTimings) },
@@ -879,10 +878,6 @@ namespace typebeat.Game.Screens.Edit
         {
             switch (e.Action)
             {
-                case PlatformAction.Cut:
-                    Cut();
-                    return true;
-
                 case PlatformAction.Copy:
                     Copy();
                     return true;
@@ -1364,18 +1359,17 @@ namespace typebeat.Game.Screens.Edit
 
         #region Clipboard support
 
-        private EditorMenuItem cutMenuItem;
         private EditorMenuItem copyMenuItem;
         private EditorMenuItem cloneMenuItem;
         private EditorMenuItem pasteMenuItem;
         private EditorMenuItem pasteTimingsMenuItem;
 
-        private readonly BindableWithCurrent<bool> canCut = new BindableWithCurrent<bool>();
         private readonly BindableWithCurrent<bool> canCopy = new BindableWithCurrent<bool>();
         private readonly BindableWithCurrent<bool> canPaste = new BindableWithCurrent<bool>();
         private readonly BindableWithCurrent<bool> canPasteTimings = new BindableWithCurrent<bool>();
         private readonly BindableWithCurrent<bool> canReviewCopy = new BindableWithCurrent<bool>();
         private readonly BindableWithCurrent<bool> canReviewPaste = new BindableWithCurrent<bool>();
+        private readonly BindableWithCurrent<LocalisableString> pasteLabel = new BindableWithCurrent<LocalisableString>(CommonStrings.Paste);
 
         /// <summary>
         /// Whether Copy and Paste act on the review being placed rather than the map (see <see cref="EditorScreen.HasReviewClipboard"/>).
@@ -1384,12 +1378,12 @@ namespace typebeat.Game.Screens.Edit
 
         private void setUpClipboardActionAvailability()
         {
-            canCut.Current.BindValueChanged(_ => updateClipboardAvailability());
             canCopy.Current.BindValueChanged(_ => updateClipboardAvailability());
             canPaste.Current.BindValueChanged(_ => updateClipboardAvailability());
             canPasteTimings.Current.BindValueChanged(_ => updateClipboardAvailability());
             canReviewCopy.Current.BindValueChanged(_ => updateClipboardAvailability());
             canReviewPaste.Current.BindValueChanged(_ => updateClipboardAvailability());
+            pasteLabel.Current.BindValueChanged(_ => updateClipboardAvailability());
             updateClipboardAvailability();
         }
 
@@ -1402,31 +1396,24 @@ namespace typebeat.Game.Screens.Edit
         {
             bool review = usesReviewClipboard;
 
-            cutMenuItem.Action.Disabled = !canCut.Value || isReviewLocked;
             copyMenuItem.Action.Disabled = review ? !canReviewCopy.Value : !canCopy.Value;
             cloneMenuItem.Action.Disabled = !canCopy.Value || isReviewLocked;
             pasteMenuItem.Action.Disabled = review ? !canReviewPaste.Value : !canPaste.Value || isReviewLocked;
             pasteTimingsMenuItem.Action.Disabled = !canPasteTimings.Value || isReviewLocked;
 
             copyMenuItem.Text.Value = review ? currentScreen.ReviewCopyLabel : CommonStrings.Copy;
-            pasteMenuItem.Text.Value = review ? currentScreen.ReviewPasteLabel : currentScreen?.PasteLabel ?? CommonStrings.Paste;
+            pasteMenuItem.Text.Value = review ? currentScreen.ReviewPasteLabel : pasteLabel.Value;
         }
 
         private void rebindClipboardBindables()
         {
-            canCut.Current = currentScreen.CanCut;
             canCopy.Current = currentScreen.CanCopy;
             canPaste.Current = currentScreen.CanPaste;
             canPasteTimings.Current = currentScreen.CanPasteTimings;
             canReviewCopy.Current = currentScreen.CanReviewCopy;
             canReviewPaste.Current = currentScreen.CanReviewPaste;
+            pasteLabel.Current = currentScreen.PasteLabel;
             updateClipboardAvailability();
-        }
-
-        protected void Cut()
-        {
-            if (!isReviewLocked)
-                currentScreen?.Cut();
         }
 
         protected void Copy()

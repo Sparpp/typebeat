@@ -182,10 +182,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
-        /// The find key, and the paste key while a review is placed: Paste flags (the editor would refuse its own paste then).
+        /// The back key while something is selected, the find key, and the paste key while a review is placed: Paste flags (the editor would refuse its own paste then).
         /// </summary>
         public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
         {
+            if (e.Action == GlobalAction.Back)
+                return !e.Repeat && dropSelection();
+
             if (e.Action == GlobalAction.EditorFind)
                 return !e.Repeat && openSearch();
 

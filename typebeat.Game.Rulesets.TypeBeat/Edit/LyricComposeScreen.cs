@@ -416,6 +416,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             CanPaste.Value = clipboardParsed && !state.ReadOnly.Value;
             CanPasteTimings.Value = CanPaste.Value;
+            PasteLabel.Value = clipboardUnits != null || clipboardBacking != null ? "Paste words" : "Paste line";
         }
 
         private void updateTapButton()
@@ -582,7 +583,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
-        /// The default paste ("Paste line", Ctrl+V by default). A LINE payload that carries its text is put down
+        /// The default paste ("Paste line" or "Paste words", Ctrl+V by default). A LINE payload that carries its text is put down
         /// AS IS (<see cref="TypeBeatEditorOperations.PasteLine"/>): over the multi-selection, or
         /// from one selected line into consecutive rows. With NO line selected, one copied line is
         /// inserted at the playhead (<see cref="TypeBeatEditorOperations.InsertCopiedLine"/>), refused with a
@@ -616,31 +617,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             var ordered = TypeBeatEditorOperations.OrderedLines(EditorBeatmap);
             var targets = new List<TypeBeatHitObject>();
 
-            // An explicit section maps against exactly its selected rows. A single selected row is
-            // a starting point for a multi-line payload, so paste the copied run into consecutive
-            // lines rather than silently dropping all but its first line.
-            if (state.MultiSelectedLines.Count > 1)
+            if (state.MultiSelectedLines.Count > 1 || (state.SelectedLine.Value == null && lines.Lines.Count == 1))
                 targets.AddRange(ordered.Where(state.MultiSelectedLines.Contains));
-            else if (state.SelectedLine.Value is TypeBeatHitObject single)
-            {
-                int first = ordered.IndexOf(single);
-                int count = lines.Lines.Count;
-
-                if (first >= 0 && count > 1 && first + count > ordered.Count)
-                {
-                    showStatus($"Select {count} lines in a row");
-                    return;
-                }
-
-                if (first >= 0)
-                    targets.AddRange(ordered.Skip(first).Take(count));
-            }
-            else if (state.MultiSelectedLines.Count == 1 && lines.Lines.Count == 1)
-                targets.AddRange(ordered.Where(state.MultiSelectedLines.Contains));
+            else if (state.SelectedLine.Value is TypeBeatHitObject single && ordered.Contains(single))
+                targets.Add(single);
 
             if (targets.Count > 0)
             {
-                TypeBeatEditorOperations.PasteLine(EditorBeatmap, targets, lines);
+                pasteLinesOnto(targets, lines);
                 return;
             }
 
@@ -658,6 +642,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 state.SelectedLine.Value = added;
             else
                 showStatus("A line already starts at the playhead");
+        }
+
+        /// <summary>
+        /// Puts copied lines down over the <paramref name="selected"/> ones. An explicit section maps against exactly its
+        /// selected rows. A single selected row is a starting point for a multi-line payload, so paste the copied run into
+        /// consecutive lines rather than silently dropping all but its first line.
+        /// </summary>
+        private void pasteLinesOnto(IReadOnlyList<TypeBeatHitObject> selected, LyricTimingClipboard.LineTimingsPayload lines)
+        {
+            int count = lines.Lines.Count;
+
+            if (selected.Count == 1 && count > 1)
+            {
+                var ordered = TypeBeatEditorOperations.OrderedLines(EditorBeatmap);
+                int first = ordered.IndexOf(selected[0]);
+
+                if (first + count > ordered.Count)
+                {
+                    showStatus($"Select {count} lines in a row");
+                    return;
+                }
+
+                selected = ordered.Skip(first).Take(count).ToList();
+            }
+
+            TypeBeatEditorOperations.PasteLine(EditorBeatmap, selected, lines);
         }
 
         /// <summary>
@@ -808,8 +818,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             state.Refuse();
             showStatus(message);
         }
-
-        public override LocalisableString PasteLabel => "Paste line";
 
         private void showStatus(string message) => onScreenDisplay?.Display(new LyricEditorToast(message));
 
@@ -1105,8 +1113,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (tapOverlay.Active)
                 return base.OnKeyDown(e);
 
-            // A map under review: only replaying and dropping the selection, neither of which edits it.
-            if (state.ReadOnly.Value && e.Key != Key.R && e.Key != Key.Escape)
+            // A map under review: only replaying, which does not edit it.
+            if (state.ReadOnly.Value && e.Key != Key.R)
                 return base.OnKeyDown(e);
 
             if (e.Repeat || e.ControlPressed || e.AltPressed || e.SuperPressed)
@@ -1124,6 +1132,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 case Key.KeypadEnter when line != null:
                     // Stamp the line boundary at the playhead (moves prev line's end too).
                     TypeBeatEditorOperations.SetLineStart(EditorBeatmap, line, gridTime);
+                    return true;
+
+                case Key.T when line != null && state.BackingTrackSelected:
+                    detailPanel.StampSelectedBackingWord(line);
                     return true;
 
                 case Key.T when line != null:
@@ -1168,15 +1180,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 case Key.W when line != null && GetContainingInputManager()?.FocusedDrawable is not TextBox:
                     detailPanel.RippleTrim();
                     return true;
-
-                case Key.Escape when state.SelectedLine.Value != null || state.MultiSelectedLines.Count > 0:
-                    // Back to playhead-follow, dropping any multi-selection with it.
-                    state.SelectedLine.Value = null;
-                    state.ClearMultiLineSelection();
-                    return true;
             }
 
             return base.OnKeyDown(e);
+        }
+
+        /// <summary>
+        /// The back key (Escape): drops the selected lines and words, going back to following the playhead. Returns false
+        /// with nothing selected, when the press leaves the editor instead. Not in <see cref="OnKeyDown"/>, which a key
+        /// bound to a global action never reaches.
+        /// </summary>
+        private bool dropSelection()
+        {
+            if (tapOverlay.Active || (state.SelectedLine.Value == null && state.MultiSelectedLines.Count == 0
+                                                                       && state.SelectedUnitIndex.Value < 0 && state.SelectedBackingIndex.Value < 0))
+                return false;
+
+            state.SelectedLine.Value = null;
+            state.ClearMultiLineSelection();
+
+            if (state.BackingTrackSelected)
+                state.SelectBackingTrack();
+            else
+                state.ClearUnitSelection();
+
+            return true;
         }
 
         /// <summary>The R key: plays <paramref name="line"/> from a short pre-roll and pauses just after it ends.</summary>
@@ -1197,7 +1225,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// is operating on lines; below that a word selection wins (one exists implicitly whenever a
         /// word is focused); below that the explicitly selected line. Nothing EXPLICITLY selected
         /// deletes NOTHING: with no selection the active line is merely the one the playhead is
-        /// passing through, and a stray Delete must not eat it.</para>
+        /// passing through, and a stray Delete must not eat it. Selecting EVERY word of a line and deleting them
+        /// deletes the line, as the format has no wordless one.</para>
         ///
         /// <para>Returns whether anything was deleted, so an unhandled press stays available to the
         /// rest of the editor.</para>
@@ -1229,11 +1258,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 if (targets.Length > 0)
                 {
-                    // A selection covering the WHOLE line is refused exactly as the greyed-out
-                    // "remove word" button refuses it (the format has no wordless line). It does not
-                    // escalate to deleting the line: that is a bigger edit than the one asked for.
                     if (targets.Length >= words)
-                        return null;
+                    {
+                        return () =>
+                        {
+                            deleteLines(new[] { active });
+                            return true;
+                        };
+                    }
 
                     return () =>
                     {

@@ -52,6 +52,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>Whether the clipboard holds copied backing words, which Paste puts on the backing track.</summary>
         internal bool ClipboardHoldsBackingWords => clipboardBacking != null;
 
+        /// <summary>Puts the copied lines down over <paramref name="targets"/>, as <see cref="Paste"/> does over the selected lines.</summary>
+        internal void PasteLinesOnto(IReadOnlyList<TypeBeatHitObject> targets)
+        {
+            if (!MenuCanEdit || targets.Count == 0 || clipboardLines is not LyricTimingClipboard.LineTimingsPayload lines)
+                return;
+
+            if (lines.CarriesText)
+                pasteLinesOnto(targets, lines);
+            else
+                PasteLineTimingsOnto(targets);
+        }
+
         /// <summary>Lays the copied lines' timing over <paramref name="targets"/>, as <see cref="PasteTimings"/> does over its targets.</summary>
         internal void PasteLineTimingsOnto(IReadOnlyList<TypeBeatHitObject> targets)
         {

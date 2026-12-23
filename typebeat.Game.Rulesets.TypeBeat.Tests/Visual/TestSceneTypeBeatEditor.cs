@@ -1034,10 +1034,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("click remove word with nothing selected", () => clickPanelButton("remove word"));
             AddAssert("nothing was edited", () => snapshot(), () => Is.EqualTo(before));
 
-            // Selecting a word arms all four.
+            // Selecting a word arms them, all but "unsubdivide", which needs a subdivision to take out.
             AddStep("select word 1", () => state().SelectUnit(0));
             AddUntilStep("subdivide enabled", () => panelButton("subdivide (D)").Enabled.Value);
-            AddAssert("unsubdivide enabled", () => panelButton("unsubdivide").Enabled.Value);
+            AddAssert("unsubdivide still greyed", () => !panelButton("unsubdivide").Enabled.Value);
             AddAssert("insert pause enabled", () => panelButton("insert pause (P)").Enabled.Value);
             AddAssert("remove word enabled", () => panelButton("remove word").Enabled.Value);
             AddAssert("subdivide now takes positional input", () => panelButton("subdivide (D)").ReceivePositionalInputAt(panelButton("subdivide (D)").ScreenSpaceDrawQuad.Centre));
@@ -1051,6 +1051,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("caret parked", () => Math.Abs(EditorClock.CurrentTime - 1500) < 1);
             AddStep("click subdivide", () => clickPanelButton("subdivide (D)"));
             AddUntilStep("the word took a divider", () => lineAt(0).Line.Units[0].SyllableBoundaries.Count == 1);
+            AddUntilStep("unsubdivide enabled", () => panelButton("unsubdivide").Enabled.Value);
 
             // Clearing the selection greys them out again.
             AddStep("clear the word selection", () => state().ClearUnitSelection());

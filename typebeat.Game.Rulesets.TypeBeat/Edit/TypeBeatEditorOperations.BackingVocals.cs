@@ -140,6 +140,68 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
+        /// Tap-to-time on a backing word: its start goes to <paramref name="time"/> and its end stays, as
+        /// <see cref="StampUnitStart"/> does with a typed word. A time past its (first piece's) end moves the whole word
+        /// there instead. Returns the word's (first piece's) index afterwards.
+        /// </summary>
+        public static int StampBackingVocalStart(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, int index, double time)
+        {
+            var words = hitObject.Line.BackingVocals;
+
+            if (index < 0 || index >= words.Count)
+                return index;
+
+            return time <= words[BackingVocals.RunStart(words, index)].EndTime - BackingVocals.MIN_SPAN_MS
+                ? SetBackingVocalTiming(editorBeatmap, hitObject, index, time, words[BackingVocals.RunEnd(words, index)].EndTime)
+                : MoveBackingVocal(editorBeatmap, hitObject, index, time);
+        }
+
+        /// <summary>
+        /// Snaps the start, the end and every divider of the <paramref name="selected"/> backing words, as one undo step
+        /// (<see cref="QuantizeWords"/> for the backing track). An edge whose grid line is outside the line stays where it
+        /// is, and a word the grid would crush is left alone. Returns where each selected entry went.
+        /// </summary>
+        public static int[] QuantizeBackingVocals(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, IReadOnlyList<int> selected, Func<double, double> snap)
+        {
+            var line = hitObject.Line;
+            var words = line.BackingVocals.ToArray();
+
+            foreach (int head in selected.Select(i => BackingVocals.RunStart(words, i)).Distinct())
+            {
+                int tail = BackingVocals.RunEnd(words, head);
+                double start = snap(words[head].StartTime), end = snap(words[tail].EndTime);
+
+                if (start < line.StartTime)
+                    start = words[head].StartTime;
+
+                if (end > line.EndTime)
+                    end = words[tail].EndTime;
+
+                if (end - start < BackingVocals.MIN_SPAN_MS * (tail - head + 1))
+                    continue;
+
+                // The dividers go where a typed word's subdivisions would.
+                var unit = new TimedUnit
+                {
+                    Text = string.Concat(words[head..(tail + 1)].Select(w => w.Text)),
+                    StartTime = words[head].StartTime,
+                    EndTime = words[tail].EndTime,
+                    SyllableBoundaries = words[(head + 1)..(tail + 1)].Select(w => w.StartTime).ToArray(),
+                };
+                double[] edges = quantizeSubdivisions(unit, retime(unit, start, end), snap).SyllableBoundaries.Prepend(start).Append(end).ToArray();
+
+                if (edges.Length != tail - head + 2)
+                    continue;
+
+                for (int i = head; i <= tail; i++)
+                    words[i] = words[i] with { StartTime = edges[i - head], EndTime = edges[i - head + 1] };
+            }
+
+            int[] positions = commitBacking(editorBeatmap, hitObject, words);
+            return selected.Select(i => movedTo(positions, i)).ToArray();
+        }
+
+        /// <summary>
         /// "subdivide" on a backing word (backlog 452): one piece of it is cut in two, the second half
         /// popping up at the cut with its own anchor on the default place. A caret inside a piece with
         /// the room for it cuts there, anything else bisects the widest piece, so pressing again keeps

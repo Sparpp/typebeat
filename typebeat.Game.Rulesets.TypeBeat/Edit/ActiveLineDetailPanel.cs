@@ -60,7 +60,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             if (state.ReadOnly.Value || state.ActiveLine.Value is not { } line)
                 return;
+
+            if (state.BackingTrackSelected)
+            {
+                quantizeSelectedBackingWords(line);
+                return;
+            }
+
             TypeBeatEditorOperations.QuantizeWords(editorBeatmap, line, state.SelectedUnitsInOrder(line.Line.Units.Count), quantizeSnap);
+        }
+
+        private void quantizeSelectedBackingWords(TypeBeatHitObject line)
+        {
+            int[] selected = state.SelectedBackingInOrder(line.Line.BackingVocals.Count);
+
+            if (selected.Length == 0)
+                return;
+
+            // The words can swap places on the way to the grid: the selection follows them.
+            int primary = System.Math.Max(0, System.Array.IndexOf(selected, state.SelectedBackingIndex.Value));
+            int[] quantized = TypeBeatEditorOperations.QuantizeBackingVocals(editorBeatmap, line, selected, quantizeSnap);
+            state.SetBackingSelection(quantized, quantized[primary]);
         }
 
         /// <summary>Quantizes every word of <paramref name="lines"/> to the grid Quantize snaps to, as one undo step (the line list's "Quantize line").</summary>
@@ -97,6 +117,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private IBindable<Colour4?> freestyleColour = null!;
         private OsuSpriteText originalHeader = null!;
         private OsuSpriteText pace = null!;
+        private RoundedButton addLineButton = null!;
+        private RoundedButton splitLineButton = null!;
+        private RoundedButton mergeNextButton = null!;
+        private RoundedButton quantizeButton = null!;
+        private RoundedButton deleteLineButton = null!;
         private RoundedButton addWordButton = null!;
         private RoundedButton removeWordButton = null!;
         private RoundedButton subdivideButton = null!;
@@ -173,11 +198,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                             {
                                 // Named for what they make; WHERE is in the tooltip (the playhead, the
                                 // selected word), since the "@" labels read as jargon (backlog 336).
-                                actionButton("add line", () => AddLineAt(gridTime), line_button_width, "Adds a new line at the playhead"),
-                                actionButton("split line (S)", SplitAtSelectedWord, line_button_width, "Splits the line in two at the selected word"),
-                                actionButton("merge next (M)", MergeNext, line_button_width),
-                                actionButton("Quantize (Q)", QuantizeSelectedWords, line_button_width, "Snap selected words to the current timing grid"),
-                                actionButton("delete line", deleteLine, line_button_width),
+                                addLineButton = actionButton("add line", () => AddLineAt(gridTime), line_button_width, "Adds a new line at the playhead"),
+                                splitLineButton = actionButton("split line (S)", SplitAtSelectedWord, line_button_width, "Splits the line in two at the selected word"),
+                                mergeNextButton = actionButton("merge next (M)", MergeNext, line_button_width),
+                                quantizeButton = actionButton("Quantize (Q)", QuantizeSelectedWords, line_button_width, "Snap selected words to the current timing grid"),
+                                deleteLineButton = actionButton("delete line", deleteLines, line_button_width),
                             }))),
                         },
                         new Drawable[]
@@ -226,23 +251,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         {
                             shield(inset(actionRow("word", new Drawable[]
                             {
-                                addWordButton = actionButton("add word", addWord, inertWhenDisabled: true),
-                                removeWordButton = actionButton("remove word", removeWord, inertWhenDisabled: true),
-                                subdivideButton = actionButton("subdivide (D)", SubdivideSelectedWords, inertWhenDisabled: true),
+                                addWordButton = actionButton("add word", addWord),
+                                removeWordButton = actionButton("remove word", removeWord),
+                                subdivideButton = actionButton("subdivide (D)", SubdivideSelectedWords),
                                 // Directly right of its inverse: both act on the word selection, and
                                 // both grey out (and go inert) when nothing is selected (backlog 390),
-                                // since their action is a no-op on an empty selection.
-                                unsubdivideButton = actionButton("unsubdivide", UnsubdivideSelectedWords, inertWhenDisabled: true),
+                                // this one also when no selected word has a subdivision to take out.
+                                unsubdivideButton = actionButton("unsubdivide", UnsubdivideSelectedWords),
                                 // The authored rest (see InsertWordPause): a tap-edge, not a text
                                 // edit, so it lives beside the subdivision buttons that it is clamped
                                 // and dragged like. Also gated on a word being selected (backlog 390).
-                                insertPauseButton = actionButton("insert pause (P)", InsertPauseOnSelectedWords, inertWhenDisabled: true),
+                                insertPauseButton = actionButton("insert pause (P)", InsertPauseOnSelectedWords),
                                 new Container
                                 {
                                     AutoSizeAxes = Axes.Both,
                                     Children = new Drawable[]
                                     {
-                                        freestyleButton = actionButton("freestyle", ConvertSelectedWordsToFreestyle, inertWhenDisabled: true),
+                                        freestyleButton = actionButton("freestyle", ConvertSelectedWordsToFreestyle),
                                         new FreestyleSettingsButton
                                         {
                                             Anchor = Anchor.TopRight,
@@ -313,18 +338,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>Width of the four LINE action buttons (see the note where they are built).</summary>
         private const float line_button_width = 100;
 
-        private static RoundedButton actionButton(string text, System.Action action, float width = 108, string? tooltip = null, bool inertWhenDisabled = false)
+        private static RoundedButton actionButton(string text, System.Action action, float width = 108, string? tooltip = null) => new InertWhenDisabledButton
         {
-            RoundedButton button = inertWhenDisabled ? new InertWhenDisabledButton() : new RoundedButton();
-
-            button.Text = text;
-            button.Action = action;
-            button.Width = width;
-            button.Height = 30;
-            button.TooltipText = tooltip ?? string.Empty;
-
-            return button;
-        }
+            Text = text,
+            Action = action,
+            Width = width,
+            Height = 30,
+            TooltipText = tooltip ?? string.Empty,
+        };
 
         /// <summary>
         /// A button that takes NO positional input at all while <see cref="ClickableContainer.Enabled"/>
@@ -332,8 +353,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// stock chain only skips the button's own <see cref="ClickableContainer.Action"/> when
         /// disabled, and the click SOUND is played by a separate <c>HoverClickSounds</c> child whose
         /// hit-test still reaches the button, so a disabled button would otherwise stay clickable and
-        /// play the (quiet) disabled select sample. The word-edit buttons are meant to be silent and
-        /// inert until a word is selected, so they refuse the input outright instead. The greyed
+        /// play the (quiet) disabled select sample. The panel's buttons are meant to be silent and
+        /// inert while they have nothing to act on, so they refuse the input outright instead. The greyed
         /// render is unchanged and comes from <c>OsuButton</c>'s own disabled tint, so this class
         /// adds no colour of its own.
         /// </summary>
@@ -447,8 +468,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 originalHeader.Font = TypeBeatStyle.Lyric(18, resolvedLyricFont);
             }
 
+            var lineActions = AvailableLineActions();
+
+            addLineButton.Enabled.Value = lineActions.AddLine;
+            splitLineButton.Enabled.Value = lineActions.SplitLine;
+            mergeNextButton.Enabled.Value = lineActions.MergeNext;
+            deleteLineButton.Enabled.Value = lineActions.DeleteLine;
+
             var actions = AvailableWordActions();
 
+            quantizeButton.Enabled.Value = actions.Quantize;
             addWordButton.Enabled.Value = actions.AddWord;
             removeWordButton.Enabled.Value = actions.RemoveWord;
             subdivideButton.Enabled.Value = actions.Subdivide;
@@ -519,8 +548,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             return measuredPace = wpm > 0 ? $"{wpm:0} WPM" : string.Empty;
         }
 
+        /// <summary>Which line actions apply right now (see <see cref="AvailableLineActions"/>).</summary>
+        internal readonly record struct LineActions(bool AddLine, bool SplitLine, bool MergeNext, bool DeleteLine);
+
+        /// <summary>
+        /// Which of the line buttons would do something right now, by the rules the right-click menus grey out by. While the
+        /// song plays "add line" stays lit: it would blink at every line the playhead passes.
+        /// </summary>
+        internal LineActions AvailableLineActions()
+        {
+            // As the word actions: nothing changes the sheet a tap pass is timing.
+            if (state.TapSession != null)
+                return default;
+
+            var lines = EditorLineSnapshot.For(editorBeatmap).Lines;
+            var line = state.ActiveLine.Value;
+            bool live = line != null && editorBeatmap.HitObjects.Contains(line);
+
+            return new LineActions(
+                AddLine: editorClock.IsRunning || TypeBeatEditorOperations.CanAddLineAt(lines, gridTime),
+                SplitLine: live && TypeBeatEditorOperations.CanSplitLine(line!, state.SelectedUnitIndex.Value),
+                MergeNext: live && lines[^1] != line,
+                DeleteLine: live);
+        }
+
         /// <summary>Which word actions apply right now (see <see cref="AvailableWordActions"/>).</summary>
-        internal readonly record struct WordActions(bool AddWord, bool RemoveWord, bool Subdivide, bool Unsubdivide, bool InsertPause, bool Freestyle);
+        internal readonly record struct WordActions(bool AddWord, bool RemoveWord, bool Subdivide, bool Unsubdivide, bool InsertPause, bool Freestyle, bool Quantize);
 
         /// <summary>
         /// Which of the word actions apply to the active line and its selection right now: what greys the word buttons
@@ -553,16 +606,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     ? editable && line != null && line.Line.BackingVocals.Count > 0
                     : wordSelected && line != null && removalTargets(line).Length > 0,
                 Subdivide: backing ? backingWordSelected : wordSelected,
-                Unsubdivide: backing ? backingWordSelected : wordSelected,
+                Unsubdivide: editable && hasSubdivisionToRemove(),
                 InsertPause: wordSelected && !backing,
-                Freestyle: wordSelected && !backing);
+                Freestyle: wordSelected && !backing,
+                Quantize: backing ? backingWordSelected : wordSelected);
         }
 
         /// <summary>
         /// Whether "unsubdivide" would take anything out: a selected word with a subdivision, or on the backing track a
-        /// selected word in more than one piece. The button only asks for a selection; the menu greys out without this.
+        /// selected word in more than one piece.
         /// </summary>
-        internal bool HasSubdivisionToRemove()
+        private bool hasSubdivisionToRemove()
         {
             if (state.ActiveLine.Value is not TypeBeatHitObject line)
                 return false;
@@ -579,10 +633,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>"add line": a new line at <paramref name="time"/>, selected (the button passes the snapped playhead).</summary>
         internal void AddLineAt(double time)
         {
-            var added = TypeBeatEditorOperations.AddLine(editorBeatmap, time);
-
-            if (added != null)
+            if (TypeBeatEditorOperations.AddLine(editorBeatmap, time) is TypeBeatHitObject added)
                 state.SelectedLine.Value = added;
+            else
+                state.Refuse();
         }
 
         /// <summary>"split line (S)": splits the active line before the selected word.</summary>
@@ -693,6 +747,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 state.SelectBackingTrack();
 
             return true;
+        }
+
+        /// <summary>
+        /// Tap-to-time on the backing track (the T key): the selected backing word, else the line's first, starts at the
+        /// playhead and the next one is selected, as T does with typed words. Never touches the typed words.
+        /// </summary>
+        public void StampSelectedBackingWord(TypeBeatHitObject line)
+        {
+            var words = line.Line.BackingVocals;
+
+            if (words.Count == 0)
+            {
+                state.Refuse();
+                return;
+            }
+
+            int head = BackingVocals.RunStart(words, System.Math.Clamp(state.SelectedBackingIndex.Value, 0, words.Count - 1));
+            int after = BackingVocals.RunEnd(words, head) + 1;
+
+            // Stamped past the words after it, it leaves them its place.
+            int next = TypeBeatEditorOperations.StampBackingVocalStart(editorBeatmap, line, head, gridTime) > head ? head : after;
+
+            if (after < words.Count)
+                state.SelectBackingWord(next);
+            else
+                state.SelectBackingTrack();
         }
 
         /// <summary>
@@ -841,7 +921,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (targets.Length == 1)
             {
-                TypeBeatEditorOperations.InsertWordPause(editorBeatmap, line, targets[0], gridTime);
+                if (TypeBeatEditorOperations.InsertWordPause(editorBeatmap, line, targets[0], gridTime) == null)
+                    state.Refuse();
+
                 return;
             }
 
@@ -913,13 +995,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 TypeBeatEditorOperations.MergeWithNext(editorBeatmap, line);
         }
 
-        private void deleteLine()
+        /// <summary>"delete line": every line of a multi-line selection, else the line shown, as one undo step.</summary>
+        private void deleteLines()
         {
             if (state.ActiveLine.Value is not TypeBeatHitObject line)
                 return;
 
-            TypeBeatEditorOperations.DeleteLine(editorBeatmap, line);
+            TypeBeatEditorOperations.DeleteLines(editorBeatmap, state.MultiSelectedLines.Count > 0
+                ? state.SelectedLinesInOrder(TypeBeatEditorOperations.OrderedLines(editorBeatmap))
+                : new List<TypeBeatHitObject> { line });
+
             state.SelectedLine.Value = null;
+            state.ClearMultiLineSelection();
         }
     }
 }

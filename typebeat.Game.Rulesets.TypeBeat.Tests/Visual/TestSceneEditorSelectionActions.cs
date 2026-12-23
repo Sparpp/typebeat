@@ -1,0 +1,249 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using osu.Framework.Screens;
+using osu.Framework.Testing;
+using typebeat.Game.Beatmaps;
+using typebeat.Game.Beatmaps.ControlPoints;
+using typebeat.Game.Graphics.UserInterfaceV2;
+using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Edit;
+using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Tests.Visual;
+using osuTK.Input;
+
+namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
+{
+    /// <summary>
+    /// What the lyric editor's buttons and keys do with the selection: they act on the track and on all the lines that are
+    /// selected, a button is greyed out while it would do nothing, and an action that is refused says so.
+    /// </summary>
+    public partial class TestSceneEditorSelectionActions : EditorTestScene
+    {
+        private int refusals;
+
+        protected override Ruleset CreateEditorRuleset() => new TypeBeatRuleset();
+
+        /// <summary>Line 0 "hello world" [1000..3000] with "ooh" and "yeah" behind it, line 1 "red apple pie" [3000..5000].</summary>
+        protected override IBeatmap CreateBeatmap(RulesetInfo ruleset)
+        {
+            var beatmap = new Beatmap { HitObjects = new List<Rulesets.Objects.HitObject>() };
+
+            beatmap.BeatmapInfo.Ruleset = ruleset;
+            beatmap.BeatmapInfo.Metadata.Artist = "Editor";
+            beatmap.BeatmapInfo.Metadata.Title = "Selection actions";
+
+            // A grid of quarter seconds.
+            beatmap.ControlPointInfo.Add(0, new TimingControlPoint { BeatLength = 1000 });
+
+            addLine(beatmap, 0, 1000, 3000, new[] { ("hello", 1000.0, 1900.0), ("world", 2000.0, 2900.0) }, new BackingVocal("ooh", 1033, 1777), new BackingVocal("yeah", 2033, 2777));
+            addLine(beatmap, 1, 3000, 5000, new[] { ("red", 3000.0, 3040.0), ("apple", 3400.0, 4000.0), ("pie", 4000.0, 4600.0) });
+
+            return beatmap;
+        }
+
+        private static void addLine(Beatmap beatmap, int index, double start, double end, (string Text, double Start, double End)[] words, params BackingVocal[] backing)
+        {
+            beatmap.HitObjects.Add(new TypeBeatHitObject
+            {
+                StartTime = start,
+                LineIndex = index,
+                Granularity = TimingGranularity.Word,
+                Line = new LyricLine
+                {
+                    RawText = string.Join(' ', words.Select(w => w.Text)),
+                    StartTime = start,
+                    EndTime = end,
+                    SingEndTime = words[^1].End,
+                    Units = words.Select(w => new TimedUnit { Text = w.Text, StartTime = w.Start, EndTime = w.End, Source = TimingSource.Explicit, Confidence = 1 }).ToArray(),
+                    BackingVocals = backing,
+                },
+            });
+        }
+
+        public override void SetUpSteps()
+        {
+            base.SetUpSteps();
+
+            AddUntilStep("compose loaded", () => Editor.ChildrenOfType<LyricComposeScreen>().SingleOrDefault()?.IsLoaded == true
+                                                 && Editor.ChildrenOfType<ActiveLineDetailPanel>().SingleOrDefault()?.IsLoaded == true);
+            AddStep("count refusals", () =>
+            {
+                refusals = 0;
+                state().ActionRefused += () => refusals++;
+                EditorClock.Stop();
+            });
+        }
+
+        [Test]
+        public void TestTStampsTheSelectedBackingWord()
+        {
+            playheadTo(1500);
+            selectBackingWord(0);
+
+            AddStep("press T", () => InputManager.Key(Key.T));
+            AddAssert("ooh starts at the playhead", () => backing()[0], () => Is.EqualTo((1500d, 1777d)));
+            AddAssert("yeah is next", () => state().BackingTrackSelected && state().SelectedBackingIndices.SequenceEqual(new[] { 1 }));
+
+            playheadTo(2250);
+            AddStep("press T", () => InputManager.Key(Key.T));
+            AddAssert("yeah starts at the playhead", () => backing()[1], () => Is.EqualTo((2250d, 2777d)));
+            AddAssert("nothing is selected after the last one", () => state().BackingTrackSelected && state().SelectedBackingIndices.Count == 0);
+            AddAssert("the typed words did not move", () => timesOf(0), () => Is.EqualTo(new[] { 1000d, 1900, 2000, 2900 }));
+        }
+
+        [Test]
+        public void TestTOnABackingTrackWithNoWordsIsRefused()
+        {
+            selectLine(1);
+            playheadTo(3500);
+            AddStep("pick the backing track, press T", () =>
+            {
+                state().SelectBackingTrack();
+                InputManager.Key(Key.T);
+            });
+            AddAssert("refused, and the typed words did not move", () => refusals == 1 && timesOf(1).SequenceEqual(new[] { 3000d, 3040, 3400, 4000, 4000, 4600 }));
+        }
+
+        [Test]
+        public void TestQuantizeSnapsSelectedBackingWords()
+        {
+            selectBackingWord(0);
+
+            AddUntilStep("Quantize is lit", () => button("Quantize (Q)").Enabled.Value);
+            AddStep("press Q", () => InputManager.Key(Key.Q));
+            AddAssert("ooh is on the grid, yeah is not touched", backing, () => Is.EqualTo(new[] { (1000d, 1750d), (2033d, 2777d) }));
+            AddAssert("ooh stays selected", () => state().BackingTrackSelected && state().SelectedBackingIndices.SequenceEqual(new[] { 0 }));
+
+            AddStep("drop the word", () => state().SelectBackingTrack());
+            AddUntilStep("Quantize is greyed", () => !button("Quantize (Q)").Enabled.Value);
+        }
+
+        [Test]
+        public void TestDeleteLineButtonDeletesEverySelectedLine()
+        {
+            AddStep("select both lines", () =>
+            {
+                state().SelectLine(lineAt(0));
+                state().ToggleLine(lineAt(1));
+            });
+            AddUntilStep("press delete line", () =>
+            {
+                button("delete line").TriggerClick();
+                return EditorBeatmap.HitObjects.Count == 0;
+            });
+            AddUntilStep("nothing left for the button", () => !button("delete line").Enabled.Value);
+
+            AddStep("undo once", () => Editor.Undo());
+            AddUntilStep("both are back", () => EditorBeatmap.HitObjects.Count, () => Is.EqualTo(2));
+        }
+
+        [Test]
+        public void TestDeletingEveryWordOfALineDeletesTheLine()
+        {
+            selectLine(1);
+            AddStep("select all words, press Delete", () =>
+            {
+                state().SelectAllUnits(3);
+                InputManager.Key(Key.Delete);
+            });
+            AddUntilStep("the line is gone", () => EditorBeatmap.HitObjects.Count, () => Is.EqualTo(1));
+
+            AddStep("undo once", () => Editor.Undo());
+            AddUntilStep("it is back", () => EditorBeatmap.HitObjects.Count == 2 && lineAt(1).Line.RawText == "red apple pie");
+        }
+
+        [Test]
+        public void TestEscapeDropsTheSelectionBeforeItLeavesTheEditor()
+        {
+            playheadTo(3500);
+            AddUntilStep("line 1 is shown, not selected", () => state().ActiveLine.Value == lineAt(1) && state().SelectedLine.Value == null);
+
+            AddStep("select apple", () => state().SelectUnit(1));
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+            AddAssert("apple is dropped", () => state().SelectedUnitIndices.Count == 0 && state().SelectedUnitIndex.Value < 0);
+
+            playheadTo(1500);
+            AddUntilStep("line 0 is shown", () => state().ActiveLine.Value == lineAt(0));
+            AddStep("select ooh", () => state().SelectBackingWord(0));
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+            AddAssert("ooh is dropped, on the same track", () => state().BackingTrackSelected && state().SelectedBackingIndices.Count == 0 && state().SelectedBackingIndex.Value < 0);
+
+            AddStep("select both lines", () =>
+            {
+                state().SelectLine(lineAt(0));
+                state().ToggleLine(lineAt(1));
+            });
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+            AddAssert("the lines are dropped", () => state().SelectedLine.Value == null && state().MultiSelectedLines.Count == 0);
+            AddAssert("still in the editor", () => Editor.IsCurrentScreen());
+
+            AddStep("press Escape with nothing selected", () => InputManager.Key(Key.Escape));
+            AddUntilStep("the editor is left", () => !Editor.IsCurrentScreen());
+        }
+
+        [Test]
+        public void TestLineButtonsAreGreyedWhileTheyWouldDoNothing()
+        {
+            playheadTo(4000);
+            selectLine(1);
+
+            AddUntilStep("on the last line with no word selected only adding and deleting apply", lit, () => Is.EqualTo(new[] { "add line", "delete line" }));
+
+            AddStep("select apple", () => state().SelectUnit(1));
+            AddUntilStep("it can be split and quantized", lit, () => Is.EqualTo(new[] { "add line", "split line (S)", "Quantize (Q)", "delete line" }));
+
+            selectLine(0);
+            AddUntilStep("line 0 can be merged", lit, () => Is.EqualTo(new[] { "add line", "merge next (M)", "delete line" }));
+
+            playheadTo(3000);
+            AddUntilStep("no line can be added where one starts", lit, () => Is.EqualTo(new[] { "merge next (M)", "delete line" }));
+        }
+
+        [Test]
+        public void TestAPauseWithNoRoomIsRefused()
+        {
+            selectLine(1);
+            AddStep("select red, too short for one, and press P", () =>
+            {
+                state().SelectUnit(0);
+                InputManager.Key(Key.P);
+            });
+            AddAssert("refused", () => refusals == 1 && lineAt(1).Line.Units[0].Pauses.Count == 0);
+        }
+
+        private void playheadTo(double time)
+        {
+            AddStep($"playhead to {time}", () => EditorClock.Seek(time));
+            AddUntilStep("there", () => !EditorClock.IsSeeking && EditorClock.CurrentTime == time);
+        }
+
+        private void selectLine(int index)
+        {
+            AddStep($"select line {index}", () => state().SelectLine(lineAt(index)));
+            AddUntilStep("it is active", () => state().ActiveLine.Value == lineAt(index));
+        }
+
+        private void selectBackingWord(int index)
+        {
+            selectLine(0);
+            AddStep($"select backing word {index}", () => state().SelectBackingWord(index));
+        }
+
+        private string[] lit() => new[] { "add line", "split line (S)", "merge next (M)", "Quantize (Q)", "delete line" }.Where(text => button(text).Enabled.Value).ToArray();
+
+        private RoundedButton button(string text)
+            => Editor.ChildrenOfType<ActiveLineDetailPanel>().Single().ChildrenOfType<RoundedButton>().Single(b => b.Text.ToString() == text);
+
+        private LyricEditState state() => Editor.ChildrenOfType<LyricComposeScreen>().Single().EditState;
+
+        private TypeBeatHitObject lineAt(int index) => TypeBeatEditorOperations.OrderedLines(EditorBeatmap)[index];
+
+        private (double, double)[] backing() => lineAt(0).Line.BackingVocals.Select(w => (w.StartTime, w.EndTime)).ToArray();
+
+        private double[] timesOf(int index) => lineAt(index).Line.Units.SelectMany(u => new[] { u.StartTime, u.EndTime }).ToArray();
+    }
+}
