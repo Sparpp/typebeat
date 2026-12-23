@@ -323,6 +323,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("line 1's words are selected, not the lines", () => state().SelectedUnitIndices.SetEquals(new[] { 0, 1, 2 }) && state().MultiSelectedLines.Count == 0);
         }
 
+        [TestCase(false, Key.ControlLeft)]
+        [TestCase(false, Key.WinLeft)]
+        [TestCase(true, Key.ControlLeft)]
+        [TestCase(true, Key.WinLeft)]
+        public void TestCtrlOrCommandClickAddsAWord(bool backingTrack, Key modifier)
+        {
+            selectLine(0);
+            showOnStrip(2000);
+            AddStep("click both words, the second with the key held", () =>
+            {
+                InputManager.MoveMouseTo(backingTrack ? strip().BackingBlockOf(lineAt(0), 0) : strip().WordBlockOf(lineAt(0), 0));
+                InputManager.Click(MouseButton.Left);
+                InputManager.PressKey(modifier);
+                InputManager.MoveMouseTo(backingTrack ? strip().BackingBlockOf(lineAt(0), 1) : strip().WordBlockOf(lineAt(0), 1));
+                InputManager.Click(MouseButton.Left);
+                InputManager.ReleaseKey(modifier);
+            });
+            AddAssert("both are selected", () => (backingTrack ? state().SelectedBackingIndices : state().SelectedUnitIndices).SetEquals(new[] { 0, 1 }));
+        }
+
         private void selectBothLines()
         {
             AddStep("select both lines", () =>

@@ -1280,7 +1280,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // Ctrl+click toggles a block in/out; Shift+click selects the run from the anchor;
                 // a plain click selects just this block. (Shift needs no Ctrl, so multi-select still
                 // works even if Ctrl is bound to something else.)
-                if (e.ControlPressed)
+                if (e.ControlPressed || e.SuperPressed)
                     state.ToggleUnit(index);
                 else if (e.ShiftPressed && state.SelectedUnitIndex.Value >= 0)
                     state.SelectUnitRange(state.SelectedUnitIndex.Value, index);
