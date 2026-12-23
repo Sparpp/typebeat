@@ -91,8 +91,11 @@ namespace typebeat.Game.Beatmaps
 
                     // Transfer local values which should be persisted across a beatmap update.
                     updated.DateAdded = originalDateAdded;
+                    updated.IntroPoolInclusion = original.IntroPoolInclusion;
+                    updated.AlignerVocalMode = original.AlignerVocalMode;
 
                     transferCollectionReferences(realm, original, updated);
+                    transferUserData(original, updated);
 
                     // The files the update just downloaded are in this set's file list; record their
                     // manifest so the (detached) set the carousel holds reads the offer as cleared (see
@@ -154,6 +157,33 @@ namespace typebeat.Game.Beatmaps
             });
 
             return first;
+        }
+
+        /// <summary>
+        /// Carries over what the user did with each difficulty. One whose file the update changed is found by its name, as in
+        /// <see cref="transferCollectionReferences"/>, and starts without the offset: the update may have moved its timing.
+        /// </summary>
+        private static void transferUserData(BeatmapSetInfo original, BeatmapSetInfo updated)
+        {
+            foreach (var beatmap in original.Beatmaps)
+            {
+                var unchanged = updated.Beatmaps.FirstOrDefault(b => b.Hash == beatmap.Hash);
+                var target = unchanged ?? updated.Beatmaps.FirstOrDefault(b => b.DifficultyName == beatmap.DifficultyName);
+
+                if (target == null)
+                    continue;
+
+                target.Hidden = beatmap.Hidden;
+                target.LastPlayed = beatmap.LastPlayed;
+                target.EditorTimestamp = beatmap.EditorTimestamp;
+
+                if (unchanged != null)
+                    target.UserSettings.Offset = beatmap.UserSettings.Offset;
+            }
+
+            // The update may have removed the only difficulty that was still shown.
+            if (updated.Beatmaps.All(b => b.Hidden))
+                updated.Beatmaps.ForEach(b => b.Hidden = false);
         }
 
         private static void transferCollectionReferences(Realm realm, BeatmapSetInfo original, BeatmapSetInfo updated)
