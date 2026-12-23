@@ -12,8 +12,8 @@ using typebeat.Game.Tests.Visual;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// Backlog 183's settings half: the key configuration screen carries a type!beat section again,
-    /// with a rebindable row per ruleset action. The section was dropped when its only rows were the
+    /// Backlog 183's settings half: the key configuration screen carries type!beat's own bindings
+    /// again (first in its gameplay section), with a rebindable row per ruleset action. They were dropped when its only rows were the
     /// two vestigial buttons; the two word-level typing gestures (erase word, select back to typo)
     /// are what brought it back, so this pins that they are actually reachable there rather than only
     /// declared in <see cref="TypeBeatRuleset.GetDefaultKeyBindings"/>.

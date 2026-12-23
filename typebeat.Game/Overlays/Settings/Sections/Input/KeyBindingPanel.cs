@@ -1,6 +1,7 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
@@ -28,20 +29,20 @@ namespace typebeat.Game.Overlays.Settings.Sections.Input
                 }
             });
 
+            // type!beat's own bindings (the typing gestures) lead the gameplay section. Upstream gives each
+            // ruleset a section and a sidebar button of its own; with a single ruleset that split one
+            // screen's keys over two entries.
             AddSection(new GlobalKeyBindingsSection(OsuIcon.GameplayC, GameplaySettingsStrings.GameplaySectionHeader)
             {
-                Children = new[]
-                {
-                    new GlobalKeyBindingsSubsection(CommonStrings.General, GlobalActionCategory.InGame),
-                    new GlobalKeyBindingsSubsection(InputSettingsStrings.ReplaySection, GlobalActionCategory.Replay),
-                }
+                Children = rulesets.AvailableRulesets
+                                   .SelectMany(r => r.CreateInstance().GameplayVariants.Select(v => new VariantBindingsSubsection(r, v)))
+                                   .Concat<KeyBindingsSubsection>(new[]
+                                   {
+                                       new GlobalKeyBindingsSubsection(CommonStrings.General, GlobalActionCategory.InGame),
+                                       new GlobalKeyBindingsSubsection(InputSettingsStrings.ReplaySection, GlobalActionCategory.Replay),
+                                   })
+                                   .ToArray()
             });
-
-            // The ruleset section was dropped once, when its only rows were the two vestigial
-            // buttons. It is back because backlog 183 gave type!beat rebindable rows worth showing:
-            // the two word-level typing gestures (erase word, select back to typo).
-            foreach (var ruleset in rulesets.AvailableRulesets)
-                AddSection(new RulesetBindingsSection(ruleset));
 
             AddSection(new GlobalKeyBindingsSection(OsuIcon.Beatmap, InputSettingsStrings.SongSelectSection)
             {

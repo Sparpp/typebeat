@@ -27,7 +27,7 @@ namespace typebeat.Game.Overlays.Settings.Sections.Input
 
             var rulesetInstance = ruleset.CreateInstance();
 
-            Header = rulesetInstance.GetVariantName(variant);
+            Header = ruleset.Name;
             Defaults = rulesetInstance.GetDefaultKeyBindings(variant);
         }
 
