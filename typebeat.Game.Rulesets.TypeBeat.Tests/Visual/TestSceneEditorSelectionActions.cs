@@ -175,6 +175,44 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestUndoneLineDeleteKeepsTheSelectedLine()
+        {
+            selectLine(0);
+            AddStep("press Delete", () => InputManager.Key(Key.Delete));
+            AddUntilStep("the first line is gone", () => EditorBeatmap.HitObjects.Count == 1);
+
+            selectLine(0);
+            AddAssert("the other one is selected", () => state().SelectedLine.Value?.Line.RawText == "red apple pie");
+
+            pressCtrlZ();
+            AddUntilStep("the first is back", () => EditorBeatmap.HitObjects.Count == 2);
+            AddWaitStep("settle", 2);
+            AddAssert("the other one is still selected", () => state().SelectedLine.Value?.Line.RawText, () => Is.EqualTo("red apple pie"));
+
+            AddStep("press Delete", () => InputManager.Key(Key.Delete));
+            AddUntilStep("the selected line went", () => EditorBeatmap.HitObjects.Count == 1 && lineAt(0).Line.RawText == "hello world");
+        }
+
+        [Test]
+        public void TestUndoneLinePasteSelectsNoOtherLine()
+        {
+            selectLine(1);
+            AddStep("copy it, then select nothing", () =>
+            {
+                Editor.Copy();
+                state().SelectedLine.Value = null;
+            });
+            playheadTo(2500);
+            AddStep("paste between the lines", () => Editor.Paste());
+            AddUntilStep("a line went in and is selected", () => EditorBeatmap.HitObjects.Count == 3 && state().SelectedLine.Value == lineAt(1));
+
+            pressCtrlZ();
+            AddUntilStep("it is gone", () => EditorBeatmap.HitObjects.Count == 2);
+            AddWaitStep("settle", 2);
+            AddAssert("nothing is selected", () => state().SelectedLine.Value, () => Is.Null);
+        }
+
+        [Test]
         public void TestDeletingEveryWordOfALineDeletesTheLine()
         {
             selectLine(1);
@@ -457,6 +495,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep($"playhead to {time}", () => EditorClock.Seek(time));
             AddUntilStep("there", () => !EditorClock.IsSeeking && EditorClock.CurrentTime == time);
         }
+
+        private void pressCtrlZ() => AddStep("press ctrl+z", () =>
+        {
+            InputManager.PressKey(Key.ControlLeft);
+            InputManager.Key(Key.Z);
+            InputManager.ReleaseKey(Key.ControlLeft);
+        });
 
         private void selectLine(int index)
         {

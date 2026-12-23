@@ -1045,12 +1045,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             var ordered = EditorLineSnapshot.For(EditorBeatmap).Lines;
 
-            // Undo/redo replaces every hit object instance: re-bind a stale selection by index.
+            // Undo/redo replaces every hit object instance: re-bind a stale selection to the same line.
             if (state.SelectedLine.Value is TypeBeatHitObject selected && !EditorBeatmap.HitObjects.Contains(selected))
-                state.SelectedLine.Value = ordered.FirstOrDefault(o => o.LineIndex == selected.LineIndex);
+                state.SelectedLine.Value = state.Rebound(ordered, selected);
 
-            // Same rebind for the multi-selection and its range anchor: map stale instances by
-            // index, drop vanished lines.
+            // Same rebind for the multi-selection and its range anchor, dropping vanished lines.
             state.RebindMultiSelection(ordered, o => EditorBeatmap.HitObjects.Contains(o));
 
             var active = state.SelectedLine.Value;

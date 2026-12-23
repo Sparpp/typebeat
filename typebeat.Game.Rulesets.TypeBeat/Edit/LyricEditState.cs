@@ -146,27 +146,47 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         /// <summary>
         /// Re-points the multi-selection and the range anchor at live hit objects after an
-        /// undo/redo (which replaces every instance): stale entries are matched by
-        /// <see cref="TypeBeatHitObject.LineIndex"/>, vanished lines are dropped.
+        /// undo/redo (which replaces every instance): stale entries are found again by
+        /// <see cref="Rebound"/>, vanished lines are dropped.
         /// </summary>
         public void RebindMultiSelection(IReadOnlyList<TypeBeatHitObject> ordered, Func<TypeBeatHitObject, bool> stillAlive)
         {
             if (rangeAnchor != null && !stillAlive(rangeAnchor))
-                rangeAnchor = ordered.FirstOrDefault(o => o.LineIndex == rangeAnchor.LineIndex);
+                rangeAnchor = Rebound(ordered, rangeAnchor);
 
-            if (MultiSelectedLines.Count == 0 || MultiSelectedLines.All(stillAlive))
-                return;
+            if (MultiSelectedLines.Count > 0 && !MultiSelectedLines.All(stillAlive))
+            {
+                var rebound = MultiSelectedLines
+                              .Select(o => stillAlive(o) ? o : Rebound(ordered, o))
+                              .Where(o => o != null)
+                              .Select(o => o!)
+                              .ToList();
 
-            var rebound = MultiSelectedLines
-                          .Select(o => stillAlive(o) ? o : ordered.FirstOrDefault(n => n.LineIndex == o.LineIndex))
-                          .Where(o => o != null)
-                          .Select(o => o!)
-                          .ToList();
+                MultiSelectedLines.Clear();
 
-            MultiSelectedLines.Clear();
+                foreach (var o in rebound)
+                    MultiSelectedLines.Add(o);
+            }
 
-            foreach (var o in rebound)
-                MultiSelectedLines.Add(o);
+            boundLineCount = ordered.Count;
+        }
+
+        /// <summary>How many lines the map had when the selection was last bound to it.</summary>
+        private int boundLineCount;
+
+        /// <summary>
+        /// The live line that stands where <paramref name="stale"/> stood before an undo or redo: the one
+        /// that starts when it did with the same text, or with the text a split or a merge left it. A line
+        /// the step moved or reworded is found by its index, but only while the number of lines is the same:
+        /// a line added or removed above it hands its index to another one. Null when it is gone.
+        /// </summary>
+        public TypeBeatHitObject? Rebound(IReadOnlyList<TypeBeatHitObject> ordered, TypeBeatHitObject stale)
+        {
+            var line = stale.Line;
+
+            return ordered.FirstOrDefault(o => Math.Abs(o.Line.StartTime - line.StartTime) < 1
+                                               && (o.Line.RawText.StartsWith(line.RawText, StringComparison.Ordinal) || line.RawText.StartsWith(o.Line.RawText, StringComparison.Ordinal)))
+                   ?? (ordered.Count == boundLineCount ? ordered.FirstOrDefault(o => o.LineIndex == stale.LineIndex) : null);
         }
 
         private static int indexOf(IReadOnlyList<TypeBeatHitObject> list, TypeBeatHitObject item)
