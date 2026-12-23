@@ -117,7 +117,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             public double typability_cv { get; init; } = TypabilityIndex.Cv;
             public double typability_min_scored_fraction { get; init; } = TypabilityIndex.MinScoredFraction;
 
-            // The rhythm arm: unified event-stream scan (syllables + freestyle + hold repeats, no cross-break stitching).
+            // The rhythm arm: unified event-stream scan (syllables + freestyle + holds, no cross-break stitching).
             public double complexity_strength { get; init; } = 0.20;
 
             /// <summary>
@@ -133,6 +133,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             public double rhythm_slack_ms { get; init; } = RhythmicComplexity.DefaultSlackMs;
             public double rhythm_direct_scale { get; init; } = 0.32;
             public double rhythm_direct_power { get; init; } = 0.65;
+            public double rhythm_hold_switch_weight { get; init; } = 0.48;
+
+            // Holds release/handoff weighting (short fast holds > long static holds).
+            public double hold_base_cost { get; init; } = 0.12;
+            public double hold_short_bonus { get; init; } = 0.35;
+            public double hold_short_tau_ms { get; init; } = 320.0;
+            public double hold_tight_bonus { get; init; } = 0.25;
+            public double hold_gap_tau_ms { get; init; } = 220.0;
+            public double hold_release_spread_ms { get; init; } = 120.0;
 
             // Freestyle anti-cheese weighting (uniform spam stays 0.25; switches/counted bursts/patterns earn credit).
             public double freestyle_switch_bonus { get; init; } = 0.30;
@@ -555,7 +564,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
         /// <summary>
         /// Builds the local rhythm load prefix from the unified event stream (word/syllable onsets,
-        /// point-timed freestyle/stretch cells, and hold repeats) without cross-break
+        /// point-timed freestyle/stretch cells, and hold starts &amp; releases) without cross-break
         /// pause stitching. Each interval's rhythm load is spread across its real-time span on the
         /// timeline bin grid.
         /// </summary>
@@ -586,6 +595,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 settings.rhythm_break_ms,
                 settings.rhythm_slack_ms,
                 armSlackMultiplier,
+                settings.rhythm_hold_switch_weight,
                 intervals);
 
             var loadDensity = new double[binCount];

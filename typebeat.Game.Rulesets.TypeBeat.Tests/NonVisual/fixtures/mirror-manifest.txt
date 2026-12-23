@@ -13,14 +13,14 @@
 # typebeat-web/tests), then regenerate this list from the repo root with
 #   python3 -c "import hashlib,sys;[print(hashlib.sha256(open(p,'rb').read().removeprefix(b'\xef\xbb\xbf').replace(b'\r\n',b'\n')).hexdigest()+'  '+p) for p in sys.argv[1:]]" <the paths below>
 # or paste the replacement lines the failing test prints.
-ab244c51856aa622cc78cfb6faee6513df7cbfd8fdf82b6b06208db1ceda06af  typebeat.Game.Rulesets.TypeBeat/Beatmaps/ChunkedEndurance.cs
+121d62be14bd91f05d28f2e40c73555776c92b288e4d0767d6b207319fb858e3  typebeat.Game.Rulesets.TypeBeat/Beatmaps/ChunkedEndurance.cs
 30051cb0249230fd4e96ddbe2d3565e9d67887c4c0ffeead1d7301e3ae718686  typebeat.Game.Rulesets.TypeBeat/Beatmaps/FreestyleColourKey.cs
 53a1742494a4bbd3d34f81ce3d679284b8c5e71ecfe4fe36152c5c5451590e96  typebeat.Game.Rulesets.TypeBeat/Beatmaps/JapaneseReading.cs
 5300bb42a3130314e53737e7c47823fcd205e53983cd4cf23deafff09b14123a  typebeat.Game.Rulesets.TypeBeat/Beatmaps/JapaneseTextCache.cs
 12e8d336fd841b1f7541688fb9a8ea8494ddd7c8565639ced76c6fa81661ba57  typebeat.Game.Rulesets.TypeBeat/Beatmaps/LrcParser.cs
 1b9dda15eeea4e60f07c6fe6c23c4d05a18bddbdaceab2d8d357a98d8801a82d  typebeat.Game.Rulesets.TypeBeat/Beatmaps/LyricBeatmap.cs
 8ecea29c0b55bd9f94ce63e34afc2f5cf4cc0dc990e145cba28888831f98695a  typebeat.Game.Rulesets.TypeBeat/Beatmaps/LyricBeatmapDecoder.cs
-cbc3d8822d66f37e1b9302df5583cc46a268824b936667bd7d14eb76a723125c  typebeat.Game.Rulesets.TypeBeat/Beatmaps/LyricDifficulty.cs
+9cb3b290a32f84cf8c02b86543c0e3fb86b826434d6e23572f75c1f4ca5f0e79  typebeat.Game.Rulesets.TypeBeat/Beatmaps/LyricDifficulty.cs
 f1f27374091b9a2774e6d36df2d195a3dea2e8f7248b706bd7caf43ba676ca95  typebeat.Game.Rulesets.TypeBeat/Beatmaps/LyricOriginals.cs
 b2b572e31e68a8b76f58adebdd90d0135736ee8b751dfafde0bef10b601933c3  typebeat.Game.Rulesets.TypeBeat/Beatmaps/LyricPaceStatistics.cs
 acc25de820d1128dab084e4361f256c5cff376cf47d3655816584516bb8985a9  typebeat.Game.Rulesets.TypeBeat/Beatmaps/LyricWpmCurve.cs
@@ -70,7 +70,7 @@ a4358f393abaa23beafd8f6a76563e6f2d65885a63ee7c2a3497604946407840  typebeat.Game.
 54908e0035423ae1bff6440aa88b83054387a0b804e60d6ed2e76ba07abb7da4  typebeat.Game.Rulesets.TypeBeat/Scoring/TypeBeatHealthProcessor.cs
 bfbd0fd97d1a039d49e4856e473f4dfa7c1f031c034027279b0e015133d0f6fe  typebeat.Game.Rulesets.TypeBeat/Scoring/TypeBeatPerformanceCalculator.cs
 eb4325859f8550d8fd5d77b009da5134df76b2bd3797a1e2d89d9a09ec3260d7  typebeat.Game.Rulesets.TypeBeat/Scoring/TypeBeatScoreProcessor.cs
-c084ec5568a53c27bf76112a71cbb7db935a8691cf0b6a3c677ec7d5f5496c13  typebeat.Game.Rulesets.TypeBeat/TypeBeatDifficultyCalculator.cs
+a51c8f6d88a2324384104d04d37af2f83d18866778b2791b8aeb0d5554136c9b  typebeat.Game.Rulesets.TypeBeat/TypeBeatDifficultyCalculator.cs
 4d7e0899a54c74ae6ea570a83b7875ffdc7a2694b960540b6a64024e89994753  typebeat.Game.Rulesets.TypeBeat/UI/TypeBeatKeyGate.cs
 5c4baec5184a46435074c443dda02ee6d68de904fe75e91e19cc7cdc8dc7cae5  typebeat.Game.Rulesets.TypeBeat/UI/TypeBeatPlayfield.KeyHandler.cs
 29363147f3929b592b77870c546afb2f08171a8d6f555e49baff9b5aa8957fea  typebeat.Game.Rulesets.TypeBeat/UI/TypeBeatPlayfield.cs

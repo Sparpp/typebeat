@@ -14,8 +14,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
     /// <summary>
     /// End-to-end behavioural invariants for the difficulty v20 rework:
-    /// holds (the held key pressed again every half beat, as since v19), freestyle (anti-cheese vs
-    /// patterned/interleaved), unified rhythm (no cross-break stitching), and typability-based
+    /// holds (short fast holds > long static holds), freestyle (anti-cheese vs patterned/interleaved),
+    /// unified rhythm (no cross-break stitching, hold-release syncopation), and typability-based
     /// local repetition (asymmetric credit without global proportion distortion).
     /// </summary>
     [TestFixture]
@@ -44,60 +44,50 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void AHoldRatesAsItsKeyPressedEveryHalfBeat()
+        public void ShortFastHoldsAddMoreDifficultyThanLongSlowStaticHold()
         {
-            // At 500 ms a beat the key comes again at 250, 500 and 750 ms into a hold of 900 ms.
-            var plain = LyricDifficulty.ComputeDetail(new[] { makeLine(0, ("love", 1200, 1200, null), ("me", 400, 400, null)) });
-            var held = LyricDifficulty.ComputeDetail(new[] { makeLine(0, ("love", 1200, 1200, new WordHold(3, 300, 1200)), ("me", 400, 400, null)) });
-            var halfBeat = LyricDifficulty.ComputeDetail(new[] { makeLine(0, ("love", 1200, 1200, new WordHold(3, 300, 550)), ("me", 400, 400, null)) });
+            string[] pool = { "flame", "river", "cider", "amber", "otter", "nudge", "vivid", "query" };
 
-            Assert.Multiple(() =>
-            {
-                Assert.That(held.Cells, Is.EqualTo(plain.Cells + 3).Within(1e-9), "three more presses");
-                Assert.That(held.Stars, Is.GreaterThan(plain.Stars));
-                Assert.That(halfBeat.Stars, Is.EqualTo(plain.Stars), "a hold that ends within half a beat adds nothing");
-            });
-        }
+            var fastPlain = new List<LyricLine>();
+            var fastShortHolds = new List<LyricLine>();
 
-        [Test]
-        public void AHoldsPressesFallInTheSyllableTheyLandIn()
-        {
-            // The same hold in a syllable of eight seconds and in one of a single second: the same three presses,
-            // sharing the short syllable with its letters or not.
-            static double stars(WordHold hold) => LyricDifficulty.Compute(new[]
+            for (int l = 0; l < 4; l++)
             {
-                new LyricLine
+                double s = l * 2000;
+                var plainWords = new (string, double, double, WordHold?)[4];
+                var heldWords = new (string, double, double, WordHold?)[4];
+
+                for (int w = 0; w < 4; w++)
                 {
-                    RawText = "stayaway",
-                    StartTime = 0,
-                    EndTime = 9000,
-                    SingEndTime = 9000,
-                    Units = new[] { new TimedUnit { Text = "stayaway", StartTime = 0, EndTime = 9000, SyllableBoundaries = new[] { 8000.0 }, Objects = new WordObjects { Holds = new[] { hold } } } },
-                },
-            });
+                    string txt = pool[(l * 4 + w) % pool.Length];
+                    double ws = s + w * 450;
+                    plainWords[w] = (txt, 450, 450, null);
+                    heldWords[w] = (txt, 450, 450, new WordHold(txt.Length - 1, ws + 310, ws + 410));
+                }
 
-            Assert.That(stars(new WordHold(7, 8000, 9000)), Is.GreaterThan(stars(new WordHold(1, 1000, 2000)) * 1.3));
-        }
+                fastPlain.Add(makeLine(s, plainWords));
+                fastShortHolds.Add(makeLine(s, heldWords));
+            }
 
-        [Test]
-        public void AHeldFreestyleSlotTouchesNeitherTypabilityNorRepetition()
-        {
-            var plain = LyricDifficulty.ComputeDetail(new[] { makeLine(0, ("rhythm", 600, 600, null), ("&", 1400, 1400, null)) });
-            var held = LyricDifficulty.ComputeDetail(new[] { makeLine(0, ("rhythm", 600, 600, null), ("&", 1400, 1400, new WordHold(0, 600, 2000))) });
+            // A slow line with a single 6-second static hold should gain very little over the same line without a hold.
+            var slowPlain = new[] { makeLine(0, ("hold", 6000, 6000, null)) };
+            var slowLongHold = new[] { makeLine(0, ("hold", 6000, 6000, new WordHold(3, 0, 6000))) };
+
+            double fastGain = LyricDifficulty.Compute(fastShortHolds) - LyricDifficulty.Compute(fastPlain);
+            double slowGain = LyricDifficulty.Compute(slowLongHold) - LyricDifficulty.Compute(slowPlain);
 
             Assert.Multiple(() =>
             {
-                Assert.That(held.Cells, Is.EqualTo(plain.Cells + 5).Within(1e-9));
-                Assert.That(held.TypabilityMeanZ, Is.EqualTo(plain.TypabilityMeanZ).Within(1e-12));
-                Assert.That(held.TypabilityScoredFraction, Is.EqualTo(plain.TypabilityScoredFraction).Within(1e-12));
-                Assert.That(held.UniqueMemorizableCharacters, Is.EqualTo(plain.UniqueMemorizableCharacters));
+                Assert.That(fastGain, Is.GreaterThan(0.10), "short fast holds must add meaningful difficulty");
+                Assert.That(slowGain, Is.LessThan(0.10), "a single long static hold in a slow section must not inflate SR");
+                Assert.That(fastGain, Is.GreaterThan(slowGain), "short fast holds must outweigh a slow static hold");
             });
         }
 
         [Test]
-        public void PatternedFreestyleOutratesUniformFreestyleSpam()
+        public void PatternedAndHoldFreestyleOutratesUniformFreestyleSpam()
         {
-            // Steady uniform freestyle spam (160ms/key, no rhythm changes).
+            // Steady uniform freestyle spam (160ms/key, no holds, no rhythm changes).
             var spamUnits = new List<TimedUnit>();
             for (int i = 0; i < 48; i++)
                 spamUnits.Add(new TimedUnit { Text = "&", StartTime = i * 160, EndTime = i * 160 + 140 });
@@ -114,14 +104,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 },
             };
 
-            // Syncopated freestyle pattern over the same total span.
+            // Syncopated freestyle pattern with short holds over the same total span.
             var patternUnits = new List<TimedUnit>();
             double t = 0;
             double[] iois = { 120, 120, 260, 110, 150, 220 };
             for (int i = 0; i < 48; i++)
             {
                 double dt = iois[i % iois.Length];
-                patternUnits.Add(new TimedUnit { Text = "&", StartTime = t, EndTime = t + dt - 10 });
+                bool held = i % 3 == 2;
+                var objs = held
+                    ? new WordObjects { Holds = new[] { new WordHold(0, t, t + dt - 40) } }
+                    : WordObjects.None;
+                patternUnits.Add(new TimedUnit { Text = "&", StartTime = t, EndTime = t + dt - 10, Objects = objs });
                 t += dt;
             }
 
@@ -143,8 +137,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.Multiple(() =>
             {
                 Assert.That(spamRes.ComplexityLoad, Is.LessThan(0.01), "uniform freestyle spam should carry near-zero rhythm load");
-                Assert.That(patRes.ComplexityLoad, Is.GreaterThan(1.0), "syncopated freestyle should register real rhythm load");
-                Assert.That(patRes.Stars, Is.GreaterThan(spamRes.Stars), "syncopated freestyle must rate above uniform spam");
+                Assert.That(patRes.ComplexityLoad, Is.GreaterThan(1.0), "syncopated freestyle with holds should register real rhythm load");
+                Assert.That(patRes.Stars, Is.GreaterThan(spamRes.Stars + 0.5), "syncopated freestyle + holds must rate clearly above uniform spam");
             });
         }
 
@@ -423,6 +417,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(fastDouble, Is.GreaterThan(fastAlt), "fast same-key double taps must rate harder than alternating strokes at the same speed");
                 Assert.That(fastDouble / fastAlt, Is.GreaterThan(slowDouble / slowAlt),
                     "the double-tap speed limit must matter proportionally more at high speed than slow speed");
+            });
+        }
+
+        [Test]
+        public void AHeldFreestyleSlotTouchesNeitherTypabilityNorRepetition()
+        {
+            var plain = LyricDifficulty.ComputeDetail(new[] { makeLine(0, ("rhythm", 600, 600, null), ("&", 400, 400, null), ("me", 400, 400, null)) });
+            var held = LyricDifficulty.ComputeDetail(new[] { makeLine(0, ("rhythm", 600, 600, null), ("&", 400, 400, new WordHold(0, 600, 900)), ("me", 400, 400, null)) });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(held.Stars, Is.GreaterThan(plain.Stars), "the hold itself counts");
+                Assert.That(held.TypabilityMeanZ, Is.EqualTo(plain.TypabilityMeanZ).Within(1e-12));
+                Assert.That(held.TypabilityScoredFraction, Is.EqualTo(plain.TypabilityScoredFraction).Within(1e-12));
+                Assert.That(held.UniqueMemorizableCharacters, Is.EqualTo(plain.UniqueMemorizableCharacters));
             });
         }
 

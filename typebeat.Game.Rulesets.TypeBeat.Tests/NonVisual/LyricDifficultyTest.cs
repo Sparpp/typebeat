@@ -396,8 +396,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// single freestyle marker, and the freestyle weight is a cell COUNT, so all of them are
         /// bit-identical whatever that weight is set to.
         ///
-        /// <para>Every fixture repeats a pool of twelve words, so each reading carries the repetition cut
-        /// (the whole quarter on the two long ones, about a fifth on the short one).</para>
+        /// <para>Every fixture repeats a pool of twelve words, so each reading carries the relief repeated
+        /// text gets.</para>
         /// </summary>
         [Test]
         public void AMapWithNoFreestyleSlotsRatesBitIdenticallyToBeforeTheyWerePriced()

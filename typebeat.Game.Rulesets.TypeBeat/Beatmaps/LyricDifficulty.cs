@@ -76,6 +76,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// <summary>Maps longer than this (at the selected rate) are refused rather than rated.</summary>
         private const double max_map_seconds = 1800;
 
+        /// <summary>A hold span on a word, in real playback milliseconds.</summary>
+        internal readonly record struct HoldSpan(double StartMs, double EndMs, int RawChar);
+
         /// <summary>
         /// One word reduced to what the timeline and the complexity scan need: when it is sung, for
         /// how long, how many cells it costs, the lyric line it belongs to, its own text (the
@@ -108,20 +111,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             public readonly bool Scored;
             public readonly double ExtraInputs;
 
-            /// <summary>The word's hold repeats in real time, ascending, or null when it has none. Each is a press of its own.</summary>
+            /// <summary>Legacy hold repeats in real time, ascending, or null when it has none.</summary>
             public readonly double[]? Repeats;
 
-            /// <summary>
-            /// The <see cref="Repeats"/> of the word's held freestyle slots, or null when it has none. Each is a
-            /// whole press like any other repeat, but it has no letter, so it counts towards
-            /// <see cref="FreestyleDemandCells"/> and neither typability nor repetition reads it.
-            /// </summary>
-            public readonly double[]? FreestyleRepeats;
+            /// <summary>Rated holds on this word in real playback milliseconds, or null when it has none.</summary>
+            public readonly HoldSpan[]? Holds;
 
             public double End => Start + Span;
 
             public Word(double start, double span, double cells, int lineIndex, string token, double[]? groups, double z, bool scored, double[]? groupEnds = null, double extraInputs = 0,
-                        double[]? repeats = null, double demandCells = -1, double noveltyRank = 1, double freestyleDemandCells = 0, double[]? freestyleRepeats = null)
+                        double[]? repeats = null, double demandCells = -1, double noveltyRank = 1, HoldSpan[]? holds = null, double freestyleDemandCells = 0)
             {
                 Start = start;
                 Span = span;
@@ -137,7 +136,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 Scored = scored;
                 ExtraInputs = extraInputs;
                 Repeats = repeats;
-                FreestyleRepeats = freestyleRepeats;
+                Holds = holds;
             }
         }
 
@@ -392,21 +391,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             return lo >= binCount ? table[binCount] : table[lo] + (table[lo + 1] - table[lo]) * (x - lo);
         }
 
-        private readonly record struct WordPress(double TimeMs, bool IsFs, bool IsPoint);
+        private readonly record struct WordPress(double TimeMs, bool IsFs, bool IsPoint, bool IsHeld, double HoldEndMs);
 
         /// <summary>
-        /// Extracts point targets and freestyle flags for one word's typed characters.
-        /// Shared by smart freestyle demand weighting and the unified rhythmic event stream.
+        /// Extracts point targets, freestyle flags, and hold bounds for one word's typed characters.
+        /// Shared by smart freestyle demand weighting, hold-gap timing, and the unified rhythmic event stream.
         /// </summary>
         private static List<WordPress> ExtractWordPresses(Word word, bool literate)
         {
-            var typedChars = new List<char>(word.Token.Length);
+            var typedChars = new List<(char Ch, int RawIdx)>(word.Token.Length);
 
-            foreach (char c in word.Token)
+            for (int ci = 0; ci < word.Token.Length; ci++)
             {
+                char c = word.Token[ci];
+
                 if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
                     || (literate && Typeability.IsPunctuation(c)) || Typeability.IsFreestyle(c))
-                    typedChars.Add(c);
+                    typedChars.Add((c, ci));
             }
 
             int count = typedChars.Count;
@@ -414,6 +415,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
             if (count == 0)
                 return presses;
+
+            Dictionary<int, HoldSpan>? holdByRawChar = null;
+
+            if (word.Holds is { Length: > 0 })
+            {
+                holdByRawChar = new Dictionary<int, HoldSpan>(word.Holds.Length);
+
+                foreach (HoldSpan h in word.Holds)
+                    holdByRawChar[h.RawChar] = h;
+            }
 
             bool authored = word.Groups != null && word.Groups.Length >= 2;
             int segments = authored ? word.Groups!.Length : NaturalSyllables(word.Token);
@@ -438,11 +449,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     ? start + j * (end - start) / count
                     : (idxHi <= idxLo ? lo : lo + (j - idxLo) / (idxHi - idxLo) * (hi - lo));
 
-                bool isFs = Typeability.IsFreestyle(typedChars[j]);
+                bool isFs = Typeability.IsFreestyle(typedChars[j].Ch);
                 bool firstOfGroup = j == 0 || (segments > 0 && g != Math.Min(segments - 1, (j - 1) * segments / count));
                 bool isPoint = segments == 0 || isFs || firstOfGroup;
 
-                presses.Add(new WordPress(pt, isFs, isPoint));
+                bool isHeld = false;
+                double holdEnd = 0;
+
+                if (holdByRawChar != null && holdByRawChar.TryGetValue(typedChars[j].RawIdx, out HoldSpan h))
+                {
+                    isHeld = true;
+                    pt = h.StartMs;
+                    holdEnd = h.EndMs;
+                    isPoint = true;
+                }
+
+                presses.Add(new WordPress(pt, isFs, isPoint, isHeld, holdEnd));
             }
 
             return presses;
@@ -450,7 +472,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
         /// <summary>
         /// Builds the unified rhythmic event stream (word/syllable onsets, point-timed freestyle &amp;
-        /// stretch cells, and every hold repeat as the press it is) for <see cref="RhythmicComplexity.ScanEvents"/>.
+        /// stretch cells, hold starts, and explicit hold releases) for <see cref="RhythmicComplexity.ScanEvents"/>.
         /// </summary>
         internal static List<RhythmicComplexity.EventPoint> BuildEvents(IReadOnlyList<Word> words, bool literate)
         {
@@ -464,28 +486,40 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 {
                     WordPress p = presses[pi];
 
-                    if (!p.IsPoint)
-                        continue;
-
-                    int spanChars = 1;
-
-                    if (!p.IsFs)
+                    if (p.IsPoint)
                     {
-                        int nextPi = pi + 1;
+                        int spanChars = 1;
 
-                        while (nextPi < presses.Count && !presses[nextPi].IsPoint)
-                            nextPi++;
+                        if (!p.IsFs && !p.IsHeld)
+                        {
+                            int nextPi = pi + 1;
 
-                        spanChars = Math.Max(1, nextPi - pi);
+                            while (nextPi < presses.Count && !presses[nextPi].IsPoint)
+                                nextPi++;
+
+                            spanChars = Math.Max(1, nextPi - pi);
+                        }
+
+                        events.Add(new RhythmicComplexity.EventPoint(
+                            p.TimeMs,
+                            p.IsHeld,
+                            false,
+                            p.IsFs,
+                            p.IsHeld ? Math.Max(0, p.HoldEndMs - p.TimeMs) : 0,
+                            spanChars));
                     }
 
-                    events.Add(new RhythmicComplexity.EventPoint(p.TimeMs, p.IsFs, spanChars));
-                }
-
-                if (word.Repeats != null)
-                {
-                    foreach (double repeat in word.Repeats)
-                        events.Add(new RhythmicComplexity.EventPoint(repeat, false));
+                    if (p.IsHeld)
+                    {
+                        double durMs = Math.Max(1.0, p.HoldEndMs - p.TimeMs);
+                        events.Add(new RhythmicComplexity.EventPoint(
+                            p.HoldEndMs,
+                            false,
+                            true,
+                            p.IsFs,
+                            durMs,
+                            1));
+                    }
                 }
             }
 
@@ -515,7 +549,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
         /// <summary>
         /// The map's cells on the timeline: base cell prefix, demand cell prefix (with smart freestyle
-        /// weighting), novelty-weighted length prefix, and character-weighted typability prefixes. Built in one place so the rating and Target WPM
+        /// weighting and explicit hold-release demand blocks), novelty-weighted length prefix, and
+        /// character-weighted typability prefixes. Built in one place so the rating and Target WPM
         /// scan share one timeline geometry.
         /// </summary>
         private static void BuildTimeline(
@@ -543,16 +578,49 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             preZ = new double[nb + 1];
             preScored = new double[nb + 1];
 
+            bool anyHolds = false;
+
+            foreach (Word w in words)
+            {
+                if (w.Holds is { Length: > 0 })
+                {
+                    anyHolds = true;
+                    break;
+                }
+            }
+
+            List<double>? allOnsetTimes = null;
+
+            if (anyHolds)
+            {
+                allOnsetTimes = new List<double>(words.Count * 4);
+
+                foreach (Word w in words)
+                {
+                    foreach (WordPress p in ExtractWordPresses(w, literate))
+                        allOnsetTimes.Add(p.TimeMs);
+                }
+
+                allOnsetTimes.Sort();
+            }
+
+            double NextOnsetAfter(double timeMs)
+            {
+                if (allOnsetTimes == null || allOnsetTimes.Count == 0)
+                    return 5000.0;
+
+                int idx = allOnsetTimes.BinarySearch(timeMs + 1.0);
+                if (idx < 0)
+                    idx = ~idx;
+
+                return idx < allOnsetTimes.Count ? allOnsetTimes[idx] - timeMs : 5000.0;
+            }
+
             foreach (Word w in words)
             {
                 int pressCount = (int)Math.Round(TypeableCellCount(w.Token, literate));
                 double fsDemand = Math.Min(w.DemandCells, w.FreestyleDemandCells);
                 double fixedDemand = Math.Max(0, w.DemandCells - fsDemand);
-
-                // A word's own cells are shared out by how many characters each syllable has; a hold repeat is
-                // a press at its own time, so it belongs whole to the syllable it lands in.
-                double repeats = w.Repeats?.Length ?? 0;
-                double fsRepeats = w.FreestyleRepeats?.Length ?? 0;
 
                 // Freestyle demand is excluded from both repetition discounting and typability scoring.
                 if (w.Groups != null && w.Groups.Length >= 2 && pressCount >= 2)
@@ -577,16 +645,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                                 segCount++;
                         }
 
-                        double frac = (double)segCount / pressCount;
-                        double segRepeats = RepeatsInGroup(w.Repeats, w.Groups, g);
-                        double segFsRepeats = RepeatsInGroup(w.FreestyleRepeats, w.Groups, g);
-                        double segBase = (w.Cells - repeats) * frac + segRepeats;
-                        double segDemand = (w.DemandCells - repeats) * frac + segRepeats;
-                        double segFixed = (fixedDemand - (repeats - fsRepeats)) * frac + (segRepeats - segFsRepeats);
-                        double segFs = (fsDemand - fsRepeats) * frac + segFsRepeats;
-
-                        if (segCount == 0 && segRepeats == 0)
+                        if (segCount == 0)
                             continue;
+
+                        double frac = (double)segCount / pressCount;
+                        double segBase = w.Cells * frac;
+                        double segDemand = w.DemandCells * frac;
+                        double segFixed = fixedDemand * frac;
+                        double segFs = fsDemand * frac;
 
                         AddMassToPrefix(pre, sLo, sHi, segBase, t0, nb, binMs);
                         AddMassToPrefix(preDemand, sLo, sHi, segDemand, t0, nb, binMs);
@@ -617,6 +683,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                             AddMassToPrefix(preScored, w.Start, w.End, fixedDemand, t0, nb, binMs);
                     }
                 }
+
+                // Explicit hold release/coordination demand placed around each hold's release window.
+                if (w.Holds is { Length: > 0 })
+                {
+                    foreach (HoldSpan h in w.Holds)
+                    {
+                        double durMs = Math.Max(1.0, h.EndMs - h.StartMs);
+                        double gapNext = Math.Max(0, NextOnsetAfter(h.EndMs));
+                        double holdCost = settings.hold_base_cost
+                            + settings.hold_short_bonus * Math.Exp(-durMs / settings.hold_short_tau_ms)
+                            + settings.hold_tight_bonus * Math.Exp(-gapNext / settings.hold_gap_tau_ms);
+
+                        double bEnd = h.EndMs;
+                        double bStart = Math.Max(h.StartMs, bEnd - Math.Min(durMs, settings.hold_release_spread_ms));
+
+                        if (bEnd - bStart < minSpanMs)
+                            bStart = bEnd - minSpanMs;
+
+                        bool isFreestyleHold = h.RawChar >= 0 && h.RawChar < w.Token.Length && Typeability.IsFreestyle(w.Token[h.RawChar]);
+
+                        AddMassToPrefix(preDemand, bStart, bEnd, holdCost, t0, nb, binMs);
+                        AddMassToPrefix(preNov, bStart, bEnd, holdCost, t0, nb, binMs);
+
+                        if (!isFreestyleHold)
+                        {
+                            AddMassToPrefix(preTypWeight, bStart, bEnd, holdCost, t0, nb, binMs);
+                            AddMassToPrefix(preZ, bStart, bEnd, holdCost * w.Z, t0, nb, binMs);
+
+                            if (w.Scored)
+                                AddMassToPrefix(preScored, bStart, bEnd, holdCost, t0, nb, binMs);
+                        }
+                    }
+                }
             }
 
             for (int i = 0; i < nb; i++)
@@ -628,23 +727,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 preZ[i + 1] = preZ[i] + preZ[i + 1];
                 preScored[i + 1] = preScored[i] + preScored[i + 1];
             }
-        }
-
-        /// <summary>How many hold repeats land in one group of a word: from its start until the next one starts.</summary>
-        private static double RepeatsInGroup(double[]? repeats, double[] groups, int group)
-        {
-            if (repeats == null)
-                return 0;
-
-            int count = 0;
-
-            foreach (double repeat in repeats)
-            {
-                if ((group == 0 || repeat >= groups[group]) && (group == groups.Length - 1 || repeat < groups[group + 1]))
-                    count++;
-            }
-
-            return count;
         }
 
         /// <summary>
@@ -898,6 +980,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             {
                 t0 = Math.Min(t0, w.Start);
                 t1 = Math.Max(t1, w.End);
+
+                if (w.Holds is { Length: > 0 })
+                {
+                    foreach (HoldSpan h in w.Holds)
+                    {
+                        t0 = Math.Min(t0, h.StartMs);
+                        t1 = Math.Max(t1, h.EndMs);
+                    }
+                }
             }
 
             if ((t1 - t0) / 1000.0 > max_map_seconds)
@@ -1247,18 +1338,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     if (j < line.Units.Count && PolyglotDifficulty.SegmentsFor(line.Units[j]) is { Count: > 0 } segments)
                         inputSegments[words.Count] = segments;
 
-                    // WORD OBJECTS: each hold adds its repeats as presses of their own.
+                    // WORD OBJECTS: explicit hold spans in real playback milliseconds (replaces half-beat fake repeats).
                     TimedUnit? objectsUnit = j < line.Units.Count && !line.Units[j].Objects.IsEmpty ? line.Units[j] : null;
-                    var pressed = objectsUnit == null
-                        ? Array.Empty<(double Time, bool Freestyle)>()
-                        : RatedHolds(objectsUnit, token)
-                          .SelectMany(h => HoldRepeats(h, beatLengthAt).Select(t => (Time: t / rate, Freestyle: Typeability.IsFreestyle(token[h.Char]))))
-                          .OrderBy(p => p.Time).ToArray();
-                    double[]? repeats = pressed.Length > 0 ? pressed.Select(p => p.Time).ToArray() : null;
-                    double[]? freestyleRepeats = pressed.Any(p => p.Freestyle) ? pressed.Where(p => p.Freestyle).Select(p => p.Time).ToArray() : null;
+                    HoldSpan[]? holds = objectsUnit == null
+                        ? null
+                        : RatedHolds(objectsUnit, token).Select(h => new HoldSpan(h.StartTime / rate, h.EndTime / rate, h.Char)).ToArray();
 
-                    double fsBaseMass = settings.freestyle * freestyle + (freestyleRepeats?.Length ?? 0);
-                    double cellMass = chars + settings.freestyle * freestyle + (repeats?.Length ?? 0);
+                    if (holds is { Length: 0 })
+                        holds = null;
+
+                    double fsBaseMass = settings.freestyle * freestyle;
+                    double cellMass = chars + fsBaseMass;
                     double wordSpanMs = Math.Max(unitEnd - unitStart, spanFloorMs) / rate;
                     double doubleTapDemand = 0;
 
@@ -1315,11 +1405,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                         !pureFreestyle && scored,
                         groupEnds,
                         j < line.Units.Count ? PolyglotDifficulty.ExtraInputs(line.Units[j]) : 0,
-                        repeats,
+                        repeats: null,
                         demandCells: cellMass + doubleTapDemand,
                         noveltyRank: novRank,
-                        freestyleDemandCells: fsBaseMass,
-                        freestyleRepeats: freestyleRepeats));
+                        holds: holds,
+                        freestyleDemandCells: fsBaseMass));
                 }
 
                 if (!literate)
@@ -1332,7 +1422,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 if (literate && i + 1 < words.Count && words[i + 1].LineIndex == words[i].LineIndex)
                 {
                     Word w = words[i];
-                    words[i] = new Word(w.Start, w.Span, w.Cells + 1, w.LineIndex, w.Token, w.Groups, w.Z, w.Scored, w.GroupEnds, w.ExtraInputs, w.Repeats, w.DemandCells + 1, w.NoveltyRank, w.FreestyleDemandCells, w.FreestyleRepeats);
+                    words[i] = new Word(w.Start, w.Span, w.Cells + 1, w.LineIndex, w.Token, w.Groups, w.Z, w.Scored, w.GroupEnds, w.ExtraInputs, w.Repeats, w.DemandCells + 1, w.NoveltyRank, w.Holds, w.FreestyleDemandCells);
                 }
             }
 
@@ -1432,7 +1522,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                         if (extraDemand > 0)
                         {
                             words[i] = new Word(w.Start, w.Span, w.Cells, w.LineIndex, w.Token, w.Groups, w.Z, w.Scored,
-                                w.GroupEnds, w.ExtraInputs, w.Repeats, w.DemandCells + extraDemand, w.NoveltyRank, fsMass + (w.FreestyleRepeats?.Length ?? 0), w.FreestyleRepeats);
+                                w.GroupEnds, w.ExtraInputs, w.Repeats, w.DemandCells + extraDemand, w.NoveltyRank, w.Holds, fsMass);
                         }
                     }
                 }
@@ -1511,7 +1601,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 Word word = words[index];
                 words[index] = new Word(word.Start, word.Span, word.Cells + 1, word.LineIndex,
                     word.Token, word.Groups, word.Z, word.Scored, word.GroupEnds, word.ExtraInputs, word.Repeats,
-                    word.DemandCells + 1, word.NoveltyRank, word.FreestyleDemandCells, word.FreestyleRepeats);
+                    word.DemandCells + 1, word.NoveltyRank, word.Holds, word.FreestyleDemandCells);
             }
         }
 

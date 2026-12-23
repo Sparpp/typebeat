@@ -8,13 +8,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 {
     /// <summary>
     /// Unified rhythmic-complexity scan over timed musical events (word/syllable onsets, point-timed
-    /// freestyle/stretch keypresses, and the presses a hold stands for).
+    /// freestyle/stretch keypresses, and hold starts &amp; releases).
     ///
     /// <para>Unlike the legacy three-point press scan, real breaks longer than
     /// <see cref="DefaultBreakMs"/> reset rhythmic continuity instead of stitching lines across
-    /// instrumental silence. Rhythm load comes from cadence-weighted inter-onset-interval (IOI) ratio
-    /// changes (syncopation, subdivision switches, accelerations), with judgement-window slack so
-    /// steady rhythms and small timing wobble pay nothing.</para>
+    /// instrumental silence. Rhythm load comes from:
+    /// <list type="bullet">
+    /// <item><description>cadence-weighted inter-onset-interval (IOI) ratio changes (syncopation,
+    /// subdivision switches, accelerations), with judgement-window slack so steady rhythms and
+    /// small timing wobble pay nothing;</description></item>
+    /// <item><description>tap &lt;-&gt; hold state transitions and short hold releases at high cadence
+    /// (decayed by hold duration so long static holds pay essentially zero).</description></item>
+    /// </list>
+    /// </para>
     /// </summary>
     public static class RhythmicComplexity
     {
@@ -33,13 +39,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// <summary>Default timing slack (ms) absorbed by judgement windows before charging syncopation.</summary>
         public const double DefaultSlackMs = 35.0;
 
-        /// <summary>Extra slack multiplier on freestyle pairs, matching <c>SyncWindows.FREESTYLE_WINDOW_SCALE = 2</c>.</summary>
+        /// <summary>Hold releases within this window (ms) before the next onset merge into a single handoff event.</summary>
+        public const double HoldHandoffMergeMs = 65.0;
+
+        /// <summary>Extra slack multiplier on plain (non-hold) freestyle pairs, matching <c>SyncWindows.FREESTYLE_WINDOW_SCALE = 2</c>.</summary>
         public const double PlainFreestyleSlackMultiplier = 2.2;
 
         /// <summary>One timed event in the unified rhythmic stream.</summary>
         public readonly record struct EventPoint(
             double TimeMs,
+            bool IsHoldStart,
+            bool IsHoldRelease,
             bool IsFreestyle,
+            double HoldDurationMs,
             int SpanChars = 1);
 
         /// <summary>One interval's measured rhythm load, spread across [<see cref="StartMs"/>, <see cref="EndMs"/>].</summary>
@@ -53,14 +65,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
         /// <summary>
         /// Scans a unified event stream and returns per-interval rhythm loads plus their total.
-        /// Events need not arrive sorted; near-simultaneous events (&lt; 5 ms) are coalesced before
-        /// measuring IOIs.
+        /// Events need not arrive sorted; near-simultaneous events (&lt; 5 ms) and tight hold-to-press
+        /// handoffs (&lt;= <see cref="HoldHandoffMergeMs"/>) are coalesced before measuring IOIs.
         /// </summary>
         public static double ScanEvents(
             IReadOnlyList<EventPoint> rawEvents,
             double breakMs,
             double slackMs,
             double armSlackMultiplier,
+            double holdSwitchWeight,
             List<IntervalLoad> into)
         {
             into.Clear();
@@ -71,7 +84,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             var sorted = new List<EventPoint>(rawEvents);
             sorted.Sort((a, b) => a.TimeMs.CompareTo(b.TimeMs));
 
-            // Coalesce near-simultaneous events (< 5 ms).
+            // Coalesce near-simultaneous events (< 5 ms) and merge hold releases that hand off
+            // directly into the next press so a tight handoff is scored as a hold transition
+            // rather than a phantom micro-IOI spike.
             var ev = new List<EventPoint>(sorted.Count);
 
             foreach (EventPoint e in sorted)
@@ -79,7 +94,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 if (ev.Count > 0 && Math.Abs(e.TimeMs - ev[^1].TimeMs) < 5.0)
                 {
                     EventPoint prev = ev[^1];
-                    ev[^1] = prev with { SpanChars = Math.Max(prev.SpanChars, e.SpanChars) };
+                    ev[^1] = prev with
+                    {
+                        IsHoldStart = prev.IsHoldStart || e.IsHoldStart,
+                        IsHoldRelease = prev.IsHoldRelease || e.IsHoldRelease,
+                        HoldDurationMs = Math.Max(prev.HoldDurationMs, e.HoldDurationMs),
+                        SpanChars = Math.Max(prev.SpanChars, e.SpanChars),
+                    };
+                }
+                else if (ev.Count > 0 && ev[^1].IsHoldRelease && !e.IsHoldRelease && (e.TimeMs - ev[^1].TimeMs) <= HoldHandoffMergeMs)
+                {
+                    EventPoint prev = ev[^1];
+                    ev[^1] = e with
+                    {
+                        IsHoldRelease = true,
+                        HoldDurationMs = Math.Max(prev.HoldDurationMs, e.HoldDurationMs),
+                    };
                 }
                 else
                 {
@@ -96,9 +126,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 if (dt <= 5.0 || dt > breakMs)
                     continue;
 
+                double rateHz = 1000.0 / dt;
+                double cadenceWeight = Math.Pow(Math.Min(1.0, rateHz / 8.0), 1.25);
                 double rScore = 0;
 
-                // IOI ratio change (syncopation / subdivision switch / acceleration).
+                // (a) IOI ratio change (syncopation / subdivision switch / acceleration).
                 // Skip cross-granularity comparisons between a multi-char regular word span and a
                 // single-key freestyle tap interval.
                 if (i >= 2)
@@ -110,7 +142,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     if (!mixedGranularity && dtPrev > 5.0 && dtPrev <= breakMs)
                     {
                         double absDiff = Math.Abs(dt - dtPrev);
-                        bool plainFsPair = ev[i].IsFreestyle && ev[i - 1].IsFreestyle;
+                        bool plainFsPair = ev[i].IsFreestyle && ev[i - 1].IsFreestyle
+                                           && !ev[i].IsHoldStart && !ev[i].IsHoldRelease
+                                           && !ev[i - 1].IsHoldStart && !ev[i - 1].IsHoldRelease;
                         double slack = (plainFsPair ? slackMs * PlainFreestyleSlackMultiplier : slackMs) * armSlackMultiplier;
 
                         if (absDiff > slack)
@@ -122,6 +156,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                             rScore += logRatio * eff * pairCadence;
                         }
                     }
+                }
+
+                // (b) Tap <-> Hold state transition & short hold release control.
+                bool prevHold = ev[i - 1].IsHoldStart || ev[i - 1].IsHoldRelease;
+                bool curHold = ev[i].IsHoldStart || ev[i].IsHoldRelease;
+
+                if (ev[i].IsHoldRelease)
+                {
+                    double shortFactor = Math.Exp(-ev[i].HoldDurationMs / 450.0);
+                    rScore += holdSwitchWeight * shortFactor * cadenceWeight;
+                }
+                else if (prevHold != curHold)
+                {
+                    rScore += 0.5 * holdSwitchWeight * cadenceWeight;
                 }
 
                 if (rScore > 0)
