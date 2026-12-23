@@ -24,9 +24,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
     /// </summary>
     public static class OszPackager
     {
-        /// <summary>Creator tag stamped into generated maps' [Metadata].</summary>
-        public const string CREATOR = "typebeat-lyriclab";
-
         /// <summary>
         /// Zips a self-contained .osz: generated .osu (with computed preview/lead-in), the original
         /// audio, and provenance (timing.json + lyrics.txt). Overwrites <paramref name="oszPath"/>.
@@ -46,12 +43,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// and the <c>Languages:</c> line the whole list, written only when it names more than one, so a
         /// one-language list packages byte for byte as <paramref name="language"/> alone did. The optional progress callback receives the
         /// import summary line (the words that could not be romanised), which also comes back as
-        /// <see cref="LyricImportResult.Notice"/>.
+        /// <see cref="LyricImportResult.Notice"/>. <paramref name="creator"/> is the [Metadata] creator,
+        /// null for <see cref="LyricImportExtensions.PLACEHOLDER_CREATOR"/>.
         /// </remarks>
         public static LyricImportResult PackageOsz(string oszPath, string artist, string title, string audioSourcePath, string timingJson, string lyricsContent,
                                                    string? videoSourcePath = null, string? language = null, Action<string>? progress = null,
-                                                   string? vocalsStemSourcePath = null, IReadOnlyList<BeatmapLanguage>? languages = null)
+                                                   string? vocalsStemSourcePath = null, IReadOnlyList<BeatmapLanguage>? languages = null, string? creator = null)
         {
+            creator ??= LyricImportExtensions.PLACEHOLDER_CREATOR;
+
             try
             {
                 if (LyricImportExtensions.IsVideo(audioSourcePath))
@@ -93,7 +93,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 // The import boundary (backlog 255, backlog 445): backing vocals leave the TYPED lyric
                 // HERE and become the lines' backing vocals, because the decode reads a bracket as a literal mark.
                 // The provenance timing.json written below keeps the aligner's text untouched.
-                string osuText = LyricOsuFormat.GenerateOsu(artist, title, audioFilename, CREATOR, TimingJsonPostProcess.ExtractBackingVocalLines(timingJson),
+                string osuText = LyricOsuFormat.GenerateOsu(artist, title, audioFilename, creator, TimingJsonPostProcess.ExtractBackingVocalLines(timingJson),
                     previewTime, audioLeadIn, videoFilename: videoFilename, language: string.IsNullOrEmpty(offeredLanguage) ? null : offeredLanguage,
                     languages: languageList);
 
@@ -102,7 +102,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                 using (var archive = ZipFile.Open(oszPath, ZipArchiveMode.Create))
                 {
-                    string osuName = $"{LyricMapImporter.SanitizeFolderName(artist)} - {LyricMapImporter.SanitizeFolderName(title)} ({CREATOR}) [typebeat]{typebeat.Game.IO.TypeBeatFileExtensions.DIFFICULTY_WRITTEN}";
+                    string osuName = $"{LyricMapImporter.SanitizeFolderName(artist)} - {LyricMapImporter.SanitizeFolderName(title)} ({LyricMapImporter.SanitizeFolderName(creator)}) [typebeat]{typebeat.Game.IO.TypeBeatFileExtensions.DIFFICULTY_WRITTEN}";
 
                     var osuEntry = archive.CreateEntry(osuName);
                     using (var writer = new StreamWriter(osuEntry.Open()))

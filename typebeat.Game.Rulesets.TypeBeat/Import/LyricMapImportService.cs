@@ -74,12 +74,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (BeatmapLanguageExtensions.Normalise(languages).Count == 0)
                 return LyricImportResult.Fail("select a language before importing");
 
+            string? creator = Creator(api);
             string? demucsDir = isolateVocals ? await demucsDirForRunAsync(progress, token).ConfigureAwait(false) : null;
 
             return await LyricMapImporter.BuildOszAsync(audioPath, lyricsPath, artist, title, effectiveConfiguredPath(), StartDirectories(), progress, token,
                 useAutomaticAlignment, languages: languages, highQualityAlignment: HighQualityAlignment(config()), vocalMode: vocalMode,
                 requiredAlignerVersion: ShippedVersion, remoteAlign: useServerAligner ? ServerAligner(api) : null, isolateVocals: isolateVocals,
-                demucsDir: demucsDir).ConfigureAwait(false);
+                demucsDir: demucsDir, creator: creator).ConfigureAwait(false);
         }
 
         public Task<(LyricImportResult Result, string? TimingJson)> ProduceTimingJsonAsync(
@@ -93,6 +94,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         public Bindable<bool>? ServerAlignerPreference => config()?.GetBindable<bool>(TypeBeatRulesetSetting.UseServerAligner);
 
         public Bindable<bool>? IsolateVocalsPreference => config()?.GetBindable<bool>(TypeBeatRulesetSetting.IsolateVocalsOnImport);
+
+        /// <summary>
+        /// Who an imported map is credited to: the signed-in player. Null until the login has gone through,
+        /// because what the session names before that is what was typed to sign in, which may be an email address.
+        /// </summary>
+        internal static string? Creator(IAPIProvider? api) => api?.State.Value == APIState.Online ? api.LocalUser.Value.Username : null;
 
         /// <summary>
         /// The server rung for an import that opted in (backlog 413). Never null once asked for: with

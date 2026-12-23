@@ -18,6 +18,7 @@ using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit.Submission;
+using typebeat.Game.Screens.ImportLyrics;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
@@ -124,6 +125,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(Encoding.UTF8.GetString(saved), Does.Contain("ReviewEdits: some-notes"));
             Assert.That(Encoding.UTF8.GetString(readAllBytes(archive.GetStream("map.osu"))), Does.Not.Contain("ReviewEdits"));
+        }
+
+        /// <summary>
+        /// The lyric import's placeholder creator becomes the uploader, the only creator the server takes.
+        /// A creator the mapper typed is never replaced.
+        /// </summary>
+        [TestCase(LyricImportExtensions.PLACEHOLDER_CREATOR, "Some Mapper", "Some Mapper")]
+        [TestCase(LyricImportExtensions.PLACEHOLDER_CREATOR, null, LyricImportExtensions.PLACEHOLDER_CREATOR)]
+        [TestCase("Somebody Else", "Some Mapper", "Somebody Else")]
+        public void OnlyThePlaceholderCreatorBecomesTheUploader(string creator, string? uploader, string expected)
+        {
+            using var storage = new TemporaryNativeStorage($"submission-export-{Guid.NewGuid()}");
+
+            var beatmap = buildBeatmap();
+            beatmap.Metadata.Author = new RealmUser { Username = creator };
+
+            var setInfo = buildSetInfo(storage, beatmap, beatmapOnlineId: 555, out _);
+
+            using var package = new MemoryStream();
+            new SubmissionBeatmapExporter(storage, new PutBeatmapSetResponse { BeatmapSetId = 777, BeatmapIds = new[] { 555u } }, uploader).ExportToStream(setInfo, package, null);
+            package.Seek(0, SeekOrigin.Begin);
+            using var archive = new ZipArchiveReader(package);
+
+            Assert.That(decode(Encoding.UTF8.GetString(readAllBytes(archive.GetStream("map.osu")))).Metadata.Author.Username, Is.EqualTo(expected));
         }
 
         [TestCase(-1, -1, 0, -1)]

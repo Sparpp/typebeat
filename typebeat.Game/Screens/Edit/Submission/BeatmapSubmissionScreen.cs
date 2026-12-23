@@ -321,7 +321,7 @@ namespace typebeat.Game.Screens.Edit.Submission
                 beatmapPackageStream = new MemoryStream();
                 exportProgressNotification = new ProgressNotification();
 
-                var submissionExporter = new SubmissionBeatmapExporter(storage, response);
+                var submissionExporter = new SubmissionBeatmapExporter(storage, response, api.State.Value == APIState.Online ? api.LocalUser.Value.Username : null);
 
                 await submissionExporter
                       .ExportToStreamAsync(Beatmap.Value.BeatmapSetInfo.ToLive(realmAccess), beatmapPackageStream, exportProgressNotification)

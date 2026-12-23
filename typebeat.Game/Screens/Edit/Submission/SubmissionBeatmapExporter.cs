@@ -11,7 +11,9 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.Formats;
 using typebeat.Game.Database;
 using typebeat.Game.IO;
+using typebeat.Game.Models;
 using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Screens.ImportLyrics;
 using typebeat.Game.Storyboards;
 using typebeat.Game.Utils;
 using Decoder = typebeat.Game.Beatmaps.Formats.Decoder;
@@ -25,16 +27,19 @@ namespace typebeat.Game.Screens.Edit.Submission
     /// the legacy encoder cannot represent [Lyrics] and would destroy the map. All other files
     /// (audio, background, video) are copied byte-for-byte by the base exporter, except a video no
     /// difficulty uses, which is left out: nothing in the editor shows the mapper it is there, and it
-    /// counts towards the upload limit.
+    /// counts towards the upload limit. A difficulty still under the lyric import's placeholder creator
+    /// is credited to the uploader, the only creator the server takes.
     /// </summary>
     public class SubmissionBeatmapExporter : BeatmapExporter
     {
         private readonly uint beatmapSetId;
         private readonly HashSet<int> allocatedBeatmapIds;
+        private readonly string? uploader;
 
-        public SubmissionBeatmapExporter(Storage storage, PutBeatmapSetResponse putBeatmapSetResponse)
+        public SubmissionBeatmapExporter(Storage storage, PutBeatmapSetResponse putBeatmapSetResponse, string? uploader = null)
             : base(storage)
         {
+            this.uploader = uploader;
             beatmapSetId = putBeatmapSetResponse.BeatmapSetId;
             allocatedBeatmapIds = putBeatmapSetResponse.BeatmapIds.Select(id => (int)id).ToHashSet();
         }
@@ -124,6 +129,9 @@ namespace typebeat.Game.Screens.Edit.Submission
             // last submission.
             beatmap.BeatmapInfo.OnlineID = resolveOnlineId(beatmapInfo);
             beatmap.BeatmapInfo.BeatmapSet = new BeatmapSetInfo { OnlineID = (int)beatmapSetId };
+
+            if (uploader != null && beatmap.Metadata.Author.Username == LyricImportExtensions.PLACEHOLDER_CREATOR)
+                beatmap.Metadata.Author = new RealmUser { Username = uploader };
 
             // Notes for a review of an earlier upload; this is the next one.
             beatmap.ReviewEdits = null;

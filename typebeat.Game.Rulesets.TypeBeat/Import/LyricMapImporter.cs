@@ -200,6 +200,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// the map packages without a stem and the result's notice says why. Cancelling still cancels
         /// the import. <paramref name="vocalsSeparationRunner"/> replaces the process runner for that
         /// one step (tests); null runs the real subprocess.</para>
+        ///
+        /// <para><paramref name="creator"/> is who the map is credited to, null when nobody is signed in.</para>
         /// </summary>
         public static async Task<LyricImportResult> BuildOszAsync(
             string audioPath, string? lyricsPath, string artist, string title,
@@ -207,7 +209,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             Action<string> progress, CancellationToken token,
             bool useAutomaticAlignment = true, IAudioTrackExtractor? audioExtractor = null, IReadOnlyList<BeatmapLanguage>? languages = null,
             bool highQualityAlignment = false, AlignerVocalMode vocalMode = AlignerVocalMode.Aligned, string? requiredAlignerVersion = null,
-            RemoteAligner? remoteAlign = null, bool isolateVocals = false, ProcessRunner? vocalsSeparationRunner = null, string? demucsDir = null)
+            RemoteAligner? remoteAlign = null, bool isolateVocals = false, ProcessRunner? vocalsSeparationRunner = null, string? demucsDir = null,
+            string? creator = null)
         {
             IReadOnlyList<BeatmapLanguage> declared = BeatmapLanguageExtensions.Normalise(languages ?? Array.Empty<BeatmapLanguage>());
 
@@ -278,7 +281,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                 progress("packaging map");
                 return withNotice(OszPackager.PackageOsz(oszPath, artist, title, effectiveAudioPath, BLANK_TIMING_JSON, string.Empty, videoSourcePath, language,
-                    vocalsStemSourcePath: blankStem, languages: declared), blankNotice);
+                    vocalsStemSourcePath: blankStem, languages: declared, creator: creator), blankNotice);
             }
 
             // The import screen's languages are authoritative (their primary, above). Older callers
@@ -301,7 +304,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             progress("packaging map");
 
             var packaged = OszPackager.PackageOsz(oszPath, artist, title, effectiveAudioPath, timing, lyricsContent, videoSourcePath, language, progress, vocalsStemSourceFile,
-                languages: declared);
+                languages: declared, creator: creator);
 
             // The timing step's own notice (an enhanced LRC's clamped stamps) rides with the
             // packaging summary rather than being replaced by it, and the vocals note after both.

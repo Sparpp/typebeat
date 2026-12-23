@@ -17,6 +17,7 @@ using typebeat.Game.Audio;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.Formats;
 using typebeat.Game.IO;
+using typebeat.Game.Online.API;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
@@ -619,6 +620,50 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(imported.BeatmapInfo.OnlineID, Is.Zero);
             Assert.That(imported.BeatmapInfo.BeatmapSet!.OnlineID, Is.EqualTo(-1));
             Assert.That(imported.HitObjects.OfType<TypeBeatHitObject>().Single().Line.RawText, Is.EqualTo("hello world"));
+        }
+
+        /// <summary>The server takes a map only from the player its creator names, so an import is credited to who is signed in.</summary>
+        [TestCase("Some Mapper", "Some Mapper")]
+        [TestCase(null, LyricImportExtensions.PLACEHOLDER_CREATOR)]
+        public async Task AnImportIsCreditedToTheSignedInPlayer(string? creator, string expected)
+        {
+            string audioPath = Path.Combine(tempRoot, "Some Artist - Some Song.mp3");
+            AudioFixtures.WriteMinimalMp3(audioPath);
+
+            string lyricsPath = Path.Combine(tempRoot, "lyrics.txt");
+            File.WriteAllText(lyricsPath, "[00:01.00] hello world\n[00:03.00]\n");
+
+            foreach (string? lyrics in new[] { lyricsPath, null })
+            {
+                var result = await LyricMapImporter.BuildOszAsync(audioPath, lyrics, "Some Artist", "Some Song", null, new[] { tempRoot }, _ => { },
+                    CancellationToken.None, creator: creator).ConfigureAwait(false);
+
+                Assert.That(result.Success, Is.True, result.Error);
+
+                using (var archive = ZipFile.OpenRead(result.OszPath!))
+                {
+                    var osuEntry = archive.Entries.Single(e => e.FullName.EndsWith(".osu", StringComparison.OrdinalIgnoreCase));
+
+                    Assert.That(decode(readEntry(osuEntry)).Metadata.Author.Username, Is.EqualTo(expected));
+                    Assert.That(osuEntry.FullName, Is.EqualTo($"Some Artist - Some Song ({expected}) [typebeat].osu"));
+                }
+
+                Directory.Delete(Path.GetDirectoryName(result.OszPath!)!, true);
+            }
+        }
+
+        [Test]
+        public void OnlyACompletedSignInNamesTheCreator()
+        {
+            var api = new DummyAPIAccess();
+
+            api.SetState(APIState.Online);
+            Assert.That(LyricMapImportService.Creator(api), Is.EqualTo(api.LocalUser.Value.Username));
+
+            // Until then the session names what was typed to sign in, which may be an email address.
+            api.SetState(APIState.Connecting);
+            Assert.That(LyricMapImportService.Creator(api), Is.Null);
+            Assert.That(LyricMapImportService.Creator(null), Is.Null);
         }
 
         [Test]
