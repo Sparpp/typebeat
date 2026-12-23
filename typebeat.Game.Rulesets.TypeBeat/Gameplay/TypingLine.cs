@@ -267,8 +267,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         private JapaneseInputPlan? japaneseInput;
         private bool japaneseInputEra3 = true;
         private bool japaneseAuthoredReadings = true;
+        private bool legacyJapaneseAlignment;
         internal JapaneseInputPlan? JapaneseInput => japanese ? japaneseInput ??= JapaneseInputPlan.Create(DisplayText, japaneseAuthoredLine, japaneseWordTiming, era3: japaneseInputEra3, characterTiming: japaneseCharacterTiming,
-                                                                    authoredReadings: japaneseAuthoredReadings) : null;
+                                                                    authoredReadings: japaneseAuthoredReadings, legacyAlignment: legacyJapaneseAlignment) : null;
 
         /// <summary>Select the romaji input plan's era (see <see cref="TypingEngine.JapaneseInputEra3"/>) on the same cells.</summary>
         internal void SetJapaneseInputEra3(bool enabled)
@@ -928,6 +929,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// syllable cuts be carried back onto the original.</param>
         /// <param name="alignSubdivisionTargets">The target era (see <see cref="FromLyricLine"/>).</param>
         /// <param name="japaneseWordTiming">Ignore romanised subdivisions within Japanese words.</param>
+        /// <param name="japaneseCharacterTiming">Use subdivisions aligned to the original characters.</param>
         /// <param name="legacyJapaneseSpaces">The Japanese SPACE era of a replay recorded without
         /// extended bit 8 (see <see cref="PolyglotLine.Derive"/>). Unlike the timing eras it changes
         /// the CELL LIST, so it is fixed here, at construction, and every era swap keeps it.</param>
@@ -939,22 +941,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// Polyglot, which plays no hold.</param>
         /// <param name="japaneseAuthoredReadings">The Japanese authored reading era (see
         /// <see cref="TypingEngine.JapaneseAuthoredReadings"/>), which every Japanese timing era swap keeps.</param>
+        /// <param name="legacyJapaneseAlignment">Preserve the caption gaps and duplicate cuts of older recordings.</param>
         public static TypingLine ForMods(LyricLine line, bool literate, bool polyglot, string? language, bool alignSubdivisionTargets = false, bool japaneseWordTiming = true, bool japaneseCharacterTiming = false,
-                                         bool legacyJapaneseSpaces = false, bool shorthand = false, bool spaceless = false, bool holdLeadIn = false, bool japaneseAuthoredReadings = true)
+                                         bool legacyJapaneseSpaces = false, bool shorthand = false, bool spaceless = false, bool holdLeadIn = false, bool japaneseAuthoredReadings = true,
+                                         bool legacyJapaneseAlignment = false)
         {
             if (!polyglot)
                 return FromLyricLine(line, literate, alignSubdivisionTargets, shorthand, spaceless, holdLeadIn);
 
-            var derived = PolyglotLine.Derive(line, language, japaneseWordTiming, japaneseCharacterTiming, legacyJapaneseSpaces);
+            var derived = PolyglotLine.Derive(line, language, japaneseWordTiming, japaneseCharacterTiming, legacyJapaneseSpaces, legacyJapaneseAlignment);
             var result = withTargetEra(build(derived.Line, literate, CellRules.Polyglot, derived.NaturalSplits, derived.RawCluster), alignSubdivisionTargets);
             result.japanese = JapaneseReading.IsJapanese(language);
-            result.japaneseAuthoredLine = line;
+            result.japaneseAuthoredLine = derived.InputLine;
             result.japaneseWordTiming = japaneseWordTiming;
             result.japaneseCharacterTiming = japaneseCharacterTiming;
             result.japaneseAuthoredReadings = japaneseAuthoredReadings;
+            result.legacyJapaneseAlignment = legacyJapaneseAlignment;
             if (result.japanese)
                 result.japaneseTimingFactory = (wordTiming, characterTiming) => ForMods(line, literate, true, language, japaneseWordTiming: wordTiming, japaneseCharacterTiming: characterTiming,
-                    legacyJapaneseSpaces: legacyJapaneseSpaces, japaneseAuthoredReadings: result.japaneseAuthoredReadings);
+                    legacyJapaneseSpaces: legacyJapaneseSpaces, japaneseAuthoredReadings: result.japaneseAuthoredReadings, legacyJapaneseAlignment: legacyJapaneseAlignment);
             result.configureJapaneseEndpoints();
             return result;
         }

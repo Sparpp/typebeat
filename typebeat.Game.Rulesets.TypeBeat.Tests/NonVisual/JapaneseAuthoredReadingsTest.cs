@@ -129,7 +129,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var replay = new TypeBeatAutoGenerator(map, authoredSyllablesOnly: true, alignSubdivisionTargets: true).Generate();
 
             Assert.That(replay.Frames.OfType<TypeBeatReplayFrame>().Where(f => f.IsConfigExtended).Select(f => f.JapaneseAuthoredReadings), Is.Not.Empty.And.All.EqualTo(true));
-            Assert.That(new string(replay.Frames.OfType<TypeBeatReplayFrame>().Where(f => !f.IsConfig && !f.IsConfigExtended).Select(f => f.Character).ToArray()), Is.EqualTo("kaodasite"));
+            Assert.That(new string(replay.Frames.OfType<TypeBeatReplayFrame>().Where(f => f.Character >= ' ').Select(f => f.Character).ToArray()), Is.EqualTo("kaodasite"));
 
             var account = TypeBeatReplayScorer.Score(map, new Mod[] { polyglot }, replay, TypoRule.Deferred, ComboRestoreRule.OnFix);
             Assert.That(account.Accuracy, Is.EqualTo(1));

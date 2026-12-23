@@ -34,6 +34,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             ("傍", "そば"), ("側", "そば"), ("儘", "まま"), ("侭", "まま"),
         };
 
+        // Reverse conversion otherwise favours rare surnames, technical terms and
+        // legal vocabulary (綱具, 野蒜, 求刑). Give common lyric senses a cost advantage
+        // without replacing the dictionary entry or overriding a supplied original.
+        private static readonly HashSet<(string Surface, string Reading)> lyricSpellings = new HashSet<(string, string)>
+        {
+            ("繋ぐ", "つなぐ"), ("風", "かぜ"), ("息", "いき"), ("休憩", "きゅうけい"),
+            ("延びる", "のびる"), ("捨て", "すて"), ("捨てる", "すてる"), ("離れ離れ", "はなればなれ"),
+            ("歩道", "ほどう"), ("路地", "ろじ"), ("旅", "たび"), ("身", "み"),
+        };
+
         // Retain the established lyric defaults, including the various spellings of kakeru.
         private static readonly HashSet<string> existingKanaPreferences = new HashSet<string>(StringComparer.Ordinal)
         {

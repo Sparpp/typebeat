@@ -213,6 +213,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
                         earlyFinish: earlyFinish, japaneseCharacterTiming: japanese, japaneseInputScoring: japanese, japaneseKanaInput: japanese, bestRetypeJudgement: true, japaneseRomajiInput: japanese, japaneseInputEra2: japanese, japaneseInputEra3: japanese, holdLeadIn: holdLeadIn,
                     japaneseAuthoredReadings: japanese));
                 }
+
+                if (japanese)
+                    Frames.Insert(Frames.Count - 1, new TypeBeatReplayFrame(Frames[^1].Time, TypeBeatReplayFrame.JAPANESE_ALIGNMENT));
             }
         }
 

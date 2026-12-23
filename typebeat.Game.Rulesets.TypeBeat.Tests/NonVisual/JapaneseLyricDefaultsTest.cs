@@ -9,6 +9,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     [TestFixture]
     public class JapaneseLyricDefaultsTest
     {
+        [TestCase("hanarebanare no machi", "離れ離れ の 街")]
+        [TestCase("tsunagu", "繋ぐ")]
+        [TestCase("kyuukei shite", "休憩 して")]
+        [TestCase("eki no hoomu", "駅 の ホーム")]
+        [TestCase("oudan hodou", "横断 歩道")]
+        [TestCase("iki o sute te", "息 を 捨て て")]
+        [TestCase("shin’ya", "深夜")]
+        [TestCase("tōkyō", "東京")]
+        [TestCase("kōhī", "コーヒー")]
+        public void GeneratedWordsPreserveTimingAndPreferCommonReadings(string romaji, string expected)
+            => Assert.That(JapaneseLyricGenerator.Generate(romaji), Is.EqualTo(expected));
+
         [TestCase("anata", "あなた")]
         [TestCase("arigatou", "ありがとう")]
         [TestCase("chotto", "ちょっと")]

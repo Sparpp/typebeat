@@ -46,7 +46,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         {
             var result = new bool[words.Length];
             var known = words.Select(w => englishWords.GetOrAdd(w.Value.ToLowerInvariant().Replace('’', '\''), isEnglishWord)).ToArray();
-            var decodable = words.Select(w => JapaneseRomaji.ReadAuthored(w.Value) != null).ToArray();
+            var decodable = words.Select(w => readRomaji(w.Value) != null).ToArray();
             bool japaneseMajority = Enumerable.Range(0, words.Length).Count(i => !known[i] && decodable[i]) > words.Length / 2;
             for (int first = 0; first < words.Length;)
             {

@@ -305,6 +305,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         public const char CONFIG_EXTENDED = '';
 
         /// <summary>
+        /// Japanese Polyglot uses the complete caption and character-aligned cuts. Both flags
+        /// words are full, so this cell-list change has its own non-input header.
+        /// </summary>
+        public const char JAPANESE_ALIGNMENT = '\u0007';
+
+        /// <summary>
         /// Sentinel character for a hold release (ASCII ETX), played back through <c>TypingEngine.ProcessRelease</c>.
         /// 0x02 is reserved for the third settings carrier.
         /// </summary>
