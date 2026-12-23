@@ -1393,6 +1393,99 @@ def voiced_mask(rms):
     return rms > thresh
 
 
+# Where the auto decoder's "somebody is singing" mask comes from. "rms" is the mix energy gate above,
+# for every reader. "letters" (w2vbert engine only) builds it from the timing model's own output, the
+# folded letter probability 1 - exp(lp[:, 0] + ln 2). With "rms" nothing below is read.
+VOICED_SOURCE = "rms"
+VAD = dict(TH_LETTERS=0.5,    # voiced where the dilated letter probability is above this
+           R=10,              # dilation radius, frames
+           CLOSE=25,          # unvoiced runs of at most this many frames between voiced ones are filled
+           MIN_RUN=5)         # voiced runs shorter than this are dropped
+# The readers that take the model mask, "+" separated; the others keep the rms mask. Names: letter
+# (auto letter cost), star (auto inner '*' count, LB and both bonuses), guide (auto pass 1 band),
+# pace (auto pace estimate), fill (auto fallback layout). Everything else always reads the rms mask.
+VOICED_READERS = "letter+star+guide+pace+fill"
+VOICED_READER_NAMES = ("letter", "star", "guide", "pace", "fill")
+
+
+def dilate(x, r):
+    """Running maximum over 2r + 1 frames, the edges padded with the edge value."""
+    x = np.asarray(x)
+    r = int(r)
+    if r <= 0 or len(x) == 0:
+        return x.copy()
+    return np.lib.stride_tricks.sliding_window_view(np.pad(x, r, mode="edge"), 2 * r + 1).max(-1)
+
+
+def _runs(m):
+    """(starts, ends, values) of the runs of equal values in the bool array m, ends exclusive."""
+    m = np.asarray(m, dtype=bool)
+    if len(m) == 0:
+        return np.zeros(0, int), np.zeros(0, int), np.zeros(0, bool)
+    cut = np.nonzero(m[1:] != m[:-1])[0] + 1
+    starts = np.concatenate([[0], cut])
+    ends = np.concatenate([cut, [len(m)]])
+    return starts, ends, m[starts]
+
+
+def close_runs(m, gap):
+    """Fill the False runs of length <= gap that have True on both sides."""
+    out = np.array(m, dtype=bool)
+    if gap is None or gap <= 0:
+        return out
+    starts, ends, vals = _runs(out)
+    for a, b, val in zip(starts, ends, vals):
+        if not val and a > 0 and b < len(out) and b - a <= gap:
+            out[a:b] = True
+    return out
+
+
+def drop_runs(m, shortest):
+    """Clear the True runs shorter than `shortest` frames."""
+    out = np.array(m, dtype=bool)
+    if shortest is None or shortest <= 1:
+        return out
+    starts, ends, vals = _runs(out)
+    for a, b, val in zip(starts, ends, vals):
+        if val and b - a < shortest:
+            out[a:b] = False
+    return out
+
+
+def _as_numpy(x):
+    return x.detach().cpu().numpy() if hasattr(x, "detach") else np.asarray(x)
+
+
+def model_voiced_mask(log_probs):
+    """The "letters" mask as a bool [T] array. log_probs: the [T, 29] emissions (column 0 the folded
+    "rest" after the second log_softmax). Steps: the letter probability dilated by R, threshold, close
+    unvoiced runs of at most CLOSE frames, drop voiced runs shorter than MIN_RUN."""
+    lp = _as_numpy(log_probs)
+    letters = np.clip(1.0 - np.exp(lp[:, 0].astype(np.float64) + np.log(2.0)), 0.0, 1.0)
+    m = close_runs(dilate(letters, VAD["R"]) > VAD["TH_LETTERS"], VAD["CLOSE"])
+    return drop_runs(m, VAD["MIN_RUN"])
+
+
+def voicing_masks(rms, log_probs, engine):
+    """{reader: mask} for every name in VOICED_READER_NAMES, plus "rms": voiced_mask(rms) itself (the
+    report line and the fused path read it). Every reader gets that same array object unless the
+    engine is "w2vbert", VOICED_SOURCE is not "rms" and the reader is in VOICED_READERS. A model mask
+    has exactly the emissions' frame count."""
+    voiced = voiced_mask(rms)
+    masks = {name: voiced for name in VOICED_READER_NAMES}
+    masks["rms"] = voiced
+    if engine != "w2vbert" or VOICED_SOURCE == "rms":
+        return masks
+    m = voiced_bool(model_voiced_mask(log_probs), _as_numpy(log_probs).shape[0])
+    wanted = set(filter(None, str(VOICED_READERS).split("+")))
+    unknown = wanted - set(VOICED_READER_NAMES)
+    if unknown:
+        raise ValueError(f"VOICED_READERS names unknown readers: {sorted(unknown)}")
+    for name in wanted:
+        masks[name] = m
+    return masks
+
+
 # --------------------------------------------------------------------------
 # Output formatting
 # --------------------------------------------------------------------------
@@ -1986,7 +2079,68 @@ AUTO = dict(
     BAND=None,           # testing only: force this band half-width
     DEAD_MARGIN=0.08,    # a line whose letters' mean margin is below this is flagged estimated (version
                          # 5's DEAD_MARGIN, same value and units; it moves no time)
+    GAP_G_WORD=None,     # the gap cost of a blank between two letters of ONE word (None: GAP_G there too);
+                         # a long pause between words is ordinary, inside a word it is a letter that ran away
 )
+
+# A second set of values for the plain lyrics decoder and its voicing mask, fitted on the w2v-BERT
+# evidence of the full mix (the values above were fitted on MMS_FA letters of the vocals stem). main
+# applies it only when the engine is w2vbert, before the voicing mask and any decoder, so the mms
+# engine and the fused path keep the values above. Keys: "NAME" for a module constant, "NAME.key"
+# for one entry of a dict constant. W2V_SET False (0): nothing changes. True (1): W2V_OVERRIDES. 2:
+# W2V_OVERRIDES and on top of them W2V_OVERRIDES_2, the dearer pause inside a word.
+W2V_SET = False
+W2V_OVERRIDES = {
+    # the mask: the model's own letters say where someone sings (the mix energy gate says where it is
+    # loud); every plain lyrics reader takes it but the letter cost, which does worse on it
+    "VOICED_SOURCE": "letters",
+    "VOICED_READERS": "star+guide+pace+fill",
+    "VAD.TH_LETTERS": 0.4,     # flat from 0.3 to 0.8
+    "VAD.R": 10,
+    "VAD.CLOSE": 50,
+    "VAD.MIN_RUN": 0,
+    # the costs that the model's one frame letters made too dear
+    "AUTO.SKIP_C": 0.0,        # a step from letter to letter without a blank is free (flat from -0.5 to 0.5)
+    "AUTO.GAP_G": 0.04,        # flat from 0.02 to 0.06
+}
+W2V_OVERRIDES_2 = {
+    "VAD.CLOSE": 0,            # a silence between two lines is no singing, however short
+    "AUTO.GAP_G_WORD": 0.15,   # flat from 0.08 to 0.3
+}
+
+
+def w2v_set_values(level):
+    """The values of W2V_SET's level as one dict (False or 0: none)."""
+    if level not in (0, 1, 2):
+        raise ValueError(f"W2V_SET: no level {level!r}")
+    return {**(W2V_OVERRIDES if level else {}), **(W2V_OVERRIDES_2 if level == 2 else {})}
+
+
+def w2v_override_targets(overrides=None):
+    """[(name, entry or None)] for every key of the set; raises KeyError on a key that names no
+    constant or no entry, so a misspelt set fails before any audio work."""
+    out = []
+    for key in (W2V_OVERRIDES if overrides is None else overrides):
+        name, _, entry = key.partition(".")
+        if name not in globals() or not name.isupper():
+            raise KeyError(f"W2V_OVERRIDES: {name!r} is no constant")
+        if entry:
+            table = globals()[name]
+            if not isinstance(table, dict) or entry not in table:
+                raise KeyError(f"W2V_OVERRIDES: {name} has no entry {entry!r}")
+        out.append((name, entry or None))
+    return out
+
+
+def apply_w2v_overrides(overrides=None):
+    """Set every value of the set (W2V_OVERRIDES unless given)."""
+    overrides = W2V_OVERRIDES if overrides is None else overrides
+    for (name, entry), value in zip(w2v_override_targets(overrides), overrides.values()):
+        if entry is None:
+            globals()[name] = value
+        else:
+            globals()[name][entry] = value
+
 
 ANEG = -1e30              # the auto decoder's float64 "minus infinity"
 
@@ -2108,12 +2262,14 @@ def path_center(spans, T):
 
 def decode(lp, char_ids, star_id, voiced, letter_u=0.0, gap_k=0, gap_g=0.0, skip_c=0.0,
            star_v=0, star_a=0.0, star_cap=None, edge_bonus=0.0, lead_bonus=0.0, lb=0.0, empty_edge=False,
-           band=None):
+           band=None, letter_voiced=None):
     """lp [T, V] float64 (align_lyrics' doubly normalised emissions, '*' column included, read
     only); char_ids from build_targets (starting and ending with '*'). Returns one (start_f, end_f)
     span per target.
+    gap_g: nats per frame, one number or one per in-line blank in order (word_gap_costs).
     band: optional (lo, hi) state arrays per frame (make_band) to decode inside; without it the
-    decode is exact. Raises Infeasible when there is no path."""
+    decode is exact. letter_voiced: the mask the letter cost reads (None: `voiced`, which always
+    feeds the '*' sub-states, LB and the bonuses). Raises Infeasible when there is no path."""
     T = lp.shape[0]
     n = len(char_ids)
     if n == 0:
@@ -2129,7 +2285,7 @@ def decode(lp, char_ids, star_id, voiced, letter_u=0.0, gap_k=0, gap_g=0.0, skip
     nB, nS, nL = len(B_idx), len(St_idx), len(L_idx)
 
     v = voiced_bool(voiced, T)
-    upen = unvoiced_letter_cost(v, letter_u, np.float64)
+    upen = unvoiced_letter_cost(v if letter_voiced is None else voiced_bool(letter_voiced, T), letter_u, np.float64)
     L_tok = tok[L_idx]
     eb = lp[:, 0]
     Cb = np.concatenate([[0.0], np.cumsum(eb)])            # Cb[t + 1] = sum of eb[0..t]
@@ -2140,7 +2296,8 @@ def decode(lp, char_ids, star_id, voiced, letter_u=0.0, gap_k=0, gap_g=0.0, skip
 
     # in-line blanks: entries of the last K frames are fresh (free), older ones long (gap_g/frame);
     # sliding max of the fresh entries by blocks of K (van Herk / Gil-Werman)
-    K = int(max(1, gap_k)) if gap_g > 0 else 1
+    K = int(max(1, gap_k)) if np.any(np.asarray(gap_g) > 0) else 1
+    gap_each = np.ndim(gap_g) > 0
     Hcur = np.full((nB, K), ANEG)
     Hprev = np.full((nB, K), ANEG)
     sufV = np.full((nB, K + 1), ANEG)
@@ -2363,7 +2520,7 @@ def decode(lp, char_ids, star_id, voiced, letter_u=0.0, gap_k=0, gap_g=0.0, skip
                 takeL = old > lv
                 lv = np.maximum(lv, old)
                 Lent[sl] = np.where(takeL, t - K, Lent[sl])
-                Lval[sl] = lv + eb[t] - gap_g
+                Lval[sl] = lv + eb[t] - (gap_g[sl] if gap_each else gap_g)
                 new = delta[Bm1[sl]] - Cb[t]
             else:
                 Lval[sl] = Lval[sl] + eb[t]
@@ -2458,6 +2615,13 @@ def duration_costs(pace, star_cap=None):
                 edge_bonus=eb, lead_bonus=AUTO["LEAD_BONUS"], lb=AUTO["LB"])
 
 
+def word_gap_costs(owners, inside, between):
+    """decode's gap_g per in-line blank, in order: `inside` where the letters on both sides belong to
+    one word, else `between`."""
+    return np.array([inside if a == b else between for a, b in zip(owners, owners[1:])
+                     if a is not None and b is not None], dtype=np.float64)
+
+
 # --- fallbacks and helpers
 
 def spread(items, f0, f1, voiced, per_word):
@@ -2545,9 +2709,12 @@ def settle(per_word, T):
 
 # --- auto
 
-def decode_auto(lp, char_ids, owners, lines, vv, star_id, info):
+def decode_auto(lp, char_ids, owners, lines, vv, star_id, info, masks=None):
     """Pass 1 (letter voicing cost only) -> pace -> pass 2 (the duration decode), each inside a
-    band when the song is long (see the section comment above). Returns the pass-2 spans."""
+    band when the song is long (see the section comment above). Returns the pass-2 spans.
+    masks: {reader: bool [T]} for the readers letter, star, guide and pace (None: `vv` for all)."""
+    if masks is None:
+        masks = {"letter": vv, "star": vv, "guide": vv, "pace": vv}
     T, n = lp.shape[0], len(char_ids)
     if n > AUTO["DENSE_MAX"] * T:
         # 2.5 times the densest real song (0.19 letters per frame): wrong lyrics, and a decode
@@ -2571,7 +2738,8 @@ def decode_auto(lp, char_ids, owners, lines, vv, star_id, info):
         c = cells_of(T, n, band)
         left[0] -= c
         info["cells"] += c
-        return decode(lp, char_ids, star_id, vv, band=band, **kw)
+        kw.update(band=band, letter_voiced=masks["letter"])
+        return decode(lp, char_ids, star_id, masks["star"], **kw)
 
     def fits(band, reserve=0.0):
         return cells_of(T, n, band) <= left[0] - reserve
@@ -2611,7 +2779,7 @@ def decode_auto(lp, char_ids, owners, lines, vv, star_id, info):
         b = make_band(center, w, n)
         return b, fits(b, reserve)
 
-    band = None if hw is None else make_band(voiced_guide(vv, n), hw, n)
+    band = None if hw is None else make_band(voiced_guide(masks["guide"], n), hw, n)
     reserve2 = cells_of(T, n, band)          # pass 2 will cost about what pass 1 does
     s1 = banded(band, reserve=reserve2, letter_u=AUTO["LETTER_U"])
     for _ in range(2):                      # a banded first pass that ran along its band: recentre
@@ -2623,11 +2791,13 @@ def decode_auto(lp, char_ids, owners, lines, vv, star_id, info):
             break
         band = nb
         s1 = banded(band, reserve=reserve2, letter_u=AUTO["LETTER_U"])
-    pace = estimate_pace(to_per_word(s1, owners, lp, char_ids), lines, vv)
+    pace = estimate_pace(to_per_word(s1, owners, lp, char_ids), lines, masks["pace"])
     info["pace"] = pace
     uniq = dup_share(lines) <= AUTO["UNIQ_DUP"]
     info["uniq"] = uniq
     costs = duration_costs(pace, AUTO["STAR_CAP_UNIQ"] if uniq else None)
+    if AUTO["GAP_G_WORD"] is not None:
+        costs["gap_g"] = word_gap_costs(owners, AUTO["GAP_G_WORD"], AUTO["GAP_G"])
     band, ok = band_within(path_center(s1, T), hw)
     if not ok:
         info["pass2"] = "skipped (budget)"
@@ -2659,31 +2829,33 @@ def decode_auto(lp, char_ids, owners, lines, vv, star_id, info):
     return spans
 
 
-def align_auto(lines, log_probs, dictionary, star_id, voiced, info=None):
+def align_auto(lines, log_probs, dictionary, star_id, voiced, info=None, masks=None):
     """
     Plain lyrics (or a stamped file without a single stamp): the AUTO decoder over the whole song.
     Works on a float64 copy of the emissions and reads prob and margin off that copy. Never raises:
     any failure lays the words out evenly over the voiced audio. Sets line.estimated on every line
     a fallback placed and every line whose margin is under AUTO DEAD_MARGIN. `info`, when given,
-    receives band / pace / cells / uniq / guard / fallback for the log.
+    receives band / pace / cells / uniq / guard / fallback for the log. `masks` (voicing_masks) gives
+    the readers letter, star, guide, pace and fill their own mask; None: `voiced` for all of them.
     """
     info = {} if info is None else info
     lp = log_probs.detach().double().numpy()            # read only (a copy unless already float64)
     T = lp.shape[0]
     vv = voiced_bool(voiced, T)
+    vm = None if masks is None else {k: voiced_bool(masks[k], T) for k in ("letter", "star", "guide", "pace", "fill")}
     per_word = {}
     if T > 0:
         try:
             char_ids, owners = build_targets(list(enumerate(lines)), dictionary, star_id)
             if any(o is not None for o in owners):
-                spans = decode_auto(lp, char_ids, owners, lines, vv, star_id, info)
+                spans = decode_auto(lp, char_ids, owners, lines, vv, star_id, info, masks=vm)
                 per_word = to_per_word(spans, owners, lp, char_ids)
         except Exception as exc:                 # no path (lyrics longer than the audio holds),
             per_word = {}                        # memory, anything: the even layout below
             info["fallback"] = f"{type(exc).__name__}: {exc}"
             fallback("unstamped decode, even layout", exc)
         decoded = set(per_word)
-        fill_missing(lines, per_word, T, vv)       # every alignable word placed, inside the audio
+        fill_missing(lines, per_word, T, vv if vm is None else vm["fill"])   # every alignable word placed, inside the audio
         # version 5's "estimated" semantics (timing.json "estimated": true, the editor's badge): a line
         # the fallbacks laid out, or one whose letters the evidence barely supports
         for i, ln in enumerate(lines):
@@ -4141,13 +4313,13 @@ def align_estimated_mode(lines, ref_end_ms, log_probs, dictionary, star_id, voic
     return sanitize(lines, per_word, T)
 
 
-def align_auto_mode(lines, log_probs, dictionary, star_id, voiced, char_dur_holder=None):
+def align_auto_mode(lines, log_probs, dictionary, star_id, voiced, char_dur_holder=None, masks=None):
     """
     --anchors auto (plain lyrics): the version 6 AUTO decoder (align_auto), which never raises and
     flags evidence-free lines estimated. char_dur_holder as in align_ref_mode.
     """
     info = {}
-    per_word = align_auto(lines, log_probs, dictionary, star_id, voiced, info)
+    per_word = align_auto(lines, log_probs, dictionary, star_id, voiced, info, masks=masks)
     parts = []
     if "pace" in info:
         parts.append(f"pace {info['pace'] * FRAME_SEC * 1000:.0f} ms a letter")
@@ -4357,6 +4529,141 @@ def self_test_fused() -> int:
          all(w.start_ms <= x["start_ms"] < x["end_ms"] <= w.end_ms for w in (w0, w1) for x in w.syllables), True),
         ("apply: no repairs", notes, []),
     ])
+
+
+def self_test_vad_mask() -> int:
+    """Pins the model voicing mask's steps (dilate, close_runs, drop_runs, model_voiced_mask) and that
+    voicing_masks hands every reader the rms mask itself at the default VOICED_SOURCE."""
+    global VOICED_SOURCE, VAD, VOICED_READERS
+    if np is None:
+        print("vad mask self-test: skipped, numpy is not installed")
+        return 0
+    saved = (VOICED_SOURCE, dict(VAD), VOICED_READERS)
+
+    def idx(m):
+        return [int(i) for i in np.nonzero(np.asarray(m))[0]]
+
+    spike = np.full(21, -30.0)
+    spike[10] = 4.0
+    cases = [
+        ("vad: a spike dilated by 3", idx(dilate(spike, 3) > 0.0), list(range(7, 14))),
+        ("vad: no dilation at R 0", idx(dilate(spike, 0) > 0.0), [10]),
+        ("vad: edge padding keeps the length", len(dilate(spike, 25)), 21)]
+    m = np.array([1] * 3 + [0] * 4 + [1] * 3 + [0] * 5 + [1] * 2, dtype=bool)
+    cases += [
+        ("vad: a gap of CLOSE frames is filled", idx(close_runs(m, 4)), list(range(10)) + [15, 16]),
+        ("vad: a gap of CLOSE + 1 frames is not", idx(close_runs(m, 4)[10:15]), []),
+        ("vad: an open gap at the end stays", idx(close_runs(np.array([1, 0, 0], dtype=bool), 5)), [0]),
+        ("vad: a run of MIN_RUN - 1 is dropped", idx(drop_runs(m, 3)), [0, 1, 2, 7, 8, 9]),
+        ("vad: a run of MIN_RUN is kept", idx(drop_runs(m, 2)), [0, 1, 2, 7, 8, 9, 15, 16])]
+    T = 60
+    lp = np.full((T, 29), -20.0, dtype=np.float32)
+    lp[:, 0] = np.float32(-np.log(2.0))            # all "rest": no letter anywhere
+    none = lp.copy()
+    lp[30, 0] = -20.0                              # one frame of letters
+    rms = np.linspace(0.0, 1.0, T + 1).astype(np.float32)
+    try:
+        VOICED_SOURCE, VOICED_READERS = "rms", "letter+star+guide+pace+fill"
+        base = voicing_masks(rms, lp, "w2vbert")
+        cases.append(("vad: the default gives every reader the rms mask itself",
+                      all(base[k] is base["rms"] for k in VOICED_READER_NAMES), True))
+        cases.append(("vad: the rms mask is version 14's", bool((base["rms"] == voiced_mask(rms)).all()), True))
+        VAD.update(R=2, CLOSE=0, MIN_RUN=0, TH_LETTERS=0.5)
+        VOICED_SOURCE = "letters"
+        cases.append(("vad: no letter gives an empty mask", idx(model_voiced_mask(none)), []))
+        cases.append(("vad: letters dilated", idx(model_voiced_mask(lp)), [28, 29, 30, 31, 32]))
+        VOICED_SOURCE, VOICED_READERS = "letters", "letter+star"
+        on = voicing_masks(rms, lp, "w2vbert")
+        cases.append(("vad: only the named readers switch",
+                      sorted(k for k in VOICED_READER_NAMES if on[k] is not on["rms"]), ["letter", "star"]))
+        cases.append(("vad: a switched mask has the emissions' frames", len(on["letter"]), T))
+        mms = voicing_masks(rms, lp, "mms")
+        cases.append(("vad: the mms engine keeps the rms mask",
+                      all(mms[k] is mms["rms"] for k in VOICED_READER_NAMES), True))
+    finally:
+        VOICED_SOURCE, VOICED_READERS = saved[0], saved[2]
+        VAD.clear()
+        VAD.update(saved[1])
+    return _check_all("vad mask", cases)
+
+
+def self_test_w2v_overrides() -> int:
+    """Pins that every key of W2V_OVERRIDES names a constant (or a dict entry) and that applying a set
+    changes exactly what it names."""
+    cases = []
+    try:
+        w2v_override_targets()
+        cases.append(("w2v set: every key of W2V_OVERRIDES resolves", True, True))
+    except KeyError as exc:
+        cases.append(("w2v set: every key of W2V_OVERRIDES resolves", str(exc), True))
+    for bad in ({"AUTO.NO_SUCH_ENTRY": 1.0}, {"NO_SUCH_CONSTANT": 1.0}, {"SAMPLE_RATE.x": 1}):
+        try:
+            w2v_override_targets(bad)
+            cases.append((f"w2v set: {next(iter(bad))} raises", False, True))
+        except KeyError:
+            cases.append((f"w2v set: {next(iter(bad))} raises", True, True))
+    saved_auto, saved_vad, saved_src = dict(AUTO), dict(VAD), VOICED_SOURCE
+    try:
+        apply_w2v_overrides({"AUTO.GK": saved_auto["GK"] + 1.0, "VAD.R": saved_vad["R"] + 1, "VOICED_SOURCE": "letters"})
+        cases.append(("w2v set: a dict entry is set", AUTO["GK"], saved_auto["GK"] + 1.0))
+        cases.append(("w2v set: the other entries stay",
+                      {k: v for k, v in AUTO.items() if k != "GK"} == {k: v for k, v in saved_auto.items() if k != "GK"}, True))
+        cases.append(("w2v set: a second dict's entry is set", VAD["R"], saved_vad["R"] + 1))
+        cases.append(("w2v set: a scalar constant is set", VOICED_SOURCE, "letters"))
+    finally:
+        AUTO.clear()
+        AUTO.update(saved_auto)
+        VAD.clear()
+        VAD.update(saved_vad)
+        globals()["VOICED_SOURCE"] = saved_src
+    return _check_all("w2v set", cases)
+
+
+def self_test_lost_lines() -> int:
+    """Pins the gap cost inside a word (AUTO GAP_G_WORD) and the levels of W2V_SET."""
+    if np is None:
+        print("lost lines self-test: skipped, numpy is not installed")
+        return 0
+    star = 28
+
+    def emissions(T, at):
+        """[T, 29] as the aligner gets them: every column halved, the '*' at 1. at: {frame: {letter: p}}."""
+        p = np.full((T, 29), 1e-9)
+        for t, row in at.items():
+            for k, v in row.items():
+                p[t, k] = v
+        p[:, 0] = 1.0 - p[:, 1:star].sum(axis=1)
+        p[:, star] = 1.0
+        return np.log(p) - np.log(2.0)
+
+    cases = [("lost lines: off by default", AUTO["GAP_G_WORD"], None),
+             ("lost lines: a gap cost per in-line blank",
+              word_gap_costs([None, (0, 0), (0, 0), (0, 1), None, (1, 0), (1, 0), None], 0.15, 0.04).tolist(), [0.15, 0.04, 0.15])]
+    # letter 1 is loud at frame 10 and faint at 40, right before letter 2: 26 frames past the free gap
+    lp = emissions(60, {10: {1: 0.9}, 40: {1: 0.2}, 42: {2: 0.9}})
+    quiet = np.zeros(60, dtype=bool)
+
+    def start(gap):
+        return decode(lp, [star, 1, 2, star], star, quiet, gap_k=5, gap_g=gap)[1]
+
+    cases += [("lost lines: a cheap pause lets the first letter run away", start(0.01), (10, 11)),
+              ("lost lines: one cost per blank, the same path", start(np.array([0.01])), (10, 11)),
+              ("lost lines: a dear pause inside the word holds it", start(np.array([0.15])), (40, 41))]
+    cases += [("lost lines: W2V_SET off", w2v_set_values(False), {}),
+              ("lost lines: W2V_SET True is the first level", w2v_set_values(True) == w2v_set_values(1) == W2V_OVERRIDES, True),
+              ("lost lines: the second level keeps the first", {k: v for k, v in w2v_set_values(2).items() if k not in W2V_OVERRIDES_2},
+               {k: v for k, v in W2V_OVERRIDES.items() if k not in W2V_OVERRIDES_2}),
+              ("lost lines: the second level's own values", {k: w2v_set_values(2)[k] for k in W2V_OVERRIDES_2}, W2V_OVERRIDES_2)]
+    try:
+        w2v_override_targets(w2v_set_values(2))
+        cases.append(("lost lines: every key of the levels resolves", True, True))
+        w2v_set_values(3)
+        cases.append(("lost lines: no third level", False, True))
+    except KeyError as exc:
+        cases.append(("lost lines: every key of the levels resolves", str(exc), True))
+    except ValueError:
+        cases.append(("lost lines: no third level", True, True))
+    return _check_all("lost lines", cases)
 
 
 def self_test_dup() -> int:
@@ -6907,6 +7214,8 @@ def main():
     if engine == "w2vbert":
         LETTER_MODEL = (lambda: load_w2vbert(converted=True, threads=args.threads, card=True, work=work)) if converted else load_w2vbert
         GARBAGE_CRAMMED_FRAC = 2.0                 # never: see the version 12 notes
+        if W2V_SET:
+            apply_w2v_overrides(w2v_set_values(W2V_SET))
 
         def emissions(dev):
             # the converted model's views are cached apart, so a fallback never reads them as the published one's
@@ -6940,7 +7249,9 @@ def main():
     log(f"emissions: {log_probs.size(0)} frames x {log_probs.size(1)} labels")
 
     rms = frame_rms(wav)
-    voiced = voiced_mask(rms)
+    # VOICED_SOURCE "rms" (the default): every entry is voiced_mask(rms), one array
+    masks = voicing_masks(rms, log_probs, engine)
+    voiced = masks["rms"]
 
     # ---- align per anchor mode (version 6: both decoders never raise; see their entry points)
     if vocal_mode == "estimated":
@@ -6950,7 +7261,7 @@ def main():
         per_word = align_ref_mode(lines, ref_end_ms, log_probs, dictionary, star_id, voiced,
                                   pyphen_dic=pyphen_dic)
     elif mode == "auto":
-        per_word = align_auto_mode(lines, log_probs, dictionary, star_id, voiced)
+        per_word = align_auto_mode(lines, log_probs, dictionary, star_id, voiced, masks=masks)
     else:
         char_ids, owners = build_targets(list(enumerate(lines)), dictionary, star_id)
         per_word = align_window(log_probs, 0, log_probs.size(0), char_ids, owners)
@@ -7045,6 +7356,12 @@ if __name__ == "__main__":
         sys.exit(self_test_separate_only())
     if "--self-test-model-files" in sys.argv:
         sys.exit(self_test_model_files())
+    if "--self-test-vad-mask" in sys.argv:
+        sys.exit(self_test_vad_mask())
+    if "--self-test-w2v-set" in sys.argv:
+        sys.exit(self_test_w2v_overrides())
+    if "--self-test-lost-lines" in sys.argv:
+        sys.exit(self_test_lost_lines())
     if "--self-test-lag" in sys.argv:
         sys.exit(self_test_lag())
     if "--self-test-attention" in sys.argv:
@@ -7054,7 +7371,7 @@ if __name__ == "__main__":
     if "--self-test" in sys.argv:
         sys.exit(max(self_test_syllables(), self_test_normalize(), self_test_sections(), self_test_garbage(),
                      self_test_even_letters(), self_test_estimated(), self_test_spacing(), self_test_late(), self_test_band(),
-                     self_test_dup(),
+                     self_test_dup(), self_test_vad_mask(), self_test_w2v_overrides(), self_test_lost_lines(),
                      self_test_cache(), self_test_fused(), self_test_espeak(), self_test_separate_only(), self_test_ffmpeg(),
                      self_test_model_files(), self_test_gpu_fallback(), self_test_lag(),
                      self_test_attention(),
