@@ -42,7 +42,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
                 var line = new LyricLine
                 {
-                    // 'z' first: proves the Z key-binding (TypeBeatAction.Button1) does not eat typing.
+                    // 'z' first: osu!'s old default gameplay key has to type like any other letter.
                     RawText = "za b",
                     StartTime = 0,
                     EndTime = 600000,

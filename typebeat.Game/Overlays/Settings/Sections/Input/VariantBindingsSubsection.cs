@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Localisation;
+using typebeat.Game.Database;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Rulesets;
 using Realms;
@@ -35,8 +36,14 @@ namespace typebeat.Game.Overlays.Settings.Sections.Input
         {
             string rulesetName = Ruleset.ShortName;
 
+            // Only actions that still have a row here. An existing install keeps its saved bindings for actions
+            // a ruleset no longer offers, and a rebind would otherwise be reported as conflicting with one of those.
+            var shownActions = Defaults.Select(d => (int)d.Action).ToHashSet();
+
             return realm.All<RealmKeyBinding>()
-                        .Where(b => b.RulesetName == rulesetName && b.Variant == variant);
+                        .Where(b => b.RulesetName == rulesetName && b.Variant == variant)
+                        .AsEnumerable().Detach()
+                        .Where(b => shownActions.Contains(b.ActionInt));
         }
 
         protected override KeyBindingRow CreateKeyBindingRow(object action, IEnumerable<KeyBinding> defaults)

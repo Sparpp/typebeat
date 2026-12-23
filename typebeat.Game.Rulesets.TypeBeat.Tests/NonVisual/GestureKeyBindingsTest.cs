@@ -21,12 +21,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     public class GestureKeyBindingsTest
     {
         [Test]
-        public void EveryActionIsBoundAndLabelled()
+        public void EveryGestureIsBoundAndLabelled()
         {
             var defaults = new TypeBeatRuleset().GetDefaultKeyBindings().ToList();
 
             foreach (var action in Enum.GetValues<TypeBeatAction>())
             {
+                // The two placeholder buttons do nothing, so they are not offered for rebinding.
+                if (action is TypeBeatAction.Button1 or TypeBeatAction.Button2)
+                    continue;
+
                 Assert.That(defaults.Select(b => b.Action), Does.Contain(action), $"{action} has no default binding");
                 Assert.That(action.GetDescription(), Is.Not.Empty, $"{action} has no description to caption its row with");
             }

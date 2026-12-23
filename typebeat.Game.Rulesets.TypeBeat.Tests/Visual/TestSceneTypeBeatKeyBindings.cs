@@ -4,8 +4,11 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Allocation;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Testing;
+using typebeat.Game.Database;
+using typebeat.Game.Input.Bindings;
 using typebeat.Game.Overlays.Settings.Sections.Input;
 using typebeat.Game.Tests.Visual;
 
@@ -21,6 +24,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     [TestFixture]
     public partial class TestSceneTypeBeatKeyBindings : OsuTestScene
     {
+        [Resolved]
+        private RealmAccess realm { get; set; } = null!;
+
         private KeyBindingPanel panel = null!;
 
         /// <summary>
@@ -79,6 +85,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 () => Is.EqualTo(new[] { new KeyCombination(InputKey.Enter), new KeyCombination(InputKey.KeypadEnter) }));
 
             AddAssert("and it accepts a rebind", () => rowFor(TypeBeatAction.SkipLine)!.AllowMainMouseButtons);
+        }
+
+        /// <summary>
+        /// An install from before the placeholder buttons were dropped still has them saved on Z and X.
+        /// They get no row, and must not be reported as a conflict when a gesture is moved onto Z.
+        /// </summary>
+        [Test]
+        public void TestSavedPlaceholderButtonsAreIgnored()
+        {
+            AddStep("save the old buttons", () => realm.Write(r =>
+            {
+                r.Add(new RealmKeyBinding(TypeBeatAction.Button1, new KeyCombination(InputKey.Z), "typebeat", 0));
+                r.Add(new RealmKeyBinding(TypeBeatAction.Button2, new KeyCombination(InputKey.X), "typebeat", 0));
+            }));
+
+            AddAssert("no rows for them", () => rowFor(TypeBeatAction.Button1) == null && rowFor(TypeBeatAction.Button2) == null);
+
+            AddAssert("conflicts are checked against the gestures only", () =>
+                rowFor(TypeBeatAction.SkipLine)!.GetAllSectionBindings().Select(b => (TypeBeatAction)b.ActionInt).Distinct(),
+                () => Is.EquivalentTo(new[] { TypeBeatAction.EraseWord, TypeBeatAction.SelectBackToTypo, TypeBeatAction.SkipLine }));
+
+            AddStep("remove them again", () => realm.Write(r =>
+            {
+                foreach (var b in r.All<RealmKeyBinding>().Where(b => b.RulesetName == "typebeat" && b.ActionInt < 2).ToList())
+                    r.Remove(b);
+            }));
         }
 
         private IEnumerable<KeyBindingRow> rows() => panel.ChildrenOfType<KeyBindingRow>();

@@ -499,22 +499,20 @@ namespace typebeat.Game.Rulesets.TypeBeat
             => platform == RuntimeInfo.Platform.macOS ? InputKey.Super : InputKey.Control;
 
         /// <summary>
-        /// The ruleset's rebindable actions, as shown in the key configuration screen's type!beat
-        /// section. Z/X are vestigial (typing is taken from raw key events, so they never fire while
-        /// a line is being typed); the TYPING GESTURES are the real content, defaulting to the chords
-        /// (and, for the line skip, the keys) every other typing site uses for them.
+        /// The ruleset's rebindable actions, as shown under type!beat in the key configuration screen:
+        /// the TYPING GESTURES, defaulting to the chords (and, for the line skip, the keys) every other
+        /// typing site uses for them. The two placeholder buttons are left out, because nothing acts on
+        /// them (typing is taken from raw key events).
         ///
         /// <para>The two recovery chords are the PLATFORM's editing chords rather than one fixed
         /// pair: <see cref="RecoveryGestureModifier"/> is Ctrl everywhere and Command on macOS.</para>
         ///
         /// <para>Appended to <see cref="TypeBeatAction"/> rather than inserted, because the stored
-        /// binding rows key off the enum's INTEGER value: renumbering Button1/Button2 would silently
-        /// re-point every existing user's saved rows.</para>
+        /// binding rows key off the enum's INTEGER value: removing Button1/Button2 from the enum would
+        /// silently re-point every existing user's saved rows.</para>
         /// </summary>
         public override IEnumerable<KeyBinding> GetDefaultKeyBindings(int variant = 0) => new[]
         {
-            new KeyBinding(InputKey.Z, TypeBeatAction.Button1),
-            new KeyBinding(InputKey.X, TypeBeatAction.Button2),
             new KeyBinding(new KeyCombination(RecoveryGestureModifier, InputKey.BackSpace), TypeBeatAction.EraseWord),
             new KeyBinding(new KeyCombination(RecoveryGestureModifier, InputKey.A), TypeBeatAction.SelectBackToTypo),
 
