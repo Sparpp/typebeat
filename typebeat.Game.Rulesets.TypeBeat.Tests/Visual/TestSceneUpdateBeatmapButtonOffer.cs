@@ -2,10 +2,17 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Allocation;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Testing;
+using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Online.API;
+using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Tests.Visual;
 
@@ -15,7 +22,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     /// Backlog 449, the surface the player sees: the UPDATE button is driven straight off
     /// <see cref="BeatmapSetInfo.AllBeatmapsUpToDate"/>, so it stays hidden for a set the server only re-stamped
     /// (a rank change: newer online timestamp, every <c>.osu</c> MD5 unchanged) and shows for a changed MD5 or an
-    /// online vocals stem the local copy lacks.
+    /// online vocals stem the local copy lacks. All buttons of a set show the download of it, whoever began that.
     /// </summary>
     [TestFixture]
     public partial class TestSceneUpdateBeatmapButtonOffer : OsuTestScene
@@ -26,6 +33,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private static readonly DateTimeOffset v2 = new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero);
 
         private PanelUpdateBeatmapButton button = null!;
+
+        private TestDownloader downloader = null!;
+
+        [BackgroundDependencyLoader]
+        private void load(BeatmapManager beatmaps)
+        {
+            Dependencies.CacheAs<BeatmapModelDownloader>(downloader = new TestDownloader(beatmaps, API));
+        }
 
         [SetUpSteps]
         public void SetUpSteps()
@@ -69,9 +84,63 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("button shown", () => button.Alpha == 1);
         }
 
-        private static BeatmapSetInfo set(string onlineMd5)
+        [Test]
+        public void TestEveryButtonOfASetFollowsItsDownload()
         {
-            var s = new BeatmapSetInfo { OnlineID = 7 };
+            TestRequest request = null!;
+            PanelUpdateBeatmapButton[] ofTheSet = null!;
+            PanelUpdateBeatmapButton ofAnother = null!;
+
+            AddStep("two buttons of a set, one of another", () =>
+            {
+                ofTheSet = Enumerable.Range(0, 2).Select(_ => new PanelUpdateBeatmapButton { BeatmapSet = set(other_md5) }).ToArray();
+                ofAnother = new PanelUpdateBeatmapButton { BeatmapSet = set(other_md5, 8) };
+                Child = new FillFlowContainer { AutoSizeAxes = Axes.Both, Children = ofTheSet.Append(ofAnother).ToArray() };
+            });
+            AddUntilStep("all can be pressed", () => ofTheSet.Append(ofAnother).All(b => b.IsLoaded && b.Enabled.Value));
+
+            AddStep("something begins a download", () => downloader.Begin(request = new TestRequest(set(other_md5))));
+            AddUntilStep("both are busy", () => ofTheSet.All(b => !b.Enabled.Value));
+            AddAssert("that of the other set is not", () => ofAnother.Enabled.Value);
+
+            AddStep("half way", () => request.ProgressTo(0.5f));
+            AddUntilStep("both show it", () => ofTheSet.All(b => showsProgress(b, 0.5f)));
+
+            AddStep("one becomes that of the other set", () => ofTheSet[1].BeatmapSet = set(other_md5, 8));
+            AddAssert("it can be pressed", () => ofTheSet[1].Enabled.Value && !showsProgress(ofTheSet[1], 0.5f));
+
+            AddStep("and back", () => ofTheSet[1].BeatmapSet = set(other_md5));
+            AddAssert("it is as busy as before", () => !ofTheSet[1].Enabled.Value && showsProgress(ofTheSet[1], 0.5f));
+
+            AddStep("the download fails", () => request.Cancel());
+            AddUntilStep("both can be pressed again", () => ofTheSet.All(b => b.Enabled.Value && !showsProgress(b, 0.5f)));
+        }
+
+        private static bool showsProgress(PanelUpdateBeatmapButton button, float progress) => button.ChildrenOfType<Box>().Any(b => Precision.AlmostEquals(b.Width, progress));
+
+        private class TestDownloader : BeatmapModelDownloader
+        {
+            public TestDownloader(BeatmapManager beatmaps, IAPIProvider api)
+                : base(beatmaps, api)
+            {
+            }
+
+            public void Begin(TestRequest request) => Download(request, null);
+        }
+
+        private class TestRequest : DownloadBeatmapSetRequest
+        {
+            public TestRequest(IBeatmapSetInfo set)
+                : base(set, false)
+            {
+            }
+
+            public void ProgressTo(float progress) => SetProgress(progress);
+        }
+
+        private static BeatmapSetInfo set(string onlineMd5, int onlineId = 7)
+        {
+            var s = new BeatmapSetInfo { OnlineID = onlineId };
             s.Beatmaps.Add(new BeatmapInfo
             {
                 MD5Hash = md5,

@@ -25,8 +25,8 @@ namespace typebeat.Game.Screens.Select
 {
     /// <summary>
     /// A difficulty of the selected mapset, which has its difficulties spread out in the row (see <see cref="BeatmapCarousel.Ring"/>), or any
-    /// while mapsets are not kept together (sorted by difficulty, say): star rating, difficulty name, mapper and local rank, with a band in
-    /// the star colour along the top.
+    /// while mapsets are not kept together (sorted by difficulty, say): star rating, difficulty name, mapper, local rank and the mapset's update
+    /// button, with a band in the star colour along the top.
     /// </summary>
     public partial class HandCardDifficulty : HandCard
     {
@@ -37,6 +37,7 @@ namespace typebeat.Game.Screens.Select
         private HandCardStarRating starRating = null!;
         private TruncatingSpriteText difficultyText = null!;
         private TruncatingSpriteText authorText = null!;
+        private PanelUpdateBeatmapButton updateButton = null!;
 
         [Resolved]
         private BeatmapManager beatmaps { get; set; } = null!;
@@ -88,6 +89,10 @@ namespace typebeat.Game.Screens.Select
                             Font = OsuFont.Style.Caption1.With(weight: FontWeight.SemiBold),
                             Margin = new MarginPadding { Top = 3 },
                         },
+                        updateButton = new PanelUpdateBeatmapButton
+                        {
+                            Margin = new MarginPadding { Top = 6 },
+                        },
                     }
                 },
             };
@@ -109,6 +114,7 @@ namespace typebeat.Game.Screens.Select
             scheduledBackgroundRetrieval = Scheduler.AddDelayed(b => background.Beatmap = beatmaps.GetWorkingBeatmap(b), beatmap, 50);
 
             authorText.Text = BeatmapsetsStrings.ShowDetailsMappedBy(beatmap.Metadata.Author.Username);
+            updateButton.BeatmapSet = beatmap.BeatmapSet;
 
             starRating.ShowRatingOf(beatmap);
             updateKeyCount();
@@ -121,6 +127,7 @@ namespace typebeat.Game.Screens.Select
             scheduledBackgroundRetrieval?.Cancel();
             scheduledBackgroundRetrieval = null;
             background.Beatmap = null;
+            updateButton.BeatmapSet = null;
             starRating.ShowRatingOf(null);
         }
 

@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using osu.Framework.Allocation;
+using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -14,6 +15,7 @@ using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Localisation;
+using typebeat.Game.Online.API;
 using typebeat.Game.Overlays;
 using osuTK;
 using osuTK.Graphics;
@@ -21,6 +23,10 @@ using WebCommonStrings = typebeat.Game.Resources.Localisation.Web.CommonStrings;
 
 namespace typebeat.Game.Screens.Select
 {
+    /// <summary>
+    /// Updates a mapset. Every button of the same mapset shows the same: whichever of them started the download (or whatever else did), they
+    /// all fill up with it and cannot be pressed until it is over.
+    /// </summary>
     public partial class PanelUpdateBeatmapButton : OsuAnimatedButton
     {
         private BeatmapSetInfo? beatmapSet;
@@ -111,6 +117,10 @@ namespace typebeat.Game.Screens.Select
         protected override void LoadComplete()
         {
             base.LoadComplete();
+
+            beatmapDownloader.DownloadBegan += onDownloadBegan;
+            beatmapDownloader.DownloadFailed += onDownloadFailed;
+
             beatmapChanged();
         }
 
@@ -118,6 +128,10 @@ namespace typebeat.Game.Screens.Select
         {
             Alpha = beatmapSet?.AllBeatmapsUpToDate == false ? 1 : 0;
             icon.Spin(4000, RotationDirection.Clockwise);
+
+            // The button may have been that of another mapset until now, so there is nothing to animate from.
+            followExistingDownload();
+            progressFill.FinishTransforms();
         }
 
         protected override bool OnHover(HoverEvent e)
@@ -144,7 +158,6 @@ namespace typebeat.Game.Screens.Select
             // downloader performs it directly rather than through the API queue in any case.
 
             // TODO: See if we can make this code path use the standard Download method.
-            // Right now it isn't because of the final `attachExistingDownload` call needing to fire post-download operation, seemingly.
 
             if (dialogOverlay != null && beatmapSet.Status == BeatmapOnlineStatus.LocallyModified && !updateConfirmed)
             {
@@ -160,27 +173,58 @@ namespace typebeat.Game.Screens.Select
             updateConfirmed = false;
 
             beatmapDownloader.DownloadAsUpdate(beatmapSet);
-            attachExistingDownload();
+            followExistingDownload();
         }
 
-        private void attachExistingDownload()
+        #region Download
+
+        /// <summary>
+        /// The download of <see cref="BeatmapSet"/> under way, if any.
+        /// </summary>
+        private ArchiveDownloadRequest<IBeatmapSetInfo>? download;
+
+        // Neither has to come from the update thread.
+        private void onDownloadBegan(ArchiveDownloadRequest<IBeatmapSetInfo> request) => Scheduler.AddOnce(followExistingDownload);
+
+        // Also what a download whose import failed ends in, which the request itself does not tell.
+        private void onDownloadFailed(ArchiveDownloadRequest<IBeatmapSetInfo> request) => Schedule(() =>
         {
-            Debug.Assert(beatmapSet != null);
-            var download = beatmapDownloader.GetExistingDownload(beatmapSet);
+            if (request == download)
+                follow(null);
+        });
+
+        private void followExistingDownload() => follow(beatmapSet == null ? null : beatmapDownloader.GetExistingDownload(beatmapSet));
+
+        private void follow(ArchiveDownloadRequest<IBeatmapSetInfo>? request)
+        {
+            if (download != null)
+                download.DownloadProgressed -= showProgress;
+
+            download = request;
 
             if (download != null)
-            {
-                Enabled.Value = false;
+                download.DownloadProgressed += showProgress;
 
-                download.DownloadProgressed += progress => progressFill.ResizeWidthTo(progress, 100, Easing.OutQuint);
-                download.Failure += _ => attachExistingDownload();
-            }
-            else
-            {
-                Enabled.Value = true;
+            Enabled.Value = download == null;
+            showProgress(download?.Progress ?? 0);
+        }
 
-                progressFill.ResizeWidthTo(0, 100, Easing.OutQuint);
+        private void showProgress(float progress) => progressFill.ResizeWidthTo(progress, 100, Easing.OutQuint);
+
+        protected override void Dispose(bool isDisposing)
+        {
+            base.Dispose(isDisposing);
+
+            if (download != null)
+                download.DownloadProgressed -= showProgress;
+
+            if (beatmapDownloader.IsNotNull())
+            {
+                beatmapDownloader.DownloadBegan -= onDownloadBegan;
+                beatmapDownloader.DownloadFailed -= onDownloadFailed;
             }
         }
+
+        #endregion
     }
 }
