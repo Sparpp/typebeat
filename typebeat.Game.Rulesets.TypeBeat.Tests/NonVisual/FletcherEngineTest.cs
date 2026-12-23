@@ -1873,7 +1873,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// </summary>
         [TestCase('\t')] // 0x09
         [TestCase('\r')] // 0x0D
-        [TestCase('\u001b')] // ESC, the far end of the control range below the typeable surface
+        // ESC, the far end of the control range below the typeable surface. Named, because a test filter cannot
+        // carry the character itself and would leave this case out without a word.
+        [TestCase('\u001b', TestName = nameof(AnUnknownSentinelIsIgnoredRatherThanMisjudged) + "(Escape)")]
         public void AnUnknownSentinelIsIgnoredRatherThanMisjudged(char unknown)
         {
             var withUnknown = engine(dragMap(), flexible: true);

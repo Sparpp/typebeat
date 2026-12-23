@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <NUnit>
+    <!-- Above this many selected tests (2000 by default) the NUnit adapter drops the filter and runs every test in
+         the project, while only reporting the selected ones: the run looks finished but does not exit. -->
+    <AssemblySelectLimit>1000000</AssemblySelectLimit>
+  </NUnit>
+</RunSettings>
