@@ -12,6 +12,8 @@ using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Logging;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
+using typebeat.Game.Online.API;
+using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.Metadata;
 using typebeat.Game.Online.Spectator;
@@ -48,7 +50,7 @@ namespace typebeat.Game.Screens.Spectate
         private UserLookupCache userLookupCache { get; set; } = null!;
 
         [Resolved]
-        private BeatmapLookupCache beatmapLookupCache { get; set; } = null!;
+        private IAPIProvider api { get; set; } = null!;
 
         [Resolved]
         private RealmAccess realm { get; set; } = null!;
@@ -191,7 +193,9 @@ namespace typebeat.Game.Screens.Spectate
         /// re-judge the same keystrokes into a different play, with no sign of it. Such a copy is not
         /// played (<see cref="OnLocalBeatmapOutdated"/> is told, so the screen can offer the update),
         /// exactly as a missing one is not, and the download landing starts the play
-        /// (<see cref="beatmapUpdated"/>). When the lookup fails the copy is held to the online version
+        /// (<see cref="beatmapUpdated"/>). The server is asked each time, not <see cref="BeatmapLookupCache"/>:
+        /// that keeps its first answer for as long as the game runs, and the map may have been updated
+        /// since. When the lookup fails the copy is held to the online version
         /// this client last recorded for it (<see cref="BeatmapInfo.MatchesOnlineVersion"/>).
         /// </remarks>
         private void startGameplay(int userId)
@@ -209,13 +213,15 @@ namespace typebeat.Game.Screens.Spectate
             Debug.Assert(spectatorState.BeatmapID != null);
             int beatmapId = spectatorState.BeatmapID.Value;
 
-            beatmapLookupCache.GetBeatmapAsync(beatmapId).ContinueWith(task => Schedule(() =>
+            var lookup = new GetBeatmapsRequest(new[] { beatmapId });
+
+            api.PerformAsync(lookup).ContinueWith(_ => Schedule(() =>
             {
                 // The user's state moved on (they quit, or began another play) while this was looked up.
                 if (!isCurrentState(userId, spectatorState))
                     return;
 
-                string? onlineChecksum = task.IsCompletedSuccessfully ? task.GetResultSafely()?.Checksum : null;
+                string? onlineChecksum = lookup.Response?.Beatmaps?.FirstOrDefault(b => b.OnlineID == beatmapId)?.Checksum;
 
                 var resolvedBeatmap = string.IsNullOrEmpty(onlineChecksum)
                     ? beatmaps.QueryBeatmap($@"{nameof(BeatmapInfo.OnlineID)} == $0 AND ({nameof(BeatmapInfo.LastOnlineUpdate)} == nil OR {nameof(BeatmapInfo.MD5Hash)} == {nameof(BeatmapInfo.OnlineMD5Hash)})", beatmapId)

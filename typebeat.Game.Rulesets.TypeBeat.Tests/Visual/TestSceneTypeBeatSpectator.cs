@@ -989,6 +989,54 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
+        /// The mapper updates the map after this client has already looked it up once (an earlier watch,
+        /// a room): the local copy is held to the version the server has now, not to the one it had then.
+        /// </summary>
+        [TestCase(true, 951761)]
+        [TestCase(false, 951762)]
+        public void TestTheLocalCopyMustMatchAMapUpdatedSinceItWasLookedUp(bool localCopyUpdatedToo, int onlineId)
+        {
+            BeatmapInfo copy = null!;
+            string serverChecksum = null!;
+            bool lookedUp = false;
+
+            AddStep("save a copy of the map", () => copy = saveMap(onlineId));
+            AddStep("the server has the version before the update", () =>
+            {
+                serverChecksum = localCopyUpdatedToo ? "the version before the update" : copy.MD5Hash;
+
+                ((DummyAPIAccess)API).HandleRequest = request =>
+                {
+                    if (request is not GetBeatmapsRequest lookup || !lookup.BeatmapIds.Contains(onlineId))
+                        return false;
+
+                    lookup.TriggerSuccess(new GetBeatmapsResponse
+                    {
+                        Beatmaps = new List<APIBeatmap> { new APIBeatmap { OnlineID = onlineId, Checksum = serverChecksum } },
+                    });
+
+                    return true;
+                };
+            });
+
+            AddStep("look the map up", () => beatmapLookupCache.GetBeatmapAsync(onlineId).ContinueWith(_ => lookedUp = true));
+            AddUntilStep("looked up", () => lookedUp);
+            AddStep("the mapper updates it", () => serverChecksum = localCopyUpdatedToo ? copy.MD5Hash : "the version after the update");
+
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, onlineId));
+            loadSpectatorScreen();
+            AddStep("user plays the start", () => spectatorClient.SendFrames(streaming_user_id, stream().Take(4)));
+
+            if (localCopyUpdatedToo)
+                waitForPlayer();
+            else
+                assertStillWaitingOnTheSpectatorScreen("the outdated copy is not watched on");
+
+            AddStep("user quits", () => spectatorClient.SendEndPlay(streaming_user_id));
+            AddStep("forget the server", () => ((DummyAPIAccess)API).HandleRequest = null);
+        }
+
+        /// <summary>
         /// The replay is attached EMPTY (nothing has arrived when the player loads it) and attached
         /// again once the first frames are taken, which is the only point at which the ruleset reads
         /// the header frames it configures itself from at attach time. A Japanese play's scoring
