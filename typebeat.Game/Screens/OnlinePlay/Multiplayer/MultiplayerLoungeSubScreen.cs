@@ -9,6 +9,7 @@ using osu.Framework.Logging;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.UserInterface;
+using osu.Framework.Screens;
 using typebeat.Game.Configuration;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
@@ -73,6 +74,15 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             }
 
             base.OpenNewRoom(room);
+        }
+
+        public override void OnResuming(ScreenTransitionEvent e)
+        {
+            base.OnResuming(e);
+
+            // a room screen dropped while loading never gets OnExiting(), which leaves the room.
+            if (e.Last is Drawable { IsLoaded: false })
+                client.LeaveRoom().FireAndForget();
         }
     }
 }
