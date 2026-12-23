@@ -77,6 +77,7 @@ namespace typebeat.Game.Screens.Edit.Submission
 
         private uint? beatmapSetId;
         private MemoryStream? beatmapPackageStream;
+        private IReadOnlySet<string> filesInUse = new HashSet<string>();
 
         private ProgressNotification? exportProgressNotification;
         private ProgressNotification? updateProgressNotification;
@@ -323,9 +324,13 @@ namespace typebeat.Game.Screens.Edit.Submission
 
                 var submissionExporter = new SubmissionBeatmapExporter(storage, response, api.State.Value == APIState.Online ? api.LocalUser.Value.Username : null);
 
+                var liveSet = Beatmap.Value.BeatmapSetInfo.ToLive(realmAccess);
+
                 await submissionExporter
-                      .ExportToStreamAsync(Beatmap.Value.BeatmapSetInfo.ToLive(realmAccess), beatmapPackageStream, exportProgressNotification)
+                      .ExportToStreamAsync(liveSet, beatmapPackageStream, exportProgressNotification)
                       .ConfigureAwait(true);
+
+                filesInUse = liveSet.PerformRead(submissionExporter.FilesInUse);
             }
             catch (Exception ex)
             {
@@ -376,6 +381,12 @@ namespace typebeat.Game.Screens.Edit.Submission
                     log($@"changed file: {filename} (localHash:{localHash} onlineHash:{onlineHash})");
                     filesToUpdate.Add(filename);
                 }
+            }
+
+            foreach (string file in SubmissionBeatmapExporter.MissingLocally(onlineFilesByFilename.Keys, archiveReader.Filenames, filesToUpdate, filesInUse))
+            {
+                log($@"kept online, missing from the local copy: {file}");
+                onlineFilesByFilename.Remove(file);
             }
 
             if (filesToUpdate.Count == 0 && onlineFilesByFilename.Count == 0)

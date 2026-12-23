@@ -51,14 +51,37 @@ namespace typebeat.Game.Screens.Edit.Submission
             if (!files.Any(isVideo))
                 return files;
 
-            var used = filesInUse(model);
+            var used = FilesInUse(model);
             return files.Where(f => !isVideo(f) || used.Contains(f.Filename));
         }
+
+        /// <summary>
+        /// Which online files the package lacks because this copy of the set never had them, rather than
+        /// because the mapper removed them: one the difficulties still name (a set downloaded without its
+        /// video names it all the same), and the isolated vocals, which the server may have added since,
+        /// as long as the audio they were made from has not changed.
+        /// </summary>
+        /// <param name="onlineOnly">The online files the package has no file of the same name for.</param>
+        /// <param name="packaged">Every file of the package.</param>
+        /// <param name="changed">The files of the package that are new or differ from the online ones.</param>
+        /// <param name="inUse"><see cref="FilesInUse"/>.</param>
+        public static string[] MissingLocally(IReadOnlyCollection<string> onlineOnly, IEnumerable<string> packaged, IReadOnlyCollection<string> changed, IReadOnlySet<string> inUse)
+        {
+            // A file renamed only by case is packaged under its new name, and the old one goes.
+            var local = new HashSet<string>(packaged, StringComparer.OrdinalIgnoreCase);
+
+            bool keepsVocals = !local.Any(VocalsStem.IsStemFileName)
+                               && !changed.Concat(onlineOnly).Any(f => isAudio(f) && !VocalsStem.IsStemFileName(f));
+
+            return onlineOnly.Where(f => !local.Contains(f) && (inUse.Contains(f) || (keepsVocals && VocalsStem.IsStemFileName(f)))).ToArray();
+        }
+
+        private static bool isAudio(string filename) => SupportedExtensions.AUDIO_EXTENSIONS.Contains(Path.GetExtension(filename).ToLowerInvariant());
 
         private static bool isVideo(INamedFileUsage file) => SupportedExtensions.VIDEO_EXTENSIONS.Contains(Path.GetExtension(file.Filename).ToLowerInvariant());
 
         /// <summary>Every file the set's difficulties and storyboards name.</summary>
-        private HashSet<string> filesInUse(BeatmapSetInfo model)
+        public HashSet<string> FilesInUse(BeatmapSetInfo model)
         {
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
