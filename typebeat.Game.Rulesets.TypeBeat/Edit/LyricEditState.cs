@@ -332,7 +332,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 SelectUnit(index);
 
             pendingUnit = null;
+            stampedToEnd = null;
         }
+
+        /// <summary>
+        /// The line and track whose last word tap-to-time (the T key) stamped last, and when: nothing is selected after it,
+        /// as before a line's first word. Forgotten when the active line changes.
+        /// </summary>
+        private (TypeBeatHitObject line, LyricTrack track, double time)? stampedToEnd;
+
+        /// <summary>Notes that tap-to-time stamped the last word of <paramref name="line"/>'s selected track at <paramref name="time"/>.</summary>
+        public void NoteStampedToEnd(TypeBeatHitObject line, double time) => stampedToEnd = (line, SelectedTrack.Value, time);
+
+        /// <summary>
+        /// Whether a tap at <paramref name="time"/> with no word selected comes after the last word of a line just timed to
+        /// its end: one press too many, or one for the next line before that line starts. Starting over at the first word
+        /// would move it behind the others. Going back in the song first does start over.
+        /// </summary>
+        public bool IsStampedToEnd(TypeBeatHitObject line, double time)
+            => stampedToEnd is (TypeBeatHitObject stamped, LyricTrack track, double end) && stamped == line && track == SelectedTrack.Value && time >= end;
 
         /// <summary>
         /// Raised when an editor action is REFUSED (backlog 343: a word paste with nowhere to land),

@@ -757,7 +757,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             var words = line.Line.BackingVocals;
 
-            if (words.Count == 0)
+            if (words.Count == 0 || (state.SelectedBackingIndex.Value < 0 && state.IsStampedToEnd(line, gridTime)))
             {
                 state.Refuse();
                 return;
@@ -772,7 +772,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (after < words.Count)
                 state.SelectBackingWord(next);
             else
+            {
                 state.SelectBackingTrack();
+                state.NoteStampedToEnd(line, gridTime);
+            }
         }
 
         /// <summary>

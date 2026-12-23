@@ -98,6 +98,36 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the typed words did not move", () => timesOf(0), () => Is.EqualTo(new[] { 1000d, 1900, 2000, 2900 }));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestTAfterTheLastWordIsRefused(bool backingTrack)
+        {
+            (double, double)[] sungBacking = null!;
+            double[] typed = null!;
+
+            selectLine(0);
+            AddStep("select the last word", () =>
+            {
+                if (backingTrack)
+                    state().SelectBackingWord(1);
+                else
+                    state().SelectUnit(1);
+            });
+            playheadTo(2250);
+            AddStep("press T", () => InputManager.Key(Key.T));
+            AddAssert("it starts at the playhead", () => backingTrack ? backing()[1].Item1 : timesOf(0)[2], () => Is.EqualTo(2250));
+            AddStep("note the times", () => (sungBacking, typed) = (backing(), timesOf(0)));
+
+            playheadTo(2990);
+            AddStep("press T just before the next line", () => InputManager.Key(Key.T));
+            AddAssert("refused", () => refusals, () => Is.EqualTo(1));
+            AddAssert("nothing moved", () => backing().SequenceEqual(sungBacking) && timesOf(0).SequenceEqual(typed));
+
+            playheadTo(1250);
+            AddStep("go back and press T", () => InputManager.Key(Key.T));
+            AddAssert("the line starts over at its first word", () => backingTrack ? backing()[0].Item1 : timesOf(0)[0], () => Is.EqualTo(1250));
+        }
+
         [Test]
         public void TestTOnABackingTrackWithNoWordsIsRefused()
         {

@@ -1142,12 +1142,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 case Key.T when line != null:
                 {
                     // Tap-to-time: stamp the focused word (or the first) and advance focus.
+                    if (state.SelectedUnitIndex.Value < 0 && state.IsStampedToEnd(line, gridTime))
+                    {
+                        state.Refuse();
+                        return true;
+                    }
+
                     int index = state.SelectedUnitIndex.Value < 0 ? 0 : state.SelectedUnitIndex.Value;
 
                     if (index < line.Line.Units.Count)
                     {
                         TypeBeatEditorOperations.StampUnitStart(EditorBeatmap, line, index, gridTime);
                         state.SelectUnit(index + 1 < line.Line.Units.Count ? index + 1 : -1);
+
+                        if (index + 1 >= line.Line.Units.Count)
+                            state.NoteStampedToEnd(line, gridTime);
                     }
 
                     return true;
