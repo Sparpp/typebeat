@@ -75,6 +75,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("every file kept its content", () => ids.All(id => reload(id).Beatmap.IntroBeatdropTime == beatdrop));
         }
 
+        [Test]
+        public void SyncingMetadataReachesTheCreator()
+        {
+            showSetup();
+            AddStep("correct the creator and sync", () =>
+            {
+                Editor.ChildrenOfType<MetadataSection>().Single().ChildrenOfType<FormTextBox>().Single(b => b.Caption.ToString() == "Creator").Current.Value = "rightname";
+                sync("Synced");
+            });
+            assertEveryDifficulty("has the creator", b => b.Metadata.Author.Username == "rightname");
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void ChangingTheBackgroundReachesEveryDifficulty(bool leaveFirst)

@@ -119,6 +119,8 @@ namespace typebeat.Game.Screens.Edit.Setup
                 b.Metadata.Title = source.Title;
                 b.Metadata.Source = source.Source;
                 b.Metadata.Tags = source.Tags;
+                // The server takes a set only when every difficulty names the same creator.
+                b.Metadata.Author = source.Author.DeepClone();
                 // Language is a property of the SONG, so it can never legitimately differ between
                 // difficulties of one set (and the website reads it off the primary difficulty
                 // only), which makes it a natural member of this sync.
