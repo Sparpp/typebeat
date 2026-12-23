@@ -338,12 +338,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
             foreach (JsonElement line in lines.EnumerateArray())
             {
-                // Re-serializing a JsonElement emits compact single-line JSON.
-                sb.AppendLine(JsonSerializer.Serialize(line));
+                // Re-serializing a JsonElement emits compact single-line JSON. The decoder takes two slashes for a
+                // comment and cuts the line there, so a slash after another one is written in its escaped form.
+                sb.AppendLine(slash_after_slash.Replace(JsonSerializer.Serialize(line), @"\/"));
             }
 
             return sb.ToString();
         }
+
+        private static readonly System.Text.RegularExpressions.Regex slash_after_slash =
+            new System.Text.RegularExpressions.Regex("(?<=/)/", System.Text.RegularExpressions.RegexOptions.Compiled);
 
         /// <summary>Legacy [General] timing values are whole milliseconds; round and force invariant.</summary>
         private static string formatMs(double ms)
