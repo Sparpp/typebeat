@@ -383,6 +383,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         #endregion
 
+        /// <summary>Commits the row being typed in, which keeps its focus.</summary>
+        public void CommitPendingText()
+        {
+            foreach (LineRow row in rows)
+                row.CommitPendingText();
+        }
+
         /// <summary>Brings the active line's row into view (called by the screen on line change).</summary>
         public void ScrollToActive()
         {

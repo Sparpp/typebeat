@@ -1,0 +1,182 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.Screens;
+using osu.Framework.Testing;
+using osuTK.Input;
+using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
+using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Edit;
+using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Tests.Visual;
+
+namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
+{
+    /// <summary>A save the mapper asks for takes the text still being typed in a line's or a word's box, which stays focused.</summary>
+    public partial class TestSceneEditorSaveWhileTyping : EditorTestScene
+    {
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
+
+        protected override Ruleset CreateEditorRuleset() => new TypeBeatRuleset();
+
+        protected override IBeatmap CreateBeatmap(RulesetInfo ruleset)
+        {
+            var beatmap = new Beatmap { HitObjects = new List<Rulesets.Objects.HitObject>() };
+
+            beatmap.BeatmapInfo.Ruleset = ruleset;
+            beatmap.BeatmapInfo.Metadata.Artist = "Editor";
+            beatmap.BeatmapInfo.Metadata.Title = "Save while typing";
+
+            beatmap.HitObjects.Add(new TypeBeatHitObject
+            {
+                StartTime = 1000,
+                LineIndex = 0,
+                Granularity = TimingGranularity.Word,
+                Line = new LyricLine
+                {
+                    RawText = "hello world",
+                    StartTime = 1000,
+                    EndTime = 3000,
+                    SingEndTime = 2800,
+                    Units = new[]
+                    {
+                        new TimedUnit { Text = "hello", StartTime = 1000, EndTime = 1900, Source = TimingSource.Explicit },
+                        new TimedUnit { Text = "world", StartTime = 1900, EndTime = 2800, Source = TimingSource.Explicit },
+                    },
+                },
+            });
+
+            return beatmap;
+        }
+
+        public override void SetUpSteps()
+        {
+            base.SetUpSteps();
+            AddUntilStep("line shown", () => Editor.ChildrenOfType<LineListPanel.LineRow>().Count() == 1);
+        }
+
+        [Test]
+        public void TestSavingTakesTheLineBeingTyped()
+        {
+            type(lineBox, "hello worlds");
+            pressCtrl(Key.S);
+
+            AddAssert("the map has it", () => line().RawText, () => Is.EqualTo("hello worlds"));
+            AddAssert("nothing is left unsaved", () => !Editor.HasUnsavedChanges);
+            AddAssert("still typing", () => lineBox().HasFocus && lineBox().Text == "hello worlds");
+
+            AddStep("leave the box", () => InputManager.Key(Key.Enter));
+            AddWaitStep("settle", 2);
+            AddAssert("leaving it changes nothing more", () => !Editor.HasUnsavedChanges);
+
+            AddStep("leave the editor", () => Editor.Exit());
+            AddUntilStep("left with the text", () => !Editor.IsCurrentScreen() && line().RawText == "hello worlds");
+        }
+
+        [Test]
+        public void TestATextTheLineCannotTakeDoesNotStopTheSave()
+        {
+            AddStep("another edit", () =>
+            {
+                EditorBeatmap.BeginChange();
+                EditorBeatmap.Metadata.Title = "changed";
+                EditorBeatmap.EndChange();
+            });
+            type(lineBox, string.Empty);
+            pressCtrl(Key.S);
+
+            AddAssert("saved", () => !Editor.HasUnsavedChanges);
+            AddAssert("the line is as it was", () => line().RawText, () => Is.EqualTo("hello world"));
+        }
+
+        [Test]
+        public void TestUndoAfterSavingStepsBackOverTheTypedText()
+        {
+            type(lineBox, "hello worlds");
+            pressCtrl(Key.S);
+            AddAssert("the map has it", () => line().RawText == "hello worlds");
+
+            pressCtrl(Key.Z);
+            AddUntilStep("back to what it was", () => line().RawText == "hello world" && lineBox().Text == "hello world");
+        }
+
+        [Test]
+        public void TestAutosaveLeavesTheLineBeingTyped()
+        {
+            type(lineBox, "hello wor");
+            AddStep("turn autosave on after another edit", () =>
+            {
+                EditorBeatmap.BeginChange();
+                EditorBeatmap.Metadata.Title = "changed";
+                EditorBeatmap.EndChange();
+                config.SetValue(OsuSetting.EditorAutosave, true);
+            });
+            AddUntilStep("saved", () => !Editor.HasUnsavedChanges);
+            AddAssert("without the half typed word", () => line().RawText == "hello world" && lineBox().HasFocus && lineBox().Text == "hello wor");
+            AddStep("turn autosave off", () => config.SetValue(OsuSetting.EditorAutosave, false));
+        }
+
+        [Test]
+        public void TestSavingTakesTheWordBeingTyped()
+        {
+            AddStep("give the line an original", () =>
+            {
+                EditorBeatmap.Metadata.Language = BeatmapLanguage.Japanese;
+                TypeBeatEditorOperations.SetLineText(EditorBeatmap, hitObject(), "hitori de");
+                TypeBeatEditorOperations.SetLineOriginal(EditorBeatmap, hitObject(), "ひとりで");
+                Editor.ChildrenOfType<LyricComposeScreen>().Single().EditState.SelectLine(hitObject());
+            });
+            AddUntilStep("word boxes shown", () => Editor.ChildrenOfType<WordScriptEditor>().Single().WordColumnCount == 2);
+
+            type(wordBox, "futari");
+            pressCtrl(Key.S);
+
+            AddAssert("the map has it", () => line().Units[0].Text, () => Is.EqualTo("futari"));
+            AddAssert("nothing is left unsaved", () => !Editor.HasUnsavedChanges);
+            AddAssert("still typing", () => wordBox().HasFocus && wordBox().Text == "futari");
+
+            // An emptied box takes its word's text away, which waits until the box is left.
+            AddStep("empty it", () => wordBox().Text = string.Empty);
+            pressCtrl(Key.S);
+            AddAssert("the word stays for now", () => line().Units[0].Text == "futari");
+        }
+
+        private void type(Func<OsuTextBox> box, string text)
+        {
+            AddStep("click a box", () =>
+            {
+                InputManager.MoveMouseTo(box());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("focused", () => box().HasFocus);
+            AddStep($"type '{text}'", () => box().Text = text);
+        }
+
+        private void pressCtrl(Key key)
+        {
+            AddStep($"press ctrl+{key}", () =>
+            {
+                InputManager.PressKey(Key.ControlLeft);
+                InputManager.Key(key);
+                InputManager.ReleaseKey(Key.ControlLeft);
+            });
+            AddWaitStep("settle", 2);
+        }
+
+        private OsuTextBox lineBox() => Editor.ChildrenOfType<LineListPanel.LineRow>().Single().TextBox;
+
+        private OsuTextBox wordBox() => Editor.ChildrenOfType<WordScriptEditor>().Single().ChildrenOfType<OsuTextBox>().First(b => b.PlaceholderText.ToString() == "romanised");
+
+        private TypeBeatHitObject hitObject() => TypeBeatEditorOperations.OrderedLines(EditorBeatmap).Single();
+
+        private LyricLine line() => hitObject().Line;
+    }
+}

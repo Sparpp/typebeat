@@ -117,6 +117,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private IBindable<Colour4?> freestyleColour = null!;
         private OsuSpriteText originalHeader = null!;
         private OsuSpriteText pace = null!;
+        private WordScriptEditor wordScript = null!;
+
+        /// <summary>Commits the word box being typed in, which keeps its focus.</summary>
+        public void CommitPendingText() => wordScript.CommitPendingText();
         private RoundedButton addLineButton = null!;
         private RoundedButton splitLineButton = null!;
         private RoundedButton mergeNextButton = null!;
@@ -236,7 +240,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         },
                         new Drawable[]
                         {
-                            shield(inset(new WordScriptEditor(), autoSizeY: true), autoSizeY: true),
+                            shield(inset(wordScript = new WordScriptEditor(), autoSizeY: true), autoSizeY: true),
                         },
                         new Drawable[]
                         {

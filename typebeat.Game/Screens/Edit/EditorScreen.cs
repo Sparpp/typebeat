@@ -46,6 +46,13 @@ namespace typebeat.Game.Screens.Edit
         {
         }
 
+        /// <summary>
+        /// Puts text still being typed on this screen into the map, for a save the mapper asked for. The box it is typed in keeps its focus.
+        /// </summary>
+        public virtual void CommitPendingText()
+        {
+        }
+
         #region Clipboard operations
 
         public BindableBool CanCopy { get; } = new BindableBool();

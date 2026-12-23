@@ -150,6 +150,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
         }
 
+        /// <summary>Commits the word box being typed in, which keeps its focus.</summary>
+        public void CommitPendingText()
+        {
+            foreach (var column in columns.OfType<ScriptColumn>())
+                column.CommitPendingText();
+        }
+
         private static string signatureOf(LyricLine line)
             => string.Join('\u0001', new[] { line.Original ?? string.Empty }
                 .Concat(TypeBeatEditorOperations.WordSlots(line).Select(s => $"{s.Original != null}:{s.Original}\u0002{s.Text}\u0002{s.Unromanised}"))
@@ -162,6 +169,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             private LyricEditState state { get; set; } = null!;
 
             private readonly List<OsuTextBox> boxes = new List<OsuTextBox>();
+            private readonly List<Action> commits = new List<Action>();
             private string? fontFamily;
 
             public bool HasFocusedBox => boxes.Any(b => b.HasFocus);
@@ -183,6 +191,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // An unromanised word is the thing standing between the map and submission, so its
                 // empty box is marked.
                 Add(box(lower ?? string.Empty, unromanised ? "romanise me" : "romanised", commitLower, unromanised));
+            }
+
+            /// <summary>
+            /// Commits the focused box. An emptied one waits until it is left: its word may go with its text, and the
+            /// columns are not rebuilt under a focused box, so what is typed into it next would reach another word.
+            /// </summary>
+            public void CommitPendingText()
+            {
+                for (int i = 0; i < boxes.Count; i++)
+                {
+                    if (boxes[i].HasFocus && !string.IsNullOrWhiteSpace(boxes[i].Text))
+                        commits[i]();
+                }
             }
 
             public void SetFontFamily(string? family)
@@ -212,27 +233,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 string committed = text;
 
-                textBox.OnCommit += (sender, _) =>
+                textBox.OnCommit += (_, _) => commitText();
+
+                boxes.Add(textBox);
+                commits.Add(commitText);
+                return textBox;
+
+                void commitText()
                 {
-                    if (sender.Text == committed)
+                    if (textBox.Text == committed)
                         return;
 
                     // Someone else's map under review: nothing typed here is kept.
                     if (state.ReadOnly.Value)
                     {
-                        sender.Text = committed;
+                        textBox.Text = committed;
                         return;
                     }
 
-                    if (!commit(sender.Text))
+                    if (!commit(textBox.Text))
                     {
-                        sender.Text = committed;
+                        textBox.Text = committed;
                         state.Refuse();
+                        return;
                     }
-                };
 
-                boxes.Add(textBox);
-                return textBox;
+                    committed = textBox.Text;
+                }
             }
         }
 

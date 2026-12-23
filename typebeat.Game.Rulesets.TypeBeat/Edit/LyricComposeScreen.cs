@@ -546,6 +546,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             tapOverlay.Begin(lines, queue, startFrom, new TapScope(ordered, firstLine, 0, lastLine, lines[lastLine].Units.Count - 1));
         }
 
+        public override void CommitPendingText()
+        {
+            // Nothing can be typed before the content is in place.
+            if (lineList is not { IsLoaded: true } || detailPanel is not { IsLoaded: true })
+                return;
+
+            lineList.CommitPendingText();
+            detailPanel.CommitPendingText();
+        }
+
         public override void Copy()
         {
             var active = state.ActiveLine.Value;

@@ -840,7 +840,14 @@ namespace typebeat.Game.Screens.Edit
         /// Saves the currently edited beatmap.
         /// </summary>
         /// <returns>Whether the save was successful.</returns>
-        internal bool Save() => save(announce: true);
+        internal bool Save()
+        {
+            // Text typed but not confirmed yet is part of what the mapper means to save. An autosave leaves it alone, as it may be half a word.
+            if (!isReviewLocked)
+                currentScreen?.CommitPendingText();
+
+            return save(announce: true);
+        }
 
         private bool save(bool announce)
         {
