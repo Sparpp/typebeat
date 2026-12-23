@@ -45,7 +45,7 @@ namespace typebeat.Game.Screens.Play.HUD.HitErrorMeters
         public Bindable<CentreMarkerStyles> CentreMarkerStyle { get; } = new Bindable<CentreMarkerStyles>(CentreMarkerStyles.Circle);
 
         [SettingSource(typeof(BarHitErrorMeterStrings), nameof(BarHitErrorMeterStrings.LabelStyle), nameof(BarHitErrorMeterStrings.LabelStyleDescription))]
-        public Bindable<LabelStyles> LabelStyle { get; } = new Bindable<LabelStyles>(LabelStyles.Icons);
+        public Bindable<LabelStyles> LabelStyle { get; } = new Bindable<LabelStyles>(LabelStyles.Text);
 
         private const int judgement_line_width = 14;
 
@@ -184,6 +184,12 @@ namespace typebeat.Game.Screens.Play.HUD.HitErrorMeters
             colourBars.ResizeHeightTo(1, 800, Easing.OutQuint);
 
             CentreMarkerStyle.BindValueChanged(style => recreateCentreMarker(style.NewValue), true);
+
+#pragma warning disable CS0618 // Type or member is obsolete
+            if (LabelStyle.Value == LabelStyles.Icons)
+#pragma warning restore CS0618
+                LabelStyle.Value = LabelStyles.Text;
+
             LabelStyle.BindValueChanged(style => recreateLabels(style.NewValue), true);
             ColourBarVisibility.BindValueChanged(visible =>
             {
@@ -290,8 +296,6 @@ namespace typebeat.Game.Screens.Play.HUD.HitErrorMeters
 
         private void recreateLabels(LabelStyles style)
         {
-            const float icon_size = 14;
-
             switch (style)
             {
                 case LabelStyles.None:
@@ -299,21 +303,9 @@ namespace typebeat.Game.Screens.Play.HUD.HitErrorMeters
                     labelLate.Clear();
                     break;
 
+#pragma warning disable CS0618 // Type or member is obsolete
                 case LabelStyles.Icons:
-                    labelEarly.Child = new SpriteIcon
-                    {
-                        Size = new Vector2(icon_size),
-                        Icon = OsuIcon.Hare
-                    };
-
-                    labelLate.Child = new SpriteIcon
-                    {
-                        Size = new Vector2(icon_size),
-                        Icon = OsuIcon.Tortoise
-                    };
-
-                    break;
-
+#pragma warning restore CS0618
                 case LabelStyles.Text:
                     labelEarly.Child = new OsuSpriteText
                     {
@@ -511,6 +503,7 @@ namespace typebeat.Game.Screens.Play.HUD.HitErrorMeters
             [LocalisableDescription(typeof(BarHitErrorMeterStrings), nameof(BarHitErrorMeterStrings.LabelStylesNone))]
             None,
 
+            [Obsolete("Shown as Text. Saved skin layouts store this member's number, so it has to stay.")]
             [LocalisableDescription(typeof(BarHitErrorMeterStrings), nameof(BarHitErrorMeterStrings.LabelStylesIcons))]
             Icons,
 

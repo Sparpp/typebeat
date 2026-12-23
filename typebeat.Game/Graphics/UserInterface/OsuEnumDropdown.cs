@@ -2,6 +2,8 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Linq;
+using System.Reflection;
 
 namespace typebeat.Game.Graphics.UserInterface
 {
@@ -10,7 +12,8 @@ namespace typebeat.Game.Graphics.UserInterface
     {
         public OsuEnumDropdown()
         {
-            Items = Enum.GetValues<T>();
+            // Members marked obsolete stay valid as stored values, but can't be picked any more.
+            Items = Enum.GetValues<T>().Where(value => typeof(T).GetField(value.ToString())?.GetCustomAttribute<ObsoleteAttribute>() == null).ToArray();
         }
     }
 }

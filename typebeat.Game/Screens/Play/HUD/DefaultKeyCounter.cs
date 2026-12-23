@@ -2,10 +2,12 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Allocation;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Effects;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
-using osu.Framework.Graphics.Textures;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
 using osuTK;
@@ -15,8 +17,10 @@ namespace typebeat.Game.Screens.Play.HUD
 {
     public partial class DefaultKeyCounter : KeyCounter
     {
-        private Sprite buttonSprite = null!;
-        private Sprite glowSprite = null!;
+        private const float counter_width = 79;
+        private const float counter_height = 128;
+
+        private Container glow = null!;
         private Container textLayer = null!;
         private SpriteText countSpriteText = null!;
 
@@ -30,23 +34,59 @@ namespace typebeat.Game.Screens.Play.HUD
         {
         }
 
-        [BackgroundDependencyLoader(true)]
-        private void load(TextureStore textures)
+        [BackgroundDependencyLoader]
+        private void load()
         {
+            const float box_margin = 4;
+            const float corner_radius = 10;
+            const float border_thickness = 3;
+
+            Width = counter_width;
+            Height = counter_height;
+
             Children = new Drawable[]
             {
-                buttonSprite = new Sprite
+                new Container
                 {
-                    Texture = textures.Get(@"KeyCounter/key-up"),
-                    Anchor = Anchor.Centre,
-                    Origin = Anchor.Centre,
-                },
-                glowSprite = new Sprite
-                {
-                    Texture = textures.Get(@"KeyCounter/key-glow"),
-                    Anchor = Anchor.Centre,
-                    Origin = Anchor.Centre,
-                    Alpha = 0
+                    RelativeSizeAxes = Axes.Both,
+                    Padding = new MarginPadding(box_margin),
+                    Children = new Drawable[]
+                    {
+                        new Container
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Masking = true,
+                            CornerRadius = corner_radius,
+                            BorderThickness = border_thickness,
+                            BorderColour = Color4Extensions.FromHex(@"5a5f6b"),
+                            Child = new Box
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Colour = Color4Extensions.FromHex(@"1c1e24"),
+                            },
+                        },
+                        glow = new Container
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Masking = true,
+                            CornerRadius = corner_radius,
+                            BorderThickness = border_thickness,
+                            BorderColour = Color4Extensions.FromHex(@"8fd0ff"),
+                            EdgeEffect = new EdgeEffectParameters
+                            {
+                                Type = EdgeEffectType.Glow,
+                                Colour = Color4Extensions.FromHex(@"4aa8f0").Opacity(0.6f),
+                                Radius = 10,
+                                Roundness = corner_radius,
+                            },
+                            Alpha = 0,
+                            Child = new Box
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Colour = Color4Extensions.FromHex(@"1b3a57"),
+                            },
+                        },
+                    },
                 },
                 textLayer = new Container
                 {
@@ -77,27 +117,23 @@ namespace typebeat.Game.Screens.Play.HUD
                     }
                 }
             };
-            // Set this manually because an element with Alpha=0 won't take it size to AutoSizeContainer,
-            // so the size can be changing between buttonSprite and glowSprite.
-            Height = buttonSprite.DrawHeight;
-            Width = buttonSprite.DrawWidth;
 
-            IsActive.BindValueChanged(e => updateGlowSprite(e.NewValue), true);
+            IsActive.BindValueChanged(e => updateGlow(e.NewValue), true);
             CountPresses.BindValueChanged(e => countSpriteText.Text = e.NewValue.ToString(@"#,0"), true);
         }
 
-        private void updateGlowSprite(bool show)
+        private void updateGlow(bool show)
         {
             if (show)
             {
-                double remainingFadeTime = FadeTime * (1 - glowSprite.Alpha);
-                glowSprite.FadeIn(remainingFadeTime, Easing.OutQuint);
+                double remainingFadeTime = FadeTime * (1 - glow.Alpha);
+                glow.FadeIn(remainingFadeTime, Easing.OutQuint);
                 textLayer.FadeColour(KeyDownTextColor, remainingFadeTime, Easing.OutQuint);
             }
             else
             {
-                double remainingFadeTime = 8 * FadeTime * glowSprite.Alpha;
-                glowSprite.FadeOut(remainingFadeTime, Easing.OutQuint);
+                double remainingFadeTime = 8 * FadeTime * glow.Alpha;
+                glow.FadeOut(remainingFadeTime, Easing.OutQuint);
                 textLayer.FadeColour(KeyUpTextColor, remainingFadeTime, Easing.OutQuint);
             }
         }

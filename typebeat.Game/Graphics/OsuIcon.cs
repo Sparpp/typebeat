@@ -120,8 +120,6 @@ namespace typebeat.Game.Graphics
         public static IconUsage EditorBankSoftCompact => get(OsuIconMapping.EditorBankSoftCompact);
         public static IconUsage EditorBankDrum => get(OsuIconMapping.EditorBankDrum);
         public static IconUsage EditorBankDrumCompact => get(OsuIconMapping.EditorBankDrumCompact);
-        public static IconUsage Tortoise => get(OsuIconMapping.Tortoise);
-        public static IconUsage Hare => get(OsuIconMapping.Hare);
 
         // mod icons
 
@@ -505,12 +503,6 @@ namespace typebeat.Game.Graphics
 
             [Description(@"Editor/bank-drum-compact")]
             EditorBankDrumCompact,
-
-            [Description(@"tortoise")]
-            Tortoise,
-
-            [Description(@"hare")]
-            Hare,
 
             // mod icons
 
