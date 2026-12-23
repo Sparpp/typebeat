@@ -1800,8 +1800,9 @@ namespace typebeat.Game.Screens.Edit
             if (editorAutosave?.Value != true || !canSave || isReviewLocked || !HasUnsavedChanges)
                 return;
 
-            // Another save, export or submission is under way: try again once it has had a moment.
-            if (MutationTracker.InProgress.Value)
+            // Another save, export or submission is under way, or an edit is still open (a drag being held, whose
+            // half-moved state is not a change yet): try again once it has had a moment.
+            if (MutationTracker.InProgress.Value || changeHandler?.TransactionActive == true)
             {
                 scheduleAutosave();
                 return;
