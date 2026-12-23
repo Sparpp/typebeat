@@ -252,6 +252,24 @@ import os
 import sys
 
 
+# Thread count when --threads is absent. None: 8, as version 14. "logical": the number of processors
+# this process may run on, at most THREADS_CAP, for every pool (OpenMP, BLAS, torch, ONNX Runtime).
+# The converted model only: vocal isolation, the published model and the version 11 engine keep 8.
+THREADS_AUTO = None
+THREADS_CAP = 8
+
+
+def default_threads():
+    """Threads when --threads is absent (THREADS_AUTO). Standard library only."""
+    if THREADS_AUTO is None:
+        return 8
+    try:
+        n = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        n = os.cpu_count() or 8
+    return max(1, min(THREADS_CAP, n))
+
+
 def argv_threads(argv):
     """The --threads value on a command line, read before argparse runs (see below); None when it
     is absent or not a whole number (argparse then reports the error itself). Pure."""
@@ -268,7 +286,8 @@ def argv_threads(argv):
 # before torch loads. Imported as a module (the lab scripts), the caller's environment wins and 8 is
 # only the default.
 if __name__ == "__main__":
-    os.environ["OMP_NUM_THREADS"] = os.environ["MKL_NUM_THREADS"] = argv_threads(sys.argv[1:]) or "8"
+    os.environ["OMP_NUM_THREADS"] = os.environ["MKL_NUM_THREADS"] = argv_threads(sys.argv[1:]) or (
+        "8" if THREADS_AUTO is None or "--separate-only" in sys.argv[1:] else str(default_threads()))
 else:
     os.environ.setdefault("OMP_NUM_THREADS", "8")
     os.environ.setdefault("MKL_NUM_THREADS", "8")
@@ -304,6 +323,14 @@ if sys.stdout and hasattr(sys.stdout, "reconfigure"):
 # 14's). The game compares the shipped copy's version with the installed one and offers a reinstall;
 # `--version` prints it.
 ALIGNER_VERSION = "15"
+
+# Switches for run time, each off by default, where the output is version 14's.
+# LEAN_IMPORTS 1: the converted model's load imports no PyTorch model class and patches no attention
+# layer (it has none), and reuses the files the engine choice checked instead of hashing them again.
+LEAN_IMPORTS = False
+CONVERTED_FILES = None       # set by main at engine choice when LEAN_IMPORTS
+# FFMPEG_MODE "pipe": the full-mix run's two ffmpeg passes joined by a pipe, with no 44.1 kHz file.
+FFMPEG_MODE = "two"
 
 SAMPLE_RATE = 16000
 FRAME_SAMPLES = 320          # wav2vec2 stride: 20 ms at 16 kHz
@@ -749,6 +776,11 @@ def on_gpu_or_cpu(what: str, device: str, run):
     return run("cpu")
 
 
+# Audio only: a map's "song.mp3" can be a playlist, which opens any path it names, a network share included.
+# Goes before the "-i" of every ffmpeg command that reads a map's file.
+FFMPEG_AUDIO_ONLY = ("-format_whitelist", "mp3,ogg,wav,w64,flac,aac,mov,matroska")
+
+
 def ensure_wav(src: Path, dst: Path, rate: int, channels: int) -> None:
     """Converts src to a PCM wav at dst unless dst is already newer than src. Written to a
     per-process temporary name and renamed into place, so two runs sharing a work dir (the same
@@ -760,12 +792,47 @@ def ensure_wav(src: Path, dst: Path, rate: int, channels: int) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_name(f"{dst.stem}.{os.getpid()}.part{dst.suffix}")
     try:
-        # Audio only: a map's "song.mp3" can be a playlist, which opens any path it names, a network share included.
-        run_ffmpeg(["-format_whitelist", "mp3,ogg,wav,w64,flac,aac,mov,matroska",
+        run_ffmpeg([*FFMPEG_AUDIO_ONLY,
                     "-i", str(src), "-ac", str(channels), "-ar", str(rate),
                     "-c:a", "pcm_s16le", str(tmp)])
         os.replace(tmp, dst)
     finally:
+        if tmp.exists():
+            tmp.unlink()
+
+
+def ensure_wav_piped(src: Path, dst: Path) -> None:
+    """FFMPEG_MODE "pipe": what ensure_wav to 44.1 kHz stereo and then ensure_wav of that to 16 kHz
+    mono make, with the 44.1 kHz samples passed through a pipe instead of a file. The same samples
+    reach the second ffmpeg as raw 16-bit stereo, so its output is the same. Skipped, written and
+    renamed as ensure_wav does; both processes are waited for, and a failure of either raises
+    CalledProcessError as run_ffmpeg does."""
+    if dst.exists() and dst.stat().st_mtime >= src.stat().st_mtime:
+        return
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_name(f"{dst.stem}.{os.getpid()}.part{dst.suffix}")
+    first_cmd = ["ffmpeg", "-y", "-v", "error", *FFMPEG_AUDIO_ONLY, "-i", str(src), "-ac", "2", "-ar", "44100",
+                 "-c:a", "pcm_s16le", "-f", "s16le", "-"]
+    second_cmd = ["ffmpeg", "-y", "-v", "error", "-f", "s16le", "-ar", "44100", "-ac", "2", "-i", "-",
+                  "-ac", "1", "-ar", str(SAMPLE_RATE), "-c:a", "pcm_s16le", str(tmp)]
+    first = second = None
+    try:
+        first = subprocess.Popen(first_cmd, stdout=subprocess.PIPE)
+        second = subprocess.Popen(second_cmd, stdin=first.stdout)
+        first.stdout.close()                    # the second process holds the only reading end
+        second_code = second.wait()
+        first_code = first.wait()
+        # the second first: when it stops, the first fails too, on the closed pipe
+        if second_code != 0:
+            raise subprocess.CalledProcessError(second_code, second_cmd)
+        if first_code != 0:
+            raise subprocess.CalledProcessError(first_code, first_cmd)
+        os.replace(tmp, dst)
+    finally:
+        for proc in (second, first):
+            if proc is not None and proc.poll() is None:
+                proc.kill()
+                proc.wait()
         if tmp.exists():
             tmp.unlink()
 
@@ -4376,6 +4443,48 @@ def self_test_separate_only() -> int:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def self_test_ffmpeg() -> int:
+    """Pins that every ffmpeg command that reads a map's file names the formats it may read
+    (FFMPEG_AUDIO_ONLY) before that file, in ensure_wav and in both of ensure_wav_piped's processes'
+    commands, and that the piped second one reads nothing but raw samples (standard library only,
+    ffmpeg faked)."""
+    import tempfile
+    from types import SimpleNamespace
+
+    commands, real_run, real_popen = [], subprocess.run, subprocess.Popen
+
+    def run(cmd, check):
+        commands.append(cmd)
+        Path(cmd[-1]).write_bytes(b"wav")
+
+    def popen(cmd, stdin=None, stdout=None):
+        commands.append(cmd)
+        if cmd[-1] != "-":
+            Path(cmd[-1]).write_bytes(b"wav")
+        return SimpleNamespace(stdout=SimpleNamespace(close=lambda: None), wait=lambda: 0, poll=lambda: 0)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        song = Path(tmp) / "song.mp3"
+        song.write_bytes(b"song")
+        try:
+            subprocess.run, subprocess.Popen = run, popen
+            ensure_wav(song, Path(tmp) / "two.wav", 44100, 2)
+            ensure_wav_piped(song, Path(tmp) / "pipe.wav")
+        finally:
+            subprocess.run, subprocess.Popen = real_run, real_popen
+        made = [(Path(tmp) / name).exists() for name in ("two.wav", "pipe.wav")]
+        opening = ["ffmpeg", "-y", "-v", "error"]
+        guarded = opening + ["-format_whitelist", "mp3,ogg,wav,w64,flac,aac,mov,matroska", "-i", str(song)]
+        return _check_all("ffmpeg", [
+            ("ffmpeg: one command, then the two of the pipe, both files made", (len(commands), made), (3, [True, True])),
+            ("ffmpeg: ensure_wav reads the song as audio only", commands[0][:8], guarded),
+            ("ffmpeg: ensure_wav_piped reads the song as audio only", commands[1][:8], guarded),
+            ("ffmpeg: the pipe's second process reads raw samples", commands[2][:12],
+             opening + ["-f", "s16le", "-ar", "44100", "-ac", "2", "-i", "-"]),
+            ("ffmpeg: one input each", [c.count("-i") for c in commands], [1, 1, 1]),
+        ])
+
+
 def self_test_gpu_fallback() -> int:
     """Pins on_gpu_or_cpu (standard library only): whatever goes wrong on the GPU, the same work is
     done on the CPU; on the CPU a failure is raised; and --separate-only's Demucs child takes it."""
@@ -6049,7 +6158,8 @@ def card_or_processor(graph: Path, threads: int, extractor, work: Path):
         shifted = logits - logits.max(axis=-1, keepdims=True)
         return shifted - np.log(np.exp(shifted).sum(axis=-1, keepdims=True))
 
-    kept = work / f"card_check_{ONNX_CONVERSION}_{ort.__version__}.npz"
+    kept = work / (f"card_check_{ONNX_CONVERSION}_{ort.__version__}.npz" if THREADS_AUTO is None
+                   else f"card_check_{ONNX_CONVERSION}_{ort.__version__}_t{threads}.npz")
     try:
         with np.load(kept) as f:
             reference, processor_s = f["log_probs"], float(f["seconds"])
@@ -6375,11 +6485,14 @@ def load_w2vbert(converted: bool = False, threads: int = 0, card: bool = False, 
 
     import torch
     import torchaudio
-    from transformers import SeamlessM4TFeatureExtractor, Wav2Vec2BertForCTC
+    if LEAN_IMPORTS and converted:
+        from transformers import SeamlessM4TFeatureExtractor
+    else:
+        from transformers import SeamlessM4TFeatureExtractor, Wav2Vec2BertForCTC
 
     global CONVERTED_RAN_ON
     if converted:
-        d, graph = w2vbert_converted_files()
+        d, graph = CONVERTED_FILES if (LEAN_IMPORTS and CONVERTED_FILES) else w2vbert_converted_files()
     else:
         d = w2vbert_weights_dir()
     vocab = json.loads((d / "vocab.json").read_text(encoding="utf-8"))
@@ -6390,7 +6503,11 @@ def load_w2vbert(converted: bool = False, threads: int = 0, card: bool = False, 
         CONVERTED_RAN_ON = "onnxruntime-webgpu" if session is not None else "onnxruntime"
     else:
         net = Wav2Vec2BertForCTC.from_pretrained(str(d)).eval()
-    attention_index = attention_by_distance(net)
+    if LEAN_IMPORTS and converted:
+        def attention_index(frames, device):           # the converted model has no layer to feed
+            return None
+    else:
+        attention_index = attention_by_distance(net)
     labels = torchaudio.pipelines.MMS_FA.get_labels(star=None)
     folded = {}
     for tok, i in vocab.items():
@@ -6534,7 +6651,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="align against the full mix (faster, less accurate)")
     ap.add_argument("--demucs-model", default="htdemucs")
     ap.add_argument("--device", default="cpu")
-    ap.add_argument("--threads", type=int, default=8)
+    ap.add_argument("--threads", type=int, default=8 if THREADS_AUTO is None else None)
     ap.add_argument("--window-s", type=float, default=30.0)
     ap.add_argument("--context-s", type=float, default=4.0)
     ap.add_argument("--offset-ms", type=float, default=0.0,
@@ -6590,6 +6707,9 @@ def parse_arguments(argv=None):
         ap.error("--separate-only and --no-separate contradict each other")
     if not args.separate_only and args.lyrics is None:
         ap.error("the lyrics file is required (only --separate-only runs without one)")
+    args.threads_given = args.threads is not None and THREADS_AUTO is not None
+    if args.threads is None:
+        args.threads = 8 if args.separate_only else default_threads()
     return args
 
 
@@ -6612,7 +6732,7 @@ def resolve_device(device: str, torch) -> str:
 
 
 def main():
-    global LETTER_MODEL, GARBAGE_CRAMMED_FRAC
+    global LETTER_MODEL, GARBAGE_CRAMMED_FRAC, CONVERTED_FILES
     args = parse_arguments()
 
     t0 = time.time()
@@ -6684,7 +6804,9 @@ def main():
             why_not = converted_missing(args.device)
             if why_not is None:
                 try:
-                    w2vbert_converted_files()
+                    files = w2vbert_converted_files()
+                    if LEAN_IMPORTS:
+                        CONVERTED_FILES = files
                     converted = True
                 except Exception as exc:
                     why_not = f"its files could not be fetched ({type(exc).__name__}: {exc})"
@@ -6698,6 +6820,17 @@ def main():
         if why is not None:
             log(f"WARNING: the full-mix engine is unavailable: {why}; aligning with version 11's engine (--engine mms)")
             engine = "mms"
+
+    def pytorch_threads():
+        """THREADS_AUTO: a model that runs in PyTorch keeps version 14's 8 threads, as its output moves
+        with the count (the version 11 engine's int8 passes and, in the last digits, the published model)."""
+        if THREADS_AUTO is not None and not args.threads_given and args.threads != 8:
+            args.threads = 8
+            os.environ["OMP_NUM_THREADS"] = os.environ["MKL_NUM_THREADS"] = "8"
+            torch.set_num_threads(8)
+
+    if not converted:
+        pytorch_threads()
     fused = None
     if args.evidence == "fused" and engine == "mms":
         fused = fused_plan(lines, mode, vocal_mode, args.lyrics_language, args.fuse)
@@ -6714,15 +6847,21 @@ def main():
         log("vocals stem: not written, vocal isolation is not part of this install; reading the full mix")
         args.no_separate = True
     song_wav = work / f"{stem}.wav"
-    ensure_wav(args.audio, song_wav, 44100, 2)
-    if args.no_separate:
-        align_src = song_wav
+    if args.no_separate and engine == "w2vbert" and FFMPEG_MODE == "pipe":
+        # FFMPEG_MODE: no 44.1 kHz file; nothing below reads it on this path
         wav16 = work / f"{stem}.mix16k.wav"
+        ensure_wav_piped(args.audio, wav16)
     else:
-        align_src = separate_vocals(song_wav, work, args.demucs_model,
-                                    args.device, args.threads)
-        wav16 = work / f"{stem}.vocals16k.wav"
-    ensure_wav(align_src, wav16, SAMPLE_RATE, 1)
+        ensure_wav(args.audio, song_wav, 44100, 2)
+        if args.no_separate:
+            align_src = song_wav
+            wav16 = work / f"{stem}.mix16k.wav"
+        else:
+            # THREADS_AUTO: Demucs keeps 8 threads, as in --separate-only, which reuses this stem
+            align_src = separate_vocals(song_wav, work, args.demucs_model, args.device,
+                                        args.threads if THREADS_AUTO is None or args.threads_given else 8)
+            wav16 = work / f"{stem}.vocals16k.wav"
+        ensure_wav(align_src, wav16, SAMPLE_RATE, 1)
     # version 12 reads the mix; the stem above is then only kept for persist_vocals_stem
     src16 = wav16
     if engine == "w2vbert" and not args.no_separate:
@@ -6795,6 +6934,7 @@ def main():
         fallback("the converted timing model, running the published one instead", exc)
         log(f"timing model: the converted one failed ({type(exc).__name__}); running the published one in PyTorch")
         converted = False
+        pytorch_threads()
         LETTER_MODEL = load_w2vbert
         log_probs, evidence = on_gpu_or_cpu("emissions", args.device, emissions)
     log(f"emissions: {log_probs.size(0)} frames x {log_probs.size(1)} labels")
@@ -6914,7 +7054,9 @@ if __name__ == "__main__":
     if "--self-test" in sys.argv:
         sys.exit(max(self_test_syllables(), self_test_normalize(), self_test_sections(), self_test_garbage(),
                      self_test_even_letters(), self_test_estimated(), self_test_spacing(), self_test_late(), self_test_band(),
-                     self_test_dup(), self_test_cache(), self_test_fused(), self_test_espeak(), self_test_separate_only(),
-                     self_test_model_files(), self_test_gpu_fallback(), self_test_lag(), self_test_attention(),
+                     self_test_dup(),
+                     self_test_cache(), self_test_fused(), self_test_espeak(), self_test_separate_only(), self_test_ffmpeg(),
+                     self_test_model_files(), self_test_gpu_fallback(), self_test_lag(),
+                     self_test_attention(),
                      self_test_demucs_card()))
     main()
