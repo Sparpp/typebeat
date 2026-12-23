@@ -343,6 +343,79 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("both are selected", () => (backingTrack ? state().SelectedBackingIndices : state().SelectedUnitIndices).SetEquals(new[] { 0, 1 }));
         }
 
+        /// <summary>
+        /// Undo and redo pan the strip to what they changed for everything a line holds, not only its typed words' text and
+        /// times (<see cref="TestSceneTypeBeatEditorUndo"/> has those).
+        /// </summary>
+        [TestCase("backing word")]
+        [TestCase("letter split")]
+        [TestCase("pause")]
+        [TestCase("hold")]
+        public void TestUndoAndRedoShowTheEdit(string kind)
+        {
+            string before = string.Empty, after = string.Empty;
+
+            AddStep("divide hello", () => TypeBeatEditorOperations.AddSyllableBoundary(EditorBeatmap, lineAt(0), 0, 1450));
+            AddStep($"change a {kind} of line 0", () =>
+            {
+                before = contents();
+
+                switch (kind)
+                {
+                    case "backing word":
+                        TypeBeatEditorOperations.StampBackingVocalStart(EditorBeatmap, lineAt(0), 0, 1300);
+                        break;
+
+                    case "letter split":
+                        TypeBeatEditorOperations.SetSyllableSplit(EditorBeatmap, lineAt(0), 0, 0, 4);
+                        break;
+
+                    case "pause":
+                        TypeBeatEditorOperations.InsertWordPause(EditorBeatmap, lineAt(0), 1, 2400);
+                        break;
+
+                    case "hold":
+                        TypeBeatEditorOperations.AddHold(EditorBeatmap, lineAt(0), 1, 1, 2000);
+                        break;
+                }
+
+                after = contents();
+            });
+            AddAssert("it changed", () => after, () => Is.Not.EqualTo(before));
+
+            lookAway();
+            press("Ctrl+Z", Key.ControlLeft);
+            AddUntilStep("undone", contents, () => Is.EqualTo(before));
+            AddUntilStep("the strip shows it", () => Math.Abs(viewCentre() - 1500) < 1000);
+
+            lookAway();
+            press("Ctrl+Shift+Z", Key.ControlLeft, Key.ShiftLeft);
+            AddUntilStep("redone", contents, () => Is.EqualTo(after));
+            AddUntilStep("the strip shows it", () => Math.Abs(viewCentre() - 1500) < 1000);
+
+            double viewCentre() => strip().TimeAt(strip().DrawWidth / 2);
+
+            void lookAway()
+            {
+                AddStep("look at 9000", () => state().RequestViewSnap(9000));
+                AddUntilStep("line 0 is out of view", () => Math.Abs(viewCentre() - 9000) < 100 && strip().PositionOf(3000) < 0);
+            }
+
+            void press(string name, params Key[] modifiers) => AddStep($"press {name}", () =>
+            {
+                foreach (var key in modifiers)
+                    InputManager.PressKey(key);
+
+                InputManager.Key(Key.Z);
+
+                foreach (var key in modifiers)
+                    InputManager.ReleaseKey(key);
+            });
+
+            string contents() => string.Join('/', lineAt(0).Line.BackingVocals)
+                                 + string.Join('/', lineAt(0).Line.Units.Select(u => $"{string.Join(',', u.SyllableSplits)} {string.Join(',', u.Pauses)} {string.Join(',', u.Objects.Holds.Select(h => (h.Char, h.StartTime, h.EndTime)))}"));
+        }
+
         private void selectBothLines()
         {
             AddStep("select both lines", () =>
