@@ -1,0 +1,714 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Threading;
+using System.Threading.Tasks;
+using osu.Framework.Allocation;
+using osu.Framework.Bindables;
+using osu.Framework.Extensions;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Pooling;
+using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
+using osu.Framework.Graphics.UserInterface;
+using osu.Framework.Localisation;
+using osu.Framework.Logging;
+using osu.Framework.Platform;
+using osuTK;
+using typebeat.Game.Beatmaps;
+using typebeat.Game.Database;
+using typebeat.Game.Graphics;
+using typebeat.Game.Graphics.Containers;
+using typebeat.Game.Graphics.Sprites;
+using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Graphics.UserInterfaceV2;
+using typebeat.Game.Localisation;
+using typebeat.Game.Online.API;
+using typebeat.Game.Online.API.Requests;
+using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Overlays;
+using typebeat.Game.Screens.Edit.Review;
+
+namespace typebeat.Game.Screens.Edit.History
+{
+    /// <summary>The uploads of the set being edited, and what changed between two. Takes no focus, so editing goes on beside it.</summary>
+    [Cached]
+    public partial class VersionHistoryPanel : OverlayContainer
+    {
+        public const float WIDTH = 400;
+
+        /// <summary>Null hides every go-back button.</summary>
+        public readonly Bindable<Action<APIBeatmapSetVersion>?> GoBack = new Bindable<Action<APIBeatmapSetVersion>?>();
+
+        public Action<double>? SeekTo { get; set; }
+
+        [Resolved]
+        private IAPIProvider api { get; set; } = null!;
+
+        [Resolved]
+        private RealmAccess realm { get; set; } = null!;
+
+        [Resolved]
+        private Storage storage { get; set; } = null!;
+
+        [Resolved]
+        private IBindable<WorkingBeatmap> beatmap { get; set; } = null!;
+
+        [Resolved]
+        private EditorBeatmap editorBeatmap { get; set; } = null!;
+
+        private IReviewChangeConverter converter = null!;
+
+        /// <summary>Kept for the panel's life, as it holds the charts downloaded so far.</summary>
+        public VersionFiles? Files { get; private set; }
+
+        private VersionComparer? comparer;
+
+        private GetBeatmapSetVersionsRequest? listRequest;
+        private CancellationTokenSource? comparison;
+
+        private Container body = null!;
+        private FillFlowContainer top = null!;
+        private VersionList versions = null!;
+        private FillFlowContainer compareRow = null!;
+        private VersionDropdown older = null!;
+        private OsuSpriteText newer = null!;
+        private ChangeList changes = null!;
+        private OsuTextFlowContainer messageText = null!;
+        private RoundedButton tryAgain = null!;
+        private LoadingSpinner loading = null!;
+
+        internal readonly Bindable<APIBeatmapSetVersion?> Picked = new Bindable<APIBeatmapSetVersion?>();
+
+        /// <summary>The versions listed, newest first.</summary>
+        internal IReadOnlyList<VersionRow> Rows => versions.RowData;
+
+        /// <summary>The comparison shown (test support).</summary>
+        internal IReadOnlyList<VersionSection> Sections { get; private set; } = [];
+
+        /// <summary>What is said in place of a comparison, if anything (test support).</summary>
+        internal LocalisableString Message { get; private set; }
+
+        [BackgroundDependencyLoader]
+        private void load(OverlayColourProvider colourProvider)
+        {
+            converter = editorBeatmap.BeatmapInfo.Ruleset.CreateInstance().CreateReviewChangeConverter()!;
+
+            RelativeSizeAxes = Axes.Y;
+            Width = WIDTH;
+
+            Children = new Drawable[]
+            {
+                new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = colourProvider.Background4,
+                },
+                body = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Children = new Drawable[]
+                    {
+                        changes = new ChangeList { RelativeSizeAxes = Axes.Both },
+                        new FillFlowContainer
+                        {
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Direction = FillDirection.Vertical,
+                            Spacing = new Vector2(0, 10),
+                            Children = new Drawable[]
+                            {
+                                messageText = new OsuTextFlowContainer(s => s.Font = OsuFont.GetFont(size: 14))
+                                {
+                                    RelativeSizeAxes = Axes.X,
+                                    AutoSizeAxes = Axes.Y,
+                                    TextAnchor = Anchor.TopCentre,
+                                    Colour = colourProvider.Content2,
+                                },
+                                tryAgain = new RoundedButton
+                                {
+                                    Anchor = Anchor.TopCentre,
+                                    Origin = Anchor.TopCentre,
+                                    Size = new Vector2(120, 30),
+                                    Text = EditorReviewStrings.TryAgain,
+                                    Alpha = 0,
+                                },
+                            },
+                        },
+                        loading = new LoadingSpinner { Size = new Vector2(40) },
+                    },
+                },
+                // over the changes, as the dropdown's menu opens onto them.
+                top = new FillFlowContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Direction = FillDirection.Vertical,
+                    Spacing = new Vector2(0, 6),
+                    Padding = new MarginPadding { Horizontal = 12, Vertical = 8 },
+                    Children = new Drawable[]
+                    {
+                        new Container
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            Height = 30,
+                            Children = new Drawable[]
+                            {
+                                new OsuSpriteText
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Text = VersionHistoryStrings.Title,
+                                    Font = OsuFont.GetFont(size: 16, weight: FontWeight.Bold),
+                                },
+                                new IconButton
+                                {
+                                    Anchor = Anchor.CentreRight,
+                                    Origin = Anchor.CentreRight,
+                                    Icon = FontAwesome.Solid.Times,
+                                    IconScale = new Vector2(0.7f),
+                                    Action = Hide,
+                                },
+                            },
+                        },
+                        versions = new VersionList { RelativeSizeAxes = Axes.X },
+                        compareRow = new FillFlowContainer
+                        {
+                            AutoSizeAxes = Axes.X,
+                            Height = 40,
+                            Direction = FillDirection.Horizontal,
+                            Spacing = new Vector2(10, 0),
+                            Alpha = 0,
+                            Children = new Drawable[]
+                            {
+                                new OsuSpriteText
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Text = VersionHistoryStrings.Compare,
+                                    Font = OsuFont.GetFont(size: 14, weight: FontWeight.Bold),
+                                    Colour = colourProvider.Content2,
+                                },
+                                // of a fixed size, as the dropdown grows with its menu.
+                                new Container
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Size = new Vector2(110, 40),
+                                    Child = older = new VersionDropdown { RelativeSizeAxes = Axes.X },
+                                },
+                                new SpriteIcon
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Icon = FontAwesome.Solid.ArrowRight,
+                                    Size = new Vector2(12),
+                                    Colour = colourProvider.Content2,
+                                },
+                                newer = new OsuSpriteText
+                                {
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Font = OsuFont.GetFont(size: 14, weight: FontWeight.Bold),
+                                },
+                            },
+                        },
+                    },
+                },
+            };
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            Picked.BindValueChanged(picked =>
+            {
+                var earlier = versions.RowData.Select(r => r.Version).SkipWhile(v => v != picked.NewValue).Skip(1).ToList();
+
+                older.Items = earlier;
+                older.Current.Value = earlier.FirstOrDefault()!;
+                newer.Text = picked.NewValue == null ? default : EditorReviewStrings.VersionNumber(picked.NewValue.VersionNo);
+                compareRow.Alpha = earlier.Count > 0 ? 1 : 0;
+
+                compareAgain();
+            });
+
+            older.Current.BindValueChanged(_ => compareAgain());
+        }
+
+        protected override void PopIn()
+        {
+            this.FadeIn(200, Easing.OutQuint);
+            fetch();
+        }
+
+        protected override void PopOut()
+        {
+            this.FadeOut(200, Easing.OutQuint);
+            cancel();
+        }
+
+        protected override void UpdateAfterChildren()
+        {
+            base.UpdateAfterChildren();
+
+            versions.Height = Math.Min(versions.RowData.Count * DrawableVersion.HEIGHT, DrawHeight * 0.4f);
+            body.Padding = new MarginPadding { Top = top.DrawHeight, Horizontal = 12, Bottom = 8 };
+        }
+
+        private void fetch()
+        {
+            cancel();
+
+            versions.RowData.Clear();
+            Picked.Value = null;
+            say(default);
+            loading.Show();
+
+            int setId = beatmap.Value.BeatmapSetInfo.OnlineID;
+            comparer ??= new VersionComparer(Files = new VersionFiles(api, realm, storage, setId), converter);
+
+            var request = listRequest = new GetBeatmapSetVersionsRequest(setId);
+
+            // scheduled, as a disposed panel no longer runs what is scheduled on it.
+            request.Success += response => Schedule(() =>
+            {
+                if (listRequest == request)
+                    list(response.Versions);
+            });
+            request.Failure += e => Schedule(() =>
+            {
+                if (listRequest != request)
+                    return;
+
+                if (InlineChartsReviewCopyFetcher.StatusOf(e) == HttpStatusCode.NotFound)
+                    say(VersionHistoryStrings.Unavailable);
+                else
+                    say(VersionHistoryStrings.LoadFailed, fetch);
+            });
+
+            // Cancel() needs the API.
+            request.AttachAPI(api);
+            api.Queue(request);
+        }
+
+        private void list(IReadOnlyList<APIBeatmapSetVersion> found)
+        {
+            if (found.Count == 0)
+            {
+                say(VersionHistoryStrings.Unavailable);
+                return;
+            }
+
+            // the server may have cut the list, so its oldest row need not be the first upload.
+            versions.RowData.AddRange(found.Select((version, i) => new VersionRow(version, uploaderOf(version),
+                i + 1 < found.Count ? summaryOf(found[i + 1], version)
+                : version.VersionNo == 1 ? VersionHistoryStrings.FirstUpload
+                : default)));
+
+            Picked.Value = found[0];
+        }
+
+        private LocalisableString uploaderOf(APIBeatmapSetVersion version)
+            => version.Uploader == null ? VersionHistoryStrings.NoUploader
+                : version.Uploader.OnlineID == api.LocalUser.Value.OnlineID ? VersionHistoryStrings.You
+                : version.Uploader.Username;
+
+        private static LocalisableString summaryOf(APIBeatmapSetVersion before, APIBeatmapSetVersion version)
+        {
+            var differing = VersionSummary.Between(before.Files, version.Files);
+            return differing.Skip(1).Aggregate(differing.FirstOrDefault(), (all, next) => LocalisableString.Interpolate($"{all}, {next}"));
+        }
+
+        /// <summary>Compares anew, once per frame, as a new pick changes both sides.</summary>
+        private void compareAgain()
+        {
+            // at once: a comparison that has just ended would else still be shown under the new pick.
+            cancelComparison();
+            say(default);
+            loading.Show();
+
+            Scheduler.AddOnce(compare);
+        }
+
+        private void compare()
+        {
+            // the list is being read again.
+            if (Picked.Value is not APIBeatmapSetVersion version)
+                return;
+
+            if (older.Current.Value is not APIBeatmapSetVersion before)
+            {
+                say(VersionHistoryStrings.NothingEarlier);
+                return;
+            }
+
+            var mine = comparison = new CancellationTokenSource();
+
+            comparer!.CompareAsync(before, version, mine.Token).ContinueWith(task =>
+            {
+                // reading Exception marks it as observed.
+                bool failed = task.Exception != null || task.IsCanceled;
+
+                Schedule(() =>
+                {
+                    if (comparison != mine)
+                        return;
+
+                    if (failed)
+                    {
+                        Logger.Log($@"Versions {before.VersionNo} and {version.VersionNo} could not be compared: {task.Exception}");
+                        say(VersionHistoryStrings.LoadFailed, compareAgain);
+                    }
+                    else if (task.GetResultSafely() is { Count: > 0 } sections)
+                        show(sections);
+                    else
+                        say(VersionHistoryStrings.NoChanges);
+                });
+            }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        }
+
+        private void show(IReadOnlyList<VersionSection> sections)
+        {
+            loading.Hide();
+            Sections = sections;
+            changes.Show(sections.SelectMany(s => s.Changes.Select(c => new ChangeRow(s, c)).Prepend(new ChangeRow(s, null))));
+        }
+
+        private void say(LocalisableString message, Action? retry = null)
+        {
+            show([]);
+
+            messageText.Text = Message = message;
+            tryAgain.Action = retry;
+            tryAgain.Alpha = retry == null ? 0 : 1;
+        }
+
+        private void cancel()
+        {
+            var request = listRequest;
+            listRequest = null;
+            request?.Cancel();
+
+            cancelComparison();
+        }
+
+        private void cancelComparison()
+        {
+            comparison?.Cancel();
+            comparison = null;
+        }
+
+        /// <summary>Where a change is in the open map now, or null if it is on another difficulty or nowhere in the song.</summary>
+        private double? timeOf(ChangeRow row)
+            => row.Change != null && row.Section.OnlineId == editorBeatmap.BeatmapInfo.OnlineID ? converter.TimeOf(row.Change.Flag, editorBeatmap) : null;
+
+        protected override void Dispose(bool isDisposing)
+        {
+            cancel();
+            base.Dispose(isDisposing);
+        }
+
+        internal sealed record VersionRow(APIBeatmapSetVersion Version, LocalisableString Uploader, LocalisableString Summary);
+
+        /// <summary>A change, or its section's heading when <paramref name="Change"/> is null.</summary>
+        internal sealed record ChangeRow(VersionSection Section, VersionChange? Change);
+
+        private partial class VersionDropdown : OsuDropdown<APIBeatmapSetVersion>
+        {
+            protected override LocalisableString GenerateItemText(APIBeatmapSetVersion item) => EditorReviewStrings.VersionNumber(item.VersionNo);
+
+            protected override DropdownMenu CreateMenu() => base.CreateMenu().With(m => m.MaxHeight = 200);
+        }
+
+        internal partial class VersionList() : VirtualisedListContainer<VersionRow, DrawableVersion>(DrawableVersion.HEIGHT, 10)
+        {
+            protected override ScrollContainer<Drawable> CreateScrollContainer() => new OsuScrollContainer { ScrollbarOverlapsContent = false };
+        }
+
+        internal partial class ChangeList() : VirtualisedListContainer<ChangeRow, DrawableChange>(DrawableChange.HEIGHT, 30)
+        {
+            public void Show(IEnumerable<ChangeRow> rows)
+            {
+                RowData.Clear();
+                Scroll.ScrollToStart(false);
+                RowData.AddRange(rows);
+            }
+
+            protected override ScrollContainer<Drawable> CreateScrollContainer() => new OsuScrollContainer { ScrollbarOverlapsContent = false };
+        }
+
+        internal partial class DrawableVersion : PoolableDrawable, IHasCurrentValue<VersionRow>
+        {
+            public const float HEIGHT = 48;
+
+            private const float button_width = 110;
+
+            private readonly BindableWithCurrent<VersionRow> current = new BindableWithCurrent<VersionRow>();
+
+            public Bindable<VersionRow> Current
+            {
+                get => current.Current;
+                set => current.Current = value;
+            }
+
+            private readonly Bindable<APIBeatmapSetVersion?> picked = new Bindable<APIBeatmapSetVersion?>();
+            private readonly Bindable<Action<APIBeatmapSetVersion>?> goBackAction = new Bindable<Action<APIBeatmapSetVersion>?>();
+
+            /// <summary>Whether this is the version compared (test support).</summary>
+            internal bool Selected => picked.Value == Current.Value.Version;
+
+            [Resolved]
+            private VersionHistoryPanel panel { get; set; } = null!;
+
+            [Resolved]
+            private OverlayColourProvider colourProvider { get; set; } = null!;
+
+            private Box background = null!;
+            private Container text = null!;
+            private OsuSpriteText number = null!;
+            private TruncatingSpriteText uploader = null!;
+            private DrawableDate date = null!;
+            private TruncatingSpriteText summary = null!;
+            private RoundedButton goBack = null!;
+
+            [BackgroundDependencyLoader]
+            private void load()
+            {
+                RelativeSizeAxes = Axes.X;
+                Height = HEIGHT;
+                Padding = new MarginPadding { Bottom = 4 };
+
+                InternalChild = new OsuClickableContainer
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Masking = true,
+                    CornerRadius = 5,
+                    Action = () => panel.Picked.Value = Current.Value.Version,
+                    Children = new Drawable[]
+                    {
+                        background = new Box { RelativeSizeAxes = Axes.Both },
+                        text = new Container
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Child = new FillFlowContainer
+                            {
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                RelativeSizeAxes = Axes.X,
+                                AutoSizeAxes = Axes.Y,
+                                Direction = FillDirection.Vertical,
+                                Children = new Drawable[]
+                                {
+                                    new FillFlowContainer
+                                    {
+                                        AutoSizeAxes = Axes.Both,
+                                        Direction = FillDirection.Horizontal,
+                                        Spacing = new Vector2(8, 0),
+                                        Children = new Drawable[]
+                                        {
+                                            number = new OsuSpriteText { Font = OsuFont.GetFont(size: 14, weight: FontWeight.Bold) },
+                                            uploader = new TruncatingSpriteText
+                                            {
+                                                Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
+                                                MaxWidth = 110,
+                                            },
+                                            date = new DrawableDate(default, 12, false)
+                                            {
+                                                Anchor = Anchor.CentreLeft,
+                                                Origin = Anchor.CentreLeft,
+                                                Colour = colourProvider.Content2,
+                                            },
+                                        },
+                                    },
+                                    summary = new TruncatingSpriteText
+                                    {
+                                        RelativeSizeAxes = Axes.X,
+                                        Font = OsuFont.GetFont(size: 12),
+                                        Colour = colourProvider.Content2,
+                                    },
+                                },
+                            },
+                        },
+                        goBack = new RoundedButton
+                        {
+                            Anchor = Anchor.CentreRight,
+                            Origin = Anchor.CentreRight,
+                            Size = new Vector2(button_width, 26),
+                            Margin = new MarginPadding { Right = 6 },
+                            Action = () => panel.GoBack.Value?.Invoke(Current.Value.Version),
+                        },
+                    },
+                };
+            }
+
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+
+                picked.BindTo(panel.Picked);
+                picked.BindValueChanged(_ => updateSelection());
+
+                goBackAction.BindTo(panel.GoBack);
+                goBackAction.BindValueChanged(action =>
+                {
+                    goBack.Alpha = action.NewValue == null ? 0 : 1;
+                    text.Padding = new MarginPadding { Left = 8, Right = action.NewValue == null ? 8 : button_width + 12 };
+                }, true);
+
+                Current.BindValueChanged(_ =>
+                {
+                    var (version, by, changed) = Current.Value;
+
+                    number.Text = EditorReviewStrings.VersionNumber(version.VersionNo);
+                    uploader.Text = by;
+                    date.Date = version.CreatedAt;
+                    summary.Text = changed;
+
+                    goBack.Text = VersionHistoryStrings.GoBackTo(version.VersionNo);
+
+                    updateSelection();
+                }, true);
+            }
+
+            private void updateSelection()
+            {
+                background.Colour = Selected ? colourProvider.Background2 : colourProvider.Background5;
+                number.Colour = uploader.Colour = Selected ? colourProvider.Highlight1 : colourProvider.Content1;
+            }
+        }
+
+        internal partial class DrawableChange : PoolableDrawable, IHasCurrentValue<ChangeRow>
+        {
+            public const float HEIGHT = 24;
+
+            private readonly BindableWithCurrent<ChangeRow> current = new BindableWithCurrent<ChangeRow>();
+
+            public Bindable<ChangeRow> Current
+            {
+                get => current.Current;
+                set => current.Current = value;
+            }
+
+            [Resolved]
+            private VersionHistoryPanel panel { get; set; } = null!;
+
+            [Resolved]
+            private OverlayColourProvider colourProvider { get; set; } = null!;
+
+            private Container heading = null!;
+            private TruncatingSpriteText name = null!;
+            private OsuSpriteText count = null!;
+            private OsuHoverContainer change = null!;
+            private TruncatingSpriteText place = null!;
+            private TruncatingSpriteText text = null!;
+
+            [BackgroundDependencyLoader]
+            private void load()
+            {
+                RelativeSizeAxes = Axes.X;
+                Height = HEIGHT;
+
+                InternalChildren = new Drawable[]
+                {
+                    heading = new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Masking = true,
+                        CornerRadius = 5,
+                        Children = new Drawable[]
+                        {
+                            new Box
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Colour = colourProvider.Background5,
+                            },
+                            columns(name = new TruncatingSpriteText
+                            {
+                                RelativeSizeAxes = Axes.X,
+                                Font = OsuFont.GetFont(size: 14, weight: FontWeight.Bold),
+                            }, new Dimension(), count = new OsuSpriteText
+                            {
+                                Font = OsuFont.GetFont(size: 12),
+                                Colour = colourProvider.Content2,
+                                Margin = new MarginPadding { Left = 8 },
+                            }, new Dimension(GridSizeMode.AutoSize)),
+                        },
+                    },
+                    change = new OsuHoverContainer
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Child = columns(place = new TruncatingSpriteText
+                        {
+                            Font = OsuFont.GetFont(size: 13),
+                            Colour = colourProvider.Content2,
+                            MaxWidth = 200,
+                        }, new Dimension(GridSizeMode.AutoSize), text = new TruncatingSpriteText
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            Font = OsuFont.GetFont(size: 13),
+                            Colour = colourProvider.Content1,
+                        }, new Dimension()),
+                    },
+                };
+            }
+
+            private static GridContainer columns(Drawable left, Dimension leftSize, Drawable right, Dimension rightSize)
+            {
+                left.Anchor = left.Origin = right.Anchor = right.Origin = Anchor.CentreLeft;
+
+                return new GridContainer
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Padding = new MarginPadding { Horizontal = 8 },
+                    ColumnDimensions = [leftSize, rightSize],
+                    Content = new[] { new[] { left, right } },
+                };
+            }
+
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+                Current.BindValueChanged(_ => update(), true);
+            }
+
+            private void update()
+            {
+                var section = Current.Value.Section;
+
+                heading.Alpha = Current.Value.Change == null ? 1 : 0;
+                change.Alpha = 1 - heading.Alpha;
+
+                if (Current.Value.Change is VersionChange shown)
+                {
+                    place.Text = shown.Place;
+                    place.Margin = new MarginPadding { Right = shown.Place.Length > 0 ? 8 : 0 };
+                    text.Text = shown.Text;
+                    change.Action = panel.timeOf(Current.Value) == null ? null : seek;
+                    return;
+                }
+
+                name.Text = section.Name;
+                name.Colour = section.OnlineId == panel.editorBeatmap.BeatmapInfo.OnlineID ? colourProvider.Highlight1 : colourProvider.Content1;
+                count.Text = section.State == VersionSectionState.Added ? VersionHistoryStrings.DifficultyAdded
+                    : section.State == VersionSectionState.Removed ? VersionHistoryStrings.DifficultyRemoved
+                    : VersionHistoryStrings.ChangeCount(section.Changes.Count);
+            }
+
+            // found again, as the map may have been edited since the row was drawn.
+            private void seek()
+            {
+                if (panel.timeOf(Current.Value) is double time)
+                    panel.SeekTo?.Invoke(time);
+            }
+        }
+    }
+}

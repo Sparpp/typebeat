@@ -1,7 +1,10 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Collections.Generic;
 using System.Threading;
+using typebeat.Game.Beatmaps;
+using typebeat.Game.Online.API.Requests.Responses;
 
 namespace typebeat.Game.Screens.Edit.Review
 {
@@ -23,5 +26,18 @@ namespace typebeat.Game.Screens.Edit.Review
         /// </summary>
         /// <exception cref="System.OperationCanceledException">When <paramref name="cancellationToken"/> is cancelled.</exception>
         ReviewChangeResult Convert(ReviewChangeInput input, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// What happened to each of <paramref name="difficulties"/> between two versions, for version history: the uploaded text
+        /// is the older chart, the local text the newer one. Every change is given, and none of them is made to be sent.
+        /// </summary>
+        /// <exception cref="System.OperationCanceledException">When <paramref name="cancellationToken"/> is cancelled.</exception>
+        IReadOnlyList<VersionChange> Compare(IReadOnlyList<ReviewChangeDifficulty> difficulties, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// The time of a change of <see cref="Compare"/> in <paramref name="openMap"/>: where the map now has what changed, else the
+        /// time it was given. Null for a change that is nowhere in the song.
+        /// </summary>
+        double? TimeOf(APIMapReviewFlag flag, IBeatmap openMap);
     }
 }

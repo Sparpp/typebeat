@@ -83,6 +83,13 @@ namespace typebeat.Game.Beatmaps
         public bool? IntroPoolInclusion { get; set; }
 
         /// <summary>
+        /// Whether this set went back to a version and is not submitted yet. No metadata lookup touches it then: the server only knows
+        /// live difficulties, so a lookup would lose the ID of one deleted online, or swap it for another's.
+        /// </summary>
+        /// <remarks>Not copied by the realm write mapper, like <see cref="IntroPoolInclusion"/>.</remarks>
+        public bool KeepsOnlineIds { get; set; }
+
+        /// <summary>
         /// How the local auto-aligner times this set's words on its next import or re-align (see
         /// <see cref="Beatmaps.AlignerVocalMode"/>), chosen by the mapper beside the importer's automatic
         /// alignment and the editor's "Generate timing". Per SET because the choice is about the song's

@@ -25,6 +25,7 @@ using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.Multiplayer;
 using typebeat.Game.Overlays;
+using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Screens.OnlinePlay.Match.Components;
 using osuTK;
 
@@ -46,6 +47,9 @@ namespace typebeat.Game.Screens.Edit
 
         [Resolved]
         private EditorBeatmap editorBeatmap { get; set; } = null!;
+
+        [Resolved]
+        private INotificationOverlay? notifications { get; set; }
 
         private Task? fileMountOperation;
 
@@ -208,11 +212,23 @@ namespace typebeat.Game.Screens.Edit
 
             try
             {
+                // From the database: the editor's copy can be older than the mark.
+                Guid setId = editor.Beatmap.Value.BeatmapSetInfo.ID;
+                var (keepsOnlineIds, onlineSetId, before) = beatmapManager.QueryBeatmapSet(s => s.ID == setId)!
+                                                                          .PerformRead(s => (s.KeepsOnlineIds, s.OnlineID, s.Beatmaps.Select(b => (b.OnlineID, b.Path)).ToArray()));
+
                 beatmap = await EditOperation!.Finish().ConfigureAwait(true);
+
+                if (beatmap != null && keepsOnlineIds)
+                    await Task.Run(() => beatmapManager.KeepOnlineIds(beatmap, onlineSetId, before)).ConfigureAwait(true);
             }
             catch (Exception ex)
             {
                 Logger.Log($@"Failed to finish external edit operation: {ex}", LoggingTarget.Database);
+
+                // the import is done, so only the IDs are missing.
+                if (beatmap != null)
+                    notifications?.Post(new SimpleErrorNotification { Text = VersionHistoryStrings.ExternalEditLostOnlineIds });
             }
 
             if (beatmap == null)

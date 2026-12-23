@@ -24,11 +24,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
         /// <param name="upload">The upload's lines, in the editor's order.</param>
         /// <param name="copy">The copy's lines, in the editor's order.</param>
         /// <param name="timesWords">Whether the words of an uploaded line are timed on both sides, rather than spread over the line by the loader.</param>
-        public ReviewComparison(IReadOnlyList<LyricLine> upload, IReadOnlyList<LyricLine> copy, Func<int, bool> timesWords)
+        /// <param name="history">Whether words that were split or joined are paired too, also when they lost or gained punctuation.</param>
+        public ReviewComparison(IReadOnlyList<LyricLine> upload, IReadOnlyList<LyricLine> copy, Func<int, bool> timesWords, bool history = false)
         {
             Upload = upload;
             Copy = copy;
-            Matches = LyricAlignment.AlignLines(upload, copy).Select(run => match(run, timesWords)).ToArray();
+            Matches = LyricAlignment.AlignLines(upload, copy).Select(run => match(run, timesWords, history)).ToArray();
         }
 
         /// <summary>
@@ -73,15 +74,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
             });
         }
 
-        private ReviewMatch match(AlignedRun run, Func<int, bool> timesWords)
+        private ReviewMatch match(AlignedRun run, Func<int, bool> timesWords, bool history)
         {
             if (run.UploadCount == 0 || run.LocalCount == 0)
                 return new ReviewMatch(run, Array.Empty<ReviewWordPair>(), null, false, Array.Empty<(double, double)>());
 
-            var words = WordsOf(run, Upload, Copy, out var wordRuns);
+            var words = WordsOf(run, Upload, Copy, out var wordRuns, history);
+            var splits = Array.Empty<ReviewWordSplit>();
             bool compareWords = Enumerable.Range(run.Upload, run.UploadCount).All(timesWords);
 
-            return new ReviewMatch(run, words, wordRuns, compareWords, points(run, compareWords ? words : Array.Empty<ReviewWordPair>()));
+            if (history)
+            {
+                var from = wordsOf(Upload, run.Upload, run.UploadCount);
+                var to = wordsOf(Copy, run.Local, run.LocalCount);
+                var runs = wordRuns;
+
+                // Lines that were split or joined, and whose words changed too.
+                if (runs == null && words.Count == 0)
+                {
+                    runs = LyricAlignment.AlignWords(from.Select(w => Upload[w.Line].Units[w.Word]).ToArray(), to.Select(w => Copy[w.Line].Units[w.Word]).ToArray(), true);
+                    words = runs.Where(r => r.Kind is AlignmentKind.Same or AlignmentKind.Changed)
+                                .Select(r => new ReviewWordPair(from[r.Upload].Line, from[r.Upload].Word, to[r.Local].Line, to[r.Local].Word, r.Kind == AlignmentKind.Changed)).ToArray();
+                }
+
+                splits = (runs ?? Array.Empty<AlignedRun>()).Where(r => r.Kind is AlignmentKind.Split or AlignmentKind.Merged)
+                                                            .Select(r => new ReviewWordSplit(from.GetRange(r.Upload, r.UploadCount), to.GetRange(r.Local, r.LocalCount))).ToArray();
+            }
+
+            return new ReviewMatch(run, words, wordRuns, compareWords, points(run, compareWords ? words : Array.Empty<ReviewWordPair>())) { Splits = splits };
         }
 
         /// <summary>
@@ -92,13 +112,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
         /// <param name="upload">The upload's lines.</param>
         /// <param name="copy">The copy's lines.</param>
         /// <param name="wordRuns">How one line's words became the other's, or null for lines that were split or joined.</param>
-        public static IReadOnlyList<ReviewWordPair> WordsOf(AlignedRun run, IReadOnlyList<LyricLine> upload, IReadOnlyList<LyricLine> copy, out IReadOnlyList<AlignedRun>? wordRuns)
+        /// <param name="ignorePunctuation">See <see cref="LyricAlignment.AlignWords"/>.</param>
+        public static IReadOnlyList<ReviewWordPair> WordsOf(AlignedRun run, IReadOnlyList<LyricLine> upload, IReadOnlyList<LyricLine> copy, out IReadOnlyList<AlignedRun>? wordRuns,
+                                                            bool ignorePunctuation = false)
         {
             wordRuns = null;
 
             if (run.UploadCount == 1 && run.LocalCount == 1)
             {
-                wordRuns = LyricAlignment.AlignWords(upload[run.Upload].Units, copy[run.Local].Units);
+                wordRuns = LyricAlignment.AlignWords(upload[run.Upload].Units, copy[run.Local].Units, ignorePunctuation);
 
                 return wordRuns.Where(w => w.Kind == AlignmentKind.Same || w.Kind == AlignmentKind.Changed)
                                .Select(w => new ReviewWordPair(run.Upload, w.Upload, run.Local, w.Local, w.Kind == AlignmentKind.Changed)).ToArray();
@@ -168,6 +190,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
     /// <summary>Two words that are the same one on both sides, <paramref name="Retyped"/> when their text differs.</summary>
     internal readonly record struct ReviewWordPair(int UploadLine, int UploadWord, int CopyLine, int CopyWord, bool Retyped);
 
+    /// <summary>Words that became several, or one. Only found for history.</summary>
+    internal readonly record struct ReviewWordSplit(IReadOnlyList<(int Line, int Word)> Upload, IReadOnlyList<(int Line, int Word)> Copy);
+
     /// <summary>What became of a run of lines.</summary>
     /// <param name="run">The lines on each side.</param>
     /// <param name="words">Their words, paired. None for lines only one side has.</param>
@@ -182,6 +207,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
         public readonly IReadOnlyList<AlignedRun>? WordRuns = wordRuns;
         public readonly bool TimesWords = timesWords;
         public readonly IReadOnlyList<(double Upload, double Copy)> Points = points;
+
+        public IReadOnlyList<ReviewWordSplit> Splits { get; init; } = Array.Empty<ReviewWordSplit>();
 
         public bool IsPair => Run.UploadCount > 0 && Run.LocalCount > 0;
 

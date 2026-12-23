@@ -64,11 +64,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
         /// <summary>
         /// One line's words in the upload against the paired line's words in the local copy, as runs in order. A pair of
         /// different words standing in the same place is <see cref="AlignmentKind.Changed"/> (retyped).
+        /// With <paramref name="ignorePunctuation"/> a word that also lost or gained punctuation is still split or joined.
         /// </summary>
-        public static IReadOnlyList<AlignedRun> AlignWords(IReadOnlyList<TimedUnit> upload, IReadOnlyList<TimedUnit> local)
+        public static IReadOnlyList<AlignedRun> AlignWords(IReadOnlyList<TimedUnit> upload, IReadOnlyList<TimedUnit> local, bool ignorePunctuation = false)
         {
-            var a = Side.Of(upload);
-            var b = Side.Of(local);
+            var a = Side.Of(upload, ignorePunctuation);
+            var b = Side.Of(local, ignorePunctuation);
 
             var pairs = align(upload.Count, local.Count, (i, j) => string.Equals(a.Text[i], b.Text[j], StringComparison.Ordinal)
                 ? SAME_SCORE - Math.Min(SAME_SCORE - 1, Math.Abs(a.Start[i] - b.Start[j]) / 10)
@@ -303,7 +304,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
             {
                 string piece = many.Compact[k];
 
-                if (piece.Length == 0 || matched + piece.Length > target.Length || string.CompareOrdinal(target, matched, piece, 0, piece.Length) != 0)
+                // A piece that is only punctuation may stand between two others.
+                if ((piece.Length == 0 && (matched == 0 || string.IsNullOrWhiteSpace(many.Text[k]))) || matched + piece.Length > target.Length || string.CompareOrdinal(target, matched, piece, 0, piece.Length) != 0)
                     return false;
 
                 matched += piece.Length;
@@ -363,15 +365,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
                 End = lines.Select(l => Math.Max(l.SingEndTime, l.StartTime)).ToArray(),
             };
 
-            public static Side Of(IReadOnlyList<TimedUnit> units) => new Side
+            public static Side Of(IReadOnlyList<TimedUnit> units, bool ignorePunctuation) => new Side
             {
                 Text = units.Select(u => u.Text).ToArray(),
-                Compact = units.Select(u => compact(u.Text)).ToArray(),
+                Compact = units.Select(u => compact(u.Text, ignorePunctuation)).ToArray(),
                 Start = units.Select(u => u.StartTime).ToArray(),
                 End = units.Select(u => Math.Max(u.EndTime, u.StartTime)).ToArray(),
             };
 
-            private static string compact(string text) => string.Concat(text.Where(c => !char.IsWhiteSpace(c)));
+            private static string compact(string text, bool ignorePunctuation = false)
+                => string.Concat(text.Where(c => !char.IsWhiteSpace(c) && !(ignorePunctuation && Typeability.IsPunctuation(c))));
         }
     }
 

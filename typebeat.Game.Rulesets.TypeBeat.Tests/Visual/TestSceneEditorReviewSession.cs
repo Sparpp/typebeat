@@ -1766,6 +1766,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 Input = input;
                 return Result;
             }
+
+            public IReadOnlyList<VersionChange> Compare(IReadOnlyList<ReviewChangeDifficulty> difficulties, CancellationToken cancellationToken = default) => Array.Empty<VersionChange>();
+
+            public double? TimeOf(APIMapReviewFlag flag, IBeatmap openMap) => null;
         }
 
         /// <summary>

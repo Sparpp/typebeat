@@ -64,6 +64,9 @@ namespace typebeat.Game.Beatmaps
                     // Transfer local values which should be persisted across a beatmap update.
                     s.DateAdded = originalDateAdded;
 
+                    // A submission with nothing changed lands here, and has to be looked up again.
+                    s.KeepsOnlineIds = false;
+
                     // The record can be from before vocals were added in the editor.
                     s.RecordLocalFileManifest();
 
@@ -96,6 +99,13 @@ namespace typebeat.Game.Beatmaps
                     // BeatmapSetInfo.LocalFileManifest). The changed branch builds a NEW set object, so
                     // the old set's value does not carry over here.
                     updated.RecordLocalFileManifest();
+
+                    // The importer can hand back an earlier copy, without a lookup. One that kept its online IDs needs it.
+                    if (updated.KeepsOnlineIds)
+                    {
+                        updated.KeepsOnlineIds = false;
+                        ProcessBeatmap?.Invoke(updated, MetadataLookupScope.OnlineFirst);
+                    }
 
                     foreach (var beatmap in original.Beatmaps.ToArray())
                     {

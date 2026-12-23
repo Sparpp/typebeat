@@ -282,7 +282,7 @@ namespace typebeat.Game.Screens.Edit.Review
 
                     try
                     {
-                        copy = builder.Build(listing, charts, fetch.Files.Where(f => !isChart(f.Filename)).ToList(), cancellationToken);
+                        copy = builder.Build(listing, charts, fetch.Files.Where(f => !IsChart(f.Filename)).ToList(), cancellationToken);
                     }
                     catch (Exception e) when (e is not OperationCanceledException)
                     {
@@ -380,7 +380,7 @@ namespace typebeat.Game.Screens.Edit.Review
 
             foreach (var file in files)
             {
-                if (!isChart(file.Filename))
+                if (!IsChart(file.Filename))
                     continue;
 
                 cancellationToken.ThrowIfCancellationRequested();
@@ -423,7 +423,7 @@ namespace typebeat.Game.Screens.Edit.Review
         /// <summary>
         /// Difficulties sit at the top of a set; a difficulty file in a folder is only a file (as on import).
         /// </summary>
-        private static bool isChart(string filename) => !filename.Contains('/') && TypeBeatFileExtensions.IsDifficulty(filename);
+        internal static bool IsChart(string filename) => !filename.Contains('/') && TypeBeatFileExtensions.IsDifficulty(filename);
 
         private static bool sameUpload(APIMapReviewList a, APIMapReviewList b)
         {
