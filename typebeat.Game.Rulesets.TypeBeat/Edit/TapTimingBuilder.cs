@@ -67,7 +67,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     /// clamped to sit after it); content AFTER the queue is pushed later only as far as ordering
     /// requires.</item>
     /// <item>Retimed words become <see cref="TimingSource.Explicit"/> hand timing; words the pass
-    /// did not touch keep their source, confidence and subdivisions.</item>
+    /// did not touch keep their source, confidence and subdivisions. One whose span a neighbour's
+    /// taps changed is fitted into it as an edge drag would, and a pushed one keeps at least
+    /// <see cref="TypeBeatEditorOperations.MIN_SPAN_MS"/>.</item>
     /// <item>SUBDIVISIONS follow the taps. A word whose every syllable slot got a tap has its
     /// boundaries SET to those taps (clamped to sit strictly inside the final word span, at least
     /// <see cref="TypeBeatEditorOperations.MIN_SYLLABLE_MS"/> apart). A retimed word whose syllables
@@ -353,6 +355,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         ? Math.Min(ceiling, start[p] + lastWidth[l])
                         : ceiling;
                 }
+                else if (start[p] > lines[l].Units[u].StartTime)
+                {
+                    // Pushed towards or past its own end: it keeps a width, which the next start has left room for.
+                    end[p] = Math.Max(end[p], start[p] + TypeBeatEditorOperations.MIN_SPAN_MS);
+                }
 
                 end[p] = Math.Clamp(end[p], start[p], ceiling);
             }
@@ -375,6 +382,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     s = start[first];
                 else
                     s = Math.Min(start[first], start[first] + (lines[l].StartTime - lines[l].Units[0].StartTime));
+
+                // A lead-in gives way to a last word pushed into it from the line before.
+                if (first > 0 && !retimed[first - 1] && start[first - 1] > lines[slots[first - 1].line].Units[slots[first - 1].unit].StartTime)
+                    s = Math.Max(s, start[first - 1] + TypeBeatEditorOperations.MIN_SPAN_MS);
 
                 lineStart[l] = Math.Max(s, previousLineStart + TypeBeatEditorOperations.MIN_SPAN_MS);
                 previousLineStart = lineStart[l];
@@ -429,6 +440,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     double s = Math.Clamp(start[p], cursor, ceiling);
                     double e = Math.Clamp(end[p], s, ceiling);
                     cursor = e;
+
+                    // A word nobody tapped whose span the taps beside it changed: its rests, holds and
+                    // subdivisions are fitted to it as an edge drag fits them.
+                    if (!retimed[p] && (s != source.StartTime || e != source.EndTime))
+                    {
+                        units[u] = TypeBeatEditorOperations.Retimed(source, s, e, translate: false);
+                        continue;
+                    }
 
                     var boundaries = boundariesFor(source, retimed[p], syllableTaps[p],
                         syllablesTapped[p] >= syllablesWanted[p], s, e);

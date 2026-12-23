@@ -6,6 +6,7 @@ using System.Linq;
 using NUnit.Framework;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
+using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
@@ -203,6 +204,65 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             // Boundary invariant survives the push.
             Assert.That(built[1].EndTime, Is.EqualTo(built[2].StartTime));
+        }
+
+        [Test]
+        public void TestShortWordsPushedByTheTapsKeepAWidth()
+        {
+            // "I" is over before the pushed line starts, and so is "a", whose line is followed by one with a lead-in.
+            var lines = new List<LyricLine>
+            {
+                line("alpha somewhere", 1000, 3000, 3000, (1000, 2000), (2000, 3000)),
+                line("I can", 3000, 4000, 3250, (3000, 3150), (3150, 3250)),
+                line("a", 4000, 4100, 4050, (4000, 4050)),
+                line("long rest", 4100, 8000, 7000, (6000, 6500), (6500, 7000)),
+            };
+
+            var built = TapTimingBuilder.Build(lines, TapTimingBuilder.BuildQueue(lines, 0, 0, 0, 1), new[] { 1050d, 3400 });
+
+            // "somewhere" is guaranteed 9 * DEFAULT_CHAR_MS = 720ms from its tap.
+            Assert.That(built[1].Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (4120d, 4150d), (4150d, 4180d) }));
+            Assert.That(built[2].Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (4180d, 4210d) }));
+            Assert.That(built[3].StartTime, Is.EqualTo(4210), "the lead-in gives way");
+            Assert.That(built[3].Units[0], Has.Property(nameof(TimedUnit.StartTime)).EqualTo(6000), "and the words after it stay");
+            assertMonotonic(built);
+        }
+
+        [Test]
+        public void TestWordsBesideTheTapsKeepTheirHoldsAndRests()
+        {
+            var held = line("take me", 1000, 3000, 3000, (1000, 1500), (1500, 3000));
+            held = withUnits(held, held.Units[0], held.Units[1].WithObjects(new WordObjects { Holds = new[] { new WordHold(1, 1900, 2900) } }));
+
+            var paused = new TimedUnit
+            {
+                Text = "wait", StartTime = 5000, EndTime = 7000, Source = TimingSource.Explicit,
+                Pauses = new[] { new WordPause(5100, 5200, 1), new WordPause(6000, 6200, 2) },
+            };
+
+            var lines = new List<LyricLine>
+            {
+                held,
+                line("I breathe", 3000, 5000, 4900, (3000, 3300), (3400, 4900)),
+                withUnits(line("wait", 5000, 7000, 7000, (5000, 7000)), paused),
+            };
+
+            Assert.That(HeldWord.UsableHolds(lines[0].Units[1]), Has.Count.EqualTo(1));
+            Assert.That(HeldWord.RestsOf(paused), Has.Count.EqualTo(2));
+
+            // The first tap cuts into "me", the last one pushes "wait".
+            var built = TapTimingBuilder.Build(lines, TapTimingBuilder.BuildQueue(lines, 1, 0, 1, 1), new[] { 2850d, 4900 });
+
+            Assert.That(built[0].Units[1].EndTime, Is.EqualTo(2850));
+            Assert.That(HeldWord.UsableHolds(built[0].Units[1]).Select(h => (h.StartTime, h.EndTime)), Is.EqualTo(new[] { (1900d, 2850d) }));
+
+            Assert.That(built[2].Units[0].StartTime, Is.GreaterThan(5200));
+            Assert.That(HeldWord.RestsOf(built[2].Units[0]).Select(r => (r.StartTime, r.EndTime)), Is.EqualTo(new[] { (6000d, 6200d) }));
+
+            static LyricLine withUnits(LyricLine l, params TimedUnit[] units) => new LyricLine
+            {
+                RawText = l.RawText, StartTime = l.StartTime, EndTime = l.EndTime, SingEndTime = l.SingEndTime, Units = units,
+            };
         }
 
         [Test]
