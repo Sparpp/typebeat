@@ -705,6 +705,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                     case PickKind.LineBand:
                         strip.SeekToScreenSpace(e.ScreenSpaceMousePosition);
+                        state.DropSection();
                         state.SelectedLine.Value = pressed.HitObject;
                         strip.selectTrackAt(e.ScreenSpaceMousePosition);
                         break;
@@ -945,6 +946,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 if (pick.HitObject == null)
                     return;
 
+                state.DropSection();
+
                 if (pick.UnitIndex < 0)
                     state.SelectedLine.Value = pick.HitObject;
                 else if (state.ActiveLine.Value != pick.HitObject)
@@ -961,6 +964,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             {
                 if (pick.What is not (PickKind.Word or PickKind.WordEdge) || pick.HitObject == null || state.ActiveLine.Value != pick.HitObject)
                     return false;
+
+                state.DropSection();
 
                 if (e.ControlPressed)
                     state.ToggleUnit(pick.UnitIndex);

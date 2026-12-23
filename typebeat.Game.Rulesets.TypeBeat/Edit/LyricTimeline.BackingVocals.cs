@@ -392,6 +392,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>Selects typed word <paramref name="index"/> of <paramref name="hitObject"/>'s line, making that line active first when it is not.</summary>
         private void selectWord(TypeBeatHitObject hitObject, int index)
         {
+            state.DropSection();
+
             if (state.ActiveLine.Value != hitObject)
                 state.SelectLineAtWord(hitObject, index);
             else
@@ -401,6 +403,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>Selects backing word <paramref name="index"/> of <paramref name="hitObject"/>'s line, making that line active first when it is not.</summary>
         private void selectBackingWord(TypeBeatHitObject hitObject, int index)
         {
+            state.DropSection();
+
             if (index < hitObject.Line.BackingVocals.Count)
                 index = BackingVocals.RunStart(hitObject.Line.BackingVocals, index);
 
@@ -650,6 +654,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnClick(ClickEvent e)
             {
+                state.DropSection();
+
                 // The word blocks' own selection gestures: Ctrl toggles a block in or out, Shift
                 // selects the run from the primary one, a plain click selects just this one. A block
                 // on another line selects that line first, and this word with it.
@@ -688,6 +694,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 if (group)
                 {
+                    state.DropSection();
                     groupOriginal = words.ToArray();
                     groupIndices = selected;
                 }

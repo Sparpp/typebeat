@@ -294,6 +294,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 if (active == null)
                     return false;
 
+                state.DropSection();
+
                 // On the backing track it selects the line's backing words instead (backlog 446).
                 if (state.BackingTrackSelected)
                 {

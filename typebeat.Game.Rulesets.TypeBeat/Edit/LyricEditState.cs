@@ -118,6 +118,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
+        /// Drops a multi-line selection because the mapper picked a line or a word somewhere other than the line list:
+        /// Copy and Delete take the selected lines ahead of a word, so they would act on those instead. With no
+        /// multi-selection nothing changes, the anchor included.
+        /// </summary>
+        public void DropSection()
+        {
+            if (MultiSelectedLines.Count > 0)
+                ClearMultiLineSelection();
+        }
+
+        /// <summary>
         /// The lines a SECTION-level operation should act on, in typing order: the multi-selection
         /// when there is one, else the single primary selection, else empty (the caller decides
         /// what "nothing selected" means for it).

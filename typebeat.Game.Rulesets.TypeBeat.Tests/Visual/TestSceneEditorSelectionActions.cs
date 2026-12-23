@@ -249,6 +249,60 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("and the selected one", () => state().BackingTrackSelected && state().SelectedBackingIndices.SetEquals(new[] { 0 }) && state().SelectedUnitIndices.Count == 0);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestClickingAWordDropsTheSelectedLines(bool backingTrack)
+        {
+            selectBothLines();
+            showOnStrip(2000);
+            AddStep("click the first word of line 0", () =>
+            {
+                InputManager.MoveMouseTo(backingTrack ? strip().BackingBlockOf(lineAt(0), 0) : strip().WordBlockOf(lineAt(0), 0));
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("it is selected", () => state().ActiveLine.Value == lineAt(0)
+                                                 && (backingTrack ? state().SelectedBackingIndices : state().SelectedUnitIndices).SetEquals(new[] { 0 }));
+
+            AddStep("press Delete", () => InputManager.Key(Key.Delete));
+            AddAssert("only the word went", () => (EditorBeatmap.HitObjects.Count, lineAt(0).Line.Units.Count, backing().Length), () => Is.EqualTo(backingTrack ? (2, 2, 1) : (2, 1, 2)));
+        }
+
+        [Test]
+        public void TestClickingALineOnTheStripDropsTheSelectedLines()
+        {
+            selectBothLines();
+            showOnStrip(4000);
+            AddStep("click line 1 past its last word", () =>
+            {
+                InputManager.MoveMouseTo(strip().ToScreenSpace(new Vector2(strip().PositionOf(4800), strip().DrawHeight * 0.5f)));
+                InputManager.Click(MouseButton.Left);
+            });
+            AddAssert("it is the only line selected", () => state().SelectedLine.Value == lineAt(1) && state().MultiSelectedLines.Count == 0);
+        }
+
+        [Test]
+        public void TestSelectingAllWordsDropsTheSelectedLines()
+        {
+            selectBothLines();
+            AddStep("press Ctrl+A", () =>
+            {
+                InputManager.PressKey(Key.ControlLeft);
+                InputManager.Key(Key.A);
+                InputManager.ReleaseKey(Key.ControlLeft);
+            });
+            AddAssert("line 1's words are selected, not the lines", () => state().SelectedUnitIndices.SetEquals(new[] { 0, 1, 2 }) && state().MultiSelectedLines.Count == 0);
+        }
+
+        private void selectBothLines()
+        {
+            AddStep("select both lines", () =>
+            {
+                state().SelectLine(lineAt(0));
+                state().ToggleLine(lineAt(1));
+            });
+            AddUntilStep("line 1 is active", () => state().ActiveLine.Value == lineAt(1));
+        }
+
         /// <summary>Drags what <paramref name="target"/> finds by <paramref name="distance"/> in screen space.</summary>
         private void dragBy(string description, Func<Drawable> target, Vector2 distance) => dragBy(description, target, () => distance);
 

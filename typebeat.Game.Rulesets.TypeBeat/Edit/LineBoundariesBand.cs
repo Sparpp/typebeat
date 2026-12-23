@@ -298,6 +298,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (hit != null)
             {
+                state.DropSection();
                 state.SelectedLine.Value = hit;
                 editorClock.SeekSmoothlyTo(hit.Line.StartTime);
             }

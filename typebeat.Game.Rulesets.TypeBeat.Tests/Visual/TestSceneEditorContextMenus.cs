@@ -257,6 +257,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestAWordMenuActsOnItsWordWhileLinesAreSelected()
+        {
+            AddStep("select lines 0 and 1", () =>
+            {
+                state().SelectLine(lineAt(0));
+                state().ToggleLine(lineAt(1));
+            });
+            AddUntilStep("line 1 is active", () => state().ActiveLine.Value == lineAt(1));
+            showOnStrip(5500);
+
+            rightClick("right-click third", () => strip().WordBlockOf(lineAt(2), 0).ScreenSpaceDrawQuad.Centre);
+            clickItem("Delete");
+
+            AddUntilStep("third is gone, the lines are not", () => TypeBeatEditorOperations.OrderedLines(EditorBeatmap).Select(l => l.Line.RawText),
+                () => Is.EqualTo(new[] { "hello world", "red apple pie", "line" }));
+        }
+
+        [Test]
         public void TestARowMenuPastesCopiedLines()
         {
             AddStep("show the line list", () => compose().LineListSidebar.Expanded.Value = true);

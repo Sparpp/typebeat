@@ -920,6 +920,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // their own clicks), and select the line so the detail panel edits it, on the track
                 // the click landed in (backlog 445).
                 strip.SeekToScreenSpace(e.ScreenSpaceMousePosition);
+                state.DropSection();
                 state.SelectedLine.Value = hitObject;
                 strip.selectTrackAt(e.ScreenSpaceMousePosition);
                 return true;
@@ -992,6 +993,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 if (TypeBeatEditorOperations.MergeWords(editorBeatmap, hitObject, leftIndex))
                 {
+                    state.DropSection();
+
                     if (state.ActiveLine.Value != hitObject)
                         state.SelectLineAtWord(hitObject, leftIndex);
                     else
@@ -1263,6 +1266,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnClick(ClickEvent e)
             {
+                state.DropSection();
+
                 // A block on another line selects that line AND this word in one click (backlog
                 // 343). Unit selection is scoped to the active line and cleared by the line change,
                 // so the word is held until the line is active rather than selected here and lost.
@@ -1321,6 +1326,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 if (groupDrag)
                 {
+                    state.DropSection();
                     groupIndices = sel.Where(i => i >= 0 && i < hitObject.Line.Units.Count).OrderBy(i => i).ToArray();
                     groupOrigStart = groupIndices.Select(i => hitObject.Line.Units[i].StartTime).ToArray();
                     groupOrigEnd = groupIndices.Select(i => hitObject.Line.Units[i].EndTime).ToArray();
