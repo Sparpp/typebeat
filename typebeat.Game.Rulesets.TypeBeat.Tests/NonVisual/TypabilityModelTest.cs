@@ -54,7 +54,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("i want you to know that we can go", 1.432356)]
         [TestCase("boku o tsuretette shimikonde shimau mae ni", -1.022082)]
         [TestCase("stellae noctis obscurae in caelo", -1.986791)]
-        [TestCase("Wait—don't touch \"Project #42\" (1998)!", -6.584943)]
+        [TestCase("Wait\u2014don't touch \"Project #42\" (1998)!", -6.584943)]
         [TestCase("F. (F) B. (B) I. (I)", -5.166569)]
         public void BioBigramsModelMatchesReferencePredictions(string text, double expectedZ)
         {

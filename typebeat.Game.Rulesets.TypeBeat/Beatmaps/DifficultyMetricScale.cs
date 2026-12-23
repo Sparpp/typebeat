@@ -9,7 +9,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
     /// Fixed reference scales calibrated across the 878 ranked maps under difficulty v20 at 1.0x.
     /// Complexity scales linearly between p99 no-mod and p01 Literate; Rhythm uses a square-root
     /// curve between the quietest non-zero no-mod map and p99 Hard Rock so typical maps spread
-    /// cleanly across 1–10 while extreme outliers extend past 10 (only the visual bar caps at 1).
+    /// cleanly across 1 to 10 while extreme outliers extend past 10 (only the visual bar caps at 1).
     /// </summary>
     internal static class DifficultyMetricScale
     {
