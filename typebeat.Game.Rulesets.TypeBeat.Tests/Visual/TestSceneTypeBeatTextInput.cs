@@ -342,6 +342,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("release A", () => InputManager.ReleaseKey(Key.A));
         }
 
+        /// <summary>A key held past the release of Shift repeats without it, and the next press does not take that either.</summary>
+        [TestCase(Key.A, "a", "Ab")]
+        [TestCase(Key.Semicolon, ";", "b")]
+        public void TestTheNextPressDoesNotTakeAHeldKeysRepeatAfterShift(Key held, string repeated, string typed)
+        {
+            load();
+
+            holdThePairingGrace();
+            AddStep($"hold Shift and {held}", () =>
+            {
+                InputManager.PressKey(Key.LShift);
+                InputManager.PressKey(held);
+            });
+            AddStep("release Shift", () => InputManager.ReleaseKey(Key.LShift));
+            AddStep($"the OS repeats \"{repeated}\"", () => os.Text(repeated));
+            AddWaitStep("let an update see it", 3);
+
+            press(Key.B);
+            AddAssert("B types its own letter", () => string.Concat(keystrokes.Select(f => f.Character)), () => Is.EqualTo(typed));
+
+            releaseThePairingGrace();
+            AddStep($"release {held}", () => InputManager.ReleaseKey(held));
+        }
+
         /// <summary>
         /// A commit can land one frame after its key (the two halves of a keystroke reach the update
         /// thread on different paths, and the update thread can run between them); the press waits

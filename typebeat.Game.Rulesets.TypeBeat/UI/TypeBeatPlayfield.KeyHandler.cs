@@ -481,12 +481,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             private readonly object committedLock = new object();
 
-            /// <summary>What the last press of each key committed: what the OS commits again while the key is held.</summary>
+            /// <summary>
+            /// What the last press of each key committed: what the OS commits again while the key is held. Forgotten when a
+            /// modifier goes down or up, since a key still held commits something else from then on (':' and then ';').
+            /// </summary>
             private readonly Dictionary<Key, string> textOfKey = new Dictionary<Key, string>();
 
             /// <summary>Whether a key now down commits <paramref name="text"/>, or is not known to commit something else.</summary>
             private bool heldKeyCommits(string text) => GetContainingInputManager()?.CurrentState.Keyboard.Keys
-                                                                                    .Any(k => TypingKeys.CommitsText(k) && textOfKey.GetValueOrDefault(k, text) == text) == true;
+                                                                                    .Any(k => TypingKeys.CommitsText(k) && isSameLetter(textOfKey.GetValueOrDefault(k, text), text)) == true;
+
+            /// <summary>Whether one key can commit both: a held letter changes its case with Shift and Caps Lock.</summary>
+            private static bool isSameLetter(string first, string second) => string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
 
             /// <summary>Fresh presses still waiting for their commit, oldest first. Update thread only.</summary>
             private readonly List<PendingPress> waitingPresses = new List<PendingPress>();
@@ -925,7 +931,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (repeatingText != null)
                 {
                     lock (committedLock)
-                        committed.RemoveAll(t => t.Text == repeatingText);
+                        committed.RemoveAll(t => isSameLetter(t.Text, repeatingText));
                 }
 
                 repeatingKey = null;
@@ -960,6 +966,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             {
                 // The key's up frame, ahead of the release it may cause below.
                 keyCameUp(e.Key, Math.Round(Time.Current));
+
+                if (isModifier(e.Key))
+                    textOfKey.Clear();
 
                 if (heldKey != null && e.Key == heldKey)
                 {
@@ -1000,6 +1009,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 // key repeat is not a press and writes none.
                 if (!e.Repeat)
                     keyWentDown(e.Key, time);
+
+                if (!e.Repeat && isModifier(e.Key))
+                    textOfKey.Clear();
 
                 // Another key going down ends a hold first, as its own recorded frame, and drops the held key's repeats.
                 if (engine.ActiveHold != null && !e.Repeat && e.Key != heldKey && !isModifier(e.Key))
