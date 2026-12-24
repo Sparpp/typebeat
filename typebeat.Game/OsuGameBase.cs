@@ -358,9 +358,9 @@ namespace typebeat.Game
 
             dependencies.CacheAs(Storage);
 
-            var largeStore = new LargeTextureStore(Host.Renderer, Host.CreateTextureLoaderStore(new NamespacedResourceStore<byte[]>(Resources, @"Textures")));
+            var largeStore = new OnlineTextureStore(Host.Renderer, Host.CreateTextureLoaderStore(new NamespacedResourceStore<byte[]>(Resources, @"Textures")));
             largeStore.AddTextureSource(new TextureLoaderStore(createOnlineResourceStore()));
-            dependencies.Cache(largeStore);
+            dependencies.CacheAs<LargeTextureStore>(largeStore);
 
             dependencies.Cache(onlineAssetStore = new OnlineAssetCachingStore(Host, realm, createOnlineResourceStore()));
 
