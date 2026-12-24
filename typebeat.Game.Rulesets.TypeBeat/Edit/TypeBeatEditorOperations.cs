@@ -2432,6 +2432,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         public static int WordCount(LyricLine line) => line.RawText.Length == 0 ? 0 : line.RawText.Split(' ').Length;
 
         /// <summary>
+        /// Whether <paramref name="line"/> without the words at <paramref name="removed"/> would hold no letter to type, only
+        /// a lone dash say. The map's reader drops such a line, as it does a wordless one, unless it still waits for a romanisation.
+        /// </summary>
+        public static bool LeavesNothingToType(LyricLine line, IReadOnlyList<int> removed)
+            => nothingToType(line, line.RawText.Split(' ').Where((_, i) => !removed.Contains(i)));
+
+        private static bool nothingToType(LyricLine line, IEnumerable<string> tokens)
+            => line.UnromanisedWords.Count == 0 && TimingJsonLoader.YieldsNoCells(string.Join(' ', tokens));
+
+        /// <summary>
         /// Removes several words of one line as a SINGLE undo step: <see cref="RemoveWord"/> per
         /// index, highest first so the pending ones stay addressable as the word list shrinks.
         /// Indices that <see cref="RemoveWord"/> refuses (out of range, or the line's last surviving
@@ -2635,18 +2645,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>
         /// Whether <see cref="SplitLine"/> would split the line before <paramref name="firstUnitOfSecondLine"/>:
         /// an inner word of a line whose tokens and words are in step, with both halves at least
-        /// <see cref="MIN_SPAN_MS"/> long.
+        /// <see cref="MIN_SPAN_MS"/> long and something to type in each.
         /// </summary>
         public static bool CanSplitLine(TypeBeatHitObject hitObject, int firstUnitOfSecondLine)
         {
             var line = hitObject.Line;
 
-            if (firstUnitOfSecondLine <= 0 || firstUnitOfSecondLine >= line.Units.Count || line.RawText.Split(' ').Length != line.Units.Count)
+            if (firstUnitOfSecondLine <= 0 || firstUnitOfSecondLine >= line.Units.Count)
+                return false;
+
+            string[] tokens = line.RawText.Split(' ');
+
+            if (tokens.Length != line.Units.Count)
                 return false;
 
             double boundary = line.Units[firstUnitOfSecondLine].StartTime;
 
-            return boundary - line.StartTime >= MIN_SPAN_MS && line.EndTime - boundary >= MIN_SPAN_MS;
+            return boundary - line.StartTime >= MIN_SPAN_MS && line.EndTime - boundary >= MIN_SPAN_MS
+                                                            && !nothingToType(line, tokens.Take(firstUnitOfSecondLine))
+                                                            && !nothingToType(line, tokens.Skip(firstUnitOfSecondLine));
         }
 
         /// <summary>

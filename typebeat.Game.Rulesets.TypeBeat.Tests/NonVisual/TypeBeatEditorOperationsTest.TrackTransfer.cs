@@ -53,6 +53,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             assertReloadStable(editorBeatmap);
         }
 
+        /// <summary>The map's reader drops a line with nothing to type in it, so no edit may leave one behind.</summary>
+        [Test]
+        public void ALoneDashIsNotLeftAsALine()
+        {
+            var editorBeatmap = createBeatmap();
+            var hitObject = lineAt(editorBeatmap, 1);
+
+            TypeBeatEditorOperations.SetLineText(editorBeatmap, hitObject, "gamma - delta");
+            var before = hitObject.Line;
+
+            Assert.That(TypeBeatEditorOperations.LeavesNothingToType(before, new[] { 0, 2 }));
+            Assert.That(TypeBeatEditorOperations.LeavesNothingToType(before, new[] { 0, 1 }), Is.False);
+            Assert.That(TypeBeatEditorOperations.LeavesNothingToType(before, new int[0]), Is.False);
+
+            Assert.That(TypeBeatEditorOperations.MoveWordsToBacking(editorBeatmap, hitObject, new[] { 0, 2 }), Is.Null);
+            Assert.That(hitObject.Line, Is.SameAs(before));
+
+            TypeBeatEditorOperations.SetLineText(editorBeatmap, hitObject, "gamma delta -");
+            Assert.That(TypeBeatEditorOperations.CanSplitLine(hitObject, 1));
+            Assert.That(TypeBeatEditorOperations.CanSplitLine(hitObject, 2), Is.False, "\"-\" would be a line of its own");
+
+            TypeBeatEditorOperations.SetLineText(editorBeatmap, hitObject, "- gamma delta");
+            Assert.That(TypeBeatEditorOperations.CanSplitLine(hitObject, 1), Is.False);
+            Assert.That(TypeBeatEditorOperations.CanSplitLine(hitObject, 2));
+        }
+
         [Test]
         public void TrackTransferRoundTripRestoresTheLine()
         {

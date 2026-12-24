@@ -1263,7 +1263,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// word is focused); below that the explicitly selected line. Nothing EXPLICITLY selected
         /// deletes NOTHING: with no selection the active line is merely the one the playhead is
         /// passing through, and a stray Delete must not eat it. Selecting EVERY word of a line and deleting them
-        /// deletes the line, as the format has no wordless one.</para>
+        /// deletes the line, as the format has no wordless one; so does selecting all but a dash with nothing to type.</para>
         ///
         /// <para>Returns whether anything was deleted, so an unhandled press stays available to the
         /// rest of the editor.</para>
@@ -1295,7 +1295,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 if (targets.Length > 0)
                 {
-                    if (targets.Length >= words)
+                    if (targets.Length >= words || TypeBeatEditorOperations.LeavesNothingToType(active.Line, targets))
                     {
                         return () =>
                         {

@@ -228,6 +228,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("it is back", () => EditorBeatmap.HitObjects.Count == 2 && lineAt(1).Line.RawText == "red apple pie");
         }
 
+        /// <summary>A line of "-" alone gives nothing to type, and the map's reader drops it: it goes with its last word, not with the next undo.</summary>
+        [Test]
+        public void TestDeletingAllButADashDeletesTheLine()
+        {
+            AddStep("line 1 is \"red - pie\"", () => TypeBeatEditorOperations.SetLineText(EditorBeatmap, lineAt(1), "red - pie"));
+            selectLine(1);
+            AddStep("select red and pie", () =>
+            {
+                state().SelectUnit(0);
+                state().ToggleUnit(2);
+            });
+            AddUntilStep("\"remove word\" is greyed out, as for a whole line", () => !button("remove word").Enabled.Value);
+
+            AddStep("press Delete", () => InputManager.Key(Key.Delete));
+            AddUntilStep("the line is gone", () => EditorBeatmap.HitObjects.Count, () => Is.EqualTo(1));
+
+            AddStep("undo once", () => Editor.Undo());
+            AddUntilStep("it is back", () => EditorBeatmap.HitObjects.Count == 2 && lineAt(1).Line.RawText == "red - pie");
+
+            selectLine(1);
+            AddStep("select red", () => state().SelectUnit(0));
+            AddUntilStep("one word can go", () => button("remove word").Enabled.Value);
+            AddStep("press Delete", () => InputManager.Key(Key.Delete));
+            AddAssert("only red went", () => lineAt(1).Line.RawText, () => Is.EqualTo("- pie"));
+        }
+
         [Test]
         public void TestEscapeDropsTheSelectionBeforeItLeavesTheEditor()
         {

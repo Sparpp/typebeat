@@ -659,8 +659,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         /// <summary>
         /// The words "remove word" would delete: the selection, or the LAST word when nothing is
-        /// selected. EMPTY when the deletion would leave the line wordless (the format has no such
-        /// line), which is exactly what greys the button out.
+        /// selected. EMPTY when the deletion would leave the line wordless, or with nothing to type (the
+        /// format has no such line), which is exactly what greys the button out.
         /// </summary>
         private int[] removalTargets(TypeBeatHitObject line)
         {
@@ -670,7 +670,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (targets.Length == 0 && words > 0)
                 targets = new[] { words - 1 };
 
-            return targets.Length < words ? targets : System.Array.Empty<int>();
+            return targets.Length < words && !TypeBeatEditorOperations.LeavesNothingToType(line.Line, targets) ? targets : System.Array.Empty<int>();
         }
 
         private static int wordCount(TypeBeatHitObject line) => TypeBeatEditorOperations.WordCount(line.Line);
