@@ -36,9 +36,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         protected override Ruleset CreatePlayerRuleset() => new TypeBeatRuleset();
 
-        [Resolved]
-        private OsuConfigManager config { get; set; } = null!;
-
         private LyricLine[] map = null!;
         private ReplayPlayer watcher = null!;
 
@@ -248,7 +245,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         public void TestCollapsingThePlaybackGroupIsRemembered()
         {
             AddStep("map", () => map = new[] { line("abc", 0, 12000, 2000, 8000) });
-            AddStep("expanded", () => config.SetValue(OsuSetting.ReplayPlaybackControlsExpanded, true));
+            AddStep("expanded", () => LocalConfig.SetValue(OsuSetting.ReplayPlaybackControlsExpanded, true));
             watch(() => replay(false, (2200, 'a')));
 
             AddStep("after a while", () =>
@@ -257,11 +254,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 GC.WaitForPendingFinalizers();
             });
             AddStep("collapse it", () => playback.Expanded.Toggle());
-            AddAssert("remembered", () => config.Get<bool>(OsuSetting.ReplayPlaybackControlsExpanded), () => Is.False);
+            AddAssert("remembered", () => LocalConfig.Get<bool>(OsuSetting.ReplayPlaybackControlsExpanded), () => Is.False);
+            AddStep("leave", () => watcher.Exit());
+            AddUntilStep("left", () => Stack.CurrentScreen != watcher);
 
             watch(() => replay(false, (2200, 'a')));
             AddAssert("still collapsed in the next replay", () => playback.Expanded.Value, () => Is.False);
-            AddStep("back to the default", () => config.GetBindable<bool>(OsuSetting.ReplayPlaybackControlsExpanded).SetDefault());
+            AddStep("back to the default", () => LocalConfig.GetBindable<bool>(OsuSetting.ReplayPlaybackControlsExpanded).SetDefault());
         }
 
         private PlaybackSettings playback => watcher.ChildrenOfType<PlaybackSettings>().Single();

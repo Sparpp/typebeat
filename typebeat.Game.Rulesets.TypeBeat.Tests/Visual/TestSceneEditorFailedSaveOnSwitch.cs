@@ -74,6 +74,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             {
                 first = Editor;
                 EditorBeatmap.BeatmapInfo.DifficultyName = reload(otherId).BeatmapInfo.DifficultyName;
+                EditorBeatmap.SaveState();
             });
             AddUntilStep("unsaved", () => Editor.HasUnsavedChanges);
             AddStep("open the other one", () => Editor.SwitchToDifficulty(reload(otherId).BeatmapInfo));

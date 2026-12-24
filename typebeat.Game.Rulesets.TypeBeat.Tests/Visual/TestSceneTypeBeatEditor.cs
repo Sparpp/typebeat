@@ -1874,10 +1874,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
             AddUntilStep("rows built", () => rows().Count == 2);
-            AddStep("a word clear of the line's ends, the song at 2000", () =>
+            AddStep("a word clear of the line's ends and of the line list", () =>
             {
                 EditorClock.Stop();
-                EditorClock.Seek(2000);
+                EditorClock.Seek(0);
                 TypeBeatEditorOperations.SetUnitTiming(EditorBeatmap, lineAt(0), 0, 1400, 2600);
             });
             AddUntilStep("strip sized", () => strip().IsLoaded && strip().DrawWidth > 0);

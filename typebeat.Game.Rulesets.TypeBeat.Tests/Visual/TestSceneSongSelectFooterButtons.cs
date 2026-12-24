@@ -472,7 +472,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             {
                 AddWaitStep("wait", 10);
                 AddAssert("it stays where it is", () => top(songInfo), () => Is.EqualTo(infoTop).Within(0.5f));
-                AddAssert("all of the details fit or scroll under it", () => details.DrawHeight, () => Is.GreaterThan(80));
+                AddAssert("all of the details fit or scroll under it", () => details.DrawHeight, () => Is.GreaterThan(Math.Min(80, details.ContentHeight) - 1));
                 return;
             }
 

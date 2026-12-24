@@ -15,6 +15,7 @@ using osuTK.Input;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Overlays.Settings;
 using typebeat.Game.Overlays.SkinEditor;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
@@ -116,17 +117,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddUntilStep("player loaded", () => Player.IsLoaded && Player.Alpha == 1);
 
+            AddStep("gameplay scaled down, the HUD not", () =>
+            {
+                LocalConfig.SetValue(OsuSetting.ScalingSizeX, 0.5f);
+                LocalConfig.SetValue(OsuSetting.ScalingSizeY, 0.5f);
+                LocalConfig.SetValue(OsuSetting.Scaling, ScalingMode.Gameplay);
+            });
             AddStep("create skin editor on the player", () => Add(skinEditor = new TestSkinEditor(Player)));
             AddUntilStep("editor ready", () => skinEditor.IsLoaded && skinEditor.ChildrenOfType<SkinBlueprint>().Any());
 
-            AddStep("edit a layer that starts elsewhere", () =>
-            {
-                var opened = Player.ChildrenOfType<SkinnableContainer>().Single(c => c.Lookup.Equals(layerChoice().Value));
-                layer = Player.ChildrenOfType<SkinnableContainer>().First(c => c.ComponentsLoaded && Vector2.Distance(origin(c), origin(opened)) > 20);
-                layerChoice().Value = layer.Lookup;
-            });
+            AddUntilStep("a layer starts elsewhere", () => (layer = Player.ChildrenOfType<SkinnableContainer>().FirstOrDefault(c => c.ComponentsLoaded && Vector2.Distance(origin(c), origin(opened())) > 20)!) != null);
+            AddStep("edit it", () => layerChoice().Value = layer.Lookup);
 
-            AddStep("point into it", () => InputManager.MoveMouseTo(Player.ScreenSpaceDrawQuad.Centre));
+            AddStep("point into it", () => InputManager.MoveMouseTo(layer.ScreenSpaceDrawQuad.Centre));
             AddStep("drop a picture", () =>
             {
                 picture = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.png");
@@ -137,11 +140,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
 
             AddUntilStep("it is on that layer", () => layer.ChildrenOfType<SkinnableSprite>().Any(s => s.IsLoaded && s.DrawWidth > 0));
-            AddAssert("under the cursor", () => Vector2.Distance(layer.ChildrenOfType<SkinnableSprite>().Single().ScreenSpaceDrawQuad.Centre, InputManager.CurrentState.Mouse.Position), () => Is.LessThan(2));
+            AddAssert("under the cursor", () => Vector2.Distance(placed(layer.ChildrenOfType<SkinnableSprite>().Single()), InputManager.CurrentState.Mouse.Position), () => Is.LessThan(2));
             AddStep("clean up", () => File.Delete(picture));
 
             Bindable<GlobalSkinnableContainerLookup?> layerChoice() => skinEditor.ChildrenOfType<SettingsDropdown<GlobalSkinnableContainerLookup?>>().Single().Current;
+            SkinnableContainer opened() => Player.ChildrenOfType<SkinnableContainer>().Single(c => c.Lookup.Equals(layerChoice().Value));
             Vector2 origin(Drawable drawable) => drawable.ToScreenSpace(Vector2.Zero);
+            Vector2 placed(Drawable drawable) => drawable.ToScreenSpace(drawable.OriginPosition);
         }
 
         private partial class TestSkinEditor : SkinEditor
