@@ -1178,6 +1178,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public async Task ASongWithALongNameIsImported()
+        {
+            string audio = writeFakeAudio();
+
+            // 100 characters, which is 300 bytes in a file name.
+            var result = await LyricMapImporter.BuildOszAsync(audio, null, new string('歌', 40), new string('曲', 60), null, new[] { tempRoot }, _ => { },
+                CancellationToken.None, useAutomaticAlignment: false, languages: new[] { BeatmapLanguage.Japanese }).ConfigureAwait(false);
+
+            Assert.That(result.Success, Is.True, result.Error);
+            Assert.That(File.Exists(result.OszPath), Is.True);
+            Directory.Delete(Path.GetDirectoryName(result.OszPath)!, true);
+        }
+
+        [Test]
         public async Task RealFfmpegExtractionProducesAStandaloneAudioFile()
         {
             // The one test that exercises a real container and a real encoder. Self-skipping in the

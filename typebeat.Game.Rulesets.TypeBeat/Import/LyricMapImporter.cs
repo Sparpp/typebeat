@@ -117,6 +117,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         }
 
         /// <summary>
+        /// The name a song's import works under: its artist and title, cut short. Windows takes no path of 260
+        /// characters, of which the folders around it need half, and Linux no name of more than 255 bytes.
+        /// </summary>
+        internal static string WorkName(string artist, string title)
+        {
+            const int longest = 60;
+
+            string name = SanitizeFolderName($"{artist} - {title}");
+
+            return name.Length <= longest ? name : SanitizeFolderName(name[..(char.IsHighSurrogate(name[longest - 1]) ? longest - 1 : longest)]);
+        }
+
+        /// <summary>
         /// Whether a character has to be replaced before a name becomes a folder this game can make.
         /// </summary>
         /// <remarks>
@@ -231,7 +244,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             string oszDir = Path.Combine(Path.GetTempPath(), "typebeat_import", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(oszDir);
-            string oszPath = Path.Combine(oszDir, SanitizeFolderName($"{artist} - {title}") + ".osz");
+            string oszPath = Path.Combine(oszDir, WorkName(artist, title) + ".osz");
             bool packaged = false;
 
             try
@@ -576,7 +589,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (token.IsCancellationRequested)
                 return (null, null, true);
 
-            string outDir = Path.Combine(lyricLabDir, "out", "typebeat_vocals_" + SanitizeFolderName($"{artist} - {title}"));
+            string outDir = Path.Combine(lyricLabDir, "out", "typebeat_vocals_" + WorkName(artist, title));
 
             try
             {
@@ -981,7 +994,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             string lyricLabDir, string audioPath, string lyricsPath, string artist, string title,
             string lyricsContent, bool highQuality, AlignerVocalMode vocalMode, string? language, Action<string> progress, CancellationToken token)
         {
-            string outDir = Path.Combine(lyricLabDir, "out", "typebeat_import_" + SanitizeFolderName($"{artist} - {title}"));
+            string outDir = Path.Combine(lyricLabDir, "out", "typebeat_import_" + WorkName(artist, title));
 
             // An earlier run for a song of the same name leaves its files here, and the editor names each run's audio
             // afresh, so its timing.json would sit beside this run's and could be the one read below.
