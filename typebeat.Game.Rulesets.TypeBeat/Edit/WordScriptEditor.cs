@@ -138,15 +138,37 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             columns.Add(new ScriptColumn(TypeBeatEditorOperations.OriginalPipeDisplayText(hitObject.Line, language) ?? string.Empty, "line original", null, false,
                 upper => TypeBeatEditorOperations.SetLineOriginal(editorBeatmap, hitObject, upper), null, 180, resolvedLyricFont, JapaneseReading.IsJapanese(language)));
 
+            // Where each column's word is in the line now. Emptying an unromanised word's original takes the word out, and
+            // the columns stay up while another box has the focus: its own column then reaches no word, the later ones theirs.
+            int[] slotOf = Enumerable.Range(0, slots.Count).ToArray();
+
             for (int i = 0; i < slots.Count; i++)
             {
-                int slot = i;
+                int column = i;
 
                 var unit = slots[i].UnitIndex is int index ? hitObject.Line.Units[index] : null;
                 columns.Add(new ScriptColumn(unit?.Original == null ? slots[i].Original ?? string.Empty : OriginalLyricSubdivisions.PipeText(unit, language, true), "original",
                     unit == null ? slots[i].Text : OriginalLyricSubdivisions.PipeText(unit, language, false), slots[i].Unromanised,
-                    upper => TypeBeatEditorOperations.SetWordOriginal(editorBeatmap, hitObject, slot, upper),
-                    lower => TypeBeatEditorOperations.SetWordText(editorBeatmap, hitObject, slot, lower), fontFamily: resolvedLyricFont, japanese: JapaneseReading.IsJapanese(language)));
+                    upper => setOriginal(column, upper),
+                    lower => TypeBeatEditorOperations.SetWordText(editorBeatmap, hitObject, slotOf[column], lower), fontFamily: resolvedLyricFont, japanese: JapaneseReading.IsJapanese(language)));
+            }
+
+            bool setOriginal(int column, string text)
+            {
+                int words = TypeBeatEditorOperations.WordSlots(hitObject.Line).Count;
+
+                if (!TypeBeatEditorOperations.SetWordOriginal(editorBeatmap, hitObject, slotOf[column], text))
+                    return false;
+
+                if (TypeBeatEditorOperations.WordSlots(hitObject.Line).Count < words)
+                {
+                    slotOf[column] = -1;
+
+                    for (int later = column + 1; later < slotOf.Length; later++)
+                        slotOf[later]--;
+                }
+
+                return true;
             }
         }
 
