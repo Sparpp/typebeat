@@ -12,9 +12,11 @@ using osuTK.Input;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Overlays.Dialog;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Screens.Edit;
 using typebeat.Game.Tests.Visual;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
@@ -122,6 +124,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("saved", () => !Editor.HasUnsavedChanges);
             AddAssert("without the half typed word", () => line().RawText == "hello world" && lineBox().HasFocus && lineBox().Text == "hello wor");
             AddStep("turn autosave off", () => config.SetValue(OsuSetting.EditorAutosave, false));
+        }
+
+        [Test]
+        public void TestLeavingAsksToSaveTheLineBeingTyped()
+        {
+            type(lineBox, "hello worlds");
+            AddStep("leave the editor", () => Editor.Exit());
+
+            AddUntilStep("asked whether to save", () => DialogOverlay.CurrentDialog is PromptForSaveDialog);
+            AddAssert("still in the editor, with the text", () => Editor.IsCurrentScreen() && line().RawText == "hello worlds");
+
+            AddStep("forget the changes", () => ((PopupDialog)DialogOverlay.CurrentDialog!).PerformAction<PopupDialogDangerousButton>());
+            AddUntilStep("left without asking again", () => !Editor.IsCurrentScreen());
+        }
+
+        [Test]
+        public void TestLeavingWithNothingNewInTheBoxDoesNotAsk()
+        {
+            type(lineBox, "hello world");
+            AddStep("leave the editor", () => Editor.Exit());
+            AddUntilStep("left", () => !Editor.IsCurrentScreen());
         }
 
         [Test]

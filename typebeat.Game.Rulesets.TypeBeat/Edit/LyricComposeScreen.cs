@@ -15,6 +15,7 @@ using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Platform;
+using osu.Framework.Screens;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.OSD;
 using typebeat.Game.Rulesets;
@@ -544,6 +545,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             // The scope hides whole lines only: the typed words of a scoped line stay in view as the reference.
             tapOverlay.Begin(lines, queue, startFrom, new TapScope(ordered, firstLine, 0, lastLine, lines[lastLine].Units.Count - 1));
+        }
+
+        public override void OnExiting(ScreenExitEvent e)
+        {
+            base.OnExiting(e);
+
+            // Text still being typed is a change like any other, so leaving asks whether to save it, as the setup screen's boxes do.
+            if (!state.ReadOnly.Value)
+                CommitPendingText();
         }
 
         public override void CommitPendingText()

@@ -14,6 +14,7 @@ using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Screens.Edit;
 using typebeat.Game.Tests.Visual;
 using osuTK;
 using osuTK.Input;
@@ -254,6 +255,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("press Escape with nothing selected", () => InputManager.Key(Key.Escape));
             AddUntilStep("the editor is left", () => !Editor.IsCurrentScreen());
+        }
+
+        /// <summary>The screen is disposed on another thread, where disarming the Time button must not start a transform.</summary>
+        [Test]
+        public void TestLeavingDuringATapPassEmptiesTheTimeButton()
+        {
+            EditorRulesetAction button = null!;
+
+            AddStep("start a tap pass", () =>
+            {
+                button = Editor.RulesetAction;
+                Editor.ChildrenOfType<LyricComposeScreen>().Single().ToggleTapTiming();
+            });
+            AddUntilStep("armed", () => button.Armed.Value);
+            AddStep("leave the editor", () => Editor.Exit());
+            AddUntilStep("the screen was disposed of whole", () => !button.Armed.Value && button.Activated == null);
         }
 
         [Test]
