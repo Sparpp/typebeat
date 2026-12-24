@@ -2540,6 +2540,15 @@ namespace typebeat.Game.Screens.Edit
             return true;
         }
 
+        /// <summary>
+        /// Reads the reviews again, which say whose each difficulty is, if this editor is on that set.
+        /// </summary>
+        public void RefreshReviews(int setId)
+        {
+            if (Beatmap.Value.BeatmapSetInfo.OnlineID == setId)
+                reviewSession.Refresh();
+        }
+
         // Scheduled for the same reason as a switch: the review may be in hand while this editor is still attaching.
         void IEditorReviewHost.ShowFlags(double? time) => Schedule(() =>
         {

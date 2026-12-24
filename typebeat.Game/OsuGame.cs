@@ -697,6 +697,11 @@ namespace typebeat.Game
         }
 
         /// <summary>
+        /// Lets an editor open on a map know that whose its difficulties are has changed.
+        /// </summary>
+        public void RefreshMapReviews(int setId) => (ScreenStack.CurrentScreen as Editor)?.RefreshReviews(setId);
+
+        /// <summary>
         /// Open a map in the editor with one of its reviews showing: the notifications of a new review, and of answers to the
         /// player's own, land here. The editor opens on the difficulty with the most of the review's flags to show, or any when
         /// they are on none. A set that is not in the library is left alone.
@@ -1237,7 +1242,7 @@ namespace typebeat.Game
 
             // Tells a map's owner when one of their maps is reviewed (backlog 556, the NotifyOnMapReview setting), and a
             // reviewer when the owner answers their review (backlog 572, NotifyOnMapReviewAnswer).
-            // Tells whoever works on a map when somebody else uploads it (NotifyOnMapUpload).
+            // Tells whoever works on a map when somebody else uploads it (NotifyOnMapUpload), and offers invites to a difficulty.
             Add(new MapReviewNotifier());
 
             // Routes dropped raw audio/lyrics files (and command-line paths) to the lyric import screen.
