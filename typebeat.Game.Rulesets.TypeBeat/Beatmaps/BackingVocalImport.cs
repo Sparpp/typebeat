@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -109,10 +110,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     double end = Math.Max(start, readDouble(line, "end_ms") ?? start);
 
                     // The same emptiness rule the decode applies, so an import cannot store a line the
-                    // decode would then drop (or drop one it would have kept).
+                    // decode would then drop (or drop one it would have kept). A line the romaniser could not
+                    // spell has no text yet but is kept for its original, unless that has no letter outside the
+                    // brackets either (an emoji there is not a word).
                     bool freestyle = line["freestyle"] is JsonValue flag && flag.TryGetValue(out bool on) && on;
                     string normalized = Typeability.Normalize(extraction.Main, keepFreestyleMarkers: freestyle, keepSplitMarkers: true);
-                    bool wholeLine = TimingJsonLoader.YieldsNoCells(normalized);
+                    bool wholeLine = TimingJsonLoader.YieldsNoCells(normalized)
+                                     && !(line["original"] is JsonValue source && source.TryGetValue(out string? original)
+                                          && BackingVocals.Extract(original).Main.EnumerateRunes().Any(r => !r.IsAscii && Rune.IsLetter(r)));
 
                     var (words, typedWords) = timeLine(line, text, extraction, start, end, wholeLine);
 

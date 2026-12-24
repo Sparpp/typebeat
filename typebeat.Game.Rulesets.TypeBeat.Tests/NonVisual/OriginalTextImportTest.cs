@@ -437,6 +437,44 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(new TypeBeatRuleset().GetSubmissionRefusal(beatmap), Does.Contain("我爱你"));
         }
 
+        /// <summary>A line whose only Latin letters are in brackets is still a line to romanise, not a backing vocal.</summary>
+        [TestCase("我爱你 (yeah)", "我爱你", "yeah")]
+        [TestCase("(oh) 夜空", "夜空", "oh")]
+        public void ALineTheRomaniserCannotSpellKeepsItsPlaceBesideABracket(string text, string unromanised, string backing)
+        {
+            string[] words = text.Split(' ');
+            string json = $"{{\"version\":2,\"lines\":[{{\"text\":\"{text}\",\"start_ms\":1000,\"end_ms\":3000,\"words\":[{{\"text\":\"{words[0]}\",\"start_ms\":1000,\"end_ms\":2000}},{{\"text\":\"{words[1]}\",\"start_ms\":2000,\"end_ms\":3000}}]}},"
+                          + "{\"text\":\"hello\",\"start_ms\":4000,\"end_ms\":5000}]}";
+
+            // From the aligner with word times, from it without any, and from a line-timed TTML.
+            foreach (string timing in new[]
+                     {
+                         TimingJsonPostProcess.RomaniseLines(json, "chinese"),
+                         TimingJsonPostProcess.RomaniseLines($"{{\"version\":2,\"lines\":[{{\"text\":\"{text}\",\"start_ms\":1000,\"end_ms\":3000}},{{\"text\":\"hello\",\"start_ms\":4000,\"end_ms\":5000}}]}}", "chinese"),
+                         LyricMapImporter.SynthesizeTimingJsonFromTtml($"<tt><body><p begin=\"1.0\" end=\"3.0\">{text}</p><p begin=\"4.0\" end=\"5.0\">hello</p></body></tt>", language: "chinese")!,
+                     })
+            {
+                var lines = load(timing);
+
+                Assert.That(lines.Select(l => l.RawText), Is.EqualTo(new[] { string.Empty, "hello" }));
+                Assert.That(LyricOriginals.UnromanisedWords(lines).Single(), Does.Contain(unromanised));
+                Assert.That(lines[0].BackingVocals.Select(w => w.Text), Is.EqualTo(new[] { backing }));
+                Assert.That(package(timing, "chinese").Result.Notice, Does.Contain(unromanised));
+            }
+        }
+
+        /// <summary>A line all in brackets stays a backing vocal when it had to be romanised, or could not be, or has an emoji beside it.</summary>
+        [TestCase("(さくら)", "japanese")]
+        [TestCase("(yeah 我爱你)", "chinese")]
+        [TestCase("\u2764\uFE0F (yeah)", null)]
+        public void ABackingLineInAnotherScriptIsStillNoLineToType(string text, string? language)
+        {
+            string words = string.Join(',', text.Split(' ').Select((w, i) => $"{{\"text\":\"{w}\",\"start_ms\":{4000 + 100 * i},\"end_ms\":{4100 + 100 * i}}}"));
+            string json = $"{{\"version\":2,\"lines\":[{{\"text\":\"hello\",\"start_ms\":1000,\"end_ms\":3000}},{{\"text\":\"{text}\",\"start_ms\":4000,\"end_ms\":4200,\"words\":[{words}]}}]}}";
+
+            Assert.That(load(TimingJsonPostProcess.RomaniseLines(json, language)).Select(l => l.RawText), Is.EqualTo(new[] { "hello" }));
+        }
+
         /// <summary>A bracket on a line that also holds an unromanised word, which has no token in the line's text.</summary>
         [Test]
         public void ABracketBesideAnUnromanisedWordKeepsTheAlignedTimes()
