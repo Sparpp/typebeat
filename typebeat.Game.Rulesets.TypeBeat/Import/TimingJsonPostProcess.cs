@@ -368,7 +368,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                         string source = word["text"] is JsonValue wv && wv.TryGetValue(out string? wt) ? wt ?? string.Empty : string.Empty;
 
-                        var romanised = LyricOriginals.RomaniseWord(source, language);
+                        // A word that needs no romanising keeps its authoring marks, the ampersands only on a freestyle line.
+                        var romanised = LyricOriginals.RomaniseWord(source, language, keepMarkers: true);
+                        string spelled = freestyle ? romanised.Text : romanised.Text.Replace(Typeability.FREESTYLE_MARKER.ToString(), string.Empty);
 
                         if (romanised.Flagged)
                         {
@@ -381,19 +383,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                             continue;
                         }
 
-                        if (holdsNothing(romanised.Text) && word["original"] == null)
+                        if (holdsNothing(spelled) && word["original"] == null)
                             continue;
 
                         kept.Add(word);
-                        word["text"] = romanised.Text;
+                        word["text"] = spelled;
 
                         if (romanised.Original != null)
                             setAfterText(word, romanised.Original);
 
                         carrySyllables(word, romanised);
 
-                        if (romanised.Text.Length > 0)
-                            typed.Add(romanised.Text);
+                        if (spelled.Length > 0)
+                            typed.Add(spelled);
                     }
 
                     line["text"] = string.Join(' ', typed);

@@ -362,6 +362,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(line.Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (1000.0, 1200.0), (1200, 2300), (2300, 2900) }));
         }
 
+        /// <summary>The authoring marks of a word that needs no romanising survive on a line where another word does, as they do from an LRC.</summary>
+        [Test]
+        public void ALineWithAnAccentKeepsItsFreestyleLettersAndCuts()
+        {
+            const string json = "{\"version\":2,\"lines\":[{\"text\":\"café WORD\",\"start_ms\":1000,\"end_ms\":3000,\"words\":["
+                                + "{\"text\":\"café\",\"start_ms\":1000,\"end_ms\":1400},{\"text\":\"WORD\",\"start_ms\":2000,\"end_ms\":3000}]}]}";
+
+            var freestyle = load(afterAligner(json.Replace("WORD", "&&&"), null)).Single();
+            Assert.That(freestyle.RawText, Is.EqualTo("cafe &&&"));
+            Assert.That(freestyle.Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (1000.0, 1400.0), (2000, 3000) }));
+
+            var cut = load(afterAligner(json.Replace("WORD", "hel|lo"), null)).Single();
+            Assert.That(cut.RawText, Is.EqualTo("cafe hello"));
+            Assert.That(cut.Units[1].SyllableSplits, Is.EqualTo(new[] { 3 }));
+            Assert.That(cut.Units[1].SyllableBoundaries, Is.EqualTo(new[] { 2500.0 }));
+        }
+
         #endregion
 
         #region Flagged words
