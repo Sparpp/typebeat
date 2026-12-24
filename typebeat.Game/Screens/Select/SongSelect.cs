@@ -130,7 +130,7 @@ namespace typebeat.Game.Screens.Select
         private BeatmapDetailsArea detailsArea = null!;
         private BeatmapRankingArea rankingArea = null!;
         private Container leftWing = null!;
-        private FillFlowContainer leftWingFlow = null!;
+        private OverflowScrollContainer leftWingScroll = null!;
         private WingInteractionContainer leftWingInteraction = null!;
         private Container centreColumn = null!;
         private FillFlowContainer rightCluster = null!;
@@ -380,17 +380,22 @@ namespace typebeat.Game.Screens.Select
                                         {
                                             RelativeSizeAxes = Axes.X,
                                         },
-                                        leftWingFlow = new FillFlowContainer
+                                        leftWingScroll = new OverflowScrollContainer
                                         {
-                                            RelativeSizeAxes = Axes.Both,
-                                            Direction = FillDirection.Vertical,
-                                            Children = new Drawable[]
+                                            RelativeSizeAxes = Axes.X,
+                                            Child = new FillFlowContainer
                                             {
-                                                titleWedge = new BeatmapTitleWedge
+                                                RelativeSizeAxes = Axes.X,
+                                                AutoSizeAxes = Axes.Y,
+                                                Direction = FillDirection.Vertical,
+                                                Children = new Drawable[]
                                                 {
-                                                    TopPadding = TopPadding > 0 ? TopPadding + CORNER_RADIUS_HIDE_OFFSET : 0,
+                                                    titleWedge = new BeatmapTitleWedge
+                                                    {
+                                                        TopPadding = TopPadding > 0 ? TopPadding + CORNER_RADIUS_HIDE_OFFSET : 0,
+                                                    },
+                                                    detailsArea = new BeatmapDetailsArea(),
                                                 },
-                                                detailsArea = new BeatmapDetailsArea(),
                                             },
                                         },
                                     }
@@ -567,6 +572,11 @@ namespace typebeat.Game.Screens.Select
         private const float wing_spacing = 10;
 
         /// <summary>
+        /// The least height the details scroll in on their own.
+        /// </summary>
+        private const float min_details_height = 80;
+
+        /// <summary>
         /// How far below the top of the hand the placeholder shown for a lack of results may reach.
         /// </summary>
         private const float no_results_reach = 100;
@@ -645,10 +655,16 @@ namespace typebeat.Game.Screens.Select
             }
 
             leftWing.Size = new Vector2(wingWidth, wingBottom);
-            detailsArea.Height = Math.Clamp(leftWingFlow.ChildSize.Y - titleWedge.LayoutSize.Y, 0, detailsArea.ContentHeight);
+
+            // The details scroll in what the song's info leaves of the wing. Where that is next to nothing, as on a phone, they have
+            // their whole height and the wing scrolls as one.
+            float roomForDetails = leftWing.ChildSize.Y - titleWedge.LayoutSize.Y;
+            detailsArea.ScrollsWithWing = roomForDetails < Math.Min(min_details_height, detailsArea.ContentHeight);
+            detailsArea.Height = detailsArea.ScrollsWithWing ? detailsArea.ContentHeight : Math.Min(roomForDetails, detailsArea.ContentHeight);
+            leftWingScroll.Height = Math.Max(leftWing.ChildSize.Y, titleWedge.LayoutSize.Y);
 
             // Only as far as the panels are seen, so the mouse does the same in the empty space under them as elsewhere.
-            leftWingInteraction.Height = titleWedge.LayoutSize.Y + detailsArea.Height;
+            leftWingInteraction.Height = Math.Min(titleWedge.LayoutSize.Y + detailsArea.Height, leftWingScroll.Height);
 
             float gapWidth = Math.Max(0, screenSize.X - wingWidth * 2);
 
@@ -657,7 +673,7 @@ namespace typebeat.Game.Screens.Select
 
             // Over the ring, the leaderboard ends (and fades out) level with the bottom of the song's details beside it.
             if (Ring)
-                columnBottom = Math.Min(columnBottom, leftWing.Padding.Top + titleWedge.LayoutSize.Y + detailsArea.Height);
+                columnBottom = Math.Min(columnBottom, leftWing.Padding.Top + leftWingInteraction.Height);
 
             centreColumn.Size = new Vector2(Math.Max(0, gapWidth - wing_spacing * 2), Math.Max(0, columnBottom));
 

@@ -445,6 +445,53 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
+        /// On a phone, or with a large interface, the song info takes all of the height above the cards. The details are reached by
+        /// scrolling both. Where there is height for them, only the details scroll.
+        /// </summary>
+        [TestCase(1)]
+        [TestCase(1.6f)]
+        public void TestTheDetailsCanBeReachedUnderTheSongInfo(float uiScale)
+        {
+            float infoTop = 0;
+            float infoBottom = 0;
+
+            AddStep($"interface scaled by {uiScale}", () => Game.LocalConfig.SetValue(OsuSetting.UIScale, uiScale));
+            PushAndConfirm(() => new SoloSongSelect());
+            AddUntilStep("the panels came in", () => songInfo.X == 0 && songInfo.Alpha == 1 && details.X == 0 && details.Alpha == 1 && details.ContentHeight > 50);
+            AddWaitStep("let them settle", 10);
+
+            AddStep("turn the wheel over the song info", () =>
+            {
+                infoTop = top(songInfo);
+                infoBottom = bottom(songInfo);
+                InputManager.MoveMouseTo(songInfo);
+                InputManager.ScrollVerticalBy(-20);
+            });
+
+            if (uiScale == 1)
+            {
+                AddWaitStep("wait", 10);
+                AddAssert("it stays where it is", () => top(songInfo), () => Is.EqualTo(infoTop).Within(0.5f));
+                AddAssert("all of the details fit or scroll under it", () => details.DrawHeight, () => Is.GreaterThan(80));
+                return;
+            }
+
+            AddUntilStep("the last of the details comes up", () => bottom(details.ChildrenOfType<BeatmapMetadataWedge>().Single()), () => Is.LessThan(infoBottom + 10));
+            AddAssert("none of them is cut off", () => details.DrawHeight, () => Is.EqualTo(details.ContentHeight).Within(1));
+
+            AddStep("turn it back over the details", () =>
+            {
+                InputManager.MoveMouseTo(details);
+                InputManager.ScrollVerticalBy(20);
+            });
+            AddUntilStep("the song info is back", () => top(songInfo), () => Is.EqualTo(infoTop).Within(0.5f));
+        }
+
+        private BeatmapTitleWedge songInfo => Game.ChildrenOfType<BeatmapTitleWedge>().Single();
+
+        private BeatmapDetailsArea details => Game.ChildrenOfType<BeatmapDetailsArea>().Single();
+
+        /// <summary>
         /// Drawn larger, as it is on a phone, the bar's own buttons reach into the header.
         /// </summary>
         [TestCase(1)]

@@ -10,7 +10,8 @@ using typebeat.Game.Localisation;
 namespace typebeat.Game.Screens.Select
 {
     /// <summary>
-    /// The lower part of song select's left wing: the beatmap's details, scrolling inside the panel when they are taller than it.
+    /// The lower part of song select's left wing: the beatmap's details, scrolling inside the panel when they are taller than it, or
+    /// with the whole wing on a screen that leaves them no room (see <see cref="ScrollsWithWing"/>).
     /// </summary>
     public partial class BeatmapDetailsArea : VisibilityContainer
     {
@@ -21,6 +22,17 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         public float ContentHeight => metadataWedge.DrawHeight;
 
+        /// <summary>
+        /// Whether the details have their whole height and leave the scrolling to the wing around them.
+        /// </summary>
+        public bool ScrollsWithWing
+        {
+            get => scroll.LeavesScrolling;
+            set => scroll.LeavesScrolling = value;
+        }
+
+        private DetailsScrollContainer scroll = null!;
+
         public BeatmapDetailsArea()
         {
             RelativeSizeAxes = Axes.X;
@@ -29,7 +41,7 @@ namespace typebeat.Game.Screens.Select
         [BackgroundDependencyLoader]
         private void load()
         {
-            InternalChild = new OsuScrollContainer
+            InternalChild = scroll = new DetailsScrollContainer
             {
                 RelativeSizeAxes = Axes.Both,
                 ScrollbarVisible = false,
@@ -54,6 +66,15 @@ namespace typebeat.Game.Screens.Select
         {
             this.MoveToX(-150, SongSelect.ENTER_DURATION, Easing.OutQuint)
                 .FadeOut(SongSelect.ENTER_DURATION / 3, Easing.In);
+        }
+
+        private partial class DetailsScrollContainer : OsuScrollContainer
+        {
+            public bool LeavesScrolling;
+
+            public override bool HandlePositionalInput => !LeavesScrolling && base.HandlePositionalInput;
+
+            public override bool HandleNonPositionalInput => !LeavesScrolling && base.HandleNonPositionalInput;
         }
     }
 }
