@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
@@ -229,6 +230,49 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         private void search(string text) => songSelect.ChildrenOfType<FilterControl>().Single().Search(text);
+
+        /// <summary>
+        /// The card stays the same one when its mapset changes, its difficulties' dots with it.
+        /// </summary>
+        [Test]
+        public void TestTheDotsFollowAChangeOfTheMapset()
+        {
+            Guid added = Guid.Empty;
+            Guid changed = Guid.Empty;
+            HandCardMapset? card = null;
+
+            AddStep("remember a card", () =>
+            {
+                card = nearestMapset();
+                changed = setOf(card);
+            });
+            AddUntilStep("a dot for each of its two difficulties", dots, () => Is.EqualTo(2));
+
+            AddStep("add a third", () => realm.Write(r =>
+            {
+                var set = r.Find<BeatmapSetInfo>(changed)!;
+                var beatmap = new BeatmapInfo(r.Find<RulesetInfo>("typebeat")!, new BeatmapDifficulty(), new BeatmapMetadata { Title = set.Metadata.Title, Artist = "test" })
+                {
+                    DifficultyName = "Third",
+                    BeatmapSet = set,
+                };
+                set.Beatmaps.Add(beatmap);
+                added = beatmap.ID;
+            }));
+            AddUntilStep("three dots", dots, () => Is.EqualTo(3));
+
+            AddStep("delete it", () => realm.Write(r =>
+            {
+                var set = r.Find<BeatmapSetInfo>(changed)!;
+                var beatmap = set.Beatmaps.Single(b => b.ID == added);
+                set.Beatmaps.Remove(beatmap);
+                r.Remove(beatmap);
+            }));
+            AddUntilStep("two again", dots, () => Is.EqualTo(2));
+            AddAssert("it was one card all along", () => card!.Item != null && setOf(card) == changed);
+
+            int dots() => liveCards<HandCardMapset>().Single(c => setOf(c) == changed).ChildrenOfType<HandCardMapset.SpreadDisplay>().Single().ChildrenOfType<Circle>().Count();
+        }
 
         private IEnumerable<T> liveCards<T>() where T : HandCard
             => carousel.ChildrenOfType<T>().Where(c => c.Item != null);

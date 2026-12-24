@@ -1,13 +1,16 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;
+using typebeat.Game.Screens.Select;
 using typebeat.Game.Screens.Select.Filter;
 using typebeat.Game.Tests.Visual;
 using Classic = typebeat.Game.Screens.Select.Legacy;
@@ -101,6 +104,43 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("back at the start", () => carousel.CurrentBeatmap, () => Is.EqualTo(start));
         }
 
+        /// <summary>
+        /// The panel stays the same one when its mapset changes, its difficulties' dots with it.
+        /// </summary>
+        [Test]
+        public void TestTheDotsFollowAChangeOfTheMapset()
+        {
+            Guid added = Guid.Empty;
+            Guid changed = Guid.Empty;
+
+            AddStep("remember a panel", () => changed = setOf(panels().First()));
+            AddUntilStep("a dot for each of its two difficulties", dots, () => Is.EqualTo(2));
+
+            AddStep("add a third", () => realm.Write(r =>
+            {
+                var set = r.Find<BeatmapSetInfo>(changed)!;
+                var beatmap = new BeatmapInfo(r.Find<RulesetInfo>("typebeat")!, new BeatmapDifficulty(), new BeatmapMetadata { Title = set.Metadata.Title, Artist = "test" })
+                {
+                    DifficultyName = "Third",
+                    BeatmapSet = set,
+                };
+                set.Beatmaps.Add(beatmap);
+                added = beatmap.ID;
+            }));
+            AddUntilStep("three dots", dots, () => Is.EqualTo(3));
+
+            AddStep("delete it", () => realm.Write(r =>
+            {
+                var set = r.Find<BeatmapSetInfo>(changed)!;
+                var beatmap = set.Beatmaps.Single(b => b.ID == added);
+                set.Beatmaps.Remove(beatmap);
+                r.Remove(beatmap);
+            }));
+            AddUntilStep("two again", dots, () => Is.EqualTo(2));
+
+            int dots() => panels().Single(p => setOf(p) == changed).ChildrenOfType<Classic.PanelBeatmapSet.SpreadDisplay>().Single().ChildrenOfType<Circle>().Count();
+        }
+
         private void openSongSelect(GroupMode grouping)
         {
             AddStep("load song select", () =>
@@ -112,5 +152,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         private Classic.PanelBeatmapSet[] panels() => carousel.ChildrenOfType<Classic.PanelBeatmapSet>().Where(p => p.Item != null).ToArray();
+
+        private static Guid setOf(Classic.PanelBeatmapSet panel) => ((GroupedBeatmapSet)panel.Item!.Model).BeatmapSet.ID;
     }
 }
