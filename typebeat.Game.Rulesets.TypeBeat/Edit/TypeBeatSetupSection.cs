@@ -600,8 +600,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
-        /// A new font was picked. The old bundled file (if any) belongs to the OLD font, so it is
-        /// removed unconditionally, and the bundle toggle is reset to the new family's DEFAULT under
+        /// A new font was picked. The old bundled file (if any) belongs to the OLD font, so this difficulty
+        /// always lets go of it, and the bundle toggle is reset to the new family's DEFAULT under
         /// the bundling rule (see <see cref="BundleDefaultFor"/>): ON, with the copy made right
         /// here, for a family the mapper installed themselves; OFF with a cannot-bundle note for a
         /// known OS-bundled one.
@@ -751,7 +751,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
         }
 
-        /// <summary>Removes the currently bundled font file, if any. Returns whether anything changed.</summary>
+        /// <summary>
+        /// Removes the currently bundled font file, if any, from this difficulty, and from the set when no other difficulty
+        /// names it. Returns whether anything changed.
+        /// </summary>
         private bool removeBundledFile()
         {
             string filename = Beatmap.Metadata.LyricFontFile;
@@ -761,12 +764,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             var file = working.Value.BeatmapSetInfo.GetFile(filename);
 
-            if (file != null && beatmaps != null)
+            if (file != null && beatmaps != null && !otherDifficultyBundles(filename))
                 beatmaps.DeleteFile(working.Value.BeatmapSetInfo, file);
 
             Beatmap.Metadata.LyricFontFile = string.Empty;
             return true;
         }
+
+        /// <summary>Whether another difficulty of the set, as saved, names <paramref name="filename"/> as its bundled font.</summary>
+        private bool otherDifficultyBundles(string filename) => working.Value.BeatmapSetInfo.Beatmaps.Where(b => !b.Equals(Beatmap.BeatmapInfo)).Any(b =>
+        {
+            var other = beatmaps!.GetWorkingBeatmap(b);
+            return string.Equals((other.Beatmap?.Metadata ?? other.Metadata).LyricFontFile, filename, StringComparison.OrdinalIgnoreCase);
+        });
 
         /// <summary>
         /// The regular face's file path for an installed family, via SixLabors (which read that
