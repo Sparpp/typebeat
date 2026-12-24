@@ -209,7 +209,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private static IEnumerable<BackingVocal> backingPiecesOf(LyricLine line, int unitIndex, double? lineShare)
         {
             var unit = line.Units[unitIndex];
-            var splits = SyllableSegments.SplitsFor(unit);
+            var splits = ShownSplits(unit);
             var boundaries = unit.SyllableBoundaries;
             bool divided = boundaries.Count > 0 && splits.Count == boundaries.Count
                                                 && SyllableSegments.IsAuthoredValid(unit.Text, boundaries.Count + 1, splits)

@@ -1394,7 +1394,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// own, and a demotion would risk dropping the map's words[] with it).
         /// </summary>
         private static IReadOnlyList<TimedUnit> applyPipes(IReadOnlyList<TimedUnit> source, string[] tokens,
-                                                           IReadOnlyList<IReadOnlyList<int>> pipes, out bool authored, IReadOnlyList<TimedUnit>? previous = null)
+                                                           IReadOnlyList<IReadOnlyList<int>> pipes, out bool authored, IReadOnlyList<TimedUnit>? previous = null,
+                                                           bool wholeWordCuts = false)
         {
             bool any = false;
 
@@ -1438,7 +1439,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // A changed pipe count adds/removes individual cuts on the same spelling. Match
                 // surviving character cuts to their authored times, then divide only the new gaps.
                 if (pipesChanged && tokens[i] == u.Text && wordPipes.Count != PausedWord.Cuts(u, u.StartTime, u.EndTime).Count
-                    && withChangedPipeCount(u, wordPipes) is TimedUnit changed)
+                    && withChangedPipeCount(u, wordPipes, wholeWordCuts) is TimedUnit changed)
                 {
                     any = true;
                     return changed;
@@ -1672,13 +1673,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             };
         }
 
-        /// <summary>Changes the cut count while keeping surviving cuts and authored breaths in place.</summary>
-        private static TimedUnit? withChangedPipeCount(TimedUnit unit, IReadOnlyList<int> pipes)
+        /// <summary>
+        /// Changes the cut count while keeping surviving cuts and authored breaths in place. <paramref name="wholeWordCuts"/>
+        /// is for pipes that come from the original text, whose cuts are those of the whole word, rests or not.
+        /// </summary>
+        private static TimedUnit? withChangedPipeCount(TimedUnit unit, IReadOnlyList<int> pipes, bool wholeWordCuts = false)
         {
             if (pipes.Count > 0 && !SyllableSegments.IsAuthoredValid(unit.Text, pipes.Count + 1, pipes))
                 return null;
 
-            var currentSplits = SyllableSegments.SplitsFor(unit);
+            var currentSplits = wholeWordCuts ? SyllableSegments.SplitsFor(unit) : ShownSplits(unit);
             var timesBySplit = new Dictionary<int, double>();
 
             for (int i = 0; i < currentSplits.Count && i < unit.SyllableBoundaries.Count; i++)
@@ -2498,7 +2502,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // The EFFECTIVE split: the authored one where there is one, the syllabifier's answer
             // otherwise. It has to name every boundary for the cut to have a character to live
             // between, which is exactly the case this operation needs.
-            var splits = SyllableSegments.SplitsFor(unit);
+            var splits = ShownSplits(unit);
 
             if (splits.Count != unit.SyllableBoundaries.Count)
                 return false;
@@ -2608,6 +2612,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             editorBeatmap.EndChange();
             return true;
+        }
+
+        /// <summary>
+        /// The character cut of each subdivision of <paramref name="unit"/> as the strip and the line box show it. A word
+        /// with rests is cut stretch by stretch (<see cref="Gameplay.PausedWord"/>), which can part it at other letters
+        /// than its whole text would be.
+        /// </summary>
+        internal static IReadOnlyList<int> ShownSplits(TimedUnit unit)
+        {
+            if (unit.SyllableBoundaries.Count > 0 && Gameplay.PausedWord.Of(unit.Text, unit.StartTime, unit.EndTime, unit) is Gameplay.PausedWord.Cut paused)
+            {
+                int[] cuts = paused.Pieces.SelectMany(p => p.Cuts).ToArray();
+
+                if (cuts.Length == unit.SyllableBoundaries.Count)
+                    return cuts;
+            }
+
+            return SyllableSegments.SplitsFor(unit);
         }
 
         /// <summary>
@@ -3679,7 +3701,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return false;
 
             // The consumed divider's own cut, which is what the rest will sit after.
-            var splits = SyllableSegments.SplitsFor(unit);
+            var splits = ShownSplits(unit);
 
             if (splits.Count != unit.SyllableBoundaries.Count)
                 return false;

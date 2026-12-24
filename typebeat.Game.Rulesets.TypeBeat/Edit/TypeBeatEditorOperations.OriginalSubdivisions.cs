@@ -90,7 +90,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return applyManualOriginalPipes(unit, pipes, language);
             var mapped = requested.Where(p => p.HasValue).Select(p => p!.Value).Distinct().OrderBy(p => p).ToArray();
             var shared = OriginalLyricSubdivisions.AlignAutomaticCuts(unit, language);
-            var changed = applyPipes(new[] { shared }, new[] { unit.Text }, new[] { (IReadOnlyList<int>)mapped }, out _)[0];
+            var changed = applyPipes(new[] { shared }, new[] { unit.Text }, new[] { (IReadOnlyList<int>)mapped }, out _, wholeWordCuts: true)[0];
             var splits = Gameplay.SyllableSegments.SplitsFor(unit);
             var hidden = splits.Select((cut, i) => (Cut: cut, Time: unit.SyllableBoundaries[i]))
                                .Where(c => !OriginalLyricSubdivisions.SourceCut(unit, c.Cut, language).HasValue).ToArray();
@@ -122,7 +122,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 Objects = unit.Objects,
             };
             var allCuts = combined.Select(c => c.Cut).Concat(pauses.Select(p => p.SplitChar)).Distinct().OrderBy(c => c).ToArray();
-            return withChangedPipeCount(anchors, allCuts) ?? unit;
+            return withChangedPipeCount(anchors, allCuts, wholeWordCuts: true) ?? unit;
         }
 
         private static TimedUnit applyManualOriginalPipes(TimedUnit unit, IReadOnlyList<int> pipes, string? language)

@@ -158,6 +158,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(TypeBeatEditorOperations.PipeDisplayText(hit.Line, "japanese"), Is.EqualTo("ai|u"));
         }
 
+        [TestCase("wasurenai", "忘れない", new[] { 200d }, 6, "忘|れない", new[] { 200d }, TestName = "PausedOriginalsKeepTheTimeOfADividerBeforeTheRest")]
+        [TestCase("wasurenai", "忘れない", new[] { 200d, 1700d }, 2, "忘|れない", new[] { 200d }, TestName = "PausedOriginalsKeepTheDividerOnItsSideOfTheRest")]
+        [TestCase("yorokobi", "喜び", new[] { 200d }, 5, "喜|び", new[] { 200d, 1700d }, TestName = "PausedOriginalsKeepTheTimeOfADividerTheyDoNotShow")]
+        public void PausedOriginalsKeepTheTimeOfTheirDividers(string text, string original, double[] boundaries, int rest, string typed, double[] expected)
+        {
+            var (map, hit) = create(text, original);
+            hit.Line = new LyricLine
+            {
+                RawText = text, Original = original, StartTime = 0, EndTime = 3000, SingEndTime = 2000,
+                Units = new[] { new TimedUnit
+                {
+                    Text = text, Original = original, StartTime = 0, EndTime = 2000, SyllableBoundaries = boundaries,
+                    Pauses = new[] { new WordPause(600, 1400, rest) }, Source = TimingSource.Explicit,
+                } },
+            };
+            Assert.That(TypeBeatEditorOperations.SetWordOriginal(map, hit, 0, typed), Is.True);
+            Assert.That(hit.Line.Units[0].SyllableBoundaries, Is.EqualTo(expected));
+            Assert.That(hit.Line.Units[0].Pauses, Is.EqualTo(new[] { new WordPause(600, 1400, rest) }));
+        }
+
         [Test]
         public void LineOnlyOriginalsAcquireWordLinksWithoutRemovingRomajiCuts()
         {

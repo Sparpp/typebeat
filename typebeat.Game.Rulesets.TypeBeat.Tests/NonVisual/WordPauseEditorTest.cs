@@ -647,6 +647,53 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// over [1000, 2000], and a second word far enough right that the first can be moved by 400 ms
         /// without touching it.
         /// </summary>
+        #region Subdivisions beside a rest
+
+        /// <summary>"remember" over [1000, 2000], subdivided at 1100 with no split of its own and resting over [1200, 1800] before "ber": shown as "re|mem|ber".</summary>
+        private static EditorBeatmap restedRemember(params TimedUnit[] after)
+        {
+            var remember = new TimedUnit
+            {
+                Text = "remember", StartTime = 1000, EndTime = 2000, Source = TimingSource.Explicit,
+                SyllableBoundaries = new[] { 1100d }, Pauses = new[] { new WordPause(1200, 1800, 5) },
+            };
+
+            return build(TimingGranularity.Syllable, string.Join(' ', after.Select(u => u.Text).Prepend("remember")), after.Prepend(remember).ToArray());
+        }
+
+        [Test]
+        public void APausedWordSplitsWhereItsDividerIsShown()
+        {
+            var beatmap = restedRemember();
+            Assert.That(TypeBeatEditorOperations.PipeDisplayText(lineAt(beatmap, 0).Line), Is.EqualTo("re|mem|ber"), "the premise");
+
+            Assert.That(TypeBeatEditorOperations.SplitWord(beatmap, lineAt(beatmap, 0), 0, 0), Is.True);
+
+            var line = lineAt(beatmap, 0).Line;
+            Assert.That(line.RawText, Is.EqualTo("re member"));
+            Assert.That(line.Units[1].Pauses, Is.EqualTo(new[] { new WordPause(1200, 1800, 3) }));
+        }
+
+        [Test]
+        public void MergingAPausedWordKeepsItsDividersWhereTheyAreShown()
+        {
+            var beatmap = restedRemember(new TimedUnit { Text = "me", StartTime = 2100, EndTime = 2500, Source = TimingSource.Explicit });
+
+            Assert.That(TypeBeatEditorOperations.MergeWords(beatmap, lineAt(beatmap, 0), 0), Is.True);
+            Assert.That(TypeBeatEditorOperations.PipeDisplayText(lineAt(beatmap, 0).Line), Does.StartWith("re|mem|ber"));
+        }
+
+        [Test]
+        public void ACutTypedIntoAPausedWordLeavesItsDividersTime()
+        {
+            var beatmap = restedRemember();
+
+            Assert.That(TypeBeatEditorOperations.SetLineText(beatmap, lineAt(beatmap, 0), "re|m|em|ber"), Is.True);
+            Assert.That(lineAt(beatmap, 0).Line.Units[0].SyllableBoundaries, Is.EqualTo(new[] { 1100d, 1150d }));
+        }
+
+        #endregion
+
         private static EditorBeatmap createBeatmap() => createMap(("please", 1000, 2000), ("go", 2600, 3000));
 
         private static EditorBeatmap createMap(params (string Text, double Start, double End)[] words)

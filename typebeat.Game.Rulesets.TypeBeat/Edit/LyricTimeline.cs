@@ -1804,7 +1804,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 if (end - start < min || boundaryTime() is not double boundary)
                     return false;
 
-                var splits = Gameplay.SyllableSegments.SplitsFor(unit);
+                var splits = TypeBeatEditorOperations.ShownSplits(unit);
 
                 if (boundaryIndex >= splits.Count)
                     return false;
