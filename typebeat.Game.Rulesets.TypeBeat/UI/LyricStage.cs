@@ -291,7 +291,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             {
                 if (paceColourMode.Value == PaceColourMode.MapRelative)
                 {
-                    averageWpm ??= LyricPaceStatistics.Compute(lines.Select(l => l.Source), engine.Literate).AverageWpm;
+                    // Those readouts count the letters of the text. Under Polyglot and Shorthand the bands count other
+                    // cells than those, so the average has to count them too.
+                    averageWpm ??= engine.Polyglot || engine.Shorthand
+                        ? LyricPaceStatistics.AverageWpmOfCells(lines.Select(l => (l.Source, l.Cells.Count(c => c.IsCountable))))
+                        : LyricPaceStatistics.Compute(lines.Select(l => l.Source), engine.Literate).AverageWpm;
                     return UnderlinePace.BuildMapRelativeBands(lines, averageWpm.Value,
                         paceColourMaxChange.Value, engine.AuthoredSyllablesOnly, paceColourOpacityCurve.Value);
                 }
