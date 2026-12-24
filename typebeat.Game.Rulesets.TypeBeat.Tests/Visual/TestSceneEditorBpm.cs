@@ -71,6 +71,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void AWholeBpmReadsAsItWasTyped()
+        {
+            AddStep("open timing", () => Editor.Mode.Value = EditorScreenMode.Timing);
+            AddUntilStep("BPM field loaded", () => Editor.ChildrenOfType<FormTextBox>().Any(b => b.Caption.ToString() == "BPM" && b.IsLoaded));
+            AddStep("enter 98", () => field("BPM").Current.Value = "98");
+            AddStep("apply", () => click("Apply"));
+            AddUntilStep("applied", () => EditorBeatmap.ControlPointInfo.TimingPoints.Single().BeatLength, () => Is.EqualTo(60000 / 98d));
+            AddAssert("the field says 98", () => field("BPM").Current.Value, () => Is.EqualTo("98"));
+        }
+
+        [Test]
         public void UndoingAMoveKeepsTheSectionChosen()
         {
             AddStep("three sections", () =>

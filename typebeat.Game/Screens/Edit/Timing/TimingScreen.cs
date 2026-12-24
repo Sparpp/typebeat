@@ -161,7 +161,8 @@ namespace typebeat.Game.Screens.Edit.Timing
 
         private void display(TimingControlPoint? point)
         {
-            bpm.Current.Value = (point?.BPM ?? 120).ToString("R", CultureInfo.InvariantCulture);
+            // As in the list of sections. A map keeps the length of a beat, from which 98 BPM come back as 98.00000000000001.
+            bpm.Current.Value = (point?.BPM ?? 120).ToString("0.######", CultureInfo.InvariantCulture);
             offset.Current.Value = (point?.Time ?? clock.CurrentTimeAccurate).ToString("R", CultureInfo.InvariantCulture);
             meter.Current.Value = (point?.TimeSignature.Numerator ?? 4).ToString(CultureInfo.InvariantCulture);
             taps.Clear();
