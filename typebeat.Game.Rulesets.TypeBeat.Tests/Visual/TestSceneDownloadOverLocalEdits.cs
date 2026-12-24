@@ -120,6 +120,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the player is told", () => notifications.Single(), Is.InstanceOf<SimpleNotification>);
         }
 
+        /// <summary>Whoever deleted the map gave up the edits in it.</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestADeletedMapIsDownloadedAgain(bool automatic)
+        {
+            AddStep("delete the edited set", () => Realm.Write(r => r.All<BeatmapSetInfo>().Single(s => s.OnlineID == edited_set_id).DeletePending = true));
+            AddStep("download it", () => downloader.Download(online(edited_set_id), automatic));
+
+            AddAssert("the download began", () => began, () => Is.EqualTo(new[] { edited_set_id }));
+            AddAssert("no dialog", () => dialogs, () => Is.Empty);
+        }
+
         [Test]
         public void TestASetWithoutLocalEditsDownloads()
         {

@@ -30,7 +30,7 @@ namespace typebeat.Game.Beatmaps
         {
             if (PresentDialog != null)
             {
-                BeatmapSetInfo? localModel = model as BeatmapSetInfo ?? beatmapManager?.QueryBeatmapSet(s => s.OnlineID == model.OnlineID)?.PerformRead(s => s.Detach());
+                BeatmapSetInfo? localModel = model as BeatmapSetInfo ?? beatmapManager?.QueryBeatmapSet(s => s.OnlineID == model.OnlineID && !s.DeletePending)?.PerformRead(s => s.Detach());
 
                 if (localModel?.HasLocalEdits == true)
                 {
