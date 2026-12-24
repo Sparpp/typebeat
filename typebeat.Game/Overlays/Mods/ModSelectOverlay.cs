@@ -390,6 +390,9 @@ namespace typebeat.Game.Overlays.Mods
         /// </summary>
         private void updateAvailability()
         {
+            // Some mods read the map to tell, which waits for it to load. Song select changes maps with this hidden.
+            if (State.Value == Visibility.Hidden)
+                return;
             foreach (var modState in AllAvailableMods)
                 modState.AvailableForBeatmap.Value = modState.Mod.IsAvailableFor(Beatmap.Value);
         }
@@ -504,6 +507,8 @@ namespace typebeat.Game.Overlays.Mods
             const double fade_in_duration = 400;
 
             base.PopIn();
+
+            updateAvailability();
 
             aboveColumnsContent
                 .FadeIn(fade_in_duration, Easing.OutQuint)

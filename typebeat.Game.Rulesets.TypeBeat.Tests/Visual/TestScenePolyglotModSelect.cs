@@ -18,6 +18,7 @@ using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Tests.Beatmaps;
 using typebeat.Game.Tests.Visual;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
@@ -102,6 +103,38 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 AddUntilStep("ranking reflects " + language, () => footer.ChildrenOfType<RankingInformationDisplay>().Single().Ranked.Value
                     == (language is not (BeatmapLanguage.Chinese or BeatmapLanguage.Korean)));
                 AddAssert("Polyglot stays selected", () => SelectedMods.Value.Any(m => m is TypeBeatModPolyglot));
+            }
+        }
+
+        /// <summary>
+        /// Song select changes the map with the panel closed. Whether the map has originals takes reading it, which is not worth waiting for then.
+        /// </summary>
+        [Test]
+        public void TestMapIsNotReadWhileThePanelIsClosed()
+        {
+            CountingWorkingBeatmap working = null!;
+            create(withOriginals: true);
+
+            AddStep("close it", () => overlay.Hide());
+            AddStep("change map", () => overlay.Beatmap.Value = working = new CountingWorkingBeatmap(beatmap(Ruleset.Value, withOriginals: false)));
+            AddAssert("map was not read", () => working.Reads, () => Is.Zero);
+            AddStep("open it", () => overlay.Show());
+            AddAssert("marked unavailable", () => !polyglotState.AvailableForBeatmap.Value);
+        }
+
+        private class CountingWorkingBeatmap : TestWorkingBeatmap
+        {
+            public int Reads;
+
+            public CountingWorkingBeatmap(IBeatmap beatmap)
+                : base(beatmap)
+            {
+            }
+
+            protected override IBeatmap GetBeatmap()
+            {
+                Reads++;
+                return base.GetBeatmap();
             }
         }
 
