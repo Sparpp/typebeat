@@ -350,6 +350,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             var backingPieces = new List<Piece>();
             collectPieces(paragraph, null, null, pieces, backingPieces);
 
+            pieces = onePieceAWord(pieces);
+            backingPieces = onePieceAWord(backingPieces);
+
             List<WordBuffer> words = buildWords(pieces);
 
             // The paragraph's own span, for backing vocals that state none.
@@ -399,13 +402,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             // own stamp covers one the document left bare. With none of the three there is nothing
             // saying WHEN this line happens, and a line nobody can place is dropped rather than
             // parked at time zero.
-            double? statedStart = readTime(paragraph, "begin") ?? partStart ?? firstTime(words, useStart: true);
+            double? statedStart = readTime(paragraph, "begin") ?? partStart ?? firstStart(words);
 
             if (statedStart == null)
                 return false;
 
             double start = statedStart.Value;
-            double singEnd = readEnd(paragraph, start) ?? partEnd ?? firstTime(words, useStart: false) ?? start;
+            double singEnd = readEnd(paragraph, start) ?? partEnd ?? words.SelectMany(w => w.Fragments).Max(f => f.End) ?? start;
 
             if (singEnd < start)
                 singEnd = start;
@@ -659,7 +662,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             var pieces = new List<Piece>();
             collectPieces(transliteration, null, null, pieces);
 
-            List<WordBuffer> latin = buildWords(pieces);
+            List<WordBuffer> latin = buildWords(onePieceAWord(pieces));
 
             if (latin.Count == 0 || latin.Any(w => Romaniser.HasNonLatin(w.Raw) || w.Text.Length == 0))
                 return null;
@@ -806,6 +809,54 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                         break;
                 }
             }
+        }
+
+        /// <summary>
+        /// One piece per word: the words of one timed span share its time by their letters, as words without a time of their own do
+        /// (see <see cref="fallbackSpans"/>). With the whole span each, every word after the first would end up on its end.
+        /// A line break inside such a span leaves it in several pieces with the same time.
+        /// </summary>
+        private static List<Piece> onePieceAWord(List<Piece> pieces)
+        {
+            var result = new List<Piece>();
+
+            for (int i = 0; i < pieces.Count;)
+            {
+                Piece piece = pieces[i++];
+
+                if (piece.Start is not double start || !(piece.End > start))
+                {
+                    result.Add(piece);
+                    continue;
+                }
+
+                string text = piece.Text;
+
+                while (i < pieces.Count && pieces[i].Start == piece.Start && pieces[i].End == piece.End)
+                    text += pieces[i++].Text;
+
+                var words = Regex.Matches(text, @"\s*\S+\s*").Select(m => m.Value).ToArray();
+
+                if (words.Length < 2)
+                {
+                    result.Add(new Piece(text, piece.Start, piece.End));
+                    continue;
+                }
+
+                double each = (piece.End.Value - start) / words.Sum(lettersOf);
+                int before = 0;
+
+                for (int w = 0; w < words.Length; w++)
+                {
+                    int after = before + lettersOf(words[w]);
+                    result.Add(new Piece(words[w], start + each * before, w == words.Length - 1 ? piece.End : start + each * after));
+                    before = after;
+                }
+            }
+
+            return result;
+
+            static int lettersOf(string word) => StringInfo.ParseCombiningCharacters(word.Trim()).Length;
         }
 
         /// <summary>Whether a span has to be walked rather than read as one piece of text.</summary>
@@ -1084,22 +1135,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             => readAttribute(element, "role") is string role
                && (role.StartsWith("x-translation", StringComparison.OrdinalIgnoreCase) || role.StartsWith("x-roman", StringComparison.OrdinalIgnoreCase));
 
-        /// <summary>The first stated start (or end) among a word's fragments, for a line that states no span of its own.</summary>
-        private static double? firstTime(List<WordBuffer> words, bool useStart)
-        {
-            foreach (WordBuffer word in words)
-            {
-                foreach (var fragment in word.Fragments)
-                {
-                    double? value = useStart ? fragment.Start : fragment.End;
-
-                    if (value.HasValue)
-                        return value;
-                }
-            }
-
-            return null;
-        }
+        /// <summary>The first start the words state, for a line that states no span of its own.</summary>
+        private static double? firstStart(List<WordBuffer> words)
+            => words.SelectMany(w => w.Fragments).Select(f => f.Start).FirstOrDefault(s => s.HasValue);
 
         /// <summary>
         /// An attribute's time value, matched on LOCAL name so the TTML namespace prefix (or its

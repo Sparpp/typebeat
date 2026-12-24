@@ -358,6 +358,36 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(unitsOf("<span begin=\"1\">Hello</span> <span begin=\"3\">world</span>"), Is.EqualTo(new[] { ("Hello", 1000.0, 3000.0), ("world", 3000, 5000) }));
         }
 
+        /// <summary>The words of one timed span share its time by their letters. With the whole span each, all but the first ended up on its end.</summary>
+        [Test]
+        public void TheWordsOfOneSpanShareItsTime()
+        {
+            foreach (string text in new[] { "big world go", "big world<br/>go", " big <span>world</span> go" })
+            {
+                Assert.That(unitsOf($"<p begin=\"1\" end=\"5\"><span begin=\"1\" end=\"5\">{text}</span></p>"), Is.EqualTo(new[]
+                {
+                    ("big", 1000.0, 2200.0), ("world", 2200, 4200), ("go", 4200, 5000),
+                }), text);
+            }
+
+            // The end of a word and the word after it.
+            Assert.That(unitsOf("<p begin=\"1\" end=\"4\"><span begin=\"1\" end=\"2\">hel</span><span begin=\"2\" end=\"4\">lo my</span></p>"),
+                Is.EqualTo(new[] { ("hello", 1000.0, 3000.0), ("my", 3000, 4000) }));
+        }
+
+        [Test]
+        public void ALineWithoutTimesEndsWithItsLastWord()
+        {
+            Assert.That(unitsOf("<p><span begin=\"1\" end=\"2\">one</span> <span begin=\"6\" end=\"7\">two</span> <span begin=\"8\" end=\"9\">three</span></p>"),
+                Is.EqualTo(new[] { ("one", 1000.0, 2000.0), ("two", 6000, 7000), ("three", 8000, 9000) }));
+        }
+
+        private static IEnumerable<(string, double, double)> unitsOf(string paragraph)
+        {
+            Assert.That(TtmlParser.TryParse($"<tt><body>{paragraph}</body></tt>", out var lines, out _), Is.True);
+            return lines.Single().Units.Select(u => (u.Text, u.StartTime, u.EndTime));
+        }
+
         [TestCase("hello there<br/>my friend")]
         [TestCase("<span begin=\"1\" end=\"4\">hello there<br/>my friend</span>")]
         public void ALineBreakSeparatesWords(string line)
