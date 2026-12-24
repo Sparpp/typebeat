@@ -294,7 +294,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                         return null;
 
                     var flags = new FlagsPayload();
-                    flags.Flags.Add(PlacedFlag.Of(single.ToFlag(), 0, ReviewFlagPart.Whole, -1, null));
+                    flags.Flags.Add(PlacedFlag.Of(single.ToFlag(), 0, ReviewFlagPart.Whole, -1, single.AnchorMs));
                     return flags;
 
                 case flags_type:
