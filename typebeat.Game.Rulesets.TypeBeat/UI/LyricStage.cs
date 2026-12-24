@@ -1062,6 +1062,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             pendingSnap = true;
             holdsBrokenByTick.Clear();
 
+            // Nothing is fed to the row before the song's first line, so a row the seek left keeps its fill unless it goes here.
+            setSungSweep(-1, 0);
+
             // A rebuild announces no hold judgements, so every bar goes back to empty and then to what was rebuilt.
             foreach (int index in mounted)
             {
