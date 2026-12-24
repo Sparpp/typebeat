@@ -974,10 +974,14 @@ namespace typebeat.Game
 
         private PerformFromMenuRunner performFromMainMenuTask;
 
-        public void PerformFromScreen(Action<IScreen> action, IEnumerable<Type> validScreens = null)
+        public void PerformFromScreen(Action<IScreen> action, IEnumerable<Type> validScreens = null) => PerformFromScreen(action, validScreens, null);
+
+        /// <inheritdoc cref="PerformFromScreen(Action{IScreen}, IEnumerable{Type})"/>
+        /// <param name="abandoned">Called if the action will not be performed after all: the user chose to stay on a screen, or another action took its place.</param>
+        internal void PerformFromScreen(Action<IScreen> action, IEnumerable<Type> validScreens, Action abandoned)
         {
             performFromMainMenuTask?.Cancel();
-            Add(performFromMainMenuTask = new PerformFromMenuRunner(action, validScreens, () => ScreenStack.CurrentScreen));
+            Add(performFromMainMenuTask = new PerformFromMenuRunner(action, validScreens, () => ScreenStack.CurrentScreen, abandoned));
         }
 
         public override void AttemptExit()
