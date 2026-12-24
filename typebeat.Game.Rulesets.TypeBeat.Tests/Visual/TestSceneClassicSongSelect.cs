@@ -217,6 +217,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddUntilStep("song select is left", () => Game.ScreenStack.CurrentScreen is not Classic.SoloSongSelect);
             AddUntilStep("and the classic footer goes", () => classicFooter.State.Value, () => Is.EqualTo(Visibility.Hidden));
+            AddUntilStep("the logo is back behind the overlays", () => Game.ChildrenOfType<OsuLogo>().Single().Parent!.Depth, () => Is.EqualTo(0));
+            AddUntilStep("the footer is gone", () => classicFooter.IsPresent, () => Is.False);
         }
     }
 }

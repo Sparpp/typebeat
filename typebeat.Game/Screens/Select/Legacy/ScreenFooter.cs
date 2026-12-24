@@ -156,6 +156,9 @@ namespace typebeat.Game.Screens.Select.Legacy
 
         private ScheduledDelegate? changeLogoDepthDelegate;
 
+        // The logo is put back half a second after the footer lets go of it. By then the footer is hidden, and would not run otherwise.
+        public override bool IsPresent => base.IsPresent || Scheduler.HasPendingTasks;
+
         public void StartTrackingLogo(OsuLogo logo, float duration = 0, Easing easing = Easing.None)
         {
             changeLogoDepthDelegate?.Cancel();
