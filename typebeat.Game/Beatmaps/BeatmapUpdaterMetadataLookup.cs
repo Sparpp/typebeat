@@ -83,11 +83,31 @@ namespace typebeat.Game.Beatmaps
                 return;
 
             var lookupResults = new List<OnlineBeatmapMetadata?>();
+            var answers = new List<(BeatmapInfo Beatmap, OnlineBeatmapMetadata? Result)>();
 
             foreach (var beatmapInfo in beatmapSet.Beatmaps)
             {
-                if (!results.TryGetValue((beatmapInfo.ID, beatmapInfo.MD5Hash), out var res))
-                    continue;
+                if (results.TryGetValue((beatmapInfo.ID, beatmapInfo.MD5Hash), out var res))
+                    answers.Add((beatmapInfo, res));
+            }
+
+            var claimedByAnother = findClaimedByAnother(beatmapSet, answers);
+
+            foreach (var (beatmapInfo, answer) in answers)
+            {
+                var res = answer;
+
+                if (claimedByAnother.Contains(beatmapInfo.ID))
+                {
+                    // the answer is about another difficulty, so an ID of its own still holds.
+                    if (beatmapInfo.OnlineID > 0 && beatmapInfo.OnlineID != res!.BeatmapID)
+                    {
+                        lookupResults.Add(null);
+                        continue;
+                    }
+
+                    res = null;
+                }
 
                 if (res == null)
                 {
@@ -142,6 +162,32 @@ namespace typebeat.Game.Beatmaps
                 beatmapSet.DateRanked = representative.DateRanked;
                 beatmapSet.DateSubmitted = representative.DateSubmitted;
             }
+        }
+
+        /// <summary>
+        /// The difficulties whose answer names an online difficulty that is another one's in the set. A renamed difficulty is found by its
+        /// ID and a new one under its old name by the filename, and a set with one ID twice cannot be submitted. The difficulty that
+        /// already holds the ID keeps it, then one with the online version's checksum, then the first.
+        /// </summary>
+        private static HashSet<Guid> findClaimedByAnother(BeatmapSetInfo beatmapSet, IReadOnlyList<(BeatmapInfo Beatmap, OnlineBeatmapMetadata? Result)> answers)
+        {
+            var claimed = new HashSet<Guid>();
+
+            foreach (var group in answers.Where(a => a.Result?.BeatmapID > 0).GroupBy(a => a.Result!.BeatmapID))
+            {
+                var unanswered = beatmapSet.Beatmaps.AsEnumerable().Where(b => b.OnlineID == group.Key && answers.All(a => a.Beatmap.ID != b.ID));
+
+                Guid owner = group.OrderByDescending(a => a.Beatmap.OnlineID == group.Key)
+                                  .ThenByDescending(a => a.Beatmap.MD5Hash == a.Result!.MD5Hash)
+                                  .Select(a => (a.Beatmap.ID, Holds: a.Beatmap.OnlineID == group.Key))
+                                  .Concat(unanswered.Select(b => (b.ID, Holds: true)))
+                                  .OrderByDescending(a => a.Holds)
+                                  .First().ID;
+
+                claimed.UnionWith(group.Select(a => a.Beatmap.ID).Where(id => id != owner));
+            }
+
+            return claimed;
         }
 
         /// <summary>
