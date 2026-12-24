@@ -277,6 +277,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(ruleset.NativeEncodingsEquivalentForStatus(oldEncoding, encoded.Replace("BeatmapSetID:-1", "BeatmapSetID:241")), Is.False);
         }
 
+        /// <summary>
+        /// Files written before the [Editor] block existed, with another grid subdivision, or on another system, saved without a
+        /// change to the map. The server's gameplay fingerprint is the same for all of them.
+        /// </summary>
+        [Test]
+        public void TheEditorBlockAndLineEndingsAreNoChangeOfTheMap()
+        {
+            string encoded = encode(buildBeatmap(singleLine(), "Artist", "Title", "song.mp3"), null).ReplaceLineEndings("\n");
+            string block = $"[Editor]\nBeatDivisor: {new BeatmapInfo().BeatDivisor}\n\n";
+            var ruleset = new TypeBeatRuleset();
+
+            Assert.That(encoded, Does.Contain(block));
+
+            foreach (string same in new[] { encoded.Replace(block, string.Empty), encoded.Replace(block, "[Editor]\nBeatDivisor: 7\n\n"), encoded.Replace("\n", "\r\n") })
+            {
+                Assert.That(ruleset.NativeEncodingsEquivalentForStatus(same, encoded), Is.True);
+                Assert.That(ruleset.NativeEncodingsEquivalentForStatus(encoded, same), Is.True);
+            }
+
+            // What follows the block still counts.
+            Assert.That(encoded, Does.Contain("[TimingPoints]\n").And.Contain("\"start_ms\":"));
+            Assert.That(ruleset.NativeEncodingsEquivalentForStatus(encoded, encoded.Replace("[TimingPoints]\n", "[TimingPoints]\n9,500,4,2,0,100,1,0\n")), Is.False);
+            Assert.That(ruleset.NativeEncodingsEquivalentForStatus(encoded, encoded.Replace("\"start_ms\":", "\"start_ms\":1")), Is.False);
+        }
+
         [Test]
         public void DifficultyNameSurvivesRoundTrip()
         {

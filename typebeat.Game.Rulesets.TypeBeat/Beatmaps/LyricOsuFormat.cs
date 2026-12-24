@@ -420,15 +420,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             new System.Text.RegularExpressions.Regex(@"^(?:BeatmapID:0|BeatmapSetID:-1)\r?\n",
                 System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.Compiled);
 
-        private static readonly System.Text.RegularExpressions.Regex review_edits_field =
-            new System.Text.RegularExpressions.Regex($@"^{LyricBeatmapDecoder.REVIEW_EDITS}:[^\r\n]*\r?\n",
+        private static readonly System.Text.RegularExpressions.Regex editor_section =
+            new System.Text.RegularExpressions.Regex(@"^\[Editor\]\r?\n(?:(?!\[)[^\n]*\n)*",
                 System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.Compiled);
 
         /// <summary>
-        /// Removes the notes on what a reviewer did to the map, which are not part of it: a copy whose changes were all put
-        /// back by hand is the upload again.
+        /// Removes the [Editor] block, which older maps do not have: the grid subdivision, and the notes on what a reviewer
+        /// did to the map (a copy whose changes were all put back by hand is the upload again). The server's gameplay
+        /// fingerprint leaves the block out too.
         /// </summary>
-        public static string StripReviewEdits(string osu) => review_edits_field.Replace(osu, string.Empty);
+        public static string StripEditorSection(string osu) => editor_section.Replace(osu, string.Empty);
 
         /// <summary>
         /// Adding explicit unsubmitted ID placeholders to older maps does not change gameplay.
