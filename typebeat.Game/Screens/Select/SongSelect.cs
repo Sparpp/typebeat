@@ -1612,8 +1612,11 @@ namespace typebeat.Game.Screens.Select
 
         protected override void Dispose(bool isDisposing)
         {
+            // Runs twice when the whole game closes with this screen still open: once from the screen stack, once as its child.
             onlineLookupCancellation?.Cancel();
             onlineLookupCancellation?.Dispose();
+            onlineLookupCancellation = null;
+
             base.Dispose(isDisposing);
             modSelectOverlayRegistration?.Dispose();
         }
