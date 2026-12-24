@@ -200,6 +200,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         #endregion
 
+        /// <summary>A word that needs no respelling keeps the syllables the aligner measured, whatever stands beside it.</summary>
+        [TestCase("café")]
+        [TestCase("coffee")]
+        public void APlainWordKeepsItsMeasuredSyllablesBesideAnyOther(string other)
+        {
+            string timing = "{\"version\":2,\"lines\":[{\"text\":\"" + other + " hello\",\"start_ms\":1000,\"end_ms\":4000,\"words\":["
+                            + "{\"text\":\"" + other + "\",\"start_ms\":1000,\"end_ms\":2000},"
+                            + "{\"text\":\"hello\",\"start_ms\":2500,\"end_ms\":3000,\"syllables\":[{\"text\":\"hel\",\"start_ms\":2500,\"end_ms\":2700},{\"text\":\"lo\",\"start_ms\":2700,\"end_ms\":3000}]}]}]}";
+
+            var word = load(TimingJsonPostProcess.RomaniseLines(timing, null)).Single().Units[1];
+
+            Assert.That(word.Text, Is.EqualTo("hello"));
+            Assert.That(word.SyllableBoundaries, Is.EqualTo(new[] { 2700.0 }));
+        }
+
         #region Korean timing.json
 
         private const string korean_timing =

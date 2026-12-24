@@ -400,7 +400,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                         if (romanised.Original != null)
                             setAfterText(word, romanised.Original);
 
-                        carrySyllables(word, romanised);
+                        // A word that stays as it was written keeps its syllables as they are.
+                        if (spelled != source)
+                            carrySyllables(word, romanised);
 
                         if (spelled.Length > 0)
                             typed.Add(spelled);
