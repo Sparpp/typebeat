@@ -5,13 +5,17 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Localisation;
 using osu.Framework.Logging;
+using osu.Framework.Platform;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Database;
+using typebeat.Game.Extensions;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Screens.Edit.Timing;
@@ -59,6 +63,9 @@ namespace typebeat.Game.Screens.Edit
 
         [Resolved]
         private BeatmapManager beatmapManager { get; set; } = null!;
+
+        [Resolved]
+        private GameHost host { get; set; } = null!;
 
         private bool separating;
 
@@ -110,7 +117,33 @@ namespace typebeat.Game.Screens.Edit
 
             // Nothing to show yet: the toggle stays off while Demucs runs, and comes on when it is done.
             settings.VocalsWaveform.Value = false;
-            startSeparation();
+
+            if (takeStoredStem())
+                settings.VocalsWaveform.Value = true;
+            else
+                startSeparation();
+        }
+
+        /// <summary>
+        /// Takes over the stem the stored map was given after it was opened here, by a separation started before the editor was
+        /// closed and opened again. False when there is none that can be shown.
+        /// </summary>
+        private bool takeStoredStem()
+        {
+            var set = beatmap.Value?.BeatmapSetInfo;
+
+            if (set == null)
+                return false;
+
+            var files = beatmapManager.QueryBeatmapSet(s => s.ID == set.ID)?.PerformRead(s => VocalsStem.FilenameIn(s) == null ? null : s.Files.Detach());
+
+            if (files == null)
+                return false;
+
+            set.Files.Clear();
+            set.Files.AddRange(files);
+            Refresh();
+            return hasStem;
         }
 
         private void startSeparation()
@@ -179,11 +212,12 @@ namespace typebeat.Game.Screens.Edit
                     result = VocalsSeparationResult.Fail(ex.Message);
                 }
 
-                Schedule(() => finish(result, set, notification, dir));
+                // On the host's scheduler, not this component's: the editor may be closed by now, and the stem still belongs to the map.
+                host.UpdateThread.Scheduler.Add(() => finish(result, set, Path.GetFileName(storagePath), notification, dir));
             });
         }
 
-        private void finish(VocalsSeparationResult result, BeatmapSetInfo set, ProgressNotification notification, string dir)
+        private void finish(VocalsSeparationResult result, BeatmapSetInfo set, string songHash, ProgressNotification notification, string dir)
         {
             separating = false;
 
@@ -196,6 +230,13 @@ namespace typebeat.Game.Screens.Edit
                     if (!result.Cancelled)
                         notifications?.Post(new SimpleErrorNotification { Text = $"The vocals could not be separated: {result.Error}" });
 
+                    return;
+                }
+
+                // The map may have been deleted, or given another song, while Demucs ran.
+                if (beatmapManager.QueryBeatmapSet(s => s.ID == set.ID)?.PerformRead(s => !s.DeletePending && s.Files.Any(f => f.File.Hash == songHash)) != true)
+                {
+                    notification.State = ProgressNotificationState.Cancelled;
                     return;
                 }
 
@@ -223,10 +264,11 @@ namespace typebeat.Game.Screens.Edit
                 if (result.StemPath != null)
                     deleteQuietly(Path.GetDirectoryName(result.StemPath)!);
 
-                Refresh();
+                if (!IsDisposed)
+                    Refresh();
             }
 
-            if (hasStem)
+            if (!IsDisposed && hasStem)
                 settings.VocalsWaveform.Value = true;
         }
 
