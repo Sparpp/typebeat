@@ -485,11 +485,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                         break;
 
                     case ReviewDetailInput.Split:
-                        // A number is how many pieces; anything else is how it should split. The box starts out holding
-                        // the word's split as it is, which says nothing about how it should be.
+                        // The box starts out holding the word's split as it is, which says nothing about how it should be,
+                        // even where the word is a number. Any other number is how many pieces; anything else is how it
+                        // should split.
+                        if (typed == currentSplitText)
+                            break;
+
                         if (int.TryParse(typed, NumberStyles.None, CultureInfo.InvariantCulture, out int count))
                             flag.TargetCount = count;
-                        else if (typed != currentSplitText)
+                        else
                             flag.TargetSplit = typed;
                         break;
 

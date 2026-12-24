@@ -953,6 +953,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("which is a count, not a split", () => popover.BuildFlag(out _) is APIMapReviewFlag f && f.TargetCount == 3 && f.TargetSplit == null);
         }
 
+        [TestCase("24")]
+        [TestCase("1999")]
+        public void TestASubdivisionFlagOnANumberAsksForNoCount(string word)
+        {
+            ReviewFlagPopover popover = null!;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddStep($"flag \"{word}\"", () =>
+            {
+                var place = ReviewAnchors.CaptureWord(lyricLines(), 0, 0, ReviewFlagPart.Whole);
+                place.WordText = word;
+                compose().LineList.PopoverAnchor.Open(ReviewFlagTarget.ForNew(place), rowOf(0));
+            });
+            AddUntilStep("popover open", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible);
+            AddStep("pick subdivisions", () => popover.KindButton(ReviewFlagKind.Subdivisions).TriggerClick());
+            AddAssert("the box holds the word as it is", () => popover.DetailBox.Text, () => Is.EqualTo(word));
+            AddAssert("which says nothing", () => popover.BuildFlag(out _) is APIMapReviewFlag f && f.TargetSplit == null && f.TargetCount == null);
+
+            AddStep("say how many pieces", () => popover.DetailBox.Text = "3");
+            AddAssert("which is a count", () => popover.BuildFlag(out _)?.TargetCount, () => Is.EqualTo(3));
+        }
+
         [Test]
         public void TestASubdivisionFlagStartsFromTheWordsSubdivisions()
         {
