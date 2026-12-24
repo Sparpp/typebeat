@@ -23,6 +23,7 @@ using typebeat.Game.Database;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Online.API;
+using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.Chat;
 using typebeat.Game.Online.Multiplayer;
@@ -461,6 +462,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddUntilStep("the spectator watches the match", () => components.CurrentScreen is MultiSpectatorScreen { IsLoaded: true });
             AddAssert("the local user is not loading a play of their own", () => client.LocalUser?.State == MultiplayerUserState.Spectating);
+        }
+
+        /// <summary>
+        /// A room whose map could not be looked up is not stuck without it: the lookup is repeated until it is answered.
+        /// </summary>
+        [Test]
+        public void TestAFailedMapLookupIsRepeated()
+        {
+            bool answering = false;
+            int failed = 0;
+
+            AddStep("map lookups fail", () =>
+            {
+                var answer = ((DummyAPIAccess)API).HandleRequest!;
+
+                ((DummyAPIAccess)API).HandleRequest = request =>
+                {
+                    if (answering || request is not GetBeatmapsRequest)
+                        return answer(request);
+
+                    failed++;
+                    return false;
+                };
+            });
+
+            createRoomWithoutMap(() => createRoomModel("Lookup room"));
+            AddUntilStep("the map was looked up", () => failed > 0);
+            AddWaitStep("give the room time to react", 10);
+            AddAssert("the map is not available", () => client.LocalUser?.BeatmapAvailability.State, () => Is.Not.EqualTo(Online.DownloadState.LocallyAvailable));
+
+            AddStep("lookups are answered again", () => answering = true);
+            AddUntilStep("the map becomes available", () => client.LocalUser?.BeatmapAvailability.State == Online.DownloadState.LocallyAvailable);
+            AddUntilStep("the player can be ready", () => readyButton.Enabled.Value);
         }
 
         /// <summary>

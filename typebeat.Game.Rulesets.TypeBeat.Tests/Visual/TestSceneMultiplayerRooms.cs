@@ -588,6 +588,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private void createRoom(Func<Room> room)
         {
+            createRoomWithoutMap(room);
+            AddUntilStep("map available", () => client.LocalUser?.BeatmapAvailability.State == Online.DownloadState.LocallyAvailable);
+        }
+
+        private void createRoomWithoutMap(Func<Room> room)
+        {
             AddStep("open room", () => this.ChildrenOfType<LoungeSubScreen>().Single().Open(room()));
             AddUntilStep("wait for room open", () => this.ChildrenOfType<MultiplayerMatchSubScreen>().FirstOrDefault()?.IsLoaded == true);
             AddWaitStep("wait for transition", 2);
@@ -595,7 +601,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             ClickButtonWhenEnabled<MultiplayerMatchSettingsOverlay.CreateOrUpdateButton>();
 
             AddUntilStep("wait for join", () => client.RoomJoined);
-            AddUntilStep("map available", () => client.LocalUser?.BeatmapAvailability.State == Online.DownloadState.LocallyAvailable);
         }
 
         /// <summary>
