@@ -13,6 +13,7 @@ using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
 using typebeat.Game.Graphics.UserInterfaceV2;
+using typebeat.Game.Overlays.Dialog;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Screens;
 using typebeat.Game.Screens.Edit;
@@ -107,6 +108,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("save", () => Assert.That(Editor.Save(), Is.True));
             AddAssert("the set kept its online ID", () => row(ids[0], b => b.BeatmapSet!.OnlineID) == online_id);
+        }
+
+        /// <summary>The difficulty switched to is picked from the set the changes were made in, and saving it writes the whole set.</summary>
+        [Test]
+        public void ADiscardedTitleStaysDiscarded()
+        {
+            string title = string.Empty;
+
+            AddStep("change the title", () =>
+            {
+                title = row(ids[0], b => b.Metadata.Title);
+                EditorBeatmap.BeginChange();
+                EditorBeatmap.Metadata.Title = "discarded";
+                EditorBeatmap.EndChange();
+            });
+            AddStep("switch to another difficulty", () => Editor.SwitchToDifficulty(Beatmap.Value.BeatmapSetInfo.Beatmaps.Single(b => b.ID == ids[1])));
+            AddUntilStep("asked first", () => DialogOverlay.CurrentDialog is PromptForSaveDialog);
+            AddStep("forget the changes", () => ((PopupDialog)DialogOverlay.CurrentDialog!).PerformAction<PopupDialogDangerousButton>());
+            AddUntilStep("the other one is open", () => Editor?.ReadyForUse == true && Editor.IsCurrentScreen() && EditorBeatmap.BeatmapInfo.ID == ids[1]);
+
+            AddStep("save", () => Assert.That(Editor.Save(), Is.True));
+            AddAssert("the title is the old one", () => row(ids[0], b => b.Metadata.Title), () => Is.EqualTo(title));
         }
 
         /// <summary>A map broken before the fix: a row with a hash no file of its set has opens empty.</summary>
