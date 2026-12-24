@@ -577,6 +577,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestDoubleClickOnALineOfTheBandAddsNone()
+        {
+            LineBoundariesBand band = null!;
+
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+            AddStep("pause with playhead over the last line", () =>
+            {
+                band = Editor.ChildrenOfType<LineBoundariesBand>().Single();
+                EditorClock.Stop();
+                EditorClock.Seek(4500);
+            });
+            AddUntilStep("line 1 is on the band", () => band.IsLoaded && band.DrawWidth > 0 && band.PositionOf(2000) > 0 && band.PositionOf(4500) < band.DrawWidth * 0.6f);
+            AddStep("double click it", () =>
+            {
+                InputManager.MoveMouseTo(band.ToScreenSpace(new Vector2(band.PositionOf(2000), band.DrawHeight / 2)));
+                InputManager.Click(MouseButton.Left);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("it is selected, the playhead at its start", () => state().SelectedLine.Value == firstLine() && EditorClock.CurrentTime == 1000);
+            AddAssert("and as it was", () => (EditorBeatmap.HitObjects.Count, firstLine().Line.EndTime), () => Is.EqualTo((2, 3000d)));
+        }
+
+        [Test]
         public void TestClickBandSelectsLineAndSeeks()
         {
             LineBoundariesBand band = null!;
