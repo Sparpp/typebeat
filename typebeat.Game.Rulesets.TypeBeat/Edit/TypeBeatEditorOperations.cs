@@ -535,7 +535,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // so it must stay within [singEnd, singEnd + tail] or the reload clamps it differently
             // than the editor showed. It follows the sung end with the tail it already had
             // (backlog 336), the same derivation a word-timed last line gets.
-            double newEnd = isLast ? lastLineEnd(line, newSingEnd, singEndMax) : line.EndTime;
+            double newEnd = isLast ? lastLineEnd(line, newSingEnd, singEndMax, line.BackingVocals) : line.EndTime;
 
             editorBeatmap.BeginChange();
             setLine(editorBeatmap, hitObject, rebuild(line,
@@ -4618,13 +4618,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             var units = clampUnits(source.Units.Select(span => pasteUnit(new TimedUnit { Text = span.Text!, Original = span.Original, OriginalSplits = span.OriginalSplits ?? Array.Empty<OriginalLyricSplit>(), StartTime = start + span.Start, EndTime = start + span.End, Objects = LyricTimingClipboard.ObjectsOf(span, start) }, span, start,
                 handTimed ? TimingSource.Explicit : TimingSource.Interpolated, handTimed ? 1 : 0.5, spellingTravels: true)).ToArray(), start, wall);
 
+            // The copied line's BACKING VOCALS (backlog 445) come with it, rebased onto the target's start.
+            var backing = source.Backing?.Select(b => new BackingVocal(BackingVocals.CleanText(b.Text), start + b.Start, start + b.End, b.Anchor, b.Joined)).ToArray() ?? Array.Empty<BackingVocal>();
             double singEnd, end;
 
             if (isLast)
             {
                 // The end follows the pasted words (backlog 336): never short of the last word.
                 singEnd = Math.Clamp(Math.Max(start + source.SingEndOffset, units[^1].EndTime), start + MIN_SPAN_MS, Math.Max(start + MIN_SPAN_MS, wall));
-                end = lastLineEnd(line, singEnd, wall);
+                end = lastLineEnd(line, singEnd, wall, backing);
             }
             else
             {
@@ -4644,9 +4646,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 Estimated = source.Estimated ?? false,
                 // The copied line's ORIGINAL (backlog 330) comes with its words; the target's own goes.
                 Original = source.Original == source.RawText ? null : source.Original,
-                // So do its BACKING VOCALS (backlog 445), rebased onto the target's start.
-                BackingVocals = BackingVocals.Fit(source.Backing?.Select(b => new BackingVocal(BackingVocals.CleanText(b.Text), start + b.Start, start + b.End, b.Anchor, b.Joined)).ToArray(),
-                    start, end),
+                BackingVocals = BackingVocals.Fit(backing, start, end),
             });
         }
 
@@ -5236,12 +5236,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// already carried (EndTime - SingEndTime, kept inside [0, <see cref="LAST_LINE_TAIL_MS"/>]),
         /// capped at <paramref name="cap"/>. Staying inside [singEnd, singEnd + tail] is what makes it
         /// reload-stable: the decoder derives min(song_end_ms, end_ms + tail), and the encoder writes
-        /// song_end_ms from this very EndTime.
+        /// song_end_ms from this very EndTime. <paramref name="backing"/> are the backing vocals the
+        /// line will have: the tail grows as far as it may to keep holding the last of them, which
+        /// would otherwise be cut short by a typed word's edit.
         /// </summary>
-        private static double lastLineEnd(LyricLine line, double singEnd, double cap)
+        private static double lastLineEnd(LyricLine line, double singEnd, double cap, IReadOnlyList<BackingVocal> backing)
         {
             double tail = Math.Clamp(line.EndTime - line.SingEndTime, 0, LAST_LINE_TAIL_MS);
-            return Math.Max(singEnd, Math.Min(singEnd + tail, cap));
+            double end = Math.Max(singEnd + tail, backing.Select(w => w.EndTime).DefaultIfEmpty(singEnd).Max());
+            return Math.Max(singEnd, Math.Min(Math.Min(end, singEnd + LAST_LINE_TAIL_MS), cap));
         }
 
         /// <summary>
@@ -5285,7 +5288,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             bool isLast = isLastLine(editorBeatmap, hitObject);
             double cap = isLast ? lastLineCap(editorBeatmap, line) : line.EndTime;
             double singEnd = Math.Clamp(moved, line.StartTime, Math.Max(line.StartTime, cap));
-            double end = isLast ? lastLineEnd(line, singEnd, cap) : line.EndTime;
+            double end = isLast ? lastLineEnd(line, singEnd, cap, line.BackingVocals) : line.EndTime;
 
             if (singEnd == line.SingEndTime && end == line.EndTime)
                 return;

@@ -277,6 +277,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void ShorteningTheLastLinesWordsLeavesItsBackingWordsAlone()
+        {
+            var editorBeatmap = createBeatmap();
+            var last = lineAt(editorBeatmap, 2);
+
+            // "omega" 6000-7000, with an echo after it.
+            Assert.That(TypeBeatEditorOperations.SetBackingVocalText(editorBeatmap, last, "echo"), Is.True);
+            TypeBeatEditorOperations.SetBackingVocalTiming(editorBeatmap, last, 0, 7500, 7900);
+
+            TypeBeatEditorOperations.SetUnitTiming(editorBeatmap, last, 0, 6000, 6400);
+            assertEcho("the word shortened");
+
+            Assert.That(TypeBeatEditorOperations.AddWord(editorBeatmap, last, 0, "psi"), Is.True);
+            Assert.That(TypeBeatEditorOperations.RemoveWord(editorBeatmap, last, 1), Is.True);
+            assertEcho("a word added and removed");
+
+            void assertEcho(string what)
+            {
+                Assert.That(last.Line.BackingVocals.Select(w => (w.Text, w.StartTime, w.EndTime)), Is.EqualTo(new[] { ("echo", 7500d, 7900d) }), what);
+                assertReloadStable(editorBeatmap);
+            }
+        }
+
+        [Test]
         public void ShiftingTheMapMovesTheBackingWordsWithIt()
         {
             var editorBeatmap = createBeatmapWithBacking();
