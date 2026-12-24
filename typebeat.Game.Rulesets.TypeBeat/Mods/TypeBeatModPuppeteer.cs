@@ -13,6 +13,7 @@ using typebeat.Game.Graphics;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Rulesets.TypeBeat.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Rulesets.UI;
 
@@ -583,6 +584,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         /// <summary>Model ticks taken since the anchor. See <see cref="WallStampMs"/>.</summary>
         private long integratedTicks;
 
+        /// <summary>The tape of the stored run being watched, or null in a play of one's own.</summary>
+        private WatchedTape? watched;
+
+        private IFrameStableClock? watchedClock;
+
         public TypeBeatModPuppeteer()
         {
             // Deliberately NOT RateAdjustModHelper, which binds SpeedChange straight onto one
@@ -642,6 +648,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
             publish();
         }
 
+        /// <summary>
+        /// Watch a stored run, whose tape is known, instead of running one on the keys. Null when what is attached is not one.
+        /// </summary>
+        /// <param name="replay">The derivation that gives the run its track times.</param>
+        /// <param name="clock">The clock the run is watched on.</param>
+        public void Watch(PuppeteerReplayTransform.LiveDerivation? replay, IFrameStableClock clock)
+        {
+            watched = replay == null ? null : new WatchedTape(replay, PuppeteerTuning.For(AdjustPitch.Value));
+            watchedClock = clock;
+        }
+
         public void Update(Playfield playfield)
         {
             if (playfield is not TypeBeatPlayfield typeBeatPlayfield)
@@ -652,6 +669,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
             // Read every frame, including the ones that return early, so the wall delta is one
             // frame's worth and not a whole stretch of frames.
             double wallElapsed = wallElapsedMs();
+
+            if (watched != null)
+            {
+                tape = watched.Advance(time, wallElapsed > MAX_REAL_FRAME_MS ? 0 : Math.Max(wallElapsed, 0),
+                    playfield.Clock.IsRunning, watchedClock?.CatchUpPending == true, typeBeatPlayfield.Engine);
+                lastTrackTime = time;
+                publish();
+                return;
+            }
 
             if (tape is not PuppeteerState state || lastTrackTime is not double previous)
             {

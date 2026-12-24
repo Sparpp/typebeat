@@ -192,6 +192,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 }
             }
 
+            // The derivation knows the tape the run was played on, so the song follows that and not a second one run on the watched keys.
+            Mods.OfType<TypeBeatModPuppeteer>().FirstOrDefault()?.Watch(liveDerivation, FrameStableClock);
+
             base.SetReplayScore(replayScore);
         }
 

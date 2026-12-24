@@ -2,11 +2,13 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Diagnostics;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
+using osu.Framework.Timing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Replays;
 using typebeat.Game.Rulesets.Mods;
@@ -18,6 +20,7 @@ using typebeat.Game.Rulesets.TypeBeat.Replays;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Play;
+using typebeat.Game.Storyboards;
 using typebeat.Game.Tests.Visual;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
@@ -140,6 +143,61 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 Text = word, StartTime = start, EndTime = end, Source = TimingSource.Explicit,
                 Objects = new WordObjects { Holds = new[] { new WordHold(1, start + 500, end) { Ticks = new[] { start + 750, start + 1250 } } } },
             };
+        }
+
+        /// <summary>However a watcher moves about in a Conductor replay, it goes on at the speed the run had there.</summary>
+        [Test]
+        public void TestConductorReplayGoesOnAfterSeeking()
+        {
+            watchConductorGap();
+
+            AddStep("seek ahead", () => watcher.Seek(40000));
+            AddUntilStep("there", () => watched.FrameStableClock.CurrentTime, () => Is.GreaterThanOrEqualTo(40000));
+            assertSpeed(1);
+
+            AddStep("seek back", () => watcher.Seek(15000));
+            AddUntilStep("there", () => watched.FrameStableClock.CurrentTime, () => Is.LessThan(17000));
+            assertSpeed(1);
+        }
+
+        /// <summary>A Conductor replay between two lines, playing in real time as the mod measures it, not in the scene's.</summary>
+        private void watchConductorGap()
+        {
+            AddStep("map", () => map = new[] { line("abc", 0, 8000, 2000, 5000), line("def", 8000, 90000, 80000, 83000) });
+            AddStep("real time", () => realTime = new FramedClock(new StopwatchClock(true)));
+            watch(() => replay(wallClock: true, (2200, 'a'), (3100, 'b'), (4000, 'c'), (81000, 'd'), (81500, 'e'), (82000, 'f')), new TypeBeatModPuppeteer());
+            seekTo(9000);
+            AddStep("play", () => watcher.ChildrenOfType<GameplayClockContainer>().First().Start());
+        }
+
+        /// <summary>How fast the song goes over a second and a half, to a quarter of <paramref name="speed"/>.</summary>
+        private void assertSpeed(double speed)
+        {
+            double song = 0;
+            var wall = new Stopwatch();
+
+            AddStep("measure", () =>
+            {
+                song = watched.FrameStableClock.CurrentTime;
+                wall.Restart();
+            });
+            AddUntilStep("wait", () => wall.ElapsedMilliseconds, () => Is.GreaterThan(1500));
+            AddAssert($"song plays at {speed}x", () => (watched.FrameStableClock.CurrentTime - song) / wall.ElapsedMilliseconds, () => Is.EqualTo(speed).Within(speed / 4));
+        }
+
+        /// <summary>Set by a test whose map has to play in real time.</summary>
+        private FramedClock? realTime;
+
+        [SetUp]
+        public void SetUp() => realTime = null;
+
+        protected override WorkingBeatmap CreateWorkingBeatmap(IBeatmap beatmap, Storyboard? storyboard = null)
+            => new ClockBackedTestWorkingBeatmap(beatmap, storyboard, realTime ?? (IFrameBasedClock)Clock, Audio);
+
+        protected override void Update()
+        {
+            realTime?.ProcessFrame();
+            base.Update();
         }
 
         private LyricStage stage => watched.ChildrenOfType<LyricStage>().Single();
