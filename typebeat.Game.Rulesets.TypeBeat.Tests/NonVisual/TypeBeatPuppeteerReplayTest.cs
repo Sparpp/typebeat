@@ -3,9 +3,11 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using NUnit.Framework;
+using osu.Framework.Timing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Replays;
@@ -18,6 +20,7 @@ using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.Replays;
 using typebeat.Game.Rulesets.TypeBeat.Scoring;
+using typebeat.Game.Rulesets.TypeBeat.UI;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
@@ -631,6 +634,107 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
+        /// Skipping the intro leaves its mark on the recorded axis, so the keys after it derive to where the song was when
+        /// they were typed. Played through the mod itself, on its own stopwatch.
+        /// </summary>
+        [Test]
+        public void ARunThatSkippedTheIntroIsWatchedAsItWasPlayed()
+        {
+            var map = beatmap(new LyricLine
+            {
+                RawText = "abcd",
+                StartTime = 18000,
+                EndTime = 30000,
+                SingEndTime = 21000,
+                Units = new[] { new TimedUnit { Text = "abcd", StartTime = 20000, EndTime = 21000 } },
+            });
+            var mods = puppeteer(false);
+            var mod = (TypeBeatModPuppeteer)mods[0];
+
+            var engine = engineFor(map, mods);
+            var stored = new Replay();
+            var pressedAt = new List<double>();
+
+            var songClock = new ManualClock { CurrentTime = 0, IsRunning = true };
+            var playfield = new TypeBeatPlayfield(engine) { Clock = new FramedClock(songClock) };
+            var wallClock = Stopwatch.StartNew();
+            double lastWall = 0;
+
+            frame();
+
+            var config = TypeBeatReplayFrame.CreateConfigFrame(mod.AnchorMs!.Value, true, true, true, true, true, true, flexibleLines: true, boundedRush: true, firstCharTiming: true, wallClockFrames: true);
+            ReplayEngineFeed.Apply(engine, config);
+            stored.Frames.Add(config);
+
+            playTo(200);
+
+            // The skip, in a frame of its own.
+            songClock.CurrentTime = 19000;
+            frame();
+
+            foreach ((double at, char key) in new[] { (20000.0, 'a'), (20200, 'b'), (20400, 'c'), (20600, 'd') })
+            {
+                playTo(at);
+                pressedAt.Add(songClock.CurrentTime);
+                ReplayEngineFeed.Apply(engine, new TypeBeatReplayFrame(songClock.CurrentTime, key));
+                stored.Frames.Add(new TypeBeatReplayFrame(mod.WallStampMs!.Value, key));
+            }
+
+            var derived = PuppeteerReplayTransform.Derive(map, mods, stored).Skip(1).Select(f => f.Time).ToArray();
+
+            for (int i = 0; i < derived.Length; i++)
+                Assert.AreEqual(pressedAt[i], derived[i], 300, $"key {i}");
+
+            Assert.AreEqual(4, engine.Lines[0].Cells.Count(c => c.State == CellState.Correct), "the run itself typed every letter");
+            Assert.AreEqual(4, account(map, mods, stored).Statistics.GetValueOrDefault(HitResult.Great), "and so does its replay");
+
+            void playTo(double time)
+            {
+                while (songClock.CurrentTime < time)
+                {
+                    Thread.Sleep(5);
+                    double wall = wallClock.Elapsed.TotalMilliseconds;
+                    // A stalled test machine is no stretch of song, as it is none to the mod.
+                    songClock.CurrentTime += Math.Min(wall - lastWall, 50) * mod.CurrentRate;
+                    lastWall = wall;
+                    frame();
+                }
+            }
+
+            void frame()
+            {
+                playfield.Clock.ProcessFrame();
+                mod.Update(playfield);
+                engine.Update(songClock.CurrentTime);
+            }
+        }
+
+        /// <summary>
+        /// The same for a gap a fast player skipped, where the live tape goes on at the song's own speed and the derived
+        /// one at the speed the gap was entered at.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ARunThatSkippedAGapReproducesItsAccount(bool adjustPitch)
+        {
+            var map = sprintMap();
+            var mods = puppeteer(adjustPitch);
+
+            var keys = sprintKeys.Take(8).Concat(new[] { (13000, 'x'), (13500, 'y'), (14000, 'z') }).ToArray();
+            var run = simulateLiveRun(map, mods, keys, anchor: -2000, frameMs: 16, skip: (9000, 37000));
+
+            Assert.Greater(run.PeakHeldFloor, 1.3, "the gap was entered faster than the song");
+            Assert.Greater(run.TrackFrames[9].Time, 39000, "the skip went past the gap");
+
+            var live = account(map, mods, trackReplay(run.TrackFrames));
+            var rederived = account(map, mods, wallReplay(run));
+
+            Assert.AreEqual(keys.Length, live.Statistics.GetValueOrDefault(HitResult.Great));
+            Assert.That(rederived.Statistics, Is.EquivalentTo(live.Statistics));
+            Assert.AreEqual(live.TotalScore, rederived.TotalScore);
+        }
+
+        /// <summary>
         /// The mod stack for a run in one mode. Since backlog 258 the toggle selects the model
         /// preset, so it is an input to every harness here rather than a cosmetic setting.
         /// </summary>
@@ -669,7 +773,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// <c>TypeBeatModPuppeteer.WallStampMs</c>'s definition: the number of ticks the model has
         /// been stepped, never the raw stopwatch.</para>
         /// </summary>
-        private static LiveRun simulateLiveRun(IBeatmap map, IReadOnlyList<Mod> mods, IReadOnlyList<(int WallMs, char Character)> keys, double anchor, int frameMs)
+        private static LiveRun simulateLiveRun(IBeatmap map, IReadOnlyList<Mod> mods, IReadOnlyList<(int WallMs, char Character)> keys, double anchor, int frameMs, (int WallMs, double To)? skip = null)
         {
             var engine = engineFor(map, mods);
 
@@ -688,6 +792,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var tape = PuppeteerState.AnchoredAt(anchor);
 
             long ticks = 0;
+            long skipped = 0;
             int next = 0;
             double peakHeld = PuppeteerClock.NO_HELD_FLOOR;
 
@@ -696,6 +801,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 engine.Update(tape.PositionMs);
                 tape = PuppeteerClock.Run(tape, TypeBeatModPuppeteer.ArmFor(engine, tape.PositionMs), TypeBeatModPuppeteer.TuningFor(mods), frameMs);
                 ticks += frameMs;
+
+                if (skip is { } s && ticks >= s.WallMs)
+                {
+                    skipped = PuppeteerClock.TicksTo(tape, s.To, TypeBeatModPuppeteer.ArmFor(engine, tape.PositionMs), TypeBeatModPuppeteer.TuningFor(mods));
+                    tape = TypeBeatModPuppeteer.SeekReanchor(s.To, s.To - tape.PositionMs)!.Value;
+                    skip = null;
+                }
 
                 peakHeld = Math.Max(peakHeld, tape.HeldFloorVelocity);
 
@@ -706,7 +818,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     ReplayEngineFeed.Apply(engine, fed);
 
                     trackFrames.Add(fed);
-                    wallFrames.Add(new TypeBeatReplayFrame(anchor + ticks, keys[next].Character));
+                    wallFrames.Add(new TypeBeatReplayFrame(anchor + ticks + skipped, keys[next].Character));
 
                     next++;
                 }

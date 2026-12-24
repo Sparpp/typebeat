@@ -539,14 +539,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         /// between successive frames are never negative.</item>
         /// </list>
         ///
-        /// <para>A SEEK re-anchors the tape (see <see cref="SeekReanchor"/>) but deliberately leaves
-        /// this axis alone, because a stamp that went backwards would scramble the stored order.
-        /// KNOWN LIMITATION, and backlog 257 corrects what backlog 256 wrote here: live play is NOT
-        /// seek-free. The intro skip and the instrumental-gap skips seek forwards, and a run that
-        /// used one re-derives on a tape that never took the skip, so every keystroke after it
-        /// derives at a track time earlier than the one it was really played at. Closing that means
-        /// recording the seek (a second anchor in the stream), which is an era of its own; until then
-        /// a Puppeteer replay is exact only for a run that skipped nothing.</para>
+        /// <para>A SKIP (the intro's or an instrumental gap's, the only seeks of a live play) re-anchors
+        /// the tape (see <see cref="SeekReanchor"/>) and moves this axis on by the ticks the tape
+        /// would have taken to play that stretch. A run that skipped is therefore stored as one that
+        /// waited, which needs nothing new in the format: it derives to the song position it was
+        /// really played at, and whoever watches it can skip there or not, as in any other replay.
+        /// After a gap entered faster than the song the two tapes differ a little until the next key,
+        /// because the live one drops the gap floor at the skip and the derived one keeps it.</para>
+        ///
+        /// <para>Runs recorded before that hold no trace of a skip. Their keys after one derive at
+        /// earlier song times than they were played at, for good.</para>
         /// </summary>
         public double? WallStampMs => tape is null ? null : anchorPositionMs + integratedTicks;
 
@@ -582,7 +584,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         /// <summary>The rounded track position the tape was anchored at. See <see cref="AnchorMs"/>.</summary>
         private double anchorPositionMs;
 
-        /// <summary>Model ticks taken since the anchor. See <see cref="WallStampMs"/>.</summary>
+        /// <summary>Model ticks since the anchor, those a skip saved included. See <see cref="WallStampMs"/>.</summary>
         private long integratedTicks;
 
         /// <summary>The tape of the stored run being watched, or null in a play of one's own.</summary>
@@ -714,8 +716,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
                 // played, so re-anchor onto the clock rather than letting the correction term drag
                 // the rate to a bound while it catches up. See SeekReanchor for the two directions.
                 //
-                // The RECORDING axis is deliberately not re-anchored with it (see WallStampMs): a
-                // stamp that went backwards would scramble the stored frame order.
+                // The RECORDING axis is not re-anchored with it: a stamp that went backwards would
+                // scramble the stored frame order. A skip is recorded as the time it saved, the ticks
+                // the tape would have taken to play up to here (see WallStampMs).
+                if (trackDelta > 0)
+                    integratedTicks += PuppeteerClock.TicksTo(state, time, ArmFor(typeBeatPlayfield.Engine, previous), PuppeteerTuning.For(AdjustPitch.Value));
+
                 tape = reanchored;
                 pendingWallMs = 0;
                 publish();
