@@ -5,6 +5,7 @@
 
 using System;
 using System.Linq;
+using System.Net;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
@@ -132,6 +133,67 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // a failed lookup must not leave the creator unable to make a choice at all.
             AddUntilStep("checkbox unlocked", () => !explicitCheckBox().Current.Disabled);
             AddAssert("checkbox unflagged", () => explicitCheckBox().Current.Value, () => Is.False);
+        }
+
+        /// <summary>A set the server does not know is not looked up again. With an error text in its answer the failure is an <see cref="APIException"/>.</summary>
+        [Test]
+        public void TestUnlockedAtOnceIfTheSetIsNotOnline([Values] bool withErrorText)
+        {
+            int lookups = 0;
+
+            AddStep("count further lookups", () => ((DummyAPIAccess)API).HandleRequest = r =>
+            {
+                if (r is GetBeatmapSetRequest { ID: 1234 })
+                    lookups++;
+                return false;
+            });
+
+            AddStep("provide failed online state", () =>
+            {
+                var request = new GetBeatmapSetRequest(1234);
+                request.AttachAPI(API);
+                var failure = new WebException(nameof(HttpStatusCode.NotFound));
+                request.Fail(withErrorText ? new APIException("not found", failure, HttpStatusCode.NotFound) : failure);
+                settings.LatestOnlineStateRequest = request;
+            });
+
+            loadSettingsScreen();
+
+            AddUntilStep("checkbox unlocked", () => !explicitCheckBox().Current.Disabled);
+            AddAssert("without a further lookup", () => lookups, () => Is.Zero);
+            AddStep("stop counting", () => ((DummyAPIAccess)API).HandleRequest = null);
+        }
+
+        /// <summary>One failed lookup must not send the set back to WIP and take its explicit flag.</summary>
+        [Test]
+        public void TestPrefilledIfALaterLookupSucceeds()
+        {
+            GetBeatmapSetRequest request = null!;
+            int lookups = 0;
+
+            AddStep("answer from the second further lookup on", () => ((DummyAPIAccess)API).HandleRequest = r =>
+            {
+                if (r is not GetBeatmapSetRequest { ID: 1234 } lookup || ++lookups < 2)
+                    return false;
+
+                lookup.TriggerSuccess(new APIBeatmapSet { OnlineID = 1234, Status = BeatmapOnlineStatus.Pending, HasExplicitContent = true });
+                return true;
+            });
+
+            AddStep("provide failed online state", () =>
+            {
+                request = new GetBeatmapSetRequest(1234);
+                request.AttachAPI(API);
+                request.Fail(new InvalidOperationException("timed out"));
+                settings.LatestOnlineStateRequest = request;
+            });
+
+            loadSettingsScreen();
+
+            AddAssert("checkbox locked", () => explicitCheckBox().Current.Disabled, () => Is.True);
+            AddUntilStep("checkbox unlocked and flagged", () => !explicitCheckBox().Current.Disabled && explicitCheckBox().Current.Value);
+            AddAssert("target is the set's", () => settings.Target.Value, () => Is.EqualTo(BeatmapSubmissionTarget.Pending));
+            AddStep("stop answering", () => ((DummyAPIAccess)API).HandleRequest = null);
         }
 
         /// <summary>Confirming with the defaults would move the set to WIP and take its explicit flag.</summary>
