@@ -2434,7 +2434,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             if (sweepFill.IsNull())
                 return;
 
-            float localX = localXFor(fractionalCellIndex);
+            // Index 0 is a line nothing has been sung of. localXFor would answer it with the far side of a first
+            // letter that is held, because there the letter counts as sung from the moment its hold begins.
+            float localX = fractionalCellIndex > 0 ? localXFor(fractionalCellIndex) : 0;
             sweepFill.Width = localX;
             sweepGlow.X = localX;
             sweepGlow.Alpha = localX > 0.5f ? 0.9f : 0f;
