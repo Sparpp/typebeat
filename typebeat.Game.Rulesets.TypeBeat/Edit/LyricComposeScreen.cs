@@ -762,6 +762,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // words take the selection.
             if (result.Landed && pastedOnto != state.ActiveLine.Value)
             {
+                state.DropSection();
                 state.SelectedLine.Value = pastedOnto;
                 updateActiveLine();
 
@@ -798,6 +799,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             {
                 case WordPasteOutcome.Inserted:
                     // The inserted run shows where it went.
+                    state.DropSection();
                     state.SelectUnitRange(result.FirstIndex, result.FirstIndex + result.Count - 1);
                     break;
 
@@ -850,6 +852,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return;
             }
 
+            state.DropSection();
             state.SelectBackingTrack();
 
             foreach (int i in pasted)

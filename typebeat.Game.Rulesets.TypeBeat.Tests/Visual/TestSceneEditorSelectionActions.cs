@@ -783,6 +783,59 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestAddingALineDropsTheSelectedLines(bool onTheStrip)
+        {
+            selectBothLines();
+
+            if (onTheStrip)
+            {
+                showOnStrip(5500);
+                AddStep("double click past the last line", () =>
+                {
+                    InputManager.MoveMouseTo(strip().ToScreenSpace(new Vector2(strip().PositionOf(5500), strip().DrawHeight / 2)));
+                    InputManager.Click(MouseButton.Left);
+                    InputManager.Click(MouseButton.Left);
+                });
+            }
+            else
+            {
+                playheadTo(5500);
+                clickButton("add line");
+            }
+
+            AddUntilStep("a third line, the one selected", () => EditorBeatmap.HitObjects.Count == 3 && state().SelectedLine.Value == lineAt(2));
+            AddUntilStep("and shown", () => state().ActiveLine.Value == lineAt(2));
+            AddAssert("alone", () => state().MultiSelectedLines, () => Is.Empty);
+
+            AddStep("press Delete", () => InputManager.Key(Key.Delete));
+            AddUntilStep("only the new line went", () => EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>().Select(h => h.Line.RawText), () => Is.EquivalentTo(new[] { "hello world", "red apple pie" }));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestPastingWordsDropsTheSelectedLines(bool backingWords)
+        {
+            if (backingWords)
+                selectBackingWord(0);
+            else
+            {
+                selectLine(1);
+                AddStep("select red", () => state().SelectUnit(0));
+            }
+
+            AddStep("copy it", () => Editor.Copy());
+            selectBothLines();
+            playheadTo(4700);
+            AddStep("paste", () => Editor.Paste());
+            AddAssert("it is in line 1", () => (lineAt(1).Line.Units.Count, lineAt(1).Line.BackingVocals.Count), () => Is.EqualTo(backingWords ? (3, 1) : (4, 0)));
+            AddAssert("no lines are selected with it", () => state().MultiSelectedLines, () => Is.Empty);
+
+            AddStep("press Delete", () => InputManager.Key(Key.Delete));
+            AddAssert("only the pasted word went", () => (EditorBeatmap.HitObjects.Count, lineAt(1).Line.Units.Count, lineAt(1).Line.BackingVocals.Count), () => Is.EqualTo((2, 3, 0)));
+        }
+
         private void selectBothLines()
         {
             AddStep("select both lines", () =>

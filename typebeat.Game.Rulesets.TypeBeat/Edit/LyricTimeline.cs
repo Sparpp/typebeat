@@ -842,7 +842,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (added != null)
             {
-                state.SelectedLine.Value = added;
+                state.SelectLine(added);
                 editorClock.SeekSmoothlyTo(added.Line.StartTime);
             }
 

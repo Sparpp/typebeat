@@ -646,7 +646,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         internal void AddLineAt(double time)
         {
             if (TypeBeatEditorOperations.AddLine(editorBeatmap, time) is TypeBeatHitObject added)
-                state.SelectedLine.Value = added;
+                state.SelectLine(added);
             else
                 state.Refuse();
         }
