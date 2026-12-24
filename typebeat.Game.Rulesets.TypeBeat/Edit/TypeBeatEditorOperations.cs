@@ -4462,13 +4462,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // A rest has no derived form, so a mismatch drops it outright. UsableRests is the same
             // total validator every other rest writer goes through: it drops one the pasted span or
             // the target word's own spelling cannot hold, and keeps the survivors in order.
-            // A held target keeps its holds and drops the pasted rests.
-            var rests = sameShape && span.Rests != null && target.Objects.Holds.Count == 0
+            var rests = sameShape && span.Rests != null
                 ? (IReadOnlyList<WordPause>)PausedWord.UsableRests(target.Text, start, end,
                     span.Rests.Select(r => new WordPause(lineStart + r.Start, lineStart + r.End, r.SplitChar)))
                 : Array.Empty<WordPause>();
 
-            return new TimedUnit
+            var pasted = withRests(rests);
+
+            // A held word may carry rests, but its holds win: rests that would silence one are not pasted.
+            if (rests.Count > 0 && target.Objects.Holds.Count > 0)
+            {
+                var unrested = withRests(Array.Empty<WordPause>());
+
+                if (HeldWord.UsableHolds(unrested).Except(HeldWord.UsableHolds(pasted)).Any())
+                    return unrested;
+            }
+
+            return pasted;
+
+            TimedUnit withRests(IReadOnlyList<WordPause> pauses) => new TimedUnit
             {
                 Objects = target.Objects.Retimed(target.StartTime, target.EndTime, start, end),
                 Text = target.Text,
@@ -4479,7 +4491,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 Confidence = confidence,
                 SyllableBoundaries = boundaries,
                 SyllableSplits = splits,
-                Pauses = rests,
+                Pauses = pauses,
             };
         }
 
