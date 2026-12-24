@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using osu.Framework.Allocation;
@@ -289,6 +290,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     committed.Clear();
 
                 waitingPresses.Clear();
+                lastPress = null;
+                secondCommitDueSince = null;
             }
 
             protected override void Update()
@@ -409,6 +412,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 /// <summary>The newest key event when the press was made (its own key going down), which its frames are written after.</summary>
                 public long Order;
+
+                /// <summary>What the press committed, null while it has committed nothing.</summary>
+                public string? Text;
+
+                /// <summary>The press before this one when that had committed nothing, as a dead key does; null once this one has committed or expired.</summary>
+                public PendingPress? FollowsDeadKey;
             }
 
             private sealed class CommittedText
@@ -491,11 +500,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             private bool heldKeyCommits(string text) => GetContainingInputManager()?.CurrentState.Keyboard.Keys
                                                                                     .Any(k => TypingKeys.CommitsText(k) && isSameLetter(textOfKey.GetValueOrDefault(k, text), text)) == true;
 
+            /// <summary>Whether a key now down, other than <paramref name="besides"/>, is known to commit <paramref name="text"/>.</summary>
+            private bool anotherHeldKeyCommits(string text, Key besides) => GetContainingInputManager()?.CurrentState.Keyboard.Keys
+                                                                                                       .Any(k => k != besides && textOfKey.TryGetValue(k, out string? own) && isSameLetter(own, text)) == true;
+
             /// <summary>Whether one key can commit both: a held letter changes its case with Shift and Caps Lock.</summary>
             private static bool isSameLetter(string first, string second) => string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
 
             /// <summary>Fresh presses still waiting for their commit, oldest first. Update thread only.</summary>
             private readonly List<PendingPress> waitingPresses = new List<PendingPress>();
+
+            /// <summary>The newest fresh press, whether it is still waiting or not.</summary>
+            private PendingPress? lastPress;
+
+            /// <summary>
+            /// When a press took a dead key's mark, on <see cref="pairingClock"/>, while its second commit may still be on its
+            /// way: Windows commits BOTH characters on the press after a dead key that cannot combine with it ("'" and then
+            /// "t" for the "'t" of "don't" on US-International).
+            /// </summary>
+            private double? secondCommitDueSince;
 
             private bool latinTextInputActive => textInputActive && !usesIme;
 
@@ -545,6 +568,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 }
             }
 
+            /// <summary>How many commits are here that cannot be a held key's OS repeat.</summary>
+            private int unclaimedCommits
+            {
+                get
+                {
+                    lock (committedLock)
+                        return committed.Count(t => !t.Repeat);
+                }
+            }
+
             /// <summary>Pairs every press still waiting with the commits that have arrived, oldest with oldest.</summary>
             private List<(PendingPress press, string? text)>? pairWaitingPresses()
             {
@@ -557,6 +590,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                         if (waitingPresses[0].Key is Key key)
                             textOfKey[key] = committed[0].Text;
 
+                        noteCommit(waitingPresses[0], committed[0].Text);
+
                         (resolved ??= new List<(PendingPress, string?)>()).Add((waitingPresses[0], committed[0].Text));
                         waitingPresses.RemoveAt(0);
                         committed.RemoveAt(0);
@@ -564,6 +599,57 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 }
 
                 return resolved;
+            }
+
+            /// <summary>
+            /// Notes what <paramref name="press"/> committed. A mark right after a press that committed nothing is a dead key's,
+            /// and then the letter it did not combine with follows it (see <see cref="secondCommitDueSince"/>), except on the
+            /// spacebar, which is how the mark is typed alone. A letter there is the two combined.
+            /// </summary>
+            private void noteCommit(PendingPress press, string text)
+            {
+                press.Text = text;
+
+                var dead = press.FollowsDeadKey;
+                press.FollowsDeadKey = null;
+
+                if (dead == null || dead.Text != null || press.Key == Key.Space)
+                    return;
+
+                if (char.IsLetter(text, 0) && CharUnicodeInfo.GetUnicodeCategory(text, 0) != UnicodeCategory.ModifierLetter)
+                    return;
+
+                secondCommitDueSince = pairingNow;
+
+                // The dead key has committed what it had, through this press, and is not left to take the letter.
+                waitingPresses.Remove(dead);
+            }
+
+            /// <summary>
+            /// The second commit of a press after a dead key, if it is here: the oldest one no press has claimed, that is no held
+            /// key's repeat. Only the spacebar commits a space, and never as a second character, so one on its own is the
+            /// spacebar's, ahead of its key.
+            /// </summary>
+            private (PendingPress press, string? text)? takeSecondCommit()
+            {
+                if (pairingNow - secondCommitDueSince > pairing_grace_ms)
+                    secondCommitDueSince = null;
+
+                if (secondCommitDueSince == null || lastPress is not { Key: Key key, Text: not null } press)
+                    return null;
+
+                lock (committedLock)
+                {
+                    int index = committed.FindIndex(t => !t.Repeat && !anotherHeldKeyCommits(t.Text, key));
+
+                    if (index < 0 || (committed[index].Text == " " && key != Key.Space))
+                        return null;
+
+                    press.Text = textOfKey[key] = committed[index].Text;
+                    committed.RemoveAt(index);
+                    secondCommitDueSince = null;
+                    return (press, press.Text);
+                }
             }
 
             private void resolveAll(List<(PendingPress press, string? text)>? resolved)
@@ -705,7 +791,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (playfield.OnScreenKeys)
                     typeOnScreenKeys();
                 else
+                {
                     resolved = pairWaitingPresses();
+
+                    if (takeSecondCommit() is (PendingPress, string) second)
+                        (resolved ??= new List<(PendingPress, string?)>()).Add(second);
+                }
 
                 lock (committedLock)
                 {
@@ -729,6 +820,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                         continue;
 
                     waitingPresses.RemoveAt(i--);
+                    press.FollowsDeadKey = null;
 
                     // A phone sends the space as text like any other character, so it needs no fallback.
                     if (press.Plan == PressPlan.Space && !playfield.OnScreenKeys)
@@ -771,17 +863,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     return plan == PressPlan.Space && TypeLatinText(" ", time, key);
                 }
 
+                var press = new PendingPress { Plan = plan, Key = key, Since = pairingNow, KeyTime = time, WallStamp = wallStampNow, Order = keyFrames.LastOrder };
+                string? text = null;
+
                 // Which keyboard a press came from shows only at the end of the frame (see typeOnScreenKeys).
-                string? text = playfield.OnScreenKeys ? null : claimCommittedText();
+                if (!playfield.OnScreenKeys)
+                {
+                    // This press's own text is here as well, so what the press before it is still owed goes first.
+                    if (secondCommitDueSince != null && unclaimedCommits > 1 && takeSecondCommit() is (PendingPress, string) second)
+                        resolveAll(new List<(PendingPress, string?)> { second });
+
+                    if (lastPress is { Text: null } && lastPress.Key != Key.Space)
+                        press.FollowsDeadKey = lastPress;
+
+                    lastPress = press;
+                    text = claimCommittedText();
+                }
 
                 if (text != null)
                 {
                     textOfKey[key] = text;
+                    noteCommit(press, text);
                     return resolvePress(plan, text, time, key);
                 }
 
                 textOfKey.Remove(key);
-                waitingPresses.Add(new PendingPress { Plan = plan, Key = key, Since = pairingNow, KeyTime = time, WallStamp = wallStampNow, Order = keyFrames.LastOrder });
+                waitingPresses.Add(press);
                 return false;
             }
 

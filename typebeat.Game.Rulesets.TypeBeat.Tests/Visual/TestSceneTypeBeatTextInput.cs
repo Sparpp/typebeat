@@ -226,6 +226,92 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
+        /// A dead key and then a letter it cannot combine with ("'" and "t" on US-International): Windows commits both
+        /// characters on the letter's press, and both are typed by it, however long after the dead key it comes.
+        /// </summary>
+        [TestCase(false, false, false, "ab ")]
+        [TestCase(true, false, false, "a'b ")]
+        [TestCase(true, true, false, "a'b ")]
+        [TestCase(true, true, true, "a'b ")]
+        public void TestADeadKeyThenALetterItDoesNotCombineWithTypesBoth(bool literate, bool pausedBetween, bool deadKeyStillDown, string expected)
+        {
+            load(literate ? new Mod[] { new TypeBeatModLiterate() } : Array.Empty<Mod>());
+
+            press(Key.A);
+
+            if (!pausedBetween)
+                holdThePairingGrace();
+
+            pressDeadKey(pausedBetween, deadKeyStillDown);
+
+            if (pausedBetween)
+                holdThePairingGrace();
+
+            AddStep("the letter commits the mark and itself", () =>
+            {
+                commitTwoOnNextPress("'", "b");
+                InputManager.Key(Key.B);
+            });
+            AddAssert("both were typed", typed, () => Is.EqualTo(expected.TrimEnd()));
+            press(Key.Space);
+            AddAssert("and the next key types its own", typed, () => Is.EqualTo(expected));
+            AddAssert("the run re-derives exactly", reDerivedMatchesLive);
+
+            releaseThePairingGrace();
+            AddStep("release the dead key", () => InputManager.ReleaseKey(Key.Quote));
+        }
+
+        /// <summary>The same with the next key rolled over the letter, all in one update: each still types its own.</summary>
+        [TestCase(Key.Space, "a'b ")]
+        [TestCase(Key.E, "a'be")]
+        public void TestAKeyRolledOverTheLetterAfterADeadKeyTypesItsOwn(Key next, string expected)
+        {
+            load(new TypeBeatModLiterate());
+
+            press(Key.A);
+            pressDeadKey(true, false);
+            holdThePairingGrace();
+            AddStep($"the letter and {next} in one update", () =>
+            {
+                commitTwoOnNextPress("'", "b");
+                InputManager.PressKey(Key.B);
+                InputManager.PressKey(next);
+            });
+            AddAssert("each typed its own", typed, () => Is.EqualTo(expected));
+            releaseThePairingGrace();
+            AddStep("release the keys", () =>
+            {
+                InputManager.ReleaseKey(Key.B);
+                InputManager.ReleaseKey(next);
+            });
+        }
+
+        /// <summary>A key after the dead key and its vowel is not taken for their second character when its text is ahead of its press.</summary>
+        [Test]
+        public void TestACommitAheadOfItsKeyIsNotADeadKeysSecond()
+        {
+            load();
+
+            typeAbSpace();
+            pressDeadKey(true, false);
+            holdThePairingGrace();
+            AddStep("the vowel, and the text of the next key", () =>
+            {
+                commitTwoOnNextPress("ê", "s");
+                InputManager.Key(Key.E);
+            });
+            AddWaitStep("let an update see it", 3);
+            AddAssert("only the vowel was typed", typed, () => Is.EqualTo("ab e"));
+            AddStep("the next key", () =>
+            {
+                os.CommitOnNextPress(null);
+                InputManager.Key(Key.S);
+            });
+            AddAssert("types its own", typed, () => Is.EqualTo("ab es"));
+            releaseThePairingGrace();
+        }
+
+        /// <summary>
         /// A held key makes the OS commit its character again and again with no new press behind
         /// it; none of those is typed. The game's own hold-to-repeat was removed outright in backlog
         /// 105, so this is the whole repeat rule: one judgement per physical press. Backspace is a
@@ -684,6 +770,42 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 return differences.Count == presses;
             });
             AddAssert("the text stamp equals the key stamp, every time", () => differences.All(d => d == 0));
+        }
+
+        /// <summary>The characters typed so far, as recorded.</summary>
+        private string typed() => string.Concat(keystrokes.Select(f => f.Character));
+
+        /// <summary>A dead apostrophe, which commits nothing. With <paramref name="expires"/>, long enough ago that its press waits no more.</summary>
+        private void pressDeadKey(bool expires, bool stillDown)
+        {
+            Stopwatch since = null!;
+
+            AddStep("press a dead key, committing nothing", () =>
+            {
+                os.CommitOnNextPress(null);
+                InputManager.PressKey(Key.Quote);
+
+                if (!stillDown)
+                    InputManager.ReleaseKey(Key.Quote);
+
+                since = Stopwatch.StartNew();
+            });
+
+            if (expires)
+                AddUntilStep("its press waits no more", () => since.Elapsed.TotalMilliseconds > 3 * TypeBeatPlayfield.PAIRING_GRACE_MS);
+        }
+
+        /// <summary>The next press commits two texts, one right after the other.</summary>
+        private void commitTwoOnNextPress(string first, string second)
+        {
+            os.CommitOnNextPress(first);
+            os.OnTextInput += commitSecond;
+
+            void commitSecond(string text)
+            {
+                os.OnTextInput -= commitSecond;
+                os.Text(second);
+            }
         }
 
         /// <summary>Whether the next load uses <see cref="createSealingBeatmap"/> rather than the default map.</summary>
