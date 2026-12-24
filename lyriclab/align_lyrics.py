@@ -328,7 +328,12 @@ ALIGNER_VERSION = "15"
 # LEAN_IMPORTS 1: the converted model's load imports no PyTorch model class and patches no attention
 # layer (it has none), and reuses the files the engine choice checked instead of hashing them again.
 LEAN_IMPORTS = False
-CONVERTED_FILES = None       # set by main at engine choice when LEAN_IMPORTS
+CONVERTED_FILES = None       # set by pick_engine when LEAN_IMPORTS
+# FILES_WHEN_NEEDED: the timing model's files, and with CARD_VERDICT the graphics card, are asked for once the
+# song's kept letters were looked for and only when there are none, so a run that goes on kept letters asks for
+# no file (the boundary head's included, which it goes without when it is not there) and opens no card. Off
+# (version 15): every run asks at the engine choice. A run that does load the model asks for the same.
+FILES_WHEN_NEEDED = False
 # FFMPEG_MODE "pipe": the full-mix run's two ffmpeg passes joined by a pipe, with no 44.1 kHz file.
 FFMPEG_MODE = "two"
 # DECODE_LEAN: plain lyrics are decoded target by target (decode_lean) instead of frame by frame; the
@@ -1289,6 +1294,17 @@ def view_cache_name(key: str, window_s: float, context_s: float, view: str, prec
     return f"{base}_{view}_q8-{engine}.pt"
 
 
+def read_view(path) -> tuple:
+    """(the matrix, the thread count kept with it or None, whether it is a whole finite [T, 29] one) of one
+    cached view (view_cache_name). Raises when the file cannot be read."""
+    import torch
+
+    obj = torch.load(path, weights_only=True)
+    lp, threads = (obj.get("lp"), obj.get("threads")) if isinstance(obj, dict) else (obj, None)
+    return lp, threads, (torch.is_tensor(lp) and lp.dim() == 2 and lp.size(1) == EMISSION_LABELS
+                         and bool(torch.isfinite(lp).all()))
+
+
 def evidence_emissions(quality, wav, audio_key, work: Path, device: str, window_s: float,
                        context_s: float, mix_wav=None, quant: str = "auto"):
     """
@@ -1371,10 +1387,7 @@ def evidence_emissions(quality, wav, audio_key, work: Path, device: str, window_
             if not p.exists():
                 continue
             try:
-                obj = torch.load(p, weights_only=True)
-                lp, th = (obj.get("lp"), obj.get("threads")) if isinstance(obj, dict) else (obj, None)
-                ok = (torch.is_tensor(lp) and lp.dim() == 2 and lp.size(1) == EMISSION_LABELS
-                      and bool(torch.isfinite(lp).all()))
+                lp, th, ok = read_view(p)
             except Exception as exc:
                 fallback(f"cached view {p.name}", exc)
                 ok = False
@@ -6191,6 +6204,73 @@ def self_test_model_files() -> int:
     ])
 
 
+def self_test_files_when_needed() -> int:
+    """Pins pick_engine and what FILES_WHEN_NEEDED changes (standard library only, the files, the card and the
+    packages faked): how many files a run asks for and how often it asks for the card, on kept letters and
+    without, when the files can be had and when they cannot."""
+    names = ("w2vbert_missing", "converted_missing", "model_file_path", "model_file_present", "card_refused", "log", "fallback", "PROCESSOR_INT8", "CARD_FILES_FAILED",
+             "INT8_FAILED", "CONVERTED_WEIGHTS", "CONVERTED_IN_USE", "LEAN_IMPORTS", "CONVERTED_FILES", "FILES_WHEN_NEEDED", "BOUNDARY_HEAD",
+             "BOUNDARY_HEAD_FILE", "BOUNDARY_WEIGHTS", "BOUNDARY_FEATS", "_BOUNDARY_LOADED", "_BOUNDARY_REFUSED", "card_possible")
+    real = {k: globals()[k] for k in names}
+    small, full, int8 = ("w2vbert_config", "w2vbert_preprocessor", "w2vbert_vocab"), ("w2vbert_onnx", "w2vbert_onnx_data"), ("w2vbert_onnx_q", "w2vbert_onnx_q_data")
+
+    def run(work, kept=None, refused=(), package=None, there=False, switch=True, held=(), damaged=()):
+        """work(): (what it returned, the files asked for, how often the card was asked for, whether the log warns).
+        kept: the letters kept by the converted model (True) and the published one (False); refused: the files
+        that cannot be had; package: why the converted model cannot run here; there: a card can be tried;
+        switch: PROCESSOR_INT8; held: the files that are here, by their size; damaged: those of them with other bytes."""
+        asked, cards, lines = [], [], []
+
+        def path(key, **more):
+            asked.append(key)
+            if key in refused:
+                raise RuntimeError("refused")
+            return Path("folder") / key
+
+        def card():
+            cards.append(1)
+            return there
+        globals().update(w2vbert_missing=lambda: None, converted_missing=lambda device: package, model_file_path=path,
+                         model_file_present=lambda key, full=False: key in held and not (full and key in damaged),
+                         card_possible=card, log=lines.append, fallback=lambda where, exc: None, PROCESSOR_INT8=switch, INT8_FAILED=False, CARD_FILES_FAILED=False, CONVERTED_WEIGHTS="fp32",
+                         CONVERTED_IN_USE=None, LEAN_IMPORTS=True, CONVERTED_FILES=None, FILES_WHEN_NEEDED=kept is not None, BOUNDARY_HEAD=True,
+                         BOUNDARY_HEAD_FILE=None, BOUNDARY_WEIGHTS=None, BOUNDARY_FEATS=None, _BOUNDARY_LOADED={}, _BOUNDARY_REFUSED=set())
+        try:
+            got = work(None if kept is None else lambda converted: converted in kept)
+            return got, tuple(asked), len(cards), any("WARNING" in x for x in lines)
+        finally:
+            globals().update(real)
+
+    def picked(kept):
+        """What pick_engine gives, the graph the run starts from and whether it leaves the card alone."""
+        return pick_engine("cpu", kept), CONVERTED_FILES and CONVERTED_FILES[1].name, CARD_FILES_FAILED
+
+    pick = lambda kept: pick_engine("cpu", kept)                            # noqa: E731
+    head = lambda kept: boundary_features(None, "wo0", Path("nowhere"), "cpu", 10, again=False)      # noqa: E731
+    published = MODEL_COMPONENTS["aligner"]
+    every = (*full, *int8, "w2vbert_model")
+    return _check_all("files when needed", [
+        ("off: a run asks for its files and the card, kept letters or not", run(pick), (("w2vbert", True, False), small + int8, 1, False)),
+        ("on, kept letters: no file, no card", run(pick, (True,)), (("w2vbert", True, True), (), 0, False)),
+        ("on, nothing kept: as off", run(pick, ()), run(pick)),
+        ("on, kept letters, files not to be had: none asked for", run(pick, (True,), every), (("w2vbert", True, True), (), 0, False)),
+        ("on, nothing kept, files not to be had: as off, version 11's engine", (run(pick, (), every), run(pick, (), every)[0]),
+         (run(pick, None, every), ("mms", False, False))),
+        ("on, the published model's letters kept: only the converted one's files are tried", run(pick, (False,), every),
+         (("w2vbert", False, True), run(pick, None, every)[1][:-len(published)], run(pick, None, every)[2], False)),
+        ("on, no ONNX Runtime, the published model's letters kept: no file", run(pick, (False,), every, "none here"), (("w2vbert", False, True), (), 0, False)),
+        ("a card's weights not to be had: the 8 bit ones on the processor", run(picked, (), full[1:], there=True)[:2],
+         ((("w2vbert", True, False), "w2vbert_onnx_q", True), small + full + small + int8)),
+        ("... nor those: the published model", run(picked, (), (full[1], int8[1]), there=True)[0], (("w2vbert", False, False), None, True)),
+        ("... without the 8 bit switch: the published model, as version 15", run(picked, (), full[1:], there=True, switch=False)[:2],
+         ((("w2vbert", False, False), None, False), small + full + published)),
+        ("... to be had: the card's", run(picked, (), there=True)[0], (("w2vbert", True, False), "w2vbert_onnx", False)),
+        ("off, letters kept, the head's file missing: asked for", run(head, None, ("w2vbert_bhead",))[:2], (None, ("w2vbert_bhead",))),
+        ("on, letters kept, the head's file missing: not asked for", run(head, (True,), ("w2vbert_bhead",)), (None, (), 0, False)),
+        ("on, letters kept, the head's file damaged: not asked for", run(head, (True,), held=("w2vbert_bhead",), damaged=("w2vbert_bhead",)), (None, (), 0, False)),
+    ])
+
+
 def self_test_card_verdict() -> int:
     """Pins CARD_VERDICT (standard library only, the card, ONNX Runtime and the clock faked): what stops a
     run before a model's weights are read, which refusals are kept and when a run may rely on them, what
@@ -8340,6 +8420,42 @@ def int8_run_failed(exc: BaseException) -> bool:
     return again
 
 
+def pick_engine(device: str, kept=None) -> tuple:
+    """(the engine, whether its timing model is the converted one, whether the run goes on kept letters): the
+    version 12 engine with its files in place, fetched when missing, the converted model's (version 14) before
+    the published one's; without either, version 11's ("mms"). What stands in the way is logged. kept(converted),
+    with FILES_WHEN_NEEDED: whether this song's letters by that model are kept, which then need no file."""
+    global CONVERTED_FILES
+    converted = False
+    why = w2vbert_missing()
+    if why is None:
+        # version 14: the converted model on the processor, when this run can have it
+        why_not = converted_missing(device)
+        if why_not is None:
+            if kept is not None and kept(True):
+                return "w2vbert", True, True
+            try:
+                files = w2vbert_converted_files()
+                if LEAN_IMPORTS:
+                    CONVERTED_FILES = files
+                converted = True
+            except Exception as exc:
+                why_not = f"its files could not be fetched ({type(exc).__name__}: {exc})"
+        if why_not is not None and str(device).startswith("cpu"):
+            log(f"timing model: the published one in PyTorch, as the converted one is unavailable: {why_not}")
+    if why is None and not converted:
+        if kept is not None and kept(False):
+            return "w2vbert", False, True
+        try:
+            w2vbert_weights_dir()
+        except Exception as exc:
+            why = f"the model's files could not be fetched ({type(exc).__name__}: {exc})"
+    if why is not None:
+        log(f"WARNING: the full-mix engine is unavailable: {why}; aligning with version 11's engine (--engine mms)")
+        return "mms", converted, False
+    return "w2vbert", converted, False
+
+
 def converted_files(keys) -> tuple:
     """w2vbert_converted_files for exactly `keys`. Raises on failure."""
     small = None
@@ -8850,15 +8966,15 @@ def webgpu_probe(threads: int):
     return True, None, faster
 
 
-def model_file_present(key: str) -> bool:
-    """Whether MODEL_FILES[key] is in torch hub's checkpoint dir with its size; nothing is fetched."""
+def model_file_present(key: str, full: bool = False) -> bool:
+    """Whether MODEL_FILES[key] is in torch hub's checkpoint dir with its size, with full also its sha256; nothing is fetched."""
     import torch
 
     m = MODEL_FILES[key]
     d = Path(torch.hub.get_dir()) / "checkpoints"
     path = (d / m.subdir if m.subdir else d) / m.name
     try:
-        return path.stat().st_size == m.size
+        return model_file_problem(path, m, full) is None
     except OSError:
         return False
 
@@ -10018,11 +10134,17 @@ def boundary_features(wav, key: str, work: Path, device: str, frames: int, again
     # this run's own model pass says the weights; a run on kept letters looks for features of any it could have made
     if BOUNDARY_WEIGHTS and BOUNDARY_FEATS is None:         # the model ran and no head was accepted for its form: again would give nothing
         again = False
-    accepted = [(w, h) for w in ([BOUNDARY_WEIGHTS] if BOUNDARY_WEIGHTS else boundary_weights(converted))
-                for h in [boundary_head(w, note=False)] if h is not None]
+    forms = [BOUNDARY_WEIGHTS] if BOUNDARY_WEIGHTS else boundary_weights(converted)
+    if FILES_WHEN_NEEDED and not BOUNDARY_WEIGHTS and not BOUNDARY_HEAD_FILE:        # the model did not run: no file is asked for
+        absent = {w: k for w in forms for k in [boundary_head_key(w)] if k is not None and not model_file_present(k, full=True)}
+        forms = [w for w in forms if w not in absent]
+        if not forms:
+            fallback("the boundary head's file", FileNotFoundError(MODEL_FILES[next(iter(absent.values()))].name))
+            return None
+    accepted = [(w, h) for w in forms for h in [boundary_head(w, note=False)] if h is not None]
     if not accepted:
         if not BOUNDARY_WEIGHTS:
-            boundary_head(boundary_weights(converted)[0])   # says so
+            boundary_head(forms[0])                         # says so
         return None
     for weights, head in accepted:
         path = path_of(head, weights)
@@ -10408,7 +10530,7 @@ def resolve_device(device: str, torch) -> str:
 
 
 def main():
-    global LETTER_MODEL, LETTER_MODEL_KEYS, GARBAGE_CRAMMED_FRAC, CONVERTED_FILES, CARD_VERDICT_DIR, CONVERTED_RAN_ON
+    global LETTER_MODEL, LETTER_MODEL_KEYS, GARBAGE_CRAMMED_FRAC, CARD_VERDICT_DIR, CONVERTED_RAN_ON
     args = parse_arguments()
     CARD_VERDICT_DIR = args.work_dir
 
@@ -10472,31 +10594,12 @@ def main():
     # version 10: decided (and logged) here, before the lyrics are normalised for MMS_FA
     # version 12: the engine is decided here, so that a missing package or model costs a warning
     # and version 11's result, never the import
-    engine = args.engine
-    converted = False
-    if engine == "w2vbert":
-        why = w2vbert_missing()
-        if why is None:
-            # version 14: the converted model on the processor, when this run can have it
-            why_not = converted_missing(args.device)
-            if why_not is None:
-                try:
-                    files = w2vbert_converted_files()
-                    if LEAN_IMPORTS:
-                        CONVERTED_FILES = files
-                    converted = True
-                except Exception as exc:
-                    why_not = f"its files could not be fetched ({type(exc).__name__}: {exc})"
-            if why_not is not None and str(args.device).startswith("cpu"):
-                log(f"timing model: the published one in PyTorch, as the converted one is unavailable: {why_not}")
-        if why is None and not converted:
-            try:
-                w2vbert_weights_dir()
-            except Exception as exc:
-                why = f"the model's files could not be fetched ({type(exc).__name__}: {exc})"
-        if why is not None:
-            log(f"WARNING: the full-mix engine is unavailable: {why}; aligning with version 11's engine (--engine mms)")
-            engine = "mms"
+    engine, converted, on_kept = args.engine, False, False
+    files_later = FILES_WHEN_NEEDED and engine == "w2vbert" and w2vbert_missing() is None
+    if files_later:                               # the packages decide here, the files below, once the song's key is known
+        converted = converted_missing(args.device) is None
+    elif engine == "w2vbert":
+        engine, converted, on_kept = pick_engine(args.device)
 
     def pytorch_threads():
         """THREADS_AUTO: a model that runs in PyTorch keeps version 14's 8 threads, as its output moves
@@ -10508,13 +10611,18 @@ def main():
 
     if not converted:
         pytorch_threads()
-    fused = None
-    if args.evidence == "fused" and engine == "mms":
-        fused = fused_plan(lines, mode, vocal_mode, args.lyrics_language, args.fuse)
-    elif args.evidence == "fused":
-        log("fused evidence: not run by the full-mix engine (it belongs to --engine mms)")
-    if fused is not None:
-        fused["paths_file"] = args.fused_paths
+
+    def plan_fused():
+        plan = None
+        if args.evidence == "fused" and engine == "mms":
+            plan = fused_plan(lines, mode, vocal_mode, args.lyrics_language, args.fuse)
+        elif args.evidence == "fused":
+            log("fused evidence: not run by the full-mix engine (it belongs to --engine mms)")
+        if plan is not None:
+            plan["paths_file"] = args.fused_paths
+        return plan
+
+    fused = plan_fused()
 
     # ---- audio prep
     # Demucs is installed on its own since version 12 (the aligner's install no longer carries it):
@@ -10545,11 +10653,15 @@ def main():
         src16 = work / f"{stem}.mix16k.wav"
         ensure_wav(song_wav, src16, SAMPLE_RATE, 1)
 
-    data, sr = sf.read(src16, dtype="float32")
-    assert sr == SAMPLE_RATE
-    wav = torch.from_numpy(data).unsqueeze(0)
-    dur_s = wav.size(1) / SAMPLE_RATE
-    log(f"audio: {dur_s:.1f}s at 16k mono ({src16.name})")
+    def read_song(path):
+        """(the samples [1, N], their length in seconds) of the 16 kHz file the engine reads"""
+        data, sr = sf.read(path, dtype="float32")
+        assert sr == SAMPLE_RATE
+        samples = torch.from_numpy(data).unsqueeze(0)
+        log(f"audio: {samples.size(1) / SAMPLE_RATE:.1f}s at 16k mono ({path.name})")
+        return samples, samples.size(1) / SAMPLE_RATE
+
+    wav, dur_s = read_song(src16)
 
     # ---- dictionary (the model itself is loaded only if an emission view is not cached)
     dictionary = torchaudio.pipelines.MMS_FA.get_dict()
@@ -10573,7 +10685,11 @@ def main():
     # ---- emissions (cached per view: the model passes depend on the audio alone, not on the
     # lyrics or the anchor mode, and they are the slow part of every re-run after a stamp is nudged)
     import hashlib
-    audio_key = hashlib.sha256(wav.numpy().tobytes()).hexdigest()[:16]
+
+    def key_of(samples):
+        return hashlib.sha256(samples.numpy().tobytes()).hexdigest()[:16]
+
+    audio_key = key_of(wav)
 
     def mix_wav():
         mix16 = work / f"{stem}.mix16k.wav"
@@ -10582,6 +10698,23 @@ def main():
         assert msr == SAMPLE_RATE
         return torch.from_numpy(mdata).unsqueeze(0)
 
+    if files_later:
+        def letters_kept(by_converted):
+            """Whether evidence_emissions will find this song's letters by that model, so that no model is loaded"""
+            try:
+                return read_view(work / view_cache_name(cache_prefix(by_converted) + audio_key[:14], W2VBERT_WINDOW_S,
+                                                        W2VBERT_CONTEXT_S, "stem", "fp32"))[2]
+            except Exception:
+                return False
+
+        engine, converted, on_kept = pick_engine(args.device, letters_kept)
+        if not converted:
+            pytorch_threads()
+        if engine == "mms":                        # version 11's engine after all: it reads the vocals where there are any
+            fused = plan_fused()
+            if src16 != wav16:
+                wav, dur_s = read_song(wav16)
+                audio_key = key_of(wav)
     # the name this song's letters are kept under. The features go under the same one, as a rerun looks for both by it: when
     # loading the model finds that the 8 bit files cannot be had, cache_prefix answers otherwise from there on
     letters_key = None
@@ -10718,7 +10851,7 @@ def main():
     print()
     print(report)
     log(f"outputs written to {out_dir}")
-    if converted:
+    if converted and not on_kept:                  # on kept letters nothing says that the converted model's files are there
         retire_published_model()
         if int8_aligned:
             retire_shipped_weights()
@@ -10779,6 +10912,8 @@ if __name__ == "__main__":
         sys.exit(self_test_attention())
     if "--self-test-demucs-card" in sys.argv:
         sys.exit(self_test_demucs_card())
+    if "--self-test-files-when-needed" in sys.argv:
+        sys.exit(self_test_files_when_needed())
     if "--self-test-card-verdict" in sys.argv:
         sys.exit(self_test_card_verdict())
     if "--self-test-shipped-weights" in sys.argv:
@@ -10793,5 +10928,5 @@ if __name__ == "__main__":
                      self_test_model_files(), self_test_gpu_fallback(), self_test_lag(), self_test_refiner(), self_test_boundary(),
                      self_test_attention(),
                      self_test_demucs_card(), self_test_demucs_switches(), self_test_card_verdict(),
-                     self_test_shipped_weights()))
+                     self_test_files_when_needed(), self_test_shipped_weights()))
     main()
