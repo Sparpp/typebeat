@@ -68,6 +68,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("length:1:30-2:00", "trapper popper")]
         [TestCase("length:>1:30", "popper rocker")]
         [TestCase("len<=1m", "rapper plain")]
+        // Any kind of space is one between two words: a Japanese keyboard types the wide one.
+        [TestCase("band\u3000trapper", "trapper")]
+        [TestCase("popper\u3000", "popper")]
+        [TestCase("tag:rap\u3000trapper", "trapper")]
         // The set's ID, which a local map has none of.
         [TestCase("id:200", "trapper")]
         [TestCase("id:200-300", "trapper popper")]

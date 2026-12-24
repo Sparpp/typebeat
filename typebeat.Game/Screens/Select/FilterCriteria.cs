@@ -125,7 +125,7 @@ namespace typebeat.Game.Screens.Select
                 }
 
                 // Then handle the rest splitting on any spaces.
-                terms.AddRange(remainingText.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(s => new OptionalTextFilter
+                terms.AddRange(remainingText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(s => new OptionalTextFilter
                 {
                     SearchTerm = s
                 }));
