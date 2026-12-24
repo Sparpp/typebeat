@@ -323,6 +323,41 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
+        /// <summary>
+        /// Nothing keeps the typed words off one that is not romanised yet, so they may have been timed over it since:
+        /// romanised, it takes the room they leave, or half of the word before it.
+        /// </summary>
+        [TestCase(1000, 1900, 1810, 1890, 1800, 1810, 1890, TestName = "its own time is free")]
+        [TestCase(1000, 1900, 1850, 2400, 1800, 1800, 1900, TestName = "the next word was timed over it")]
+        [TestCase(1300, 1900, 1000, 1200, 1800, 1800, 1900, TestName = "the word before was timed past it")]
+        [TestCase(1000, 1800, 2200, 2600, 1400, 1400, 1800, TestName = "no room between them")]
+        public void ARomanisedWordTakesTheRoomItsNeighboursLeave(double alpha, double beta, double from, double to, double alphaEnd, double start, double end)
+        {
+            foreach (bool withAnOriginal in new[] { false, true })
+            {
+                var editorBeatmap = createBeatmap();
+                var hit = lineAt(editorBeatmap, 0);
+                hit.Line = new LyricLine
+                {
+                    RawText = "alpha beta", StartTime = 1000, EndTime = 3000, SingEndTime = 2800,
+                    Units = new[]
+                    {
+                        new TimedUnit { Text = "alpha", StartTime = alpha, EndTime = 1800, Source = TimingSource.Explicit },
+                        new TimedUnit { Text = "beta", StartTime = beta, EndTime = 2800, Source = TimingSource.Explicit },
+                    },
+                    UnromanisedWords = new[] { new UnromanisedWord(1, "日", from, to) },
+                };
+
+                Assert.That(withAnOriginal
+                    ? TypeBeatEditorOperations.SetWordOriginal(editorBeatmap, hit, 1, "мир")
+                    : TypeBeatEditorOperations.SetWordText(editorBeatmap, hit, 1, "mir"), Is.True);
+
+                var expected = new[] { ("alpha", alpha, alphaEnd), ("mir", start, end), ("beta", beta, 2800) };
+                Assert.That(hit.Line.Units.Select(u => (u.Text, u.StartTime, u.EndTime)), Is.EqualTo(expected));
+                Assert.That(reloaded(editorBeatmap, 0).Units.Select(u => (u.Text, u.StartTime, u.EndTime)), Is.EqualTo(expected));
+            }
+        }
+
         [Test]
         public void SplittingALineKeepsACaptionNoWordIsLinkedTo()
         {

@@ -117,7 +117,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     return false;
 
                 var pending = line.UnromanisedWords[target.PendingIndex!.Value];
-                var placed = placedWord(normalized, pending.StartTime, System.Math.Max(pending.EndTime, pending.StartTime));
+                if (placedPending(line, entries, slot, pending, normalized) is not TimedUnit placed)
+                    return false;
+
                 placed = applyPipes(new[] { placed }, new[] { normalized }, wordPipes, out _)[0];
                 entries[slot] = (LrcParser.WithOriginal(placed, pending.Original), null);
             }
@@ -184,7 +186,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 }
                 else if (proposal != null)
                 {
-                    var placed = placedWord(proposal.Text, pending.StartTime, System.Math.Max(pending.EndTime, pending.StartTime));
+                    if (placedPending(line, entries, slot, pending, proposal.Text) is not TimedUnit placed)
+                        return false;
+
                     entries[slot] = (applyOriginalPipes(placed, collapsed, originalPipes,
                         LyricOriginals.RomanisationLanguage(editorBeatmap.Metadata.Language, new[] { collapsed })), null);
                 }
@@ -270,6 +274,54 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             => WordSlots(line).Select(s => s.UnitIndex is int u
                 ? ((TimedUnit?)line.Units[u], (UnromanisedWord?)null)
                 : ((TimedUnit?)null, (UnromanisedWord?)line.UnromanisedWords[s.PendingIndex!.Value])).ToList();
+
+        /// <summary>
+        /// The typed word an unromanised one of <paramref name="entries"/> becomes: at its own times where they are free. Nothing
+        /// walls the typed words off from it, so they may have been timed over it since; it then gets the room they leave,
+        /// or the half of a neighbour as with <see cref="AddWord"/>. Null when there is none.
+        /// </summary>
+        private static TimedUnit? placedPending(LyricLine line, List<(TimedUnit? Unit, UnromanisedWord? Pending)> entries, int slot, UnromanisedWord pending, string text)
+        {
+            int before = slot - 1, after = slot + 1;
+
+            while (before >= 0 && entries[before].Unit == null)
+                before--;
+
+            while (after < entries.Count && entries[after].Unit == null)
+                after++;
+
+            var previous = before >= 0 ? entries[before].Unit : null;
+            var next = after < entries.Count ? entries[after].Unit : null;
+
+            double from = previous?.EndTime ?? line.StartTime;
+            double to = next?.StartTime ?? line.EndTime;
+            double start = pending.StartTime;
+            double end = System.Math.Max(pending.EndTime, start);
+
+            if (start >= from && end <= to)
+                return placedWord(text, start, end);
+
+            if (to - from >= MIN_WORD_SPAN_MS)
+            {
+                double span = System.Math.Min(System.Math.Max(end - start, MIN_WORD_SPAN_MS), to - from);
+                start = System.Math.Max(from, System.Math.Min(start, to - span));
+                return placedWord(text, start, start + span);
+            }
+
+            if (previous != null && carveAfter(previous, to, 1) is { } second)
+            {
+                entries[before] = (second.Neighbour, null);
+                return placedWord(text, second.Start, second.End);
+            }
+
+            if (next != null && carveBefore(next, from, 1) is { } first)
+            {
+                entries[after] = (first.Neighbour, null);
+                return placedWord(text, first.Start, first.End);
+            }
+
+            return null;
+        }
 
         /// <summary>
         /// Writes a word list back as the line: the units in order (the text is theirs, joined), each
