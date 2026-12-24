@@ -61,6 +61,7 @@ using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Screens.Edit.Setup;
 using typebeat.Game.Screens.Edit.Submission;
 using typebeat.Game.Screens.Edit.Timing;
+using typebeat.Game.Screens.ImportLyrics;
 using typebeat.Game.Users;
 using osuTK;
 using osuTK.Input;
@@ -275,10 +276,29 @@ namespace typebeat.Game.Screens.Edit
             if (reviewSession?.Mode.Value == ReviewSessionMode.Placing)
                 return new UserActivity.ReviewingBeatmap(Beatmap.Value.BeatmapInfo);
 
-            if (Beatmap.Value.Metadata.Author.OnlineID == api.LocalUser.Value.OnlineID)
+            if (isOwnBeatmap())
                 return new UserActivity.EditingBeatmap(Beatmap.Value.BeatmapInfo);
 
             return new UserActivity.ModdingBeatmap(Beatmap.Value.BeatmapInfo);
+        }
+
+        /// <summary>
+        /// Whether the map is the local user's. One the site does not know yet names its creator without a user id (as "My maps" in song
+        /// select allows for), or carries the placeholder when nobody was signed in at its import.
+        /// </summary>
+        private bool isOwnBeatmap()
+        {
+            var author = Beatmap.Value.Metadata.Author;
+            var localUser = api.LocalUser.Value;
+
+            if (author.OnlineID == localUser.OnlineID)
+                return true;
+
+            if (author.OnlineID > 1)
+                return false;
+
+            return author.Username == localUser.Username
+                   || (author.Username == LyricImportExtensions.PLACEHOLDER_CREATOR && !(Beatmap.Value.BeatmapSetInfo?.OnlineID > 0));
         }
 
         protected override bool InitialBackButtonVisibility => false;
