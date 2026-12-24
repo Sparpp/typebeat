@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
@@ -791,6 +792,129 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 spectatorClient.OnUserBeganPlaying -= onBegan;
                 spectatorClient.OnUserFinishedPlaying -= onEnded;
             });
+        }
+
+        /// <summary>
+        /// A play begun while the connection is away is streamed from when it is back, like one it dropped
+        /// under (<see cref="TestAPlayWhoseConnectionDropsStreamsOnAsANewSession"/>).
+        /// </summary>
+        [Test]
+        public void TestAPlayBegunWhileDisconnectedIsStreamedOnceConnected()
+        {
+            var (own, stream) = addOwnClient();
+            GameplayState state = null!;
+
+            AddStep("the connection drops", () => ((IStatefulUserHubClient)own()).DisconnectRequested());
+            AddUntilStep("disconnected", () => !own().IsConnected.Value);
+            AddStep("begin playing", () =>
+            {
+                state = localGameplayState(out var score);
+                own().BeginPlaying(null, state, score);
+            });
+            AddWaitStep("give the client time to react", 5);
+            AddAssert("not streaming", () => !own().IsStreaming);
+            AddStep("play while disconnected", () => own().HandleFrame(new TypeBeatReplayFrame(700, 'a')));
+
+            AddStep("the connection comes back", () => own().Reconnect());
+            AddUntilStep("streaming", () => own().IsStreaming);
+            AddStep("the play goes on", () => own().HandleFrame(new TypeBeatReplayFrame(950, 'b')));
+            AddUntilStep("streamed from there", () => stream, () => Is.EqualTo(new[] { "began", "b@950" }));
+
+            AddStep("the play ends", () => own().EndPlaying(null, state));
+            AddUntilStep("its session was ended", () => stream, () => Is.EqualTo(new[] { "began", "b@950", "ended" }));
+        }
+
+        /// <summary>
+        /// The begin of a play whose connection drops during the call fails late, once the play is being
+        /// streamed again on the next connection: that failure is of the old connection and stops nothing.
+        /// </summary>
+        [Test]
+        public void TestALateFailureToBeginDoesNotStopAResumedStream()
+        {
+            var (own, stream) = addOwnClient();
+            var answer = new TaskCompletionSource<bool>();
+
+            AddStep("begin playing, without an answer yet", () =>
+            {
+                var state = localGameplayState(out var score);
+                own().BeginAnswer = answer.Task;
+                own().BeginPlaying(null, state, score);
+            });
+            AddUntilStep("the server was asked", () => own().BeginAnswer == null);
+
+            AddStep("the connection drops", () => ((IStatefulUserHubClient)own()).DisconnectRequested());
+            AddUntilStep("not streaming", () => !own().IsStreaming);
+            AddStep("the connection comes back", () => own().Reconnect());
+            AddUntilStep("streaming again", () => own().IsStreaming);
+
+            AddStep("the first begin fails", () => answer.SetResult(false));
+            AddWaitStep("give the client time to react", 10);
+            AddStep("the play goes on", () => own().HandleFrame(new TypeBeatReplayFrame(950, 'b')));
+            AddUntilStep("still streamed", () => stream, () => Is.EqualTo(new[] { "began", "b@950" }));
+        }
+
+        /// <summary>
+        /// A play the server itself refused is not begun again when the connection drops and comes back.
+        /// </summary>
+        [Test]
+        public void TestARefusedPlayIsNotBegunAgain()
+        {
+            var (own, stream) = addOwnClient();
+
+            AddStep("begin playing, and be refused", () =>
+            {
+                var state = localGameplayState(out var score);
+                own().BeginAnswer = Task.FromResult(false);
+                own().BeginPlaying(null, state, score);
+            });
+            AddUntilStep("not streaming", () => own().BeginAnswer == null && !own().IsStreaming);
+
+            AddStep("the connection drops", () => ((IStatefulUserHubClient)own()).DisconnectRequested());
+            AddUntilStep("disconnected", () => !own().IsConnected.Value);
+            AddWaitStep("give the client time to react", 5);
+            AddStep("the connection comes back", () => own().Reconnect());
+            AddWaitStep("give the client time to react", 10);
+            AddAssert("nothing was begun", () => stream, () => Is.Empty);
+        }
+
+        /// <summary>
+        /// Adds a spectator client whose begins the test can answer, and collects what the server would be sent of the
+        /// local user's plays (the test client loops it back).
+        /// </summary>
+        private (Func<AnsweringSpectatorClient> Client, List<string> Stream) addOwnClient()
+        {
+            AnsweringSpectatorClient own = null!;
+            var stream = new List<string>();
+
+            AddStep("add a client", () =>
+            {
+                Add(own = new AnsweringSpectatorClient());
+                own.OnUserBeganPlaying += (_, _) => stream.Add("began");
+                own.OnNewFrames += (_, bundle) => stream.AddRange(bundle.Frames.Select(f => $"{(char)(f.MouseX ?? 0)}@{f.Time}"));
+                own.OnUserFinishedPlaying += (_, _) => stream.Add("ended");
+            });
+            AddUntilStep("loaded", () => own.IsLoaded);
+
+            return (() => own, stream);
+        }
+
+        private partial class AnsweringSpectatorClient : TestSpectatorClient
+        {
+            /// <summary>The answer to the next begin, in place of beginning it.</summary>
+            public Task<bool>? BeginAnswer;
+
+            protected override Task<bool> BeginPlayingInternal(long? scoreToken, SpectatorState state)
+            {
+                // As the game's client does.
+                if (!IsConnected.Value)
+                    return Task.FromResult(false);
+
+                if (BeginAnswer is not Task<bool> answer)
+                    return base.BeginPlayingInternal(scoreToken, state);
+
+                BeginAnswer = null;
+                return answer;
+            }
         }
 
         /// <summary>

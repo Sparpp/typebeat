@@ -121,8 +121,9 @@ namespace typebeat.Game.Online.Spectator
 
         /// <summary>
         /// Whether the play in progress is not being streamed right now, because the connection dropped
-        /// under it and no session has been begun for it again yet (see <see cref="interruptStream"/> and
-        /// <see cref="resumeStream"/>). Cleared with the rest of the play's state.
+        /// under it, or was already away when it began, and no session has been begun for it on a new
+        /// connection yet (see <see cref="interruptStream"/> and <see cref="resumeStream"/>). Cleared with
+        /// the rest of the play's state.
         /// </summary>
         private bool streamInterrupted;
 
@@ -423,6 +424,11 @@ namespace typebeat.Game.Online.Spectator
             // This schedule is only here to match the one below in `EndPlaying`.
             Schedule(() =>
             {
+                // The end of a play waits for its score's submission. One that is not being streamed has no
+                // session to end, so the next play does not have to wait for it.
+                if (isPlaying && streamInterrupted && !resumingStream)
+                    clearScoreState();
+
                 if (isPlaying)
                     throw new InvalidOperationException($"Cannot invoke {nameof(BeginPlaying)} when already playing");
 
@@ -435,6 +441,15 @@ namespace typebeat.Game.Online.Spectator
 
                 setStateForScore(scoreToken, state, score);
 
+                // Begun once the connection is back, as a play the connection drops under is.
+                if (!IsConnected.Value)
+                {
+                    streamInterrupted = true;
+                    return;
+                }
+
+                int attempt = streamAttempt;
+
                 BeginPlayingInternal(currentScoreToken, currentState).ContinueWith(t =>
                 {
                     bool success = t.GetResultSafely();
@@ -443,8 +458,17 @@ namespace typebeat.Game.Online.Spectator
                     {
                         Schedule(() =>
                         {
-                            if (IsConnected.Value)
-                                Logger.Log($"Clearing {nameof(SpectatorClient)} state due to failed {nameof(BeginPlayingInternal)} call.");
+                            // The connection dropped during the call (and may be streaming the play again since), or the play is over.
+                            if (attempt != streamAttempt)
+                                return;
+
+                            if (!IsConnected.Value)
+                            {
+                                interruptStream();
+                                return;
+                            }
+
+                            Logger.Log($"Clearing {nameof(SpectatorClient)} state due to failed {nameof(BeginPlayingInternal)} call.");
 
                             clearScoreState();
 
