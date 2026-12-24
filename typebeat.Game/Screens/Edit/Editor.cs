@@ -1098,6 +1098,9 @@ namespace typebeat.Game.Screens.Edit
             switch (e.Action)
             {
                 case GlobalAction.EditorCloneSelection:
+                    if (GetContainingInputManager()?.FocusedDrawable is TextBox)
+                        return false;
+
                     Clone();
                     return true;
 
