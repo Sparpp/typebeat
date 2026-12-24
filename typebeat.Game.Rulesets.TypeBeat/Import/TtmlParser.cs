@@ -419,10 +419,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (pieces.Any(p => p.Start.HasValue || p.End.HasValue))
             {
                 var built = new List<TimedUnit>();
+                var spans = fallbackSpans(resolved, start, singEnd);
 
-                foreach (var word in resolved)
+                for (int i = 0; i < resolved.Count; i++)
                 {
-                    TimedUnit unit = buildUnit(word, start, singEnd);
+                    var word = resolved[i];
+                    TimedUnit unit = buildUnit(word, spans[i].Start, spans[i].End);
 
                     if (word.Flagged)
                         pending.Add(new UnromanisedWord(built.Count, word.Original!, unit.StartTime, unit.EndTime));
@@ -462,6 +464,64 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             };
 
             return true;
+        }
+
+        /// <summary>
+        /// The span each word falls back to where it states no start or no end of its own: from the end of the word
+        /// before it (the line's start) to the next start the line states (the sung end). Words in a row that state
+        /// neither share that room by their letters. The whole line's span would push every word after them to the
+        /// line's end, since the loader keeps words in order.
+        /// </summary>
+        private static List<(double Start, double End)> fallbackSpans(List<ResolvedWord> words, double lineStart, double singEnd)
+        {
+            static double? startOf(ResolvedWord word) => word.Fragments.Min(f => f.Start);
+            static double? endOf(ResolvedWord word) => word.Fragments.Max(f => f.End);
+            static int lettersOf(ResolvedWord word) => StringInfo.ParseCombiningCharacters(word.Flagged ? word.Original! : word.Text).Length;
+
+            var spans = new List<(double Start, double End)>(words.Count);
+            double at = lineStart;
+
+            for (int i = 0; i < words.Count;)
+            {
+                int next = i;
+
+                while (next < words.Count && startOf(words[next]) == null && endOf(words[next]) == null)
+                    next++;
+
+                // The next stated start: the word after the run's, or for a timed word the one after itself.
+                int from = next > i ? next : i + 1;
+                double until = singEnd;
+
+                for (int j = from; j < words.Count; j++)
+                {
+                    if (startOf(words[j]) is double stated)
+                    {
+                        until = stated;
+                        break;
+                    }
+                }
+
+                until = Math.Max(at, until);
+
+                if (next == i)
+                {
+                    spans.Add((at, until));
+                    at = Math.Max(at, endOf(words[i]) ?? until);
+                    i++;
+                    continue;
+                }
+
+                double each = (until - at) / Math.Max(1, words.Skip(i).Take(next - i).Sum(lettersOf));
+
+                for (; i < next; i++)
+                {
+                    double end = i == next - 1 ? until : at + each * lettersOf(words[i]);
+                    spans.Add((at, end));
+                    at = end;
+                }
+            }
+
+            return spans;
         }
 
         /// <summary>

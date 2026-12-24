@@ -339,6 +339,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(lines[1].Units[0].EndTime, Is.EqualTo(4500));
         }
 
+        /// <summary>A word outside the spans takes the room between its neighbours, rather than the whole line, which pushed every later word to the line's end.</summary>
+        [Test]
+        public void AnUntimedWordLeavesTheTimedOnesWhereTheyAre()
+        {
+            static IEnumerable<(string, double, double)> unitsOf(string line)
+            {
+                Assert.That(TtmlParser.TryParse($"<tt><body><p begin=\"1\" end=\"5\">{line}</p></body></tt>", out var lines, out _), Is.True);
+                return lines.Single().Units.Select(u => (u.Text, u.StartTime, u.EndTime));
+            }
+
+            Assert.That(unitsOf("<span begin=\"1\" end=\"1.5\">Hello</span> - big <span begin=\"3.5\" end=\"4\">world</span> now"), Is.EqualTo(new[]
+            {
+                ("Hello", 1000.0, 1500.0), ("-", 1500, 2000), ("big", 2000, 3500), ("world", 3500, 4000), ("now", 4000, 5000),
+            }));
+
+            // The same for a word that states only where it starts.
+            Assert.That(unitsOf("<span begin=\"1\">Hello</span> <span begin=\"3\">world</span>"), Is.EqualTo(new[] { ("Hello", 1000.0, 3000.0), ("world", 3000, 5000) }));
+        }
+
         #endregion
 
         #region Through the timing.json the map is actually built from
