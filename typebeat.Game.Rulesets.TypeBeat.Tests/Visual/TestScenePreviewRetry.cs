@@ -2,16 +2,22 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Track;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
+using osu.Framework.IO.Stores;
 using osu.Framework.Testing;
 using osuTK;
 using typebeat.Game.Audio;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Online;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Tests.Visual;
 using CardPlayButton = typebeat.Game.Beatmaps.Drawables.Cards.Buttons.PlayButton;
@@ -50,6 +56,44 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             var button = new PagePlayButton(new APIBeatmapSet { OnlineID = 1 }) { Size = new Vector2(50) };
             return (button, button.Playing);
         });
+
+        /// <summary>A player who cannot reach the website's own host is moved to another one, which has the previews too.</summary>
+        [Test]
+        public void TestPreviewsFollowTheHost()
+        {
+            var store = new RecordingStore();
+            var endpoints = new EndpointConfiguration { APIUrl = "https://first.invalid", WebsiteUrl = "https://first.invalid" };
+
+            AddStep("load a preview after the move", () =>
+            {
+                endpoints.APIUrl = "https://second.invalid";
+                LoadComponentAsync(new PreviewTrackManager.TrackManagerPreviewTrack(new APIBeatmapSet { OnlineID = 7 }, audio.GetTrackStore(store), endpoints), Add);
+            });
+            AddUntilStep("asked of the new host", () => store.Asked, () => Is.EqualTo("https://second.invalid/previews/7.mp3"));
+        }
+
+        [Resolved]
+        private AudioManager audio { get; set; } = null!;
+
+        private class RecordingStore : IResourceStore<byte[]>
+        {
+            public string? Asked { get; private set; }
+
+            public byte[] Get(string name) => null!;
+            public Task<byte[]> GetAsync(string name, CancellationToken cancellationToken = default) => Task.FromResult<byte[]>(null!);
+
+            public Stream GetStream(string name)
+            {
+                Asked ??= name;
+                return null!;
+            }
+
+            public IEnumerable<string> GetAvailableResources() => Array.Empty<string>();
+
+            public void Dispose()
+            {
+            }
+        }
 
         private void pressTwice(Func<(Drawable, IBindable<bool>)> create)
         {
@@ -109,7 +153,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 private readonly ITrackStore trackStore;
 
                 public TestPreviewTrack(TestPreviewTrackManager manager, IBeatmapSetInfo beatmapSetInfo, ITrackStore trackStore)
-                    : base(beatmapSetInfo, trackStore, string.Empty)
+                    : base(beatmapSetInfo, trackStore, new EndpointConfiguration())
                 {
                     this.manager = manager;
                     this.trackStore = trackStore;

@@ -495,7 +495,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 private readonly ITrackStore trackStore;
 
                 public LocalPreviewTrack(IBeatmapSetInfo beatmapSetInfo, ITrackStore trackStore)
-                    : base(beatmapSetInfo, trackStore, string.Empty)
+                    : base(beatmapSetInfo, trackStore, new EndpointConfiguration())
                 {
                     this.trackStore = trackStore;
                 }

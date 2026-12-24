@@ -92,7 +92,7 @@ namespace typebeat.Game.Audio
         /// Creates the <see cref="TrackManagerPreviewTrack"/>.
         /// </summary>
         protected virtual TrackManagerPreviewTrack CreatePreviewTrack(IBeatmapSetInfo beatmapSetInfo, ITrackStore trackStore) =>
-            new TrackManagerPreviewTrack(beatmapSetInfo, trackStore, endpoints.WebsiteUrl);
+            new TrackManagerPreviewTrack(beatmapSetInfo, trackStore, endpoints);
 
         public partial class TrackManagerPreviewTrack : PreviewTrack
         {
@@ -101,16 +101,16 @@ namespace typebeat.Game.Audio
 
             private readonly IBeatmapSetInfo beatmapSetInfo;
             private readonly ITrackStore trackManager;
-            private readonly string websiteRootUrl;
+            private readonly EndpointConfiguration endpoints;
 
-            // The website root is passed in by the owning manager rather than resolved here:
+            // The endpoints are passed in by the owning manager rather than resolved here:
             // the base class requests the track during its own load, before this class's
             // dependencies would be injected.
-            public TrackManagerPreviewTrack(IBeatmapSetInfo beatmapSetInfo, ITrackStore trackManager, string websiteRootUrl)
+            public TrackManagerPreviewTrack(IBeatmapSetInfo beatmapSetInfo, ITrackStore trackManager, EndpointConfiguration endpoints)
             {
                 this.beatmapSetInfo = beatmapSetInfo;
                 this.trackManager = trackManager;
-                this.websiteRootUrl = websiteRootUrl;
+                this.endpoints = endpoints;
             }
 
             protected override void LoadComplete()
@@ -121,7 +121,8 @@ namespace typebeat.Game.Audio
                     Logger.Log($"A {nameof(PreviewTrack)} was created without a containing {nameof(IPreviewTrackOwner)}. An owner should be added for correct behaviour.");
             }
 
-            protected override Track GetTrack() => trackManager.Get($"{websiteRootUrl}/previews/{beatmapSetInfo.OnlineID}.mp3");
+            // The API's root and not the website's, read at each request: it is the one that moves to the other host when a player cannot reach the first.
+            protected override Track GetTrack() => trackManager.Get($"{endpoints.APIUrl}/previews/{beatmapSetInfo.OnlineID}.mp3");
         }
     }
 }
