@@ -359,5 +359,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(lineAt(editorBeatmap, 1).Line.Original, Is.EqualTo("мир"));
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void MergingWithALineOfNoTypedWordsAddsNoSpace(bool wordlessFirst)
+        {
+            var editorBeatmap = createBeatmap();
+            var wordless = lineAt(editorBeatmap, wordlessFirst ? 0 : 1);
+            var line = wordless.Line;
+
+            wordless.Line = new LyricLine
+            {
+                RawText = string.Empty, Original = "日本", StartTime = line.StartTime, EndTime = line.EndTime, SingEndTime = line.SingEndTime,
+                Units = System.Array.Empty<TimedUnit>(), UnromanisedWords = new[] { new UnromanisedWord(0, "日本", line.StartTime, line.StartTime + 400) },
+            };
+
+            TypeBeatEditorOperations.MergeWithNext(editorBeatmap, lineAt(editorBeatmap, 0));
+
+            var merged = lineAt(editorBeatmap, 0);
+            Assert.That(merged.Line.RawText, Is.EqualTo(wordlessFirst ? "gamma delta" : "alpha beta"));
+            Assert.That(merged.Line.Original, Is.EqualTo(wordlessFirst ? "日本 gamma delta" : "alpha beta 日本"));
+            Assert.That(TypeBeatEditorOperations.AddWord(editorBeatmap, merged, 1, "more"), Is.True, "its words can still be edited");
+        }
     }
 }

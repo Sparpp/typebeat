@@ -2793,7 +2793,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             editorBeatmap.BeginChange();
 
-            string mergedText = a.RawText + " " + b.RawText;
+            // A line of nothing but unromanised words has no text, and brings no space.
+            string mergedText = joined(a.RawText, b.RawText);
 
             setLine(editorBeatmap, hitObject, new LyricLine
             {
@@ -2806,7 +2807,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 Estimated = a.Estimated || b.Estimated,
                 // The originals (backlog 330) join as the texts do; the second line's unromanised
                 // words move behind the first line's words.
-                Original = a.Original == null && b.Original == null ? null : (a.Original ?? a.RawText) + " " + (b.Original ?? b.RawText),
+                Original = a.Original == null && b.Original == null ? null : joined(a.Original ?? a.RawText, b.Original ?? b.RawText),
                 UnromanisedWords = a.UnromanisedWords.Concat(b.UnromanisedWords.Select(w => w with { Position = w.Position + a.Units.Count })).ToArray(),
                 // Both lines' backing vocals (backlog 445) join, each placed anchor re-expressed against
                 // the joined line so the word still pops up over the same moment of it.
@@ -2819,6 +2820,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             renumber(editorBeatmap);
             editorBeatmap.EndChange();
+
+            static string joined(params string[] parts) => string.Join(' ', parts.Where(p => p.Length > 0));
         }
 
         /// <summary>The least span an APPENDED line (one with no following line) is given, see <see cref="AppendSpanFor"/>.</summary>
