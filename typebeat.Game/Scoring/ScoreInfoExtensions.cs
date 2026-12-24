@@ -63,7 +63,7 @@ namespace typebeat.Game.Scoring
                     return scores.OrderByDescending(s => s.MaxCombo).ThenByDescending(s => s.TotalScore);
 
                 case LeaderboardSortMode.Misses:
-                    return scores.OrderBy(s => s.Statistics.GetValueOrDefault(HitResult.Miss, 0)).ThenByDescending(s => s.TotalScore);
+                    return scores.OrderBy(s => s.GetDisplayMissCount()).ThenByDescending(s => s.TotalScore);
 
                 case LeaderboardSortMode.Date:
                     return scores.OrderByDescending(s => s.Date);
