@@ -23,7 +23,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
     /// <see cref="Typeability.StripBackingVocals"/> gives, so the typed lyric is unchanged) and gains a
     /// <c>"backing"</c> array of its ROUND bracketed words (a square bracket is an annotation, dropped
     /// as before: see <see cref="BackingVocals.Extract"/>).</item>
-    /// <item>When the line's <c>words[]</c> pairs one to one with its whitespace tokens and no token mixes
+    /// <item>When the line's <c>words[]</c> pairs one to one with its whitespace tokens (an unromanised word,
+    /// which has no token, set aside) and no token mixes
     /// typed and bracketed text, each bracketed token becomes a backing word at ITS OWN aligner times,
     /// and is taken out of <c>words[]</c>, so the typed words keep their aligner timing (before this,
     /// any bracket sent the whole line to the decoder's interpolation fallback).</item>
@@ -168,16 +169,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         {
             var tokens = classifyTokens(text);
 
-            if (line["words"] is JsonArray wordsArray && wordsArray.Count == tokens.Count && tokens.Count > 0
+            if (line["words"] is JsonArray wordsArray && wordsArray.Count(w => !isUnromanised(w)) == tokens.Count && tokens.Count > 0
                 && tokens.All(t => t.Kind != TokenKind.Mixed)
-                && wordsArray.All(w => w is JsonObject o && o["text"] is JsonValue v && v.TryGetValue(out string? wt) && !string.IsNullOrEmpty(wt)))
+                && wordsArray.All(w => isUnromanised(w) || (w is JsonObject o && o["text"] is JsonValue v && v.TryGetValue(out string? wt) && !string.IsNullOrEmpty(wt))))
             {
                 var backing = new List<BackingVocal>();
                 var typed = new JsonArray();
+                int i = -1;
 
-                for (int i = 0; i < tokens.Count; i++)
+                foreach (JsonNode? node in wordsArray)
                 {
-                    var word = (JsonObject)wordsArray[i]!;
+                    var word = (JsonObject)node!;
+
+                    // It has no token: it keeps its place between the typed words.
+                    if (isUnromanised(word))
+                    {
+                        typed.Add(word.DeepClone());
+                        continue;
+                    }
+
+                    i++;
 
                     if (tokens[i].Kind == TokenKind.Typed)
                     {
@@ -208,6 +219,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
             return (BackingVocals.Place(extraction.Spans, extraction.Main.Length, start, end, double.PositiveInfinity), null);
         }
+
+        /// <summary>A words[] entry the romaniser could not spell: no text beside its original (<see cref="TimingJsonLoader.IsUnromanisedWord"/>).</summary>
+        private static bool isUnromanised(JsonNode? node)
+            => node is JsonObject word && word["original"] is JsonValue original && original.TryGetValue(out string? _)
+               && word["text"] is JsonValue value && value.TryGetValue(out string? text) && text?.Length == 0;
 
         private enum TokenKind { Typed, Backing, Mixed }
 

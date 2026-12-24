@@ -437,6 +437,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(new TypeBeatRuleset().GetSubmissionRefusal(beatmap), Does.Contain("我爱你"));
         }
 
+        /// <summary>A bracket on a line that also holds an unromanised word, which has no token in the line's text.</summary>
+        [Test]
+        public void ABracketBesideAnUnromanisedWordKeepsTheAlignedTimes()
+        {
+            const string json = "{\"version\":2,\"lines\":[{\"text\":\"Hello (oh) 夜空\",\"start_ms\":1000,\"end_ms\":2600,\"words\":["
+                                + "{\"text\":\"Hello\",\"start_ms\":1000,\"end_ms\":1400},{\"text\":\"(oh)\",\"start_ms\":1400,\"end_ms\":1700},{\"text\":\"夜空\",\"start_ms\":1700,\"end_ms\":2600}]}]}";
+
+            var line = load(TimingJsonPostProcess.RomaniseLines(json, "chinese")).Single();
+
+            Assert.That(line.Units.Select(u => (u.Text, u.StartTime, u.EndTime)), Is.EqualTo(new[] { ("Hello", 1000.0, 1400.0) }));
+            Assert.That(line.BackingVocals, Is.EqualTo(new[] { new BackingVocal("oh", 1400, 1700) }));
+            Assert.That(line.UnromanisedWords, Is.EqualTo(new[] { new UnromanisedWord(1, "夜空", 1700, 2600) }));
+        }
+
         [Test]
         public void AMapWithoutFlaggedWordsMaySubmit()
             => Assert.That(new TypeBeatRuleset().GetSubmissionRefusal(package(LyricMapImporter.SynthesizeTimingJsonFromLrc(russian_lrc, "russian")!, "russian").Beatmap), Is.Null);
