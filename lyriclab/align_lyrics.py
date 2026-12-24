@@ -1527,6 +1527,12 @@ def fmt_ts(ms: float, bracket: bool) -> str:
     return f"[{body}]" if bracket else f"<{body}>"
 
 
+# Whether a line of timing.json that was placed without evidence carries "estimated": true (every line of
+# --vocal-mode estimated does). False: no line carries the key. The log and report.txt count and name such
+# lines either way, and nothing in this file reads the mark of a written document.
+MARK_ESTIMATED = True
+
+
 def write_outputs(out_dir: Path, stem: str, audio_name: str, lines: list,
                   song_end_ms: int, meta: dict):
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1565,7 +1571,7 @@ def write_outputs(out_dir: Path, stem: str, audio_name: str, lines: list,
                 "start_ms": ln.start_ms,
                 "end_ms": ln.end_ms,
                 "margin": round(ln.margin, 3),
-                **({"estimated": True} if ln.estimated else {}),
+                **({"estimated": True} if ln.estimated and MARK_ESTIMATED else {}),
                 **({"ref_ms": int(ln.ref_ms)} if ln.ref_ms is not None else {}),
                 "words": [
                     {
@@ -4900,6 +4906,24 @@ def self_test_estimated() -> int:
     sparse = [line(0.0, "ab"), line(None, "cd")]
     flagged = [line(0.0, "ab")]
     even_from_stamps(flagged, [[0]], [(0, 100)], 4.0, 0.0)
+
+    def written(mark):
+        """The "estimated" values of timing.json for a flagged and an unflagged line, whether the other keys are
+        there, and the lines' own flags after it, with MARK_ESTIMATED = mark"""
+        global MARK_ESTIMATED
+        import tempfile
+
+        saved, MARK_ESTIMATED = MARK_ESTIMATED, mark
+        lines = [flagged[0], line(2000.0, "cd")]
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                write_outputs(Path(tmp), "song", "song.mp3", lines, 5000, {})
+                got = json.loads((Path(tmp) / "song.timing.json").read_text(encoding="utf-8"))["lines"]
+        finally:
+            MARK_ESTIMATED = saved
+        return [ln.get("estimated") for ln in got], [sorted(set(ln) - {"estimated"}) for ln in got], [ln.estimated for ln in lines]
+
+    keys = [["end_ms", "margin", "ref_ms", "start_ms", "text", "words"]] * 2
     return _check_all("estimated", [
         # 4 frames a letter and 4 between words, from the stamp plus the lead
         ("estimated: stamp + lead", starts(two, [[0], [1]], [(0, 100), (100, 200)], 4.0, 5.0), [[5, 17], [105]]),
@@ -4911,6 +4935,8 @@ def self_test_estimated() -> int:
         # a sparse section's lines share the window by letter count
         ("estimated: sparse section", starts(sparse, [[0, 1]], [(0, 100)], 4.0, 0.0), [[0], [50]]),
         ("estimated: flagged", flagged[0].estimated, True),
+        ("estimated: the mark in timing.json", written(True), ([True, None], keys, [True, False])),
+        ("estimated: no mark in timing.json, all else as it was", written(False), ([None, None], keys, [True, False])),
     ])
 
 
