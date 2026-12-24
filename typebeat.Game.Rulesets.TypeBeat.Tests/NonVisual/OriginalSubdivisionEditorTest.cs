@@ -61,6 +61,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(hit.Line.Units[0].OriginalSplits, Is.EqualTo(saved.Units[0].OriginalSplits));
         }
 
+        /// <summary>今日 is read as one, so only the mapper's own marker says where it is divided.</summary>
+        [TestCase("今|日", "今|日、")]
+        [TestCase("今|日", "「今|日」")]
+        public void CorrectingAnOriginalKeepsTheDivisionPlacedByHand(string marked, string corrected)
+        {
+            var (map, hit) = create("kyou", marked.Replace("|", ""), new[] { 3 }, new[] { 700d });
+            TypeBeatEditorOperations.SetWordOriginal(map, hit, 0, marked);
+            Assert.That(TypeBeatEditorOperations.OriginalPipeDisplayText(hit.Line, "japanese"), Is.EqualTo(marked));
+            var times = hit.Line.Units[0].SyllableBoundaries;
+
+            Assert.That(TypeBeatEditorOperations.SetWordOriginal(map, hit, 0, corrected), Is.True);
+            Assert.That(hit.Line.Units[0].Original, Is.EqualTo(corrected.Replace("|", "")));
+            Assert.That(TypeBeatEditorOperations.OriginalPipeDisplayText(hit.Line, "japanese"), Is.EqualTo(corrected));
+            Assert.That(hit.Line.Units[0].SyllableBoundaries, Is.EqualTo(times));
+        }
+
         [Test]
         public void RomajiCutsRemainAndOnlyAlignedCutsAppearInTheOriginal()
         {

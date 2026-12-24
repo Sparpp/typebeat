@@ -79,10 +79,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             var visible = unit.Original == null ? Array.Empty<int>()
                 : Gameplay.PausedWord.Cuts(OriginalLyricSubdivisions.Project(unit, language), unit.StartTime, unit.EndTime,
                     Typeability.IsPolyglotTypeCell).ToArray();
+            var links = unit.OriginalSplits;
             unit = LrcParser.WithOriginal(unit, original);
-            // Editing the spelling, or attaching originals, must preserve romaji-only cuts.
+            // Editing the spelling, or attaching originals, must preserve romaji-only cuts, and the links set by hand of cuts that stay where they are.
             if (pipes.SequenceEqual(visible))
-                return unit;
+                return links.Count == 0 ? unit : OriginalLyricSubdivisions.WithExplicit(unit, links);
             var requested = pipes.Select(p => OriginalLyricSubdivisions.TextCut(unit, p, language)).ToArray();
             // A mapper may explicitly link custom spellings which the reading cannot align.
             // Existing inferred/explicit links retain their identity when the source marker moves.
