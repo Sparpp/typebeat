@@ -67,6 +67,11 @@ namespace typebeat.Game.Screens.Select.Legacy
             private DifficultyStatisticsDisplay countStatisticsDisplay = null!;
             private DifficultyStatisticsDisplay difficultyStatisticsDisplay = null!;
 
+            private const float statistics_row_height = 53;
+
+            private Container statisticsRow = null!;
+            private Container statisticsContent = null!;
+
             private CancellationTokenSource? cancellationSource;
 
             public DifficultyDisplay()
@@ -163,13 +168,13 @@ namespace typebeat.Game.Screens.Select.Legacy
                                     }
                                 },
                             }),
-                            new ShearAligningWrapper(new Container
+                            new ShearAligningWrapper(statisticsRow = new Container
                             {
                                 Shear = -OsuGame.SHEAR,
                                 RelativeSizeAxes = Axes.X,
-                                Height = 53,
+                                Height = statistics_row_height,
                                 Padding = new MarginPadding { Bottom = border_weight, Right = border_weight },
-                                Child = new Container
+                                Child = statisticsContent = new Container
                                 {
                                     RelativeSizeAxes = Axes.X,
                                     AutoSizeAxes = Axes.Y,
@@ -442,6 +447,9 @@ namespace typebeat.Game.Screens.Select.Legacy
                 base.Update();
 
                 difficultyText.MaxWidth = Math.Max(nameLine.DrawWidth - mappedByText.DrawWidth - mapperText.DrawWidth - 20, 0);
+
+                // The compact statistics are one under the other, and higher than the row.
+                statisticsRow.Height = Math.Max(statistics_row_height, statisticsContent.DrawHeight + border_weight);
 
                 // Use difficulty colour until it gets too dark to be visible against dark backgrounds.
                 Color4 col = starRatingDisplay.DisplayedStars.Value >= OsuColour.STAR_DIFFICULTY_DEFINED_COLOUR_CUTOFF ? starRatingDisplay.DisplayedDifficultyTextColour : starRatingDisplay.DisplayedDifficultyColour;
