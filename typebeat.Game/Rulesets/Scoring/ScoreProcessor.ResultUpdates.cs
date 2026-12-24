@@ -36,7 +36,7 @@ namespace typebeat.Game.Rulesets.Scoring
                 if (index >= 0)
                 {
                     var previous = hitEvents[index];
-                    hitEvents[index] = new HitEvent(result.TimeOffset, result.GameplayRate, result.Type,
+                    hitEvents[index] = new HitEvent(result.TimeOffset, result.GameplayRate, Ruleset.GetDisplayResultFor(result.Type),
                         result.HitObject, previous.LastHitObject, previous.Position);
                 }
             }
