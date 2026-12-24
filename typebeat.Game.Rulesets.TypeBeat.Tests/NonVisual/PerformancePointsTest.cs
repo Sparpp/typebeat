@@ -42,7 +42,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>A clean-ish reference play: 4 stars, 500 notes, no misses, 90% acc, full combo.</summary>
-        private const double reference_pp = 152.84665964432833; // v29 dials, evaluated outside the game
+        private const double reference_pp = 155.3487757808547; // v29 dials, evaluated outside the game
 
         [Test]
         public void Compute_MatchesAnIndependentlyEvaluatedReferencePlay()
@@ -224,19 +224,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(pp, Is.EqualTo(387.7563549063459).Within(1e-5)); // v29 dials
+                Assert.That(pp, Is.EqualTo(394.1039678336385).Within(1e-5)); // v29 dials
                 Assert.That(pp, Is.GreaterThan(reference_pp));
             });
         }
 
-        [TestCase(0)]
-        [TestCase(5)]
-        public void Compute_TheComboDoesNotChangeThePrice(int misses)
+        [TestCase(500)]
+        [TestCase(3000)]
+        public void Compute_TheComboPaysItsShareOfFivePercentAtEveryLength(int notes)
         {
-            double full = PerformancePoints.Compute(4, 500, difficultCharacters: 500, misses, 0.9, 500, no_mods);
+            double at(int combo) => PerformancePoints.Compute(4, notes, difficultCharacters: 500, 5, 0.9, combo, no_mods);
 
-            foreach (int combo in new[] { -3, 0, 1, 250, 5000 })
-                Assert.That(PerformancePoints.Compute(4, 500, difficultCharacters: 500, misses, 0.9, combo, no_mods), Is.EqualTo(full), $"combo {combo}");
+            Assert.Multiple(() =>
+            {
+                Assert.That(at(notes), Is.EqualTo(at(0) * 1.05).Within(1e-9));
+                Assert.That(at(notes / 2), Is.EqualTo(at(0) * 1.025).Within(1e-9));
+                Assert.That(at(notes * 10), Is.EqualTo(at(notes)), "a combo above the note count earns no more than a full one");
+                Assert.That(at(-3), Is.EqualTo(at(0)));
+            });
+        }
+
+        [Test]
+        public void Compute_TheComboIsMeasuredAgainstTheMinimumInputCountWhenOneIsGiven()
+        {
+            double full = PerformancePoints.Compute(4, 500, difficultCharacters: 500, 0, 0.9, 500, no_mods);
+
+            Assert.That(PerformancePoints.Compute(4, 500, difficultCharacters: 500, 0, 0.9, 800, no_mods, comboNotes: 800), Is.EqualTo(full).Within(1e-9));
+            Assert.That(PerformancePoints.Compute(4, 500, difficultCharacters: 500, 0, 0.9, 500, no_mods, comboNotes: 800), Is.LessThan(full));
         }
 
 
@@ -335,12 +349,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void Compute_IgnoreHitInflationWouldChangeTheAnswer()
         {
             // The reason CountNotes has to exclude it. Line containers are one ignore_hit per LINE, so a 400-note
-            // map with 60 lines would read as 460 "notes" and earn the Flashlight bonus of a longer map.
-            var flashlight = mods(new TypeBeatModFlashlight());
-            double honest = PerformancePoints.Compute(4, 400, difficultCharacters: 400, 0, 0.85, 400, flashlight);
-            double inflated = PerformancePoints.Compute(4, 460, difficultCharacters: 400, 0, 0.85, 400, flashlight);
+            // map with 60 lines would read as 460 "notes" and a full combo would stop counting as one.
+            double honest = PerformancePoints.Compute(4, 400, difficultCharacters: 400, 0, 0.85, 400, no_mods);
+            double inflated = PerformancePoints.Compute(4, 460, difficultCharacters: 400, 0, 0.85, 400, no_mods);
 
-            Assert.That(inflated, Is.GreaterThan(honest * 1.003));
+            Assert.That(inflated, Is.LessThan(honest * 0.995));
         }
 
         #endregion
@@ -593,7 +606,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// pp is a plain product, so a mod multiplier scales the whole price, the miss multiplier included.
+        /// pp is a plain product, so a mod multiplier scales the whole price, the combo bonus included.
         /// </summary>
         [Test]
         public void Compute_AppliesTheModMultiplierToTheWholePrice()
@@ -603,7 +616,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.Multiple(() =>
             {
                 // Five misses over 300 difficult characters, where about two are normal.
-                Assert.That(bare, Is.EqualTo(41.03687658636027).Within(1e-5)); // v29 dials
+                Assert.That(bare, Is.EqualTo(41.37763356869068).Within(1e-5)); // v29 dials
                 Assert.That(PerformancePoints.Compute(3, 300, difficultCharacters: 300, 5, 0.8, 250, mods(new TypeBeatModNoFail())),
                     Is.EqualTo(bare * 0.90).Within(1e-9)); // pp:const no_fail_multiplier=0.90
                 Assert.That(PerformancePoints.Compute(3, 300, difficultCharacters: 300, 5, 0.8, 250, mods(new TypeBeatModLegacyFletcher())),

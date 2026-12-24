@@ -16,8 +16,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
     /// website's <c>docs/pp.md</c>; every constant below is pinned there and must not drift.
     ///
     /// <code>
-    /// pp = 11.24 * SR_eff^2.20
+    /// pp = 10.88 * SR_eff^2.20
     ///      * missMultiplier(misses, difficult)             misses, against the map's DIFFICULT characters
+    ///      * (1 + 0.05 * maxCombo/comboNotes)              up to 5% for the share of the map held in one combo
     ///      * accuracyShare(acc) * knee(acc)                timing quality, DEPARTURE 5
     ///      * modMult
     ///      * shortMapMultiplier(playedDurationSeconds)     0.40 to 1 below one minute
@@ -33,7 +34,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
     ///
     /// <list type="number">
     /// <item><description>THE TYPO TERM IS GONE. A wrong keypress the player recovered from costs
-    /// nothing: the price is the rating, misses, timing and mods alone. The
+    /// nothing: the price is the rating, misses, combo, timing and mods alone. The
     /// typo COUNT is still derived by <see cref="CountNotes"/> for the surfaces that display it,
     /// but nothing here reads it.</description></item>
     /// <item><description>MISSES ARE JUDGED AGAINST THE MAP'S HARD PARTS (v29).
@@ -47,8 +48,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
     /// <see cref="miss_forgiveness"/> keeps the first few misses from costing too much. The second
     /// factor falls quickly once a large share of the difficult characters was missed, and is what
     /// prices a run that mostly dropped them down to nothing.</description></item>
-    /// <item><description>THERE IS NO COMBO BONUS (v29). The miss multiplier already pays a long clean run
-    /// for its length, so where the misses fell no longer matters, only how many there were.</description></item>
+    /// <item><description>THE COMBO BONUS IS SMALL AND DOES NOT READ LENGTH (v29). It pays
+    /// <see cref="combo_bonus"/> times the share of the map held in the longest combo, whatever the map's
+    /// length, because the miss multiplier already pays a long clean run for its length.</description></item>
     /// </list>
     ///
     /// <para>
@@ -362,17 +364,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// </summary>
         /// <summary>
         /// v29 pairs with difficulty v21. Misses are compared with a normal count for the map's hard
-        /// parts, which replaces the miss_exponent (15.5) and count_power (1.2) curve AND the combo
-        /// bonus (0.6% per 200 cells, capped at 6%, 1.5x on a full combo). Hard Rock moves from a flat
+        /// parts, which replaces the miss_exponent (15.5) and count_power (1.2) curve . The combo
+        /// bonus (0.6% per 200 cells, capped at 6%, 1.5x on a full combo) becomes 5% times the share of
+        /// the map held in one combo, at every length. Hard Rock moves from a flat
         /// 1.08x multiplier into the star rating, in proportion to the timing windows it adds. scale is
-        /// re-anchored 11.75 to 11.24, which keeps the mean of the top 100 plays where it was. Every
+        /// re-anchored 11.75 to 10.88, which keeps the mean of the top 100 plays within 1% of where it was. Every
         /// stored row is repriced.
         /// </summary>
         public const int VERSION = 29;
 
         // ---- formula constants (v29 calibrated dials) ----
 
-        private const double scale = 11.24;             // C: global scale, re-anchored for the v29 miss multiplier
+        private const double scale = 10.88;             // C: global scale, re-anchored for the v29 miss multiplier and combo bonus
         private const double sr_exponent = 2.20;
 
         /// <summary>The misses a typical play of a 4 star or harder map makes per 1000 difficult characters.</summary>
@@ -386,6 +389,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
 
         /// <summary>The power on the share of the difficult characters that was NOT missed.</summary>
         private const double miss_guard = 2.5;
+
+        /// <summary>
+        /// What a full combo adds to the price, as a fraction of it. A shorter combo earns the same share of this as
+        /// it covers of the map, so breaking it anywhere costs at most 5% and the length of the map does not matter.
+        /// </summary>
+        private const double combo_bonus = 0.05;
 
         // DEPARTURE 5 (v23). The accuracy SHAPE, replacing the shipped acc^accuracy_exponent.
         // Accuracy is rescaled onto [acc_floor, 1] and run through a normalised exponential,
@@ -453,7 +462,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// RETAINED, UNUSED BY THE SHIPPED FORMULA. The v21 combo bonus (backlog 270) was
         /// <c>maxcombo/notes · max(0, combo_bonus_slope · (SR_eff − combo_bonus_zero))</c>, a
         /// number of pp ADDED to the finished product: 25 pp for a full combo at 3 stars, 50 at 5
-        /// and 75 at 7. v22 replaced it with a percentage bonus, v29 removed combo from the price, and nothing in this file
+        /// and 75 at 7. v22 replaced it with a percentage bonus (now <see cref="combo_bonus"/>), and nothing in this file
         /// reads this constant or <see cref="combo_bonus_zero"/> any more.
         ///
         /// <para>Both stay declared because <c>docs/pp.md</c> pins every constant here and
@@ -1105,10 +1114,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// <summary>
         /// pp for one play. <paramref name="starRating"/> is the play's EFFECTIVE rating
         /// (<see cref="StarsFor"/>), <paramref name="accuracy"/> the standardised hit accuracy and
-        /// <paramref name="maxCombo"/> the highest combo reached, which no longer changes the price.
+        /// <paramref name="maxCombo"/> the highest combo reached.
         ///
-        /// <para>Inputs are clamped rather than trusted: misses into <c>[0, notes]</c> and
-        /// accuracy into <c>[0, 1]</c>. The combo and the typo count are not read. The result is guaranteed finite and non-negative.</para>
+        /// <para>Inputs are clamped rather than trusted: misses into <c>[0, notes]</c>, combo into
+        /// the minimum-input combo count (normally the note count) and accuracy into <c>[0, 1]</c>. The typo count is not read. The result is guaranteed finite and non-negative.</para>
         ///
         /// <para>Difficulty is rated at the played rate. The separate short-map factor uses
         /// <paramref name="playedDurationSeconds"/>, already divided by that rate. An unknown
@@ -1155,10 +1164,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             // it is exactly 1 and the curve is the whole of the accuracy shape.
             double timing = AccuracyShare(accuracy) * AccuracyKnee(accuracy);
 
-            // NOTHING HERE READS THE COMBO (v29). maxCombo and comboNotes stay on the signature so the call
-            // sites read unchanged, exactly as the typo count does.
+            // The combo counts as a share of the most the play could hold: the note count, unless a Japanese
+            // Polyglot play passes its minimum-input full combo.
+            int comboMaximum = Math.Max(1, comboNotes ?? notes);
+            double comboMultiplier = 1 + combo_bonus * Math.Clamp(maxCombo, 0, comboMaximum) / comboMaximum;
+
             int memoryNotes = EffectiveMemoryNotes(notes, uniqueMemorizableCharacters);
-            double pp = scale * difficulty * missMultiplier * timing * ModMultiplier(mods, memoryNotes) * ShortMapMultiplier(playedDurationSeconds);
+            double pp = scale * difficulty * missMultiplier * comboMultiplier * timing * ModMultiplier(mods, memoryNotes) * ShortMapMultiplier(playedDurationSeconds);
 
             return double.IsFinite(pp) && pp > 0 ? pp : 0;
         }
