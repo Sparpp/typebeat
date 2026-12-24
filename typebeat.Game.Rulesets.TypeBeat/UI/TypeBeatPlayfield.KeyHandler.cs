@@ -276,6 +276,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     // A composition the pause cut off is gone; the IME starts clean on resume.
                     imeComposition = string.Empty;
                     playfield.setImeComposition(imeComposition);
+                    forgetSpaces();
                 }
                 else
                 {
@@ -328,18 +329,71 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 base.Dispose(isDisposing);
             }
 
-            private void onImeComposition(string text, int selectionStart, int selectionLength) => Schedule(() =>
-            {
-                imeComposition = text ?? string.Empty;
-                playfield.setImeComposition(imeComposition);
-            });
+            private void onImeComposition(string text, int selectionStart, int selectionLength) => Schedule(() => showComposition(text ?? string.Empty));
 
             private void onTextCommitted(string text) => Schedule(() =>
             {
-                imeComposition = string.Empty;
-                playfield.setImeComposition(imeComposition);
+                showComposition(string.Empty);
                 TypeCommittedText(text, Math.Round(Time.Current));
             });
+
+            private void showComposition(string text)
+            {
+                if (imeComposition.Length > 0 && text.Length == 0)
+                    compositionEnded = pairingNow;
+
+                imeComposition = text;
+                playfield.setImeComposition(imeComposition);
+            }
+
+            /// <summary>
+            /// When an open composition last kept the spacebar, on <see cref="pairingClock"/>. A Korean input method takes that
+            /// press as the end of the syllable AND as the space after it, which it then commits as text; a Japanese or
+            /// Chinese one converts with it and commits none.
+            /// </summary>
+            private double spaceKeptByIme = double.NegativeInfinity;
+
+            /// <summary>When a composition last ended with no spacebar press since: a space committed right then ended it, and its press may never come.</summary>
+            private double compositionEnded = double.NegativeInfinity;
+
+            /// <summary>When a committed space was last typed with no press behind it, which may still be on its way.</summary>
+            private double spaceAheadOfItsKey = double.NegativeInfinity;
+
+            private void forgetSpaces() => spaceKeptByIme = compositionEnded = spaceAheadOfItsKey = double.NegativeInfinity;
+
+            /// <summary>Notes a fresh press of the spacebar in an IME play. Returns whether its space has been typed already, by its text.</summary>
+            private bool imeSpaceKeyDown()
+            {
+                bool alreadyTyped = pairingNow - spaceAheadOfItsKey <= pairing_grace_ms;
+
+                forgetSpaces();
+
+                if (!alreadyTyped && imeComposition.Length > 0)
+                    spaceKeptByIme = pairingNow;
+
+                return alreadyTyped;
+            }
+
+            /// <summary>
+            /// A space the input method committed: the word space when it ended a composition, and otherwise the text of a
+            /// spacebar press, which has typed it by its key (or is about to).
+            /// </summary>
+            private void typeSpaceEndingComposition(double time)
+            {
+                bool keptByIme = pairingNow - spaceKeptByIme <= pairing_grace_ms;
+
+                if (!keptByIme && pairingNow - compositionEnded > pairing_grace_ms)
+                    return;
+
+                forgetSpaces();
+
+                if (!keptByIme)
+                    spaceAheadOfItsKey = pairingNow;
+
+                // What the spacebar does with no composition open.
+                var route = TypeBeatKeyGate.Route(keyPlay, new TypeBeatKeyPress(Key.Space, false, false, false, false, false, null));
+                perform(TypeBeatKeyGate.Decide(TypeBeatKeyLine.Of(engine, time, playfield.CurrentRetypeSelection is not null), route), route, time);
+            }
 
             /// <summary>
             /// Types a piece of COMMITTED text under the Polyglot mod: every character it carries
@@ -347,7 +401,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// nothing outside the BMP) is one ordinary <see cref="TypingEngine.ProcessKey"/> call at
             /// the one timestamp the commit arrived at, recorded exactly as a key press is, so a
             /// multi-character commit replays as the same run of frames. A SPACE from text input is
-            /// ignored: the spacebar is a gesture and arrives through <see cref="OnKeyDown"/>. The
+            /// ignored: the spacebar is a gesture and arrives through <see cref="OnKeyDown"/>, unless it
+            /// ended a composition (<see cref="typeSpaceEndingComposition"/>). The
             /// rest goes through the same gates as Latin text (<see cref="typeCharacters"/>).
             /// </summary>
             internal void TypeCommittedText(string text, double time)
@@ -364,6 +419,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 engine.Update(time, wpmClockRate(gameplayClock, editorPlayback));
 
                 typeCharacters(PolyglotText.InputCharacters(text).Where(c => c != ' '), time);
+
+                if (text.EndsWith(' '))
+                    typeSpaceEndingComposition(time);
             }
 
             #endregion
@@ -1168,6 +1226,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 if (repeatingKey != null && !e.Repeat && e.Key != repeatingKey && !isModifier(e.Key))
                     dropHeldKeyRepeats();
+
+                if (usesIme && e.Key == Key.Space && !e.Repeat && imeSpaceKeyDown())
+                    return true;
 
                 var route = TypeBeatKeyGate.Route(keyPlay, pressOf(e));
 

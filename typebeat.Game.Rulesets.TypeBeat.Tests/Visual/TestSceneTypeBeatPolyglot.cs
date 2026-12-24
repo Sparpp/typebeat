@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -11,6 +12,7 @@ using osu.Framework.Input.Bindings;
 using osu.Framework.Testing;
 using osuTK.Input;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
@@ -50,6 +52,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             if (finishedLineMap)
                 return createFinishedLineBeatmap(beatmap);
+
+            if (koreanMap)
+                return createKoreanBeatmap(beatmap);
 
             var line = new LyricLine
             {
@@ -156,6 +161,118 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
+        /// A Korean input method takes Space as the end of the syllable being composed and as the space after it. The space is
+        /// typed once, whichever of the press, the syllable and the space's own text comes first, and with or without the press.
+        /// </summary>
+        [TestCase("key,result,space")]
+        [TestCase("result,key,space")]
+        [TestCase("result,space")]
+        [TestCase("key,result with space")]
+        [TestCase("result with space")]
+        [TestCase("result,later,key,space")]
+        [TestCase("result,space,later,key")]
+        public void TestASpaceThatEndsAKoreanSyllableIsTypedOnce(string order)
+        {
+            loadKorean();
+
+            AddStep("compose 가", () => os.TriggerImeComposition("가", 1, 0));
+            AddUntilStep("the composition is shown", () => shownComposition == "가");
+
+            sendInOrder(order.Split(','));
+            AddUntilStep("the syllable and one space", () => typed, () => Is.EqualTo("ㄱㅏ "));
+            AddWaitStep("let an update pass", 3);
+
+            AddStep("release the pairing's grace", () => playfield.FreezePairingClock(false));
+            AddStep("compose 나 and commit it", () =>
+            {
+                os.TriggerImeComposition("나", 1, 0);
+                os.TriggerImeResult("나");
+            });
+            AddUntilStep("the next word lands on its own cells", () => typed, () => Is.EqualTo("ㄱㅏ ㄴㅏ"));
+            AddAssert("no mistake", () => engine.Mistypes, () => Is.Zero);
+        }
+
+        /// <summary>A Space that converts, and commits no space, types none; nor does the text of an ordinary Space type a second one.</summary>
+        [Test]
+        public void TestASpaceTheImeConvertsWithTypesNone()
+        {
+            loadKorean();
+
+            AddStep("compose 가", () => os.TriggerImeComposition("가", 1, 0));
+            AddUntilStep("the composition is shown", () => shownComposition == "가");
+            sendInOrder("key", "result");
+            AddUntilStep("the syllable is typed", () => typed, () => Is.EqualTo("ㄱㅏ"));
+            AddWaitStep("let an update pass", 3);
+            AddAssert("no space", () => typed, () => Is.EqualTo("ㄱㅏ"));
+
+            sendInOrder("key", "space");
+            AddUntilStep("a Space with nothing composed is typed", () => typed, () => Is.EqualTo("ㄱㅏ "));
+            AddWaitStep("let an update pass", 3);
+            AddAssert("once", () => typed, () => Is.EqualTo("ㄱㅏ "));
+        }
+
+        [Resolved]
+        private LyricFontManager lyricFonts { get; set; } = null!;
+
+        private void loadKorean()
+        {
+            AddStep("the Korean map", () =>
+            {
+                koreanMap = true;
+                language = BeatmapLanguage.Korean;
+            });
+            // Finding a system font for a script can take longer than a load is waited for, on its first map.
+            AddStep("find a hangul font", () => lyricFonts.EnsureCoverage("가나ㄱㅏㄴ"));
+            loadWith(new TypeBeatModPolyglot());
+            AddUntilStep("line 0 active", () => engine.ActiveLineIndex == 0);
+            AddStep("hold the pairing's real-time grace", () => playfield.FreezePairingClock(true));
+        }
+
+        /// <summary>What the input method sends for one press of Space, in the order given; "later" lets updates run in between.</summary>
+        private void sendInOrder(params string[] events)
+        {
+            int later = Array.IndexOf(events, "later");
+
+            if (later >= 0)
+            {
+                sendInOrder(events[..later]);
+                AddWaitStep("a moment later", 3);
+                sendInOrder(events[(later + 1)..]);
+                return;
+            }
+
+            AddStep(string.Join(", ", events), () =>
+            {
+                foreach (string e in events)
+                {
+                    switch (e)
+                    {
+                        case "key":
+                            os.CommitOnNextPress(null);
+                            InputManager.Key(Key.Space);
+                            break;
+
+                        case "result":
+                            os.TriggerImeResult("가");
+                            break;
+
+                        case "result with space":
+                            os.TriggerImeResult("가 ");
+                            break;
+
+                        case "space":
+                            os.Text(" ");
+                            break;
+                    }
+                }
+            });
+        }
+
+        private string shownComposition => playfield.ChildrenOfType<LyricStage>().Single().ImeComposition;
+
+        private string typed => string.Concat(keystrokes.Select(f => f.Character));
+
+        /// <summary>
         /// The finished-line gate the Latin path has always had, on the IME path (G2-007): a commit on
         /// a typed-out line is a letter only as the typed-through newline, which rides the manual
         /// newline setting. With it on the commit hands the line on (the next line awaits its window,
@@ -192,6 +309,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         /// <summary>Whether the next load uses <see cref="createFinishedLineBeatmap"/> rather than the default map.</summary>
         private bool finishedLineMap;
+
+        /// <summary>Whether the next load uses <see cref="createKoreanBeatmap"/> rather than the default map.</summary>
+        private bool koreanMap;
         private BeatmapLanguage language;
 
         public override void SetUpSteps()
@@ -199,6 +319,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("the default map", () =>
             {
                 finishedLineMap = false;
+                koreanMap = false;
                 layout.LeftOfTheOne = null;
                 language = BeatmapLanguage.Unspecified;
             });
@@ -232,12 +353,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             return beatmap;
         }
 
+        /// <summary>"ga na" (played as "가 나") with a window long enough to type it out.</summary>
+        private static IBeatmap createKoreanBeatmap(Beatmap beatmap)
+        {
+            var line = new LyricLine
+            {
+                RawText = "ga na",
+                StartTime = 0,
+                EndTime = 600000,
+                SingEndTime = 300000,
+                Units = new[]
+                {
+                    new TimedUnit { Text = "ga", StartTime = 0, EndTime = 150000, Original = "가" },
+                    new TimedUnit { Text = "na", StartTime = 150000, EndTime = 300000, Original = "나" },
+                },
+            };
+
+            beatmap.HitObjects.Add(new TypeBeatHitObject { StartTime = 0, LineIndex = 0, Line = line, Granularity = TimingGranularity.Word });
+            return beatmap;
+        }
+
         private TypeBeatRulesetConfigManager config => (TypeBeatRulesetConfigManager)RulesetConfigs.GetConfigFor(new TypeBeatRuleset())!;
 
         /// <summary>The recorded keystrokes, without the CONFIG header frames the recorder stamps ahead of the first one.</summary>
         private List<TypeBeatReplayFrame> keystrokes => Player.GameplayState.Score.Replay.Frames.OfType<TypeBeatReplayFrame>().Where(f => !f.IsConfig && !f.IsConfigExtended && !f.IsKeyEvent).ToList();
 
         private EmulatedTextInput os => ((KeycapManualInputManager)InputManager).TextInput;
+
+        private TypeBeatPlayfield playfield => (TypeBeatPlayfield)Player.DrawableRuleset.Playfield;
 
         private TypingEngine engine => ((TypeBeatPlayfield)Player.DrawableRuleset.Playfield).Engine;
 
