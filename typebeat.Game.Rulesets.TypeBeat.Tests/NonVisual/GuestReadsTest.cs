@@ -96,28 +96,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             => Assert.That(APIBeatmapMetadataSource.IsAvailableIn(state), Is.EqualTo(available));
 
         /// <summary>
-        /// A guest's failed lookup clears the map's online state only on the server's own "not found"; a lookup
-        /// that never got an answer (no network, a server that refuses anonymous reads) leaves the map alone.
-        /// A signed-in lookup keeps its old rule, where every failure is the verdict.
+        /// A failed lookup clears the map's online state only on the server's own "not found"; a lookup
+        /// that never got an answer (no network, a server that refuses anonymous reads or is restarting) leaves the map alone.
         /// </summary>
         [Test]
-        public void OnlyANotFoundIsAVerdictForAGuestLookup()
+        public void OnlyANotFoundIsAVerdict()
         {
             var notFound = new APIException("not found", null, HttpStatusCode.NotFound);
             var bareNotFound = new WebException(nameof(HttpStatusCode.NotFound));
             var refused = new APIException("authentication failed", null, HttpStatusCode.Unauthorized);
             var noNetwork = new System.Net.Http.HttpRequestException("No such host is known.");
+            var restarting = new WebException(nameof(HttpStatusCode.BadGateway));
 
             Assert.Multiple(() =>
             {
-                Assert.That(APIBeatmapMetadataSource.IsNotFoundVerdict(APIState.Offline, notFound), Is.True);
-                Assert.That(APIBeatmapMetadataSource.IsNotFoundVerdict(APIState.Offline, bareNotFound), Is.True);
-                Assert.That(APIBeatmapMetadataSource.IsNotFoundVerdict(APIState.Offline, refused), Is.False);
-                Assert.That(APIBeatmapMetadataSource.IsNotFoundVerdict(APIState.Offline, noNetwork), Is.False);
-                Assert.That(APIBeatmapMetadataSource.IsNotFoundVerdict(APIState.Offline, null), Is.False);
-
-                Assert.That(APIBeatmapMetadataSource.IsNotFoundVerdict(APIState.Online, noNetwork), Is.True);
-                Assert.That(APIBeatmapMetadataSource.IsNotFoundVerdict(APIState.Online, refused), Is.True);
+                Assert.That(APIBeatmapMetadataSource.IsNotFoundVerdict(notFound), Is.True);
+                Assert.That(APIBeatmapMetadataSource.IsNotFoundVerdict(bareNotFound), Is.True);
+                Assert.That(APIBeatmapMetadataSource.IsNotFoundVerdict(refused), Is.False);
+                Assert.That(APIBeatmapMetadataSource.IsNotFoundVerdict(noNetwork), Is.False);
+                Assert.That(APIBeatmapMetadataSource.IsNotFoundVerdict(restarting), Is.False);
+                Assert.That(APIBeatmapMetadataSource.IsNotFoundVerdict(null), Is.False);
             });
         }
 

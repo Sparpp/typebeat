@@ -36,29 +36,19 @@ namespace typebeat.Game.Beatmaps
         /// map's online state, rather than a lookup that never got an answer.
         /// </summary>
         /// <remarks>
-        /// A signed-in lookup has always treated every failure as the verdict, and still does: an
-        /// <see cref="APIState.Online"/> session has just reached the server. A GUEST lookup must not. A guest is
-        /// <see cref="APIState.Offline"/> whether or not there is any network, so the cases a session's own
-        /// state used to screen out (no connection at all, a server that refuses anonymous lookups) all arrive
-        /// here, and reading them as "not online" would wipe the online id of every map a guest imports with
-        /// the network down, which no later lookup recovers (the reprocess pass only revisits maps that still
-        /// HAVE an online id). Only a 404 is a verdict; anything else reports the source unavailable, so the
-        /// lookup leaves the map exactly as its file states.
+        /// Only a 404 is a verdict, for a guest and a signed-in player alike. A lookup also fails with no network, on a
+        /// server that refuses it, and while the site restarts, when a session still reads <see cref="APIState.Online"/>.
+        /// Reading those as "not online" would wipe the online id of every map looked up meanwhile, which no later lookup
+        /// recovers (the reprocess pass only revisits maps that still HAVE an online id). They report the source
+        /// unavailable instead, so the lookup leaves the map as it is.
         /// </remarks>
-        internal static bool IsNotFoundVerdict(APIState stateAtLookup, Exception? failure)
-        {
-            if (stateAtLookup != APIState.Offline)
-                return true;
-
-            return failure is APIException { StatusCode: HttpStatusCode.NotFound }
-                   || (failure is WebException webException && webException.Message == nameof(HttpStatusCode.NotFound));
-        }
+        internal static bool IsNotFoundVerdict(Exception? failure)
+            => failure is APIException { StatusCode: HttpStatusCode.NotFound }
+               || (failure is WebException webException && webException.Message == nameof(HttpStatusCode.NotFound));
 
         public bool TryLookup(BeatmapInfo beatmapInfo, out OnlineBeatmapMetadata? onlineMetadata)
         {
-            var stateAtLookup = api.State.Value;
-
-            if (!IsAvailableIn(stateAtLookup))
+            if (!Available)
             {
                 onlineMetadata = null;
                 return false;
@@ -80,7 +70,7 @@ namespace typebeat.Game.Beatmaps
                 {
                     logForModel(beatmapInfo.BeatmapSet, $@"Online retrieval failed for {beatmapInfo}");
                     onlineMetadata = null;
-                    return IsNotFoundVerdict(stateAtLookup, req.FailureException);
+                    return IsNotFoundVerdict(req.FailureException);
                 }
 
                 var res = req.Response;

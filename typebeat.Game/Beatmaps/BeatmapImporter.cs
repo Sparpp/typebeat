@@ -309,6 +309,11 @@ namespace typebeat.Game.Beatmaps
             foreach (int id in beatmapIds)
                 existingBeatmaps.AddRange(realm.All<BeatmapInfo>().Where(b => b.OnlineID == id));
 
+            // an earlier copy of this same set gives its IDs up in PreImport. the new copy keeps the ones in its files, so it stays linked
+            // when the lookup gets no answer, and the reprocess pass looks it up again.
+            if (beatmapSet.OnlineID > 0)
+                existingBeatmaps.RemoveAll(b => b.BeatmapSet?.OnlineID == beatmapSet.OnlineID);
+
             if (existingBeatmaps.Any())
             {
                 // reset the import ids (to force a re-fetch) *unless* they match the candidate CheckForExisting set.
