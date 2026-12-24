@@ -193,6 +193,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the play has the text input", () => ((KeycapManualInputManager)InputManager).TextInput.IsActive);
         }
 
+        /// <summary>
+        /// Autoplay turned on part-way through a line types the letters still to come, each on its own cell, whether the mapper is
+        /// behind the song or ahead of it.
+        /// </summary>
+        [TestCase(0)]
+        [TestCase(8)]
+        public void TestAutoplayTakesOverInTheMiddleOfALine(int typed)
+        {
+            int from = 0;
+
+            startTestPlay();
+            AddUntilStep("the first line is open", () => playfield()!.Engine.ActiveLineIndex == 0);
+            AddStep($"type {typed} letters", () =>
+            {
+                foreach (char c in "never gonna"[..typed])
+                    playfield()!.Engine.ProcessKey(c, playfield()!.Engine.LastUpdateTime!.Value);
+            });
+            AddUntilStep("into the first word", () => playfield()!.Engine.LastUpdateTime > 1300);
+
+            press(GlobalAction.EditorTestPlayToggleAutoplay);
+            AddStep("note where it took over", () => from = playfield()!.Engine.CaretIndex);
+            AddAssert("past the letters sung or typed", () => from >= Math.Max(1, typed));
+
+            AddUntilStep("the second line was typed", () => playfield()?.Engine.Lines[1].Cells.Where(c => c.IsTypeable).All(c => c.State == CellState.Correct) == true);
+            AddAssert("and the rest of the first", () => playfield()!.Engine.Lines[0].Cells.Where((c, i) => i >= from && c.IsTypeable).All(c => c.State == CellState.Correct));
+            AddAssert("with no wrong key", () => playfield()!.Engine.Mistypes, () => Is.Zero);
+        }
+
         private DrawableTypeBeatRuleset ruleset() => editorPlayer()!.ChildrenOfType<DrawableTypeBeatRuleset>().Single();
 
         private void startTestPlay()

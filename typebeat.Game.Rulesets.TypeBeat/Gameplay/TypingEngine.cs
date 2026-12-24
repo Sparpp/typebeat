@@ -130,6 +130,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             playStartPending = true;
         }
 
+        /// <summary>
+        /// Moves the caret forward to a cell without typing what lies between, for the editor's autoplay taking over a test play
+        /// part-way: its presses are for their own cells, wherever the mapper had got to. The cells passed over are left as they
+        /// are, for their line's end. Never moves back.
+        /// </summary>
+        internal void SkipCaretTo(int lineIndex, int cellIndex)
+        {
+            if (activeLineIndex == -1 || lineIndex >= lines.Count)
+                return;
+
+            // The start of a later line is reached the way it always is, from the end of the line before.
+            if (lineIndex > activeLineIndex && !lines[lineIndex].Cells.Take(cellIndex).Any(c => c.IsTypeable))
+                cellIndex = lines[--lineIndex].Cells.Count;
+
+            if (lineIndex < activeLineIndex || (lineIndex == activeLineIndex && cellIndex <= caretIndex))
+                return;
+
+            bool lineChanged = lineIndex != activeLineIndex;
+
+            clearJapanesePending();
+            activeLineIndex = lineIndex;
+            caretIndex = cellIndex;
+
+            if (lineChanged)
+                raise(LineActivated, activeLineIndex);
+        }
+
         /// <summary>Current run of consecutive rejected wrong keys; any accepted char resets it to 0.</summary>
         public int ConsecutiveWrongKeys => consecutiveWrongKeys;
 

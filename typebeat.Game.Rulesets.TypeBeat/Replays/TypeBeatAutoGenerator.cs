@@ -136,8 +136,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
             // The end of the hold autoplay's last held press opened, while it is still down.
             double holdUntil = double.NegativeInfinity;
 
+            int lineIndex = -1;
+
             foreach (var lineObject in lineObjects)
             {
+                lineIndex++;
+
                 // A Polyglot play (backlog 331) is stamped on the line objects by the mod, so the frames
                 // follow the original-script cells the engine will judge. Shorthand likewise, and
                 // Spaceless, whose completed spaces are not typeable, so the loop below presses none.
@@ -175,7 +179,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
                                 {
                                     double time = start + (end - start) * (key - inputOffset) / Math.Max(1, inputEnd - inputOffset - 1);
                                     lastTime = Math.Max(lastTime, time);
-                                    Frames.Add(new TypeBeatReplayFrame(lastTime, input[key]));
+                                    Frames.Add(c == i && key == 0 ? new AutoplayFrame(lastTime, input[key], lineIndex, i) : new TypeBeatReplayFrame(lastTime, input[key]));
                                 }
                                 inputOffset = inputEnd;
                             }
@@ -191,7 +195,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
                     // fixed letter rather than the authoring marker (which would be rejected, as a
                     // space would); the frame stays inside the a-z surface the .osr mapping is
                     // pinned on, and the marker never reaches the display as a "typed" char.
-                    Frames.Add(new TypeBeatReplayFrame(pressTimes[i], cell.IsFreestyle ? Typeability.FREESTYLE_AUTO_CHAR : cell.Expected));
+                    Frames.Add(new AutoplayFrame(pressTimes[i], cell.IsFreestyle ? Typeability.FREESTYLE_AUTO_CHAR : cell.Expected, lineIndex, i));
                 }
             }
 
@@ -216,6 +220,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
 
                 if (japanese)
                     Frames.Insert(Frames.Count - 1, new TypeBeatReplayFrame(Frames[^1].Time, TypeBeatReplayFrame.JAPANESE_ALIGNMENT));
+            }
+        }
+
+        /// <summary>
+        /// The press autoplay types a cell with, or the first of those that type a Japanese reading, knowing which cell that is
+        /// (the line in the engine's order). In memory only: stored, it is a frame like any other.
+        /// </summary>
+        internal sealed class AutoplayFrame : TypeBeatReplayFrame
+        {
+            public readonly int Line;
+            public readonly int Cell;
+
+            public AutoplayFrame(double time, char character, int line, int cell)
+                : base(time, character)
+            {
+                Line = line;
+                Cell = cell;
             }
         }
 
