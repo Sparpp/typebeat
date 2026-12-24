@@ -457,6 +457,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the header is on the bar", () => barHeader?.IsLoaded == true);
             AddUntilStep("the eye is left of the buttons", () => eye.ScreenSpaceDrawQuad.TopRight.X <= Game.Toolbar.ChildrenOfType<ToolbarMusicButton>().Single().ScreenSpaceDrawQuad.TopLeft.X + 0.5f);
             AddAssert("and right of the heading", () => eye.ChildrenOfType<SpriteIcon>().Single().ScreenSpaceDrawQuad.TopLeft.X > barHeadings().Single().ScreenSpaceDrawQuad.TopRight.X);
+            AddUntilStep("the heading is not over the scope", () => !barHeadings().Single().IsPresent
+                                                                 || barHeader!.ChildrenOfType<BeatmapRankingArea.ScopeDropdown.TextHeader>().Single().ScreenSpaceDrawQuad.TopRight.X <= barHeadings().Single().ScreenSpaceDrawQuad.TopLeft.X);
+
+            if (uiScale == 1)
+                AddAssert("and it is there", () => barHeadings().Single().IsPresent);
         }
 
         private BeatmapRankingArea.Header? barHeader => Game.Toolbar.ChildrenOfType<BeatmapRankingArea.Header>().SingleOrDefault();

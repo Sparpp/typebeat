@@ -36,6 +36,7 @@ namespace typebeat.Game.Screens.Select
 
             private SectionHeading heading = null!;
             private Container controls = null!;
+            private ScopeDropdown scopeDropdown = null!;
             private VisibilityButton visibilityButton = null!;
 
             private bool controlsShown = true;
@@ -102,7 +103,7 @@ namespace typebeat.Game.Screens.Select
                                         Font = OsuFont.Style.Body,
                                         Colour = colourProvider.Content2,
                                     },
-                                    new ScopeDropdown
+                                    scopeDropdown = new ScopeDropdown
                                     {
                                         Width = 120,
                                         Items = Enum.GetValues<BeatmapLeaderboardScope>(),
@@ -138,6 +139,10 @@ namespace typebeat.Game.Screens.Select
 
                 X = Math.Min(0, roomForTheButton - (visibilityButton.DrawWidth - visibilityButton.X));
                 controls.Padding = new MarginPadding { Right = Math.Max(0, CoveredAtTheRight + X) };
+
+                // On a narrow screen the heading would lie over which scores are shown, and neither could be read.
+                float scopeEnd = ToLocalSpace(scopeDropdown.WordQuad.TopRight).X;
+                heading.Alpha = controlsShown && scopeEnd > (DrawWidth - heading.DrawWidth) / 2 ? 0 : 1;
             }
         }
     }

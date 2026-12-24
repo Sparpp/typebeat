@@ -83,6 +83,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the scores start below them", () => topOf(leaderboard), () => Is.GreaterThanOrEqualTo(controls().Append(headingText).Max(bottomOf)));
         }
 
+        /// <summary>
+        /// The panel is 426 wide at 16:9, 314 at 4:3 and on a phone, and narrower still with a large interface.
+        /// </summary>
+        [Test]
+        public void TestTheHeadingIsNotDrawnOverTheScope([Values(426, 314, 258)] float width, [Values] BeatmapLeaderboardScope scope)
+        {
+            add(true);
+            AddStep($"{width} wide", () => area.Parent!.Width = width);
+            AddStep($"show {scope}", () => area.ChildrenOfType<BeatmapRankingArea.ScopeDropdown>().Single().Current.Value = scope);
+            AddWaitStep("a few frames", 3);
+            AddAssert("both can be read", () => !headingText.IsPresent || controls().Single().ScreenSpaceDrawQuad.TopRight.X <= headingText.ScreenSpaceDrawQuad.TopLeft.X);
+
+            if (width == 426)
+                AddAssert("the heading is there", () => headingText.IsPresent);
+        }
+
         [Test]
         public void TestClickingTheScopeSwitchesIt()
         {
