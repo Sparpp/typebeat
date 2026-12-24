@@ -759,7 +759,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             {
                 sweepBlends[k] = new Box
                 {
-                    Height = 3,
+                    Height = SWEEP_RAIL_HEIGHT * SizeRatio,
                     Anchor = Anchor.TopLeft,
                     Origin = Anchor.TopLeft,
                     AlwaysPresent = true,
