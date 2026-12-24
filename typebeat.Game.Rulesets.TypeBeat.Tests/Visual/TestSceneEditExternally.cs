@@ -84,6 +84,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("still online", () => Game.Beatmap.Value.BeatmapInfo.OnlineID, () => Is.EqualTo(beatmap_id));
         }
 
+        /// <summary>The server does not know the edited chart by its checksum, nor the renamed one by its file name.</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestARenamedMapKeepsItsPlaceOnline(bool newDifficultyUnderTheOldName)
+        {
+            openUploadedMap(renamed: true);
+            mount();
+
+            AddStep("change the tags", () =>
+            {
+                string file = mapFile;
+                string text = File.ReadAllText(file);
+                File.WriteAllText(file, string.Join('\n', text.Split('\n').Select(l => l.StartsWith("Tags:", StringComparison.Ordinal) ? "Tags:from outside" : l)));
+
+                if (newDifficultyUnderTheOldName)
+                {
+                    File.WriteAllText(Path.Combine(external!.EditOperation!.MountedPath, uploadedFile), string.Join('\n', text.Split('\n').Select(l =>
+                        l.StartsWith("Version:", StringComparison.Ordinal) ? "Version:new"
+                        : l.StartsWith("BeatmapID:", StringComparison.Ordinal) ? "BeatmapID:0"
+                        : l)));
+                }
+            });
+            AddStep("finish", () => button("finish").TriggerClick());
+
+            AddUntilStep("back in the editor", () => editor?.ReadyForUse == true);
+            AddAssert("with the new tags", () => Game.Beatmap.Value.Metadata.Tags, () => Is.EqualTo("from outside"));
+            AddAssert("still the same map online", () => (Game.Beatmap.Value.BeatmapSetInfo.OnlineID, Game.Beatmap.Value.BeatmapInfo.OnlineID), () => Is.EqualTo((set_id, beatmap_id)));
+            AddAssert("to be uploaded again", () => Game.Beatmap.Value.BeatmapInfo.Status, () => Is.EqualTo(BeatmapOnlineStatus.LocallyModified));
+
+            if (newDifficultyUnderTheOldName)
+                AddAssert("the new difficulty is not online", () => Game.Beatmap.Value.BeatmapSetInfo.Beatmaps.Single(b => b.DifficultyName == "new").OnlineID, () => Is.LessThanOrEqualTo(0));
+        }
+
         [Test]
         public void TestAFileThatCannotBeReadLeavesTheMapAsItWas()
         {
@@ -115,7 +148,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("back in the editor", () => editor?.ReadyForUse == true);
         }
 
-        private void openUploadedMap(bool withoutHash = false)
+        private void openUploadedMap(bool withoutHash = false, bool renamed = false)
         {
             AddStep("an uploaded map", () =>
             {
@@ -150,6 +183,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
                     return true;
                 };
+
+                if (renamed)
+                {
+                    working = Game.BeatmapManager.GetWorkingBeatmap(working.BeatmapInfo, true);
+                    working.Metadata.Title = "renamed since";
+                    Game.BeatmapManager.Save(working.BeatmapInfo, working.Beatmap);
+                }
 
                 Game.Beatmap.Value = Game.BeatmapManager.GetWorkingBeatmap(working.BeatmapInfo, true);
                 ((IScreen)Game.ScreenStack.CurrentScreen).Push(new EditorLoader());
