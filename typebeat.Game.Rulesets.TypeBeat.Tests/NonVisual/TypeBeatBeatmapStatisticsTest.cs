@@ -343,6 +343,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
+        /// <summary>
+        /// The model rates up to 30 minutes at the read rate. Past that a map still has its counts, and says "N/A" for what the model decides.
+        /// </summary>
+        [Test]
+        public void MapTooLongToRateKeepsItsOtherStatistics()
+        {
+            var longMap = makeBeatmap(new[] { makeLine("one two", 0, 2000), makeLine("three", 1_900_000, 1_902_000) }).GetStatistics().ToList();
+            Assert.AreEqual("3", longMap.Single(s => s.Name.ToString() == "Words").Content);
+            Assert.AreEqual("N/A", longMap.Single(s => s.Name.ToString() == "Complexity").Content);
+            Assert.AreEqual("N/A", longMap.Single(s => s.Name.ToString() == "Rhythm").Content);
+
+            var slowed = makeBeatmap(new[] { makeLine("one two", 0, 2000), makeLine("three", 1_000_000, 1_002_000) }).GetStatistics().Single(s => s.Name.ToString() == "Rhythm");
+            Assert.AreNotEqual("N/A", slowed.Content);
+            Assert.AreEqual("N/A", slowed.GetDisplayValue(0.5, Array.Empty<Mod>()).Content);
+            Assert.AreEqual(slowed.Content, slowed.GetDisplayValue(1, Array.Empty<Mod>()).Content);
+        }
+
         [Test]
         public void EmptyBeatmapYieldsNoStatistics()
         {

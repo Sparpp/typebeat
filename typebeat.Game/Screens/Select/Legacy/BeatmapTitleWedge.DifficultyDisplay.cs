@@ -12,6 +12,7 @@ using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Logging;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.Drawables;
 using typebeat.Game.Configuration;
@@ -322,15 +323,36 @@ namespace typebeat.Game.Screens.Select.Legacy
 
                 Task.Run(() =>
                 {
-                    // This can take time as it is a synchronous task.
-                    // TODO: We're calling `GetPlayableBeatmap` multiple times every map load at song select.
-                    var playableBeatmap = workingBeatmap.GetPlayableBeatmap(selectedRuleset, conversionMods);
-                    var statistics = playableBeatmap.GetStatistics().ToList();
+                    List<BeatmapStatistic> statistics;
+                    List<StatisticDifficulty.Data> rendered;
 
-                    // Rendered HERE rather than on the update thread: a rate-adjustable row is allowed to
-                    // be expensive (the target WPM goes back through the difficulty model), and it is
-                    // this task's job to keep that off the frame.
-                    var rendered = RenderStatistics(statistics, rate, selectedMods);
+                    try
+                    {
+                        // This can take time as it is a synchronous task.
+                        // TODO: We're calling `GetPlayableBeatmap` multiple times every map load at song select.
+                        var playableBeatmap = workingBeatmap.GetPlayableBeatmap(selectedRuleset, conversionMods);
+                        statistics = playableBeatmap.GetStatistics().ToList();
+
+                        // Rendered HERE rather than on the update thread: a rate-adjustable row is allowed to
+                        // be expensive (the target WPM goes back through the difficulty model), and it is
+                        // this task's job to keep that off the frame.
+                        rendered = RenderStatistics(statistics, rate, selectedMods);
+                    }
+                    catch (Exception e)
+                    {
+                        Logger.Log($"No statistics for {workingBeatmap}: {e.Message}");
+
+                        // The rows on show belong to the map selected before.
+                        Schedule(() =>
+                        {
+                            if (cancellationToken.IsCancellationRequested || displayVersion != statisticsDisplayVersion)
+                                return;
+
+                            countStatistics = Array.Empty<BeatmapStatistic>();
+                            countStatisticsDisplay.FadeOut(300, Easing.OutQuint);
+                        });
+                        return;
+                    }
 
                     Schedule(() =>
                     {

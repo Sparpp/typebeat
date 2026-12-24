@@ -2,10 +2,13 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Audio;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -20,6 +23,7 @@ using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Select;
+using typebeat.Game.Tests.Beatmaps;
 using typebeat.Game.Tests.Visual;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
@@ -28,6 +32,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     {
         [Resolved]
         private OsuConfigManager config { get; set; } = null!;
+
+        [Resolved]
+        private AudioManager audio { get; set; } = null!;
 
         [Cached]
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Purple);
@@ -99,6 +106,59 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("latest HR reading wins", () => metric("Rhythm")!.Value.Content == hardRock);
             AddStep("restore no mods", () => SelectedMods.Value = Array.Empty<Mod>());
             AddUntilStep("baseline returns after rapid changes", () => metric("Rhythm")!.Value.Content == plain);
+        }
+
+        [Test]
+        public void TestStatisticsOfTheMapBeforeAreNotKept([Values] bool classic)
+        {
+            Drawable shown = null!;
+
+            AddStep("show a map", () =>
+            {
+                SelectedMods.Value = Array.Empty<Mod>();
+                var map = new TypeBeatBeatmap { BeatmapInfo = { Ruleset = new TypeBeatRuleset().RulesetInfo } };
+                var line = new LyricLine
+                {
+                    RawText = "hello", StartTime = 0, EndTime = 2000, SingEndTime = 2000,
+                    Units = new[] { new TimedUnit { Text = "hello", StartTime = 0, EndTime = 2000 } },
+                };
+                map.HitObjects.Add(new TypeBeatHitObject { Line = line, StartTime = 0 });
+                Beatmap.Value = CreateWorkingBeatmap(map);
+                Child = new Container
+                {
+                    Width = panel_width, AutoSizeAxes = Axes.Y,
+                    Child = shown = classic ? new Game.Screens.Select.Legacy.BeatmapTitleWedge.DifficultyDisplay() : new BeatmapTitleWedge.DifficultyDisplay(),
+                };
+            });
+            AddUntilStep("its words are shown", words, () => Is.EqualTo("1"));
+            AddStep("select one that cannot be read", () => Beatmap.Value = new UnplayableWorkingBeatmap(new TypeBeatBeatmap { BeatmapInfo = { Ruleset = new TypeBeatRuleset().RulesetInfo } }, audio));
+            AddUntilStep("they are gone", words, () => Is.Null);
+
+            // What the player sees as the number of words, null when the row is not on screen.
+            string? words() => classic
+                ? shown.ChildrenOfType<Game.Screens.Select.Legacy.BeatmapTitleWedge.StatisticDifficulty>().Where(visible).SingleOrDefault(s => s.Value.Label.ToString() == "Words")?.Value.Content
+                : shown.ChildrenOfType<BeatmapTitleWedge.StatisticDifficulty>().Where(visible).SingleOrDefault(s => s.Value.Label.ToString() == "Words")?.Value.Content;
+
+            bool visible(Drawable drawable)
+            {
+                for (Drawable? d = drawable; d != null && d != shown; d = d.Parent)
+                {
+                    if (d.Alpha == 0)
+                        return false;
+                }
+
+                return true;
+            }
+        }
+
+        private class UnplayableWorkingBeatmap : TestWorkingBeatmap
+        {
+            public UnplayableWorkingBeatmap(IBeatmap beatmap, AudioManager audio)
+                : base(beatmap, audioManager: audio)
+            {
+            }
+
+            public override IBeatmap GetPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods, CancellationToken token) => throw new InvalidOperationException("test");
         }
 
         [Test]
