@@ -87,7 +87,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
     /// <see cref="WINDOW_SCALE"/> and every press that lands on the right character judges Great.
     /// Everything else stays REAL and is what the mod is actually scored on: a wrong character is
     /// still wrong, a skipped word is still skipped, a missed line is still missed, completion is
-    /// still completion, and the results screen works exactly as it always does. The score
+    /// still completion, and the results screen works exactly as it always does. The audio offset is
+    /// not calibrated on these distances either (<see cref="IHasNoTimedInputs"/>). The score
     /// processor and its byte-compatible JS mirror in the web repo are untouched.</para>
     ///
     /// <para><b>Known physics, documented rather than fought.</b> The gameplay clock integrates the
@@ -119,7 +120,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
     /// <c>PuppeteerReplayTransform</c>). <see cref="WallStampMs"/> is the axis, and the reason every
     /// constant in this file is now a contract.</para>
     /// </summary>
-    public class TypeBeatModPuppeteer : Mod, IUpdatableByPlayfield, IApplicableToTrack, IApplicableToDrawableRuleset<TypeBeatHitObject>, IApplicableToTypingEngine
+    public class TypeBeatModPuppeteer : Mod, IUpdatableByPlayfield, IApplicableToTrack, IApplicableToDrawableRuleset<TypeBeatHitObject>, IApplicableToTypingEngine, IHasNoTimedInputs
     {
         /// <summary>
         /// The label only. The class is still <c>TypeBeatModPuppeteer</c> and the acronym is still
