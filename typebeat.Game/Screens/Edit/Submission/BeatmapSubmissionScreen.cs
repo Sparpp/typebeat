@@ -819,9 +819,9 @@ namespace typebeat.Game.Screens.Edit.Submission
             }
             catch (Exception ex)
             {
-                submissionExporter?.StoreAssignedOnlineIds(realmAccess);
-                updateStep.SetFailed(ex.Message);
                 log($@"Local update failed: {ex}");
+                storeAssignedOnlineIds();
+                updateStep.SetFailed(ex.Message);
                 allowExit();
                 return;
             }
@@ -829,7 +829,7 @@ namespace typebeat.Game.Screens.Edit.Submission
             if (importedSet == null)
             {
                 log(@"Local update failed: the package was not imported");
-                submissionExporter?.StoreAssignedOnlineIds(realmAccess);
+                storeAssignedOnlineIds();
             }
 
             updateStep.SetCompleted();
@@ -840,6 +840,22 @@ namespace typebeat.Game.Screens.Edit.Submission
             {
                 await Task.Delay(1000).ConfigureAwait(true);
                 game?.OpenUrlExternally($"{api.Endpoints.WebsiteUrl}/beatmapsets/{beatmapSetId}");
+            }
+        }
+
+        /// <summary>
+        /// The new difficulties keep the IDs they were uploaded with although the local update failed. What stopped that (a full
+        /// disk) can stop this too: the screen has to get to its end all the same, as only that lets the player leave it.
+        /// </summary>
+        private void storeAssignedOnlineIds()
+        {
+            try
+            {
+                submissionExporter?.StoreAssignedOnlineIds(realmAccess);
+            }
+            catch (Exception ex)
+            {
+                log($@"Storing the online IDs failed: {ex}");
             }
         }
 

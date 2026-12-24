@@ -96,6 +96,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("uploaded", () => uploaded);
             AddUntilStep("the difficulties have the IDs of the uploaded ones", () => ids.Select(id => realm.Run(r => r.Find<BeatmapInfo>(id)?.OnlineID ?? 0)),
                 () => Is.EquivalentTo(new[] { first_id, second_id }));
+            AddUntilStep("and the screen can be left", () => screen.BackButtonVisibility.Value);
             AddAssert("in the set they were uploaded in", () => realm.Run(r => r.Find<BeatmapInfo>(ids[0])!.BeatmapSet!.OnlineID), () => Is.EqualTo(set_id));
 
             AddStep("clean up", () =>
