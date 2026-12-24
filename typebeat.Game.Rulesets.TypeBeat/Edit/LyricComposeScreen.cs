@@ -9,6 +9,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.UserInterface;
@@ -1551,7 +1552,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             // The bottom-bar button belongs to the editor, not to this screen: leaving compose just
             // empties the slot. Nothing has to be removed from the game's drawable tree.
-            rulesetAction.Withdraw();
+            // It is not set yet when the editor closes before this screen begins to load.
+            if (rulesetAction.IsNotNull())
+                rulesetAction.Withdraw();
 
             if (changeHandler != null)
                 changeHandler.OnStateChange -= onHistoryStateChanged;

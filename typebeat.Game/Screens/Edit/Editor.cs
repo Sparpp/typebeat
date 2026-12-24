@@ -17,6 +17,7 @@ using osu.Framework.Audio;
 using osu.Framework.Audio.Track;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
+using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
@@ -763,7 +764,8 @@ namespace typebeat.Game.Screens.Edit
                 reviewSession?.Dispose();
 
             // redundant (should have happened via a `resetTrack()` call in `OnExiting()`), but done for safety
-            musicController.TrackChanged -= onTrackChanged;
+            if (musicController.IsNotNull())
+                musicController.TrackChanged -= onTrackChanged;
         }
 
         private void onTrackChanged(WorkingBeatmap working, TrackChangeDirection direction) => clock.ChangeSource(working.Track);

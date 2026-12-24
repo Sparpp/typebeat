@@ -867,8 +867,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             // The shared state outlives this drawable (the screen owns it), so the handler has to go.
             if (state.IsNotNull())
+            {
                 state.ViewSnapRequested -= requestViewSnap;
                 state.InteractionEnded -= releaseTextBox;
+            }
 
             base.Dispose(isDisposing);
         }
