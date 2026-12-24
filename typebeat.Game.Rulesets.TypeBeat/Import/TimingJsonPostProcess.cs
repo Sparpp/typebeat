@@ -37,7 +37,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// </summary>
         public static string FlagFreestyleLines(string timingJson)
         {
-            if (string.IsNullOrEmpty(timingJson) || timingJson.IndexOf(Typeability.FREESTYLE_MARKER) < 0)
+            // The writer used here spells the marker \u0026.
+            if (string.IsNullOrEmpty(timingJson) || (!timingJson.Contains(Typeability.FREESTYLE_MARKER) && !timingJson.Contains(@"\u0026", StringComparison.Ordinal)))
                 return timingJson;
 
             try
@@ -251,7 +252,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 for (int i = first; i < last; i++)
                 {
                     // The words that open the next timed word's line lead up to it.
-                    if (words[i].Line == after?.Line && (i == first ? stamp == null : words[i - 1].Line != after.Line))
+                    if (words[i].Line == after?.Line && (i > first || stamp == null) && (i == 0 || words[i - 1].Line != after.Line))
                         at = Math.Max(at, until - each * letters);
 
                     double end = at + each * words[i].Letters;

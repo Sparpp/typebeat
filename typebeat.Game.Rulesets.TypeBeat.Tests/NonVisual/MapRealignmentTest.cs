@@ -133,6 +133,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             var alone = answer["lines"]![1]!;
             (alone["start_ms"], alone["end_ms"], alone["ref_ms"]) = (0, 0, 15000);
+            answer["song_end_ms"] = 30000;
 
             var after = run.Apply(TimingJsonPostProcess.AfterAligner(answer.ToJsonString(), null), before, null)!;
 
