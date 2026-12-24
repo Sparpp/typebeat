@@ -260,6 +260,12 @@ namespace typebeat.Game.Online.API
             internal string ClientId;
             internal string ClientSecret;
 
+            protected AccessTokenRequest()
+            {
+                // The framework's own repeat calls PrePerform again, which would send every field twice.
+                AllowRetryOnTimeout = false;
+            }
+
             protected override void PrePerform()
             {
                 AddParameter("grant_type", GrantType);
