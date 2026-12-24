@@ -218,10 +218,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             showWordBoxes();
 
+            OsuTextBox typedIn = null!;
+
             type(wordBox, "futari");
+            AddStep("remember the box", () => typedIn = wordBox());
             pressCtrl(Key.S);
 
             AddAssert("the map has it", () => line().Units[0].Text, () => Is.EqualTo("futari"));
+            AddAssert("the same box, its cursor untouched", () => wordBox(), () => Is.SameAs(typedIn));
             AddAssert("nothing is left unsaved", () => !Editor.HasUnsavedChanges);
             AddAssert("still typing", () => wordBox().HasFocus && wordBox().Text == "futari");
 
@@ -259,6 +263,53 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("press enter", () => InputManager.Key(Key.Enter));
             AddUntilStep("the word typed at is the one romanised", () => line().RawText, () => Is.EqualTo("hello tsuki world"));
             AddAssert("with its original", () => line().Units[1].Original, () => Is.EqualTo("月"));
+        }
+
+        [Test]
+        public void TestUndoInAWordBoxTakesBackWhatIsTypedFirst()
+        {
+            double before = 0;
+
+            showWordBoxes();
+            AddStep("move the last word", () =>
+            {
+                before = line().Units[1].StartTime;
+                TypeBeatEditorOperations.SetUnitTiming(EditorBeatmap, hitObject(), 1, before + 100, 2700);
+            });
+            type(lastWordBox, "da");
+
+            pressCtrl(Key.Z);
+            AddAssert("the text is as it was", () => lastWordBox().Text, () => Is.EqualTo("de"));
+            AddAssert("the word stays moved", () => line().Units[1].StartTime, () => Is.EqualTo(before + 100));
+
+            pressCtrl(Key.Z);
+            AddUntilStep("now the move is undone", () => line().Units[1].StartTime, () => Is.EqualTo(before));
+            AddUntilStep("the cursor is in the box again", () => lastWordBox().HasFocus);
+
+            AddStep("type once more", () => lastWordBox().Text = "da");
+            AddStep("press enter", () => InputManager.Key(Key.Enter));
+            AddUntilStep("the map has it", () => line().RawText, () => Is.EqualTo("hitori da"));
+        }
+
+        /// <summary>What was typed in one box can change what another one says, also the one clicked to leave it.</summary>
+        [Test]
+        public void TestTheBoxClickedNextShowsTheNewText()
+        {
+            OsuTextBox lineOriginal() => scriptBoxes().First();
+
+            showWordBoxes();
+            AddAssert("the line's original", () => lineOriginal().Text.Replace("|", string.Empty), () => Is.EqualTo("ひとりで"));
+
+            type(() => scriptBoxes().ElementAt(1), "一人");
+            AddStep("click into the line's original", () =>
+            {
+                InputManager.MoveMouseTo(lineOriginal());
+                InputManager.Click(MouseButton.Left);
+            });
+
+            AddAssert("the map has the word", () => line().Units[0].Original, () => Is.EqualTo("一人"));
+            AddUntilStep("the box says so too", () => lineOriginal().Text.Replace("|", string.Empty), () => Is.EqualTo("一人で"));
+            AddUntilStep("and has the cursor", () => lineOriginal().HasFocus);
         }
 
         private void type(Func<OsuTextBox> box, string text)
