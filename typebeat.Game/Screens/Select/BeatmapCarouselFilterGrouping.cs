@@ -445,8 +445,8 @@ namespace typebeat.Game.Screens.Select
 
         /// <summary>
         /// One group per <see cref="BeatmapLanguage"/>, titled as the editor's song setup and the set overlay title it,
-        /// in the enum's declaration order (which is the editor dropdown's order: the named languages, then
-        /// Instrumental and Other). A difficulty whose mapper never chose a language (every file written before the
+        /// in the editor dropdown's order (<see cref="BeatmapLanguageExtensions.DisplayOrder"/>: the common languages, the
+        /// others by name, then Instrumental and Other). A difficulty whose mapper never chose a language (every file written before the
         /// key existed, and any local map not yet set up for submission) goes last under its own heading rather than
         /// being mistaken for a language.
         /// </summary>
@@ -468,8 +468,17 @@ namespace typebeat.Game.Screens.Select
             if (language == BeatmapLanguage.Unspecified)
                 return new GroupDefinition(int.MaxValue, BeatmapCarouselFilterGroupingStrings.NoLanguageSet).Yield();
 
-            return new GroupDefinition((int)language, language.GetLocalisableDescription()).Yield();
+            return new GroupDefinition(language_order.IndexOf(language), language.GetLocalisableDescription()).Yield();
         }
+
+        /// <summary>
+        /// The editor dropdown's order. The languages it no longer offers, which older maps can still carry, go behind the ones it names.
+        /// </summary>
+        private static readonly List<BeatmapLanguage> language_order = BeatmapLanguageExtensions.DisplayOrder
+                                                                                                 .TakeWhile(l => l != BeatmapLanguage.Instrumental)
+                                                                                                 .Concat(Enum.GetValues<BeatmapLanguage>().Except(BeatmapLanguageExtensions.DisplayOrder))
+                                                                                                 .Concat(BeatmapLanguageExtensions.DisplayOrder.SkipWhile(l => l != BeatmapLanguage.Instrumental))
+                                                                                                 .ToList();
 
         private IEnumerable<GroupDefinition> defineGroupByStars(double stars)
         {

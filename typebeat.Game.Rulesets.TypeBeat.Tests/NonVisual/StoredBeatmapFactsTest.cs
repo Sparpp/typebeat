@@ -298,13 +298,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void LanguageGroupsFollowTheEditorsOrderWithUnsetLast()
         {
-            var declared = Enum.GetValues<BeatmapLanguage>().Where(l => l != BeatmapLanguage.Unspecified).ToList();
-            var orders = declared.Select(l => BeatmapCarouselFilterGrouping.DefineGroupByLanguage(l).Single().Order).ToList();
+            var groups = Enum.GetValues<BeatmapLanguage>().OrderBy(l => BeatmapCarouselFilterGrouping.DefineGroupByLanguage(l).Single().Order).ToList();
+            var orders = groups.Select(l => BeatmapCarouselFilterGrouping.DefineGroupByLanguage(l).Single().Order).ToList();
+
+            // Older maps can carry these two, which the editor no longer offers.
+            var retired = new[] { BeatmapLanguage.LowGerman, BeatmapLanguage.SwissGerman };
 
             Assert.Multiple(() =>
             {
-                Assert.That(orders, Is.Ordered.Ascending.And.Unique, "one group per language, in declaration order");
-                Assert.That(BeatmapCarouselFilterGrouping.DefineGroupByLanguage(BeatmapLanguage.Unspecified).Single().Order, Is.GreaterThan(orders.Max()));
+                Assert.That(orders, Is.Unique, "one group per language");
+                Assert.That(groups.Except(retired).SkipLast(1), Is.EqualTo(BeatmapLanguageExtensions.DisplayOrder));
+                Assert.That(groups.SkipLast(3).TakeLast(2), Is.EqualTo(retired), "behind the ones it names, before Instrumental and Other");
+                Assert.That(groups.Last(), Is.EqualTo(BeatmapLanguage.Unspecified));
+                Assert.That(Enum.GetValues<BeatmapLanguage>().Select(l => typebeat.Game.Screens.Select.Legacy.BeatmapCarouselFilterGrouping.DefineGroupByLanguage(l).Single()),
+                    Is.EqualTo(Enum.GetValues<BeatmapLanguage>().Select(l => BeatmapCarouselFilterGrouping.DefineGroupByLanguage(l).Single())), "the older song select groups the same way");
             });
         }
 
