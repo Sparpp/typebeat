@@ -542,19 +542,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             }
 
             /// <summary>
-            /// The commit a NEW press produced, if it has already arrived: the oldest one that cannot be
-            /// a held key's OS repeat, else the oldest one still in its grace. The last update may have
+            /// The commit a NEW press of <paramref name="pressed"/> produced, if it has already arrived: the oldest
+            /// one that cannot be a held key's OS repeat, else the oldest one still in its grace. The last update may have
             /// seen it already, when both halves of the keystroke arrived after that update had read its
             /// keys. Taking the oldest is what keeps the letters of two keys pressed close together in
             /// their order. Taking it here, ahead of the presses already waiting, is what keeps a press
             /// after a dead key (whose own press committed nothing and is still waiting) from leaving
             /// its character to that older press.
             /// </summary>
-            private string? claimCommittedText()
+            private string? claimCommittedText(Key? pressed = null)
             {
                 lock (committedLock)
                 {
                     int index = committed.FindIndex(t => !t.Repeat);
+
+                    // A repeat no update has seen yet is not marked. When this press's own text is behind it, it is passed over.
+                    if (index >= 0 && pressed is Key key)
+                    {
+                        int own = committed.FindIndex(index, t => !t.Repeat && !isUnseenRepeat(t, key));
+
+                        for (; index < own; index++)
+                            committed[index].Repeat = true;
+                    }
 
                     if (index < 0 && committed.Count > 0)
                         index = 0;
@@ -567,6 +576,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     return text;
                 }
             }
+
+            /// <summary>
+            /// Whether a commit that arrived since the last update is what a key held down besides <paramref name="pressed"/>
+            /// commits, and not what <paramref name="pressed"/> committed the last time.
+            /// </summary>
+            private bool isUnseenRepeat(CommittedText commit, Key pressed)
+                => double.IsNaN(commit.Since) && anotherHeldKeyCommits(commit.Text, pressed)
+                                              && !(textOfKey.TryGetValue(pressed, out string? last) && isSameLetter(last, commit.Text));
 
             /// <summary>How many commits are here that cannot be a held key's OS repeat.</summary>
             private int unclaimedCommits
@@ -805,7 +822,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                         if (double.IsNaN(text.Since))
                         {
                             text.Since = now;
-                            text.Repeat = heldKeyCommits(text.Text);
+                            text.Repeat |= heldKeyCommits(text.Text);
                         }
                     }
 
@@ -877,7 +894,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                         press.FollowsDeadKey = lastPress;
 
                     lastPress = press;
-                    text = claimCommittedText();
+                    text = claimCommittedText(key);
                 }
 
                 if (text != null)

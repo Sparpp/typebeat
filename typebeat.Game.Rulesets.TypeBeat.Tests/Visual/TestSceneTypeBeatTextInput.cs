@@ -428,6 +428,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("release A", () => InputManager.ReleaseKey(Key.A));
         }
 
+        /// <summary>The same when the repeat comes in with the next press, just ahead of its text, before any update has seen it.</summary>
+        [Test]
+        public void TestTheNextPressDoesNotTakeARepeatArrivingWithIt()
+        {
+            load();
+
+            holdThePairingGrace();
+            AddStep("press and hold A", () => InputManager.PressKey(Key.A));
+            AddWaitStep("held", 3);
+            AddStep("the OS repeats A, then B goes down, in one update", () =>
+            {
+                commitTwoOnNextPress("a", "b");
+                InputManager.PressKey(Key.B);
+            });
+            AddAssert("one 'a' and one 'b'", typed, () => Is.EqualTo("ab"));
+            press(Key.Space);
+            AddAssert("and the next key types its own", typed, () => Is.EqualTo("ab "));
+
+            releaseThePairingGrace();
+            AddStep("release the keys", () =>
+            {
+                InputManager.ReleaseKey(Key.A);
+                InputManager.ReleaseKey(Key.B);
+            });
+        }
+
         /// <summary>A key held past the release of Shift repeats without it, and the next press does not take that either.</summary>
         [TestCase(Key.A, "a", "Ab")]
         [TestCase(Key.Semicolon, ";", "b")]
