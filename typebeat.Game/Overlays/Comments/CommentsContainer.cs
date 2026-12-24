@@ -11,6 +11,7 @@ using typebeat.Game.Online.API.Requests;
 using osu.Framework.Graphics;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
 using typebeat.Game.Online.API.Requests.Responses;
 using System.Threading;
 using System.Linq;
@@ -22,9 +23,11 @@ using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using typebeat.Game.Extensions;
 using typebeat.Game.Graphics.Sprites;
+using typebeat.Game.Online.Placeholders;
 using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Users.Drawables;
 using osuTK;
+using UserProfileOverlayStrings = typebeat.Game.Localisation.UserProfileOverlayStrings;
 
 namespace typebeat.Game.Overlays.Comments
 {
@@ -193,9 +196,35 @@ namespace typebeat.Game.Overlays.Comments
             request?.Cancel();
             loadCancellation?.Cancel();
             scheduledCommentsLoad?.Cancel();
-            request = new GetCommentsRequest(id.Value, type.Value, Sort.Value, currentPage++);
+            var req = request = new GetCommentsRequest(id.Value, type.Value, Sort.Value, currentPage++);
             request.Success += res => scheduledCommentsLoad = Schedule(() => OnSuccess(res));
+            request.Failure += _ => Schedule(() =>
+            {
+                // Cancelled for a newer request, which has its own answer coming.
+                if (request == req)
+                    onFailure();
+            });
             api.PerformAsync(request);
+        }
+
+        private void onFailure()
+        {
+            // The same page is asked for again.
+            currentPage--;
+
+            if (content.Any())
+            {
+                moreButton.IsLoading = false;
+                return;
+            }
+
+            moreButton.Hide();
+            content.Add(new ClickablePlaceholder(UserProfileOverlayStrings.CouldNotLoadSection, FontAwesome.Solid.Sync)
+            {
+                Anchor = Anchor.TopCentre,
+                Origin = Anchor.TopCentre,
+                Action = () => Scheduler.AddOnce(refetchComments)
+            });
         }
 
         protected void ClearComments()

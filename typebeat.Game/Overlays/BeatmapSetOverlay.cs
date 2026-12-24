@@ -8,9 +8,12 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Sprites;
+using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Online.Placeholders;
 using typebeat.Game.Overlays.BeatmapSet;
 using typebeat.Game.Overlays.BeatmapSet.Scores;
 using typebeat.Game.Overlays.Comments;
@@ -33,10 +36,17 @@ namespace typebeat.Game.Overlays
 
         private (BeatmapSetLookupType type, int id)? lastLookup;
 
+        /// <summary>
+        /// The latest request for a set. An answer to an older one is for a set no longer asked for.
+        /// </summary>
+        private GetBeatmapSetRequest request;
+
+        private readonly Info info;
+        private readonly ClickablePlaceholder failedPlaceholder;
+
         public BeatmapSetOverlay()
             : base(OverlayColourScheme.Pink, guestReadable: true)
         {
-            Info info;
             CommentsSection comments;
 
             Child = new FillFlowContainer
@@ -47,6 +57,13 @@ namespace typebeat.Game.Overlays
                 Spacing = new Vector2(0, 20),
                 Children = new Drawable[]
                 {
+                    failedPlaceholder = new ClickablePlaceholder(UserProfileOverlayStrings.CouldNotLoadSection, FontAwesome.Solid.Sync)
+                    {
+                        Anchor = Anchor.TopCentre,
+                        Origin = Anchor.TopCentre,
+                        Alpha = 0,
+                        Action = performFetch,
+                    },
                     info = new Info
                     {
                         Beatmap = { BindTarget = Header.HeaderContent.Picker.Beatmap }
@@ -111,6 +128,7 @@ namespace typebeat.Game.Overlays
         /// <param name="set">The set to show.</param>
         public void ShowBeatmapSet(APIBeatmapSet set)
         {
+            setFetchState(loading: false, failed: false);
             beatmapSet.Value = set;
             Show();
         }
@@ -120,9 +138,18 @@ namespace typebeat.Game.Overlays
             if (lastLookup == null)
                 return;
 
-            var req = new GetBeatmapSetRequest(lastLookup.Value.id, lastLookup.Value.type);
+            // A set already shown (this is a refetch for another account) stays on the page until the answer, and if there is none.
+            if (beatmapSet.Value == null)
+                setFetchState(loading: true, failed: false);
+
+            request?.Cancel();
+
+            var req = request = new GetBeatmapSetRequest(lastLookup.Value.id, lastLookup.Value.type);
             req.Success += res =>
             {
+                if (request != req)
+                    return;
+
                 beatmapSet.Value = res;
                 // The difficulty a card's link named (beatmapsets/lookup?beatmap_id=). Should it be missing from the set,
                 // the picker keeps its own default selection rather than throwing on the update thread.
@@ -130,7 +157,20 @@ namespace typebeat.Game.Overlays
                     && Header.BeatmapSet.Value.Beatmaps.FirstOrDefault(b => b.OnlineID == lastLookup.Value.id) is APIBeatmap requested)
                     Header.HeaderContent.Picker.Beatmap.Value = requested;
             };
+            // Also reached by a request that was cancelled for a newer one.
+            req.Failure += _ =>
+            {
+                if (request == req && beatmapSet.Value == null)
+                    setFetchState(loading: false, failed: true);
+            };
             API.Queue(req);
+        }
+
+        private void setFetchState(bool loading, bool failed)
+        {
+            Header.HeaderContent.IsLoading = loading;
+            failedPlaceholder.Alpha = failed ? 1 : 0;
+            info.Alpha = failed ? 0 : 1;
         }
 
         private partial class CommentsSection : BeatmapSetLayoutSection
