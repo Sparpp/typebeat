@@ -23,6 +23,7 @@ using typebeat.Game.Database;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays;
+using typebeat.Game.Screens.Edit;
 using osuTK;
 using osuTK.Graphics;
 using CommonStrings = typebeat.Game.Resources.Localisation.Web.CommonStrings;
@@ -39,9 +40,14 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
 
         private readonly BindableWithCurrent<FileInfo?> current = new BindableWithCurrent<FileInfo?>();
 
-        public IEnumerable<string> HandledExtensions => handledExtensions;
+        public IEnumerable<string> HandledExtensions => onHiddenEditorScreen ? Enumerable.Empty<string>() : handledExtensions;
 
         private readonly string[] handledExtensions;
+
+        private IBindable<Visibility>? editorScreenState;
+
+        // Read by the thread that hands out dropped files.
+        private volatile bool onHiddenEditorScreen;
 
         /// <summary>
         /// The initial path to use when displaying the <see cref="FileChooserPopover"/>.
@@ -199,6 +205,11 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                 onFileSelected();
             }, true);
             FinishTransforms(true);
+
+            // The editor keeps a tab it has shown, hidden, when another is opened. Files dropped there are not for this one.
+            editorScreenState = this.FindClosestParent<EditorScreen>()?.State.GetBoundCopy();
+            editorScreenState?.BindValueChanged(state => onHiddenEditorScreen = state.NewValue == Visibility.Hidden, true);
+
             game.RegisterImportHandler(this);
         }
 

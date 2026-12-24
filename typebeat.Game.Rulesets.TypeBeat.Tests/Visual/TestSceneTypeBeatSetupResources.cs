@@ -1,13 +1,17 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using NUnit.Framework;
+using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Testing;
 using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Database;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Localisation;
@@ -37,6 +41,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     public partial class TestSceneTypeBeatSetupResources : EditorTestScene
     {
         private const int seeded_video_offset = 250;
+
+        [Resolved]
+        private OsuGameBase game { get; set; } = null!;
 
         protected override Ruleset CreateEditorRuleset() => new TypeBeatRuleset();
 
@@ -167,6 +174,46 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the map has no video", () => EditorBeatmap.Storyboard.PrimaryVideo == null);
             AddAssert("offset box is dead", () => offsetBox().Current.Disabled);
             AddAssert("and shows nothing", () => string.IsNullOrEmpty(offsetBox().Current.Value));
+        }
+
+        /// <summary>
+        /// The setup tab stays loaded, hidden, once it has been looked at. A song dropped on another tab is a new song to import then,
+        /// as it is before that, and not the new audio of the map being edited.
+        /// </summary>
+        [Test]
+        public void TestFilesDroppedOnAnotherTabAreNotTheSetupTabs()
+        {
+            var beneath = new RecordingHandler();
+
+            AddStep("register what takes files otherwise", () => game.RegisterImportHandler(beneath));
+            showSetup();
+            AddUntilStep("the choosers are loaded", () => section<ResourcesSection>().ChildrenOfType<FormFileSelector>().All(f => f.IsLoaded));
+
+            AddStep("back to compose", () => Editor.Mode.Value = EditorScreenMode.Compose);
+            AddStep("drop a song, lyrics and a video", () => game.Import("next.mp3", "next.lrc", "next.mp4"));
+            AddUntilStep("none of them went to the setup tab", () => beneath.Received, () => Is.EquivalentTo(new[] { "next.mp3", "next.lrc", "next.mp4" }));
+            AddAssert("the map's audio is what it was", () => EditorBeatmap.Metadata.AudioFile, () => Is.EqualTo("audio.mp3"));
+
+            AddStep("show setup again", () => Editor.Mode.Value = EditorScreenMode.SongSetup);
+            AddAssert("its choosers take files again", () => videoChooser().HandledExtensions.Contains(".mp4"));
+            AddStep("unregister", () => game.UnregisterImportHandler(beneath));
+        }
+
+        private class RecordingHandler : ICanAcceptFiles
+        {
+            public readonly ConcurrentBag<string> Received = new ConcurrentBag<string>();
+
+            public IEnumerable<string> HandledExtensions => new[] { ".mp3", ".lrc", ".mp4" };
+
+            public Task Import(params string[] paths)
+            {
+                foreach (string path in paths)
+                    Received.Add(path);
+
+                return Task.CompletedTask;
+            }
+
+            public Task Import(ImportTask[] tasks, ImportParameters parameters = default) => Import(tasks.Select(t => t.Path).ToArray());
         }
 
         private void commitOffset(string text)
