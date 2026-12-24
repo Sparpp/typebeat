@@ -3,9 +3,11 @@
 
 #nullable enable
 
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using typebeat.Game.Beatmaps;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Import
@@ -22,6 +24,40 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// which names the older encoding; without a known one, bytes that are no UTF-8 are lost as they always were.
         /// </summary>
         public static string Decode(byte[] bytes, BeatmapLanguage language)
+        {
+            string text = read(bytes, language);
+
+            // XML has its entities read by its own parser.
+            return TtmlParser.LooksLikeTtml(text) ? text : entity.Replace(text, decodeEntity);
+        }
+
+        private static readonly Regex entity = new Regex("&(?:#(?<dec>[0-9]{1,7})|#[xX](?<hex>[0-9a-fA-F]{1,6})|(?<name>amp|apos|quot|lt|gt|nbsp));",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// The character a web entity stands for ("don&amp;#39;t"), which some tools leave in the files they save. A bare
+        /// ampersand is an authoring mark and is no entity; one that names no printable character stays as written.
+        /// </summary>
+        private static string decodeEntity(Match match)
+        {
+            switch (match.Groups["name"].Value)
+            {
+                case "amp": return "&";
+                case "apos": return "'";
+                case "quot": return "\"";
+                case "lt": return "<";
+                case "gt": return ">";
+                case "nbsp": return " ";
+            }
+
+            int code = match.Groups["dec"].Success
+                ? int.Parse(match.Groups["dec"].Value, CultureInfo.InvariantCulture)
+                : int.Parse(match.Groups["hex"].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+
+            return Rune.TryCreate(code, out Rune rune) && !Rune.IsControl(rune) ? rune.ToString() : match.Value;
+        }
+
+        private static string read(byte[] bytes, BeatmapLanguage language)
         {
             string text;
 

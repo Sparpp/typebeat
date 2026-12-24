@@ -681,6 +681,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(LyricFileText.Decode(encoding.GetPreamble().Concat(encoding.GetBytes(text)).ToArray(), language), Is.EqualTo(text), encoding.WebName);
         }
 
+        /// <summary>Web entities some tools leave in their files are read as the characters they stand for; the ampersand itself is an authoring mark.</summary>
+        [TestCase("[00:01.00]I don&#39;t, won&apos;t &quot;go&quot; caf&#xE9;", "[00:01.00]I don't, won't \"go\" caf\u00e9")]
+        [TestCase("rock &amp; roll", "rock & roll")]
+        [TestCase("me & you &&& Q&A; &#10; &#0; &#xD800;", "me & you &&& Q&A; &#10; &#0; &#xD800;")]
+        [TestCase("<tt><body><p>me &amp; you</p></body></tt>", "<tt><body><p>me &amp; you</p></body></tt>")]
+        public void EntitiesInALyricsFileAreRead(string text, string expected)
+            => Assert.That(LyricFileText.Decode(Encoding.UTF8.GetBytes(text), BeatmapLanguage.English), Is.EqualTo(expected));
+
         [Test]
         public async Task AnImportReadsALyricsFileInAnOlderEncoding()
         {
