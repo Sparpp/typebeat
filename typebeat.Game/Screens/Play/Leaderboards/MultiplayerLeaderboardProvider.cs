@@ -136,6 +136,10 @@ namespace typebeat.Game.Screens.Play.Leaderboards
                     {
                         spectatorClient.StopWatchingUser(userId);
 
+                        // Finished, not quit: the results have been reached.
+                        if (multiplayerClient.Room?.Users.Any(u => u.UserID == userId && u.State == MultiplayerUserState.Results) == true)
+                            continue;
+
                         if (UserScores.TryGetValue(userId, out var trackedData))
                             trackedData.MarkUserQuit();
                     }

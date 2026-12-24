@@ -29,6 +29,7 @@ using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer.Spectate;
 using typebeat.Game.Screens.Play;
+using typebeat.Game.Screens.Play.HUD;
 using Account = typebeat.Game.Rulesets.TypeBeat.Tests.Visual.TestSceneTypeBeatSpectator.Account;
 using MatchType = typebeat.Game.Online.Rooms.MatchType;
 
@@ -116,6 +117,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddUntilStep("both players' results are shown", () => spectatorScreen.ChildrenOfType<MultiSpectatorResultsScreen>().Count(), () => Is.EqualTo(2));
         }
+
+        /// <summary>
+        /// Once the match is over, the leaderboard still tells the players who finished from the one who quit.
+        /// </summary>
+        [Test]
+        public void TestOnlyAPlayerWhoQuitIsShownAsQuit()
+        {
+            watchTheMatch(bundlesBeforeWatching: 0);
+
+            AddStep("one player goes back to the room", () => MultiplayerClient.ChangeUserState(PLAYER_1_ID, MultiplayerUserState.Idle));
+            AddStep("the other finishes and has results", () =>
+            {
+                MultiplayerClient.ChangeUserState(PLAYER_2_ID, MultiplayerUserState.FinishedPlay);
+                MultiplayerClient.ChangeUserState(PLAYER_2_ID, MultiplayerUserState.Results);
+            });
+            AddUntilStep("neither is playing", () => !MultiplayerClient.CurrentMatchPlayingUserIds.Any());
+
+            AddUntilStep("both are on the leaderboard", () => leaderboardScores().Length, () => Is.EqualTo(2));
+            AddAssert("only the first is shown as quit", () => leaderboardScores().Where(s => s.HasQuit.Value).Select(s => s.User!.OnlineID), () => Is.EqualTo(new[] { PLAYER_1_ID }));
+        }
+
+        private DrawableGameplayLeaderboardScore[] leaderboardScores() => spectatorScreen.ChildrenOfType<DrawableGameplayLeaderboardScore>().ToArray();
 
         private void watchTheMatch(int bundlesBeforeWatching)
         {
