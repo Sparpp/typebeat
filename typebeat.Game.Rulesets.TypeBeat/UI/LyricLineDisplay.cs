@@ -989,6 +989,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             liftedHolds.Clear();
         }
 
+        /// <summary>Every bar and held letter straight to where it was going, for holds judged before now.</summary>
+        public void FinishHoldTransforms()
+        {
+            if (holdBars == null)
+                return;
+
+            foreach (var (i, bar) in holdBars)
+            {
+                bar.FinishTransforms(true);
+                cells[i].FinishTransforms(false, nameof(Drawable.Scale));
+            }
+        }
+
         /// <summary>The bar beside cell <paramref name="cellIndex"/>, or null.</summary>
         internal HoldBar? HoldBarAt(int cellIndex) => holdBars != null && holdBars.TryGetValue(cellIndex, out var bar) ? bar : null;
 

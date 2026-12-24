@@ -639,6 +639,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             mounted.Add(index);
             mountedVersion++;
             lineContainer.Add(display);
+
+            // A line scrolled back to can have holds that were judged before this row existed.
+            showJudgedHolds(index);
             return display;
         }
 
@@ -1000,6 +1003,36 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             d.ShowHoldResult(judgement.CellIndex, brokeCombo ? JudgementType.Miss : judgement.Type);
         }
 
+        /// <summary>
+        /// Puts line <paramref name="index"/>'s row, whose bars are all unjudged, at what the engine has judged on it so
+        /// far, with no animation.
+        /// </summary>
+        private void showJudgedHolds(int index)
+        {
+            bool any = false;
+
+            foreach (var tick in engine.HoldTickJudgements)
+            {
+                if (tick.LineIndex != index)
+                    continue;
+
+                onHoldTickJudged(tick);
+                any = true;
+            }
+
+            foreach (var tail in engine.HoldTailJudgements)
+            {
+                if (tail.LineIndex != index)
+                    continue;
+
+                onHoldTailJudged(tail);
+                any = true;
+            }
+
+            if (any)
+                displays[index]!.FinishHoldTransforms();
+        }
+
         /// <summary>The held share of a hold's span at <paramref name="time"/> (the bar clamps it).</summary>
         private static float holdFillAt(double time, double start, double end) => (float)((time - start) / Math.Max(1, end - start));
 
@@ -1029,9 +1062,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             pendingSnap = true;
             holdsBrokenByTick.Clear();
 
-            // A rebuild announces no hold tails, so every bar goes back to empty.
+            // A rebuild announces no hold judgements, so every bar goes back to empty and then to what was rebuilt.
             foreach (int index in mounted)
+            {
                 displays[index]!.ResetHoldBars();
+                showJudgedHolds(index);
+            }
         }
 
         protected override void Update()

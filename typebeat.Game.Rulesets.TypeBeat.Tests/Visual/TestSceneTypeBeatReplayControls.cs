@@ -4,6 +4,7 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
@@ -89,6 +90,59 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("failed", () => watcher.GameplayState.HealthProcessor.HasFailed);
             AddAssert("rank is F", () => watcher.GameplayState.Score.ScoreInfo.Rank, () => Is.EqualTo(ScoreRank.F));
         }
+
+        /// <summary>
+        /// After a seek back that lands behind them, judged holds look as they did when they were watched: a full one, one
+        /// let go early (its last tick missed) and one never pressed. Also on a row built again for the seek.
+        /// </summary>
+        [Test]
+        public void TestJudgedHoldsKeepTheirLookAfterSeekingBack()
+        {
+            string watchedLook = null!;
+
+            AddStep("map", () => map = Enumerable.Range(0, 12).Select(i => i > 0
+                ? line("next", i * 8000, (i + 1) * 8000, i * 8000 + 1000, i * 8000 + 3000)
+                : new LyricLine
+                {
+                    RawText = "ho ha hi", StartTime = 0, EndTime = 8000, SingEndTime = 7000,
+                    Units = new[] { held("ho", 1000, 2500), held("ha", 3000, 4500), held("hi", 5000, 6500) },
+                }).ToArray());
+            watch(() => replay(false, (1000, 'h'), (1500, 'o'), (2500, TypeBeatReplayFrame.RELEASE), (2800, ' '),
+                (3000, 'h'), (3500, 'a'), (4100, TypeBeatReplayFrame.RELEASE), (4800, ' '), (5000, 'h')));
+
+            seekTo(4500);
+            AddStep("remember the first line", () => watchedLook = look());
+            AddAssert("its first two holds are judged", () => stage.DisplayAt(0)!.HoldBarAt(1)!.Fill == 1 && stage.DisplayAt(0)!.HoldBarAt(4)!.Fill is > 0.5f and < 0.7f);
+            seekTo(7000);
+            seekTo(4700);
+            AddAssert("same after stepping back on the line", look, () => Is.EqualTo(watchedLook));
+
+            seekTo(10000);
+            AddStep("remember it from the next line", () => watchedLook = look());
+            seekTo(12000);
+            seekTo(10000);
+            AddAssert("same after stepping back on the next line", look, () => Is.EqualTo(watchedLook));
+
+            seekTo(90000);
+            AddUntilStep("its row is gone", () => stage.ChildrenOfType<LyricLineDisplay>().All(d => d.Line != watched.Engine.Lines[0]));
+            seekTo(10000);
+            AddAssert("same on a new row", look, () => Is.EqualTo(watchedLook));
+
+            seekTo(1200);
+            AddAssert("empty before the holds", () => new[] { 1, 4, 7 }.All(c => stage.DisplayAt(0)!.HoldBarAt(c)!.Fill == 0));
+
+            // Every box of every bar: its width to a twentieth (the drawn fill can be a frame past the release) and its colour.
+            string look() => string.Join('\n', new[] { 1, 4, 7 }.SelectMany(c => stage.DisplayAt(0)!.HoldBarAt(c)!.ChildrenOfType<Box>())
+                                                                .Select(b => $"{Math.Round(b.Width * 20)} {b.Colour}"));
+
+            static TimedUnit held(string word, double start, double end) => new TimedUnit
+            {
+                Text = word, StartTime = start, EndTime = end, Source = TimingSource.Explicit,
+                Objects = new WordObjects { Holds = new[] { new WordHold(1, start + 500, end) { Ticks = new[] { start + 750, start + 1250 } } } },
+            };
+        }
+
+        private LyricStage stage => watched.ChildrenOfType<LyricStage>().Single();
 
         private static LyricLine line(string text, double start, double end, double sungFrom, double sungTo) => new LyricLine
         {

@@ -24,6 +24,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// <summary>Tails already judged, so a retyped head cannot open its hold twice.</summary>
         private readonly HashSet<(int LineIndex, int CellIndex)> judgedTails = new HashSet<(int, int)>();
 
+        /// <summary>Every tick judged in the run so far, in order: a rebuild announces none, so what shows them reads them here.</summary>
+        internal IReadOnlyList<HoldTickJudgement> HoldTickJudgements => holdTickJudgements;
+
+        /// <summary>Every tail judged in the run so far, in order (see <see cref="HoldTickJudgements"/>).</summary>
+        internal IReadOnlyList<HoldTailJudgement> HoldTailJudgements => holdTailJudgements;
+
+        private readonly List<HoldTickJudgement> holdTickJudgements = new List<HoldTickJudgement>();
+        private readonly List<HoldTailJudgement> holdTailJudgements = new List<HoldTailJudgement>();
+
         /// <summary>The held key went up: judges the active hold's tail. False when no hold is down.</summary>
         public bool ProcessRelease(double time)
         {
@@ -169,7 +178,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
                     judgedTails.Add((lineIndex, i));
                     counts[JudgementType.Miss]++;
-                    raise(HoldTailJudged, new HoldTailJudgement(lineIndex, i, JudgementType.Miss, end, combo, AtSeal: true));
+                    announceTail(new HoldTailJudgement(lineIndex, i, JudgementType.Miss, end, combo, AtSeal: true));
                 }
             }
         }
@@ -199,7 +208,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             }
 
             counts[type]++;
-            raise(HoldTailJudged, new HoldTailJudgement(hold.LineIndex, hold.CellIndex, type, release, combo, atSeal));
+            announceTail(new HoldTailJudgement(hold.LineIndex, hold.CellIndex, type, release, combo, atSeal));
+        }
+
+        private void announceTail(HoldTailJudgement judgement)
+        {
+            holdTailJudgements.Add(judgement);
+            raise(HoldTailJudged, judgement);
         }
 
         /// <summary>Every tick of the open hold due by <paramref name="time"/> is a hit.</summary>
@@ -252,7 +267,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 raise(ComboBroken);
             }
 
-            raise(HoldTickJudged, new HoldTickJudgement(lineIndex, cellIndex, tickIndex, hit, time, combo, neutral));
+            var judgement = new HoldTickJudgement(lineIndex, cellIndex, tickIndex, hit, time, combo, neutral);
+            holdTickJudgements.Add(judgement);
+            raise(HoldTickJudged, judgement);
         }
 
         private void resetHolds()
@@ -260,6 +277,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             ActiveHold = null;
             judgedTails.Clear();
             ticksJudged.Clear();
+            holdTickJudgements.Clear();
+            holdTailJudgements.Clear();
         }
     }
 }

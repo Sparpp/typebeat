@@ -6,8 +6,10 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Testing;
 using osu.Framework.Timing;
+using osuTK.Graphics;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
@@ -67,12 +69,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("its underline is hidden", () => stage.DisplayAt(16)!.SweepTrackAlpha, () => Is.EqualTo(0));
         }
 
+        /// <summary>A row can be built after the holds on its line were judged (a seek back to it): it shows what they were judged.</summary>
+        [Test]
+        public void ARowBuiltAfterItsHoldsWereJudgedShowsThem()
+        {
+            AddStep("hold the 'a' of cake", () => holds = true);
+            createRuleset(2200);
+            AddStep("no holds in later maps", () => holds = false);
+            AddUntilStep("first row loaded", () => drawableRuleset.IsLoaded && stage.IsLoaded && stage.ActiveDisplay?.Line == engine.Lines[0]);
+
+            AddStep("go to row 9", () => manualClock.CurrentTime = 9 * 10000 + 2200);
+            AddUntilStep("clock settled", () => Math.Abs(stage.Clock.CurrentTime - manualClock.CurrentTime) < 1);
+            AddStep("rebuild at current time", () => engine.Rebuild(e => e.Update(manualClock.CurrentTime)));
+            AddUntilStep("row 0 released", () => stage.ChildrenOfType<LyricLineDisplay>().All(d => d.Line != engine.Lines[0]));
+
+            // Never pressed, so the line's end judged it a miss.
+            AddAssert("built again, it shows its hold as missed", () => (Color4)stage.DisplayAt(0)!.HoldBarAt(8)!.ChildrenOfType<Box>().First().Colour, () => Is.EqualTo(HoldBar.MISSED_TRACK));
+        }
+
+        private bool holds;
+
         private void createRuleset(double time, params Mod[] mods) =>
             AddStep("create drawable ruleset", () =>
             {
                 var ruleset = new TypeBeatRuleset();
 
-                var lines = Enumerable.Range(0, 30).Select(i => markedLine(i * 10000, i * 10000 + 2000));
+                var lines = Enumerable.Range(0, 30).Select(i => markedLine(i * 10000, i * 10000 + 2000, holds));
                 var beatmap = new Beatmap
                 {
                     HitObjects = lines.Select((l, i) => (Rulesets.Objects.HitObject)new TypeBeatHitObject
@@ -97,7 +119,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 };
             });
 
-        private static LyricLine markedLine(double start, double firstWord) => new LyricLine
+        private static LyricLine markedLine(double start, double firstWord, bool held) => new LyricLine
         {
             RawText = "banana cake",
             StartTime = start,
@@ -112,7 +134,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     EndTime = firstWord + 1500,
                     SyllableBoundaries = new[] { firstWord + 500, firstWord + 1000 },
                 },
-                new TimedUnit { Text = "cake", StartTime = firstWord + 1500, EndTime = firstWord + 3000 },
+                new TimedUnit
+                {
+                    Text = "cake",
+                    StartTime = firstWord + 1500,
+                    EndTime = firstWord + 3000,
+                    Objects = held ? new WordObjects { Holds = new[] { new WordHold(1, firstWord + 1600, firstWord + 2900) } } : WordObjects.None,
+                },
             },
         };
 
