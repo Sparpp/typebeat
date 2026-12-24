@@ -216,16 +216,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 SealGraceMs = sealGrace ?? line.SealGraceMs,
                 Estimated = line.Estimated,
                 Original = originals.HasValue ? originals.Value.Original : line.Original,
-                UnromanisedWords = clampPending(originals.HasValue ? originals.Value.Pending : line.UnromanisedWords, newUnits.Count),
+                UnromanisedWords = clampPending(originals.HasValue ? originals.Value.Pending : line.UnromanisedWords, newUnits.Count,
+                    newStart, Math.Max(newStart, newEnd + (sealGrace ?? line.SealGraceMs))),
                 BackingVocals = BackingVocals.Fit(backing ?? line.BackingVocals, newStart, newEnd),
             };
         }
 
-        /// <summary>Unromanised words with every position clamped into 0..<paramref name="unitCount"/> (backlog 330).</summary>
-        private static IReadOnlyList<UnromanisedWord> clampPending(IReadOnlyList<UnromanisedWord> pending, int unitCount)
-            => pending.Count == 0 || pending.All(w => w.Position <= unitCount)
+        /// <summary>
+        /// Unromanised words with every position clamped into 0..<paramref name="unitCount"/> (backlog 330) and every time into
+        /// the line, its closing grace included: the loader closes a line later for a word that is sung past its end.
+        /// </summary>
+        private static IReadOnlyList<UnromanisedWord> clampPending(IReadOnlyList<UnromanisedWord> pending, int unitCount, double start, double end)
+            => pending.Count == 0 || pending.All(w => w.Position <= unitCount && w.StartTime >= start && w.EndTime <= end)
                 ? pending
-                : pending.Select(w => w with { Position = Math.Min(w.Position, unitCount) }).ToArray();
+                : pending.Select(w => w with
+                {
+                    Position = Math.Min(w.Position, unitCount),
+                    StartTime = Math.Clamp(w.StartTime, start, end),
+                    EndTime = Math.Clamp(w.EndTime, start, end),
+                }).ToArray();
 
         /// <summary>
         /// The ORIGINALS (backlog 330) of the part of <paramref name="line"/> holding units
