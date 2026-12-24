@@ -2018,10 +2018,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 int cellIndex = gapCells[k];
                 bool dotted = gapDotFlags[cellIndex];
 
+                // A dot hides with its gap under the hiding mods, like every other mark of the line.
                 if (gapDots[k] is Circle dot)
-                    dot.Alpha = dotted ? 1f : 0f;
+                    dot.Alpha = dotted ? cellHidingFactor(cellIndex) : 0f;
                 else if (dotted)
-                    makeGapDot(k).Alpha = 1f;
+                    makeGapDot(k).Alpha = cellHidingFactor(cellIndex);
 
                 // The glyph moves with the overlay, in the same pass and from the same flag: with the
                 // marker on, a dotted gap is blank (the dot is the whole mark), and with it off the
