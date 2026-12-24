@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
@@ -591,6 +592,81 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the flag reads as changed, in its place", () => flag(9100) is APIMapReviewFlag f && f.Kind == MapReviewWire.KIND_SUBDIVISIONS
                                                                        && f.Severity == MapReviewWire.SEVERITY_SUGGESTION && f.TargetSplit == "hel|lo"
                                                                        && f.TargetMs == null && f.Part == MapReviewWire.PART_WHOLE && f.UnitIndex == 0);
+        }
+
+        [Test]
+        public void TestAChangeToASentFlagThatFailsToSaveKeepsWhatWasTyped()
+        {
+            const string comment = "He holds this one until the drums come in.";
+
+            ReviewFlagPopover popover = null!;
+
+            AddStep("have an earlier submission of their own", () =>
+            {
+                server.List.Reviews.Add(ReviewTestSetup.CreateReview(600, DummyAPIAccess.DUMMY_USER_ID, ReviewTestSetup.CreateFlag(9100), ReviewTestSetup.CreateFlag(9101)));
+                ReviewSession.Refresh();
+            });
+            AddUntilStep("read", () => ReviewSession.List?.Reviews.Any(r => r.Id == 600) == true && ReviewSession.FetchState.Value == ReviewFetchState.Loaded);
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+
+            open(9100);
+            AddStep("the connection is down", () => server.Refuse = r => r is EditMapReviewFlagRequest ? new WebException("timed out", WebExceptionStatus.Timeout) : null);
+            AddStep("write a comment and save", () =>
+            {
+                popover.KindButton(ReviewFlagKind.Other).TriggerClick();
+                popover.DetailBox.Text = comment;
+                popover.CommitButton.TriggerClick();
+            });
+            staysWithTheComment();
+            AddUntilStep("and can be saved again", () => popover.CommitButton.Enabled.Value);
+
+            AddStep("the connection is back, the answer on its way", () =>
+            {
+                server.Refuse = null;
+                server.HoldWrites = true;
+                popover.CommitButton.TriggerClick();
+            });
+            staysWithTheComment();
+            AddStep("saved", () =>
+            {
+                server.HoldWrites = false;
+                server.ReleaseHeld();
+            });
+            AddUntilStep("the popover closes", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+            AddAssert("the flag says it", () => flag(9100).Text, () => Is.EqualTo(comment));
+
+            // Answered by the owner while the comment was being written: it can't be saved, but it can be copied.
+            open(9101);
+            AddStep("the owner answers it", () =>
+            {
+                server.List.Reviews.Single(r => r.Id == 600).Flags.Single(f => f.Id == 9101).Status = MapReviewWire.STATUS_FIXED;
+                server.Refuse = r => r is EditMapReviewFlagRequest ? ReviewTestSetup.Refusal(HttpStatusCode.Conflict, "This flag was answered.") : null;
+            });
+            AddStep("write a comment and save", () =>
+            {
+                popover.KindButton(ReviewFlagKind.Other).TriggerClick();
+                popover.DetailBox.Text = comment;
+                popover.CommitButton.TriggerClick();
+            });
+            AddUntilStep("the listing has the answer", () => ReviewSession.VisibleFlags.All(f => f.Id != 9101));
+            staysWithTheComment();
+            AddAssert("with nothing to save it to", () => !popover.CommitButton.Enabled.Value && !popover.WithdrawButton.Enabled.Value);
+
+            AddStep("stop placing", () => ReviewSession.StopPlacing());
+            AddUntilStep("the popover closes", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+
+            void open(long id)
+            {
+                AddStep("open a sent flag", () => compose().LineList.PopoverAnchor.Open(ReviewFlagTarget.ForFlag(id), rowOf(0)));
+                AddUntilStep("it opens for editing", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                           && popover.EditsSentFlag && popover.Target.Key == id);
+            }
+
+            void staysWithTheComment()
+            {
+                AddWaitStep("let it settle", 3);
+                AddAssert("the popover is open with the comment", () => popover.State.Value == Visibility.Visible && popover.DetailBox.Text == comment);
+            }
         }
 
         [Test]

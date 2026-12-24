@@ -1094,13 +1094,19 @@ namespace typebeat.Game.Screens.Edit.Review
         /// </summary>
         /// <param name="flagId">The flag's server id.</param>
         /// <param name="edited">The flag as the player set it up; only its kind, severity and detail are sent.</param>
+        /// <param name="finished">Told whether the change went through, once its answer is in, while the session still follows
+        /// it.</param>
         /// <returns>Whether the change was sent.</returns>
-        public bool EditSent(long flagId, APIMapReviewFlag edited)
+        public bool EditSent(long flagId, APIMapReviewFlag edited, Action<bool>? finished = null)
         {
             if (!canWrite())
                 return false;
 
-            runWrite(new EditMapReviewFlagRequest(setId, flagId, edited), replaceReview, EditorReviewStrings.FlagEdited);
+            runWrite(new EditMapReviewFlagRequest(setId, flagId, edited), review =>
+            {
+                replaceReview(review);
+                finished?.Invoke(true);
+            }, EditorReviewStrings.FlagEdited, failed: _ => finished?.Invoke(false));
             return true;
         }
 

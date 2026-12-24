@@ -158,6 +158,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         /// <summary>The unsent flag this popover was opened on, as it was then; null for any other.</summary>
         private APIMapReviewFlag? openedDraft;
 
+        /// <summary>
+        /// What the session was doing when a change to the player's sent flag last failed to save, or null. For as long as it
+        /// does that, the popover stays open with what was typed, even once the flag can't be changed any more.
+        /// </summary>
+        private ReviewSessionMode? saveFailedWhile;
+
+        /// <summary>Whether the player's sent flag this popover edits can't be changed any more.</summary>
+        private bool sentFlagSettled;
+
         private static readonly ReviewFlagKind[] kinds =
         {
             ReviewFlagKind.Early, ReviewFlagKind.Late, ReviewFlagKind.Subdivisions, ReviewFlagKind.Other,
@@ -557,8 +566,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 // Nothing changed is nothing to send.
                 if (review.Find(Target.Key) is APIMapReviewFlag sent && saysTheSame(sent, flag))
                     this.HidePopover();
-                else if (session.EditSent(Target.Key, flag))
-                    this.HidePopover();
+                else
+                    session.EditSent(Target.Key, flag, saved => editFinished(flag, saved));
 
                 return;
             }
@@ -581,6 +590,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 session.UpdateDraft(Target.Key, flag);
 
             this.HidePopover();
+        }
+
+        /// <summary>
+        /// The answer to a change of the player's sent flag: the popover closes once it is saved, unless more was entered
+        /// meanwhile, and otherwise keeps what was entered, to save again or copy.
+        /// </summary>
+        private void editFinished(APIMapReviewFlag change, bool saved)
+        {
+            saveFailedWhile = saved ? null : review.Session?.Mode.Value;
+
+            if (saved && BuildFlag(out _) is APIMapReviewFlag now && saysTheSame(now, change))
+                close();
         }
 
         /// <summary>
@@ -919,7 +940,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             {
                 seenRevision = session.Revision;
 
-                if (review.Find(Target.Key) is not APIMapReviewFlag flag)
+                var flag = review.Find(Target.Key);
+
+                // Answered, gone, or no longer of the current version: it can't be changed any more.
+                sentFlagSettled = EditsSentFlag && (flag == null || !review.CanWithdraw(flag));
+
+                if (sentFlagSettled ? saveFailedWhile != session.Mode.Value : flag == null)
                 {
                     close();
                     return;
@@ -933,15 +959,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                     return;
                 }
 
-                // Answered, or no longer of the current version: it can't be changed any more.
-                if (EditsSentFlag && !review.CanWithdraw(flag))
-                {
-                    close();
-                    return;
-                }
-
                 if (!IsEditor)
-                    refreshViewer(flag);
+                    refreshViewer(flag!);
             }
 
             if (!IsEditor)
@@ -955,7 +974,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             }
             else if (EditsSentFlag)
             {
-                bool idle = !session.IsBusy.Value;
+                bool idle = !session.IsBusy.Value && !sentFlagSettled;
 
                 CommitButton.Enabled.Value = idle;
                 WithdrawButton.Enabled.Value = idle;
