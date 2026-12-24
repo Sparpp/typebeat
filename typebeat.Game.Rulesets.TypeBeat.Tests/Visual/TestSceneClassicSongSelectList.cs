@@ -2,14 +2,18 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Graphics;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Collections;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;
+using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Screens.Select.Filter;
 using typebeat.Game.Tests.Visual;
@@ -155,6 +159,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             int groups() => carousel.GetCarouselItems()?.Count(i => i.Model is GroupDefinition) ?? 0;
 
             void setDate(string description, DateTimeOffset? date) => AddStep(description, () => realm.Write(r => r.All<BeatmapSetInfo>().First(s => !s.DeletePending && !s.Protected).DateRanked = date));
+        }
+
+        [Test]
+        public void TestALongGroupNameEndsAtItsCount()
+        {
+            AddStep("a collection with a long name", () => realm.Write(r => r.Add(new BeatmapCollection(string.Concat(Enumerable.Repeat("long name ", 12)), new List<string> { "0 Normal" }))));
+            openSongSelect(GroupMode.Collections);
+
+            AddUntilStep("its name is cut short", () => title()?.IsTruncated == true);
+            AddAssert("before the count", () => title()!.ScreenSpaceDrawQuad.TopRight.X, () => Is.LessThanOrEqualTo(count().ScreenSpaceDrawQuad.TopLeft.X));
+            AddAssert("a short name is all there", () => carousel.ChildrenOfType<Classic.PanelGroup>().SelectMany(p => p.ChildrenOfType<OsuSpriteText>()).All(t => t == title() || !t.IsTruncated));
+
+            AddStep("delete the collection", () => realm.Write(r => r.RemoveAll<BeatmapCollection>()));
+
+            Classic.PanelGroup? panel() => carousel.ChildrenOfType<Classic.PanelGroup>().SingleOrDefault(p => p.Item?.Model is GroupDefinition g && g.Title.ToString().StartsWith("long name", StringComparison.Ordinal));
+            OsuSpriteText? title() => panel()?.ChildrenOfType<OsuSpriteText>().First();
+            Drawable count() => panel()!.ChildrenOfType<OsuSpriteText>().Last().Parent!;
         }
 
         private void openSongSelect(GroupMode grouping)
