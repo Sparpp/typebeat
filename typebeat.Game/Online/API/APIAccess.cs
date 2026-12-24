@@ -264,7 +264,11 @@ namespace typebeat.Game.Online.API
                 // hard bail if we can't get a valid access token.
                 if (authentication.RequestAccessToken() == null)
                 {
-                    Logout();
+                    if (authentication.HasRefreshToken)
+                        handleRefreshFailure();
+                    else if (state.Value != APIState.Offline) // else signed out meanwhile, and a new sign-in may be waiting already.
+                        Logout();
+
                     continue;
                 }
 
@@ -403,6 +407,16 @@ namespace typebeat.Game.Online.API
 
             if (!authentication.HasValidAccessToken)
             {
+                if (authentication.HasRefreshToken)
+                {
+                    handleRefreshFailure();
+                    return;
+                }
+
+                // signed out while the new token was asked for.
+                if (!HasLogin && state.Value == APIState.Offline)
+                    return;
+
                 state.Value = APIState.Connecting;
                 LastLoginError = null;
 
@@ -517,6 +531,20 @@ namespace typebeat.Game.Online.API
             // before actually going online.
             while (State.Value == APIState.Connecting && !cancellationToken.IsCancellationRequested)
                 Thread.Sleep(500);
+        }
+
+        /// <summary>
+        /// The access token has run out and a new one could not be had, while the sign-in itself is still good:
+        /// keep it, and try again as after any other request that could not reach the server.
+        /// </summary>
+        private void handleRefreshFailure()
+        {
+            log.Add(@"Could not get a new access token, keeping the login");
+
+            if (authentication.RefreshUnanswered)
+                handleFailure();
+
+            state.Value = APIState.Failing;
         }
 
         public void Perform(APIRequest request)
@@ -742,7 +770,8 @@ namespace typebeat.Game.Online.API
         {
             // Everything that reaches here is transport-class by construction, and this is the only
             // place that is true of: `handleRequest` routes `HttpRequestException` and
-            // `SocketException` straight in, and `handleWebException` only lands here for an idle
+            // `SocketException` straight in, `handleRefreshFailure` lands here for a token request that
+            // got no answer, and `handleWebException` only for an idle
             // timeout (a request that neither answered nor was refused). A server verdict does not
             // pass through: the framework raises a non-success status as a `WebException` whose
             // `Status` is `UnknownError`, which maps to `NotAcceptable` above and stops there, and a

@@ -5,8 +5,8 @@
 
 using System;
 using System.Diagnostics;
+using System.Net;
 using System.Net.Http;
-using System.Net.Sockets;
 using System.Threading;
 using Newtonsoft.Json;
 using osu.Framework.Bindables;
@@ -105,43 +105,74 @@ namespace typebeat.Game.Online.API
 
         internal bool AuthenticateWithRefresh(string refresh)
         {
-            try
+            var refreshRequest = new AccessTokenRequestRefresh(refresh)
             {
-                var refreshRequest = new AccessTokenRequestRefresh(refresh)
-                {
-                    Url = TokenEndpoint,
-                    Method = HttpMethod.Post,
-                    ClientId = clientId,
-                    ClientSecret = clientSecret
-                };
+                Url = TokenEndpoint,
+                Method = HttpMethod.Post,
+                ClientId = clientId,
+                ClientSecret = clientSecret
+            };
 
-                allowLoopbackHttp(refreshRequest);
+            allowLoopbackHttp(refreshRequest);
 
-                using (refreshRequest)
+            using (refreshRequest)
+            {
+                try
                 {
                     refreshRequest.Perform();
 
-                    Token.Value = refreshRequest.ResponseObject;
+                    replaceToken(refresh, refreshRequest.ResponseObject);
                     return true;
                 }
-            }
-            catch (SocketException)
-            {
-                // Network failure.
-                return false;
-            }
-            catch (HttpRequestException)
-            {
-                // Network failure.
-                return false;
-            }
-            catch
-            {
-                // Force a full re-authentication.
-                Token.Value = null;
-                return false;
+                catch
+                {
+                    RefreshUnanswered = refreshRequest.ResponseStatusCode == null;
+
+                    // Only the server's own refusal of the refresh token ends the sign-in and forces a full
+                    // re-authentication. No answer at all, a restarting server (502, 503) or a limit (429) says
+                    // nothing about the token, which can be tried again.
+                    if (refreshRequest.ResponseStatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized)
+                        replaceToken(refresh, null);
+
+                    return false;
+                }
             }
         }
+
+        /// <summary>
+        /// Whether the last failed refresh got no answer from the server at all, as opposed to one that was not a new token.
+        /// </summary>
+        internal bool RefreshUnanswered { get; private set; }
+
+        /// <summary>
+        /// Whether there is a refresh token. While there is, having no valid access token only means that a new one
+        /// could not be had yet, not that the sign-in is over.
+        /// </summary>
+        internal bool HasRefreshToken => !string.IsNullOrEmpty(Token.Value?.RefreshToken);
+
+        private readonly Lock tokenLock = new Lock();
+
+        /// <summary>
+        /// Puts the outcome of a refresh in place, unless the token it was for is gone: signing out does not wait for a
+        /// refresh that is under way.
+        /// </summary>
+        private void replaceToken(string refresh, OAuthToken token)
+        {
+            lock (tokenLock)
+            {
+                if (Token.Value?.RefreshToken == refresh)
+                    Token.Value = token;
+            }
+        }
+
+        /// <summary>
+        /// How long after a failed refresh the next one may be sent, in milliseconds. Requests that all want a token
+        /// during an outage would otherwise each wait for a timeout of their own, one after the other.
+        /// Shorter than the wait between two connection attempts of <see cref="APIAccess"/>.
+        /// </summary>
+        private const long refresh_retry_delay = 3000;
+
+        private long? lastFailedRefresh;
 
         private static readonly Lock access_token_retrieval_lock = new Lock();
 
@@ -154,9 +185,11 @@ namespace typebeat.Game.Online.API
             if (accessTokenValid) return true;
 
             // if not, let's try using our refresh token to request a new access token.
-            if (!string.IsNullOrEmpty(Token.Value?.RefreshToken))
-                // ReSharper disable once PossibleNullReferenceException
-                AuthenticateWithRefresh(Token.Value.RefreshToken);
+            string refresh = Token.Value?.RefreshToken;
+            bool justFailed = lastFailedRefresh != null && Environment.TickCount64 - lastFailedRefresh < refresh_retry_delay;
+
+            if (!string.IsNullOrEmpty(refresh) && !justFailed)
+                lastFailedRefresh = AuthenticateWithRefresh(refresh) ? null : Environment.TickCount64;
 
             return accessTokenValid;
         }
@@ -171,13 +204,13 @@ namespace typebeat.Game.Online.API
             {
                 if (!ensureAccessToken()) return null;
 
-                return Token.Value.AccessToken;
+                return Token.Value?.AccessToken;
             }
         }
 
         internal void Clear()
         {
-            lock (access_token_retrieval_lock)
+            lock (tokenLock)
                 Token.Value = null;
         }
 
