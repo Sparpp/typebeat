@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Framework.Testing;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
@@ -10,6 +11,7 @@ using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.UI;
+using typebeat.Game.Skinning;
 using typebeat.Game.Tests.Visual;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
@@ -60,6 +62,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 Line = line,
                 Granularity = TimingGranularity.Line,
             });
+        }
+
+        /// <summary>The skin editor opens on the HUD's own layer, which is not inside the playfield, and offers the counter there too.</summary>
+        [Test]
+        public void TestTheWpmCounterFollowsThePlayOnTheHudLayer()
+        {
+            TypeBeatWpmCounter wpm = null!;
+
+            AddStep("put a counter on the HUD's layer", () =>
+                Player.HUDOverlay.ChildrenOfType<SkinnableContainer>()
+                      .Single(c => c.Lookup.Lookup == GlobalSkinnableContainers.MainHUDComponents && c.Lookup.Ruleset != null)
+                      .Add(wpm = new TypeBeatWpmCounter()));
+
+            AddUntilStep("it follows", () => wpm.MeasuredWpm > 0 && wpm.MeasuredWpm == playfield.Engine.LiveRollingWpm);
         }
 
         [Test]

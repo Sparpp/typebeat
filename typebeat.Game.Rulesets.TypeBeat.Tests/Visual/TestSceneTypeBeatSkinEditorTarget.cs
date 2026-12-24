@@ -20,6 +20,8 @@ using typebeat.Game.Overlays.Settings;
 using typebeat.Game.Overlays.SkinEditor;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Rulesets.TypeBeat.Scoring;
+using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Play.HUD;
 using typebeat.Game.Skinning;
@@ -104,6 +106,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // position, which is exactly what was missing before (there was no blueprint at all).
             AddUntilStep("combo blueprint is hovered under the cursor",
                 () => skinEditor.ChildrenOfType<SkinBlueprint>().Single(b => b.Item is ArgonComboCounter).IsHovered);
+        }
+
+        /// <summary>The layer the editor opens on offers the pp counter, and is not inside the playfield, which hands it the map.</summary>
+        [Test]
+        public void TestThePpCounterWorksOnTheDefaultTarget()
+        {
+            TypeBeatPpCounter pp = null!;
+
+            AddUntilStep("player loaded", () => Player.IsLoaded && Player.Alpha == 1);
+            AddStep("put a counter on the HUD's layer", () =>
+                Player.HUDOverlay.ChildrenOfType<SkinnableContainer>()
+                      .Single(c => c.Lookup.Lookup == GlobalSkinnableContainers.MainHUDComponents && c.Lookup.Ruleset != null)
+                      .Add(pp = new TypeBeatPpCounter()));
+
+            AddUntilStep("it shows what the one in the playfield shows", () => pp.DisplayedText,
+                () => Is.EqualTo(Player.DrawableRuleset.Playfield.ChildrenOfType<TypeBeatPpCounter>().Single().DisplayedText)
+                        .And.Not.EqualTo(PerformancePointsDisplay.Format(null)));
         }
 
         /// <summary>
