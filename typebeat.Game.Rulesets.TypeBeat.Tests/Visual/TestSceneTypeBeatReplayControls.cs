@@ -5,11 +5,13 @@ using System;
 using System.Diagnostics;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Allocation;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Framework.Timing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Replays;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
@@ -20,6 +22,7 @@ using typebeat.Game.Rulesets.TypeBeat.Replays;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Play;
+using typebeat.Game.Screens.Play.PlayerSettings;
 using typebeat.Game.Storyboards;
 using typebeat.Game.Tests.Visual;
 
@@ -32,6 +35,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         protected override bool HasCustomSteps => true;
 
         protected override Ruleset CreatePlayerRuleset() => new TypeBeatRuleset();
+
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
 
         private LyricLine[] map = null!;
         private ReplayPlayer watcher = null!;
@@ -237,6 +243,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             realTime?.ProcessFrame();
             base.Update();
         }
+
+        [Test]
+        public void TestCollapsingThePlaybackGroupIsRemembered()
+        {
+            AddStep("map", () => map = new[] { line("abc", 0, 12000, 2000, 8000) });
+            AddStep("expanded", () => config.SetValue(OsuSetting.ReplayPlaybackControlsExpanded, true));
+            watch(() => replay(false, (2200, 'a')));
+
+            AddStep("after a while", () =>
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            });
+            AddStep("collapse it", () => playback.Expanded.Toggle());
+            AddAssert("remembered", () => config.Get<bool>(OsuSetting.ReplayPlaybackControlsExpanded), () => Is.False);
+
+            watch(() => replay(false, (2200, 'a')));
+            AddAssert("still collapsed in the next replay", () => playback.Expanded.Value, () => Is.False);
+            AddStep("back to the default", () => config.GetBindable<bool>(OsuSetting.ReplayPlaybackControlsExpanded).SetDefault());
+        }
+
+        private PlaybackSettings playback => watcher.ChildrenOfType<PlaybackSettings>().Single();
 
         private LyricStage stage => watched.ChildrenOfType<LyricStage>().Single();
 

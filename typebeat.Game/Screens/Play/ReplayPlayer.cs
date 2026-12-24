@@ -148,8 +148,10 @@ namespace typebeat.Game.Screens.Play
             playbackSettings = new PlaybackSettings
             {
                 Depth = float.MaxValue,
-                Expanded = { BindTarget = config.GetBindable<bool>(OsuSetting.ReplayPlaybackControlsExpanded) }
             };
+
+            // Not through a copy of the setting: nothing would hold on to it, and the group would lose its link to the setting.
+            config.BindWith(OsuSetting.ReplayPlaybackControlsExpanded, playbackSettings.Expanded);
 
             if (GameplayClockContainer is MasterGameplayClockContainer master)
                 playbackSettings.UserPlaybackRate.BindTo(master.UserPlaybackRate);
