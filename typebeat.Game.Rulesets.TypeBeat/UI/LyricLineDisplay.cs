@@ -2417,6 +2417,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             }
         }
 
+        /// <summary>Every letter back to its place and size after a rewind, which can leave one part way through its feedback.</summary>
+        public void ResetJudgementFeedback()
+        {
+            for (int i = 0; i < cells.Length; i++)
+            {
+                cells[i].ClearTransforms(false, nameof(Drawable.Scale));
+                cells[i].Scale = Vector2.One;
+                cells[i].ClearTransforms(false, nameof(Drawable.X));
+                cells[i].X = cellX[i] + advances[i] * 0.5f;
+                applyTextPopIn(i);
+            }
+
+            Array.Clear(gapDotPulseMs);
+        }
+
         /// <summary>The dot slot standing for <paramref name="cellIndex"/>, or -1 when that cell is
         /// not a word gap. A line holds a handful of gaps, so the scan is cheaper than a map.</summary>
         private int gapDotIndex(int cellIndex)

@@ -1049,9 +1049,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// The engine was re-derived to an earlier time (a backwards seek during replay or autoplay
         /// playback, see <see cref="TypingEngine.Rebuild"/>). None of the keystrokes it walked back
         /// over were announced, so every incremental thing this stage tracks is stale: which line it
-        /// laid out, and every cell it has rendered.
+        /// laid out, every cell it has rendered, and whatever was still moving for a key the seek took back.
         ///
-        /// <para>Invalidating <see cref="laidOutFocus"/> is the whole of the repair. It forces
+        /// <para>Invalidating <see cref="laidOutFocus"/> repairs the layout and the cells. It forces
         /// <see cref="Update"/>'s own safety net to relayout on the very next frame whichever line
         /// the rebuilt engine is now on, and both relayout paths end in
         /// <see cref="refreshVisible"/>, which re-reads every cell of the visible stack straight off
@@ -1065,6 +1065,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             pendingSnap = true;
             holdsBrokenByTick.Clear();
 
+            wrongKeyLayer.Clear();
+
             // The seek can cut a caret's fade short, and leaves it part way with nothing to finish it.
             playerCaretVisible = null;
             sungCaretVisible = null;
@@ -1075,6 +1077,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // A rebuild announces no hold judgements, so every bar goes back to empty and then to what was rebuilt.
             foreach (int index in mounted)
             {
+                displays[index]!.ResetJudgementFeedback();
                 displays[index]!.ResetHoldBars();
                 showJudgedHolds(index);
             }
