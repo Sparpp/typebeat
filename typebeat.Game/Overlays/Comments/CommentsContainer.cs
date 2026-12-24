@@ -313,6 +313,8 @@ namespace typebeat.Game.Overlays.Comments
 
             if (topLevelComments.Any())
             {
+                commentCounter.Current.Value += topLevelComments.Count;
+
                 LoadComponentsAsync(topLevelComments, loaded =>
                 {
                     if (content.Count > 0 && content[0] is NoCommentsPlaceholder placeholder)
@@ -331,7 +333,15 @@ namespace typebeat.Game.Overlays.Comments
             if (CommentDictionary.TryGetValue(comment.Id, out var existing))
                 return existing;
 
-            return CommentDictionary[comment.Id] = new DrawableComment(comment, meta);
+            return CommentDictionary[comment.Id] = new DrawableComment(comment, meta) { Deleted = commentDeleted };
+        }
+
+        private void commentDeleted()
+        {
+            commentCounter.Current.Value--;
+
+            if (commentCounter.Current.Value == 0)
+                content.Add(new NoCommentsPlaceholder());
         }
 
         protected override void Dispose(bool isDisposing)

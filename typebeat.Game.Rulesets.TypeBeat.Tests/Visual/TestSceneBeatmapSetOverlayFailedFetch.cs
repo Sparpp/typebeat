@@ -87,6 +87,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 return true;
             }
 
+            if (request is CommentDeleteRequest delete)
+            {
+                delete.TriggerSuccess(new CommentBundle());
+                return true;
+            }
+
             if (failing.Contains(request.GetType()))
             {
                 request.TriggerFailure(new InvalidOperationException(@"no answer"));
@@ -309,6 +315,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("not shown here", () => comments()!.ChildrenOfType<DrawableComment>().Count(), () => Is.EqualTo(1));
             AddAssert("the text is still there", () => commentBox().Text, () => Is.EqualTo(@"for map 3"));
         }
+
+        [Test]
+        public void TestTheNumberOfCommentsFollowsYourOwn()
+        {
+            openAndScroll(1);
+            AddUntilStep("three comments in all", () => commentCount(), () => Is.EqualTo(3));
+
+            AddStep("type a comment", () => commentBox().Text = @"mine");
+            AddUntilStep("it can be posted", () => postButton().Enabled.Value);
+            AddStep("post it", () => postButton().TriggerClick());
+            AddUntilStep("sent", () => post != null);
+            AddStep("it is posted", () => post!.TriggerSuccess(new CommentBundle
+            {
+                Comments = new List<Comment> { new Comment { Id = 1000, Message = @"mine", User = new APIUser { Id = 5, Username = @"someone" }, CreatedAt = DateTimeOffset.Now } },
+            }));
+            AddUntilStep("four now", () => commentCount(), () => Is.EqualTo(4));
+            AddUntilStep("two of them listed", () => comments()!.ChildrenOfType<DrawableComment>().Count(), () => Is.EqualTo(2));
+
+            foreach (int left in new[] { 3, 2 })
+            {
+                AddStep("delete one", () => typeof(DrawableComment).GetMethod(@"deleteCommentRequest", BindingFlags.Instance | BindingFlags.NonPublic)!
+                                                                    .Invoke(comments()!.ChildrenOfType<DrawableComment>().First(), null));
+                AddUntilStep($"{left} left", () => commentCount(), () => Is.EqualTo(left));
+                AddUntilStep("it is gone", () => comments()!.ChildrenOfType<DrawableComment>().Count(), () => Is.EqualTo(left - 2));
+            }
+        }
+
+        private int commentCount() => comments()!.ChildrenOfType<TotalCommentsCounter>().Single().Current.Value;
 
         private void openAndScroll(int id)
         {
