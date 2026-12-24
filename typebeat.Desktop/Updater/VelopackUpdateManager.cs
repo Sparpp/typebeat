@@ -14,6 +14,7 @@ using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Screens.Play;
 using typebeat.Game.Updater;
 using Velopack;
+using Velopack.Locators;
 using Velopack.Sources;
 using UpdateManager = typebeat.Game.Updater.UpdateManager;
 
@@ -142,8 +143,14 @@ namespace typebeat.Desktop.Updater
             return new Velopack.UpdateManager(updateSource, new UpdateOptions
             {
                 AllowVersionDowngrade = false
-            });
+            }, FindInstall());
         }
+
+        /// <summary>
+        /// Where this copy of the game is installed. Velopack only remembers it once its setup has run, which a game started by
+        /// opening a file or link skips (see <c>Program.setupVelopack</c>), so in such a session it is looked up here.
+        /// </summary>
+        internal static IVelopackLocator FindInstall() => VelopackLocator.IsCurrentSet ? VelopackLocator.Current : VelopackLocator.CreateDefaultForPlatform(null!);
 
         private void downloadUpdate(Velopack.UpdateManager updateManager, UpdateInfo update, CancellationToken cancellationToken) => Task.Run(async () =>
         {
