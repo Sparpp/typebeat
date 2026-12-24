@@ -104,6 +104,7 @@ namespace typebeat.Game.Online.Spectator
         private readonly BindableList<SpectatorUser> watchingUsers = new BindableList<SpectatorUser>();
         private readonly SpectatorState currentState = new SpectatorState();
 
+        private GameplayState? currentGameplayState;
         private IBeatmap? currentBeatmap;
         private Score? currentScore;
         private long? currentScoreToken;
@@ -424,13 +425,12 @@ namespace typebeat.Game.Online.Spectator
             // This schedule is only here to match the one below in `EndPlaying`.
             Schedule(() =>
             {
-                // The end of a play waits for its score's submission. One that is not being streamed has no
-                // session to end, so the next play does not have to wait for it.
-                if (isPlaying && streamInterrupted && !resumingStream)
-                    clearScoreState();
-
+                // The end of a play waits for its score's submission, which a slow connection can keep going into the next play.
                 if (isPlaying)
-                    throw new InvalidOperationException($"Cannot invoke {nameof(BeginPlaying)} when already playing");
+                    endCurrentPlay(currentScoreToken);
+
+                // Whatever is still queued is the last play's, and would open the session of this one.
+                pendingFrameBundles.Clear();
 
                 // transfer state at point of beginning play
                 currentState.BeatmapID = score.ScoreInfo.BeatmapInfo!.OnlineID;
@@ -530,40 +530,49 @@ namespace typebeat.Game.Online.Spectator
             // We probably need to find a better way to handle this...
             Schedule(() =>
             {
-                if (!isPlaying)
-                    return;
-
-                // The server ended the session itself when the connection dropped, and no session has
-                // been begun on this connection (or the one begun was refused), so there is nothing to
-                // end. A session still being begun is ended: the end follows the begin on the connection.
-                if (streamInterrupted && !resumingStream)
-                {
-                    clearScoreState();
-                    return;
-                }
-
-                if (pendingFrames.Count > 0)
-                    purgePendingFrames();
-
-                clearScoreState();
-
-                SpectatedUserState finalState;
-
-                if (state.HasPassed)
-                    finalState = SpectatedUserState.Passed;
-                else if (state.HasFailed)
-                    finalState = SpectatedUserState.Failed;
-                else
-                    finalState = SpectatedUserState.Quit;
-
-                EndPlayingInternal(scoreToken, finalState).FireAndForget();
+                // Not the end of a play which the next one has already ended (see BeginPlaying).
+                if (isPlaying && ReferenceEquals(state, currentGameplayState))
+                    endCurrentPlay(scoreToken);
             });
+        }
+
+        private void endCurrentPlay(long? scoreToken)
+        {
+            Debug.Assert(currentGameplayState != null);
+
+            // The server ended the session itself when the connection dropped, and no session has
+            // been begun on this connection (or the one begun was refused), so there is nothing to
+            // end. A session still being begun is ended: the end follows the begin on the connection.
+            if (streamInterrupted && !resumingStream)
+            {
+                clearScoreState();
+                return;
+            }
+
+            if (pendingFrames.Count > 0)
+                purgePendingFrames();
+
+            GameplayState state = currentGameplayState;
+
+            clearScoreState();
+
+            SpectatedUserState finalState;
+
+            if (state.HasPassed)
+                finalState = SpectatedUserState.Passed;
+            else if (state.HasFailed)
+                finalState = SpectatedUserState.Failed;
+            else
+                finalState = SpectatedUserState.Quit;
+
+            EndPlayingInternal(scoreToken, finalState).FireAndForget();
         }
 
         private void setStateForScore(long? scoreToken, GameplayState state, Score score)
         {
             isPlaying = true;
 
+            currentGameplayState = state;
             currentBeatmap = state.Beatmap;
             currentScore = score;
             currentScoreToken = scoreToken;
@@ -574,6 +583,7 @@ namespace typebeat.Game.Online.Spectator
         {
             isPlaying = false;
 
+            currentGameplayState = null;
             currentBeatmap = null;
             currentScore = null;
             currentScoreProcessor = null;

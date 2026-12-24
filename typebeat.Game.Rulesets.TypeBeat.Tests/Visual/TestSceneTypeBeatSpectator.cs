@@ -878,6 +878,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
+        /// A play begun while the last one still waits for its score to be submitted is streamed as any other: the last one is ended
+        /// by then, and its own end, which comes late, does not touch the new one.
+        /// </summary>
+        [Test]
+        public void TestAPlayBegunBeforeTheLastOneEndedIsStreamed()
+        {
+            var (own, stream) = addOwnClient();
+            GameplayState first = null!;
+            GameplayState second = null!;
+
+            AddStep("play the first", () =>
+            {
+                first = localGameplayState(out var score);
+                own().BeginPlaying(null, first, score);
+                own().HandleFrame(new TypeBeatReplayFrame(700, 'a'));
+            });
+            AddStep("begin the second", () =>
+            {
+                second = localGameplayState(out var score);
+                own().BeginPlaying(null, second, score);
+                own().HandleFrame(new TypeBeatReplayFrame(600, 'b'));
+            });
+            AddUntilStep("the first was ended and the second is streamed", () => stream, () => Is.EqualTo(new[] { "began", "a@700", "ended", "began", "b@600" }));
+
+            AddStep("the first ends late", () => own().EndPlaying(null, first));
+            AddStep("the second goes on", () => own().HandleFrame(new TypeBeatReplayFrame(950, 'c')));
+            AddUntilStep("still streamed", () => stream, () => Is.EqualTo(new[] { "began", "a@700", "ended", "began", "b@600", "c@950" }));
+
+            AddStep("the second ends", () => own().EndPlaying(null, second));
+            AddUntilStep("its session was ended", () => stream, () => Is.EqualTo(new[] { "began", "a@700", "ended", "began", "b@600", "c@950", "ended" }));
+        }
+
+        /// <summary>
         /// Adds a spectator client whose begins the test can answer, and collects what the server would be sent of the
         /// local user's plays (the test client loops it back).
         /// </summary>
