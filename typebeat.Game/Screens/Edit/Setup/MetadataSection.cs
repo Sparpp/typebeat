@@ -42,6 +42,8 @@ namespace typebeat.Game.Screens.Edit.Setup
         private MetadataTexts shownTexts;
 
         private bool reloading;
+
+        /// <summary>Whether the boxes changed the map since it was last saved as an undo state.</summary>
         private bool dirty;
 
         public override LocalisableString Title => EditorSetupStrings.MetadataHeader;
@@ -169,11 +171,7 @@ namespace typebeat.Game.Screens.Edit.Setup
                 // Apply immediately on any change to ensure that if the user hits Ctrl+S after making a change (without committing)
                 // it will still apply to the beatmap.
                 item.Current.BindValueChanged(_ => applyMetadata());
-                item.OnCommit += (_, newText) =>
-                {
-                    if (newText && dirty)
-                        Beatmap.SaveState();
-                };
+                item.OnCommit += (_, _) => CommitPendingText();
             }
 
             // The loop above only reaches FormTextBoxes, so the dropdown needs its own hookup. It
@@ -185,13 +183,23 @@ namespace typebeat.Game.Screens.Edit.Setup
                     return;
 
                 applyMetadata();
-                Beatmap.SaveState();
+                CommitPendingText();
             });
 
-            if (editor != null)
-                editor.Saved += () => dirty = false;
-
             updateReadOnlyState();
+        }
+
+        /// <summary>
+        /// Makes what was typed an undo state, which leaves the box focused. Without one, undoing a later edit goes back to
+        /// before the text was typed, even when it has been saved to the file since.
+        /// </summary>
+        public void CommitPendingText()
+        {
+            if (!dirty)
+                return;
+
+            dirty = false;
+            Beatmap.SaveState();
         }
 
         protected override void UpdateAfterChildren()

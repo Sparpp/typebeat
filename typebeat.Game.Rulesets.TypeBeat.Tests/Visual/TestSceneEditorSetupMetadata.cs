@@ -4,11 +4,13 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Allocation;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Localisation;
 using osu.Framework.Testing;
 using osuTK.Input;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Localisation;
 using typebeat.Game.Resources.Localisation.Web;
@@ -23,6 +25,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     /// <summary>The song's texts in the setup screen and the editor's undo history.</summary>
     public partial class TestSceneEditorSetupMetadata : EditorTestScene
     {
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
+
         protected override Ruleset CreateEditorRuleset() => new TypeBeatRuleset();
 
         protected override IBeatmap CreateBeatmap(RulesetInfo ruleset)
@@ -79,6 +84,53 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("undo", () => Editor.Undo());
             AddStep("redo", () => Editor.Redo());
             AddUntilStep("redo is shown too", () => box(BeatmapsetsStrings.ShowInfoMapperTags).Current.Value == "ol");
+        }
+
+        /// <summary>Saved with Ctrl+S before the box is left, or by an autosave that comes while it is being typed in.</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestATextSavedWhileTypingStaysWhenALaterEditIsUndone(bool autosaved)
+        {
+            if (autosaved)
+            {
+                AddStep("turn autosave on", () => config.SetValue(OsuSetting.EditorAutosave, true));
+                AddStep("another edit", () => setPreviewTime(1500));
+            }
+
+            deleteLastLetter(EditorSetupStrings.RomanisedTitle);
+
+            if (!autosaved)
+            {
+                AddStep("press Ctrl+S", () =>
+                {
+                    InputManager.PressKey(Key.ControlLeft);
+                    InputManager.Key(Key.S);
+                    InputManager.ReleaseKey(Key.ControlLeft);
+                });
+                AddAssert("still typing", () => box(EditorSetupStrings.RomanisedTitle).ChildrenOfType<TextBox>().Single().HasFocus);
+            }
+
+            AddUntilStep("saved", () => !Editor.HasUnsavedChanges);
+            AddStep("turn autosave off", () => config.SetValue(OsuSetting.EditorAutosave, false));
+            AddStep("leave the box", () => InputManager.Key(Key.Enter));
+
+            if (!autosaved)
+                AddAssert("leaving it changes nothing more", () => !Editor.HasUnsavedChanges);
+
+            AddStep("another edit", () => setPreviewTime(2000));
+            AddStep("undo it", () => Editor.Undo());
+            AddAssert("the title stays", () => EditorBeatmap.Metadata.Title, () => Is.EqualTo("Ut"));
+            AddAssert("only the edit went", () => EditorBeatmap.PreviewTime.Value, () => Is.EqualTo(autosaved ? 1500 : -1));
+
+            AddStep("undo the title", () => Editor.Undo());
+            AddAssert("it has a step of its own", () => EditorBeatmap.Metadata.Title, () => Is.EqualTo("Uta"));
+        }
+
+        private void setPreviewTime(int time)
+        {
+            EditorBeatmap.BeginChange();
+            EditorBeatmap.PreviewTime.Value = time;
+            EditorBeatmap.EndChange();
         }
 
         private void deleteLastLetter(LocalisableString caption)
