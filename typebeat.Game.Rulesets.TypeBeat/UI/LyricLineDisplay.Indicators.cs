@@ -210,7 +210,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     if (Line.Cells[i].IsCountable)
                     {
                         // Revealed as each bar arrives, so Approach Bar Alignment moves the reveal too.
-                        if (time < approachBarArrival(i, sungSpan(i).start))
+                        if (time < approachBarArrival(i, approachBarSpan(i).start))
                             break;
                         arrived = i + 1;
                     }
