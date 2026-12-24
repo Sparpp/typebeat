@@ -801,6 +801,22 @@ namespace typebeat.Game
         }
 
         /// <summary>
+        /// Join a multiplayer match known by its id: a join from Discord lands here.
+        /// </summary>
+        /// <param name="roomId">The id of the room to join.</param>
+        /// <param name="password">The password to join the room, if any is given.</param>
+        public void PresentMultiplayerMatch(long roomId, string password)
+        {
+            var request = new GetRoomRequest(roomId);
+            request.Success += room => Schedule(() =>
+            {
+                PresentMultiplayerMatch(room, password);
+            });
+            request.Failure += _ => Logger.Log($"Could not join multiplayer room, room could not be found (room ID: {roomId}).", LoggingTarget.Network, LogLevel.Important);
+            API.Queue(request);
+        }
+
+        /// <summary>
         /// Present a score's replay immediately.
         /// The user should have already requested this interactively.
         /// </summary>

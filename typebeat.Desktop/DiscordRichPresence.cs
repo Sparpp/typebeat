@@ -331,8 +331,7 @@ namespace typebeat.Desktop
                 return;
             }
 
-            // Multiplayer is not supported in this build; Discord room-join requests cannot be actioned.
-            Logger.Log($"Ignoring Discord multiplayer room-join request (room ID: {roomId}); multiplayer is not supported.", LoggingTarget.Network, LogLevel.Important);
+            game.PresentMultiplayerMatch(roomId, password);
         });
 
         private static readonly int ellipsis_length = Encoding.UTF8.GetByteCount(new[] { '…' });
