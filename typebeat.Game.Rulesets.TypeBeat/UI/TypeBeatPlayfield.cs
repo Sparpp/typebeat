@@ -70,6 +70,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         // over the (then fully-black) beatmap image/video.
         private readonly Bindable<double> backgroundDim = new Bindable<double>();
 
+        // The "beatmap storyboard/video" setting, live: the checkbox on the loading screen and in a replay writes it
+        // after this playfield has loaded, and the player's own video follows it.
+        private readonly Bindable<bool> showStoryboard = new Bindable<bool>(true);
+
+        // Null when the map has nothing of its own to show behind the stage and the panel never moves.
+        private Box? dimCover;
+
+        // Whether the map's own background is shown whatever the storyboard setting says.
+        private bool hasBackgroundImage;
+
+        /// <summary>How much of the solid background covers the map's own (test support).</summary>
+        internal float SolidBackgroundAlpha => dimCover?.Alpha ?? 1;
+
+        private float solidBackgroundTarget => backgroundDim.Value >= 1 || !(hasBackgroundImage || showStoryboard.Value) ? 1 : 0;
+
         // The player's chosen colour for that flat backdrop (Settings > Gameplay > Background), bound
         // live so changing it mid-play repaints without re-entering gameplay.
         private readonly Bindable<string> backgroundFillColour = new Bindable<string>(OsuConfigManager.DEFAULT_BACKGROUND_FILL_COLOUR);
@@ -239,9 +254,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // show: reveal the image/video behind a readability scrim, else keep the flat panel.
             // The video half of that question is asked of the FILE, not of the [Events] line: see
             // StageBackdrop.HasRenderableContent. Load time only, no per-frame cost.
-            bool showStoryboard = osuConfig?.Get<bool>(OsuSetting.ShowStoryboard) ?? true;
-            bool hasBackdrop = StageBackdrop.HasBackdrop(
-                beatmap?.Value.BackgroundFile, beatmap?.Value.Storyboard, showStoryboard);
+            osuConfig?.BindWith(OsuSetting.ShowStoryboard, showStoryboard);
+            hasBackgroundImage = StageBackdrop.HasBackdrop(beatmap?.Value.BackgroundFile, beatmap?.Value.Storyboard, false);
 
             Drawable backdrop;
 
@@ -251,14 +265,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             osuConfig?.BindWith(OsuSetting.BackgroundFillColour, backgroundFillColour);
             backgroundFillColour.BindValueChanged(e => flatPanel.Colour = OsuConfigManager.ParseBackgroundFillColour(e.NewValue), true);
 
-            if (hasBackdrop)
+            if (StageBackdrop.HasBackdrop(beatmap?.Value.BackgroundFile, beatmap?.Value.Storyboard, true))
             {
                 // Reveal the image/video behind a readability scrim, but keep an opaque flat panel
                 // ready on top: at 100% background dim the video/image is fully black, so fade the
                 // classic monkeytype backdrop back in. Bound live to DimLevel so the settings slider
-                // toggles it without re-entering gameplay.
-                var dimCover = flatPanel;
-                dimCover.Alpha = 0f;
+                // toggles it without re-entering gameplay. It also covers a map whose only backdrop is
+                // a video the player has turned off.
+                dimCover = flatPanel;
 
                 backdrop = new Container
                 {
@@ -267,7 +281,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 };
 
                 osuConfig?.BindWith(OsuSetting.DimLevel, backgroundDim);
-                backgroundDim.BindValueChanged(e => dimCover.FadeTo(e.NewValue >= 1 ? 1f : 0f, 150, Easing.OutQuint), true);
+                dimCover.Alpha = solidBackgroundTarget;
+                backgroundDim.BindValueChanged(_ => dimCover.FadeTo(solidBackgroundTarget, 150, Easing.OutQuint));
+
+                // At once, not faded: a fade would wait for the clock of a replay that is paused.
+                showStoryboard.BindValueChanged(_ =>
+                {
+                    dimCover.ClearTransforms();
+                    dimCover.Alpha = solidBackgroundTarget;
+                });
             }
             else
             {
