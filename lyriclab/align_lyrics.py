@@ -947,9 +947,14 @@ def compute_emissions(model, wav, device, window_s: float, context_s: float, off
     run with context_s of audio either side and only its own frames are kept. offset_s shortens the
     first chunk and so moves every later seam (version 6's shifted views); 0 is version 5's grid,
     byte for byte. progress(frames) is called once per chunk; without it each chunk is logged.
+    A model that also gives the boundary head's features (BOUNDARY_HEAD) has them joined the same
+    way and left in BOUNDARY_FEATS.
     """
     import torch
 
+    global BOUNDARY_FEATS
+    BOUNDARY_FEATS = None
+    sides = [] if getattr(model, "gives_boundary", False) else None
     n = wav.size(1)
     win = int(window_s * SAMPLE_RATE) // FRAME_SAMPLES * FRAME_SAMPLES
     ctx = int(context_s * SAMPLE_RATE) // FRAME_SAMPLES * FRAME_SAMPLES
@@ -960,7 +965,7 @@ def compute_emissions(model, wav, device, window_s: float, context_s: float, off
         for ci, (pos, step) in enumerate(bounds, 1):
             s = max(0, pos - ctx)
             e = min(n, pos + step + ctx)
-            em, _ = model(wav[:, s:e].to(device))
+            em, side = model(wav[:, s:e].to(device))
             em = em[0].cpu()  # [F, V]
             head = (pos - s) // FRAME_SAMPLES
             if pos + step >= n:
@@ -968,11 +973,15 @@ def compute_emissions(model, wav, device, window_s: float, context_s: float, off
             else:
                 kept = em[head:head + step // FRAME_SAMPLES]
             chunks.append(kept)
+            if sides is not None:
+                sides.append(side[0].cpu()[head:head + kept.size(0)])
             if progress is None:
                 log(f"emissions: chunk {ci}/{len(bounds)} frames={kept.size(0)}")
             else:
                 progress(kept.size(0))
     emission = torch.cat(chunks, dim=0)
+    if sides is not None:
+        BOUNDARY_FEATS = torch.cat(sides, dim=0).float().numpy()
     return torch.log_softmax(emission.float(), dim=-1)
 
 
@@ -5518,14 +5527,14 @@ def self_test_model_files() -> int:
         """How long a download waits on a quiet host, and what is left of the limit afterwards."""
         import socket
 
-        names, seen = ("PROCESSOR_INT8", "CONVERTED_WEIGHTS"), []
+        names, seen = ("PROCESSOR_INT8", "BOUNDARY_HEAD", "CONVERTED_WEIGHTS"), []
         saved = {k: globals()[k] for k in names}
 
         def note(dst):
             seen.append(socket.getdefaulttimeout())
             raise OSError("quiet")
         try:
-            globals().update({"PROCESSOR_INT8": False, "CONVERTED_WEIGHTS": "fp32"}, **switches)
+            globals().update({"PROCESSOR_INT8": False, "BOUNDARY_HEAD": False, "CONVERTED_WEIGHTS": "fp32"}, **switches)
             run([note, good])
             return seen + [socket.getdefaulttimeout()]
         finally:
@@ -5728,14 +5737,15 @@ def self_test_model_files() -> int:
         """(whether a run whose 8 bit graph failed is done again on the other converted weights, the graph it
         then starts from, the cache prefix, how often it was noted) in an install that holds `holding`;
         tried False: the run failed before it came to its 8 bit graph"""
-        names = ("PROCESSOR_INT8", "INT8_FAILED", "INT8_TRIED", "CONVERTED_WEIGHTS", "CONVERTED_FILES", "card_possible", "model_file_path", "model_file_present", "fallback")
+        names = ("PROCESSOR_INT8", "INT8_FAILED", "INT8_TRIED", "CONVERTED_WEIGHTS", "CONVERTED_FILES", "card_possible", "model_file_path", "model_file_present", "fallback",
+                 "_BOUNDARY_LOADED")
         saved, noted = {k: globals()[k] for k in names}, []
         globals().update(PROCESSOR_INT8=switch, INT8_FAILED=failed, INT8_TRIED=tried, CONVERTED_WEIGHTS="fp32", CONVERTED_FILES=("small", "w2vbert_onnx_q"), card_possible=lambda: False,
                          model_file_path=lambda key, **more: Path(key), model_file_present=lambda key: key in holding,
-                         fallback=lambda where, exc: noted.append(where))
+                         fallback=lambda where, exc: noted.append(where), _BOUNDARY_LOADED={"None": None})
         try:
             again = int8_run_failed(RuntimeError("no such kernel"))
-            return again, str(w2vbert_converted_files()[1]), CONVERTED_FILES is None, cache_prefix(True), len(noted)
+            return again, str(w2vbert_converted_files()[1]), CONVERTED_FILES is None, cache_prefix(True), len(_BOUNDARY_LOADED), len(noted)
         finally:
             globals().update(saved)
 
@@ -5779,8 +5789,8 @@ def self_test_model_files() -> int:
         ("mirror down: the original host", run([OSError("refused"), good])[:2], (good, [mirror, upstream])),
         ("mirror serves wrong bytes: deleted, the original host", run([bad, good])[:2], (good, [mirror, upstream])),
         ("a quiet host: waited for without end, and with a switch that brings files a run can do without for DOWNLOAD_STALL_S",
-         [patience(), patience(PROCESSOR_INT8=True), patience(CONVERTED_WEIGHTS="half-download")],
-         [[None, None]] + [[DOWNLOAD_STALL_S, None]] * 2),
+         [patience(), patience(PROCESSOR_INT8=True), patience(BOUNDARY_HEAD=True), patience(CONVERTED_WEIGHTS="half-download")],
+         [[None, None]] + [[DOWNLOAD_STALL_S, None]] * 3),
         ("both fail: no file and no .part left", (failed_both[0], failed_both[3]), (None, [])),
         ("what a stopped download left is deleted by the next one of that file, with the 8 bit weights on",
          [stopped(False), stopped(True)], [["m.bin", "m.bin.N.part", "m.bin.N.part.0a.partial", "m.bin.data.N.part"], ["m.bin", "m.bin.data.N.part"]]),
@@ -5791,10 +5801,10 @@ def self_test_model_files() -> int:
         ("only on our mirror, and it is down: no other host tried, the error names it",
          (run([OSError("refused")], original="")[1], "mirror.test" in (run([OSError("refused")], original="")[2] or "")), ([mirror], True)),
         ("log: a download's line gives the size of the file that is fetched",
-         lines("w2vbert_onnx_data", "w2vbert_onnx_h_data", "w2vbert_onnx_q_data", "w2vbert_onnx_q", "htdemucs_onnx"),
-         [f"downloading the converted {what} from dl.typebeat.sh" for what in (
-             "full-mix aligner model (2.3 GB)", "full-mix aligner model (1.2 GB)", "full-mix aligner model (585 MB)",
-             "full-mix aligner model's graph", "htdemucs network (174 MB)")]),
+         lines("w2vbert_onnx_data", "w2vbert_onnx_h_data", "w2vbert_onnx_q_data", "w2vbert_onnx_q", "htdemucs_onnx", "w2vbert_bhead"),
+         [f"downloading the {what} from dl.typebeat.sh" for what in (
+             "converted full-mix aligner model (2.3 GB)", "converted full-mix aligner model (1.2 GB)", "converted full-mix aligner model (585 MB)",
+             "converted full-mix aligner model's graph", "converted htdemucs network (174 MB)", "full-mix aligner model's boundary head (131 KB)")]),
         ("log: what a first run downloads, by the weights it takes",
          [loading(), loading(CONVERTED_WEIGHTS="half-download", CONVERTED_IN_USE="half-download"),
           loading(CONVERTED_WEIGHTS="half-download", CONVERTED_IN_USE="half-download", PROCESSOR_INT8=True, card_possible=lambda: True),
@@ -5825,12 +5835,14 @@ def self_test_model_files() -> int:
          [without_int8_files(card) for card in (False, True)],
          [(("small", str(Path("weights") / "w2vbert_onnx")), str(Path("weights") / "w2vbert_onnx"), True, "wo", 1)] * 2),
         ("switch: 8 bit weights that fail to open or run: the converted weights this install holds do the run, noted once",
-         after_int8_run(converted_model_keys("fp32")), (True, "w2vbert_onnx", True, "wo", 1)),
+         after_int8_run(converted_model_keys("fp32")), (True, "w2vbert_onnx", True, "wo", 1, 1)),
+        ("... and the boundary head, blamed first, is tried again when its file is there",
+         after_int8_run((*converted_model_keys("fp32"), "w2vbert_bhead"))[4:], (0, 1)),
         ("... without them, with the switch off and a second time: no, and nothing is noted",
-         [after_int8_run(*a)[::4] for a in ((converted_model_keys("fp32")[:4],), (converted_model_keys("fp32"), False),
+         [after_int8_run(*a)[::5] for a in ((converted_model_keys("fp32")[:4],), (converted_model_keys("fp32"), False),
                                             (converted_model_keys("fp32"), True, True))], [(False, 0)] * 3),
         ("... a run that failed before it came to them is done again on them, held or not",
-         [after_int8_run(k, tried=False) for k in (converted_model_keys("fp32"), ())], [(True, "w2vbert_onnx_q", False, "wo-q", 1)] * 2),
+         [after_int8_run(k, tried=False) for k in (converted_model_keys("fp32"), ())], [(True, "w2vbert_onnx_q", False, "wo-q", 1, 1)] * 2),
         ("table: the 8 bit weights are on our mirror only, in a folder of their own beside their graph",
          ([MODEL_FILES[k].upstream for k in ("w2vbert_onnx_q", "w2vbert_onnx_q_data")] == ["", ""]
           and MODEL_FILES["w2vbert_onnx_q"].subdir == MODEL_FILES["w2vbert_onnx_q_data"].subdir
@@ -5877,7 +5889,7 @@ def self_test_card_verdict() -> int:
 
     hour, day = 3600.0, 86400.0
     names = ("CARD_VERDICT", "_CARD_REFUSED", "_NO_CARD_FOR", "CARD_VERDICT_DIR", "timing_card_verdicts", "adapter_fingerprint", "converted_session",
-             "graphics_device_listed", "webgpu_probe", "fallback", "PROCESSOR_INT8", "INT8_FAILED", "CONVERTED_WEIGHTS",
+             "graphics_device_listed", "webgpu_probe", "fallback", "PROCESSOR_INT8", "INT8_FAILED", "BOUNDARY_HEAD", "CONVERTED_WEIGHTS",
              "card_possible", "model_file_path", "retire_published_model")
     real, real_time = {k: globals()[k] for k in names}, time.time
 
@@ -6004,7 +6016,7 @@ def self_test_card_verdict() -> int:
 
             def again():
                 """A process of its own, as setup starts them."""
-                globals().update(CARD_VERDICT="refusals", PROCESSOR_INT8=True, INT8_FAILED=False, CONVERTED_WEIGHTS="fp32",
+                globals().update(CARD_VERDICT="refusals", PROCESSOR_INT8=True, INT8_FAILED=False, BOUNDARY_HEAD=False, CONVERTED_WEIGHTS="fp32",
                                  _CARD_REFUSED=None, CARD_VERDICT_DIR=Path(tmp), adapter_fingerprint=lambda: "a", converted_session=open_small,
                                  card_possible=lambda: card_refused() is None, model_file_path=lambda key, **more: Path(key),
                                  timing_card_verdicts=lambda: CardVerdicts(Path(tmp) / "v.json", "rules", "the test"),
@@ -7245,8 +7257,8 @@ def model_file_path(key: str, *, verify=None, progress: bool = True, prefix: str
 
 
 # A download on which nothing has arrived for this long is given up. torch's download waits for ever on a host that
-# answers and then goes quiet, which would hold up a run for a file it can do without: the 8 bit weights where the
-# install holds others. Only with a switch that brings such files (stall_limit).
+# answers and then goes quiet, which would hold up a run for a file it can do without: the boundary head's, or the
+# 8 bit weights where the install holds others. Only with a switch that brings such files (stall_limit).
 DOWNLOAD_STALL_S = 60
 
 
@@ -7265,15 +7277,17 @@ def stall_limit():
         finally:
             socket.setdefaulttimeout(before)
 
-    return limited() if PROCESSOR_INT8 or CONVERTED_WEIGHTS != "fp32" else contextlib.nullcontext()
+    return limited() if PROCESSOR_INT8 or BOUNDARY_HEAD or CONVERTED_WEIGHTS != "fp32" else contextlib.nullcontext()
 
 
 def component_keys(component: str) -> tuple:
     """The files ensure_model_files puts in place for an install component: MODEL_COMPONENTS', or for a processor
-    install the converted weights this one takes (first_converted_keys)."""
+    install the converted weights this one takes (first_converted_keys), with BOUNDARY_HEAD's file."""
     keys = MODEL_COMPONENTS[component]
     if component == "aligner-onnx" and (PROCESSOR_INT8 or CONVERTED_WEIGHTS == "half-download"):
         keys = first_converted_keys()                     # an install holding the shipped weights keeps them
+    if BOUNDARY_HEAD and component in ("aligner", "aligner-onnx"):
+        keys += boundary_head_keys(component == "aligner-onnx")
     return keys
 
 
@@ -8001,12 +8015,13 @@ def int8_run_failed(exc: BaseException) -> bool:
         return False
     if not INT8_TRIED:
         fallback("the graphics card check, running on the processor", exc)
-    elif not all(model_file_present(k) for k in converted_model_keys(converted_in_use())):
-        return False
-    else:
+    again = not INT8_TRIED or all(model_file_present(k) for k in converted_model_keys(converted_in_use()))
+    if again and INT8_TRIED:
         int8_failed(exc)
         CONVERTED_FILES = None                            # LEAN_IMPORTS: main's choice was the 8 bit graph
-    return True
+    if BOUNDARY_HEAD_FILE or model_file_present("w2vbert_bhead"):
+        _BOUNDARY_LOADED.clear()                          # load_w2vbert blamed the head's output first: it is tried again, by the published model too
+    return again
 
 
 def converted_files(keys) -> tuple:
@@ -8059,12 +8074,13 @@ class ConvertedLetterNet:
     """The converted timing model in the published one's place: called as
     net(input_features=..., attention_mask=...) and answering .logits, on ONNX Runtime's processor
     provider. An answer that is not all numbers is refused, so the run falls back rather than align
-    on it."""
+    on it. With `boundary` the graph is boundary_graph's and the answer also carries .boundary."""
 
-    def __init__(self, graph: Path, threads: int, card: bool = False, session=None):
+    def __init__(self, graph: Path, threads: int, card: bool = False, session=None, boundary: bool = False):
         import torch
 
         self.session = session or converted_session(graph, threads, card)
+        self.outputs = ["logits", BOUNDARY_OUTPUT] if boundary else ["logits"]
         self._anchor = torch.nn.Parameter(torch.zeros(1), requires_grad=False)
 
     def eval(self):
@@ -8083,9 +8099,12 @@ class ConvertedLetterNet:
         x = np.ascontiguousarray(input_features.detach().cpu().numpy(), dtype=np.float32)
         mask = (np.ones(x.shape[:2], dtype=np.int64) if attention_mask is None
                 else np.ascontiguousarray(attention_mask.detach().cpu().numpy(), dtype=np.int64))
-        logits = np.asarray(self.session.run(["logits"], {"input_features": x, "attention_mask": mask})[0], dtype=np.float32)
+        got = self.session.run(self.outputs, {"input_features": x, "attention_mask": mask})
+        logits = np.asarray(got[0], dtype=np.float32)
         if not np.isfinite(logits).all():
             raise RuntimeError(f"the converted model answered with something not a number on a window of {x.shape[1]} frames")
+        if len(got) > 1:
+            return SimpleNamespace(logits=torch.from_numpy(logits), boundary=torch.from_numpy(np.asarray(got[1], dtype=np.float32)))
         return SimpleNamespace(logits=torch.from_numpy(logits))
 
 
@@ -8864,7 +8883,9 @@ def load_w2vbert(converted: bool = False, threads: int = 0, card: bool = False, 
     `converted`, the timing model is the converted one on ONNX Runtime (version 14, see
     ConvertedLetterNet), with `card` on the graphics card when it passes its check
     (card_or_processor, which keeps the processor's answer in `work`); everything around it is the
-    same code."""
+    same code. With BOUNDARY_HEAD the second value is the boundary head's features [1, frames, k]
+    and the module says so (gives_boundary); without its file, or on a form of the model that no
+    head was accepted for (boundary_head), the run goes on without them."""
     import json
     import unicodedata
 
@@ -8875,19 +8896,52 @@ def load_w2vbert(converted: bool = False, threads: int = 0, card: bool = False, 
     else:
         from transformers import SeamlessM4TFeatureExtractor, Wav2Vec2BertForCTC
 
-    global CONVERTED_RAN_ON
+    global CONVERTED_RAN_ON, BOUNDARY_WEIGHTS
     if converted:
         d, graph = CONVERTED_FILES if (LEAN_IMPORTS and CONVERTED_FILES) else w2vbert_converted_files()
     else:
         d = w2vbert_weights_dir()
     vocab = json.loads((d / "vocab.json").read_text(encoding="utf-8"))
     extractor = SeamlessM4TFeatureExtractor.from_pretrained(str(d))
+    bhead = None
     if converted:
-        session = card_or_processor(graph, threads, extractor, work) if card and work is not None and not CARD_FILES_FAILED else None
-        net = ConvertedLetterNet(graph if session is not None else processor_graph(graph), threads, session=session)
+        def open_net(head_for):
+            """(the card's session or None, the net, the weights it reads, the head whose output it has)
+            on the card's or the processor's graph, each with the output of the head accepted for its own
+            weights (head_for: weights -> head or None)."""
+            session = None
+            if card and work is not None and not CARD_FILES_FAILED:
+                weights = "int8" if PROCESSOR_INT8 and not INT8_FAILED and not card_possible() else converted_in_use()
+                head = head_for(weights)
+                session = card_or_processor(graph if head is None else boundary_graph(graph, head), threads, extractor, work)
+            if session is None:
+                here = processor_graph(graph)                       # may find that the 8 bit files cannot be had
+                weights = "int8" if PROCESSOR_INT8 and not INT8_FAILED else converted_in_use()
+                head = head_for(weights)
+            else:
+                here = graph
+            return session, ConvertedLetterNet(here if head is None else boundary_graph(here, head), threads, session=session,
+                                               **({"boundary": True} if head is not None else {})), weights, head
+
+        net = None
+        if BOUNDARY_HEAD:
+            try:
+                session, net, BOUNDARY_WEIGHTS, bhead = open_net(boundary_head)
+            except Exception as exc:
+                fallback("the converted model with the boundary head's output", exc)
+                _BOUNDARY_LOADED.update(dict.fromkeys([*BOUNDARY_HEADS, str(BOUNDARY_HEAD_FILE)]))      # the rest of the run without one
+        if net is None:
+            session, net, _, _ = open_net(lambda weights: None)
         CONVERTED_RAN_ON = "onnxruntime-webgpu" if session is not None else "onnxruntime"
     else:
         net = Wav2Vec2BertForCTC.from_pretrained(str(d)).eval()
+        BOUNDARY_WEIGHTS = "fp32"          # the shipped conversion holds the published weights
+        bhead = boundary_head(BOUNDARY_WEIGHTS)
+        if bhead is not None:
+            seen = {}                      # each read layer's last answer
+            for k in bhead["layers"]:
+                net.wav2vec2_bert.encoder.layers[k].register_forward_hook(
+                    lambda module, given, answer, k=k: seen.__setitem__(k, answer[0]))
     if LEAN_IMPORTS and converted:
         def attention_index(frames, device):           # the converted model has no layer to feed
             return None
@@ -8908,13 +8962,28 @@ def load_w2vbert(converted: bool = False, threads: int = 0, card: bool = False, 
         def __init__(self):
             super().__init__()
             self.net = net
+            self.gives_boundary = bhead is not None
+
+        def side(self, answer, want):
+            """The boundary head's features of the window just run, [1, want, k]: from the converted
+            graph, or projected here from the published model's layers."""
+            if converted:
+                b = answer.boundary[0]
+            else:
+                b = torch.cat([seen[k][0].float() @ torch.from_numpy(P).to(seen[k].device).T
+                               + torch.from_numpy(p).to(seen[k].device) for k, P, p in bhead["projection"]], dim=-1)
+                seen.clear()
+            if b.size(0) < want:
+                b = torch.cat([b, torch.from_numpy(bhead["zero"]).to(b).expand(want - b.size(0), -1)], dim=0)
+            return b[:want][None]
 
         def forward(self, waveforms, lengths=None):
             n = waveforms.size(1)
             feats = extractor(waveforms[0].detach().cpu().numpy(), sampling_rate=SAMPLE_RATE, return_tensors="pt")
             dev = next(self.net.parameters()).device
             attention_index(feats["input_features"].shape[1], dev)
-            lp = torch.log_softmax(self.net(**{k: v.to(dev) for k, v in feats.items()}).logits[0].float(), dim=-1)
+            answer = self.net(**{k: v.to(dev) for k, v in feats.items()})
+            lp = torch.log_softmax(answer.logits[0].float(), dim=-1)
             cols = [torch.logsumexp(lp[:, g.to(dev)], dim=-1) if len(g) else lp.new_full((lp.size(0),), -30.0)
                     for g in groups]
             letters = torch.stack(cols, dim=-1)
@@ -8926,7 +8995,7 @@ def load_w2vbert(converted: bool = False, threads: int = 0, card: bool = False, 
                 pad[:, 0] = 0.0
                 pad[:, -1] = 0.0
                 out = torch.cat([out, pad], dim=0)
-            return out[:want][None], None
+            return out[:want][None], self.side(answer, want) if bhead is not None else None
 
     return AsMmsFa().eval()
 
@@ -9012,6 +9081,832 @@ def self_test_lag() -> int:
         print(f"lag self-test FAILED: {k}: {v!r}, expected {want!r}")
     print(f"lag self-test: {len(got) - len(failed)}/{len(got)}")
     return 1 if failed else 0
+
+
+# Start refiner (off by default: version 14's lag table runs while START_REFINER is False). A
+# small network reads 7 frames of the model's letter output and the mix's energy around each
+# start and moves it to where a person hears it, earlier or later. Fitted on ranked maps whose timings
+# owe nothing to any aligner; the weights live in this file, so the copy a player gets carries them.
+START_REFINER = False
+START_REFINER_LOW_MARGIN = True   # also refine decoded lines flagged estimated only by their margin
+START_REFINER_VERSION = "sr1"
+START_REFINER_NET = (            # the weights in sr_unpack's text form
+    "39,16,8;"
+    "i71xqW0bpb+XveGm+SO+v7y8PpZ9JrS+/a72JlknK7WrttYptiQlv8u3+imIFI2/gbncKHqgaL8GNEQ0MDIlI1ou"
+    "nDGvCq0wkDEHNRAxdzcQMkEuLDPQN/Qx0y7cMWw3pzFBLxg2xDMvMSUvqDXhN6gway6KNWc4XjBkLdwztThTMKss"
+    "4zTwNhI3UTaDL8g0FTZPI6c18TEGMdg1GDVkK3a01ibyN++3Bjh7OtwpJLSBqBc4FKdOL9stIrXtLUg1TCxTNGWx"
+    "zzM/MO4tNi/AtbawgyXTMX4qsbVRNL6w3bVNMVetEy/itm0oPbJAsjyyEzuRsSaxPCjULuiroyqvsag2FK/sMVy1"
+    "7LJbMVs0Ri+CJhK1Gi31MyOknzB/siOoCjTss0Ex1LiZMVu4UrAgpbSwxrAQObOuMzEHpMSlgzHmK7Mp5LG1MEIu"
+    "1iDerxu5cTTNpa8vyKq8tUUx/7A8skgp4rTVsSm0wrGitBq4/bXxOlKwjK3Gsx4z/LLQKO2g57Txsve1uDZ9r9ut"
+    "/Kk2sLy18DIorgUayygutPcsh7LYLqmyCjQBLpExBbYFt+4wA7Qbsie6CK8vuSyw+ajDKT6epilJrhSsUi0jtIG2"
+    "QLRxNjwwKTAJrGqo+iwopy+2YLLPsfUlSbLgLAWz/7gUOUAzQ6mysBophjaStJokMirHrN833LBCrtUaIzZ4pjqq"
+    "MTP+tGarZDFzLVi2LjKxOOI5b7R8NrMwza4OKeUyEbCXtCMoPCxJO1ms+ie2rgoaTyy/JYisMRawrRix/bRWODM0"
+    "oS4opZYseSxDL5sjibJ8KyOoOTC3rMSu0zC4Km49brRQMMaxzy1qKJss4akoL1MxJDRqNGM66akzNJu12Cy0N1Mx"
+    "t6MaL3c1qiNKqKa5JbigN4e4dzUyuW60hDVhNfqwzyd2sE47UDZSNjQq6qfiqoMw06RekXmqlieQs9E2FTDnKL+s"
+    "U6oaNIqrNJyBrRcl4iTKp3in9JwdOHw3miyHs42px7RprKUwEjD5J58vXzESIz4Z7TDoM0QxwiyDsRK12bXLMsM1"
+    "RbE4rvGoVLgQtsOurrKtHby3y7DWMlop17LRNmm4wrTsNA03QzB5qdWw4Cy1saappK8CMBg1Xytvq6Ax17OdqEMx"
+    "JZ0FKKGlAKrFKtOsyC9UsX4qoznIuRitzCz9sBaxkTCLsf+sqyahr7Iq3bWorIgxArBpKBukhCm6NAkyGjFRtfu0"
+    "NaUztNSwDbM5uf01x7i/snmrTi/nss2u1rVrOPc2+jO+o82snrB5MKKy5yxAsRkqYDj5KomwmjKAszqyGTB+qryZ"
+    "DKsIr6eelabBLBawCrabNh+zTqX0NcQx07GvsUCsArN0MuMvD7WKrsA0dC39LrYpKC23Lf2ucTaDNAkpsTRpqV04"
+    "FLgYMP8tPDFJrbu3RrR5Mis0hzTmtKAvFbabuXusSyDWLLUwZ7LSqdIy/ipxMGWuGa3QuUEtqLAZMNkyXKZbtews"
+    "06ZrsOmw2KzWMdEwlKsqKTu2ZDS9L4wr3TUzsoy1CC+jtscdc7iNoiewpS+JIeGvYLUCMOAw5rhirSOo+yQuLYi0"
+    "+K9TrrocYzCQm4snQi+3Ks2ttqP8sSQ2Uq1NqjQserWNNRIudS8JMWWgfS3RriU1pJ2MswY2cy4PqeMoPyQstsKn"
+    "Vbezr7YuajKErRmvZKjWMQewQ7WBpI6zVjEqvIC0LrKcthszgSl7L4IsM6LIrzStQ7Rwr7axjb9dJY0xjDPqLiMy"
+    "Er3Fq+ow37JbLW6kAbARNOSxujWPpEM1NDSvse+0CyxsNWi2GDMWsjawfzCItqOvqThMseYnx7SWOIO4qrafsX+3"
+    "KDSVNPCqIKxwMVU1DjOPqvS6Qbm4tCS0cjT/LPk2wLhNtxWvXDl9N6GwILbeJvgy1jJQMn6uCahcu/SuCjjvNTS4"
+    "5KR7M+yv1zMGtJK2u7ZXNpcuPptxNmwzfTA4rxE4IS27psYxG62FMDgs/LC/uKgxODHgLNOvjS+iMcu21bQJNUs2"
+    "2LD4MGQ04CGdres4YTSZMVw0OCQkMfqvYTjAOGSs9K0XtrytB7tKudO0kCjMud219rIxMHKzXbY+LQ6427B4tgOi"
+    "vbd2ua6ylLUhr9S2EzUsMtq4ETGML3y0b6HDuKsw2DNNlnA2iC0/NCQy4DQ0ttGyDDaLthO2gJ6zsES4ejFFM/Wr"
+    "8zMnMYSxvrEDM5SrLTDvra2xxymxIq68k7irsAUpVLZvJ9ipaDeevPs11bkuObQ2JKenOnYxgqzBsQs4FbKbNIW3"
+    "orVUNd85q7fTtA=="
+)
+
+# ---- start refiner core: begin ----
+SR_HALF = 3                    # frames each side of the raw start: a window of 7 frames
+SR_FRAME_MS = 20.0
+SR_CLASSES = ("vowel", "stop", "fricative", "affricate", "nasal", "liquid/glide", "other")
+SR_SHIFT_RANGE = (-200, 100)   # ms, the furthest a start moves earlier and later
+SR_SCALE = 50.0                # ms per unit of the network's output
+SR_AUDIBLE = 0.03              # share of the loudest frame's energy under which a frame is silence
+
+
+def sr_channels(lp, rms):
+    """Per frame signals of one song, [T, 3] float32: letter mass (one minus the rest column), the
+    mix's energy and its step. lp: [T, 29] log probabilities as the aligner holds them (column 0
+    "rest", every column log(p / 2)); rms: the mix's energy per 20 ms frame. Energy is taken
+    relative to the song's median frame energy, so a louder or quieter master gives the same
+    values (where most of the file is silence, the median of its audible frames); frames of rms
+    missing at the end repeat its last frame. Pure."""
+    lp = np.asarray(lp, dtype=np.float32)
+    n = lp.shape[0]
+    e = np.asarray(rms, dtype=np.float32).reshape(-1)[:n]
+    if len(e) < n:
+        e = np.concatenate([e, np.full(n - len(e), e[-1] if len(e) else 0.0, np.float32)])
+    mass = np.log(np.clip(1.0 - 2.0 * np.exp(lp[:, 0]), 1e-5, 1.0)) / 5.0
+    level = np.float32(np.median(e))
+    if n and level < SR_AUDIBLE * e.max():
+        level = np.float32(np.median(e[e >= SR_AUDIBLE * e.max()]))
+    energy = np.log(e / (level + np.float32(1e-8)) + np.float32(1e-3)) / 3.0
+    step = np.concatenate([np.zeros(1, np.float32), np.diff(energy)]) if n else energy
+    return np.stack([mass, energy, step], axis=1).astype(np.float32)
+
+
+def sr_inputs(chans, lp, frames, columns, facts):
+    """Network inputs, [n, 7 * 4 + facts] float32. For item i (a word or an inner syllable): its
+    raw start frame frames[i], the lp column of its first letter columns[i] (-1: none), and its
+    facts[i]. Per frame of the window: letter mass, energy, energy step, own letter. Frames before
+    the song or after it read as silence: no letter, the lowest energy, no step. Pure."""
+    lp = np.asarray(lp, dtype=np.float32)
+    n_frames = chans.shape[0]
+    frames = np.asarray(frames, dtype=np.int64).reshape(-1)
+    columns = np.asarray(columns, dtype=np.int64).reshape(-1)
+    offs = np.arange(-SR_HALF, SR_HALF + 1)
+    idx = frames[:, None] + offs[None, :]
+    inside = (idx >= 0) & (idx < n_frames)
+    safe = np.clip(idx, 0, max(n_frames - 1, 0))
+    silence = np.array([np.log(1e-5) / 5.0, np.log(1e-3) / 3.0, 0.0], np.float32)
+    win = np.where(inside[:, :, None], chans[safe], silence[None, None, :])
+    own = lp[safe, np.clip(columns, 0, lp.shape[1] - 1)[:, None]]
+    own = np.where(inside & (columns[:, None] >= 0), np.clip(own, -10.0, 0.0) / 5.0, -2.0)
+    win = np.concatenate([win, own[:, :, None].astype(np.float32)], axis=2)
+    facts = np.asarray(facts, dtype=np.float32).reshape(len(frames), -1)
+    return np.concatenate([win.reshape(len(frames), -1), facts], axis=1).astype(np.float32)
+
+
+def sr_facts(cls, opener, gap_ms, length, inner):
+    """One item's facts: first sound class (an index of SR_CLASSES) one hot, whether it opens its
+    line, the gap in ms to the raw start before it (None: none), its letter count, whether it is
+    an inner syllable. Pure."""
+    v = [0.0] * len(SR_CLASSES)
+    v[cls] = 1.0
+    gap = 3.0 if gap_ms is None else min(3.0, max(0.0, gap_ms / 1000.0))
+    return v + [1.0 if opener else 0.0, gap / 3.0, min(length, 12) / 12.0, 1.0 if inner else 0.0]
+
+
+def sr_unpack(spec):
+    """Weights from their text form "in,h1,h2,...;<base64 of float16 values>": the inputs' mean
+    and spread, then per layer its matrix and bias, row major. Pure (standard library and numpy)."""
+    import base64
+
+    head, data = spec.split(";", 1)
+    sizes = [int(s) for s in head.split(",")] + [1]
+    flat = np.frombuffer(base64.b64decode(data), dtype="<f2").astype(np.float64)
+    out, pos = {}, 0
+
+    def take(*shape):
+        nonlocal pos
+        k = int(np.prod(shape))
+        a = flat[pos:pos + k].reshape(shape)
+        pos += k
+        return a
+
+    out["mu"], out["sd"] = take(sizes[0]), take(sizes[0])
+    out["layers"] = [(take(a, b), take(b)) for a, b in zip(sizes, sizes[1:])]
+    if pos != len(flat):
+        raise ValueError("start refiner weights: wrong length")
+    return out
+
+
+def sr_predict(net, x):
+    """Shift in whole ms per row of x (inputs from sr_inputs), clipped to SR_SHIFT_RANGE. Float64
+    arithmetic on the float16 weights. Pure."""
+    h = (np.asarray(x, dtype=np.float64) - net["mu"]) / net["sd"]
+    for k, (w, b) in enumerate(net["layers"]):
+        h = h @ w + b
+        if k + 1 < len(net["layers"]):
+            h = np.maximum(h, 0.0)
+    shift = np.rint(h[:, 0] * SR_SCALE)
+    return np.clip(shift, SR_SHIFT_RANGE[0], SR_SHIFT_RANGE[1]).astype(np.int64)
+# ---- start refiner core: end ----
+
+
+def decoded_line(ln) -> bool:
+    """Whether every timed word of a line was placed by a decoder. The even layouts of the
+    fallbacks (fill_missing, synthesize_line_spans) carry prob 0, a decoded letter never does."""
+    timed = [w for w in ln.words if not w.untimed]
+    return bool(timed) and all(w.prob > 0.0 for w in timed)
+
+
+def refine_items(lines, dictionary, offset_ms=0.0):
+    """What the refiner reads, in lyric order: (word, syllable index, frame, letter column, facts)
+    for every timed word of a line it may move (not estimated, or estimated only by its margin
+    with START_REFINER_LOW_MARGIN) and every inner syllable of such a word. Pure."""
+    items = []
+    prev_raw = None
+    for ln in lines:
+        use = not ln.estimated or (START_REFINER_LOW_MARGIN and decoded_line(ln))
+        opener = True
+        for w in ln.words:
+            if w.untimed:
+                continue
+            if use:
+                parts = [(0, w.norm or w.display, w.start_ms, prev_raw)]
+                for k in range(1, len(w.syllables)):
+                    parts.append((k, w.syllables[k]["text"], w.syllables[k]["start_ms"], w.syllables[k - 1]["start_ms"]))
+                for k, text, start, before in parts:
+                    letters = re.sub(r"[^a-z']", "", text.lower())
+                    col = dictionary.get(letters[0], -1) if letters else -1
+                    cls = SR_CLASSES.index(first_sound(text))
+                    facts = sr_facts(cls, opener and k == 0, None if before is None else start - before, len(letters), k > 0)
+                    items.append((w, k, int(np.rint((start - offset_ms) / SR_FRAME_MS)), col, facts))
+            prev_raw = w.start_ms
+            opener = False
+    return items
+
+
+def refine_starts(lines, log_probs, rms, dictionary, offset_ms=0.0, song_end_ms=None, bfeat=None, head=None) -> int:
+    """In place of remove_start_lag: every start of the lines refine_items picks moves by the
+    network's shift, earlier or later (SR_SHIFT_RANGE). A word start stays after the previous
+    word's start and its last syllable's start, and at least 20 ms before its own end; a later move
+    never passes song_end_ms (the validator refuses a word there); a word that now begins inside the previous word's span shortens it; inner syllables stay in order and
+    inside their word. Paced lines are left as they are. With the boundary head's features `bfeat`
+    and its weights `head` the shift is the head's, except where it lies more than
+    BOUNDARY_MAX_APART_MS from the network's. Returns how many word starts moved."""
+    if not START_REFINER_NET:
+        return 0
+    lp = np.asarray(log_probs.numpy() if hasattr(log_probs, "numpy") else log_probs, dtype=np.float32)
+    items = refine_items(lines, dictionary, offset_ms)
+    if not items:
+        return 0
+    chans, frames, columns, facts = sr_channels(lp, rms), *([it[k] for it in items] for k in (2, 3, 4))
+    shift = sr_predict(sr_unpack(START_REFINER_NET), sr_inputs(chans, lp, frames, columns, facts))
+    if head is not None:
+        finer = boundary_shift(head, bfeat, chans, lp, frames, columns, facts)
+        shift = np.where(np.abs(finer - shift) <= BOUNDARY_MAX_APART_MS, finer, shift)
+    shift_of = {(id(it[0]), it[1]): int(s) for it, s in zip(items, shift)}
+    last = float("inf") if song_end_ms is None else song_end_ms
+    moved = 0
+    prev = None
+    for ln in lines:
+        for w in ln.words:
+            if w.untimed:
+                continue
+            if (id(w), 0) in shift_of:
+                lo = 0 if prev is None else max([prev.start_ms] + [s["start_ms"] for s in prev.syllables[-1:]]) + 1
+                new = max(lo, min(w.start_ms + shift_of[(id(w), 0)], max(w.start_ms, min(w.end_ms - 20, last))))
+                if new != w.start_ms:
+                    if prev is not None and prev.end_ms > new:
+                        prev.end_ms = new
+                        if prev.syllables:
+                            prev.syllables[-1]["end_ms"] = new
+                    w.start_ms = new
+                    moved += 1
+                if w.syllables:
+                    w.syllables[0]["start_ms"] = w.start_ms
+                    n = len(w.syllables)
+                    for k in range(1, n):
+                        s = w.syllables[k]
+                        want = min(s["start_ms"] + shift_of.get((id(w), k), 0), max(s["start_ms"], w.end_ms - (n - k)))
+                        s["start_ms"] = max(w.syllables[k - 1]["start_ms"] + 1, want)
+                        w.syllables[k - 1]["end_ms"] = s["start_ms"]
+            prev = w
+    if song_end_ms is not None:
+        # Every word pushed on by the ones before it (lines crowded against the song's end) leaves a millisecond for each
+        # word after it, as it did before this step: the validator refuses a word after the end, and with it the song.
+        for left, w in enumerate(w for ln in reversed(lines) for w in reversed(ln.words) if not w.untimed):
+            if w.start_ms > song_end_ms - left:
+                w.start_ms = song_end_ms - left
+    return moved
+
+
+def self_test_refiner() -> int:
+    """Pins the start refiner: the features, the clamps of refine_starts, which lines it reads,
+    place_starts' switch, and the shipped weights on fixed inputs."""
+    global START_REFINER, START_REFINER_NET, START_REFINER_LOW_MARGIN
+    if np is None:
+        print("refiner self-test: skipped, numpy is not installed")
+        return 0
+    import base64
+
+    got = []
+    lp = np.full((40, 29), np.log(0.5), dtype=np.float32)
+    lp[:, 1:] = -20.0
+    lp[10:14, 0] = np.log(0.05)              # letters sung over frames 10 to 13
+    lp[10:14, 1] = np.log(0.4)               # all of them "a"
+    rms = np.full(40, 0.01, dtype=np.float32)
+    rms[8:20] = 0.2
+    ch = sr_channels(lp, rms)
+    got.append(("letter mass", [round(float(v), 4) for v in ch[[0, 11], 0]], [-2.3026, -0.0211]))
+    got.append(("energy relative to the song", bool(np.allclose(ch, sr_channels(lp, rms * 30.0), atol=1e-5)), True))
+    quiet = sr_channels(np.concatenate([lp, np.repeat(lp[-1:], 60, 0)]), np.concatenate([rms, np.zeros(60, np.float32)]))
+    got.append(("a long silence does not move the energy", round(float(quiet[11, 1]), 4), round(float(ch[11, 1]), 4)))
+    x = sr_inputs(ch, lp, [11, 1, 39], [1, 1, -1], [sr_facts(0, True, None, 3, False)] * 3)
+    got.append(("inputs", x.shape, (3, 39)))
+    got.append(("own letter, then silence before the song", [round(float(x[0, 15]), 4), round(float(x[1, 3]), 4),
+                                                             round(float(x[1, 1]), 4)], [-0.1833, -2.0, -2.3026]))
+
+    def const(ms, inner_ms=None):   # a network giving ms for words, inner_ms (default ms) for inner syllables
+        inner_ms = ms if inner_ms is None else inner_ms
+        w1 = [0.0, 0.0] * 38 + [0.0, 1.0]            # unit 0: a constant 1; unit 1: the inner syllable flag
+        vals = [0.0] * 39 + [1.0] * 39 + w1 + [1.0, 0.0] + [ms / SR_SCALE, (inner_ms - ms) / SR_SCALE] + [0.0]
+        return "39,2;" + base64.b64encode(np.array(vals, dtype="<f2").tobytes()).decode("ascii")
+
+    def mk(text, a, b, syl=None, prob=0.5):
+        return Word(display=text, norm=text, start_ms=a, end_ms=b, prob=prob, syllables=[dict(s) for s in (syl or [])])
+
+    def song():
+        a = mk("go", 1000, 1300, [{"text": "go", "start_ms": 1000, "end_ms": 1300}])
+        b = mk("away", 1300, 1700, [{"text": "a", "start_ms": 1300, "end_ms": 1500},
+                                     {"text": "way", "start_ms": 1500, "end_ms": 1700}])
+        c = mk("now", 1702, 1760, [{"text": "now", "start_ms": 1702, "end_ms": 1760}])
+        low = Line(display="low", words=[mk("so", 3000, 3200, [{"text": "so", "start_ms": 3000, "end_ms": 3200}])],
+                   estimated=True)
+        paced = Line(display="paced", words=[mk("oh", 5000, 5200, prob=0.0)], estimated=True)
+        return [Line(display="l", words=[a, b, c]), low, paced]
+
+    dic = {ch_: i for i, ch_ in enumerate("-aienoutsrmkldghybpwcvjzf'qx")}
+    saved = (START_REFINER, START_REFINER_NET, START_REFINER_LOW_MARGIN)
+    try:
+        if START_REFINER_NET:         # the shipped weights: words, then the same frames as inner syllables
+            xs = [sr_inputs(ch, lp, [9, 10, 11, 25], [1, 1, 1, 2], [sr_facts(0, not i, 400, 3, i)] * 4) for i in (False, True)]
+            got.append(("shipped weights", [sr_predict(sr_unpack(START_REFINER_NET), v).tolist() for v in xs],
+                        [[-49, -77, -119, 9], [-49, -77, -134, 13]]))
+        START_REFINER_NET = const(-60, -30)
+        L = song()
+        n = refine_starts(L, lp, rms, dic)
+        a, b, c = L[0].words
+        got += [("earlier moves", n, 4), ("word starts", [a.start_ms, b.start_ms, c.start_ms], [940, 1240, 1642]),
+                ("previous span shortened", [a.end_ms, a.syllables[-1]["end_ms"], b.end_ms], [1240, 1240, 1642]),
+                ("inner syllable", [s["start_ms"] for s in b.syllables], [1240, 1470]),
+                ("low-margin line refined", L[1].words[0].start_ms, 2940), ("paced line untouched", L[2].words[0].start_ms, 5000)]
+        START_REFINER_NET = const(80)
+        L = song()
+        refine_starts(L, lp, rms, dic)
+        a, b, c = L[0].words
+        got += [("later moves stop 20 ms before the word's end", [a.start_ms, b.start_ms, c.start_ms], [1080, 1380, 1740]),
+                ("inner syllables later, inside the word", [s["start_ms"] for s in b.syllables], [1380, 1580])]
+        L = song()[:1]                                     # the other lines lie after that end
+        refine_starts(L, lp, rms, dic, 0.0, 1710)
+        got.append(("later moves stop at the song's end", L[0].words[2].start_ms, 1710))
+        for ms, inner in ((80, 80), (0, 0), (-60, 80)):       # three words of two syllables in the song's last 6 ms
+            START_REFINER_NET = const(ms, inner)
+            L = [Line(display="l", words=[mk("away", 1705 + 2 * k, 1760, [{"text": "a", "start_ms": 1705 + 2 * k, "end_ms": 1730},
+                                                                       {"text": "way", "start_ms": 1730, "end_ms": 1760}]) for k in range(3)])]
+            refine_starts(L, lp, rms, dic, 0.0, 1710)
+            validate_and_repair(L, 1710)                      # raises on a word after the song's end
+            starts = [w.start_ms for w in L[0].words]
+            got.append((f"words crowded at the song's end stay in order inside it, {ms} ms", starts == sorted(set(starts)) and starts[-1] <= 1710, True))
+        START_REFINER_NET = const(80)
+        START_REFINER_LOW_MARGIN = False
+        L = song()
+        refine_starts(L, lp, rms, dic)
+        got.append(("low-margin line left when switched off", L[1].words[0].start_ms, 3000))
+        START_REFINER_NET = const(-200, 0)
+        L = song()
+        L[0].words[0].syllables = [{"text": "g", "start_ms": 1000, "end_ms": 1250}, {"text": "o", "start_ms": 1250, "end_ms": 1300}]
+        refine_starts(L, lp, rms, dic)
+        got.append(("never before the previous word's last syllable", L[0].words[1].start_ms, 1251))
+        START_REFINER = False
+        L, ref = song(), song()
+        remove_start_lag(ref)
+        validate_and_repair(ref, 9000)
+        note, _ = place_starts(L, "w2vbert", "aligned", lp, rms, dic, 9000)
+        got.append(("switch off: the lag table", [w.start_ms for ln in L for w in ln.words], [w.start_ms for ln in ref for w in ln.words]))
+        START_REFINER = True
+        got.append(("other engines: no start step", place_starts(song(), "mms", "aligned", lp, rms, dic, 9000), (None, [])))
+    finally:
+        START_REFINER, START_REFINER_NET, START_REFINER_LOW_MARGIN = saved
+    failed = [(k, v, want) for k, v, want in got if v != want]
+    for k, v, want in failed:
+        print(f"refiner self-test FAILED: {k}: {v!r}, expected {want!r}")
+    print(f"refiner self-test: {len(got) - len(failed)}/{len(got)}")
+    return 1 if failed else 0
+
+
+# Boundary head (off by default: nothing below runs and no file of it is read or fetched while
+# BOUNDARY_HEAD is False). A small head on the timing model's own hidden states, which the letters
+# are read from and which every run computes and drops: a linear projection of each 20 ms frame to
+# a few values inside the model run, and after decoding a window of them around each start, with the
+# signals the start refiner reads, gives a distribution over where the start really is, in 5 ms
+# steps. It moves the starts the refiner would move, under the same clamps; where the two are more
+# than BOUNDARY_MAX_APART_MS apart the refiner's answer stands. Trained on the refiner's maps.
+# One file holds it all (boundary_head): the converted model's graph is given its extra output on this
+# machine (boundary_graph).
+# What a layer holds moves a little with the window and the weights the model runs with, so a head is
+# only read on the forms of the model it was accepted for: BOUNDARY_HEADS names them per file, a file may
+# name them itself ("forms" in its meta), and where both do both must agree. On any other form there is no
+# head and the refiner places the starts (boundary_head).
+BOUNDARY_HEAD = False
+BOUNDARY_HEAD_FILE = None          # a head file to read instead of the table's (the bench)
+MODEL_FILES["w2vbert_bhead"] = ModelFile(
+    "w2vbert_bhead", "boundary_head_bh1.npz", 131_236, "b4a1005a991e24d9c88fad6cfcf9ac4ddd38e3bfd239dfc32fd88d0c75975b22",
+    f"{MODEL_MIRROR}/w2vbert-bhead/boundary_head_bh1.npz", "", "the full-mix aligner model's boundary head ({size})", True)
+BOUNDARY_MAX_APART_MS = 120        # the head may pick a far peak: keeps the share within 200 ms where the refiner has it
+BOUNDARY_OUTPUT = "boundary"       # the name of the graph's extra output
+BOUNDARY_LAYER = "/net/wav2vec2_bert/encoder/layers.{}/final_layer_norm/LayerNormalization_output_0"
+BOUNDARY_FEATS = None              # the features of the last model pass, [frames, k] float32 (compute_emissions)
+# The weights the features in hand were made with (load_w2vbert, boundary_features): "fp32", "half",
+# "half-download" or "int8". None: nothing ran, CONVERTED_WEIGHTS is meant (the bench says it otherwise).
+BOUNDARY_WEIGHTS = None
+# {key in MODEL_FILES: (version, the forms of the model it was accepted for, each (weights, window, context in s))}.
+# "fp32" is also the published model in PyTorch, "half" both ways of having the half precision weights.
+BOUNDARY_HEADS = {
+    "w2vbert_bhead": ("bh1", (("fp32", 26.0, 2.0), ("fp32", 18.0, 1.0), ("half", 18.0, 1.0), ("int8", 18.0, 1.0))),
+}
+_BOUNDARY_LOADED = {}              # {key of BOUNDARY_HEADS or the bench's file: the head, or None when it cannot be used}
+_BOUNDARY_REFUSED = set()          # the forms already logged as having no head
+
+
+def boundary_form(weights: str = None) -> tuple:
+    """The form of the timing model a head is accepted for: (weights, window, context) of this run."""
+    weights = weights or BOUNDARY_WEIGHTS or converted_in_use()
+    return {"half-download": "half"}.get(weights, weights), float(W2VBERT_WINDOW_S), float(W2VBERT_CONTEXT_S)
+
+
+def boundary_head_key(weights: str = None):
+    """The key in BOUNDARY_HEADS of the file accepted for this form of the model, or None."""
+    form = boundary_form(weights)
+    return next((key for key, (_, forms) in BOUNDARY_HEADS.items() if form in forms), None)
+
+
+def boundary_weights(converted: bool) -> list:
+    """The weights this run's timing model may read, a card's first: the features kept for a song can
+    come from either, as its letters can."""
+    return ["fp32"] if not converted else [converted_in_use()] + (["int8"] if PROCESSOR_INT8 and not INT8_FAILED else [])
+
+
+def boundary_head_keys(converted: bool) -> tuple:
+    """The head files an install fetches with the timing model's."""
+    return tuple(dict.fromkeys(filter(None, map(boundary_head_key, boundary_weights(converted)))))
+
+
+def boundary_head(weights: str = None, note: bool = True):
+    """The weights of the head accepted for this form of the model (boundary_form) as a dict, or None: with
+    the switch off, when no head was accepted for it (logged with `note`), or when its file cannot be had or
+    read (each logged once; the run then goes on as it would without the switch)."""
+    if not BOUNDARY_HEAD:
+        return None
+    form = boundary_form(weights)
+    key = str(BOUNDARY_HEAD_FILE) if BOUNDARY_HEAD_FILE else boundary_head_key(weights)
+    if key is not None and key not in _BOUNDARY_LOADED:
+        try:
+            _BOUNDARY_LOADED[key] = read_boundary_head(BOUNDARY_HEAD_FILE or model_file_path(
+                key, prefix="loading the full-mix aligner model: ", progress=False))
+        except Exception as exc:
+            fallback("the boundary head's file", exc)
+            _BOUNDARY_LOADED[key] = None
+    head = _BOUNDARY_LOADED.get(key)
+    if key is not None and head is None:
+        return None
+    if head is None or form not in head["forms"]:
+        if note and form not in _BOUNDARY_REFUSED:
+            _BOUNDARY_REFUSED.add(form)
+            fallback("the boundary head's file", LookupError(form))
+        return None
+    return head
+
+
+def read_boundary_head(path) -> dict:
+    """The head's file: per layer read a projection P [k, 1024] and p [k]; `pad` [k], a
+    frame outside the song; the window head's weights; and `meta`, JSON with the layers, the window
+    in frames, the tolerance the answer is read with and, in files made since version 15, its "version" and "forms".
+    A file the table knows by its sha256 has the table's version, and only the forms both name; one that neither
+    the table nor its meta gives a form is accepted for none."""
+    import hashlib
+    import json
+
+    with np.load(path, allow_pickle=False) as z:
+        w = {k: z[k] for k in z.files}
+    meta = json.loads(str(w.pop("meta")))
+    head = {k: v.astype(np.float32) for k, v in w.items()}
+    head["layers"], head["win"], head["tol"] = list(meta["layers"]), tuple(meta["win"]), float(meta["tol"])
+    sha = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    row = next((BOUNDARY_HEADS[k] for k in BOUNDARY_HEADS if MODEL_FILES[k].sha256 == sha), None)
+    own = None if meta.get("forms") is None else [(w, float(a), float(b)) for w, a, b in meta["forms"]]
+    head["version"] = row[0] if row else str(meta.get("version", "own"))
+    head["forms"] = tuple(f for f in (row[1] if row else own or ()) if own is None or f in own)
+    head["projection"] = [(k, np.ascontiguousarray(head.pop(f"P{i}")), head.pop(f"p{i}")) for i, k in enumerate(head["layers"])]
+    head["zero"] = np.concatenate([p for _, _, p in head["projection"]])      # the projection of a frame of zeros
+    head["id"] = hashlib.sha256(b"".join(P.tobytes() + p.tobytes() for _, P, p in head["projection"])).hexdigest()[:8]
+    if not all(np.isfinite(v).all() for k, v in head.items() if isinstance(v, np.ndarray)):
+        raise ValueError(f"{Path(path).name} holds something not a number")
+    return head
+
+
+def boundary_graph(graph: Path, head: dict) -> Path:
+    """The converted model's graph with one more output, [1, frames, k]: the head's projections of
+    the layers it reads, joined. Written once beside `graph`, whose folder holds the weights file
+    both read, under a name that carries the projection. The nodes that give the letters are
+    untouched: a serialized ONNX model followed by a second one reads as the two merged, so the
+    new nodes, weights and output are only put behind the file's own bytes."""
+    data = Path(graph).read_bytes()
+    missing = [k for k, _, _ in head["projection"] if BOUNDARY_LAYER.format(k).encode() not in data]
+    if missing:
+        raise ValueError(f"{Path(graph).name} has no layer {missing}")
+    data += boundary_patch(head)
+    out = Path(graph).with_name(f"{Path(graph).stem}_{head['version']}_{head['id']}.onnx")
+
+    def written():
+        return out.is_file() and out.stat().st_size == len(data) and out.read_bytes() == data
+
+    if not written():
+        tmp = out.with_name(f"{out.name}.{os.getpid()}.part")
+        try:
+            tmp.write_bytes(data)
+            os.replace(tmp, out)
+        except OSError:
+            if not written():                              # else another run wrote it meanwhile and has it open (Windows)
+                raise
+        finally:
+            if tmp.exists():
+                tmp.unlink()
+    return out
+
+
+def boundary_patch(head: dict) -> bytes:
+    """The bytes boundary_graph adds: a ModelProto that holds only a graph with a MatMul and an Add
+    per layer read, a Concat when there are several, their weights and the output. Standard library
+    only, like onnx_weight_table. Pure."""
+    def varint(n):
+        out = b""
+        while n > 0x7F:
+            out, n = out + bytes([n & 0x7F | 0x80]), n >> 7
+        return out + bytes([n])
+
+    def field(number, value):
+        if isinstance(value, int):
+            return varint(number << 3) + varint(value)
+        value = value.encode() if isinstance(value, str) else value
+        return varint(number << 3 | 2) + varint(len(value)) + value
+
+    def node(op, name, inputs, output, more=b""):          # GraphProto.node: input 1, output 2, name 3, op_type 4
+        return field(1, b"".join(field(1, i) for i in inputs) + field(2, output) + field(3, name) + field(4, op) + more)
+
+    def weight(name, a):                                   # GraphProto.initializer: dims 1, data_type 2, name 8, raw_data 9
+        return field(5, b"".join(field(1, int(d)) for d in a.shape) + field(2, ONNX_FLOAT) + field(8, name)
+                     + field(9, np.ascontiguousarray(a, dtype="<f4").tobytes()))
+
+    parts, sums = [], []
+    for k, P, p in head["projection"]:
+        base = f"/{BOUNDARY_OUTPUT}/{k}"
+        out = f"{base}/Add_output_0" if len(head["projection"]) > 1 else BOUNDARY_OUTPUT
+        parts += [weight(f"{base}/weight", P.T), weight(f"{base}/bias", p),
+                  node("MatMul", f"{base}/MatMul", [BOUNDARY_LAYER.format(k), f"{base}/weight"], f"{base}/MatMul_output_0"),
+                  node("Add", f"{base}/Add", [f"{base}/MatMul_output_0", f"{base}/bias"], out)]
+        sums.append(out)
+    if len(sums) > 1:
+        axis = field(5, field(1, "axis") + field(3, 2) + field(20, 2))     # attribute: name 1, i 3, type 20 (2: an int)
+        parts.append(node("Concat", f"/{BOUNDARY_OUTPUT}/Concat", sums, BOUNDARY_OUTPUT, axis))
+    dims = [field(1, field(1, 1)), field(1, field(2, "frames")), field(1, field(1, len(head["zero"])))]
+    kind = field(1, field(1, ONNX_FLOAT) + field(2, b"".join(dims)))
+    parts.append(field(12, field(1, BOUNDARY_OUTPUT) + field(2, kind)))
+    return field(7, b"".join(parts))
+
+
+def boundary_features(wav, key: str, work: Path, device: str, frames: int, again: bool = True, converted: bool = True):
+    """The head's features of this song, [frames, k] float32, or None (the starts are then placed
+    without the head); BOUNDARY_WEIGHTS then says which weights made them, so boundary_head() gives their
+    head. Kept in the work dir beside the letters, under a name of their own that carries the window, the
+    context, the weights and the head's version and projection: from there, else from the model pass this
+    run just made (BOUNDARY_FEATS), else, for a song whose letters were kept before the head was there and
+    with `again`, from one more model pass, whose letters are dropped, so no word moves by which
+    pass made them. key is the letters' own (cache_prefix and the audio's)."""
+    global BOUNDARY_WEIGHTS
+    if not BOUNDARY_HEAD:
+        return None
+
+    def path_of(head, weights):
+        return work / (f"boundary_{key}_w{W2VBERT_WINDOW_S:g}_c{W2VBERT_CONTEXT_S:g}_{boundary_form(weights)[0]}_"
+                       f"{head['version']}_{head['id']}.npy")
+
+    def usable(a, head):
+        return a is not None and a.shape == (frames, len(head["zero"])) and bool(np.isfinite(a).all())
+
+    def one_more_pass(dev):
+        model = LETTER_MODEL().to(dev).eval()
+        if not getattr(model, "gives_boundary", False):    # opened without the extra output: a pass would give nothing
+            return None
+        compute_emissions(model, wav, dev, W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S)
+        return BOUNDARY_FEATS
+
+    # this run's own model pass says the weights; a run on kept letters looks for features of any it could have made
+    if BOUNDARY_WEIGHTS and BOUNDARY_FEATS is None:         # the model ran and no head was accepted for its form: again would give nothing
+        again = False
+    accepted = [(w, h) for w in ([BOUNDARY_WEIGHTS] if BOUNDARY_WEIGHTS else boundary_weights(converted))
+                for h in [boundary_head(w, note=False)] if h is not None]
+    if not accepted:
+        if not BOUNDARY_WEIGHTS:
+            boundary_head(boundary_weights(converted)[0])   # says so
+        return None
+    for weights, head in accepted:
+        path = path_of(head, weights)
+        try:
+            kept = np.load(path, allow_pickle=False).astype(np.float32)
+            if usable(kept, head):
+                BOUNDARY_WEIGHTS = weights
+                return kept
+        except FileNotFoundError:
+            pass
+        except Exception as exc:
+            fallback(f"kept boundary features {path.name}", exc)
+    try:
+        weights, head = accepted[0]
+        feats = BOUNDARY_FEATS
+        if not usable(feats, head) and again:
+            feats = on_gpu_or_cpu("emissions", device, one_more_pass)
+            weights, head = BOUNDARY_WEIGHTS, boundary_head()       # of the pass just made
+        if head is None or not usable(feats, head):
+            if feats is not None:
+                raise ValueError(f"features of shape {feats.shape}, {frames} frames wanted, or not all numbers")
+            return None
+        path = path_of(head, weights)
+        feats = feats.astype(np.float16)                  # what is kept is what this run uses too
+        if not np.isfinite(feats).all():
+            raise ValueError("features out of half precision's range")
+    except Exception as exc:
+        fallback("the boundary head's features", exc)
+        return None
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    try:
+        with open(tmp, "wb") as f:
+            np.save(f, feats)
+        os.replace(tmp, path)
+    except Exception as exc:
+        fallback("keeping the boundary head's features", exc)
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+    return feats.astype(np.float32)
+
+
+def forget_boundary_pass() -> None:
+    """Before a stage that may read kept letters: no model pass has made this run's features yet, whatever an
+    attempt that failed opened. Without it a run whose 8 bit weights failed, and that then found its letters
+    kept, looked for the 8 bit weights' features and went on without the head."""
+    global BOUNDARY_FEATS, BOUNDARY_WEIGHTS
+    BOUNDARY_FEATS = BOUNDARY_WEIGHTS = None
+
+
+def gelu(x):
+    """x times the normal distribution function, float32: erf by Abramowitz and Stegun 7.1.26, within
+    1.5e-7 of it (numpy has none). Pure."""
+    z = np.abs(x) * np.float32(0.7071067811865476)
+    t = 1.0 / (1.0 + np.float32(0.3275911) * z)
+    tail = t * (np.float32(0.254829592) + t * (np.float32(-0.284496736) + t * (np.float32(1.421413741)
+                + t * (np.float32(-1.453152027) + t * np.float32(1.061405429))))) * np.exp(-z * z)
+    return x * np.where(x >= 0, 1.0 - 0.5 * tail, 0.5 * tail).astype(np.float32)
+
+
+def boundary_shift(head, bfeat, chans, lp, frames, columns, facts):
+    """The head's shift in whole ms for each start: the time, relative to its raw frame, with the
+    most of the head's distribution within `tol` ms of it. chans is sr_channels' answer; frames,
+    columns and facts are refine_items'. A frame outside the song reads as silence. Pure."""
+    a, b = head["win"]
+    n = min(chans.shape[0], bfeat.shape[0])
+    frames, columns = np.asarray(frames, dtype=np.int64), np.asarray(columns, dtype=np.int64)
+    facts = np.asarray(facts, dtype=np.float32).reshape(len(frames), -1)
+    mid = a * SR_FRAME_MS + 5.0 * (np.arange(4 * (b - a + 1)) + 0.5)          # the bins' middles, ms from the raw frame
+    grid = np.arange(mid[0], mid[-1], 2.5)
+    near = np.clip((head["tol"] + 2.5 - np.abs(grid[:, None] - mid[None])) / 5.0, 0.0, 1.0)
+    silence = np.array([np.log(1e-5) / 5.0, np.log(1e-3) / 3.0, 0.0], np.float32)
+    out = []
+    for i in range(0, len(frames), 1024):
+        idx = frames[i:i + 1024, None] + np.arange(a, b + 1)[None]
+        inside = ((idx >= 0) & (idx < n))[:, :, None]
+        safe, col, f = np.clip(idx, 0, n - 1), columns[i:i + 1024], facts[i:i + 1024]
+        own = np.clip(lp[safe, np.maximum(col, 0)[:, None]], -10.0, 0.0) / 5.0
+        own = np.where(inside[:, :, 0] & (col[:, None] >= 0), own, -2.0)[:, :, None].astype(np.float32)
+        x = np.concatenate([np.where(inside, bfeat[safe], head["pad"]), np.where(inside, chans[safe], silence), own], axis=2)
+        u = gelu(x @ head["A"].T + head["a"] + (f @ head["E"].T)[:, None])
+        u = np.pad(u, ((0, 0), (1, 1), (0, 0)))
+        u = gelu(sum(u[:, j:u.shape[1] - 2 + j] @ head["C"][:, :, j].T for j in range(3)) + head["c"])
+        logits = (u @ head["O"].T + head["o"]).reshape(len(f), -1) + head["B"][np.argmax(f[:, :len(SR_CLASSES)], axis=1)]
+        p = np.exp(logits - logits.max(axis=1, keepdims=True), dtype=np.float64)
+        p /= p.sum(axis=1, keepdims=True)
+        out.append(np.rint(grid[np.argmax(p @ near.T, axis=1)]))
+    return np.concatenate(out).astype(np.int64)
+
+
+def self_test_boundary() -> int:
+    """Pins the boundary head: the window and its edges, the read of the answer, when the refiner's
+    answer stands, later moves, what happens without features, and the kept features file."""
+    global BOUNDARY_HEAD, BOUNDARY_HEAD_FILE, BOUNDARY_FEATS, BOUNDARY_WEIGHTS, BOUNDARY_HEADS, LETTER_MODEL, START_REFINER, \
+        START_REFINER_NET, W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S, PROCESSOR_INT8, INT8_FAILED, CONVERTED_WEIGHTS, fallback
+    if np is None:
+        print("boundary self-test: skipped, numpy is not installed")
+        return 0
+    import base64
+    import hashlib
+    import math
+    import tempfile
+
+    got = []
+    x = np.linspace(-5, 5, 41, dtype=np.float32)
+    want = np.array([v * 0.5 * (1.0 + math.erf(v / math.sqrt(2.0))) for v in x])
+    got.append(("gelu", bool(np.abs(gelu(x) - want).max() < 1e-5), True))
+
+    def head_of(slope):
+        """A head whose answer rises with the one feature it reads (slope), at the frame's third phase."""
+        k = len(SR_CLASSES)
+        h = {"win": (-12, 6), "tol": 30.0, "layers": [23], "id": "test", "pad": np.zeros(1, np.float32), "zero": np.zeros(1, np.float32),
+             "projection": [(23, np.zeros((1, 1024), np.float32), np.zeros(1, np.float32))],
+             "A": np.zeros((2, 5), np.float32), "a": np.zeros(2, np.float32), "E": np.zeros((2, 11), np.float32),
+             "C": np.zeros((2, 2, 3), np.float32), "c": np.zeros(2, np.float32), "O": np.zeros((4, 2), np.float32),
+             "o": np.zeros(4, np.float32), "B": np.zeros((k, 76), np.float32)}
+        h["A"][0, 0] = 1.0
+        h["C"][0, 0, 1] = 1.0
+        h["O"][2, 0] = slope
+        return h
+
+    lp = np.full((60, 29), np.log(0.5), dtype=np.float32)
+    lp[:, 1:] = -20.0
+    rms = np.full(60, 0.1, np.float32)
+    chans = sr_channels(lp, rms)
+    fact = sr_facts(0, True, None, 3, False)
+    feats = np.zeros((60, 1), np.float32)
+    feats[27, 0] = 5.0
+    # frame 27 is 3 frames before the raw frame 30; its third phase lies 12.5 ms in: -47.5 ms. The first
+    # candidate that holds the whole peak lies 27.5 ms before it (the tolerance, softened by half a bin).
+    got.append(("the read of a lone peak", boundary_shift(head_of(20.0), feats, chans, lp, [30], [1], [fact]).tolist(), [-75]))
+    got.append(("windows past the song's ends", boundary_shift(head_of(20.0), feats, chans, lp, [2, 59], [1, -1], [fact] * 2).shape, (2,)))
+    try:
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            h = head_of(20.0)
+            k = h["projection"][0]
+
+            def write(name, **more):
+                np.savez(Path(d) / name, P0=k[1], p0=k[2], meta=json.dumps({"layers": [23], "win": [-12, 6], "tol": 30.0, **more}),
+                         **{n: h[n] for n in ("pad", "A", "a", "E", "C", "c", "O", "o", "B")})
+                return str(Path(d) / name)
+            write("h.npz", forms=[["fp32", 26, 2], ["int8", 26, 2]], version="t1")
+            saved = (BOUNDARY_HEAD, BOUNDARY_HEAD_FILE, BOUNDARY_FEATS, START_REFINER, START_REFINER_NET, BOUNDARY_WEIGHTS, BOUNDARY_HEADS,
+                     W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S, PROCESSOR_INT8, INT8_FAILED, CONVERTED_WEIGHTS, fallback)
+            try:
+                W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S, PROCESSOR_INT8, INT8_FAILED, CONVERTED_WEIGHTS = 26.0, 2.0, False, False, "fp32"
+                BOUNDARY_WEIGHTS = None
+                BOUNDARY_HEAD, BOUNDARY_HEAD_FILE = False, str(Path(d) / "h.npz")
+                got.append(("off: no head", boundary_head(), None))
+                BOUNDARY_HEAD = True
+                read = boundary_head()
+                got.append(("the file read back", (read["win"], read["tol"], len(read["id"])), ((-12, 6), 30.0, 8)))
+                graph = Path(d) / "w2vbert.onnx"
+                graph.write_bytes(b"\x08\x08" + BOUNDARY_LAYER.format(23).encode())
+                made = boundary_graph(graph, read)
+                got.append(("the graph keeps its own bytes in front", made.read_bytes().startswith(graph.read_bytes()), True))
+                BOUNDARY_FEATS = feats
+                first = boundary_features(None, "wo0", Path(d), "cpu", 60)
+                BOUNDARY_FEATS = None
+                got.append(("features kept and read back", bool(np.array_equal(first, boundary_features(None, "wo0", Path(d), "cpu", 60))), True))
+                plain = type("Plain", (), {"to": lambda self, dev: self, "eval": lambda self: self})     # no extra output
+                before, passes = (LETTER_MODEL, compute_emissions), []
+                try:
+                    LETTER_MODEL, globals()["compute_emissions"] = plain, lambda *a, **k: passes.append(1)
+                    got.append(("a model without the output is not run again",
+                                (boundary_features(None, "wo1", Path(d), "cpu", 60), len(passes)), (None, 0)))
+                finally:
+                    LETTER_MODEL, globals()["compute_emissions"] = before
+                got.append(("features of another length are not used", boundary_features(None, "wo0", Path(d), "cpu", 61, again=False), None))
+
+                # a head is read on the forms of the model it was accepted for and on no other
+                notes = []
+                fallback = lambda where, exc: notes.append(str(exc))
+
+                def reads(weights, window, context, file="h.npz"):
+                    global W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S, BOUNDARY_HEAD_FILE
+                    BOUNDARY_HEAD_FILE, W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S = file and str(Path(d) / file), window, context
+                    try:
+                        found = boundary_head(weights)
+                        return found and found["version"]
+                    finally:
+                        BOUNDARY_HEAD_FILE, W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S = str(Path(d) / "h.npz"), 26.0, 2.0
+                write("none.npz")
+                got.append(("forms: its own weights and window only",
+                            [reads(*f) for f in (("fp32", 26.0, 2.0), ("int8", 26.0, 2.0), ("half", 26.0, 2.0), ("fp32", 18.0, 1.0), ("fp32", 26.0, 1.0))],
+                            ["t1", "t1", None, None, None]))
+                got.append(("forms: a refusal is noted once", (reads("half", 26.0, 2.0), len(notes)), (None, 3)))
+                got.append(("forms: a file that names none is refused", reads("fp32", 26.0, 2.0, "none.npz"), None))
+                shipped_rows = BOUNDARY_HEADS
+                try:
+                    for key, name, forms in (("_a", "h.npz", (("fp32", 26.0, 2.0),)), ("_b", "none.npz", (("half", 18.0, 1.0),))):
+                        data = (Path(d) / name).read_bytes()
+                        MODEL_FILES[key] = ModelFile(key, name, len(data), hashlib.sha256(data).hexdigest(), "", "", "a test file", True)
+                        BOUNDARY_HEADS = {**(BOUNDARY_HEADS if key != "_a" else {}), key: (key, forms)}
+                        _BOUNDARY_LOADED.clear()
+                    got.append(("forms: the table picks the file by the form, half precision either way",
+                                [(w, boundary_head_key(w)) for w in ("fp32", "half", "int8")], [("fp32", "_a"), ("half", None), ("int8", None)]))
+                    W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S = 18.0, 1.0
+                    got.append(("... at the other window", [boundary_head_key(w) for w in ("fp32", "half", "half-download")], [None, "_b", "_b"]))
+                    W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S = 26.0, 2.0
+                    got.append(("forms: table and file must both name it", [reads("fp32", 26.0, 2.0), reads("int8", 26.0, 2.0)], ["_a", None]))
+                    got.append(("forms: a file the table knows takes the table's", reads("half", 18.0, 1.0, "none.npz"), "_b"))
+                finally:
+                    BOUNDARY_HEADS = shipped_rows
+                    for key in ("_a", "_b"):
+                        MODEL_FILES.pop(key, None)
+                    _BOUNDARY_LOADED.clear()
+                W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S, BOUNDARY_FEATS = 18.0, 1.0, feats
+                got.append(("a window without a head: no features, kept or fresh", boundary_features(None, "wo0", Path(d), "cpu", 60), None))
+                W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S = 26.0, 2.0
+                PROCESSOR_INT8, BOUNDARY_WEIGHTS = True, "int8"
+                boundary_features(None, "wo2", Path(d), "cpu", 60)
+                BOUNDARY_FEATS, BOUNDARY_WEIGHTS = None, None
+                found = boundary_features(None, "wo2", Path(d), "cpu", 60, again=False)
+                got.append(("kept features say which weights made them", (found is not None, BOUNDARY_WEIGHTS,
+                            [p.name.split("_")[4] for p in Path(d).glob("boundary_wo2_*")]), (True, "int8", ["int8"])))
+                # the 8 bit weights opened and failed, and the other weights' letters are kept: their features are found
+                BOUNDARY_FEATS, BOUNDARY_WEIGHTS = feats, "fp32"
+                boundary_features(None, "wo3", Path(d), "cpu", 60)
+                BOUNDARY_FEATS, BOUNDARY_WEIGHTS, INT8_FAILED = None, "int8", True
+                stale = boundary_features(None, "wo3", Path(d), "cpu", 60)
+                BOUNDARY_WEIGHTS = "int8"
+                forget_boundary_pass()
+                found = boundary_features(None, "wo3", Path(d), "cpu", 60)
+                got.append(("kept features are found after an attempt that failed", (stale, found is not None, BOUNDARY_WEIGHTS), (None, True, "fp32")))
+                PROCESSOR_INT8, INT8_FAILED, BOUNDARY_WEIGHTS = False, False, None
+
+                def song(start):
+                    return [Line(display="l", words=[Word(display="go", norm="go", start_ms=start, end_ms=start + 300, prob=0.5,
+                                                          syllables=[{"text": "go", "start_ms": start, "end_ms": start + 300}])])]
+                vals = [0.0] * 39 + [1.0] * 39 + [0.0] * 39 + [0.0] + [0.0] + [0.0]        # a refiner that moves nothing
+                START_REFINER_NET = "39,1;" + base64.b64encode(np.array(vals, dtype="<f2").tobytes()).decode("ascii")
+                START_REFINER = True
+                dic = {"g": 1, "o": 2}
+
+                def placed(start, features):
+                    L = song(start)
+                    place_starts(L, "w2vbert", "aligned", lp, rms, dic, 1200, 0.0, features)
+                    return L[0].words[0].start_ms
+                got.append(("an earlier move", placed(600, feats), 525))
+                got.append(("a later move", placed(480, feats), 525))
+                got.append(("too far from the refiner: its answer", placed(720, feats), 720))
+                got.append(("no features: the refiner", placed(600, None), 600))
+                BOUNDARY_HEAD = False
+                got.append(("off: features change nothing", placed(600, feats), 600))
+            finally:
+                (BOUNDARY_HEAD, BOUNDARY_HEAD_FILE, BOUNDARY_FEATS, START_REFINER, START_REFINER_NET, BOUNDARY_WEIGHTS, BOUNDARY_HEADS,
+                 W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S, PROCESSOR_INT8, INT8_FAILED, CONVERTED_WEIGHTS, fallback) = saved
+                _BOUNDARY_LOADED.clear()
+                _BOUNDARY_REFUSED.clear()
+    except Exception as exc:
+        got.append(("no exception", f"{type(exc).__name__}: {exc}", ""))
+    failed = [(k, v, want) for k, v, want in got if v != want]
+    for k, v, want in failed:
+        print(f"boundary self-test FAILED: {k}: {v!r}, expected {want!r}")
+    print(f"boundary self-test: {len(got) - len(failed)}/{len(got)}")
+    return 1 if failed else 0
+
+
+def place_starts(lines, engine, vocal_mode, log_probs, rms, dictionary, song_end_ms, offset_ms=0.0, bfeat=None):
+    """The start step after the first validation, called by main and by the bench harness alike,
+    so a switch here holds for both: the boundary head when it is on and has its features (bfeat,
+    boundary_features), else the refiner when START_REFINER is on, else version 14's lag
+    table, then a second validation. Only the w2v-BERT engine in aligned vocal mode takes it.
+    Returns (the log line, the validator's notes); (None, []) when the step does not run."""
+    if engine != "w2vbert" or vocal_mode != "aligned":
+        return None, []
+    head = boundary_head() if bfeat is not None and START_REFINER_NET else None
+    if head is not None:
+        moved = refine_starts(lines, log_probs, rms, dictionary, offset_ms, song_end_ms, bfeat, head)
+        note = f"start refiner: {moved} word starts moved"
+    elif START_REFINER and START_REFINER_NET:
+        moved = refine_starts(lines, log_probs, rms, dictionary, offset_ms, song_end_ms)
+        note = f"start refiner: {moved} word starts moved"
+    else:
+        moved = remove_start_lag(lines)
+        note = f"start lag: {moved} word starts moved earlier by the model's lag for their first sound"
+    return note, validate_and_repair(lines, song_end_ms)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -9289,6 +10184,9 @@ def main():
         assert msr == SAMPLE_RATE
         return torch.from_numpy(mdata).unsqueeze(0)
 
+    # the name this song's letters are kept under. The features go under the same one, as a rerun looks for both by it: when
+    # loading the model finds that the 8 bit files cannot be had, cache_prefix answers otherwise from there on
+    letters_key = None
     # the tier line is logged inside, after the model load when there is one (see its Log order)
     if engine == "w2vbert":
         LETTER_MODEL = (lambda: load_w2vbert(converted=True, threads=args.threads, card=True, work=work)) if converted else load_w2vbert
@@ -9298,8 +10196,11 @@ def main():
             apply_w2v_overrides(w2v_set_values(W2V_SET))
 
         def emissions(dev):
+            nonlocal letters_key
             # the converted model's views are cached apart, so a fallback never reads them as the published one's
-            return evidence_emissions("single", wav, cache_prefix(converted) + audio_key[:14], work, dev,
+            forget_boundary_pass()                 # an attempt that failed does not speak for this one's kept letters
+            letters_key = cache_prefix(converted) + audio_key[:14]
+            return evidence_emissions("single", wav, letters_key, work, dev,
                                       W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S, None, "fp32")
     else:
         def emissions(dev):
@@ -9341,6 +10242,10 @@ def main():
         log_probs, evidence = on_gpu_or_cpu("emissions", args.device, emissions)
     int8_aligned = converted and aligned_on_int8()        # not a run on kept letters
     log(f"emissions: {log_probs.size(0)} frames x {log_probs.size(1)} labels")
+    bfeat = None
+    if BOUNDARY_HEAD and engine == "w2vbert":
+        bfeat = boundary_features(wav, letters_key, work, args.device, log_probs.size(0),
+                                  again=vocal_mode == "aligned", converted=converted)
 
     rms = frame_rms(wav)
     # VOICED_SOURCE "rms" (the default): every entry is voiced_mask(rms), one array
@@ -9367,10 +10272,11 @@ def main():
     repairs = validate_and_repair(lines, song_end_ms)
     for note in repairs:
         log(f"validator: {note}")
-    if engine == "w2vbert" and vocal_mode == "aligned":
-        moved = remove_start_lag(lines)
-        log(f"start lag: {moved} word starts moved earlier by the model's lag for their first sound")
-        for note in validate_and_repair(lines, song_end_ms):
+    note, more = place_starts(lines, engine, vocal_mode, log_probs, rms, dictionary, song_end_ms, args.offset_ms,
+                              bfeat)
+    if note is not None:
+        log(note)
+        for note in more:
             repairs.append(note)
             log(f"validator: {note}")
     report_extra = None
@@ -9386,6 +10292,10 @@ def main():
         # version 14: only when it ran, so a PyTorch run's engine block carries no new key
         **({"letter_runtime": CONVERTED_RAN_ON or "onnxruntime"} if converted else {}),
         **({"letter_variant": cache_prefix(converted)} if converted and cache_prefix(converted) != "wo" else {}),
+        # only when it ran, so a run with the switch off carries no new key
+        **({"start_refiner": START_REFINER_VERSION} if START_REFINER and START_REFINER_NET and engine == "w2vbert"
+           and vocal_mode == "aligned" else {}),
+        **({"boundary_head": boundary_head()["version"]} if bfeat is not None and vocal_mode == "aligned" else {}),
         "aligner_version": ALIGNER_VERSION,
         "anchor_mode": mode,
         # only when it ran, so an aligned run's engine block carries no new key
@@ -9461,6 +10371,10 @@ if __name__ == "__main__":
         sys.exit(self_test_lost_lines())
     if "--self-test-lag" in sys.argv:
         sys.exit(self_test_lag())
+    if "--self-test-refiner" in sys.argv:
+        sys.exit(self_test_refiner())
+    if "--self-test-boundary" in sys.argv:
+        sys.exit(self_test_boundary())
     if "--self-test-attention" in sys.argv:
         sys.exit(self_test_attention())
     if "--self-test-demucs-card" in sys.argv:
@@ -9474,7 +10388,7 @@ if __name__ == "__main__":
                      self_test_even_letters(), self_test_estimated(), self_test_spacing(), self_test_late(), self_test_band(),
                      self_test_dup(), self_test_vad_mask(), self_test_w2v_overrides(), self_test_lost_lines(), self_test_lean(),
                      self_test_cache(), self_test_fused(), self_test_espeak(), self_test_separate_only(), self_test_ffmpeg(),
-                     self_test_model_files(), self_test_gpu_fallback(), self_test_lag(),
+                     self_test_model_files(), self_test_gpu_fallback(), self_test_lag(), self_test_refiner(), self_test_boundary(),
                      self_test_attention(),
                      self_test_demucs_card(), self_test_card_verdict(),
                      self_test_shipped_weights()))
