@@ -3,6 +3,8 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 using osu.Framework;
 using osu.Framework.Bindables;
 using osu.Framework.Configuration;
@@ -13,6 +15,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Localisation;
 using osu.Framework.Platform;
 using typebeat.Game.Beatmaps.Drawables.Cards;
+using typebeat.Game.Extensions;
 using typebeat.Game.Input;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Localisation;
@@ -26,9 +29,34 @@ namespace typebeat.Game.Configuration
 {
     public class OsuConfigManager : IniConfigManager<OsuSetting>, IGameplaySettings, INamedSettingSource
     {
+        private readonly Storage storage;
+
         public OsuConfigManager(Storage storage)
             : base(storage)
         {
+            this.storage = storage;
+        }
+
+        /// <summary>
+        /// Writes what the framework's own save writes, but keeps the old file when the new one cannot be written (a full disk).
+        /// </summary>
+        protected override bool PerformSave()
+        {
+            var text = new StringBuilder();
+
+            foreach (var p in ConfigStore)
+                text.AppendLine($"{p.Key} = {p.Value.ToString(CultureInfo.InvariantCulture)?.Replace("\n", "").Replace("\r", "")}");
+
+            try
+            {
+                storage.WriteAllTextSafely(Filename, text.ToString());
+            }
+            catch
+            {
+                return false;
+            }
+
+            return true;
         }
 
         /// <summary>

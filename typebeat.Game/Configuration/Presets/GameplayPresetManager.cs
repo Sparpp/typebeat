@@ -10,6 +10,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
+using typebeat.Game.Extensions;
 
 namespace typebeat.Game.Configuration.Presets
 {
@@ -646,9 +647,7 @@ namespace typebeat.Game.Configuration.Presets
 
             try
             {
-                using (var stream = storage.CreateFileSafely(FILENAME))
-                using (var writer = new StreamWriter(stream))
-                    writer.Write(JsonConvert.SerializeObject(state, Formatting.Indented));
+                storage.WriteAllTextSafely(FILENAME, JsonConvert.SerializeObject(state, Formatting.Indented));
             }
             catch (Exception e)
             {
