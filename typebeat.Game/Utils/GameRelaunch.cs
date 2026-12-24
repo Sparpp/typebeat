@@ -199,6 +199,34 @@ namespace typebeat.Game.Utils
         }
 
         /// <summary>
+        /// Whether another process runs the program at <paramref name="path"/>. One that does not tell its program belongs to another
+        /// user, who has a copy of their own.
+        /// </summary>
+        public static bool IsRunningElsewhere(string? path)
+        {
+            if (string.IsNullOrEmpty(path))
+                return false;
+
+            bool found = false;
+
+            foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(path)))
+            {
+                using (process)
+                {
+                    try
+                    {
+                        found |= process.Id != Environment.ProcessId && string.Equals(process.MainModule?.FileName, path, StringComparison.OrdinalIgnoreCase);
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+            }
+
+            return found;
+        }
+
+        /// <summary>
         /// Blocks until <paramref name="processId"/> is gone, so that nothing this process does afterwards
         /// races the instance it is replacing. Must be called before the game host, its storage or realm
         /// are touched.

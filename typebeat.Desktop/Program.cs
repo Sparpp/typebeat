@@ -262,7 +262,13 @@ namespace typebeat.Desktop
             app.OnFirstRun(_ => isFirstRun = true);
 
             if (OperatingSystem.IsWindows())
+            {
                 configureWindows(app);
+
+                // A start applies an update that is waiting, and for that ends everything that runs from the game's folder. A game that is
+                // open already keeps going: this start is one too many, and the update waits for the next one.
+                app.SetAutoApplyOnStartup(!GameRelaunch.IsRunningElsewhere(Environment.ProcessPath));
+            }
 
             app.Run();
         }
