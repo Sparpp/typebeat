@@ -15,6 +15,7 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Framework.IO.Stores;
 using osu.Framework.Localisation;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
@@ -109,6 +110,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         internal double VisibleRange => windowLength;
         private readonly EditorLyricFontResolutionCache lyricFontResolution = new EditorLyricFontResolutionCache();
         private string? lyricFontFamily;
+        private readonly FreestylePool freestylePool = new FreestylePool();
+
+        [Resolved(CanBeNull = true)]
+        private FontStore? fontStore { get; set; }
 
         // Video-editor semantics: this strip owns its horizontal view offset. Panning moves the
         // view WITHOUT seeking, and the playhead is a moving marker. `following` re-centres the
@@ -1117,10 +1122,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 X = blockX;
                 Width = Math.Max(4, parent.PositionOf(unit.EndTime) - blockX);
 
-                // Freestyle slots shimmer in the word strip too (fixed-width label font, so the
-                // substitution cannot change the word's measured width). Substituted on the WHOLE
+                // Freestyle slots shimmer in the word strip too (glyphs of one advance in the label
+                // font, so the substitution cannot change the word's width). Substituted on the WHOLE
                 // word before it is cut, so the per-index glyph choice is unaffected by the cut.
-                string display = FreestyleGlyphs.Substitute(unit.Text, FreestyleGlyphs.FIXED_WIDTH_POOL, FreestyleGlyphs.TickFor(Time.Current));
+                string display = FreestyleGlyphs.Substitute(unit.Text, parent.freestylePool.For(parent.fontStore, parent.lyricFontFamily), FreestyleGlyphs.TickFor(Time.Current));
 
                 // The characters are cut at the word's EFFECTIVE syllable split, authored or
                 // derived, so "ap" sits left of the dotted line and "ple" right of it. Derived is
