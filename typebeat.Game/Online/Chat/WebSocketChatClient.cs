@@ -47,7 +47,10 @@ namespace typebeat.Game.Online.Chat
                 RequestPresence();
             }
             else
+            {
+                client.MessageReceived -= onMessageReceived;
                 chatStartCancellationSource?.Cancel();
+            }
         }
 
         private void attemptToStartChat()

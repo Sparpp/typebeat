@@ -135,6 +135,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
                         IsAction = postMessageRequest.Message.IsAction,
                         Sender = localUser,
                         Timestamp = DateTimeOffset.Now,
+                        Uuid = postMessageRequest.Message.Uuid,
                     };
 
                     postedMessages.Add(stored);
