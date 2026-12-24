@@ -531,9 +531,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 if (File.Exists(stale))
                     File.Delete(stale);
 
+                using var song = AlignerSong.Prepare(audioPath, out string? unreadable);
+
+                if (song == null)
+                    return (null, $"the separation could not run ({unreadable})", false);
+
                 var psi = pythonStartInfo(lyricLabDir);
 
-                foreach (string arg in AlignerEnvironment.SeparateOnlyArguments(lyricLabDir, audioPath, outDir))
+                foreach (string arg in AlignerEnvironment.SeparateOnlyArguments(lyricLabDir, song.AudioPath, outDir))
                     psi.ArgumentList.Add(arg);
 
                 progress(SEPARATING_VOCALS_PROGRESS);
@@ -925,9 +930,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             // afresh, so its timing.json would sit beside this run's and could be the one read below.
             DeleteEarlierRunOutputs(outDir);
 
+            using var song = AlignerSong.Prepare(audioPath, out string? unreadable);
+
+            if (song == null)
+                return (LyricImportResult.Fail(unreadable!), null, null);
+
             var psi = pythonStartInfo(lyricLabDir);
 
-            foreach (string arg in AlignerEnvironment.AlignerArguments(lyricLabDir, audioPath, lyricsPath, outDir, lyricsContent, highQuality, vocalMode, language))
+            foreach (string arg in AlignerEnvironment.AlignerArguments(lyricLabDir, song.AudioPath, lyricsPath, outDir, lyricsContent, highQuality, vocalMode, language))
                 psi.ArgumentList.Add(arg);
 
             if (AlignerAnchorMode(lyricsContent) == "auto")
@@ -973,7 +983,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (timingPath == null)
                 return (LyricImportResult.Fail($"the aligner produced no timing.json in {outDir}"), null, null);
 
-            string timingJson = await File.ReadAllTextAsync(timingPath, token).ConfigureAwait(false);
+            string timingJson = song.WithOriginalName(await File.ReadAllTextAsync(timingPath, token).ConfigureAwait(false));
             return (LyricImportResult.Ok(string.Empty), timingJson, FindProducedVocalsStem(lyricLabDir, outDir));
         }
 

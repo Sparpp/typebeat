@@ -2454,11 +2454,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// working directory, arguments and UTF-8 environment, then does what <c>behaviour</c>
         /// says. "ok" writes a vocals.wav into the -o dir and exits 0 as the script does; "silent" exits
         /// 0 having written nothing; "fail" exits 1 with a traceback tail; "throw" cannot start;
-        /// "cancel" fires <c>cancel</c> mid-run.
+        /// "cancel" fires <c>cancel</c> mid-run; "cache" does what "ok" does through the work folder, as the script does.
         /// </summary>
         private sealed class FakeSeparation
         {
             public readonly List<(string FileName, string WorkingDirectory, List<string> Args, string? Utf8)> Runs = new List<(string, string, List<string>, string?)>();
+
+            /// <summary>What each "cache" run wrote: the song itself, for vocals.</summary>
+            public readonly List<byte[]> Stems = new List<byte[]>();
 
             private readonly string behaviour;
             private readonly CancellationTokenSource? cancel;
@@ -2483,6 +2486,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                         progress("[12:00:00] separation: running demucs (htdemucs) on cpu ...");
                         return Task.FromResult((0, string.Empty));
 
+                    case "cache":
+                        string work = Path.Combine(psi.WorkingDirectory, "work");
+                        string name = Path.GetFileNameWithoutExtension(args[1]);
+                        string decoded = keep(args[1], Path.Combine(work, name + ".wav"));
+                        string vocals = keep(decoded, Path.Combine(work, "htdemucs", name, "vocals.wav"));
+                        string stem = keep(vocals, Path.Combine(work, name + ".vocals16k.wav"));
+                        string destination = args[args.IndexOf("-o") + 1];
+                        Directory.CreateDirectory(destination);
+                        File.Copy(stem, Path.Combine(destination, VocalsStem.WAV_FILENAME), overwrite: true);
+                        Stems.Add(File.ReadAllBytes(stem));
+                        return Task.FromResult((0, string.Empty));
+
                     case "silent":
                         return Task.FromResult((0, string.Empty));
 
@@ -2496,6 +2511,94 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     default:
                         throw new System.ComponentModel.Win32Exception("The system cannot find the file specified.");
                 }
+            }
+        }
+
+        /// <summary>The script's rule for each file it keeps: made from <paramref name="source"/> unless there is one that is at least as new.</summary>
+        private static string keep(string source, string kept)
+        {
+            if (!File.Exists(kept) || File.GetLastWriteTimeUtc(kept) < File.GetLastWriteTimeUtc(source))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
+                File.WriteAllBytes(kept, File.ReadAllBytes(source));
+            }
+
+            return kept;
+        }
+
+        /// <summary>A song called audio.mp3 in a folder of its own, there for longer than any import.</summary>
+        private string writeSameNamedSong(string folder)
+        {
+            string path = Path.Combine(tempRoot, folder, "audio.mp3");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            AudioFixtures.WriteMinimalMp3(path);
+            File.AppendAllText(path, folder);
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-1));
+            return path;
+        }
+
+        /// <summary>The script keeps what it makes of a song under the name of its file, and "audio.mp3" is the name of many.</summary>
+        [Test]
+        public async Task ASecondSongOfTheSameFileNameGetsItsOwnVocals()
+        {
+            string lab = makeInstalledLab(separate_only_version);
+            var separation = new FakeSeparation("cache");
+
+            foreach (string folder in new[] { "first", "second" })
+            {
+                string song = writeSameNamedSong(folder);
+                var result = await LyricMapImporter.BuildOszAsync(song, writeStampedLyrics(), "Some Artist", folder, lab, Array.Empty<string>(),
+                    _ => { }, CancellationToken.None, useAutomaticAlignment: false, isolateVocals: true, demucsDir: lab, vocalsSeparationRunner: separation.Run).ConfigureAwait(false);
+
+                deleteOszDir(result);
+                Assert.That(result.Success, Is.True, result.Error);
+                Assert.That(separation.Stems.Last(), Is.EqualTo(File.ReadAllBytes(song)), $"the vocals of the {folder} song");
+            }
+        }
+
+        /// <summary>
+        /// A python that "aligns" as the script does: the song is decoded into the work folder, under the rule <see cref="keep"/>
+        /// has, and the words are the text of what was decoded.
+        /// </summary>
+        private static void writeAligningPython(string lab)
+        {
+            if (OperatingSystem.IsWindows())
+                Assert.Ignore("the stand-in is a shell script");
+
+            string python = AlignerEnvironment.PythonExeFor(lab);
+            File.WriteAllText(python, """
+                                      #!/bin/sh
+                                      audio="$2"
+                                      while [ $# -gt 0 ]; do [ "$1" = "-o" ] && out="$2"; shift; done
+                                      file=$(basename "$audio")
+                                      name="${file%.*}"
+                                      mkdir -p work "$out"
+                                      if [ ! -e "work/$name.wav" ] || [ "$audio" -nt "work/$name.wav" ]; then cp "$audio" "work/$name.wav"; fi
+                                      cp "work/$name.wav" "work/$name.mix16k.wav"
+                                      echo model > "work/emissions_0123456789abcdef.pt"
+                                      grep -q broken "work/$name.wav" && exit 1
+                                      printf '{"version": 2, "audio": "%s", "song_end_ms": 8000, "lines": [{"text": "%s", "start_ms": 1000, "end_ms": 3000}]}' "$file" "$(cat "work/$name.wav")" > "$out/$name.timing.json"
+                                      """.ReplaceLineEndings("\n") + "\n");
+        }
+
+        [Test]
+        public async Task ASecondSongOfTheSameFileNameIsAlignedToItself()
+        {
+            string lab = makeInstalledLab(separate_only_version);
+            writeAligningPython(lab);
+
+            foreach (string folder in new[] { "first", "second" })
+            {
+                string song = writeSameNamedSong(folder);
+                File.WriteAllText(song, $"the {folder} song");
+                File.SetLastWriteTimeUtc(song, DateTime.UtcNow.AddDays(-1));
+
+                var (result, timing) = await LyricMapImporter.ProduceTimingJsonAsync(
+                    song, "some words", "Some Artist", folder, lab, Array.Empty<string>(), _ => { }, CancellationToken.None).ConfigureAwait(false);
+
+                Assert.That(result.Success, Is.True, result.Error);
+                Assert.That(timing, Does.Contain($"the {folder} song"));
+                Assert.That(timing, Does.Contain("\"audio.mp3\""), "the map's record of its timing names the song's own file");
             }
         }
 
@@ -2555,7 +2658,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 {
                     Assert.That(run.FileName, Is.EqualTo(AlignerEnvironment.PythonExeFor(lab)));
                     Assert.That(run.WorkingDirectory, Is.EqualTo(lab));
-                    Assert.That(run.Args, Is.EqualTo(new[] { "align_lyrics.py", audioPath, "--separate-only", "-o", expectedOut }));
+                    Assert.That(run.Args, Is.EqualTo(new[] { "align_lyrics.py", run.Args[1], "--separate-only", "-o", expectedOut }));
                     Assert.That(run.Utf8, Is.EqualTo("1"), "demucs prints the track's name, which must not kill a non-Latin title");
                     Assert.That(carriesAStem(result), Is.True, "the separated stem is packaged");
                     Assert.That(result.Notice, Is.Null);
