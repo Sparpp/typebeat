@@ -542,6 +542,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(TypeBeatEditorOperations.OriginalPipeDisplayText(hit.Line, "japanese"), Is.EqualTo("オープン"));
         }
 
+        [Test]
+        public void TheOriginalViewsBoxHasNoHoldMarksToStoreInTheCaption()
+        {
+            var (map, hit) = create("love", null);
+            Assert.That(TypeBeatEditorOperations.AddHold(map, hit, 0, 1, 0), Is.Not.Null);
+            Assert.That(TypeBeatEditorOperations.LineBoxText(map, hit.Line, original: false), Is.EqualTo("lo=ve"), "the premise");
+
+            string box = TypeBeatEditorOperations.LineBoxText(map, hit.Line, original: true);
+            Assert.That(box, Is.EqualTo("love"));
+
+            Assert.That(TypeBeatEditorOperations.SetLineBoxText(map, hit, box, original: true), Is.False, "left as it was, it changes nothing");
+            Assert.That(TypeBeatEditorOperations.SetLineBoxText(map, hit, box + "s", original: true), Is.True);
+            Assert.That(hit.Line.Original, Is.EqualTo("loves"));
+        }
+
         private static (EditorBeatmap Map, TypeBeatHitObject Hit) create(string text, string? original, int[]? splits = null, double[]? boundaries = null)
         {
             var beatmap = new Beatmap();

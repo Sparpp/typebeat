@@ -823,7 +823,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     bool originalView = showOriginal && original != null;
                     // The backing vocals ride after the lyric in brackets in the romanised view (backlog
                     // 445), where they are also edited; a line without any shows no brackets at all.
-                    display = originalView ? original! : showOriginal ? romanized : romanized + TypeBeatEditorOperations.BackingSuffix(line);
+                    display = showOriginal ? TypeBeatEditorOperations.LineBoxText(editorBeatmap, line, original: true) : romanized + TypeBeatEditorOperations.BackingSuffix(line);
                     caption = originalView ? $"Romanized: {romanized}" : captionFor(line);
 
                     // At rest the box spells the words as gameplay does and marks each split with
