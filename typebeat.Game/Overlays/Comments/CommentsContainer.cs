@@ -271,13 +271,21 @@ namespace typebeat.Game.Overlays.Comments
                                     .Select(comment => GetDrawableComment(comment, bundle.CommentableMeta))
                                     .ToList();
 
+            // Comments posted or deleted meanwhile move the others from page to page, so a page can hold nothing new.
             if (!newComments.Any())
+            {
+                updateMoreButton();
                 return;
+            }
 
             LoadComponentsAsync(newComments, loaded =>
             {
                 content.AddRange(loaded);
+                updateMoreButton();
+            }, (loadCancellation = new CancellationTokenSource()).Token);
 
+            void updateMoreButton()
+            {
                 if (bundle.HasMore)
                 {
                     moreButton.Current.Value = bundle.TopLevelCount - content.Children.OfType<DrawableComment>().Count();
@@ -287,7 +295,7 @@ namespace typebeat.Game.Overlays.Comments
                 {
                     moreButton.Hide();
                 }
-            }, (loadCancellation = new CancellationTokenSource()).Token);
+            }
         }
 
         private void prependPostedComments(CommentBundle bundle)

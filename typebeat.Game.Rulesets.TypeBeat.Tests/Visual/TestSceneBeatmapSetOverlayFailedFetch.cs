@@ -43,6 +43,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private readonly List<int> commentPages = new List<int>();
         private CommentPostRequest? post;
 
+        // The comment every page holds, when set.
+        private int? repeated;
+        private bool repeatedHasMore;
+
         [SetUpSteps]
         public void SetUpSteps()
         {
@@ -54,6 +58,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 commentPages.Clear();
 
                 post = null;
+                repeated = null;
 
                 dummyApi.SetState(APIState.Online);
                 dummyApi.HandleRequest = handle;
@@ -103,9 +108,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     {
                         Comments = new List<Comment>
                         {
-                            new Comment { Id = commentPages.Count, Message = @"a comment", User = new APIUser { Id = 5, Username = @"someone" }, CreatedAt = DateTimeOffset.Now }
+                            new Comment { Id = repeated ?? commentPages.Count, Message = @"a comment", User = new APIUser { Id = 5, Username = @"someone" }, CreatedAt = DateTimeOffset.Now }
                         },
-                        HasMore = commentPages.Last() < 3,
+                        HasMore = repeated == null ? commentPages.Last() < 3 : repeatedHasMore,
                         Total = 3,
                         TopLevelCount = 3,
                     });
@@ -240,6 +245,37 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("show more", () => moreButton().TriggerClick());
             AddUntilStep("the next comment is there", () => comments()!.ChildrenOfType<DrawableComment>().Count(), () => Is.EqualTo(2));
             AddAssert("it was page 2", () => commentPages, () => Is.EqualTo(new[] { 2, 2 }));
+        }
+
+        /// <summary>
+        /// A comment posted or deleted meanwhile moves the others from page to page.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TestAPageOfCommentsAlreadyShownDoesNotLoadForever(bool more)
+        {
+            openAndScroll(1);
+            AddUntilStep("more can be asked for", () => !moreButton().IsLoading);
+
+            AddStep("the next page repeats the first", () =>
+            {
+                repeated = commentPages.Count;
+                repeatedHasMore = more;
+            });
+            AddStep("show more", () => moreButton().TriggerClick());
+            AddUntilStep("asked for page 2", () => commentPages.Last(), () => Is.EqualTo(2));
+
+            if (!more)
+            {
+                AddUntilStep("nothing more to ask for", () => moreButton().Alpha, () => Is.Zero);
+                return;
+            }
+
+            AddUntilStep("the button can be pressed again", () => !moreButton().IsLoading);
+            AddStep("the next page is new", () => repeated = null);
+            AddStep("show more", () => moreButton().TriggerClick());
+            AddUntilStep("the next comment is there", () => comments()!.ChildrenOfType<DrawableComment>().Count(), () => Is.EqualTo(2));
+            AddAssert("it was page 3", () => commentPages.Last(), () => Is.EqualTo(3));
         }
 
         /// <summary>
