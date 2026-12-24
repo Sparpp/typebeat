@@ -175,6 +175,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             private readonly IBindable<bool> isPaused = new BindableBool();
 
+            private readonly IBindable<bool> replayLoaded = new BindableBool();
+
             protected override void LoadComplete()
             {
                 base.LoadComplete();
@@ -199,6 +201,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     else
                         ActivateTextInput();
                 }, true);
+
+                // The editor's test play can hand a play back from autoplay, which activated nothing if it resumed meanwhile.
+                if (drawableRuleset != null)
+                {
+                    replayLoaded.BindTo(drawableRuleset.HasReplayLoaded);
+                    replayLoaded.BindValueChanged(loaded =>
+                    {
+                        if (!loaded.NewValue && !isPaused.Value)
+                            ActivateTextInput();
+                    });
+                }
             }
 
             #region Text input (backlog 331, backlog 383)
