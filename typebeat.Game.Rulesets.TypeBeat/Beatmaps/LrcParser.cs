@@ -115,10 +115,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
                 double end;
 
+                // Where the file says the singing stops ahead of the line's end: a bare stamp before the next line.
+                double sungLimit = double.PositiveInfinity;
+
                 if (e < emitted.Count - 1)
                 {
                     // Non-last line: hard seal at the next emitted line's start.
                     end = entries[emitted[e + 1]].Time;
+
+                    // Every entry between two emitted lines is a bare stamp.
+                    for (int j = idx + 1; j < emitted[e + 1]; j++)
+                    {
+                        if (entries[j].Time > start)
+                        {
+                            sungLimit = entries[j].Time;
+                            break;
+                        }
+                    }
                 }
                 else
                 {
@@ -146,13 +159,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 if (end < start)
                     end = start;
 
-                double singEnd = start + Math.Min(end - start, MAX_MS_PER_TYPEABLE_CHAR * typeable);
+                double singEnd = Math.Min(sungLimit, start + Math.Min(end - start, MAX_MS_PER_TYPEABLE_CHAR * typeable));
 
                 var backing = entries[idx].Backing;
 
                 if (stamps != null)
                 {
-                    result.Add(withBacking(stampedLine(stamps, text, start, end, singEnd, ref clampedWordStamps), backing));
+                    result.Add(withBacking(stampedLine(stamps, text, start, end, singEnd, sungLimit, ref clampedWordStamps), backing));
                     continue;
                 }
 
@@ -1046,10 +1059,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// stamp], and the last group ends at the closing stamp, else where the line's singing ends
         /// (<paramref name="plainSingEnd"/>, what the plain path would give the whole line) or after
         /// the vocal-density allowance for its own letters if that reaches further, bounded by the
-        /// line's end either way. A stamped word is
+        /// line's end, and by a bare stamp that ends the singing before it (<paramref name="sungLimit"/>),
+        /// either way. A stamped word is
         /// <see cref="TimingSource.Explicit"/>; the line sings until its last group ends.
         /// </summary>
-        private static LyricLine stampedLine(StampedLine stamps, string text, double start, double end, double plainSingEnd, ref int clamped)
+        private static LyricLine stampedLine(StampedLine stamps, string text, double start, double end, double plainSingEnd, double sungLimit, ref int clamped)
         {
             var words = stamps.Words;
             var at = new double?[words.Count];
@@ -1076,7 +1090,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 double from = at[g] ?? start;
                 double to = next < words.Count
                     ? at[next]!.Value
-                    : closing ?? Math.Min(end, Math.Max(plainSingEnd, from + MAX_MS_PER_TYPEABLE_CHAR * weight(words, g, next)));
+                    : closing ?? Math.Min(sungLimit > from ? Math.Min(sungLimit, end) : end, Math.Max(plainSingEnd, from + MAX_MS_PER_TYPEABLE_CHAR * weight(words, g, next)));
 
                 var group = new List<(string Text, bool Flagged, string Source, string? Original)>();
                 for (int i = g; i < next; i++)

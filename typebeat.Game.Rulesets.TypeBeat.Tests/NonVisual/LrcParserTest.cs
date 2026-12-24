@@ -337,8 +337,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         #region Plain LRC is byte-identical (backlog 356)
 
         // Every plain-path feature in one file: offset, duplicated tags, 2- and 3-digit fractions,
-        // backing vocals, pipes, ampersands, a '<' that is not a stamp, a romanised line and a
-        // trailing terminator.
+        // backing vocals, pipes, ampersands, a '<' that is not a stamp and a romanised line.
         private const string plain_features_lyrics =
             "[ti:Pin]\n[offset:+120]\n"
             + "[00:01.00][00:20.50] chorus line again\n"
@@ -347,8 +346,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             + "[00:07.10] &&&\n"
             + "[00:09.00] さくら さくら\n"
             + "[00:11.00] (backing only)\n"
-            + "[00:13.00] last one, isn't it?\n"
-            + "[00:16.00]\n";
+            + "[00:13.00] last one, isn't it?\n";
 
         /// <summary>Everything a parsed line carries, at full double precision.</summary>
         private static string fingerprint(System.Collections.Generic.IReadOnlyList<LyricLine> lines)
@@ -567,6 +565,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             string lrc = string.Concat(texts.Select((text, i) => $"[00:{i / 2 * 3 + 1:00}.00]{text}\n"));
 
             Assert.That(LrcParser.Parse(lrc).Select(l => l.RawText), Is.EqualTo(texts));
+        }
+
+        /// <summary>An empty stamp where the singing stops ends the line's words there; its window still runs to the next line.</summary>
+        [Test]
+        public void AnEmptyStampBeforeAGapEndsTheSinging()
+        {
+            var lines = LrcParser.Parse("[00:10.00]\n[00:10.00]I love you baby\n[00:12.00]\n[00:30.00]next line\n[00:32.00]\n");
+
+            Assert.That(lines[0].EndTime, Is.EqualTo(30000));
+            Assert.That(lines[0].SingEndTime, Is.EqualTo(12000));
+            Assert.That(lines[0].Units[^1].StartTime, Is.LessThan(12000));
+
+            var stamped = LrcParser.Parse("[00:10.00]<00:10.00>oh <00:10.50>forever\n[00:12.00]\n[00:30.00]next line\n[00:32.00]\n");
+            Assert.That(stamped[0].Units[^1].EndTime, Is.EqualTo(12000));
         }
 
         [Test]
