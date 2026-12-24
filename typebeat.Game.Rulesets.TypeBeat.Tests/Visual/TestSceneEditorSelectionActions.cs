@@ -836,6 +836,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("only the pasted word went", () => (EditorBeatmap.HitObjects.Count, lineAt(1).Line.Units.Count, lineAt(1).Line.BackingVocals.Count), () => Is.EqualTo((2, 3, 0)));
         }
 
+        [Test]
+        public void TestASubdividedBackingWordTakenOutOfTheSelectionIsKept()
+        {
+            selectBackingWord(0);
+            AddStep("subdivide ooh, select all", () =>
+            {
+                TypeBeatEditorOperations.SubdivideBackingVocal(EditorBeatmap, lineAt(0), 0, null);
+                state().SelectAllBackingWords(lineAt(0).Line.BackingVocals.Count);
+            });
+            AddAssert("ooh is in two pieces", () => backing().Length, () => Is.EqualTo(3));
+            showOnStrip(2000);
+            AddStep("Ctrl+click ooh", () =>
+            {
+                var block = strip().BackingBlockOf(lineAt(0), 0);
+
+                // Its subdivision is in the middle.
+                InputManager.MoveMouseTo(block.ToScreenSpace(new Vector2(block.DrawWidth / 4, block.DrawHeight / 2)));
+                InputManager.PressKey(Key.ControlLeft);
+                InputManager.Click(MouseButton.Left);
+                InputManager.ReleaseKey(Key.ControlLeft);
+            });
+            AddAssert("only yeah is selected", () => state().SelectedBackingIndices, () => Is.EquivalentTo(new[] { 2 }));
+
+            AddStep("press Delete", () => InputManager.Key(Key.Delete));
+            AddAssert("ooh is still there", () => TypeBeatEditorOperations.BackingVocalText(lineAt(0).Line).Replace("|", string.Empty), () => Is.EqualTo("ooh"));
+        }
+
         private void selectBothLines()
         {
             AddStep("select both lines", () =>

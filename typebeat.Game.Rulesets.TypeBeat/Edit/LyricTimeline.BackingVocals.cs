@@ -660,7 +660,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // selects the run from the primary one, a plain click selects just this one. A block
                 // on another line selects that line first, and this word with it.
                 if (state.ActiveLine.Value == HitObject && state.BackingTrackSelected && (e.ControlPressed || e.SuperPressed))
+                {
+                    // Select all and Shift take in a subdivided word's later pieces too, and any piece left counts as the word.
+                    var words = HitObject.Line.BackingVocals;
+
+                    for (int i = Index + 1; Index < words.Count && i <= BackingVocals.RunEnd(words, Index); i++)
+                        state.SelectedBackingIndices.Remove(i);
+
                     state.ToggleBackingWord(Index);
+                }
                 else if (state.ActiveLine.Value == HitObject && state.BackingTrackSelected && e.ShiftPressed && state.SelectedBackingIndex.Value >= 0)
                     state.SelectBackingRange(state.SelectedBackingIndex.Value, Index);
                 else
