@@ -172,6 +172,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             assertSpeed(1);
         }
 
+        [Test]
+        public void TestConductorReplayPlaysAtTheSpeedSet()
+        {
+            watchConductorIntro();
+
+            foreach (double speed in new[] { 0.5, 2, 1 })
+            {
+                AddStep($"set {speed}x", () => ((MasterGameplayClockContainer)watcher.ChildrenOfType<GameplayClockContainer>().First()).UserPlaybackRate.Value = speed);
+                assertSpeed(speed);
+            }
+        }
+
         /// <summary>A Conductor replay between two lines, playing in real time as the mod measures it, not in the scene's.</summary>
         private void watchConductorGap()
         {

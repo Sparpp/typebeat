@@ -589,6 +589,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         private IFrameStableClock? watchedClock;
 
+        /// <summary>The watcher's own speed control, which changes the song's speed beside this mod.</summary>
+        private IBindable<double>? watchedSpeed;
+
         public TypeBeatModPuppeteer()
         {
             // Deliberately NOT RateAdjustModHelper, which binds SpeedChange straight onto one
@@ -653,10 +656,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         /// </summary>
         /// <param name="replay">The derivation that gives the run its track times.</param>
         /// <param name="clock">The clock the run is watched on.</param>
-        public void Watch(PuppeteerReplayTransform.LiveDerivation? replay, IFrameStableClock clock)
+        /// <param name="speed">The speed the watcher has set, if they can.</param>
+        public void Watch(PuppeteerReplayTransform.LiveDerivation? replay, IFrameStableClock clock, IBindable<double>? speed)
         {
             watched = replay == null ? null : new WatchedTape(replay, PuppeteerTuning.For(AdjustPitch.Value));
             watchedClock = clock;
+            watchedSpeed = speed;
         }
 
         public void Update(Playfield playfield)
@@ -672,8 +677,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
             if (watched != null)
             {
-                tape = watched.Advance(time, wallElapsed > MAX_REAL_FRAME_MS ? 0 : Math.Max(wallElapsed, 0),
-                    playfield.Clock.IsRunning, watchedClock?.CatchUpPending == true, typeBeatPlayfield.Engine);
+                // At another speed the run goes by faster or slower as a whole, its stops included.
+                double watchedMs = wallElapsed > MAX_REAL_FRAME_MS ? 0 : Math.Max(wallElapsed, 0) * (watchedSpeed?.Value ?? 1);
+
+                tape = watched.Advance(time, watchedMs, playfield.Clock.IsRunning, watchedClock?.CatchUpPending == true, typeBeatPlayfield.Engine);
                 lastTrackTime = time;
                 publish();
                 return;

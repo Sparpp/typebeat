@@ -165,6 +165,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         [Resolved(CanBeNull = true)]
         private typebeat.Game.Rulesets.Scoring.ScoreProcessor? phaseScoreProcessor { get; set; }
 
+        [Resolved(CanBeNull = true)]
+        private GameplayClockContainer? gameplayClockContainer { get; set; }
+
         public override void SetReplayScore(Score replayScore)
         {
             bool characterTiming = replayScore == null || replayScore.Replay.Frames.OfType<TypeBeatReplayFrame>().FirstOrDefault(f => f.IsConfigExtended)?.JapaneseCharacterTiming == true;
@@ -193,7 +196,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             }
 
             // The derivation knows the tape the run was played on, so the song follows that and not a second one run on the watched keys.
-            Mods.OfType<TypeBeatModPuppeteer>().FirstOrDefault()?.Watch(liveDerivation, FrameStableClock);
+            Mods.OfType<TypeBeatModPuppeteer>().FirstOrDefault()?.Watch(liveDerivation, FrameStableClock, (gameplayClockContainer as MasterGameplayClockContainer)?.UserPlaybackRate);
 
             base.SetReplayScore(replayScore);
         }
