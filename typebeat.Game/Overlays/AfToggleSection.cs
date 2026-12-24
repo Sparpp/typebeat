@@ -373,19 +373,19 @@ namespace typebeat.Game.Overlays
                         {
                             string[] samples =
                             [
-                                "Keyboard/key-caps.mp3",
-                                "Keyboard/key-confirm.mp3",
-                                "Keyboard/key-delete.mp3",
-                                "Keyboard/key-movement.mp3",
-                                "Keyboard/key-press-1.mp3",
-                                "Keyboard/key-press-2.mp3",
-                                "Keyboard/key-press-3.mp3",
-                                "Keyboard/key-press-4.mp3",
-                                "Keyboard/deselect.wav",
-                                "Keyboard/key-invalid.wav",
-                                "Keyboard/select-all.wav",
-                                "Keyboard/select-char.wav",
-                                "Keyboard/select-word.wav"
+                                "Keyboard/key-caps",
+                                "Keyboard/key-confirm",
+                                "Keyboard/key-delete",
+                                "Keyboard/key-movement",
+                                "Keyboard/key-press-1",
+                                "Keyboard/key-press-2",
+                                "Keyboard/key-press-3",
+                                "Keyboard/key-press-4",
+                                "Keyboard/deselect",
+                                "Keyboard/key-invalid",
+                                "Keyboard/select-all",
+                                "Keyboard/select-char",
+                                "Keyboard/select-word"
                             ];
 
                             var repeat = Scheduler.AddDelayed(() =>
