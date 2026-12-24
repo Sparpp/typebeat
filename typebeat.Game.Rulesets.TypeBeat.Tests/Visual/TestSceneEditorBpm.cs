@@ -71,6 +71,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void UndoingAMoveKeepsTheSectionChosen()
+        {
+            AddStep("three sections", () =>
+            {
+                EditorBeatmap.BeginChange();
+                EditorBeatmap.ControlPointInfo.Add(4000, new TimingControlPoint { BeatLength = 400 });
+                EditorBeatmap.ControlPointInfo.Add(8000, new TimingControlPoint { BeatLength = 300 });
+                EditorBeatmap.EndChange();
+            });
+            AddStep("open timing", () => Editor.Mode.Value = EditorScreenMode.Timing);
+            AddUntilStep("timing loaded", () => Editor.ChildrenOfType<FormDropdown<TimingControlPoint?>>().SingleOrDefault()?.IsLoaded == true);
+            AddStep("choose the third", () => sections().Current.Value = EditorBeatmap.ControlPointInfo.TimingPoints[2]);
+
+            AddStep("move it", () => click("Offset +1 ms"));
+            AddAssert("moved", () => EditorBeatmap.ControlPointInfo.TimingPoints[2].Time, () => Is.EqualTo(8001));
+            AddStep("undo", () => Editor.Undo());
+            AddUntilStep("undone", () => EditorBeatmap.ControlPointInfo.TimingPoints[2].Time, () => Is.EqualTo(8000));
+            AddUntilStep("the third is still chosen", () => sections().Current.Value == EditorBeatmap.ControlPointInfo.TimingPoints[2] && field("Offset (ms)").Current.Value == "8000");
+
+            AddStep("redo", () => Editor.Redo());
+            AddUntilStep("so after redo", () => EditorBeatmap.ControlPointInfo.TimingPoints[2].Time == 8001 && sections().Current.Value == EditorBeatmap.ControlPointInfo.TimingPoints[2]);
+
+            AddStep("change its tempo", () => click("BPM +0.1"));
+            AddAssert("the first section is as it was", () => EditorBeatmap.ControlPointInfo.TimingPoints[0].BPM, () => Is.EqualTo(120));
+        }
+
+        [Test]
         public void OverlayAndSnapAreSeparateModes()
         {
             AddUntilStep("compose loaded", () => Editor.ChildrenOfType<LyricTimeline>().Any(s => s.IsLoaded));
@@ -198,6 +225,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("release edge", () => InputManager.ReleaseButton(MouseButton.Left));
         }
 
+        private FormDropdown<TimingControlPoint?> sections() => Editor.ChildrenOfType<TimingScreen>().Single().ChildrenOfType<FormDropdown<TimingControlPoint?>>().Single();
         private FormTextBox field(string caption) => Editor.ChildrenOfType<TimingScreen>().Single().ChildrenOfType<FormTextBox>().Single(b => b.Caption.ToString() == caption);
 
         private void click(string text)

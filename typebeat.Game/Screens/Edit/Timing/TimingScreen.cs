@@ -132,13 +132,31 @@ namespace typebeat.Game.Screens.Edit.Timing
         private void refresh(TimingControlPoint? preferred)
         {
             refreshing = true;
+            var previous = lastPoints;
             lastPoints = EditorBeatmap.ControlPointInfo.TimingPoints.ToArray();
             points.Items = lastPoints;
             points.Current.Value = lastPoints.FirstOrDefault(p => ReferenceEquals(p, preferred))
                                    ?? lastPoints.FirstOrDefault(p => p.Time == preferred?.Time)
+                                   ?? standIn(previous, preferred)
                                    ?? lastPoints.FirstOrDefault();
             refreshing = false;
             display(points.Current.Value);
+        }
+
+        /// <summary>
+        /// The section that stands where <paramref name="stale"/> stood before an undo or redo moved it: the one in its place
+        /// while the number of sections is the same, else the nearest in time.
+        /// </summary>
+        private TimingControlPoint? standIn(TimingControlPoint[] previous, TimingControlPoint? stale)
+        {
+            if (stale == null)
+                return null;
+
+            int index = Array.FindIndex(previous, p => ReferenceEquals(p, stale));
+
+            return index >= 0 && previous.Length == lastPoints.Length
+                ? lastPoints[index]
+                : lastPoints.MinBy(p => Math.Abs(p.Time - stale.Time));
         }
 
         private void display(TimingControlPoint? point)
