@@ -700,6 +700,54 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
         }
 
+        /// <summary>R pauses at the end of its line, unless the replay was left before: line 0's would pause at 3200.</summary>
+        [TestCase("paused and played on from line 1")]
+        [TestCase("sought to line 1 while it played")]
+        [TestCase("sought to the start of line 1 while it played")]
+        [TestCase("timed line 1 by tapping")]
+        public void TestAReplayLeftBeforeItsEndPausesNothingLater(string how)
+        {
+            selectLine(0);
+            AddStep("press R", () => InputManager.Key(Key.R));
+            AddUntilStep("line 0 plays", () => EditorClock.IsRunning);
+
+            if (!how.StartsWith("sought", StringComparison.Ordinal))
+            {
+                AddStep("pause", () => EditorClock.Stop());
+                AddUntilStep("paused", () => !EditorClock.IsRunning);
+            }
+
+            AddStep(how, () =>
+            {
+                state().SelectLine(lineAt(1));
+
+                if (how == "timed line 1 by tapping")
+                    Editor.ChildrenOfType<LyricComposeScreen>().Single().ToggleTapTiming();
+                else
+                    // A real track lands on the sample before the time asked for.
+                    EditorClock.Seek(how == "sought to the start of line 1 while it played" ? 2999.98 : 3050);
+
+                EditorClock.Start();
+            });
+            AddUntilStep("it plays on", () => EditorClock.CurrentTime, () => Is.GreaterThan(3600));
+            AddAssert("without a pause", () => EditorClock.IsRunning && state().ReplayStopTime == null);
+
+            if (how == "timed line 1 by tapping")
+                AddStep("end the pass", () => Editor.ChildrenOfType<LyricComposeScreen>().Single().ToggleTapTiming());
+        }
+
+        /// <summary>The second time is where the replay itself begins, on the sample before it as with a real track.</summary>
+        [TestCase(2000)]
+        [TestCase(399.98)]
+        public void TestAReplaySoughtWithinItsLineStillPauses(double time)
+        {
+            selectLine(0);
+            AddStep("press R", () => InputManager.Key(Key.R));
+            AddUntilStep("line 0 plays", () => EditorClock.IsRunning && EditorClock.CurrentTime > 1000);
+            AddStep($"go to {time}", () => EditorClock.Seek(time));
+            AddUntilStep("paused after the line", () => !EditorClock.IsRunning && EditorClock.CurrentTime >= 3200 && EditorClock.CurrentTime < 4000);
+        }
+
         private void selectBothLines()
         {
             AddStep("select both lines", () =>

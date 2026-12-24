@@ -236,6 +236,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // end instead (backlog 336). Live, because the track can finish loading after this.
             TypeBeatEditorOperations.SetTrackLengthSource(EditorBeatmap, () => editorClock.LoadedTrackLength);
 
+            seekingOrStopped = editorClock.SeekingOrStopped.GetBoundCopy();
+            seekingOrStopped.BindValueChanged(e => replaySought |= e.NewValue);
+
             // CanPaste tracks whether the clipboard currently holds one of our timing payloads
             // (parse once per content change, not per frame). CanCopy is kept fresh in Update.
             clipboard.Content.BindValueChanged(content =>
@@ -957,13 +960,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (lineListSidebar.IsLoaded)
                 detailPanel.ControlsInset = Math.Max(0, lineListSidebar.CoveredWidth);
 
-            // Auto-pause for line/word replay.
-            if (state.ReplayStopTime is double stop && editorClock.IsRunning && editorClock.CurrentTime >= stop)
-            {
-                editorClock.Stop();
-                state.ReplayStopTime = null;
-            }
-
+            updateReplay();
             updateNoteTicks();
             updateActiveLine();
         }
@@ -1264,12 +1261,86 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             return true;
         }
 
+        /// <summary>How long after its line a replay (the R key) pauses.</summary>
+        private const double replay_tail = 200;
+
+        // A track lands on the sample at or before the time it is sought to, and the clock may still settle by a few milliseconds.
+        private const double seek_tolerance = 50;
+
+        private double replayFrom;
+
+        // Whether the song has been seen playing since the replay began, and whether it was sought since.
+        private bool replayRunning;
+        private bool replaySought;
+
+        private IBindable<bool> seekingOrStopped = null!;
+
         /// <summary>The R key: plays <paramref name="line"/> from a short pre-roll and pauses just after it ends.</summary>
         private void replayLine(TypeBeatHitObject line)
         {
-            editorClock.Seek(System.Math.Max(0, line.Line.StartTime - 600));
-            state.ReplayStopTime = line.Line.EndTime + 200;
+            replayFrom = Math.Max(0, line.Line.StartTime - 600);
+            editorClock.Seek(replayFrom);
             editorClock.Start();
+
+            replayRunning = replaySought = false;
+            state.ReplayStopTime = line.Line.EndTime + replay_tail;
+        }
+
+        /// <summary>
+        /// Pauses at the end of a replay. A replay that was paused by hand, or left by a seek out of its line or by a tap
+        /// pass, is over: what plays after it plays on.
+        /// </summary>
+        private void updateReplay()
+        {
+            if (state.ReplayStopTime is not double stop)
+                return;
+
+            if (tapOverlay.Active)
+            {
+                endReplay();
+                return;
+            }
+
+            if (!editorClock.IsRunning)
+            {
+                if (replayRunning)
+                    endReplay();
+
+                return;
+            }
+
+            replayRunning = true;
+
+            // A seek, the one the replay begins with too, reaches the clock's time a frame later.
+            if (seekingOrStopped.Value)
+                return;
+
+            if (replaySought)
+            {
+                replaySought = false;
+
+                if (editorClock.CurrentTime < replayFrom - seek_tolerance || editorClock.CurrentTime >= stop - replay_tail - seek_tolerance)
+                {
+                    endReplay();
+                    return;
+                }
+            }
+
+            if (editorClock.CurrentTime >= stop)
+            {
+                editorClock.Stop();
+                endReplay();
+            }
+        }
+
+        private void endReplay() => state.ReplayStopTime = null;
+
+        protected override void PopOut()
+        {
+            base.PopOut();
+
+            // The song may play on while another screen is shown, where nothing pauses it.
+            endReplay();
         }
 
         /// <summary>
