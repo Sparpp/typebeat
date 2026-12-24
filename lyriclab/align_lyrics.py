@@ -1222,7 +1222,8 @@ def evidence_emissions(quality, wav, audio_key, work: Path, device: str, window_
     model = None
     if missing:
         if LETTER_MODEL is not None:      # version 12: the full-mix model, in MMS_FA's layout
-            log("loading the full-mix aligner model (first run downloads ~2.3 GB)...")
+            size = download_size(LETTER_MODEL_KEYS() if LETTER_MODEL_KEYS is not None else MODEL_COMPONENTS["aligner"])
+            log(f"loading the full-mix aligner model (first run downloads ~{size})...")
             model = LETTER_MODEL().to(device).eval()
         else:
             log("loading MMS_FA aligner model (first run downloads ~1.2 GB)...")
@@ -5462,20 +5463,23 @@ def self_test_demucs_card() -> int:
 
 
 def self_test_model_files() -> int:
-    """Pins model_file_path's download rules (standard library only, fake files and a fake
+    """Pins model_file_path's download rules (no model and no network: fake files and a fake
     downloader): our mirror first and the original second, the full sha256 before a download is
     moved into place, a wrong file deleted and fetched again, a right one never re-fetched, the
     size-only check at use for the big file, nothing left behind when both hosts fail; and the
-    table itself (each library-looked-up name is the basename of the library's own URL)."""
+    table itself (each library-looked-up name is the basename of the library's own URL); and a made
+    file (made_model_file) through a stop at each step, a full disk and a wrong sha256."""
     import hashlib
     import tempfile
+    from dataclasses import replace
 
     good, bad = b"type!beat model bytes", b"type!beat MODEL bytes"   # same size, different bytes
     sha = hashlib.sha256(good).hexdigest()
     mirror, upstream = "https://mirror.test/m.bin", "https://upstream.test/m.bin"
 
     def fetcher(*answers):
-        """A download_url_to_file stand-in: answers in order, each bytes to write or an exception."""
+        """A download_url_to_file stand-in: answers in order, each bytes to write, an exception or a
+        function of the download's destination."""
         calls, queue = [], list(answers)
 
         def download(url, dst, progress=True):
@@ -5483,7 +5487,10 @@ def self_test_model_files() -> int:
             a = queue.pop(0)
             if isinstance(a, Exception):
                 raise a
-            Path(dst).write_bytes(a)
+            if callable(a):
+                a(Path(dst))
+            else:
+                Path(dst).write_bytes(a)
         return download, calls
 
     def run(answers, *, present=None, verify=None, hash_at_use=True, original=upstream):
@@ -5507,7 +5514,260 @@ def self_test_model_files() -> int:
         finally:
             del MODEL_FILES["_test"]
 
+    def patience(**switches):
+        """How long a download waits on a quiet host, and what is left of the limit afterwards."""
+        import socket
+
+        names, seen = ("PROCESSOR_INT8", "CONVERTED_WEIGHTS"), []
+        saved = {k: globals()[k] for k in names}
+
+        def note(dst):
+            seen.append(socket.getdefaulttimeout())
+            raise OSError("quiet")
+        try:
+            globals().update({"PROCESSOR_INT8": False, "CONVERTED_WEIGHTS": "fp32"}, **switches)
+            run([note, good])
+            return seen + [socket.getdefaulttimeout()]
+        finally:
+            globals().update(saved)
+
+    def stopped(switch):
+        """What a download leaves of an earlier one that was stopped, and of another file's, with PROCESSOR_INT8 = switch."""
+        global PROCESSOR_INT8, CONVERTED_WEIGHTS
+        saved = PROCESSOR_INT8, CONVERTED_WEIGHTS
+
+        def look(dst):
+            for name in (f"m.bin.{dead.pid}.part", f"m.bin.{dead.pid}.part.0a.partial", f"m.bin.data.{dead.pid}.part"):
+                (dst.parent / name).write_bytes(b"cut")
+            raise OSError("cut")
+
+        MODEL_FILES["_test"] = ModelFile("_test", "m.bin", len(good), sha, mirror, "", "a test file", True)
+        PROCESSOR_INT8, CONVERTED_WEIGHTS = switch, "fp32"
+        try:
+            with tempfile.TemporaryDirectory() as hub:
+                for answer in (look, good):
+                    try:
+                        model_file_path("_test", download=fetcher(answer)[0], hub_dir=hub)
+                    except RuntimeError:
+                        pass
+                return sorted(p.name.replace(str(dead.pid), "N") for p in (Path(hub) / "checkpoints").iterdir())
+        finally:
+            PROCESSOR_INT8, CONVERTED_WEIGHTS = saved
+            del MODEL_FILES["_test"]
+
+    def with_weights(value, holding=None):
+        """(a run's files, the cache prefixes, the card check's tag) with CONVERTED_WEIGHTS = value and
+        PROCESSOR_INT8 off, in an install that holds a shipped weights file of `holding` bytes, where 7 is
+        the right size (None: no such file)"""
+        global CONVERTED_WEIGHTS, CONVERTED_IN_USE, PROCESSOR_INT8
+        saved, shipped = (CONVERTED_WEIGHTS, CONVERTED_IN_USE, PROCESSOR_INT8), MODEL_FILES["w2vbert_onnx_data"]
+        CONVERTED_WEIGHTS, CONVERTED_IN_USE, PROCESSOR_INT8 = value, None, False
+        MODEL_FILES["w2vbert_onnx_data"] = replace(shipped, size=7)
+        try:
+            with tempfile.TemporaryDirectory() as hub:
+                if holding is not None:
+                    (Path(hub) / "checkpoints" / shipped.subdir).mkdir(parents=True)
+                    (Path(hub) / "checkpoints" / shipped.subdir / shipped.name).write_bytes(bytes(holding))
+                in_use = converted_in_use(hub)
+            return converted_model_keys(in_use), cache_prefix(True), cache_prefix(False), converted_tag()
+        finally:
+            CONVERTED_WEIGHTS, CONVERTED_IN_USE, PROCESSOR_INT8 = saved
+            MODEL_FILES["w2vbert_onnx_data"] = shipped
+
+    def onnx_graph(tensors):
+        """The bytes of an ONNX file holding only initializers: [(name, data type, offset, length)],
+        offset None for one stored inside the graph."""
+        def varint(n):
+            out = b""
+            while n > 0x7F:
+                out, n = out + bytes([n & 0x7F | 0x80]), n >> 7
+            return out + bytes([n])
+
+        def field(number, value):
+            if isinstance(value, int):
+                return varint(number << 3) + varint(value)
+            value = value.encode() if isinstance(value, str) else value
+            return varint(number << 3 | 2) + varint(len(value)) + value
+
+        out = b""
+        for name, dtype, offset, length in tensors:
+            t = field(1, 7) + field(2, dtype) + field(8, name)
+            if offset is None:
+                t += field(9, bytes(length))
+            else:
+                for k, v in (("location", "w.data"), ("offset", str(offset)), ("length", str(length))):
+                    t += field(13, field(1, k) + field(2, v))
+                t += field(14, 1)
+            out += field(5, t)
+        return field(1, 8) + field(7, field(2, "graph") + out)
+
+    def make(answers, *, present=None, free=1 << 40, pinned=None, stop_at=None):
+        """model_file_path on a made file, with fake files: (error or None, urls fetched, {file: bytes} after).
+        present: {file: bytes} there before; stop_at: the named function raises KeyboardInterrupt."""
+        def row(key, name, data, sub, **more):
+            return ModelFile(key, name, len(data), hashlib.sha256(data).hexdigest(),
+                             "" if more else f"https://mirror.test/{key}", "", "a test file", not more, sub, **more)
+        pinned = made if pinned is None else pinned
+        rows = [row("_layout", "g", layout_bytes, "x"), row("_hg", "g", half_bytes, "h"), row("_hd", "g.data", half_data, "h"),
+                row("_made", "g.data", pinned, "x", made_from=("_layout", "_hg", "_hd"))]
+        MODEL_FILES.update({r.key: r for r in rows})
+        saved = globals()["expand_half_weights"], globals()["retire_made_from"], shutil.disk_usage
+        try:
+            with tempfile.TemporaryDirectory() as hub:
+                ckpt = Path(hub) / "checkpoints"
+                for name, data in (present or {}).items():
+                    (ckpt / name).parent.mkdir(parents=True, exist_ok=True)
+                    (ckpt / name).write_bytes(data)
+                download, calls = fetcher(*answers)
+                shutil.disk_usage = lambda p: type("Usage", (), {"free": free})()
+                if stop_at:
+                    def stop(*args):
+                        if stop_at == "expand_half_weights":
+                            Path(args[3]).write_bytes(b"half written")
+                        raise KeyboardInterrupt
+                    globals()[stop_at] = stop
+                err = None
+                try:
+                    model_file_path("_made", download=download, hub_dir=hub)
+                except (RuntimeError, KeyboardInterrupt) as exc:
+                    err = str(exc) or type(exc).__name__
+                return err, [u.rsplit("/", 1)[1] for u in calls], {str(p.relative_to(ckpt).as_posix()): p.read_bytes()
+                                                                   for p in ckpt.rglob("*") if p.is_file()}
+        finally:
+            globals()["expand_half_weights"], globals()["retire_made_from"], shutil.disk_usage = saved
+            for r in rows:
+                del MODEL_FILES[r.key]
+
+    def finished_elsewhere(dst):
+        """Another run puts the made file in place while this one downloads, and the download fails."""
+        (dst.parent.parent / "x" / "g.data").write_bytes(made)
+        raise OSError("cut")
+
+    def leftovers_of_graph():
+        with tempfile.TemporaryDirectory() as d:
+            for name in (f"g.{dead.pid}.part", f"g.{dead.pid}.part.0a.partial", "g.data.7.part", "g.data.7.part.0a.partial",
+                         "g.99999999999999999999.part"):
+                (Path(d) / name).write_bytes(b"cut")
+            delete_leftovers(Path(d), "g")
+            return sorted(p.name for p in Path(d).iterdir())
+
+    made_rows = []
+    if np is not None:             # writing the made file needs numpy; the other rows run without it
+        # a made file in small: weights a (kept in full), b and c (stored in half precision)
+        a, b, c = np.arange(3, dtype="<f4") / 7, np.linspace(-2, 2, 50, dtype="<f4"), np.linspace(0, 6.8, 200, dtype="<f4")
+        layout_bytes = onnx_graph([("a", 1, 0, 12), ("inside", 1, None, 8), ("b", 1, 12, 200), ("c", 1, 212, 800)])
+        half_bytes = onnx_graph([("a", 1, 0, 12), ("inside", 1, None, 8), ("b__half", 10, 12, 100), ("c__half", 10, 112, 400)])
+        half_data = a.tobytes() + b.astype("<f2").tobytes() + c.astype("<f2").tobytes()
+        made = a.tobytes() + b.astype("<f2").astype("<f4").tobytes() + c.astype("<f2").astype("<f4").tobytes()
+        done = {"x/g": layout_bytes, "x/g.data": made}
+        halves = {"x/g": layout_bytes, "h/g": half_bytes, "h/g.data": half_data}
+        all_three = [layout_bytes, half_bytes, half_data]
+        full_disk, wrong_hash = make([], present=halves, free=10), make([], present=halves, pinned=bytes(len(made)))
+        dead = subprocess.Popen([sys.executable, "-c", ""])
+        dead.wait()
+        made_rows = [
+            ("made: downloaded, written in the layout graph's order, and the half precision files deleted",
+             make(all_three), (None, ["_layout", "_hg", "_hd"], done)),
+            ("made: already there, nothing fetched or written", make([], present=done), (None, [], done)),
+            ("made: stopped while writing, nothing under the real name", make([], present=halves, stop_at="expand_half_weights"),
+             ("KeyboardInterrupt", [], halves)),
+            ("made: killed while writing, the next run deletes the leftovers and does it again without a download",
+             make([], present={**halves, f"x/g.data.{dead.pid}.part": b"half written", f"h/g.data.{dead.pid}.part.0a.partial": b"cut"}),
+             (None, [], done)),
+            ("made: stopped before the half precision files were deleted, they stay and the made file is right",
+             make([], present=halves, stop_at="retire_made_from"), ("KeyboardInterrupt", [], {**halves, **done})),
+            ("... and the next run deletes them", make([], present={**halves, **done}), (None, [], done)),
+            ("made: wrong size, made again from a new download", make([half_bytes, half_data], present={**done, "x/g.data": b"short"}),
+             (None, ["_hg", "_hd"], done)),
+            ("made: damaged half precision weights are fetched again first",
+             make([half_data], present={**halves, "h/g.data": bytes(len(half_data))}), (None, ["_hd"], done)),
+            ("made: deleting a graph's leftovers leaves those of the weights file beside it alone", leftovers_of_graph(),
+             ["g.99999999999999999999.part", "g.data.7.part", "g.data.7.part.0a.partial"]),
+            ("made: another run finished during this run's download, which failed: its file is used",
+             make([layout_bytes, half_bytes, finished_elsewhere]), (None, ["_layout", "_hg", "_hd"], {**done, "h/g": half_bytes})),
+            ("made: disk full, no made file, the download kept, the error names the file",
+             (full_disk[1:], "g.data could not be fetched" in full_disk[0]), (([], halves), True)),
+            ("made: wrong sha256, no made file, the error says so", (wrong_hash[1:], "sha256" in wrong_hash[0]), (([], halves), True)),
+        ]
+
+    def with_int8(card, processor_int8=True):
+        """(the files a run starts from, a processor run's graph file, the cache prefix, the card
+        check's tag) with PROCESSOR_INT8 set and CONVERTED_WEIGHTS "fp32", where a card can (card) or cannot
+        be tried"""
+        global PROCESSOR_INT8, INT8_TRIED, CONVERTED_WEIGHTS, card_possible, model_file_path
+        saved = PROCESSOR_INT8, INT8_TRIED, CONVERTED_WEIGHTS, card_possible, model_file_path
+        PROCESSOR_INT8, CONVERTED_WEIGHTS, card_possible = processor_int8, "fp32", lambda: card
+        model_file_path = lambda key, **more: Path(key)
+        try:
+            return first_converted_keys(), str(processor_graph(Path("the card's"))), cache_prefix(True), converted_tag()
+        finally:
+            PROCESSOR_INT8, INT8_TRIED, CONVERTED_WEIGHTS, card_possible, model_file_path = saved
+
+    def without_int8_files(card):
+        """(the files' folder and graph a run starts from, a processor run's graph, the cache prefix) with
+        PROCESSOR_INT8 set and its files not to be had, where a card can (card) or cannot be tried"""
+        global PROCESSOR_INT8, INT8_FAILED, INT8_TRIED, CONVERTED_WEIGHTS, card_possible, model_file_path, fallback
+        saved = PROCESSOR_INT8, INT8_FAILED, INT8_TRIED, CONVERTED_WEIGHTS, card_possible, model_file_path, fallback
+        noted = []
+
+        def path(key, **more):
+            if key == "w2vbert_onnx_q":
+                raise RuntimeError("refused")
+            return Path("small" if key in converted_model_keys("fp32")[:3] else "weights") / key
+
+        PROCESSOR_INT8, INT8_FAILED, CONVERTED_WEIGHTS, card_possible, model_file_path = True, False, "fp32", lambda: card, path
+        fallback = lambda where, exc: noted.append(where)
+        try:
+            files = w2vbert_converted_files()
+            graph = processor_graph(files[1])
+            return tuple(map(str, files)), str(graph), w2vbert_converted_files() == files, cache_prefix(True), len(noted)
+        finally:
+            PROCESSOR_INT8, INT8_FAILED, INT8_TRIED, CONVERTED_WEIGHTS, card_possible, model_file_path, fallback = saved
+
+    def after_int8_run(holding, switch=True, failed=False, tried=True):
+        """(whether a run whose 8 bit graph failed is done again on the other converted weights, the graph it
+        then starts from, the cache prefix, how often it was noted) in an install that holds `holding`;
+        tried False: the run failed before it came to its 8 bit graph"""
+        names = ("PROCESSOR_INT8", "INT8_FAILED", "INT8_TRIED", "CONVERTED_WEIGHTS", "CONVERTED_FILES", "card_possible", "model_file_path", "model_file_present", "fallback")
+        saved, noted = {k: globals()[k] for k in names}, []
+        globals().update(PROCESSOR_INT8=switch, INT8_FAILED=failed, INT8_TRIED=tried, CONVERTED_WEIGHTS="fp32", CONVERTED_FILES=("small", "w2vbert_onnx_q"), card_possible=lambda: False,
+                         model_file_path=lambda key, **more: Path(key), model_file_present=lambda key: key in holding,
+                         fallback=lambda where, exc: noted.append(where))
+        try:
+            again = int8_run_failed(RuntimeError("no such kernel"))
+            return again, str(w2vbert_converted_files()[1]), CONVERTED_FILES is None, cache_prefix(True), len(noted)
+        finally:
+            globals().update(saved)
+
+    def lines(*keys):
+        """The log's lines when these files of the table are fetched (nothing is: the download fails)."""
+        import contextlib
+        import io
+
+        printed = io.StringIO()
+        with tempfile.TemporaryDirectory() as hub, contextlib.redirect_stdout(printed):
+            for key in keys:
+                try:
+                    model_file_path(key, download=fetcher(OSError("refused"), OSError("refused"))[0], hub_dir=hub)
+                except RuntimeError:
+                    pass
+        return [line.partition("] ")[2] for line in printed.getvalue().splitlines() if " downloading " in line]
+
+    def loading(**state):
+        """The size the loading line and setup's give for a run's files, by the switches: (a run that starts, one that
+        keeps to the processor after its card failed)"""
+        names = ("CONVERTED_WEIGHTS", "CONVERTED_IN_USE", "PROCESSOR_INT8", "INT8_FAILED", "card_possible")
+        saved = {k: globals()[k] for k in names}
+        try:
+            globals().update({"CONVERTED_WEIGHTS": "fp32", "CONVERTED_IN_USE": None, "PROCESSOR_INT8": False, "INT8_FAILED": False,
+                              "card_possible": lambda: False}, **state)
+            return download_size(first_converted_keys()), download_size(first_converted_keys(card=False))
+        finally:
+            globals().update(saved)
+
     from urllib.parse import urlparse
+    dead = subprocess.Popen([sys.executable, "-c", ""])
+    dead.wait()
     failed_both = run([OSError("refused"), OSError("expired certificate")])
     return _check_all("model files", [
         ("missing: fetched from our mirror only", run([good])[:2], (good, [mirror])),
@@ -5518,25 +5778,83 @@ def self_test_model_files() -> int:
         ("... and setup's full check replaces it", run([good], present=bad, verify=True, hash_at_use=False)[:2], (good, [mirror])),
         ("mirror down: the original host", run([OSError("refused"), good])[:2], (good, [mirror, upstream])),
         ("mirror serves wrong bytes: deleted, the original host", run([bad, good])[:2], (good, [mirror, upstream])),
+        ("a quiet host: waited for without end, and with a switch that brings files a run can do without for DOWNLOAD_STALL_S",
+         [patience(), patience(PROCESSOR_INT8=True), patience(CONVERTED_WEIGHTS="half-download")],
+         [[None, None]] + [[DOWNLOAD_STALL_S, None]] * 2),
         ("both fail: no file and no .part left", (failed_both[0], failed_both[3]), (None, [])),
+        ("what a stopped download left is deleted by the next one of that file, with the 8 bit weights on",
+         [stopped(False), stopped(True)], [["m.bin", "m.bin.N.part", "m.bin.N.part.0a.partial", "m.bin.data.N.part"], ["m.bin", "m.bin.data.N.part"]]),
         ("both fail: the error names the file and both hosts",
          all(s in (failed_both[2] or "") for s in ("m.bin", "mirror.test", "upstream.test")), True),
         ("wrong bytes from both: the error says so", "sha256" in (run([bad, bad])[2] or ""), True),
         ("only on our mirror: fetched from it", run([good], original="")[:2], (good, [mirror])),
         ("only on our mirror, and it is down: no other host tried, the error names it",
          (run([OSError("refused")], original="")[1], "mirror.test" in (run([OSError("refused")], original="")[2] or "")), ([mirror], True)),
+        ("log: a download's line gives the size of the file that is fetched",
+         lines("w2vbert_onnx_data", "w2vbert_onnx_h_data", "w2vbert_onnx_q_data", "w2vbert_onnx_q", "htdemucs_onnx"),
+         [f"downloading the converted {what} from dl.typebeat.sh" for what in (
+             "full-mix aligner model (2.3 GB)", "full-mix aligner model (1.2 GB)", "full-mix aligner model (585 MB)",
+             "full-mix aligner model's graph", "htdemucs network (174 MB)")]),
+        ("log: what a first run downloads, by the weights it takes",
+         [loading(), loading(CONVERTED_WEIGHTS="half-download", CONVERTED_IN_USE="half-download"),
+          loading(CONVERTED_WEIGHTS="half-download", CONVERTED_IN_USE="half-download", PROCESSOR_INT8=True, card_possible=lambda: True),
+          loading(PROCESSOR_INT8=True), loading(PROCESSOR_INT8=True, INT8_FAILED=True)],
+         [("2.3 GB",) * 2, ("1.2 GB",) * 2, ("1.2 GB", "590 MB"), ("590 MB",) * 2, ("2.3 GB",) * 2]),
+        ("log: ... of the published model, and of Demucs with and without its converted network",
+         [download_size(k) for k in (MODEL_COMPONENTS["aligner"], ("htdemucs", "htdemucs_onnx"), ("htdemucs",))], ["2.3 GB", "260 MB", "84 MB"]),
         ("table: torchaudio and Demucs look their files up by their URL's basename",
          [(k, MODEL_FILES[k].name == Path(urlparse(MODEL_FILES[k].upstream).path).name) for k in ("mms_fa", "htdemucs")],
          [("mms_fa", True), ("htdemucs", True)]),
-        ("table: every file has a mirror copy under MODEL_MIRROR",
-         all(m.mirror.startswith(MODEL_MIRROR + "/") for m in MODEL_FILES.values()), True),
+        ("table: every file has a mirror copy under MODEL_MIRROR, or is made here from files that have",
+         all(m.mirror.startswith(MODEL_MIRROR + "/") if not m.made_from
+             else m.mirror == m.upstream == "" and all(MODEL_FILES[k].mirror.startswith(MODEL_MIRROR + "/") for k in m.made_from)
+             for m in MODEL_FILES.values()), True),
         ("table: only the big files skip the hash at use", [k for k, m in MODEL_FILES.items() if not m.hash_at_use],
-         ["mms_fa", "w2vbert_model", "w2vbert_onnx_data", "htdemucs_onnx"]),
+         ["mms_fa", "w2vbert_model", "w2vbert_onnx_data", "htdemucs_onnx", "w2vbert_onnx_h_data", "w2vbert_onnx_x_data", "w2vbert_onnx_q_data"]),
+        ("switch: the shipped weights have version 14's files and names, and an install's set is the switch's",
+         (with_weights("fp32"), MODEL_COMPONENTS["aligner-onnx"]),
+         ((("w2vbert_config", "w2vbert_preprocessor", "w2vbert_vocab", "w2vbert_onnx", "w2vbert_onnx_data"), "wo", "wb", ONNX_CONVERSION),
+          with_weights(CONVERTED_WEIGHTS)[0])),
+        ("switch: without the 8 bit processor weights a card changes no file, graph or name",
+         [with_int8(card, False) for card in (True, False)], [(converted_model_keys("fp32"), "the card's", "wo", ONNX_CONVERSION)] * 2),
+        ("switch: 8 bit processor weights: only they are fetched where no card can be tried",
+         with_int8(False), (converted_model_keys("int8"), "w2vbert_onnx_q", "wo-q", ONNX_CONVERSION)),
+        ("switch: 8 bit processor weights: a card's own weights first where one can, and its check keeps its name",
+         with_int8(True), (converted_model_keys("fp32"), "w2vbert_onnx_q", "wo-q", ONNX_CONVERSION)),
+        ("switch: 8 bit processor weights that cannot be fetched: the run goes on with the other converted ones, noted once",
+         [without_int8_files(card) for card in (False, True)],
+         [(("small", str(Path("weights") / "w2vbert_onnx")), str(Path("weights") / "w2vbert_onnx"), True, "wo", 1)] * 2),
+        ("switch: 8 bit weights that fail to open or run: the converted weights this install holds do the run, noted once",
+         after_int8_run(converted_model_keys("fp32")), (True, "w2vbert_onnx", True, "wo", 1)),
+        ("... without them, with the switch off and a second time: no, and nothing is noted",
+         [after_int8_run(*a)[::4] for a in ((converted_model_keys("fp32")[:4],), (converted_model_keys("fp32"), False),
+                                            (converted_model_keys("fp32"), True, True))], [(False, 0)] * 3),
+        ("... a run that failed before it came to them is done again on them, held or not",
+         [after_int8_run(k, tried=False) for k in (converted_model_keys("fp32"), ())], [(True, "w2vbert_onnx_q", False, "wo-q", 1)] * 2),
+        ("table: the 8 bit weights are on our mirror only, in a folder of their own beside their graph",
+         ([MODEL_FILES[k].upstream for k in ("w2vbert_onnx_q", "w2vbert_onnx_q_data")] == ["", ""]
+          and MODEL_FILES["w2vbert_onnx_q"].subdir == MODEL_FILES["w2vbert_onnx_q_data"].subdir
+          not in (MODEL_FILES["w2vbert_onnx"].subdir, MODEL_FILES["w2vbert_onnx_h"].subdir)), True),
+        *made_rows,
+        ("switch: half precision as the download only: the shipped graph in a folder of its own, own names",
+         with_weights("half-download"), (("w2vbert_config", "w2vbert_preprocessor", "w2vbert_vocab", "w2vbert_onnx_x", "w2vbert_onnx_x_data"),
+                                         "wo-x", "wb", ONNX_CONVERSION + "-w16x")),
+        ("... an install that holds the shipped weights keeps them and version 14's names",
+         with_weights("half-download", 7), with_weights("fp32")),
+        ("... a shipped weights file of the wrong size does not count", with_weights("half-download", 5), with_weights("half-download")),
+        ("table: the made file has the shipped weights' name and size, another sha256 and another folder",
+         [getattr(MODEL_FILES["w2vbert_onnx_x_data"], k) == getattr(MODEL_FILES["w2vbert_onnx_data"], k)
+          for k in ("name", "size", "sha256", "subdir")], [True, True, False, False]),
+        ("table: the half precision weights are on our mirror only, in a folder of their own beside their graph",
+         ([MODEL_FILES[k].upstream for k in ("w2vbert_onnx_h", "w2vbert_onnx_h_data")] == ["", ""]
+          and MODEL_FILES["w2vbert_onnx_h"].subdir == MODEL_FILES["w2vbert_onnx_h_data"].subdir
+          != MODEL_FILES["w2vbert_onnx"].subdir), True),
         ("table: the converted models are on our mirror only, beside each other",
          ([MODEL_FILES[k].upstream for k in ("w2vbert_onnx", "w2vbert_onnx_data", "htdemucs_onnx")] == ["", "", ""]
           and MODEL_FILES["w2vbert_onnx"].subdir == MODEL_FILES["w2vbert_onnx_data"].subdir), True),
         ("table: a processor install fetches the converted model and the published small files, not the published weights",
-         (set(MODEL_COMPONENTS["aligner-onnx"]) == set(MODEL_COMPONENTS["aligner"]) - {"w2vbert_model"} | {"w2vbert_onnx", "w2vbert_onnx_data"}), True),
+         (set(MODEL_COMPONENTS["aligner-onnx"]) == set(MODEL_COMPONENTS["aligner"]) - {"w2vbert_model"}
+          | set(converted_model_keys(CONVERTED_WEIGHTS)[3:])), True),
         ("table: only a Demucs install with the graphics card runtime fetches the converted Demucs network",
          ([k for k, c in MODEL_COMPONENTS.items() if "htdemucs_onnx" in c], MODEL_COMPONENTS["demucs-onnx"]),
          (["demucs-onnx"], ("htdemucs", "htdemucs_onnx"))),
@@ -5559,7 +5877,8 @@ def self_test_card_verdict() -> int:
 
     hour, day = 3600.0, 86400.0
     names = ("CARD_VERDICT", "_CARD_REFUSED", "CARD_VERDICT_DIR", "timing_card_verdicts", "adapter_fingerprint", "converted_session",
-             "graphics_device_listed", "webgpu_probe", "fallback")
+             "graphics_device_listed", "webgpu_probe", "fallback", "PROCESSOR_INT8", "INT8_FAILED", "CONVERTED_WEIGHTS",
+             "card_possible", "model_file_path", "retire_published_model")
     real, real_time = {k: globals()[k] for k in names}, time.time
 
     def runs(*steps, switch="refusals"):
@@ -5672,6 +5991,36 @@ def self_test_card_verdict() -> int:
                 return sorted(p.name for p in Path(tmp).iterdir()), True
             return sorted(p.name for p in Path(tmp).iterdir()), False
 
+    def setup(adapter):
+        """(what print_download_size leaves on standard output, what it and then ensure_model_files say on the
+        error output, the last file fetched, whether a verdict is kept) in a processor install"""
+        size, out, err = io.StringIO(), io.StringIO(), io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            def open_small(graph, threads, card):
+                if not adapter:
+                    print("the runtime's own words")
+                    raise RuntimeError("no adapter")
+
+            def again():
+                """A process of its own, as setup starts them."""
+                globals().update(CARD_VERDICT="refusals", PROCESSOR_INT8=True, INT8_FAILED=False, CONVERTED_WEIGHTS="fp32",
+                                 _CARD_REFUSED=None, adapter_fingerprint=lambda: "a", converted_session=open_small,
+                                 card_possible=lambda: card_refused() is None, model_file_path=lambda key, **more: Path(key),
+                                 timing_card_verdicts=lambda: CardVerdicts(Path(tmp) / "v.json", "rules", "the test"),
+                                 graphics_device_listed=lambda: False, webgpu_probe=lambda threads: (False, "x", 0.2),
+                                 retire_published_model=lambda: None)
+            try:
+                with contextlib.redirect_stderr(err):
+                    again()
+                    with contextlib.redirect_stdout(size):
+                        print_download_size("aligner-onnx")
+                    again()
+                    with contextlib.redirect_stdout(out):
+                        got = ensure_model_files(component="aligner-onnx")
+            finally:
+                globals().update(real)
+            return size.getvalue(), err.getvalue().count("no adapter"), str(got[-1]), (Path(tmp) / "v.json").exists()
+
     gone, soft = {"adapter": False}, {"device": False, "speed": 0.7}
     linux = [("drivers: the kernel module's version and the Vulkan library are part of the key, an unchanged machine is the same",
               [drivers(lambda r: (r / "sys/module/nvidia/version").write_text("580.2")),
@@ -5712,6 +6061,8 @@ def self_test_card_verdict() -> int:
          ["kept", "checked", "checked"]),
         ("a file without its reason or time is no verdict",
          [reads(), reads(why=None), reads(why=5), reads(when=None), reads(when=float("nan")), reads(acts=None)], [True] + [False] * 5),
+        ("setup: the size alone on standard output, the rest of what asking for the card says beside it, and a refusal kept",
+         [setup(False), setup(True)], [("590 MB\n", 2, "w2vbert_onnx_q_data", False), ("590 MB\n", 0, "w2vbert_onnx_q_data", True)]),
         *linux,
     ])
 
@@ -6599,11 +6950,13 @@ class ModelFile:
     sha256: str
     mirror: str           # our copy, tried first
     upstream: str         # the original, tried when ours fails; "" for a file only we host
-    what: str             # how the log names it
+    what: str             # how the log names it ("{size}": this row's, by size_words)
     hash_at_use: bool     # hash a file already present on every use, not only at setup and update
                           # (cheap for the small ones; the big ones have their size checked instead)
     subdir: str = ""      # a folder of its own inside the checkpoint dir (version 12's model, which
                           # transformers loads from a directory), or "" for the dir itself
+    made_from: tuple = () # a file no host serves, written on this machine from these keys' files
+                          # (made_model_file); () for a file that is downloaded
 
 
 MODEL_FILES = {m.key: m for m in (
@@ -6631,6 +6984,20 @@ def sha256_file(path: Path) -> str:
         for block in iter(lambda: f.read(1 << 20), b""):
             h.update(block)
     return h.hexdigest()
+
+
+def size_words(size: int, about: bool = False) -> str:
+    """A size in bytes as the log gives it: "131 KB", "585 MB", "1.2 GB"; `about` rounds from 100 up to tens ("590 MB")."""
+    unit, scale = next(((u, s) for u, s in (("GB", 1e9), ("MB", 1e6)) if size >= s), ("KB", 1e3))
+    n = size / scale
+    return f"{n:.1f} GB" if unit == "GB" else f"{round(n, -1) if about and n >= 100 else n:.0f} {unit}"
+
+
+def download_size(keys) -> str:
+    """What an install that has none of these MODEL_FILES downloads for them, in size_words' round figures. A file
+    made on this machine counts as the files it is made from."""
+    fetched = dict.fromkeys(k for key in keys for k in (MODEL_FILES[key].made_from or (key,)))
+    return size_words(sum(MODEL_FILES[k].size for k in fetched), about=True)
 
 
 def model_file_problem(path: Path, m: ModelFile, full: bool):
@@ -6671,17 +7038,24 @@ def model_file_path(key: str, *, verify=None, progress: bool = True, prefix: str
     if path.exists():
         problem = model_file_problem(path, m, m.hash_at_use if verify is None else verify)
         if problem is None:
+            if m.made_from:
+                retire_made_from(m, hub_dir)
             return path
         path.unlink()
         log(f"{prefix}{m.name} in {d} {problem}; deleted, fetching it again")
+    if m.made_from:
+        return made_model_file(m, path, prefix=prefix, progress=progress, download=download, hub_dir=hub_dir)
     d.mkdir(parents=True, exist_ok=True)
+    if PROCESSOR_INT8 or CONVERTED_WEIGHTS != "fp32":
+        delete_leftovers(d, m.name)                  # of imports cancelled during the download, up to 585 MB each
     tmp = path.with_name(f"{path.name}.{os.getpid()}.part")
     failures = []
     for url in (u for u in (m.mirror, m.upstream) if u):
         host = urlparse(url).netloc
-        log(f"{prefix}downloading {m.what} from {host}")
+        log(f"{prefix}downloading {m.what.format(size=size_words(m.size))} from {host}")
         try:
-            download(url, str(tmp), progress=progress)
+            with stall_limit():
+                download(url, str(tmp), progress=progress)
             problem = model_file_problem(tmp, m, True)
             if problem is None:
                 os.replace(tmp, path)
@@ -6697,6 +7071,39 @@ def model_file_path(key: str, *, verify=None, progress: bool = True, prefix: str
     raise RuntimeError(f"{m.name} could not be fetched ({'; '.join(failures)})")
 
 
+# A download on which nothing has arrived for this long is given up. torch's download waits for ever on a host that
+# answers and then goes quiet, which would hold up a run for a file it can do without: the 8 bit weights where the
+# install holds others. Only with a switch that brings such files (stall_limit).
+DOWNLOAD_STALL_S = 60
+
+
+def stall_limit():
+    """A context in which a network read or connection that gets nothing for DOWNLOAD_STALL_S raises. Slow downloads are
+    not cut: every piece that arrives starts the wait again."""
+    import contextlib
+    import socket
+
+    @contextlib.contextmanager
+    def limited():
+        before = socket.getdefaulttimeout()
+        socket.setdefaulttimeout(DOWNLOAD_STALL_S)
+        try:
+            yield
+        finally:
+            socket.setdefaulttimeout(before)
+
+    return limited() if PROCESSOR_INT8 or CONVERTED_WEIGHTS != "fp32" else contextlib.nullcontext()
+
+
+def component_keys(component: str) -> tuple:
+    """The files ensure_model_files puts in place for an install component: MODEL_COMPONENTS', or for a processor
+    install the converted weights this one takes (first_converted_keys)."""
+    keys = MODEL_COMPONENTS[component]
+    if component == "aligner-onnx" and (PROCESSOR_INT8 or CONVERTED_WEIGHTS == "half-download"):
+        keys = first_converted_keys()                     # an install holding the shipped weights keeps them
+    return keys
+
+
 def ensure_model_files(keys=None, *, component: str = "aligner", verify: bool = True, progress: bool = False) -> list:
     """The files one install COMPONENT runs on (MODEL_COMPONENTS: "aligner", the default, or
     "demucs"), or exactly `keys`, in place and checked, for the setup scripts, their update mode
@@ -6705,7 +7112,7 @@ def ensure_model_files(keys=None, *, component: str = "aligner", verify: bool = 
     naming the ones that failed. Once the converted timing model ("aligner-onnx") is in place, the
     published one it replaces is deleted. Returns the paths."""
     paths, failed = [], []
-    for key in (keys or MODEL_COMPONENTS[component]):
+    for key in (keys or component_keys(component)):
         try:
             paths.append(model_file_path(key, verify=verify, progress=progress))
         except Exception as exc:
@@ -6717,6 +7124,219 @@ def ensure_model_files(keys=None, *, component: str = "aligner", verify: bool = 
     if keys is None and component == "aligner-onnx":
         retire_published_model()
     return paths
+
+
+def print_download_size(component: str) -> None:
+    """For the setup scripts, whose line about the model files gives the size before ensure_model_files starts:
+    the only line on standard output is what a new install of `component` downloads here ("590 MB"). What
+    asking for the graphics card prints goes to the error output, which setup shows as it shows this."""
+    import contextlib
+
+    with contextlib.redirect_stdout(sys.stderr):
+        size = download_size(component_keys(component))
+    print(size, flush=True)
+
+
+ONNX_FLOAT, ONNX_FLOAT16 = 1, 10      # TensorProto.DataType
+
+
+def onnx_weight_table(graph: Path) -> dict:
+    """{name: (ONNX data type, offset, length)} of every initializer the ONNX graph file keeps in its
+    external data file, in the graph's order. A minimal reader of ONNX's protobuf, standard library
+    only (the aligner's install has no onnx package): ModelProto field 7 (graph), GraphProto field 5
+    (initializer), TensorProto fields 2 (data_type), 8 (name), 13 (external_data: key 1, value 2)
+    and 14 (data_location, 1 = external). Initializers stored inside the graph are left out. Raises
+    ValueError on bytes it cannot read."""
+    buf = Path(graph).read_bytes()
+
+    def varint(i):
+        shift = value = 0
+        while True:
+            if i >= len(buf) or shift > 63:
+                raise ValueError(f"{Path(graph).name}: a number runs past the end at byte {i}")
+            b = buf[i]
+            value |= (b & 0x7F) << shift
+            i += 1
+            if b < 0x80:
+                return value, i
+            shift += 7
+
+    def fields(start, end):
+        """(field number, value) pairs of one message: an int for a varint, (start, end) for bytes."""
+        i = start
+        while i < end:
+            key, i = varint(i)
+            wire = key & 7
+            if wire == 0:
+                value, i = varint(i)
+            elif wire == 2:
+                n, i = varint(i)
+                value, i = (i, i + n), i + n
+            elif wire in (1, 5):
+                value, i = None, i + (8 if wire == 1 else 4)
+            else:
+                raise ValueError(f"{Path(graph).name}: wire type {wire} at byte {i}")
+            if i > end:
+                raise ValueError(f"{Path(graph).name}: a field runs past its message at byte {i}")
+            yield key >> 3, value
+
+    text = lambda span: buf[span[0]:span[1]].decode("utf-8")
+    table = {}
+    for f, graph_span in fields(0, len(buf)):
+        if f != 7:
+            continue
+        for g, tensor in fields(*graph_span):
+            if g != 5:
+                continue
+            name, dtype, external, entries = "", 0, 0, {}
+            for t, value in fields(*tensor):
+                if t == 2:
+                    dtype = value
+                elif t == 8:
+                    name = text(value)
+                elif t == 14:
+                    external = value
+                elif t == 13:
+                    entry = dict(fields(*value))
+                    entries[text(entry.get(1, (0, 0)))] = text(entry.get(2, (0, 0)))
+            if external == 1:
+                table[name] = (dtype, int(entries.get("offset", 0)), int(entries["length"]))
+    return table
+
+
+def expand_half_weights(layout_graph: Path, half_graph: Path, half_data: Path, out: Path, size: int) -> None:
+    """Writes `out`: the external weights file of layout_graph (`size` bytes, laid out as that graph
+    says), made from a copy of the same weights in which some are stored in half precision
+    (half_graph and its file half_data: a weight named N stored as float16 is the initializer
+    "N__half"). Every float16 weight is widened to float32 (exact: every float16 value is a float32
+    value) and written at N's place; every other weight is copied byte for byte. Holds one weight in
+    memory at a time. Raises ValueError when the two graphs do not describe the same weights or
+    layout_graph's weights do not fill `size` bytes exactly, OSError when a file cannot be read or
+    written."""
+    want, have = onnx_weight_table(layout_graph), onnx_weight_table(half_graph)
+    spans = sorted(want.items(), key=lambda kv: kv[1][1])
+    end = 0
+    for name, (dtype, offset, length) in spans:
+        if dtype != ONNX_FLOAT or offset != end:
+            raise ValueError(f"{name}: type {dtype} at byte {offset}, expected float32 at byte {end}")
+        end = offset + length
+    if end != size:
+        raise ValueError(f"the weights end at byte {end}, expected {size}")
+    with open(half_data, "rb") as src, open(out, "wb") as dst:
+        for name, (_, offset, length) in spans:
+            if name in have and have[name][0] == ONNX_FLOAT and have[name][2] == length:
+                half = False
+                _, at, n = have[name]
+            elif name + "__half" in have and have[name + "__half"][0] == ONNX_FLOAT16 and 2 * have[name + "__half"][2] == length:
+                half = True
+                _, at, n = have[name + "__half"]
+            else:
+                raise ValueError(f"{name}: not in {Path(half_graph).name} as float32 or float16 of the same size")
+            src.seek(at)
+            data = src.read(n)
+            if len(data) != n:
+                raise ValueError(f"{name}: {Path(half_data).name} ends at byte {at + len(data)}, before {at + n}")
+            dst.write(np.frombuffer(data, dtype="<f2").astype("<f4").tobytes() if half else data)
+        dst.flush()
+        os.fsync(dst.fileno())
+
+
+# A leftover of a stopped expansion or download is deleted by the next expansion. Whose it is stands in
+# its name (the process id); where that cannot be asked, or the id was given to another program since, a
+# file nobody has written to for this long is a leftover too.
+MADE_PART_STALE_S = 600
+
+
+def made_model_file(m: ModelFile, path: Path, *, prefix: str, progress: bool, download, hub_dir) -> Path:
+    """model_file_path for a file made on this machine (m.made_from = (the graph whose layout it has,
+    the half precision graph, the half precision weights); see expand_half_weights): the three are
+    fetched as usual, the half precision weights hashed in full before they are read, and the file is
+    written to a .part file in its own folder, checked against its full sha256 and only then moved
+    into place, after which the half precision files are deleted (retire_made_from). A stop at any
+    point leaves either no file under the real name or a right one, so a later run finishes the job
+    or does it again. Needs m.size bytes free beside the half precision weights (peak: both). Raises
+    on failure in model_file_path's words, leaving no .part file and keeping the half precision
+    weights for the next try. When another run put the file in place meanwhile, that one is used."""
+    from urllib.parse import urlparse
+
+    layout_key, half_graph_key, half_key = m.made_from
+    d = path.parent
+    d.mkdir(parents=True, exist_ok=True)
+    half_m = MODEL_FILES[half_key]
+    for part in (m, *(MODEL_FILES[key] for key in m.made_from)):
+        delete_leftovers(Path(hub_dir) / "checkpoints" / part.subdir, part.name)
+    fetch = dict(prefix=prefix, download=download, hub_dir=hub_dir)
+    try:
+        layout = model_file_path(layout_key, progress=False, **fetch)
+        half_graph = model_file_path(half_graph_key, progress=False, **fetch)
+        half = model_file_path(half_key, verify=True, progress=progress, **fetch)
+    except Exception:
+        if path.exists() and model_file_problem(path, m, False) is None:
+            return path
+        raise
+    log(f"model file ready: {half}")
+    host = urlparse(half_m.mirror).netloc
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.part")
+    try:
+        if shutil.disk_usage(d).free < m.size:
+            import errno
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), str(d))
+        log(f"{prefix}writing out the full-mix aligner model (about half a minute)...")
+        expand_half_weights(layout, half_graph, half, tmp, m.size)
+        problem = model_file_problem(tmp, m, True)
+        if problem is None:
+            os.replace(tmp, path)
+            retire_made_from(m, hub_dir)
+            return path
+        failure = f"{host}: the file {problem}"
+        log(f"{prefix}{m.name} from {host} {problem}; deleted")
+    except Exception as exc:
+        if path.exists() and model_file_problem(path, m, False) is None:
+            return path
+        failure = f"{host}: {type(exc).__name__}: {exc}"
+        log(f"{prefix}{m.name} could not be fetched from {host} ({type(exc).__name__}: {exc})")
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+    raise RuntimeError(f"{m.name} could not be fetched ({failure})")
+
+
+def delete_leftovers(folder: Path, name: str) -> None:
+    """Deletes what stopped runs left of `name` in folder: "<name>.<process id>.part", and torch's own
+    file inside such a download ("....part.<hex>.partial"). A file of a run that is still going stays:
+    Windows refuses to delete a file that is open, elsewhere the process id is asked. A name that goes
+    on with anything but a process id belongs to another file ("w2vbert.onnx.data" beside
+    "w2vbert.onnx") and is left alone. Best effort."""
+    for p in folder.glob(f"{name}.*.part*"):
+        try:
+            pid = p.name[len(name) + 1:].split(".")[0]
+            if not pid.isdigit():
+                continue
+            if os.name != "nt" and int(pid) != os.getpid() and time.time() - p.stat().st_mtime < MADE_PART_STALE_S:
+                try:
+                    os.kill(int(pid), 0)                 # signal 0: asks only whether the process is there
+                    continue
+                except ProcessLookupError:
+                    pass
+            p.unlink()
+        except (OSError, ValueError, OverflowError):     # the last two: digits that are no process id
+            pass
+
+
+def retire_made_from(m: ModelFile, hub_dir) -> None:
+    """Once a made file is in place: deletes the half precision files it was written from
+    (m.made_from[1:]) with their folder, and leftovers of stopped runs. Quiet and best effort: what
+    is left is deleted by a later run that finds the made file in place."""
+    d = Path(hub_dir) / "checkpoints"
+    delete_leftovers(d / m.subdir, m.name)
+    for src in (MODEL_FILES[key] for key in m.made_from[1:]):
+        delete_leftovers(d / src.subdir, src.name)
+        try:
+            (d / src.subdir / src.name).unlink(missing_ok=True)
+            if src.subdir:
+                (d / src.subdir).rmdir()                 # refused while the other file is still there
+        except OSError:
+            pass
 
 
 def qmul_weights_path():
@@ -7007,11 +7627,120 @@ MODEL_FILES.update({m.key: m for m in (
               f"{MODEL_MIRROR}/htdemucs-onnx/{ONNX_CONVERSION}/htdemucs_core.onnx", "",
               "the converted htdemucs network (174 MB)", False, f"htdemucs-onnx-{ONNX_CONVERSION}"),
 )})
+
+# How an install gets the converted timing model's weights: "fp32", conversion 6d0fb45 as shipped;
+# "half-download", the same weights fetched in half precision (every weight of 4,096 elements or more
+# rounded to about three significant digits; the file is half the size). Once in place they are
+# written out, once, as a full precision weights file in the shipped graph's own layout (the rounded
+# weights widened back to float32: expand_half_weights), and the shipped graph runs on that, so a run
+# has version 14's graph, open time and memory. The shipped graph (fetched again, 1.45 MB) and the
+# written file sit in a folder of their own, so the written file is never read as the shipped weights
+# (same name and size); cached output and the card check carry their own names (cache_prefix,
+# converted_tag); and the half precision files are deleted once the written one is checked. An install
+# that already holds the shipped weights keeps them and runs version 14 as it is (converted_in_use), so
+# output changes with "half-download" only where the shipped weights are absent.
+CONVERTED_WEIGHTS = "fp32"
+MODEL_FILES.update({m.key: m for m in (
+    ModelFile("w2vbert_onnx_h", "w2vbert.onnx", 1_503_681,
+              "6208b7d0a55a4c55548378b5c163cbb422ab55480bbee8cf05dc766c09d14dac",
+              f"{MODEL_MIRROR}/w2vbert-onnx/{ONNX_CONVERSION}-w16/w2vbert.onnx", "",
+              MODEL_FILES["w2vbert_onnx"].what, True, f"w2vbert-onnx-{ONNX_CONVERSION}-w16"),
+    ModelFile("w2vbert_onnx_h_data", "w2vbert.onnx.data", 1_163_760_228,
+              "56e13b3ea55d5bc42c24b83faa20e1b52bf6a15bd90e54242f6b8cb7b5b77b22",
+              f"{MODEL_MIRROR}/w2vbert-onnx/{ONNX_CONVERSION}-w16/w2vbert.onnx.data", "",
+              "the converted full-mix aligner model ({size})", False, f"w2vbert-onnx-{ONNX_CONVERSION}-w16"),
+)})
+MODEL_FILES.update({m.key: m for m in (
+    ModelFile("w2vbert_onnx_x", "w2vbert.onnx", MODEL_FILES["w2vbert_onnx"].size, MODEL_FILES["w2vbert_onnx"].sha256,
+              MODEL_FILES["w2vbert_onnx"].mirror, "", MODEL_FILES["w2vbert_onnx"].what, True,
+              f"w2vbert-onnx-{ONNX_CONVERSION}-w16x"),
+    ModelFile("w2vbert_onnx_x_data", "w2vbert.onnx.data", MODEL_FILES["w2vbert_onnx_data"].size,
+              "80a119d5deb10129da12d38df52a1e09f114e353dcb97b9da0047f8bc9600ddf",
+              "", "", MODEL_FILES["w2vbert_onnx_data"].what, False, f"w2vbert-onnx-{ONNX_CONVERSION}-w16x",
+              made_from=("w2vbert_onnx_x", "w2vbert_onnx_h", "w2vbert_onnx_h_data")),
+)})
+
+# True: when the converted timing model runs on the processor, it runs on 8 bit weights with integer
+# matrix products (Q8: the feed forward, attention projection and pointwise convolution weights as
+# int8 with a scale per output channel and a 7 bit range, so that processors with and without the
+# newer integer instructions give the same products; the inputs of each product are quantised per
+# call, the letter head and the distance tables stay in floating point). A graphics card still runs
+# CONVERTED_WEIGHTS and is still checked against them on the processor, so an install that can use
+# a card fetches the 8 bit files only on the first run that lands on the processor, and an install
+# that cannot fetches nothing else. When the 8 bit files cannot be had, the run goes on with
+# CONVERTED_WEIGHTS (processor_graph, w2vbert_converted_files); when they are there and fail to open or
+# to run, with the converted weights the install holds, if it does (int8_run_failed). Output changes
+# with True, on processor runs.
+PROCESSOR_INT8 = False
+INT8_FAILED = False          # set for the rest of a run once its 8 bit files could not be fetched, or failed
+INT8_TRIED = False           # set once a run has its 8 bit graph in hand to open it (processor_graph)
+CARD_FILES_FAILED = False    # set for the rest of a run once a card's weights could not be had and the 8 bit ones took their place
+MODEL_FILES.update({m.key: m for m in (
+    ModelFile("w2vbert_onnx_q", "w2vbert.onnx", 4_506_528,
+              "c6f17281eca73832d98975b498a915bf0a9a7de5349180952aa021a94fc97662",
+              f"{MODEL_MIRROR}/w2vbert-onnx/{ONNX_CONVERSION}-q8/w2vbert.onnx", "",
+              MODEL_FILES["w2vbert_onnx"].what, True, f"w2vbert-onnx-{ONNX_CONVERSION}-q8"),
+    ModelFile("w2vbert_onnx_q_data", "w2vbert.onnx.data", 584_782_436,
+              "8aca8a45fe82f1bb60ceb2fd5e4aa3dc612e15e9ddd2c4fc6522e7c48e18f292",
+              f"{MODEL_MIRROR}/w2vbert-onnx/{ONNX_CONVERSION}-q8/w2vbert.onnx.data", "",
+              "the converted full-mix aligner model ({size})", False, f"w2vbert-onnx-{ONNX_CONVERSION}-q8"),
+)})
+
+
+def converted_model_keys(weights: str) -> tuple:
+    """The files a converted run reads with CONVERTED_WEIGHTS = weights, or with weights "int8" those
+    of PROCESSOR_INT8: the published model's three small files and the converted graph with its weights."""
+    return (("w2vbert_config", "w2vbert_preprocessor", "w2vbert_vocab")
+            + {"fp32": ("w2vbert_onnx", "w2vbert_onnx_data"), "half-download": ("w2vbert_onnx_x", "w2vbert_onnx_x_data"),
+               "int8": ("w2vbert_onnx_q", "w2vbert_onnx_q_data")}[weights])
+
+
+# Which weights this run's converted model reads (converted_in_use), decided once per run.
+CONVERTED_IN_USE = None
+
+
+def converted_in_use(hub_dir=None) -> str:
+    """CONVERTED_WEIGHTS, except that with "half-download" an install that already holds the shipped
+    full precision weights (by their size, the check at use) keeps them and runs version 14's files:
+    "fp32". Decided on the first call of a run and kept (hub_dir only for the self-test)."""
+    global CONVERTED_IN_USE
+    if CONVERTED_WEIGHTS != "half-download":
+        return CONVERTED_WEIGHTS
+    if CONVERTED_IN_USE is None:
+        m = MODEL_FILES["w2vbert_onnx_data"]
+        if hub_dir is None:
+            import torch
+            hub_dir = torch.hub.get_dir()
+        p = Path(hub_dir) / "checkpoints" / m.subdir / m.name
+        CONVERTED_IN_USE = "fp32" if p.is_file() and p.stat().st_size == m.size else "half-download"
+    return CONVERTED_IN_USE
+
+
+def card_possible() -> bool:
+    """Whether a run in this environment can try the graphics card for the converted timing model
+    (with CARD_VERDICT, only while nothing refuses the card before its weights are read)."""
+    if os.environ.get("TYPEBEAT_ALIGNER_NO_GPU") == "1" or CARD_FILES_FAILED:
+        return False
+    try:
+        import onnxruntime as ort
+        if "WebGpuExecutionProvider" not in ort.get_available_providers():
+            return False
+    except Exception:
+        return False
+    return card_refused() is None
+
+
+def first_converted_keys(card: bool = True) -> tuple:
+    """The files a converted run starts from: converted_in_use's, or with PROCESSOR_INT8 the 8 bit
+    ones where no card can be tried, or is to be (`card`), until fetching them failed in this run."""
+    return converted_model_keys("int8" if PROCESSOR_INT8 and not INT8_FAILED and not (card and card_possible()) else converted_in_use())
+
+
 # Version 14: what a processor install fetches instead of "aligner" (setup picks it when onnxruntime
 # installed): the published model's three small files, which the feature extractor and the letter
 # folding read, and the converted model. "aligner" stays the published set, for GPU installs, for the
 # fallback, and for the server worker, which warms the default.
-MODEL_COMPONENTS["aligner-onnx"] = ("w2vbert_config", "w2vbert_preprocessor", "w2vbert_vocab", "w2vbert_onnx", "w2vbert_onnx_data")
+MODEL_COMPONENTS["aligner-onnx"] = converted_model_keys(CONVERTED_WEIGHTS)
 # Version 14: what a Demucs install fetches when setup put ONNX Runtime's WebGPU build in: the
 # published model, which the processor and the card check still use, and the converted network.
 MODEL_COMPONENTS["demucs-onnx"] = ("htdemucs", "htdemucs_onnx")
@@ -7021,6 +7750,7 @@ W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S = 26.0, 2.0
 START_LAG_MS = {"vowel": 68, "stop": 42, "fricative": 36, "affricate": 36, "nasal": 45, "liquid/glide": 50}
 START_LAG_DEFAULT_MS = 49
 LETTER_MODEL = None          # set by main() for the version 12 engine: a callable returning the model
+LETTER_MODEL_KEYS = None     # beside it, for the size in the loading line: a callable returning its files (None: the published model's)
 
 
 def demucs_installed() -> bool:
@@ -7052,18 +7782,104 @@ def converted_missing(device: str):
     return None
 
 
-def w2vbert_converted_files():
+def w2vbert_converted_files(keys=None):
     """(the folder of the published model's small files, the converted model's .onnx) in torch hub's
-    checkpoint dir, fetched on first use from type!beat's mirror, every download checked. The 2.3 GB
-    published weights are not fetched. Raises on failure."""
+    checkpoint dir, fetched on first use from type!beat's mirror, every download checked: those of
+    first_converted_keys, or `keys`. When those are the 8 bit ones and cannot be fetched, the files
+    of converted_in_use, which an older install holds. The other way round too: when the weights a card
+    runs cannot be had (no network, no room to write them out), a run with PROCESSOR_INT8 leaves the card alone and
+    takes the 8 bit ones, which an install that had no card so far holds. The 2.3 GB published weights are not
+    fetched. Raises on failure."""
+    global CARD_FILES_FAILED
+    keys = keys or first_converted_keys()
+    if keys == converted_model_keys("int8"):
+        try:
+            return converted_files(keys)
+        except Exception as exc:
+            int8_failed(exc)
+            return converted_files(converted_model_keys(converted_in_use()))
+    try:
+        return converted_files(keys)
+    except Exception as exc:
+        if not PROCESSOR_INT8 or INT8_FAILED:
+            raise
+        fallback("the graphics card check, running on the processor", exc)
+        log(f"timing model: on the processor (the graphics card failed its check: {type(exc).__name__}: {exc})")
+        CARD_FILES_FAILED = True
+    return converted_files(converted_model_keys("int8"))
+
+
+def int8_failed(exc: BaseException) -> None:
+    """Notes, once per run, that the 8 bit files could not be fetched or run: the run goes on without them."""
+    global INT8_FAILED
+    INT8_FAILED = True
+    fallback("the 8 bit timing model, running the other converted weights on the processor", exc)
+
+
+def int8_run_failed(exc: BaseException) -> bool:
+    """After a run of the converted model failed: whether to do it again on the processor. When it ran
+    on, or was opening, the 8 bit weights: with the converted weights this install holds (those of
+    converted_in_use, in place by their size); nothing is fetched for it, and without them the published
+    model does the run, as after any other failure of the converted one. When it never came to the 8 bit
+    weights (the card check's own processor run failed, which reads the full weights and needs more than
+    twice the memory): with those."""
+    global CONVERTED_FILES
+    if not PROCESSOR_INT8 or INT8_FAILED:
+        return False
+    if not INT8_TRIED:
+        fallback("the graphics card check, running on the processor", exc)
+    elif not all(model_file_present(k) for k in converted_model_keys(converted_in_use())):
+        return False
+    else:
+        int8_failed(exc)
+        CONVERTED_FILES = None                            # LEAN_IMPORTS: main's choice was the 8 bit graph
+    return True
+
+
+def converted_files(keys) -> tuple:
+    """w2vbert_converted_files for exactly `keys`. Raises on failure."""
     small = None
-    for key in MODEL_COMPONENTS["aligner-onnx"]:
+    for key in keys:
         path = model_file_path(key, prefix="loading the full-mix aligner model: ", progress=MODEL_FILES[key].size > (1 << 24))
         if key == "w2vbert_preprocessor":
             small = path.parent
-        if key == "w2vbert_onnx":
+        if key in ("w2vbert_onnx", "w2vbert_onnx_x", "w2vbert_onnx_q"):
             graph = path
     return small, graph
+
+
+def processor_graph(graph: Path) -> Path:
+    """The converted model's .onnx for a run on the processor, given the one a card would run: the
+    same, or with PROCESSOR_INT8 the 8 bit one, fetched when missing. When that fails the run keeps
+    the graph it has, which the processor runs too."""
+    global INT8_TRIED
+    if not PROCESSOR_INT8 or INT8_FAILED:
+        return graph
+    try:
+        graph = converted_files(converted_model_keys("int8"))[1]
+        INT8_TRIED = True
+    except Exception as exc:
+        int8_failed(exc)
+    return graph
+
+
+def converted_tag() -> str:
+    """The converted model's weights by name, for files made from its answers: ONNX_CONVERSION for
+    the shipped weights (version 14's names), with "-w16x" for the shipped graph on the expanded half
+    precision weights ("half-download" where they are in use)."""
+    return ONNX_CONVERSION + ("-w16x" if converted_in_use() == "half-download" else "")
+
+
+def cache_prefix(converted: bool) -> str:
+    """What the timing model's cached output names start with: "wo" for the converted model, "wb" for
+    the published one, as version 14; a model run otherwise adds "-" and one letter per switch that
+    is on ("x": CONVERTED_WEIGHTS "half-download" where its expanded weights are in use; "q":
+    PROCESSOR_INT8, unless its files could not be fetched). The "-" is no hex digit, so it never reads
+    as part of the audio key that follows, and the base keeps the converted and published names apart."""
+    if not converted:
+        return "wb"
+    letters = ("x" if converted_in_use() == "half-download" else "") + ("q" if PROCESSOR_INT8 and not INT8_FAILED else "")
+    return "wo" + ("-" + letters if letters else "")
 
 
 class ConvertedLetterNet:
@@ -7127,6 +7943,10 @@ CONVERTED_RAN_ON = None
 
 # How much faster than the processor the card has to be on the check clip to be used (version 14).
 CARD_FASTER_BY = 1.5
+# The same bar with PROCESSOR_INT8: the check times CONVERTED_WEIGHTS on the processor, and the 8 bit
+# weights the run would use there took 0.62 of that time on an AMD EPYC (4 threads, no VNNI):
+# 1.5 / 0.62.
+CARD_FASTER_BY_INT8 = 2.4
 # How far apart the card's and the processor's log-probabilities may be on the check clip. The trial
 # measured 5e-4 on the RX 9070 XT and 1.5e-3 between the processor and the published model; a card
 # that computes wrongly is off by whole units (DirectML's fused Demucs: noise above the signal).
@@ -7168,12 +7988,13 @@ def card_refused():
 
 
 def timing_card_verdicts() -> "CardVerdicts":
-    """The timing model's kept verdict, for the model conversion, the ONNX Runtime
+    """The timing model's kept verdict, for the weights a card would run (converted_tag), the ONNX Runtime
     version, the check's limits and the aligner's version, in CARD_VERDICT_DIR."""
     import onnxruntime as ort
 
-    return CardVerdicts(CARD_VERDICT_DIR / f"card_verdict_{ONNX_CONVERSION}_{ort.__version__}.json",
-                        f"{ALIGNER_VERSION}|{CARD_FASTER_BY:g}|{CARD_LOGPROB_LIMIT:g}|{CARD_VERDICT_SLOW:g}", "the timing model")
+    bar = CARD_FASTER_BY_INT8 if PROCESSOR_INT8 else CARD_FASTER_BY
+    return CardVerdicts(CARD_VERDICT_DIR / f"card_verdict_{converted_tag()}_{ort.__version__}.json",
+                        f"{ALIGNER_VERSION}|{bar:g}|{CARD_LOGPROB_LIMIT:g}|{CARD_VERDICT_SLOW:g}", "the timing model")
 
 
 CARD_VERDICT_DIR = Path(__file__).parent / "work"      # --work-dir's default, for the setup scripts; main sets it
@@ -7321,8 +8142,8 @@ def card_or_processor(graph: Path, threads: int, extractor, work: Path):
         shifted = logits - logits.max(axis=-1, keepdims=True)
         return shifted - np.log(np.exp(shifted).sum(axis=-1, keepdims=True))
 
-    kept = work / (f"card_check_{ONNX_CONVERSION}_{ort.__version__}.npz" if THREADS_AUTO is None
-                   else f"card_check_{ONNX_CONVERSION}_{ort.__version__}_t{threads}.npz")
+    kept = work / (f"card_check_{converted_tag()}_{ort.__version__}.npz" if THREADS_AUTO is None
+                   else f"card_check_{converted_tag()}_{ort.__version__}_t{threads}.npz")
     try:
         with np.load(kept) as f:
             reference, processor_s = f["log_probs"], float(f["seconds"])
@@ -7358,7 +8179,7 @@ def card_or_processor(graph: Path, threads: int, extractor, work: Path):
         log(f"timing model: on the processor ({why})")
         return None
     faster = processor_s / max(card_s, 1e-6)
-    if faster < CARD_FASTER_BY:
+    if faster < (CARD_FASTER_BY_INT8 if PROCESSOR_INT8 else CARD_FASTER_BY):
         why = f"the graphics card is not fast enough to be worth it: {faster:.1f}x the processor on the check clip"
         if verdicts is not None:
             verdicts.keep("slow", why, faster=faster)
@@ -7504,6 +8325,19 @@ def webgpu_probe(threads: int):
     if not off <= 1e-3 * float(np.abs(cpu_y).max()):
         return False, f"the probe's answer differs from the processor's by {off:.3g}", faster
     return True, None, faster
+
+
+def model_file_present(key: str) -> bool:
+    """Whether MODEL_FILES[key] is in torch hub's checkpoint dir with its size; nothing is fetched."""
+    import torch
+
+    m = MODEL_FILES[key]
+    d = Path(torch.hub.get_dir()) / "checkpoints"
+    path = (d / m.subdir if m.subdir else d) / m.name
+    try:
+        return path.stat().st_size == m.size
+    except OSError:
+        return False
 
 
 def adapter_fingerprint() -> str:
@@ -7788,8 +8622,8 @@ def load_w2vbert(converted: bool = False, threads: int = 0, card: bool = False, 
     vocab = json.loads((d / "vocab.json").read_text(encoding="utf-8"))
     extractor = SeamlessM4TFeatureExtractor.from_pretrained(str(d))
     if converted:
-        session = card_or_processor(graph, threads, extractor, work) if card and work is not None else None
-        net = ConvertedLetterNet(graph, threads, session=session)
+        session = card_or_processor(graph, threads, extractor, work) if card and work is not None and not CARD_FILES_FAILED else None
+        net = ConvertedLetterNet(graph if session is not None else processor_graph(graph), threads, session=session)
         CONVERTED_RAN_ON = "onnxruntime-webgpu" if session is not None else "onnxruntime"
     else:
         net = Wav2Vec2BertForCTC.from_pretrained(str(d)).eval()
@@ -8022,7 +8856,7 @@ def resolve_device(device: str, torch) -> str:
 
 
 def main():
-    global LETTER_MODEL, GARBAGE_CRAMMED_FRAC, CONVERTED_FILES, CARD_VERDICT_DIR
+    global LETTER_MODEL, LETTER_MODEL_KEYS, GARBAGE_CRAMMED_FRAC, CONVERTED_FILES, CARD_VERDICT_DIR, CONVERTED_RAN_ON
     args = parse_arguments()
     CARD_VERDICT_DIR = args.work_dir
 
@@ -8197,29 +9031,43 @@ def main():
     # the tier line is logged inside, after the model load when there is one (see its Log order)
     if engine == "w2vbert":
         LETTER_MODEL = (lambda: load_w2vbert(converted=True, threads=args.threads, card=True, work=work)) if converted else load_w2vbert
+        LETTER_MODEL_KEYS = first_converted_keys if converted else None
         GARBAGE_CRAMMED_FRAC = 2.0                 # never: see the version 12 notes
         if W2V_SET:
             apply_w2v_overrides(w2v_set_values(W2V_SET))
 
         def emissions(dev):
             # the converted model's views are cached apart, so a fallback never reads them as the published one's
-            return evidence_emissions("single", wav, ("wo" if converted else "wb") + audio_key[:14], work, dev,
+            return evidence_emissions("single", wav, cache_prefix(converted) + audio_key[:14], work, dev,
                                       W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S, None, "fp32")
     else:
         def emissions(dev):
             return evidence_emissions(args.quality, wav, audio_key, work, dev, args.window_s,
                                       args.context_s, None if args.no_separate else mix_wav, args.quant)
+
+    def run_emissions():
+        """The stage, and once more on the processor when the 8 bit weights failed or were not reached (int8_run_failed)."""
+        global LETTER_MODEL, LETTER_MODEL_KEYS
+        try:
+            return on_gpu_or_cpu("emissions", args.device, emissions)
+        except Exception as exc:
+            if not converted or CONVERTED_RAN_ON == "onnxruntime-webgpu" or not int8_run_failed(exc):
+                raise
+        LETTER_MODEL, LETTER_MODEL_KEYS = lambda: load_w2vbert(converted=True, threads=args.threads), lambda: first_converted_keys(card=False)
+        return on_gpu_or_cpu("emissions", args.device, emissions)
+
     try:
         try:
-            log_probs, evidence = on_gpu_or_cpu("emissions", args.device, emissions)
+            log_probs, evidence = run_emissions()
         except Exception as exc:
             if not converted or CONVERTED_RAN_ON != "onnxruntime-webgpu":
                 raise
             # version 14: the card failed during the run; the converted model does it again on the processor
             fallback("the graphics card during the run, running the converted model on the processor", exc)
             log(f"timing model: the graphics card failed ({type(exc).__name__}); running on the processor")
-            LETTER_MODEL = lambda: load_w2vbert(converted=True, threads=args.threads)
-            log_probs, evidence = on_gpu_or_cpu("emissions", args.device, emissions)
+            LETTER_MODEL, LETTER_MODEL_KEYS = lambda: load_w2vbert(converted=True, threads=args.threads), lambda: first_converted_keys(card=False)
+            CONVERTED_RAN_ON = None
+            log_probs, evidence = run_emissions()
     except Exception as exc:
         if not converted:
             raise
@@ -8228,7 +9076,7 @@ def main():
         log(f"timing model: the converted one failed ({type(exc).__name__}); running the published one in PyTorch")
         converted = False
         pytorch_threads()
-        LETTER_MODEL = load_w2vbert
+        LETTER_MODEL, LETTER_MODEL_KEYS = load_w2vbert, None
         log_probs, evidence = on_gpu_or_cpu("emissions", args.device, emissions)
     log(f"emissions: {log_probs.size(0)} frames x {log_probs.size(1)} labels")
 
@@ -8275,6 +9123,7 @@ def main():
         "letter_model": engine,
         # version 14: only when it ran, so a PyTorch run's engine block carries no new key
         **({"letter_runtime": CONVERTED_RAN_ON or "onnxruntime"} if converted else {}),
+        **({"letter_variant": cache_prefix(converted)} if converted and cache_prefix(converted) != "wo" else {}),
         "aligner_version": ALIGNER_VERSION,
         "anchor_mode": mode,
         # only when it ran, so an aligned run's engine block carries no new key

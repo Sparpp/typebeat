@@ -74,7 +74,8 @@ check "setup.sh never builds a venv from the system python" $? "$bad"
 # 'uv pip' succeeds unless FAKE_UV_FAIL_TORCH is set and the call installs torch, FAKE_UV_FAIL_DEPS
 # is set and it installs a component's dependencies (soundfile), or FAKE_UV_FAIL_FUSED is set and it
 # installs the fused-evidence pair (phonemizer). Every call is logged to uv-calls.txt in the lab.
-# The venv python fails the model files fetch alone under FAKE_PY_NO_WEIGHTS. '--version' answers
+# The venv python answers setup's question for the download size with FAKE_PY_SIZE, after a message on the error
+# output, and fails the model files fetch alone under FAKE_PY_NO_WEIGHTS. '--version' answers
 # FAKE_UV_VERSION, the pinned version unless a case says otherwise.
 export FAKE_UV_VERSION="$version"
 mkdir -p "$work/fakeuv"
@@ -85,7 +86,7 @@ case "$1" in
     --version) echo "uv $FAKE_UV_VERSION" ;;
     venv)
         mkdir -p .venv/bin
-        if [ -n "${FAKE_PY_BROKEN:-}" ]; then printf '#!/bin/sh\nexit 1\n'; else printf '#!/bin/sh\ncase "$*" in *ensure_model_files*) [ -z "${FAKE_PY_NO_WEIGHTS:-}" ] || exit 1 ;; esac\nexit 0\n'; fi > .venv/bin/python
+        if [ -n "${FAKE_PY_BROKEN:-}" ]; then printf '#!/bin/sh\nexit 1\n'; else printf '#!/bin/sh\ncase "$*" in *ensure_model_files*) [ -z "${FAKE_PY_NO_WEIGHTS:-}" ] || exit 1 ;; *print_download_size*) [ -z "${FAKE_PY_SIZE:-}" ] || { echo "a word of the graphics runtime" >&2; echo "$FAKE_PY_SIZE"; } ;; esac\nexit 0\n'; fi > .venv/bin/python
         chmod +x .venv/bin/python ;;
     pip)
         if [ -n "${FAKE_UV_FAIL_DEPS:-}" ]; then case "$*" in *soundfile*) exit 1 ;; esac; fi
@@ -158,6 +159,25 @@ pips="$(printf '%s\n' "$calls" | grep '^pip install')"
     && ! printf '%s' "$pips" | grep -q -- ' -r torch-' && ! printf '%s\n' "$calls" | grep -q '^venv' \
     && [ -f "$work/run-ok/.venv/canary.txt" ] && [ "$(cat "$work/run-ok/.venv/.typebeat-setup-ok")" = "$before" ]
 check "update: --update installs both dependency calls in place, nothing rebuilt" $? "$calls
+$out"
+
+# The size in the line about the model files is what the aligner says a new install downloads, version 15's where it
+# says nothing or anything but a size; what it prints beside it is shown.
+line='fetching the model files the aligner needs, its converted model (about'
+sizes=''
+while IFS='|' read -r says want; do
+    out="$(FAKE_PY_SIZE="$says" update_lab run-ok)"; rc=$?
+    [ $rc -eq 0 ] && printf '%s\n' "$out" | grep -qxF "$line $want the first time)..." || sizes="$sizes [$says]"
+    [ -z "$says" ] || printf '%s\n' "$out" | grep -qx 'a word of the graphics runtime' || sizes="$sizes [$says: its message is not shown]"
+done <<'EOF3'
+|2.3 GB
+2.3 GB|2.3 GB
+590 MB|590 MB
+1.2 GB|1.2 GB
+Traceback|2.3 GB
+EOF3
+[ -z "$sizes" ]
+check "sizes: the aligner's converted model, as the aligner says it" $? "wrong for$sizes
 $out"
 
 # Model files that cannot be fetched are one WARNING line, never a failure.
@@ -329,6 +349,17 @@ done
 grep -qE "^[\$]uvSha256 = '[0-9a-f]{64}'\$" "$here/../setup.ps1" || missing="$missing setup.ps1"
 [ -z "$missing" ]
 check "uv: every downloadable archive has a pinned sha256" $? "missing:$missing"
+
+# Both scripts say the same about the model files and ask for the size the same way: setup.ps1's code is setup.sh's
+# once its own spelling of the call and of the variables is taken for the other's.
+about_files() {
+    grep -vE '^[[:space:]]*#' "$1" | tr -d "\"\$()'" | sed 's/Get-DownloadSize/download_size/; s/modelSet/model_set/' \
+        | grep -oE 'fetching the model files .*\.\.\.|download_size model_set [0-9.]+ [MG]B|align_lyrics\.(print_download_size|ensure_model_filescomponent=model_set)' | sort
+}
+[ "$(about_files "$here/../setup.sh")" = "$(about_files "$here/../setup.ps1")" ] && [ "$(about_files "$here/../setup.sh" | grep -c .)" -ge 6 ]
+check "sizes: setup.ps1 says and asks what setup.sh does" $? "$(about_files "$here/../setup.sh")
+---
+$(about_files "$here/../setup.ps1")"
 
 # The failure cleanup removes the sentinel with the venv, so the runs above cannot see WHERE it is
 # written; the ordering protects against a run KILLED part way (the game kills the process on

@@ -253,15 +253,22 @@ function Install-Runtime {
     $script:runtimeInstalled = $true
 }
 
+# What a new install of model file set $modelSet downloads, as the aligner words it ("590 MB"): its switches decide,
+# and asking may open the graphics card, whose messages are shown as they come. $otherwise when it does not say.
+function Get-DownloadSize([string]$modelSet, [string]$otherwise) {
+    $size = & $py -c "import align_lyrics; align_lyrics.print_download_size('$modelSet')" | Where-Object { $_ -match '^[0-9.]+ [MG]B$' } | Select-Object -Last 1
+    if ($size) { $size } else { $otherwise }
+}
+
 # The model files through the aligner's own ensure_model_files (see the header), each one hashed in
 # full, so a file already in place is kept and a damaged one is replaced. Best effort: one WARNING
 # line on failure, after which the first import that needs a file fetches it itself.
 function Get-ModelFiles {
+    $modelSet = if (-not $runtimeInstalled) { $Component } elseif ($isDemucs) { 'demucs-onnx' } else { 'aligner-onnx' }
     if ($isDemucs -and $runtimeInstalled) { Write-Output 'fetching the model files Demucs needs (~260 MB)...' }
     elseif ($isDemucs) { Write-Output 'fetching the model files Demucs needs (84 MB the first time)...' }
-    elseif ($runtimeInstalled) { Write-Output 'fetching the model files the aligner needs, its converted model (about 2.3 GB the first time)...' }
+    elseif ($runtimeInstalled) { Write-Output "fetching the model files the aligner needs, its converted model (about $(Get-DownloadSize $modelSet '2.3 GB') the first time)..." }
     else { Write-Output 'fetching the model files the aligner needs (about 2.3 GB the first time)...' }
-    $modelSet = if (-not $runtimeInstalled) { $Component } elseif ($isDemucs) { 'demucs-onnx' } else { 'aligner-onnx' }
     & $py -c "import align_lyrics; align_lyrics.ensure_model_files(component='$modelSet')"
     if ($LASTEXITCODE -ne 0) {
         Write-Output "WARNING: the model files could not all be fetched (exit code $LASTEXITCODE); the first import that needs one fetches it instead"

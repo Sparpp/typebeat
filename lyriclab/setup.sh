@@ -261,6 +261,14 @@ install_runtime() {
     return 0
 }
 
+# What a new install of model file set $1 downloads, as the aligner words it ("590 MB"): its switches decide,
+# and asking may open the graphics card, whose messages are shown as they come. $2 when it does not say.
+download_size() {
+    local size
+    size="$("$PY" -c "import align_lyrics; align_lyrics.print_download_size('$1')" | grep -E '^[0-9.]+ [MG]B$' | tail -n 1)" || true
+    echo "${size:-$2}"
+}
+
 # The model files through the aligner's own ensure_model_files (see the header), each one hashed in
 # full, so a file already in place is kept and a damaged one is replaced. Best effort: one WARNING
 # line on failure, after which the first import that needs a file fetches it itself.
@@ -272,8 +280,8 @@ fetch_model_files() {
     elif [ "$COMPONENT" = 'demucs' ]; then
         echo 'fetching the model files Demucs needs (84 MB the first time)...'
     elif [ "$RUNTIME_INSTALLED" -eq 1 ]; then
-        echo 'fetching the model files the aligner needs, its converted model (about 2.3 GB the first time)...'
         model_set='aligner-onnx'
+        echo "fetching the model files the aligner needs, its converted model (about $(download_size "$model_set" '2.3 GB') the first time)..."
     else
         echo 'fetching the model files the aligner needs (about 2.3 GB the first time)...'
     fi
