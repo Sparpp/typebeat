@@ -275,7 +275,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             float listHeight = scroll.DrawHeight;
 
             if ((scrollToActive || (listHeight < lastListHeight && !Search.Open.Value))
-                && rows.FirstOrDefault(r => r.HitObject == state.ActiveLine.Value) is LineRow active
+                && activeRow() is LineRow active
                 && (scrollToActive || isScrolledTo(active, lastListHeight)))
             {
                 scrollToActive = false;
@@ -410,6 +410,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         // The timeline arrives after the list has scrolled to the line the editor opens at, and takes room from the list's
         // bottom end, where that line is. So a list that gets shorter keeps the active line in view if it was.
         private float lastListHeight;
+
+        // Asked for on every frame while no line is active, so without enumerating the rows.
+        private LineRow? activeRow()
+        {
+            if (state.ActiveLine.Value is not TypeBeatHitObject line)
+                return null;
+
+            var children = rows.Children;
+
+            for (int i = 0; i < children.Count; i++)
+            {
+                if (children[i].HitObject == line)
+                    return children[i];
+            }
+
+            return null;
+        }
 
         private bool isScrolledTo(LineRow row, float height)
         {

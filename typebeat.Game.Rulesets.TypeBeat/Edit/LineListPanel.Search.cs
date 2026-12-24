@@ -169,12 +169,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (searchScope == null || scopeRevision == snapshot.Revision)
                 return;
 
-            var lines = snapshot.Lines;
-
-            searchScope = searchScope.Select(s => lines.Contains(s) ? s : LyricEditState.Rebound(lines, s, scopeLineCount)).OfType<TypeBeatHitObject>().ToList();
-            scopeLineCount = lines.Count;
+            searchScope = rebound(searchScope, snapshot.Lines, scopeLineCount);
+            scopeLineCount = snapshot.Lines.Count;
             scopeRevision = snapshot.Revision;
         }
+
+        // On its own: the method above runs on every frame, and what this one captures is created where it is declared.
+        private static List<TypeBeatHitObject> rebound(List<TypeBeatHitObject> scope, IReadOnlyList<TypeBeatHitObject> lines, int lineCount)
+            => scope.Select(s => lines.Contains(s) ? s : LyricEditState.Rebound(lines, s, lineCount)).OfType<TypeBeatHitObject>().ToList();
 
         /// <summary>Finds every match. Returns false when what is searched for is not a valid expression.</summary>
         private bool findMatches(IReadOnlyList<TypeBeatHitObject> lines)
