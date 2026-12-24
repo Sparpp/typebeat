@@ -540,11 +540,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         {
                             var current = TypeBeatEditorOperations.OrderedLines(Beatmap).Select(h => h.Line).ToList();
 
-                            if (realignment.Apply(timingJson, current, language) is not IReadOnlyList<LyricLine> retimed || retimed.Count == 0)
+                            if (realignment.Apply(timingJson, current, language) is not IReadOnlyList<LyricLine> retimed || realignment.TimedLines == 0)
                                 return 0;
 
                             replaceLines(retimed);
-                            return retimed.Count;
+                            return realignment.TimedLines;
                         }, token).ConfigureAwait(false);
 
                         progressNotification.State = aligned > 0 ? ProgressNotificationState.Completed : ProgressNotificationState.Cancelled;

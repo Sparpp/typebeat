@@ -135,6 +135,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void ALineRetimedWhileTheAlignerRanKeepsItsOwnTimes()
+        {
+            var before = lines(map);
+            var run = MapRealignment.From(before, "japanese")!;
+
+            // While the aligner ran: the second word of the first line was dragged later, and the last line was stored and read back.
+            var now = lines(map.Replace("{\"text\":\"world\",\"start_ms\":1600", "{\"text\":\"world\",\"start_ms\":1650").Replace("\"start_ms\":9400", "\"start_ms\":9400.6"));
+
+            var after = run.Apply(aligned(run, shift), now, "japanese")!;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(after[0].Units.Select(u => u.StartTime), Is.EqualTo(new[] { 1000.0, 1650, 2400 }), "the retimed line keeps the mapper's times");
+                Assert.That(after[1].Units[0].StartTime, Is.EqualTo(5000 + shift), "the others get the aligner's");
+                Assert.That(after[2].Units[0].StartTime, Is.EqualTo(9000 + shift), "also one that only lost a fraction of a millisecond");
+                Assert.That(run.TimedLines, Is.EqualTo(2));
+            });
+        }
+
+        [Test]
         public void AnAlignerDocumentThatDoesNotPairIsRefused()
         {
             var before = lines(map);
