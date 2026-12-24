@@ -134,6 +134,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             base.SetUpSteps();
 
+            AddStep("interface at its usual size", () => config.SetValue(OsuSetting.UIScale, 1f));
             AddStep("import a type!beat map", () =>
             {
                 LyricBeatmapDecoder.Register();
@@ -324,6 +325,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 side == HandWedgeEntry.Left
                     ? Precision.AlmostEquals(w.ScreenSpaceDrawQuad.TopLeft.X, screen.TopLeft.X, 1)
                     : Precision.AlmostEquals(w.ScreenSpaceDrawQuad.TopRight.X, screen.TopRight.X, 1));
+        }
+
+        /// <summary>
+        /// A room adds two buttons to song select's three. They stay as large as they are where all five fit.
+        /// </summary>
+        [TestCase(1)]
+        [TestCase(1.4f)]
+        [TestCase(1.6f)]
+        public void TestSongSelectButtonsAreAllOnTheScreen(float uiScale)
+        {
+            AddStep($"interface scaled by {uiScale}", () => config.SetValue(OsuSetting.UIScale, uiScale));
+            createRoom(() => createRoomModel("Footer room"));
+            AddStep("add a map", () => this.ChildrenOfType<MultiplayerMatchSubScreen>().Single().ShowSongSelect());
+            AddUntilStep("five buttons", () => ScreenFooter.ChildrenOfType<ScreenFooterButton>().Count(b => b.IsLoaded), () => Is.EqualTo(5));
+            AddWaitStep("let them come in", 10);
+
+            AddUntilStep("the last is on the screen", () => bottomOf(ScreenFooter.ChildrenOfType<FooterButtonOptions>().Single()), () => Is.LessThan(ScreenFooter.Parent!.DrawHeight));
+
+            if (uiScale == 1)
+                AddAssert("as large as they can be", () => heightOf(ScreenFooter.ChildrenOfType<FooterButtonOptions>().Single()), () => Is.EqualTo(ScreenFooterButton.BUTTON_WIDTH).Within(0.5f));
+
+            float bottomOf(Drawable button) => rectOf(button).Bottom;
+            float heightOf(Drawable button) => rectOf(button).Height;
+            RectangleF rectOf(Drawable button) => ScreenFooter.Parent!.ToLocalSpace(button.ScreenSpaceDrawQuad).AABBFloat;
         }
 
         [Test]

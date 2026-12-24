@@ -100,7 +100,6 @@ namespace typebeat.Game.Screens.Footer
 
         /// <summary>
         /// Where the column of buttons starts on a touch screen, from the top of the screen (<see cref="OsuScreen.FooterButtonsTop"/>).
-        /// It is made smaller where the rest of the height is too short for it, as on a phone.
         /// </summary>
         public float? ButtonsTop { private get; set; }
 
@@ -167,21 +166,17 @@ namespace typebeat.Game.Screens.Footer
             // A finger cannot come near the buttons to bring them out.
             buttonRow.StayOut = touchActive.Value;
 
-            if (touchActive.Value && ButtonsTop is float top)
-            {
-                top += ScreenFooterButtonRow.SPACING;
+            // The column of buttons down the left edge, from a fixed point above the middle of the screen's height: the top of the
+            // column when it held two buttons 116 long, centred. More buttons reach further down, and the column never moves while an
+            // overlay hides some of them.
+            float top = height / 2 - column_top_above_middle;
 
-                buttonRow.Y = top - height;
-                buttonRow.Scale = new Vector2(Math.Clamp((height - OsuGame.SCREEN_EDGE_MARGIN - top) / Math.Max(1, buttonRow.FullLength), 0.5f, 1));
-            }
-            else
-            {
-                // The column of buttons down the left edge, from a fixed point above the middle of the screen's height: the top of the
-                // column when it held two buttons 116 long, centred. More buttons reach further down, and the column never moves while an
-                // overlay hides some of them.
-                buttonRow.Y = -(height / 2 + column_top_above_middle);
-                buttonRow.Scale = Vector2.One;
-            }
+            if (touchActive.Value && ButtonsTop is float touchTop)
+                top = touchTop + ScreenFooterButtonRow.SPACING;
+
+            buttonRow.Y = top - height;
+            // Smaller where the rest of the height is too short for all of them, as with a room's five buttons and a large interface.
+            buttonRow.Scale = new Vector2(Math.Clamp((height - OsuGame.SCREEN_EDGE_MARGIN - top) / Math.Max(1, buttonRow.FullLength), 0.5f, 1));
 
             updateButtonsPlacement();
         }
