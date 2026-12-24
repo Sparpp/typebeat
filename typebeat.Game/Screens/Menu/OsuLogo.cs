@@ -305,22 +305,9 @@ namespace typebeat.Game.Screens.Menu
                 .ScaleTo(logoAmplitudeContainer.Scale * (1 + 0.04f * amplitudeAdjust), beatLength, Easing.OutQuint)
                 .FadeTo(0.15f * amplitudeAdjust).FadeOut(beatLength, Easing.OutQuint);
 
-            if (effectPoint.KiaiMode && flashLayer.Alpha < 0.4f)
-            {
-                flashLayer.ClearTransforms();
-                flashLayer
-                    .FadeTo(0.2f * amplitudeAdjust, early_activation, Easing.Out).Then()
-                    .FadeOut(beatLength);
-
-                visualizer.ClearTransforms();
-                visualizer
-                    .FadeTo(visualizer_default_alpha * 1.8f * amplitudeAdjust, early_activation, Easing.Out).Then()
-                    .FadeTo(visualizer_default_alpha, beatLength);
-            }
-
             this.Delay(early_activation).Schedule(() =>
             {
-                triangles.Velocity += amplitudeAdjust * (effectPoint.KiaiMode ? 6 : 3);
+                triangles.Velocity += amplitudeAdjust * 3;
             });
         }
 
@@ -349,7 +336,7 @@ namespace typebeat.Game.Screens.Menu
                 float maxAmplitude = lastBeatIndex >= 0 ? musicController.CurrentTrack.CurrentAmplitudes.Maximum : 0;
                 logoAmplitudeContainer.Scale = new Vector2((float)Interpolation.Damp(logoAmplitudeContainer.Scale.X, 1 - Math.Max(0, maxAmplitude - scale_adjust_cutoff) * 0.04f, 0.9f, Time.Elapsed));
 
-                triangles.Velocity = (float)Interpolation.Damp(triangles.Velocity, triangles_paused_velocity * (IsKiaiTime ? 4 : 2), 0.995f, Time.Elapsed);
+                triangles.Velocity = (float)Interpolation.Damp(triangles.Velocity, triangles_paused_velocity * 2, 0.995f, Time.Elapsed);
             }
             else
             {

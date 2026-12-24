@@ -35,7 +35,6 @@ namespace typebeat.Game.Screens.Menu
 
         private const float amplitude_dead_zone = 0.25f;
         private const float alpha_multiplier = (1 - amplitude_dead_zone) / 0.55f;
-        private const float kiai_multiplier = (1 - amplitude_dead_zone * 0.95f) / 0.8f;
 
         private const int box_max_alpha = 200;
         private const double box_fade_in_time = 65;
@@ -103,18 +102,19 @@ namespace typebeat.Game.Screens.Menu
             if (beatIndex < 0)
                 return;
 
-            if (effectPoint.KiaiMode ? beatIndex % 2 == 0 : beatIndex % timingPoint.TimeSignature.Numerator == 0)
-                flash(leftBox, timingPoint.BeatLength, effectPoint.KiaiMode, amplitudes);
-            if (effectPoint.KiaiMode ? beatIndex % 2 == 1 : beatIndex % timingPoint.TimeSignature.Numerator == 0)
-                flash(rightBox, timingPoint.BeatLength, effectPoint.KiaiMode, amplitudes);
+            if (beatIndex % timingPoint.TimeSignature.Numerator != 0)
+                return;
+
+            flash(leftBox, timingPoint.BeatLength, amplitudes);
+            flash(rightBox, timingPoint.BeatLength, amplitudes);
         }
 
-        private void flash(Drawable d, double beatLength, bool kiai, ChannelAmplitudes amplitudes)
+        private void flash(Drawable d, double beatLength, ChannelAmplitudes amplitudes)
         {
             if (RefreshColoursEveryFlash)
                 updateColour();
 
-            d.FadeTo(Math.Clamp(0.1f + ((ReferenceEquals(d, leftBox) ? amplitudes.LeftChannel : amplitudes.RightChannel) - amplitude_dead_zone) / (kiai ? kiai_multiplier : alpha_multiplier), 0.1f, 1),
+            d.FadeTo(Math.Clamp(0.1f + ((ReferenceEquals(d, leftBox) ? amplitudes.LeftChannel : amplitudes.RightChannel) - amplitude_dead_zone) / alpha_multiplier, 0.1f, 1),
                  box_fade_in_time)
              .Then()
              .FadeOut(beatLength, Easing.In);

@@ -80,12 +80,6 @@ namespace typebeat.Game.Rulesets.Objects
         public virtual IList<HitSampleInfo> AuxiliarySamples => ImmutableList<HitSampleInfo>.Empty;
 
         /// <summary>
-        /// Whether this <see cref="HitObject"/> is in Kiai time.
-        /// </summary>
-        [JsonIgnore]
-        public bool Kiai { get; private set; }
-
-        /// <summary>
         /// The hit windows for this <see cref="HitObject"/>.
         /// </summary>
         [JsonIgnore]
@@ -155,8 +149,6 @@ namespace typebeat.Game.Rulesets.Objects
 
         protected virtual void ApplyDefaultsToSelf(ControlPointInfo controlPointInfo, IBeatmapDifficultyInfo difficulty)
         {
-            Kiai = controlPointInfo.EffectPointAt(StartTime + control_point_leniency).KiaiMode;
-
             HitWindows ??= CreateHitWindows();
             HitWindows?.SetDifficulty(difficulty.OverallDifficulty);
         }
