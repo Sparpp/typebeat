@@ -173,13 +173,12 @@ namespace typebeat.Game.Screens.Select
 
             // Note: `setLoading()` and `setBeatmapSet()` are called externally via their public counterparts by song select when the beatmap changes,
             // as well as internally in order to display the progress and result of the (un)favourite operation when the button is clicked.
-            // In case of external calls, we want to cancel pending favourite requests, primarily to avoid a situation when a late success callback from an (un)favourite
-            // could show the favourite count from a prior beatmap.
+            // An external call forgets a pending favourite request rather than cancelling it: the (un)favourite still goes through, but its late callback
+            // does not show the favourite count of a prior beatmap.
 
             public void SetLoading()
             {
-                if (favouriteRequest?.CompletionState == APIRequestCompletionState.Waiting)
-                    favouriteRequest.Cancel();
+                favouriteRequest = null;
                 setLoading();
             }
 
@@ -194,8 +193,7 @@ namespace typebeat.Game.Screens.Select
 
             public void SetBeatmapSet(APIBeatmapSet? beatmapSet)
             {
-                if (favouriteRequest?.CompletionState == APIRequestCompletionState.Waiting)
-                    favouriteRequest.Cancel();
+                favouriteRequest = null;
                 setBeatmapSet(beatmapSet);
             }
 
@@ -231,20 +229,19 @@ namespace typebeat.Game.Screens.Select
                 // there's also the part where we want to call `setLoading()` here to show the spinner, but that also sets `onlineBeatmapSet` to null.
                 var beatmapSet = onlineBeatmapSet;
 
-                favouriteRequest = new PostBeatmapFavouriteRequest(beatmapSet.OnlineID, isFavourite.Value ? BeatmapFavouriteAction.UnFavourite : BeatmapFavouriteAction.Favourite);
-                favouriteRequest.Success += () =>
+                var request = favouriteRequest = new PostBeatmapFavouriteRequest(beatmapSet.OnlineID, isFavourite.Value ? BeatmapFavouriteAction.UnFavourite : BeatmapFavouriteAction.Favourite);
+                request.Success += () =>
                 {
-                    bool hasFavourited = favouriteRequest.Action == BeatmapFavouriteAction.Favourite;
+                    bool hasFavourited = request.Action == BeatmapFavouriteAction.Favourite;
                     beatmapSet.HasFavourited = hasFavourited;
                     beatmapSet.FavouriteCount += hasFavourited ? 1 : -1;
 
-                    // if the beatmap set reference changed under the callback, abort visual updates to avoid showing stale data
-                    if (onlineBeatmapSet == null || ReferenceEquals(beatmapSet, onlineBeatmapSet))
+                    if (stillShown())
                         setBeatmapSet(beatmapSet, withHeartAnimation: hasFavourited);
 
                     api.LocalUserState.UpdateFavouriteBeatmapSets();
                 };
-                favouriteRequest.Failure += e =>
+                request.Failure += e =>
                 {
                     notifications?.Post(new SimpleNotification
                     {
@@ -252,12 +249,14 @@ namespace typebeat.Game.Screens.Select
                         Icon = FontAwesome.Solid.Times,
                     });
 
-                    // if the beatmap set reference changed under the callback, abort visual updates to avoid showing stale data
-                    if (onlineBeatmapSet == null || ReferenceEquals(beatmapSet, onlineBeatmapSet))
+                    if (stillShown())
                         setBeatmapSet(beatmapSet, withHeartAnimation: false);
                 };
-                api.Queue(favouriteRequest);
+                api.Queue(request);
                 setLoading();
+
+                // whether the button still waits for this request, or shows its beatmap set again.
+                bool stillShown() => !IsDisposed && (ReferenceEquals(request, favouriteRequest) || ReferenceEquals(beatmapSet, onlineBeatmapSet));
             }
         }
 
