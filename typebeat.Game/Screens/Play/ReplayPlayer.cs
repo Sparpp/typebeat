@@ -51,6 +51,15 @@ namespace typebeat.Game.Screens.Play
         /// </summary>
         private Replay playedReplay => DrawableRuleset?.ReplayScore?.Replay ?? Score.Replay;
 
+        /// <summary>Whether playback has reached the last frame of the whole replay.</summary>
+        private bool framesHaveRunOut => playedReplay.HasReceivedAllFrames && GameplayClockContainer.CurrentTime >= playedReplay.Frames.LastOrDefault()?.Time;
+
+        /// <summary>Whether the play being watched is known to have failed.</summary>
+        private bool playFailed;
+
+        /// <summary>When the replay first met a fail that <see cref="CheckModsAllowFailure"/> held back, null while it has met none.</summary>
+        private double? heldBackFailTime;
+
         private double userPlaybackRateBeforeFastForward;
 
         private ReplayFailIndicator? failIndicator;
@@ -69,10 +78,33 @@ namespace typebeat.Game.Screens.Play
             // stable replays, as well as lazer replays recorded prior to https://github.com/ppy/osu/pull/28058,
             // do not even *contain* the user's rank.
             // not to mention possible gameplay mechanics changes that could make a replay fail sooner than it really should.
-            if (playedReplay.HasReceivedAllFrames && GameplayClockContainer.CurrentTime >= playedReplay.Frames.LastOrDefault()?.Time)
+            if (framesHaveRunOut)
                 return base.CheckModsAllowFailure();
 
+            if (playFailed)
+                heldBackFailTime ??= DrawableRuleset.FrameStableClock.CurrentTime;
+
             return false;
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            // A play failed by a key press still holds that key's release, and whatever was typed while it was failing. Nothing
+            // asks about the fail again after those, so it is brought up once they have run out.
+            if (heldBackFailTime == null)
+                return;
+
+            double time = DrawableRuleset.FrameStableClock.CurrentTime;
+
+            if (time < heldBackFailTime)
+                heldBackFailTime = null;
+            else if (framesHaveRunOut && time >= playedReplay.Frames.LastOrDefault()?.Time)
+            {
+                heldBackFailTime = null;
+                HealthProcessor.TriggerFailure();
+            }
         }
 
         /// <summary>
@@ -162,7 +194,11 @@ namespace typebeat.Game.Screens.Play
             config.BindWith(OsuSetting.BeatmapHitsounds, rulesetSkinProvider.BeatmapHitsounds);
         }
 
-        protected override void PrepareReplay() => DrawableRuleset?.SetReplayScore(Score);
+        protected override void PrepareReplay()
+        {
+            DrawableRuleset?.SetReplayScore(Score);
+            playFailed = !Score.ScoreInfo.Passed || Score.ScoreInfo.Rank == ScoreRank.F;
+        }
 
         protected override Score CreateScore(IBeatmap beatmap) => createScore(beatmap, Mods.Value);
 
