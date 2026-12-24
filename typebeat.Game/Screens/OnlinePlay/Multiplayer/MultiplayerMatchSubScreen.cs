@@ -18,6 +18,7 @@ using osu.Framework.Logging;
 using osu.Framework.Screens;
 using typebeat.Game.Audio;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Cursor;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Localisation;
@@ -72,6 +73,16 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
         /// Padding between rows of the content.
         /// </summary>
         private const float row_padding = 10;
+
+        /// <summary>
+        /// Padding between the button that adds to the queue and the queue.
+        /// </summary>
+        private const float queue_padding = 5;
+
+        /// <summary>
+        /// The least height the queue has: enough for its tabs and one item.
+        /// </summary>
+        private const float min_queue_height = 80;
 
         public override string Title { get; }
 
@@ -138,6 +149,11 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
 
         private Drawable roomContent = null!;
         private MultiplayerMatchSettingsOverlay settingsOverlay = null!;
+
+        private OverflowScrollContainer queueColumn = null!;
+        private GridContainer queueColumnContent = null!;
+        private SectionHeader queueHeader = null!;
+        private AddItemButton addItemButton = null!;
 
         private FillFlowContainer userModsSection = null!;
         private MultiplayerUserModSelectOverlay userModsSelectOverlay = null!;
@@ -264,99 +280,104 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
                                                                     }
                                                                 },
                                                                 null,
-                                                                new GridContainer
+                                                                queueColumn = new OverflowScrollContainer
                                                                 {
                                                                     RelativeSizeAxes = Axes.Both,
-                                                                    RowDimensions = new[]
+                                                                    ScrollbarOverlapsContent = false,
+                                                                    Child = queueColumnContent = new GridContainer
                                                                     {
-                                                                        new Dimension(GridSizeMode.AutoSize),
-                                                                        new Dimension(GridSizeMode.AutoSize),
-                                                                        new Dimension(GridSizeMode.Absolute, 5),
-                                                                        new Dimension(),
-                                                                        new Dimension(GridSizeMode.AutoSize),
-                                                                        new Dimension(GridSizeMode.AutoSize),
-                                                                    },
-                                                                    Content = new[]
-                                                                    {
-                                                                        new Drawable[]
+                                                                        RelativeSizeAxes = Axes.X,
+                                                                        RowDimensions = new[]
                                                                         {
-                                                                            new SectionHeader(OnlinePlayStrings.MultiplayerBeatmapQueue)
+                                                                            new Dimension(GridSizeMode.AutoSize),
+                                                                            new Dimension(GridSizeMode.AutoSize),
+                                                                            new Dimension(GridSizeMode.Absolute, queue_padding),
+                                                                            new Dimension(minSize: min_queue_height),
+                                                                            new Dimension(GridSizeMode.AutoSize),
+                                                                            new Dimension(GridSizeMode.AutoSize),
                                                                         },
-                                                                        new Drawable[]
+                                                                        Content = new[]
                                                                         {
-                                                                            new AddItemButton
+                                                                            new Drawable[]
                                                                             {
-                                                                                RelativeSizeAxes = Axes.X,
-                                                                                Height = 30,
-                                                                                Text = "Add item",
-                                                                                Action = () => ShowSongSelect()
+                                                                                queueHeader = new SectionHeader(OnlinePlayStrings.MultiplayerBeatmapQueue)
                                                                             },
-                                                                        },
-                                                                        null,
-                                                                        new Drawable[]
-                                                                        {
-                                                                            new MultiplayerPlaylist
+                                                                            new Drawable[]
                                                                             {
-                                                                                RelativeSizeAxes = Axes.Both,
-                                                                                RequestEdit = ShowSongSelect,
-                                                                                RequestResults = showResults
-                                                                            }
-                                                                        },
-                                                                        new Drawable[]
-                                                                        {
-                                                                            userModsSection = new FillFlowContainer
-                                                                            {
-                                                                                RelativeSizeAxes = Axes.X,
-                                                                                AutoSizeAxes = Axes.Y,
-                                                                                Margin = new MarginPadding { Top = 10 },
-                                                                                Alpha = 0,
-                                                                                Children = new Drawable[]
+                                                                                addItemButton = new AddItemButton
                                                                                 {
-                                                                                    new SectionHeader("Extra mods"),
-                                                                                    new FillFlowContainer
-                                                                                    {
-                                                                                        AutoSizeAxes = Axes.Both,
-                                                                                        Direction = FillDirection.Horizontal,
-                                                                                        Spacing = new Vector2(10, 0),
-                                                                                        Children = new Drawable[]
-                                                                                        {
-                                                                                            new UserModSelectButton
-                                                                                            {
-                                                                                                Anchor = Anchor.CentreLeft,
-                                                                                                Origin = Anchor.CentreLeft,
-                                                                                                Width = 90,
-                                                                                                Height = 30,
-                                                                                                Text = "Select",
-                                                                                                Action = showUserModSelect,
-                                                                                            },
-                                                                                            new MultiplayerUserModDisplay
-                                                                                            {
-                                                                                                Anchor = Anchor.CentreLeft,
-                                                                                                Origin = Anchor.CentreLeft,
-                                                                                                Scale = new Vector2(0.8f),
-                                                                                            },
-                                                                                        }
-                                                                                    },
+                                                                                    RelativeSizeAxes = Axes.X,
+                                                                                    Height = 30,
+                                                                                    Text = "Add item",
+                                                                                    Action = () => ShowSongSelect()
+                                                                                },
+                                                                            },
+                                                                            null,
+                                                                            new Drawable[]
+                                                                            {
+                                                                                new MultiplayerPlaylist
+                                                                                {
+                                                                                    RelativeSizeAxes = Axes.Both,
+                                                                                    RequestEdit = ShowSongSelect,
+                                                                                    RequestResults = showResults
                                                                                 }
-                                                                            }
-                                                                        },
-                                                                        new Drawable[]
-                                                                        {
-                                                                            userStyleSection = new FillFlowContainer
+                                                                            },
+                                                                            new Drawable[]
                                                                             {
-                                                                                RelativeSizeAxes = Axes.X,
-                                                                                AutoSizeAxes = Axes.Y,
-                                                                                Margin = new MarginPadding { Top = 10 },
-                                                                                Alpha = 0,
-                                                                                Children = new Drawable[]
+                                                                                userModsSection = new FillFlowContainer
                                                                                 {
-                                                                                    new SectionHeader(OnlinePlayStrings.Difficulty),
-                                                                                    userStyleDisplayContainer = new Container<DrawableRoomPlaylistItem>
+                                                                                    RelativeSizeAxes = Axes.X,
+                                                                                    AutoSizeAxes = Axes.Y,
+                                                                                    Margin = new MarginPadding { Top = 10 },
+                                                                                    Alpha = 0,
+                                                                                    Children = new Drawable[]
                                                                                     {
-                                                                                        RelativeSizeAxes = Axes.X,
-                                                                                        AutoSizeAxes = Axes.Y
+                                                                                        new SectionHeader("Extra mods"),
+                                                                                        new FillFlowContainer
+                                                                                        {
+                                                                                            AutoSizeAxes = Axes.Both,
+                                                                                            Direction = FillDirection.Horizontal,
+                                                                                            Spacing = new Vector2(10, 0),
+                                                                                            Children = new Drawable[]
+                                                                                            {
+                                                                                                new UserModSelectButton
+                                                                                                {
+                                                                                                    Anchor = Anchor.CentreLeft,
+                                                                                                    Origin = Anchor.CentreLeft,
+                                                                                                    Width = 90,
+                                                                                                    Height = 30,
+                                                                                                    Text = "Select",
+                                                                                                    Action = showUserModSelect,
+                                                                                                },
+                                                                                                new MultiplayerUserModDisplay
+                                                                                                {
+                                                                                                    Anchor = Anchor.CentreLeft,
+                                                                                                    Origin = Anchor.CentreLeft,
+                                                                                                    Scale = new Vector2(0.8f),
+                                                                                                },
+                                                                                            }
+                                                                                        },
                                                                                     }
                                                                                 }
+                                                                            },
+                                                                            new Drawable[]
+                                                                            {
+                                                                                userStyleSection = new FillFlowContainer
+                                                                                {
+                                                                                    RelativeSizeAxes = Axes.X,
+                                                                                    AutoSizeAxes = Axes.Y,
+                                                                                    Margin = new MarginPadding { Top = 10 },
+                                                                                    Alpha = 0,
+                                                                                    Children = new Drawable[]
+                                                                                    {
+                                                                                        new SectionHeader(OnlinePlayStrings.Difficulty),
+                                                                                        userStyleDisplayContainer = new Container<DrawableRoomPlaylistItem>
+                                                                                        {
+                                                                                            RelativeSizeAxes = Axes.X,
+                                                                                            AutoSizeAxes = Axes.Y
+                                                                                        }
+                                                                                    }
+                                                                                },
                                                                             },
                                                                         },
                                                                     },
@@ -447,6 +468,17 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             onRoomUpdated();
             updateGameplayState();
             updateUserActivity();
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            // The queue takes the height the rest leaves. Where that is too little, as on a phone, the whole column scrolls.
+            float leastHeight = heightOf(queueHeader) + heightOf(addItemButton) + queue_padding + min_queue_height + heightOf(userModsSection) + heightOf(userStyleSection);
+            queueColumnContent.Height = Math.Max(queueColumn.ChildSize.Y, leastHeight);
+
+            static float heightOf(Drawable drawable) => drawable.IsPresent ? drawable.LayoutSize.Y : 0;
         }
 
         /// <summary>

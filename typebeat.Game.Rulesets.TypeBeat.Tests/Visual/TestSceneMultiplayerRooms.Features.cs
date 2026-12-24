@@ -19,6 +19,7 @@ using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Database;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
@@ -41,6 +42,7 @@ using typebeat.Game.Screens.OnlinePlay.Match;
 using typebeat.Game.Screens.OnlinePlay.Match.Components;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer.Match;
+using typebeat.Game.Screens.OnlinePlay.Multiplayer.Match.Playlist;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer.Participants;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer.Spectate;
 using typebeat.Game.Screens.Play;
@@ -287,6 +289,41 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the server has the player's style", () => client.LocalUser?.BeatmapId == difficulties[1].OnlineID);
             AddAssert("the item still names the host's difficulty", () => client.ServerRoom?.Playlist.Single().BeatmapID == difficulties[0].OnlineID);
             AddUntilStep("the player's game is on their difficulty", () => this.ChildrenOfType<MultiplayerMatchSubScreen>().Single().Beatmap.Value.BeatmapInfo.OnlineID == difficulties[1].OnlineID);
+        }
+
+        /// <summary>
+        /// On a phone, or with a large interface, the room's sections are taller than what is left of the screen for them.
+        /// </summary>
+        [Test]
+        public void TestTheOwnDifficultyCanBeReachedOnAShortScreen()
+        {
+            AddStep("interface scaled up", () => config.SetValue(OsuSetting.UIScale, 1.6f));
+            createRoom(() =>
+            {
+                var room = createRoomModel("Short freestyle room");
+                room.Playlist[0].Freestyle = true;
+                return room;
+            });
+            AddUntilStep("the player may pick a style", () => this.ChildrenOfType<MultiplayerMatchSubScreen>().Single().UserStyleEditingEnabled);
+
+            AddUntilStep("the queue has room for an item", () => this.ChildrenOfType<MultiplayerQueueList>().Single().DrawHeight, () => Is.GreaterThanOrEqualTo(DrawableRoomPlaylistItem.HEIGHT));
+            AddStep("turn the wheel over the column", () =>
+            {
+                InputManager.MoveMouseTo(this.ChildrenOfType<MultiplayerMatchSubScreen.AddItemButton>().Single());
+                InputManager.ScrollVerticalBy(-20);
+            });
+            // The list of participants reaches down to where the room ends.
+            AddUntilStep("the player's own difficulty is in view", () => ownDifficulty().ScreenSpaceDrawQuad.BottomLeft.Y,
+                () => Is.LessThan(this.ChildrenOfType<ParticipantsList>().Single().ScreenSpaceDrawQuad.BottomLeft.Y + 1));
+            AddStep("press its edit button", () =>
+            {
+                InputManager.MoveMouseTo(ownDifficulty().ChildrenOfType<DrawableRoomPlaylistItem.PlaylistEditButton>().Single());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("the style select opens", () => this.ChildrenOfType<MultiplayerMatchFreestyleSelect>().Any());
+
+            DrawableRoomPlaylistItem ownDifficulty() => this.ChildrenOfType<MultiplayerMatchSubScreen>().Single().ChildrenOfType<DrawableRoomPlaylistItem>()
+                                                            .Single(i => i.FindClosestParent<MultiplayerPlaylist>() == null);
         }
 
         [Test]
