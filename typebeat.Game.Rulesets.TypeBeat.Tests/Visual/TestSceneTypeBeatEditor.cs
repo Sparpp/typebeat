@@ -798,6 +798,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestResumingAtTheEndOfTheSongKeepsTheTaps()
+        {
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+
+            AddStep("start a pass over the whole sheet", () =>
+            {
+                state().SelectedLine.Value = null;
+                state().ClearMultiLineSelection();
+                compose().ToggleTapTiming();
+            });
+            AddUntilStep("recording", () => compose().TapTiming.Active);
+
+            tapAfterTheClockAdvances();
+            AddUntilStep("a tap was recorded", () => compose().TapTiming.Session?.TappedCount == 1);
+
+            AddStep("go to the end", () => EditorClock.Seek(EditorClock.TrackLength));
+            AddUntilStep("the song has ended", () => !EditorClock.IsRunning && EditorClock.CurrentTime >= EditorClock.TrackLength);
+            AddWaitStep("settle", 2);
+
+            AddStep("press P", () => InputManager.Key(Key.P));
+            AddWaitStep("settle", 5);
+            AddAssert("the tap is still there", () => compose().TapTiming.Session?.TappedCount == 1);
+
+            AddStep("cancel", () => compose().TapTiming.Cancel());
+            AddUntilStep("no longer recording", () => !compose().TapTiming.Active);
+        }
+
+        [Test]
         public void TestFinishingWithTheKeyDownKeepsTheHold()
         {
             AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());

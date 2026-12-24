@@ -321,7 +321,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 case Key.P:
                     if (editorClock.IsRunning)
                         editorClock.Stop();
-                    else
+                    // Resuming at the end of the song would start it over, and that seek would drop every tap.
+                    else if (editorClock.CurrentTime < editorClock.TrackLength)
                         editorClock.Start();
                     return true;
 
