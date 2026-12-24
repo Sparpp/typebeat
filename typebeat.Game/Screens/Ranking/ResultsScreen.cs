@@ -252,66 +252,6 @@ namespace typebeat.Game.Screens.Ranking
                 fetchScores(1);
         }
 
-        #region Applause
-
-        private PoolableSkinnableSample? rankApplauseSound;
-
-        public void PlayApplause(ScoreRank rank)
-        {
-            const double applause_volume = 0.8f;
-
-            if (!this.IsCurrentScreen())
-                return;
-
-            rankApplauseSound?.Dispose();
-
-            var applauseSamples = new List<string>();
-
-            if (rank >= ScoreRank.B)
-                // when rank is B or higher, play legacy applause sample on legacy skins.
-                applauseSamples.Insert(0, @"applause");
-
-            switch (rank)
-            {
-                default:
-                case ScoreRank.D:
-                    applauseSamples.Add(@"Results/applause-d");
-                    break;
-
-                case ScoreRank.C:
-                    applauseSamples.Add(@"Results/applause-c");
-                    break;
-
-                case ScoreRank.B:
-                    applauseSamples.Add(@"Results/applause-b");
-                    break;
-
-                case ScoreRank.A:
-                    applauseSamples.Add(@"Results/applause-a");
-                    break;
-
-                case ScoreRank.S:
-                case ScoreRank.SH:
-                case ScoreRank.X:
-                case ScoreRank.XH:
-                    applauseSamples.Add(@"Results/applause-s");
-                    break;
-            }
-
-            LoadComponentAsync(rankApplauseSound = new PoolableSkinnableSample(new SampleInfo(applauseSamples.ToArray())), s =>
-            {
-                if (!this.IsCurrentScreen() || s != rankApplauseSound)
-                    return;
-
-                AddInternal(rankApplauseSound);
-
-                rankApplauseSound.VolumeTo(applause_volume);
-                rankApplauseSound.Play();
-            });
-        }
-
-        #endregion
-
         /// <summary>
         /// Fetches the next page of scores in the given direction.
         /// </summary>
@@ -418,7 +358,6 @@ namespace typebeat.Game.Screens.Ranking
             if (!skipExitTransition)
                 this.FadeOut(100);
 
-            rankApplauseSound?.Stop();
             return false;
         }
 
