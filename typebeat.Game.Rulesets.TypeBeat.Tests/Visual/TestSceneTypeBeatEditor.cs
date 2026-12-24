@@ -663,6 +663,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("section collapsed", () => state().MultiSelectedLines.Count == 0);
         }
 
+        /// <summary>A row is the whole line: after a click on it no single word is left for Copy and Delete to take.</summary>
+        [Test]
+        public void TestAClickOnTheRowOfTheLineLetsGoOfItsWord()
+        {
+            AddUntilStep("two rows", () => rows().Count == 2);
+
+            AddStep("click row 1", () => clickRow(0));
+            AddUntilStep("its line is the active one", () => state().ActiveLine.Value == rows()[0].HitObject);
+            AddStep("pick a word in it", () => state().SelectUnit(0));
+
+            AddStep("click row 1 again", () => clickRow(0));
+            AddAssert("no word is picked", () => state().SelectedUnitIndices, () => Is.Empty);
+            AddAssert("the line is", () => state().SelectedLine.Value == rows()[0].HitObject);
+        }
+
         [Test]
         public void TestMultiSelectionCornerNotch()
         {

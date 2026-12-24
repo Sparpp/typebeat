@@ -993,6 +993,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     return true;
                 }
 
+                // The row is the whole line: Copy and Delete then take the line, not a word picked in it before.
+                if (state.BackingTrackSelected)
+                    state.SelectBackingTrack();
+                else
+                    state.ClearUnitSelection();
+
                 state.SelectLine(HitObject);
                 editorClock.SeekSmoothlyTo(HitObject.Line.StartTime);
 
