@@ -649,7 +649,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 idx = close + 1;
 
                 if (TryParseTimestamp(inner, out double ms))
+                {
                     times.Add(ms - offset);
+                    idx = skipToNextStamp(rawLine, idx);
+                }
                 // Metadata tags ([ti:], [ar:], [offset:], [Lyrics], ...) are silently skipped.
             }
 
@@ -736,6 +739,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
             foreach (double t in times)
                 entries.Add((t, text, null, null, backing));
+        }
+
+        /// <summary>
+        /// Past the whitespace between two line stamps ("[00:20.00] [01:10.00] again"), or <paramref name="idx"/> itself
+        /// when no stamp follows it: any other square bracket after a space belongs to the line's text.
+        /// </summary>
+        private static int skipToNextStamp(string line, int idx)
+        {
+            int next = idx;
+            while (next < line.Length && char.IsWhiteSpace(line[next]))
+                next++;
+
+            if (next == line.Length || line[next] != '[')
+                return idx;
+
+            int close = line.IndexOf(']', next);
+            return close > 0 && TryParseTimestamp(line.Substring(next + 1, close - next - 1), out _) ? next : idx;
         }
 
         #region Enhanced LRC (backlog 356)

@@ -602,6 +602,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void ASpaceBetweenRepeatedStampsKeepsTheRepeat()
+        {
+            var lines = LrcParser.Parse("[00:01.00] [00:05.00] hello\n[00:03.00] [x2] there\n[00:09.00]\n");
+
+            Assert.That(lines.Select(l => (l.StartTime, l.RawText)), Is.EqualTo(new[] { (1000.0, "hello"), (3000, "there"), (5000, "hello") }));
+        }
+
+        [Test]
         public void LastLineWithoutTerminatorGetsDefaultDuration()
         {
             var lines = LrcParser.Parse("[00:01.00] only line without terminator\n");
