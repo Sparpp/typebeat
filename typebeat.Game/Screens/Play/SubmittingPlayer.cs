@@ -70,6 +70,16 @@ namespace typebeat.Game.Screens.Play
         private readonly Lock scoreSubmissionLock = new Lock();
         private TaskCompletionSource<bool> scoreSubmissionSource;
 
+        /// <summary>
+        /// The copy of the play that was sent. The stored one can be another copy, when the play was left just as it ended.
+        /// </summary>
+        private Score submittedScore;
+
+        /// <summary>
+        /// The copy of a passed play that is stored on this device and shown in the results.
+        /// </summary>
+        private Score storedScore;
+
         protected SubmittingPlayer(PlayerConfiguration configuration = null)
             : base(configuration)
         {
@@ -270,14 +280,40 @@ namespace typebeat.Game.Screens.Play
             }
         }
 
+        protected override Task ImportScore(Score score)
+        {
+            score.ScoreInfo.Date = DateTimeOffset.Now;
+            return base.ImportScore(score);
+        }
+
         protected override async Task PrepareScoreForResultsAsync(Score score)
         {
             await base.PrepareScoreForResultsAsync(score).ConfigureAwait(false);
 
-            score.ScoreInfo.Date = DateTimeOffset.Now;
+            if (score.ScoreInfo.Passed)
+                storedScore = score;
 
-            await submitScore(score).ConfigureAwait(false);
+            bool submitted = await submitScore(score).ConfigureAwait(false);
             spectatorClient.EndPlaying(token, GameplayState);
+
+            if (submitted)
+                onScoreSubmitted();
+        }
+
+        /// <summary>
+        /// Once the server has taken a passed play, tells everything that shows or keeps the play what it answered.
+        /// </summary>
+        private void onScoreSubmitted()
+        {
+            var score = storedScore;
+
+            // A failed or abandoned play stays on this device as it was.
+            if (score == null)
+                return;
+
+            score.ScoreInfo.OnlineID = submittedScore.ScoreInfo.OnlineID;
+            score.ScoreInfo.Position = submittedScore.ScoreInfo.Position;
+            score.ScoreInfo.PP = submittedScore.ScoreInfo.PP;
 
             // Submission is what makes the play count, and on this backend it is also what PRICES it: the server computes the
             // score's pp and commits the row inside the PUT that just returned above, so the profile statistics are already
@@ -286,10 +322,29 @@ namespace typebeat.Game.Screens.Play
             // Ranking panel to a spectator connection the play itself never needs, and without one they would never appear.
             userStatisticsWatcher?.RegisterForStatisticsUpdateAfter(score.ScoreInfo);
             userStatisticsWatcher?.MarkScoreProcessed(score.ScoreInfo);
+
+            try
+            {
+                // The play was stored before it was sent, so its replay is encoded again: the file holds the online id too.
+                byte[] replayData = EncodeReplay(score);
+
+                // The server gets the replay as well, so the score can be watched back from a leaderboard by anyone. Fire and forget.
+                if (replayData != null && score.Replay?.Frames.Count > 0)
+                    replayUploader?.Upload(score.ScoreInfo.OnlineID, replayData);
+
+                scoreManager.RecordSubmission(score.ScoreInfo, replayData);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, @"Score import failed!");
+            }
         }
 
         [Resolved]
         private RealmAccess realm { get; set; }
+
+        [Resolved]
+        private ScoreManager scoreManager { get; set; }
 
         protected override void StartGameplay()
         {
@@ -362,35 +417,36 @@ namespace typebeat.Game.Screens.Play
         /// <param name="token">The submission token.</param>
         protected abstract APIRequest<MultiplayerScore> CreateSubmissionRequest(Score score, long token);
 
-        private Task submitScore(Score score)
+        /// <returns>Whether the server took the play.</returns>
+        private Task<bool> submitScore(Score score)
         {
             var masterClock = GameplayClockContainer as MasterGameplayClockContainer;
 
             if (masterClock?.PlaybackRateValid.Value != true)
             {
                 Logger.Log("Score submission cancelled due to audio playback rate discrepancy.");
-                return Task.CompletedTask;
+                return Task.FromResult(false);
             }
 
             // token may be null if the request failed but gameplay was still allowed (see HandleTokenRetrievalFailure).
             if (token == null)
             {
                 Logger.Log("No token, skipping score submission");
-                return Task.CompletedTask;
+                return Task.FromResult(false);
             }
 
             // if the user never hit anything, this score should not be counted in any way.
             if (!score.ScoreInfo.Statistics.Any(s => s.Key.IsHit() && s.Value > 0))
             {
                 Logger.Log("No hits registered, skipping score submission");
-                return Task.CompletedTask;
+                return Task.FromResult(false);
             }
 
             // zero scores should also never be submitted.
             if (score.ScoreInfo.TotalScore == 0)
             {
                 Logger.Log("Zero score, skipping score submission");
-                return Task.CompletedTask;
+                return Task.FromResult(false);
             }
 
             // mind the timing of this.
@@ -401,6 +457,7 @@ namespace typebeat.Game.Screens.Play
                 if (scoreSubmissionSource != null)
                     return scoreSubmissionSource.Task;
 
+                submittedScore = score;
                 scoreSubmissionSource = new TaskCompletionSource<bool>();
             }
 
@@ -490,35 +547,6 @@ namespace typebeat.Game.Screens.Play
                 default:
                     return exception.Message;
             }
-        }
-
-        /// <summary>
-        /// Once a score has an online id, hand the replay that was just encoded for local import to
-        /// the server as well, so the score can be watched back from a leaderboard by anyone.
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// Ordering is what makes this work: the player's score preparation task awaits
-        /// <see cref="PrepareScoreForResultsAsync"/> (which awaits the whole submission, populating
-        /// <c>OnlineID</c>) before it calls <see cref="Player.ImportScore"/>, which is what raises this.
-        /// </para>
-        /// <para>
-        /// Everything downstream is fire and forget. A score with no online id (submission skipped or
-        /// failed, or the fail/quit path where the id landed on a throwaway clone) and a play that
-        /// recorded no frames are both simply skipped.
-        /// </para>
-        /// </remarks>
-        protected override void OnReplayEncoded(Score score, byte[] replayData)
-        {
-            base.OnReplayEncoded(score, replayData);
-
-            if (score.ScoreInfo.OnlineID <= 0)
-                return;
-
-            if (score.Replay == null || score.Replay.Frames.Count == 0)
-                return;
-
-            replayUploader?.Upload(score.ScoreInfo.OnlineID, replayData);
         }
 
         protected override ResultsScreen CreateResults(ScoreInfo score) => new SoloResultsScreen(score)

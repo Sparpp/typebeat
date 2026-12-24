@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Threading;
@@ -13,7 +14,9 @@ using osu.Framework.Logging;
 using osu.Framework.Platform;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
+using typebeat.Game.Extensions;
 using typebeat.Game.IO.Archives;
+using typebeat.Game.Models;
 using typebeat.Game.Online.API;
 using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Rulesets;
@@ -244,6 +247,34 @@ namespace typebeat.Game.Scoring
 
         public Live<ScoreInfo>? Import(ScoreInfo item, ArchiveReader? archive = null, ImportParameters parameters = default, CancellationToken cancellationToken = default) =>
             scoreImporter.ImportModel(item, archive, parameters, cancellationToken);
+
+        /// <summary>
+        /// Writes what the server answered to a play's submission (its online id and pp) to the play already stored here.
+        /// </summary>
+        /// <param name="score">The submitted play. Its hash and files are brought up to date with the stored ones.</param>
+        /// <param name="replayData">The play's replay encoded again with the online id, replacing the stored one.</param>
+        public void RecordSubmission(ScoreInfo score, byte[]? replayData) => Realm.Write(r =>
+        {
+            var stored = r.FindWithRefresh<ScoreInfo>(score.ID);
+
+            if (stored == null)
+                return;
+
+            stored.OnlineID = score.OnlineID;
+            stored.PP = score.PP;
+
+            if (replayData != null && stored.Files.FirstOrDefault(ScoreInfoExtensions.IsReplayFile) is RealmNamedFileUsage replay)
+            {
+                using (var stream = new MemoryStream(replayData))
+                    ReplaceFile(replay, stream, r);
+
+                stored.Hash = scoreImporter.ComputeHash(stored);
+            }
+
+            score.Hash = stored.Hash;
+            score.Files.Clear();
+            score.Files.AddRange(stored.Files.Detach());
+        });
 
         /// <summary>
         /// Populates the <see cref="ScoreInfo.MaximumStatistics"/> for a given <see cref="ScoreInfo"/>.
