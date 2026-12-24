@@ -72,6 +72,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(watch.Song, Is.EqualTo(31000).Within(50));
         }
 
+        [Test]
+        public void TestPausingHoldsTheTape()
+        {
+            var watch = new Watch(map("abc", "def"), new[] { (4000.0, 'a'), (4500, 'b'), (5000, 'c'), (62000, 'd'), (62500, 'e'), (63000, 'f') });
+
+            watch.RunFor(10000);
+            double song = watch.Song;
+            watch.PauseFor(15000);
+            watch.RunFor(1000);
+            Assert.That(watch.Song - song, Is.EqualTo(1000).Within(50));
+        }
+
         /// <summary>Every position leads back to the moment it was reached, also in the middle of a stop.</summary>
         [Test]
         public void TestRecordedTapeIsReadBothWays()
@@ -185,6 +197,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     frame(10);
             }
 
+            /// <summary>A paused replay goes on being updated.</summary>
+            public void PauseFor(double wallMs)
+            {
+                for (double ms = 0; ms < wallMs; ms += 10)
+                    update(10, false, running: false);
+            }
+
             /// <summary>The song moves to another time as frame stability walks it there: in small steps that take next to no time.</summary>
             public void SeekTo(double time)
             {
@@ -213,9 +232,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 update(ms, false);
             }
 
-            private void update(double ms, bool catchingUp)
+            private void update(double ms, bool catchingUp, bool running = true)
             {
-                rate = TypeBeatModPuppeteer.CommandedFrequency(tape.Advance(Song, ms, true, catchingUp, engine), Song);
+                rate = TypeBeatModPuppeteer.CommandedFrequency(tape.Advance(Song, ms, running, catchingUp, engine), Song);
 
                 if (feed.Advance(engine, Replay.Replay.Frames, Song, 1, clockSettled: !catchingUp))
                     engine.Update(Song);

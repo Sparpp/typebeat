@@ -76,7 +76,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
                 moveTo(time);
                 seeking = catchingUp;
             }
-            else
+            else if (running)
                 run(time, wallMs, engine);
 
             if (beyond != null)

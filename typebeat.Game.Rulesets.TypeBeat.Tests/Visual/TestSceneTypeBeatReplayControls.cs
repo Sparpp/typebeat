@@ -160,6 +160,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             assertSpeed(1);
         }
 
+        [Test]
+        public void TestConductorReplayGoesOnAfterAPause()
+        {
+            watchConductorIntro();
+            assertSpeed(1);
+
+            AddStep("pause", () => watcher.ChildrenOfType<GameplayClockContainer>().First().Stop());
+            waitInRealTime(3000);
+            AddStep("resume", () => watcher.ChildrenOfType<GameplayClockContainer>().First().Start());
+            assertSpeed(1);
+        }
+
         /// <summary>A Conductor replay between two lines, playing in real time as the mod measures it, not in the scene's.</summary>
         private void watchConductorGap()
         {
@@ -170,19 +182,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("play", () => watcher.ChildrenOfType<GameplayClockContainer>().First().Start());
         }
 
+        /// <summary>The same before the first line, where a seek has never been an effort.</summary>
+        private void watchConductorIntro()
+        {
+            AddStep("map", () => map = new[] { line("abc", 60000, 80000, 62000, 65000) });
+            AddStep("real time", () => realTime = new FramedClock(new StopwatchClock(true)));
+            watch(() => replay(wallClock: true, (62200, 'a'), (63100, 'b'), (64000, 'c')), new TypeBeatModPuppeteer());
+            seekTo(9000);
+            AddStep("play", () => watcher.ChildrenOfType<GameplayClockContainer>().First().Start());
+        }
+
         /// <summary>How fast the song goes over a second and a half, to a quarter of <paramref name="speed"/>.</summary>
         private void assertSpeed(double speed)
         {
             double song = 0;
+
+            AddStep("measure", () => song = watched.FrameStableClock.CurrentTime);
+            var wall = waitInRealTime(1500);
+            AddAssert($"song plays at {speed}x", () => (watched.FrameStableClock.CurrentTime - song) / wall.ElapsedMilliseconds, () => Is.EqualTo(speed).Within(speed / 4));
+        }
+
+        private Stopwatch waitInRealTime(int ms)
+        {
             var wall = new Stopwatch();
 
-            AddStep("measure", () =>
-            {
-                song = watched.FrameStableClock.CurrentTime;
-                wall.Restart();
-            });
-            AddUntilStep("wait", () => wall.ElapsedMilliseconds, () => Is.GreaterThan(1500));
-            AddAssert($"song plays at {speed}x", () => (watched.FrameStableClock.CurrentTime - song) / wall.ElapsedMilliseconds, () => Is.EqualTo(speed).Within(speed / 4));
+            AddStep("start waiting", () => wall.Restart());
+            AddUntilStep($"wait {ms} ms", () => wall.ElapsedMilliseconds, () => Is.GreaterThan(ms));
+            return wall;
         }
 
         /// <summary>Set by a test whose map has to play in real time.</summary>
