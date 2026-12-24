@@ -374,6 +374,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
+        /// <summary>The word boxes of the active line, which has an original, allocate nothing while it stays as it is.</summary>
+        [Test]
+        public void TestIdleWordBoxesDoNotAllocate()
+        {
+            WordScriptEditor script = null!;
+
+            AddUntilStep("word boxes loaded", () => (script = Editor.ChildrenOfType<WordScriptEditor>().SingleOrDefault()!)?.IsLoaded == true);
+            AddStep("stop the clock", () => EditorClock.Stop());
+            AddStep("select a line", () => editState().SelectLine(EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>().Last()));
+            AddUntilStep("its words shown", () => script.WordColumnCount == 3);
+            AddWaitStep("settle", 10);
+
+            AddAssert("idle frames allocate nothing", () =>
+            {
+                script.UpdateSubTree();
+
+                long before = GC.GetAllocatedBytesForCurrentThread();
+
+                for (int i = 0; i < frames; i++)
+                    script.UpdateSubTree();
+
+                long perFrame = (GC.GetAllocatedBytesForCurrentThread() - before) / frames;
+                TestContext.Progress.WriteLine($"idle allocation of the word boxes: {perFrame} bytes per frame");
+                return perFrame <= max_bytes_per_frame;
+            });
+        }
+
         private LyricEditState editState() => Editor.ChildrenOfType<LyricComposeScreen>().Single().EditState;
     }
 }

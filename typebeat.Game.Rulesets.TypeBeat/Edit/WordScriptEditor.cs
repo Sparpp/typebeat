@@ -57,6 +57,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private string shown = string.Empty;
         private TypeBeatHitObject? shownLine;
 
+        // The line's signature is rebuilt only when the line is replaced: it is immutable, and this is asked every frame.
+        private LyricLine? signedLine;
+        private string signedAs = string.Empty;
+
         public WordScriptEditor()
         {
             RelativeSizeAxes = Axes.X;
@@ -97,7 +101,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             var line = state.ActiveLine.Value;
             bool live = line != null && editorBeatmap.HitObjects.Contains(line) && !state.HiddenByTapScope(line);
-            string signature = live ? signatureOf(line!.Line) : string.Empty;
+
+            if (live && !ReferenceEquals(line!.Line, signedLine))
+            {
+                signedLine = line.Line;
+                signedAs = signatureOf(signedLine);
+            }
+
+            string signature = live ? signedAs : string.Empty;
 
             // Never rebuilt under a focused box: the mapper's half-typed word would be destroyed.
             if ((signature == shown && line == shownLine) || columns.Any(c => c is ScriptColumn column && column.HasFocusedBox))
