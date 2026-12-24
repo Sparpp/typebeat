@@ -391,12 +391,6 @@ namespace typebeat.Game.Screens.Edit.Submission
         public int HeldChunks { get; private set; }
 
         /// <summary>
-        /// Whether the server holds any of this payload. A flow that failed with this false never got a
-        /// byte in, which is what an old server without the session routes looks like.
-        /// </summary>
-        public bool HadProgress => HeldChunks > 0;
-
-        /// <summary>
         /// How many chunks the payload was sliced into, or 0 before the session is open.
         /// </summary>
         public int TotalChunkCount => totalChunks;

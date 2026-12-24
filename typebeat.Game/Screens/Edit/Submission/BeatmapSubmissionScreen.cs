@@ -125,10 +125,16 @@ namespace typebeat.Game.Screens.Edit.Submission
         private Exception? lastChunkedFailure;
 
         /// <summary>
-        /// Chunked upload sessions already restarted for this submission, capped by
+        /// Chunked upload sessions restarted since the upload last got further, capped by
         /// <see cref="UploadRetryPolicy.MAX_CHUNKED_RESUMES"/>.
         /// </summary>
         private int chunkedResumes;
+
+        /// <summary>
+        /// The most chunks the server has confirmed over all the sessions of this submission. A session that could not
+        /// be reattached knows nothing of the chunks its predecessors got in.
+        /// </summary>
+        private int mostHeldChunks;
 
         /// <summary>
         /// The confirmed chunk count last written into the upload step's note, or -1 for none written
@@ -488,6 +494,7 @@ namespace typebeat.Game.Screens.Edit.Submission
             uploadSessionPayload = null;
             lastChunkedFailure = null;
             chunkedResumes = 0;
+            mostHeldChunks = 0;
             uploadAttempt = 0;
             queueUploadAttempt();
         }
@@ -608,7 +615,7 @@ namespace typebeat.Game.Screens.Edit.Submission
                 deferredSessionPayload = null;
                 chunkedUpload?.Cancel();
                 chunkedUpload = null;
-                chunkedUploadFailed(ex, false, 0, 0);
+                chunkedUploadFailed(ex, 0, 0);
             }
         }
 
@@ -683,7 +690,7 @@ namespace typebeat.Game.Screens.Edit.Submission
 
                     // snapshotted here, because the flow is the only thing that knows how much of the
                     // payload actually landed and it is being dropped on this line.
-                    chunkedUploadFailed(exception, upload.HadProgress, upload.HeldChunks, upload.TotalChunkCount);
+                    chunkedUploadFailed(exception, upload.HeldChunks, upload.TotalChunkCount);
                 },
             };
 
@@ -722,11 +729,18 @@ namespace typebeat.Game.Screens.Edit.Submission
         /// the whole chunked protocol exists because this user cannot send. During a deploy that turned a
         /// twenty second outage into a permanently failed submission.
         /// </remarks>
-        private void chunkedUploadFailed(Exception exception, bool hadProgress, int heldChunks, int totalChunks)
+        private void chunkedUploadFailed(Exception exception, int heldChunks, int totalChunks)
         {
             log($"Chunked upload failed with {heldChunks}/{totalChunks} chunks held: {exception}");
 
             lastChunkedFailure = exception;
+
+            if (heldChunks > mostHeldChunks)
+            {
+                // the upload got further since the last interruption, so this one has all its resumes again.
+                mostHeldChunks = heldChunks;
+                chunkedResumes = 0;
+            }
 
             if (exiting)
             {
@@ -735,7 +749,7 @@ namespace typebeat.Game.Screens.Edit.Submission
                 return;
             }
 
-            switch (UploadRetryPolicy.ActionAfterChunkedFailure(chunkedResumes, hadProgress, uploadAttempt, exception))
+            switch (UploadRetryPolicy.ActionAfterChunkedFailure(chunkedResumes, mostHeldChunks > 0, uploadAttempt, exception))
             {
                 case UploadRetryPolicy.ChunkedFailureAction.ResumeChunked:
                 {
@@ -794,6 +808,7 @@ namespace typebeat.Game.Screens.Edit.Submission
             chunkedUpload = null;
             lastChunkedFailure = null;
             chunkedResumes = 0;
+            mostHeldChunks = 0;
             uploadRetryDelegate?.Cancel();
 
             uploadStep.SetCompleted();
