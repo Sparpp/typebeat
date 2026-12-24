@@ -314,6 +314,7 @@ namespace typebeat.Game.Configuration
                 case OsuSetting.BeatmapUpdateQueuePosition:
                 case OsuSetting.ShowMobileDisclaimer:
                 case OsuSetting.Ruleset:
+                case OsuSetting.HitsoundVolumeSeeded:
                     return true;
             }
 
