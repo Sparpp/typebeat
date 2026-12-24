@@ -276,6 +276,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
                 if (Target.DraggedTime is double dragged)
                     detailTexts[ReviewDetailInput.Time] = ReviewFlagText.FormatTime(dragged);
+
+                if (Target.Note != null)
+                    detailTexts[ReviewFlagDetail.InputFor(Target.SuggestedKind, scope, ReviewFlags.PartOf(place), hasDraggedTime)] = Target.Note;
             }
 
             WholeSet.Value = scope == ReviewFlagScope.Set;

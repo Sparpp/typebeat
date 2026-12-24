@@ -27,6 +27,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         /// <summary>For a new flag, the kind to start on (<see cref="ReviewFlagKind.Unknown"/> leaves it to the player).</summary>
         public ReviewFlagKind SuggestedKind { get; }
 
+        /// <summary>For a new flag, what its detail box starts on for <see cref="SuggestedKind"/>, in place of the dragged time.</summary>
+        public string? Note { get; private init; }
+
         public bool IsNew => Anchor != null;
 
         private ReviewFlagTarget(long key, APIMapReviewFlag? anchor, double? draggedTime, ReviewFlagKind suggestedKind)
@@ -52,10 +55,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         /// <param name="anchor">Where the flag goes, from <see cref="ReviewAnchors"/>.</param>
         /// <param name="draggedTime">The time an edge was dragged to, prefilled as the flag's "should be at".</param>
         /// <param name="suggestedKind">The kind to start on, such as <see cref="ReviewFlagDetail.SuggestKind"/> gives for a drag.</param>
-        public static ReviewFlagTarget ForNew(APIMapReviewFlag anchor, double? draggedTime = null, ReviewFlagKind suggestedKind = ReviewFlagKind.Unknown)
+        /// <param name="note">See <see cref="Note"/>.</param>
+        public static ReviewFlagTarget ForNew(APIMapReviewFlag anchor, double? draggedTime = null, ReviewFlagKind suggestedKind = ReviewFlagKind.Unknown,
+                                              string? note = null)
         {
             ArgumentNullException.ThrowIfNull(anchor);
-            return new ReviewFlagTarget(0, anchor, draggedTime, suggestedKind);
+            return new ReviewFlagTarget(0, anchor, draggedTime, suggestedKind) { Note = note };
         }
     }
 }

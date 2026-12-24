@@ -58,6 +58,62 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(signatures(convert(up, local)), Is.EqualTo(new[] { "word 0:1 end late @1650" }));
         }
 
+        // The edge between "we" and "walk", dragged with Shift, then pulled apart, then met from both sides of a gap.
+        [TestCase(1400, 1500, 1500, "word 0:0 end early @1500 \"we\" should end and \"walk\" should start at 00:01:500")]
+        [TestCase(1400, 1300, 1300, "word 0:0 end late @1300 \"we\" should end and \"walk\" should start at 00:01:300")]
+        [TestCase(1400, 1300, 1500, "word 0:0 end late @1300", "word 0:1 start early @1500")]
+        [TestCase(1600, 1500, 1500, "word 0:0 end early @1500", "word 0:1 start late @1500")]
+        public void TestAnEdgeTwoWordsShareIsOneFlagWhileTheyShareIt(double start, double endNow, double startNow, params string[] expected)
+        {
+            var up = new[] { lineFrom(1000, word("we", 1000, 1400), word("walk", start, 2000), word("on", 2000, 2400)) };
+            var local = new[] { lineFrom(1000, word("we", 1000, endNow), word("walk", startNow, 2000), word("on", 2000, 2400)) };
+
+            Assert.That(signatures(convert(up, local)), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void TestSharedEdgesMovedAfterSnappingAreAFlagEach()
+        {
+            // Snapping makes the middle word longer before both its edges are dragged alike.
+            var up = song(5, offGrid: true).Skip(1).Prepend(lineFrom(1000, word("we", 1000, 1400), word("walk", 1400, 1990), word("on", 1990, 2500))).ToArray();
+
+            string local = edited(up, (editor, lines) =>
+            {
+                quantize(editor, lines, 4);
+                TypeBeatEditorOperations.SetSharedUnitBoundary(editor, lines[0], 1, 2100);
+                TypeBeatEditorOperations.SetSharedUnitBoundary(editor, lines[0], 0, 1475);
+            }, withBeat);
+
+            Assert.That(signatures(convert(chart(up, withBeat), local)), Is.EqualTo(new[]
+            {
+                "difficulty other Snap the whole map to 1/16",
+                "word 0:0 end early @1475 \"we\" should end and \"walk\" should start at 00:01:475",
+                "word 0:1 end early @2100 \"walk\" should end and \"on\" should start at 00:02:100",
+            }));
+        }
+
+        [Test]
+        public void TestVersionHistorySaysBothWordsOfASharedEdge()
+        {
+            string older = chart(new[] { lineFrom(1000, word("we", 1000, 1400), word("walk", 1400, 2000)) });
+            string newer = chart(new[] { lineFrom(1000, word("we", 1000, 1500), word("walk", 1500, 2000)) });
+
+            var changes = new TypeBeatRuleset().CreateReviewChangeConverter().Compare(new[] { new ReviewChangeDifficulty(beatmap_id, md5, older, newer) });
+
+            Assert.That(changes.Select(c => c.Flag.WordText), Is.EqualTo(new[] { "we", "walk" }));
+        }
+
+        // Both edges of the middle word dragged alike; its own subdivision, moved with it, keeps it a whole move.
+        [TestCase(false, "word 0:0 end early @1500 \"we\" should end and \"walk\" should start at 00:01:500", "word 0:1 end early @2100 \"walk\" should end and \"on\" should start at 00:02:100")]
+        [TestCase(true, "word 0:0 end early @1500", "word 0:1 whole early @1500", "word 0:2 start early @2100")]
+        public void TestTwoSharedEdgesMovedAlikeAreAFlagEach(bool subdivided, params string[] expected)
+        {
+            LyricLine line(double by) => lineFrom(1000, word("we", 1000, 1400 + by),
+                word("walk", 1400 + by, 2000 + by, subdivided ? new[] { 1700 + by } : Array.Empty<double>()), word("on", 2000 + by, 2400), word("and", 2400, 2800), word("on", 2800, 3200));
+
+            Assert.That(signatures(convert(new[] { line(0) }, new[] { line(100) })), Is.EqualTo(expected));
+        }
+
         [Test]
         public void TestWordMovedWholeIsOneFlag()
         {
@@ -689,14 +745,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 TypeBeatEditorOperations.SetWordPauseEnd(editor, lines[1], 0, 0, 3500);
             });
 
-            Assert.That(signatures(convert(chart(up), added)), Is.EqualTo(new[] { "word 1:0 whole other gone should have a pause from 00:03:300 to 00:03:500" }));
+            Assert.That(signatures(convert(chart(up), added)), Is.EqualTo(new[] { "word 1:0 whole other \"gone\" should have a pause from 00:03:300 to 00:03:500" }));
 
             var paused = new[] { up[0], withWord(line, 0, w => ReviewChangeConverterTest.paused(w, new WordPause(3300, 3500, 2))) };
             string moved = edited(paused, (editor, lines) => TypeBeatEditorOperations.SetWordPauseEnd(editor, lines[1], 0, 0, 3450));
             string removed = edited(paused, (editor, lines) => TypeBeatEditorOperations.RemoveWordPause(editor, lines[1], 0, 0));
 
-            Assert.That(signatures(convert(chart(paused), moved)), Is.EqualTo(new[] { "word 1:0 whole other gone's pause should be from 00:03:300 to 00:03:450" }));
-            Assert.That(signatures(convert(chart(paused), removed)), Is.EqualTo(new[] { "word 1:0 whole other gone should have no pause" }));
+            Assert.That(signatures(convert(chart(paused), moved)), Is.EqualTo(new[] { "word 1:0 whole other \"gone\"'s pause should be from 00:03:300 to 00:03:450" }));
+            Assert.That(signatures(convert(chart(paused), removed)), Is.EqualTo(new[] { "word 1:0 whole other \"gone\" should have no pause" }));
         }
 
         [Test]
@@ -707,8 +763,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             string moved = edited(up, (editor, lines) => TypeBeatEditorOperations.SetWordPauseEnd(editor, lines[0], 0, 1, 2300));
             string removed = edited(up, (editor, lines) => TypeBeatEditorOperations.RemoveWordPause(editor, lines[0], 0, 1));
 
-            Assert.That(signatures(convert(chart(up), moved)), Is.EqualTo(new[] { "word 0:0 whole other forever's 2nd pause should be from 00:02:000 to 00:02:300" }));
-            Assert.That(signatures(convert(chart(up), removed)), Is.EqualTo(new[] { "word 0:0 whole other forever should have no pause from 00:02:000 to 00:02:200" }));
+            Assert.That(signatures(convert(chart(up), moved)), Is.EqualTo(new[] { "word 0:0 whole other \"forever\"'s 2nd pause should be from 00:02:000 to 00:02:300" }));
+            Assert.That(signatures(convert(chart(up), removed)), Is.EqualTo(new[] { "word 0:0 whole other \"forever\" should have no pause from 00:02:000 to 00:02:200" }));
         }
 
         [Test]
@@ -721,7 +777,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(signatures(convert(up, local)), Is.EqualTo(new[]
             {
-                "word 0:0 whole other gone should have a pause from 00:01:300 to 00:01:500",
+                "word 0:0 whole other \"gone\" should have a pause from 00:01:300 to 00:01:500",
                 "word 0:0 whole subdivisions gon|e",
             }));
         }
@@ -736,15 +792,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(signatures(convert(chart(up), added)), Is.EqualTo(new[]
             {
-                $"word 1:0 whole other gone should be held from {ReviewFlagText.FormatTime(hold.StartTime)} to {ReviewFlagText.FormatTime(hold.EndTime)}",
+                $"word 1:0 whole other \"gone\" should be held from {ReviewFlagText.FormatTime(hold.StartTime)} to {ReviewFlagText.FormatTime(hold.EndTime)}",
             }));
 
             var held = new[] { up[0], withWord(up[1], 0, w => ReviewChangeConverterTest.held(w, new WordHold(1, 3200, 3400))) };
             string moved = edited(held, (editor, lines) => TypeBeatEditorOperations.SetHoldEnd(editor, lines[1], 0, 0, 3500));
             string removed = edited(held, (editor, lines) => TypeBeatEditorOperations.RemoveHold(editor, lines[1], 0, 0));
 
-            Assert.That(signatures(convert(chart(held), moved)), Is.EqualTo(new[] { "word 1:0 whole other gone's hold should be from 00:03:200 to 00:03:500" }));
-            Assert.That(signatures(convert(chart(held), removed)), Is.EqualTo(new[] { "word 1:0 whole other gone should not be held" }));
+            Assert.That(signatures(convert(chart(held), moved)), Is.EqualTo(new[] { "word 1:0 whole other \"gone\"'s hold should be from 00:03:200 to 00:03:500" }));
+            Assert.That(signatures(convert(chart(held), removed)), Is.EqualTo(new[] { "word 1:0 whole other \"gone\" should not be held" }));
         }
 
         [Test]
@@ -775,8 +831,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // Dragging the hold keeps its ticks where they were, so that is no change of theirs.
             string dragged = edited(up, (editor, lines) => TypeBeatEditorOperations.SetHoldStart(editor, lines[1], 0, 0, 3220));
 
-            Assert.That(signatures(convert(chart(up), moved)), Is.EqualTo(new[] { "word 1:0 whole other gone's hold should have ticks at 00:03:300 and 00:03:450" }));
-            Assert.That(signatures(convert(chart(up), dragged)), Is.EqualTo(new[] { "word 1:0 whole other gone's hold should be from 00:03:220 to 00:03:600" }));
+            Assert.That(signatures(convert(chart(up), moved)), Is.EqualTo(new[] { "word 1:0 whole other \"gone\"'s hold should have ticks at 00:03:300 and 00:03:450" }));
+            Assert.That(signatures(convert(chart(up), dragged)), Is.EqualTo(new[] { "word 1:0 whole other \"gone\"'s hold should be from 00:03:220 to 00:03:600" }));
         }
 
         [Test]
@@ -787,7 +843,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             string moved = edited(up, (editor, lines) => TypeBeatEditorOperations.SetHoldTickTime(editor, lines[1], 0, 0, 1, 3650));
 
-            Assert.That(signatures(convert(chart(up), moved)), Is.EqualTo(new[] { "word 1:0 whole other Re-time the ticks on gone's hold" }));
+            Assert.That(signatures(convert(chart(up), moved)), Is.EqualTo(new[] { "word 1:0 whole other Re-time the ticks on \"gone\"'s hold" }));
         }
 
         [Test]
@@ -1181,6 +1237,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void TestAFlagOnASharedEdgeTimesBothItsWords()
+        {
+            LyricLine line(double first, double second) => lineFrom(1000, word("we", 1000, first), word("walk", first, 2000), word("on", 2100, second), word("by", second, 3000));
+
+            Assert.That(signatures(convert(chart(new[] { line(1400, 2500) }), chart(new[] { line(1500, 2650) }), 1)), Is.EqualTo(new[] { "lines 0 other Re-time this line" }));
+        }
+
+        [Test]
         public void TestNoRoomDropsEverything()
         {
             var up = new[] { words(1000, "we", "were", "young") };
@@ -1228,6 +1292,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 "word 1:0 start early @3050",
             }));
             Assert.That(again.AlreadySaid, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void TestANoteSentBeforeWordsWereQuotedIsNotWrittenAgain()
+        {
+            var up = new[] { words(1000, "we", "were") };
+            var local = new[] { withWord(up[0], 1, w => paused(w, new WordPause(w.StartTime + 100, w.StartTime + 200, 1))) };
+            var sent = sentCopy(convert(up, local).Flags[0]);
+
+            Assert.That(sent.Text, Does.StartWith("\"were\" should have a pause"));
+            sent.Text = sent.Text!.Replace("\"", string.Empty);
+
+            var again = convert(300, new[] { sent }, (beatmap_id, md5, chart(up), chart(local)));
+
+            Assert.That(again.AlreadySaid, Is.EqualTo(1));
         }
 
         [Test]
