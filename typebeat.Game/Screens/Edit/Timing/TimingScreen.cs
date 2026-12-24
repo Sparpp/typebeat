@@ -208,8 +208,13 @@ namespace typebeat.Game.Screens.Edit.Timing
         {
             // Use wall-clock spacing so tapping works during playback and while paused.
             double now = System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-            if (taps.Count > 0 && now - taps[^1] > 2000)
-                taps.Clear();
+            if (taps.Count > 1)
+            {
+                // A missed beat, a break or a double tap starts over. Measured in beats, not ms, so slow songs and slow playback still count.
+                double beats = (now - taps[^1]) * (taps.Count - 1) / (taps[^1] - taps[0]);
+                if (beats > 1.75 || beats < 0.5)
+                    taps.Clear();
+            }
             taps.Add(now);
             if (taps.Count > 16)
                 taps.RemoveAt(0);
