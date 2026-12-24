@@ -204,6 +204,9 @@ namespace typebeat.Game.Screens.Edit
                 using (var stream = File.OpenRead(result.StemPath!))
                     beatmapManager.AddFile(set, stream, Path.GetFileName(result.StemPath!));
 
+                // Song select would go on offering an update for the vocals the online version has.
+                beatmapManager.QueryBeatmapSet(s => s.ID == set.ID)?.PerformWrite(s => s.RecordLocalFileManifest());
+
                 ((IWorkingBeatmapCache)beatmapManager).Invalidate(set);
                 notification.State = ProgressNotificationState.Completed;
             }
