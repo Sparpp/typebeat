@@ -117,6 +117,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the image it names is still there", () => row(ids[0], b => b.BeatmapSet!.GetFile("bg.png") != null));
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TheVocalsGoWithTheLastDifficultyThatPlaysTheirSong(bool everyDifficulty)
+        {
+            showSetup();
+            AddStep("give every difficulty a song", () => withSong(1, song => Assert.That(resources().ChangeAudioTrack(song, true), Is.True)));
+            AddStep("add its vocals", () => manager.AddFile(Beatmap.Value.BeatmapSetInfo, new MemoryStream(new byte[] { 1 }), VocalsStem.OGG_FILENAME));
+
+            AddStep("choose the same song again", () => withSong(1, song => Assert.That(resources().ChangeAudioTrack(song, true), Is.True)));
+            AddAssert("the vocals are still there", () => storedVocals() == VocalsStem.OGG_FILENAME);
+
+            AddStep("choose another song", () => withSong(2, song => Assert.That(resources().ChangeAudioTrack(song, everyDifficulty), Is.True)));
+            AddAssert(everyDifficulty ? "they went with their song" : "they stay for the others", () => storedVocals() == (everyDifficulty ? null : VocalsStem.OGG_FILENAME));
+        }
+
         [Test]
         public void TheOnlineIdOfARefusedSubmissionSurvivesTheNextSave()
         {
@@ -211,6 +226,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private ResourcesSection resources() => Editor.ChildrenOfType<ResourcesSection>().Single();
 
+        private string? storedVocals() => row(ids[0], b => VocalsStem.FilenameIn(b.BeatmapSet!));
+
         private void sync(string title)
         {
             var section = Editor.ChildrenOfType<MetadataSection>().Single();
@@ -236,6 +253,40 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.png");
             File.WriteAllBytes(path, Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="));
+
+            try
+            {
+                action(new FileInfo(path));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        /// <summary>A tenth of a second of 16 bit mono WAV, silent but for <paramref name="sample"/>, which tells songs apart.</summary>
+        private static void withSong(byte sample, Action<FileInfo> action)
+        {
+            string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.wav");
+            const int rate = 8000, bytes = rate / 5;
+
+            using (var writer = new BinaryWriter(File.Create(path)))
+            {
+                writer.Write("RIFF"u8);
+                writer.Write(36 + bytes);
+                writer.Write("WAVEfmt "u8);
+                writer.Write(16);
+                writer.Write((short)1);
+                writer.Write((short)1);
+                writer.Write(rate);
+                writer.Write(rate * 2);
+                writer.Write((short)2);
+                writer.Write((short)16);
+                writer.Write("data"u8);
+                writer.Write(bytes);
+                writer.Write(sample);
+                writer.Write(new byte[bytes - 1]);
+            }
 
             try
             {

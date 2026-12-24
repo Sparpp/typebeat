@@ -998,6 +998,11 @@ namespace typebeat.Game.Screens.Edit.Setup
             if (editor?.Save() == false)
                 return;
 
+            // The vocals were separated from the old song, so they go once no difficulty plays it.
+            if (baseFilename == "audio" && oldFiles.Length > 0 && oldFiles.All(f => f!.File.Hash != set.GetFile(newFilename!)?.File.Hash
+                                                                                    && !difficulties.Any(d => string.Equals(d.Working.Metadata.AudioFile, f.Filename, StringComparison.OrdinalIgnoreCase))))
+                replaced = replaced.Concat(VocalsStem.Filenames);
+
             foreach (string filename in replaced.Distinct(StringComparer.OrdinalIgnoreCase).ToArray())
             {
                 bool stillUsed = difficulties.Any(d =>
