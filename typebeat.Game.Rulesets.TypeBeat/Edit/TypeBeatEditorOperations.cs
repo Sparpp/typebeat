@@ -4456,6 +4456,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     continue;
 
                 var source = payload.Lines[broadcast ? 0 : t];
+
+                // A line whose words all wait for their romanisation has no timing to lay down.
+                if (source.Units.Count == 0)
+                    continue;
+
                 var line = target.Line;
 
                 // Sung end rebased into the target's window. For the LAST line the typeable
@@ -4631,8 +4636,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             for (int t = 0; t < pairCount; t++)
             {
-                if (editorBeatmap.HitObjects.Contains(targets[t]))
-                    replaceWithCopiedLine(editorBeatmap, targets[t], payload.Lines[broadcast ? 0 : t]);
+                var source = payload.Lines[broadcast ? 0 : t];
+
+                if (source.HasText && editorBeatmap.HitObjects.Contains(targets[t]))
+                    replaceWithCopiedLine(editorBeatmap, targets[t], source);
             }
 
             syncGranularity(editorBeatmap, keepAuthoredWords: true);

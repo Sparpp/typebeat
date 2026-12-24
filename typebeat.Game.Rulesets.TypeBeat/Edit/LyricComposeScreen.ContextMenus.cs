@@ -70,7 +70,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (!MenuCanEdit || clipboardLines is not LyricTimingClipboard.LineTimingsPayload lines)
                 return;
 
-            TypeBeatEditorOperations.PasteLineTimings(EditorBeatmap, targets, lines);
+            pasteLineTimings(targets, lines);
         }
 
         /// <summary>

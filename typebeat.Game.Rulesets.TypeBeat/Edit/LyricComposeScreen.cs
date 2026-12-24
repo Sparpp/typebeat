@@ -750,8 +750,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     ? TypeBeatEditorOperations.OrderedLines(EditorBeatmap).Where(state.MultiSelectedLines.Contains).ToList()
                     : state.ActiveLine.Value is TypeBeatHitObject single ? new List<TypeBeatHitObject> { single } : new List<TypeBeatHitObject>();
 
-                TypeBeatEditorOperations.PasteLineTimings(EditorBeatmap, targets, lines);
+                pasteLineTimings(targets, lines);
             }
+        }
+
+        private void pasteLineTimings(IReadOnlyList<TypeBeatHitObject> targets, LyricTimingClipboard.LineTimingsPayload lines)
+        {
+            if (lines.Lines.All(line => line.Units.Count == 0))
+                state.Refuse();
+            else
+                TypeBeatEditorOperations.PasteLineTimings(EditorBeatmap, targets, lines);
         }
 
         /// <summary>

@@ -933,6 +933,50 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
+        /// <summary>
+        /// A line whose words all wait for their romanisation has neither words nor timing to put down: its target stays
+        /// as it is, and the lines copied with it are put down with their words.
+        /// </summary>
+        [Test]
+        public void ACopiedLineWithoutWordsLeavesItsTargetAsItIs()
+        {
+            var editorBeatmap = createBeatmap();
+            var before = shape(line(editorBeatmap, 1).Line);
+
+            var wordless = new TypeBeatHitObject
+            {
+                StartTime = 9000,
+                Granularity = TimingGranularity.Word,
+                Line = new LyricLine
+                {
+                    RawText = string.Empty,
+                    StartTime = 9000,
+                    EndTime = 10000,
+                    SingEndTime = 9500,
+                    Units = Array.Empty<TimedUnit>(),
+                    Original = "君",
+                    UnromanisedWords = new[] { new UnromanisedWord(0, "君", 9000, 9500) },
+                },
+            };
+
+            var section = LyricTimingClipboard.TryParse(LyricTimingClipboard.Serialize(TypeBeatEditorOperations.CopyLineTimings(new[] { wordless, line(editorBeatmap, 0) }))).lines!;
+            Assert.That(section.CarriesText, Is.True);
+            Assert.That(section.PlainText(), Is.EqualTo("alpha beta"));
+
+            TypeBeatEditorOperations.PasteLine(editorBeatmap, new[] { line(editorBeatmap, 1), line(editorBeatmap, 2) }, section);
+            Assert.That(shape(line(editorBeatmap, 1).Line), Is.EqualTo(before));
+            Assert.That(line(editorBeatmap, 1).Line.SingEndTime, Is.EqualTo(5500));
+            Assert.That(line(editorBeatmap, 2).Line.RawText, Is.EqualTo("alpha beta"));
+
+            var alone = TypeBeatEditorOperations.CopyLineTimings(new[] { wordless });
+            Assert.That(alone.CarriesText, Is.False);
+
+            TypeBeatEditorOperations.PasteLine(editorBeatmap, new[] { line(editorBeatmap, 1) }, alone);
+            TypeBeatEditorOperations.PasteLineTimings(editorBeatmap, new[] { line(editorBeatmap, 1) }, alone);
+            Assert.That(shape(line(editorBeatmap, 1).Line), Is.EqualTo(before));
+            Assert.That(line(editorBeatmap, 1).Line.SingEndTime, Is.EqualTo(5500));
+        }
+
         [Test]
         public void TheTimingPasteIgnoresTheTextANewPayloadCarries()
         {
