@@ -9,6 +9,7 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Bindables;
 using osu.Framework.Development;
+using osu.Framework.Platform;
 using osu.Framework.Testing;
 using typebeat.Game.Configuration;
 using typebeat.Game.Configuration.Presets;
@@ -819,6 +820,67 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(ruleset.Get<bool>(TypeBeatRulesetSetting.ApproachBars), Is.True, "and the code's own settings apply");
                 Assert.That(presets.Export(presets.Functional)[0], Is.EqualTo(GameplayShareCode.ALPHABET[version2.Version]), "exported in the live schema");
             });
+        }
+
+        [Test]
+        public void PresetsSurviveAFileThatCannotBeReadAtStart()
+        {
+            start(false);
+            game.SetValue(OsuSetting.BlurLevel, 0.5);
+            presets.SaveCustomAs("Mine");
+
+            // As a virus scanner or a backup does.
+            using (File.Open(storage.GetFullPath(GameplayPresetManager.FILENAME), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                restart();
+
+            Assert.That(presets.Entries.Select(e => e.Name), Does.Not.Contain("Mine"));
+            presets.Select(presets.Functional);
+            Assert.That(storage.Exists(GameplayPresetManager.FILENAME + ".bad"), Is.False);
+
+            restart();
+            Assert.That(presets.Entries.Select(e => e.Name), Does.Contain("Mine"));
+        }
+
+        [Test]
+        public void PresetsAreReadOnceAnotherProgramLetsGoOfTheFile()
+        {
+            start(false);
+            game.SetValue(OsuSetting.BlurLevel, 0.5);
+            presets.SaveCustomAs("Mine");
+            presets.Dispose();
+
+            int refusals = 2;
+            var busy = new BusyStorage(storage.GetFullPath("."), () => refusals-- > 0);
+            presets = new GameplayPresetManager(busy, true, schema =>
+                GameplayPresetBindings.Resolve(schema, game, new Dictionary<string, INamedSettingSource?> { ["typebeat"] = ruleset }));
+            presets.EnsureInitialised();
+
+            Assert.That(presets.Current.Value.Name, Is.EqualTo("Mine"));
+        }
+
+        [Test]
+        public void ADamagedFileIsKeptBesideTheNewOne()
+        {
+            File.WriteAllText(storage.GetFullPath(GameplayPresetManager.FILENAME, true), "{ damaged");
+
+            start(true);
+
+            Assert.That(File.ReadAllText(storage.GetFullPath(GameplayPresetManager.FILENAME + ".bad")), Is.EqualTo("{ damaged"));
+            Assert.That(File.ReadAllText(storage.GetFullPath(GameplayPresetManager.FILENAME)), Does.Contain("custom"));
+        }
+
+        private class BusyStorage : NativeStorage
+        {
+            private readonly Func<bool> isBusy;
+
+            public BusyStorage(string path, Func<bool> isBusy)
+                : base(path)
+            {
+                this.isBusy = isBusy;
+            }
+
+            public override Stream GetStream(string path, FileAccess access = FileAccess.Read, FileMode mode = FileMode.OpenOrCreate)
+                => access == FileAccess.Read && isBusy() ? throw new IOException("The file is in use by another process.") : base.GetStream(path, access, mode);
         }
 
         private void start(bool hasRunBefore, INamedSettingSource? rulesetSource = null)
