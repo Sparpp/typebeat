@@ -410,6 +410,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestUpdatingAsksFirstWhenThereAreUnsavedChanges()
+        {
+            AddStep("upload a newer version", () =>
+            {
+                server.List.VersionNo = ReviewTestSetup.ROUND + 1;
+                server.List.Beatmaps[0].Checksum = ReviewTestSetup.OTHER_MD5;
+            });
+            AddStep("leave an unsaved change", () =>
+            {
+                EditorBeatmap.BeatmapInfo.DifficultyName = @"Normal";
+                TypeBeatEditorOperations.StampUnitStart(EditorBeatmap, line(), 0, 1600);
+            });
+
+            openTray();
+            clickTrayButton("update my copy", EditorReviewStrings.UpdateMyCopy);
+            AddUntilStep("told the change is lost, not offered to save it", () => (DialogOverlay.CurrentDialog as UpdateMyCopyDialog)?.BodyText.ToString(),
+                () => Is.EqualTo(EditorReviewStrings.UpdateLosesHeldEdits(@"Normal").ToString()));
+            AddStep("decline", () => ((PopupDialog)DialogOverlay.CurrentDialog!).PerformAction<PopupDialogCancelButton>());
+            AddAssert("still in the editor with the change", () => Editor.IsCurrentScreen() && Editor.HasUnsavedChanges && line().Line.Units[0].StartTime == 1600);
+
+            clickTrayButton("update my copy", EditorReviewStrings.UpdateMyCopy);
+            AddUntilStep("asked again", () => DialogOverlay.CurrentDialog is UpdateMyCopyDialog);
+            AddStep("update", () => ((PopupDialog)DialogOverlay.CurrentDialog!).PerformAction<PopupDialogDangerousButton>());
+            AddUntilStep("the editor is left", () => Stack.CurrentScreen is not typebeat.Game.Screens.Edit.Editor);
+            AddAssert("without another question", () => DialogOverlay.CurrentDialog is not PromptForSaveDialog);
+        }
+
+        [Test]
         public void TestUnsavedEditsOnAnOlderVersionConvertAfterAsking()
         {
             AddStep("upload a newer version", () =>

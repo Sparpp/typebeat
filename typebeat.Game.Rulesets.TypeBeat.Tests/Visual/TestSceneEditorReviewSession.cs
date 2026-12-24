@@ -1455,12 +1455,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 new ReviewHeldEditsStore(storage!).Save(new ReviewHeldEdits(other.ID, ReviewTestSetup.OTHER_MD5, @"held on hard"));
             });
             startSession();
-            AddAssert("named as held", () => reviews.DifficultiesWithHeldEdits(), () => Is.EqualTo(new[] { @"Hard" }));
+            AddAssert("named as held", () => reviews.DifficultiesWithUnsavedEdits(), () => Is.EqualTo(new[] { @"Hard" }));
 
             AddStep("update my copy", () => reviews.UpdateMapAndExit());
             AddAssert("the editor was left", () => host.Exits, () => Is.EqualTo(1));
             AddAssert("the held edits went with the copy they were made on", () => !storage!.Exists(ReviewHeldEditsStore.PathFor(other.ID)));
-            AddAssert("none named any more", () => reviews.DifficultiesWithHeldEdits(), () => Is.Empty);
+            AddAssert("none named any more", () => reviews.DifficultiesWithUnsavedEdits(), () => Is.Empty);
         }
 
         [Test]

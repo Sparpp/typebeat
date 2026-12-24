@@ -636,10 +636,11 @@ namespace typebeat.Game.Screens.Edit.Review
         internal ReviewHeldEdits? HeldEditsFor(Guid beatmapId) => held.TryGetValue(beatmapId, out var edits) ? edits : heldStore.Load(beatmapId);
 
         /// <summary>
-        /// The names of the reviewer's own difficulties that have edits held for them, this visit or from an earlier one, so the
-        /// player can be asked before they are lost ("Update my copy"). Reads the disk: for a click, not for every frame.
+        /// The names of the reviewer's own difficulties that have unsaved edits, so the player can be asked before they are lost
+        /// ("Update my copy"): the open one's, and those held this visit or from an earlier one. Reads the disk: for a click, not
+        /// for every frame.
         /// </summary>
-        public IReadOnlyList<string> DifficultiesWithHeldEdits()
+        public IReadOnlyList<string> DifficultiesWithUnsavedEdits()
         {
             var names = new List<string>();
 
@@ -648,7 +649,9 @@ namespace typebeat.Game.Screens.Edit.Review
 
             foreach (var own in ownSet.Beatmaps)
             {
-                if (held.ContainsKey(own.ID) || heldStore.Exists(own.ID))
+                bool openAndUnsaved = host?.HasUnsavedChanges == true && host.ReviewBeatmap.ID == own.ID;
+
+                if (openAndUnsaved || held.ContainsKey(own.ID) || heldStore.Exists(own.ID))
                     names.Add(own.DifficultyName);
             }
 

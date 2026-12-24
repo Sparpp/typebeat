@@ -430,20 +430,20 @@ namespace typebeat.Game.Screens.Edit.Review
         }
 
         /// <summary>
-        /// "Update my copy" replaces the reviewer's copy, and with it the edits held for it while they reviewed, so when there are
-        /// any it asks first, naming the difficulties they are on.
+        /// "Update my copy" replaces the reviewer's copy, and with it their unsaved edits and those held for it while they
+        /// reviewed, so when there are any it asks first, naming the difficulties they are on. Saving them would not keep them.
         /// </summary>
         private void updateMyCopy()
         {
-            var held = session.DifficultiesWithHeldEdits();
+            var unsaved = session.DifficultiesWithUnsavedEdits();
 
-            if (held.Count == 0)
+            if (unsaved.Count == 0)
             {
                 session.UpdateMapAndExit();
                 return;
             }
 
-            dialogOverlay?.Push(new UpdateMyCopyDialog(held, session.UpdateMapAndExit));
+            dialogOverlay?.Push(new UpdateMyCopyDialog(unsaved, () => session.UpdateMapAndExit(confirmed: true)));
         }
 
         private void discardLocalChanges(ReviewLocalCopy state)

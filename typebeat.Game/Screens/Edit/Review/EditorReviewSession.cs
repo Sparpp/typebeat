@@ -715,10 +715,12 @@ namespace typebeat.Game.Screens.Edit.Review
         }
 
         /// <summary>
-        /// "Update my copy": leaves the editor (through the usual save prompt) and downloads the latest upload of the set. Any
-        /// edits held for the reviewer's copy (<see cref="DifficultiesWithHeldEdits"/>) go with it, so the tray asks first.
+        /// "Update my copy": leaves the editor and downloads the latest upload of the set. The reviewer's unsaved edits, held ones
+        /// included (<see cref="DifficultiesWithUnsavedEdits"/>), go with their copy, so the tray asks first.
         /// </summary>
-        public void UpdateMapAndExit() => updateMapAndExit(askToSave: true);
+        /// <param name="confirmed">Whether the player was asked and lets their changes go. Otherwise the editor is left through
+        /// the usual save prompt.</param>
+        public void UpdateMapAndExit(bool confirmed = false) => updateMapAndExit(askToSave: !confirmed);
 
         private void updateMapAndExit(bool askToSave)
         {
