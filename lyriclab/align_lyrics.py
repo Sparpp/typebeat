@@ -485,10 +485,20 @@ def split_fragments(display: str) -> list:
     return parts if len(parts) > 1 else [display]
 
 
+# Letters that are no accented a to z, spelled as the game spells them when it stores a lyric (its
+# LyricBeatmap.SPECIAL_LETTERS and Romaniser.LATIN_EXTRAS). TEXT_TRANSLIT False (version 14): they are
+# dropped before aligning, so "straße" is aligned as "strae"; True: spelled out.
+TEXT_TRANSLIT = False
+TEXT_TRANSLIT_MAP = {"ß": "ss", "æ": "ae", "œ": "oe", "ø": "o", "ł": "l", "đ": "d", "þ": "th", "ð": "d", "ı": "i",
+                     "ŋ": "ng", "ĸ": "k", "ħ": "h", "ŧ": "t", "ſ": "s", "ƒ": "f", "ə": "e", "ʻ": "'", "ʼ": "'"}
+
+
 def normalize_word(display: str, dict_chars: set, num2words_fn) -> list:
     """Display word -> list of alignable tokens (letters/apostrophes only)."""
     w = unicodedata.normalize("NFKC", display).lower()
     w = fold_accents(w)
+    if TEXT_TRANSLIT:
+        w = "".join(TEXT_TRANSLIT_MAP.get(ch, ch) for ch in w)
     w = w.replace("’", "'").replace("‘", "'").replace("`", "'")
     tokens = []
     for part in re.split(r"(\d+)", w):
@@ -505,6 +515,32 @@ def normalize_word(display: str, dict_chars: set, num2words_fn) -> list:
         if t:
             out.append(t)
     return out
+
+
+# Numbers written in digits: LANG_NUMBERS spells them in the language the caller names (set_text_language)
+# where num2words' words for it are Latin letters; off (version 14), and for every other language, in English.
+LANG_NUMBERS = False
+NUM2WORDS_LANG = {"french": "fr", "german": "de", "spanish": "es", "italian": "it", "portuguese": "pt",
+                  "hungarian": "hu", "dutch": "nl", "polish": "pl"}
+
+
+def number_words(num2words_fn):
+    """num2words_fn itself, or with LANG_NUMBERS and a language of NUM2WORDS_LANG one that spells in it."""
+    code = NUM2WORDS_LANG.get(TEXT_LANG) if LANG_NUMBERS else None
+    if code is None:
+        return num2words_fn
+
+    def spelled(n):
+        try:
+            words = fold_accents(num2words_fn(n, lang=code).lower())
+            words = "".join(TEXT_TRANSLIT_MAP.get(ch, ch) for ch in words)
+            if re.fullmatch(r"[a-z' ,\-]+", words):
+                return words
+        except Exception as exc:
+            fallback(f"numbers in {TEXT_LANG}", exc)
+        return num2words_fn(n)
+
+    return spelled
 
 
 def normalize_display(display: str, dict_chars: set, num2words_fn):
@@ -675,6 +711,79 @@ def naive_syllables(tok: str, limit: int = 0) -> list:
     return parts
 
 
+# Syllables of songs whose language the caller names (--lyrics-language; the detector is never asked, as
+# it calls some English songs not English). JA_SYLLABLES cuts romaji into its kana sounds: "closed"
+# (ka|set|to, kon|ni|chi|wa, mo|u), "mora" (the same with n on its own: ko|n|ni|chi|wa), "long" ("closed"
+# with a long vowel in one: mou); a word that is no romaji is cut as before, and so is a common English one
+# that could be read as romaji (life, time), but for ROMAJI_TOO. LANG_SYLLABLES "cyrillic"
+# cuts the romanised words of CYRILLIC_LANGS on vowel groups, without the English silent e; "all" does so
+# for every other language but Japanese, by its own hyphenation dictionary where PYPHEN_LANG has one
+# (measured, and no clear gain for them). "off": version 14's cuts.
+JA_SYLLABLES = "off"
+LANG_SYLLABLES = "off"
+CYRILLIC_LANGS = ("russian", "bulgarian", "ukrainian", "belarusian", "macedonian")
+PYPHEN_LANG = {"french": "fr", "german": "de_DE", "spanish": "es", "italian": "it_IT", "portuguese": "pt_PT",
+               "hungarian": "hu_HU", "dutch": "nl_NL", "polish": "pl_PL"}
+TEXT_LANG = None                 # set by set_text_language: the named language, None for English or none
+ROMAJI_TOO = ("made",)           # words of ENGLISH_COMMON that a Japanese lyric mostly means as its own
+ROMAJI_UNIT = re.compile(r"(?:ky|gy|sh|ch|ts|dz|j|ny|hy|by|py|my|ry|[kgsztdnhbpmrywfvl])?y?[aiueo]")
+
+
+def set_text_language(flag) -> None:
+    """Take the song's language from --lyrics-language for the syllable and number switches."""
+    global TEXT_LANG
+    name = fused_language_name(flag) if flag else ""
+    TEXT_LANG = None if name in ("", "english", "unknown") else name
+
+
+def romaji_syllables(tok: str, rule: str):
+    """tok cut into its kana sounds by JA_SYLLABLES' rule, or None when it is no romaji. Pure."""
+    w, parts, i = tok.lower(), [], 0
+    while i < len(w):
+        m = ROMAJI_UNIT.match(w, i)
+        if m:
+            unit = m.group()
+            if rule == "long" and parts and len(unit) == 1 and parts[-1][-1] + unit in ("ou", "oo", "uu", "ee", "ei", "aa", "ii"):
+                parts[-1] += unit
+            else:
+                parts.append(unit)
+            i = m.end()
+            continue
+        after = w[i + 1:i + 2]
+        if w[i] in "nm" and (not after or after not in "aiueoy"):
+            if rule == "mora" or not parts:
+                parts.append(w[i])
+            else:
+                parts[-1] += w[i]
+        elif parts and after and (after == w[i] or w[i:i + 3] == "tch" or w[i] == "'"):
+            parts[-1] += w[i]                    # the first of a doubled consonant closes the sound before it
+        else:
+            return None
+        i += 1
+    out, at = [], 0
+    for p in parts:
+        out.append(tok[at:at + len(p)])
+        at += len(p)
+    return out or None
+
+
+def language_syllables(tok: str):
+    """The parts of tok by TEXT_LANG's own rules, or None for version 14's."""
+    if TEXT_LANG == "japanese":
+        english = tok.lower() in ENGLISH_COMMON and tok.lower() not in ROMAJI_TOO
+        return romaji_syllables(tok, JA_SYLLABLES) if JA_SYLLABLES != "off" and not english else None
+    if TEXT_LANG is None or LANG_SYLLABLES == "off" or (LANG_SYLLABLES == "cyrillic" and TEXT_LANG not in CYRILLIC_LANGS):
+        return None
+    if len(vowel_groups(tok)) <= 1:
+        return [tok]
+    dic = pacing_pyphen(PYPHEN_LANG[TEXT_LANG]) if TEXT_LANG in PYPHEN_LANG else None
+    if dic is not None:
+        cand = [p for p in dic.inserted(tok).split("-") if p]
+        if len(cand) > 1 and "".join(cand) == tok:
+            return cand
+    return naive_syllables(tok)
+
+
 def syllabify_token(tok: str, pyphen_dic) -> list:
     """
     Split `tok` into syllable text parts, with concat(parts) == tok always.
@@ -686,6 +795,9 @@ def syllabify_token(tok: str, pyphen_dic) -> list:
     is what used to cut "life" into "li|fe" and "breathe" into "breat|he", while "remember" came
     back correctly subdivided because pyphen did have a pattern for it.
     """
+    parts = language_syllables(tok)
+    if parts is not None:
+        return parts
     if syllable_count(tok) <= 1:
         return [tok]
 
@@ -743,6 +855,55 @@ def self_test_syllables() -> int:
     print(f"syllable self-test: {total - len(failed)}/{total} counts, "
           f"{total - len(lossy)}/{total} splits")
     return 1 if bad else 0
+
+
+def self_test_languages() -> int:
+    """Pins the text switches for songs that are not in English (standard library only): JA_SYLLABLES,
+    LANG_SYLLABLES, TEXT_TRANSLIT and LANG_NUMBERS, and that nothing changes with all four off."""
+    global TEXT_TRANSLIT, LANG_NUMBERS, JA_SYLLABLES, LANG_SYLLABLES, TEXT_LANG
+    saved = TEXT_TRANSLIT, LANG_NUMBERS, JA_SYLLABLES, LANG_SYLLABLES, TEXT_LANG
+    chars, cases = set("abcdefghijklmnopqrstuvwxyz'"), []
+
+    def number(n, lang="en"):
+        return {"en": "ninety-nine", "de": "neunundneunzig", "fr": "\u4e5d"}[lang]
+
+    def cut(*words):
+        return "|".join("|".join(syllabify_token(w, None)) for w in words)
+
+    romaji, others = ("shite", "kokoro", "kasetto", "konnichiwa", "mou"), ("krasna", "more", "lyubov", "straße99")
+    try:
+        TEXT_TRANSLIT, LANG_NUMBERS, JA_SYLLABLES, LANG_SYLLABLES = False, False, "off", "off"
+        seen = {}
+        for lang in (None, "english", "japanese", "russian", "german"):
+            set_text_language(lang)
+            seen[lang] = cut(*romaji, *others[:3]), normalize_word(others[3], chars, number_words(number))
+        cases.append(("all off: the language named changes nothing", [k for k in seen if seen[k] != seen[None]], []))
+        for TEXT_TRANSLIT, want in ((False, ["strae", "odz", "cur"]), (True, ["strasse", "lodz", "coeur"])):
+            cases.append((f"letters spelled out: {TEXT_TRANSLIT}",
+                          ["".join(normalize_word(w, chars, number)) for w in ("Straße", "Łódź", "cœur")], want))
+        for LANG_NUMBERS, lang, want in ((False, "german", "ninety-nine"), (True, "german", "neunundneunzig"),
+                                         (True, "french", "ninety-nine"), (True, "en", "ninety-nine")):
+            set_text_language(lang)
+            cases.append((f"numbers {LANG_NUMBERS} {lang}", number_words(number)(99), want))
+        for JA_SYLLABLES, want in (("closed", "shi|te|ko|ko|ro|ka|set|to|kon|ni|chi|wa|mo|u"),
+                                   ("mora", "shi|te|ko|ko|ro|ka|set|to|ko|n|ni|chi|wa|mo|u"),
+                                   ("long", "shi|te|ko|ko|ro|ka|set|to|kon|ni|chi|wa|mou")):
+            set_text_language("Japanese")
+            cases.append((f"romaji {JA_SYLLABLES}", cut(*romaji), want))
+            cases.append((f"romaji {JA_SYLLABLES}: an English word as before", syllabify_token("night", None), ["night"]))
+            cases.append((f"romaji {JA_SYLLABLES}: English that reads as romaji", [len(syllabify_token(w, None)) for w in ("life", "time", "made")],
+                          [1, 1, 2]))
+            set_text_language("english")
+            cases.append((f"romaji {JA_SYLLABLES}: an English song as before", cut(*romaji), seen[None][0][:len(cut(*romaji))]))
+        for LANG_SYLLABLES in ("off", "cyrillic", "all"):
+            set_text_language("russian")
+            cases.append((f"vowel groups {LANG_SYLLABLES}", syllabify_token("krasna", None), ["kras", "na"]))
+            cases.append((f"no silent e {LANG_SYLLABLES}", len(syllabify_token("more", None)), 1 if LANG_SYLLABLES == "off" else 2))
+            set_text_language("spanish")
+            cases.append((f"no silent e, Spanish {LANG_SYLLABLES}", len(syllabify_token("more", None)), 2 if LANG_SYLLABLES == "all" else 1))
+    finally:
+        TEXT_TRANSLIT, LANG_NUMBERS, JA_SYLLABLES, LANG_SYLLABLES, TEXT_LANG = saved
+    return _check_all("languages", cases)
 
 
 # --------------------------------------------------------------------------
@@ -10396,10 +10557,12 @@ def main():
     dict_chars = {k for k in dictionary if len(k) == 1 and (k.isalpha() or k == "'")}
 
     # ---- normalize
+    set_text_language(args.lyrics_language)
+    spell_number = number_words(num2words)
     dropped = set()
     for ln in lines:
         for w in ln.words:
-            w.tokens, w.authored = normalize_display(w.display, dict_chars, num2words)
+            w.tokens, w.authored = normalize_display(w.display, dict_chars, spell_number)
             w.norm = "".join(w.tokens)
             if not w.norm:
                 w.untimed = True
@@ -10568,6 +10731,8 @@ if __name__ == "__main__":
         sys.exit(0)
     if "--self-test-syllables" in sys.argv:
         sys.exit(self_test_syllables())
+    if "--self-test-languages" in sys.argv:
+        sys.exit(self_test_languages())
     if "--self-test-normalize" in sys.argv:
         sys.exit(self_test_normalize())
     if "--self-test-sections" in sys.argv:
@@ -10621,7 +10786,7 @@ if __name__ == "__main__":
     if "--self-test-demucs-switches" in sys.argv:
         sys.exit(self_test_demucs_switches())
     if "--self-test" in sys.argv:
-        sys.exit(max(self_test_syllables(), self_test_normalize(), self_test_sections(), self_test_garbage(),
+        sys.exit(max(self_test_syllables(), self_test_languages(), self_test_normalize(), self_test_sections(), self_test_garbage(),
                      self_test_even_letters(), self_test_estimated(), self_test_spacing(), self_test_late(), self_test_band(),
                      self_test_dup(), self_test_vad_mask(), self_test_w2v_overrides(), self_test_lost_lines(), self_test_lean(),
                      self_test_cache(), self_test_fused(), self_test_espeak(), self_test_separate_only(), self_test_ffmpeg(),
