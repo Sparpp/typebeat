@@ -77,6 +77,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }
         }
 
+        /// <summary>A replay also holds the keys themselves going down and up. They change nothing in the play, so a step passes them.</summary>
+        [Test]
+        public void TestStepsPassTheFramesOfTheKeys()
+        {
+            const char down = TypeBeatReplayFrame.KEY_DOWN;
+            const char up = TypeBeatReplayFrame.KEY_UP;
+
+            AddStep("map", () => map = new[] { line("abc", 0, 12000, 2000, 8000) });
+            watch(() => replay(false, (2200, down), (2201, 'a'), (2300, up), (3100, down), (3101, 'b'), (3200, up), (4000, down), (4001, 'c'), (4100, up)));
+            seekTo(0);
+
+            foreach ((int direction, int typedThen) in new[] { (1, 1), (1, 2), (1, 3), (-1, 2), (-1, 1) })
+            {
+                AddStep(direction > 0 ? "step forward" : "step back", () => watcher.StepFrame(direction));
+                AddUntilStep($"{typedThen} typed", () => typed, () => Is.EqualTo(typedThen));
+            }
+        }
+
         /// <summary>
         /// A failed run shows as failed once its keys are used up. The Conductor's stored stamps lie past the end of this
         /// map, while its keys play within the first line.

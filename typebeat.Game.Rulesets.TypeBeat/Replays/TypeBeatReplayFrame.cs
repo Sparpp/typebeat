@@ -879,5 +879,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// recorder's frame-collapse optimisation is disabled outright.
         /// </summary>
         public override bool IsEquivalentTo(ReplayFrame other) => false;
+
+        /// <summary>Settings, keys and stream ticks are no input to the play, so nothing changes at their frames.</summary>
+        public override bool IsStep => Character is not (CONFIG or CONFIG_EXTENDED or JAPANESE_ALIGNMENT or STREAM_TICK or KEY_DOWN or KEY_UP);
     }
 }

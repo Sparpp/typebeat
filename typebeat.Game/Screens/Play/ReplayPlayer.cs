@@ -259,9 +259,9 @@ namespace typebeat.Game.Screens.Play
         {
             GameplayClockContainer.Stop();
 
-            var frames = playedReplay.Frames;
+            var frames = playedReplay.Frames.Where(f => f.IsStep).ToArray();
 
-            if (frames.Count == 0)
+            if (frames.Length == 0)
                 return;
 
             GameplayClockContainer.Seek(direction < 0
