@@ -2571,9 +2571,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 }
             }
 
-            // Holds follow the half their character lands in; a hold straddling the boundary is dropped.
+            // Holds follow the half their character lands in; a hold straddling the boundary is dropped. The
+            // second word's first letter is held from the word's start, wherever its hold started before.
             var firstHolds = unit.Objects.Holds.Where(h => h.Char < cut && h.EndTime <= boundary).ToArray();
-            var secondHolds = unit.Objects.Holds.Where(h => h.Char >= cut && h.StartTime >= boundary).Select(h => h with { Char = h.Char - cut }).ToArray();
+            var secondHolds = unit.Objects.Holds.Where(h => h.Char >= cut && h.StartTime >= boundary)
+                                  .Select(h => (h.Char == cut ? HoldPlacement.Respanned(h, boundary, h.EndTime) : h) with { Char = h.Char - cut }).ToArray();
 
 
             var units = line.Units.ToList();

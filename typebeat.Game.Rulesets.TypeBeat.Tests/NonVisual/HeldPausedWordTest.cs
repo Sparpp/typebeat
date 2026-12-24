@@ -446,6 +446,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(HeldWord.UsableHolds(wordAt(target)), Is.EqualTo(new[] { held }));
         }
 
+        [Test]
+        public void SplittingAWordKeepsTheHoldOnTheSecondHalfsFirstLetter()
+        {
+            // "remember" divided at 1300 after "re", the 'm' held from a little after the divider.
+            var beatmap = editorWith(new TimedUnit
+            {
+                Text = "remember", StartTime = 1000, EndTime = 2000, Source = TimingSource.Explicit,
+                SyllableBoundaries = new[] { 1300d }, SyllableSplits = new[] { 2 },
+                Objects = new WordObjects { Holds = new[] { new WordHold(2, 1350, 1600) } },
+            });
+            Assert.That(HeldWord.UsableHolds(wordAt(beatmap)), Has.Count.EqualTo(1), "the premise");
+
+            Assert.That(TypeBeatEditorOperations.SplitWord(beatmap, lineAt(beatmap), 0, 0), Is.True);
+
+            Assert.That(lineAt(beatmap).Line.RawText, Is.EqualTo("re member"));
+            Assert.That(HeldWord.UsableHolds(lineAt(beatmap).Line.Units[1]), Is.EqualTo(new[] { new WordHold(0, 1300, 1600) }));
+        }
+
         private sealed class TolerantPair : IEqualityComparer<(double, double)>
         {
             public bool Equals((double, double) x, (double, double) y) => Math.Abs(x.Item1 - y.Item1) < 1e-6 && Math.Abs(x.Item2 - y.Item2) < 1e-6;
