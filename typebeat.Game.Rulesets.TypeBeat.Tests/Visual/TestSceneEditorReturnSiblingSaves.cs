@@ -8,12 +8,15 @@ using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Localisation;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
 using typebeat.Game.Graphics.UserInterfaceV2;
+using typebeat.Game.Localisation;
 using typebeat.Game.Overlays.Dialog;
+using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Screens;
 using typebeat.Game.Screens.Edit;
@@ -132,6 +135,53 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert(everyDifficulty ? "they went with their song" : "they stay for the others", () => storedVocals() == (everyDifficulty ? null : VocalsStem.OGG_FILENAME));
         }
 
+        /// <summary>The importer stored the name as typed in both fields. The romanised box only takes ASCII and dropped the other letters.</summary>
+        [TestCase("Beyonc\u00E9", "Beyonce")]
+        [TestCase("\u591C\u306B\u99C6\u3051\u308B", "")]
+        public void ANameThatIsNotAsciiSurvivesAnotherChangeInSetup(string name, string shown)
+        {
+            AddStep("name the song", () => EditorBeatmap.Metadata.Title = EditorBeatmap.Metadata.TitleUnicode = EditorBeatmap.Metadata.Artist = EditorBeatmap.Metadata.ArtistUnicode = name);
+            showSetup();
+            AddAssert("the romanised box shows what it can", () => metadataBox(EditorSetupStrings.RomanisedTitle).Current.Value == shown);
+
+            AddStep("change the tags", () => metadataBox(BeatmapsetsStrings.ShowInfoMapperTags).Current.Value = "tag");
+            AddAssert("the tags changed", () => EditorBeatmap.Metadata.Tags == "tag");
+            AddAssert("the title kept every letter", () => EditorBeatmap.Metadata.Title == name && EditorBeatmap.Metadata.TitleUnicode == name);
+            AddAssert("and the artist", () => EditorBeatmap.Metadata.Artist == name && EditorBeatmap.Metadata.ArtistUnicode == name);
+
+            AddStep("type a romanised title", () => metadataBox(EditorSetupStrings.RomanisedTitle).Current.Value = "Typed");
+            AddAssert("it is stored", () => EditorBeatmap.Metadata.Title == "Typed" && EditorBeatmap.Metadata.TitleUnicode == name);
+        }
+
+        /// <summary>The romanised box followed the original only up to the first letter that is not ASCII, and kept what it had by then.</summary>
+        [Test]
+        public void ATypedNameIsRomanisedAsAWhole()
+        {
+            AddStep("name it as an import did", () => EditorBeatmap.Metadata.Artist = EditorBeatmap.Metadata.ArtistUnicode = "Beyonc\u00E9");
+            showSetup();
+
+            typeArtist("Beyonce");
+            assertArtist("a name corrected to ASCII is stored so", "Beyonce");
+            typeArtist("B", "Beyonc", "Beyonc\u00E9");
+            assertArtist("the accent is dropped", "Beyonce");
+            typeArtist("Beyonc\u00E9 X");
+            assertArtist("the box follows", "Beyonce X");
+            typeArtist("\u591C", "\u591C\u306B");
+            assertArtist("a name in another script is stored whole", "\u591C\u306B");
+
+            AddStep("romanise it", () => metadataBox(EditorSetupStrings.RomanisedArtist).Current.Value = "Yoru ni");
+            typeArtist("\u591C\u306B\u99C6");
+            assertArtist("a typed romanisation stays", "Yoru ni");
+
+            void typeArtist(params string[] texts) => AddStep($"type {texts[^1]}", () =>
+            {
+                foreach (string text in texts)
+                    metadataBox(EditorSetupStrings.Artist).Current.Value = text;
+            });
+
+            void assertArtist(string description, string expected) => AddAssert(description, () => EditorBeatmap.Metadata.Artist, () => Is.EqualTo(expected));
+        }
+
         [Test]
         public void TheOnlineIdOfARefusedSubmissionSurvivesTheNextSave()
         {
@@ -225,6 +275,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         private ResourcesSection resources() => Editor.ChildrenOfType<ResourcesSection>().Single();
+
+        private FormTextBox metadataBox(LocalisableString caption)
+            => Editor.ChildrenOfType<MetadataSection>().Single().ChildrenOfType<FormTextBox>().Single(b => b.Caption.Equals(caption));
 
         private string? storedVocals() => row(ids[0], b => VocalsStem.FilenameIn(b.BeatmapSet!));
 

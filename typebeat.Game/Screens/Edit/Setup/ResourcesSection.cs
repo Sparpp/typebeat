@@ -917,13 +917,13 @@ namespace typebeat.Game.Screens.Edit.Setup
             if (!string.IsNullOrWhiteSpace(tagArtist))
             {
                 metadata.ArtistUnicode = tagArtist;
-                metadata.Artist = MetadataUtils.StripNonRomanisedCharacters(metadata.ArtistUnicode);
+                metadata.Artist = MetadataUtils.Romanise(metadata.ArtistUnicode);
             }
 
             if (!string.IsNullOrEmpty(tagTitle))
             {
                 metadata.TitleUnicode = tagTitle;
-                metadata.Title = MetadataUtils.StripNonRomanisedCharacters(metadata.TitleUnicode);
+                metadata.Title = MetadataUtils.Romanise(metadata.TitleUnicode);
             }
         }
 

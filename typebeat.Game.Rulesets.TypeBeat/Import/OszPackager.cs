@@ -95,9 +95,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 // The import boundary (backlog 255, backlog 445): backing vocals leave the TYPED lyric
                 // HERE and become the lines' backing vocals, because the decode reads a bracket as a literal mark.
                 // The provenance timing.json written below keeps the aligner's text untouched.
-                string osuText = LyricOsuFormat.GenerateOsu(artist, title, audioFilename, creator, TimingJsonPostProcess.ExtractBackingVocalLines(timingJson),
+                string osuText = LyricOsuFormat.GenerateOsu(MetadataUtils.Romanise(artist), MetadataUtils.Romanise(title), audioFilename, creator, TimingJsonPostProcess.ExtractBackingVocalLines(timingJson),
                     previewTime, audioLeadIn, videoFilename: videoFilename, language: string.IsNullOrEmpty(offeredLanguage) ? null : offeredLanguage,
-                    languages: languageList);
+                    languages: languageList, titleUnicode: title, artistUnicode: artist);
 
                 if (File.Exists(oszPath))
                     File.Delete(oszPath);

@@ -1102,6 +1102,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
+        [TestCase("Beyonc\u00E9", "Beyonce")]
+        [TestCase("\u591C\u306B\u99C6\u3051\u308B", "\u591C\u306B\u99C6\u3051\u308B")]
+        public void AnImportedNameIsStoredAsWrittenAndRomanised(string name, string romanised)
+        {
+            string audioPath = Path.Combine(tempRoot, "A - B.mp3");
+            File.WriteAllText(audioPath, "fake audio");
+
+            string packagePath = Path.Combine(tempRoot, "names.osz");
+            var result = OszPackager.PackageOsz(packagePath, name, name, audioPath, LyricMapImporter.BLANK_TIMING_JSON, string.Empty);
+            Assert.That(result.Success, Is.True, result.Error);
+
+            using var archive = ZipFile.OpenRead(packagePath);
+            var metadata = decode(readEntry(archive.Entries.Single(e => e.FullName.EndsWith(".osu", StringComparison.OrdinalIgnoreCase)))).Metadata;
+
+            Assert.That((metadata.Artist, metadata.ArtistUnicode, metadata.Title, metadata.TitleUnicode), Is.EqualTo((romanised, name, romanised, name)));
+        }
+
         [Test]
         public void ThePackagerRejectsAVideoInTheAudioSlot()
         {

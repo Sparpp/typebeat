@@ -163,8 +163,8 @@ namespace typebeat.Game.Screens.Edit.Setup
             if (string.IsNullOrEmpty(ArtistTextBox.Current.Value))
                 ScheduleAfterChildren(() => GetContainingFocusManager()!.ChangeFocus(ArtistTextBox));
 
-            ArtistTextBox.Current.BindValueChanged(artist => transferIfRomanised(artist.NewValue, RomanisedArtistTextBox));
-            TitleTextBox.Current.BindValueChanged(title => transferIfRomanised(title.NewValue, RomanisedTitleTextBox));
+            ArtistTextBox.Current.BindValueChanged(artist => transferRomanised(artist, RomanisedArtistTextBox));
+            TitleTextBox.Current.BindValueChanged(title => transferRomanised(title, RomanisedTitleTextBox));
 
             foreach (var item in Children.OfType<FormTextBox>())
             {
@@ -221,10 +221,11 @@ namespace typebeat.Game.Screens.Edit.Setup
                 reloadMetadata();
         }
 
-        private void transferIfRomanised(string value, FormTextBox target)
+        /// <summary>The romanised box follows the original until the mapper types a romanisation of their own into it.</summary>
+        private void transferRomanised(ValueChangedEvent<string> original, FormTextBox target)
         {
-            if (MetadataUtils.IsRomanised(value))
-                target.Current.Value = value;
+            if (MetadataUtils.IsRomanised(original.NewValue) || string.IsNullOrEmpty(target.Current.Value) || target.Current.Value == romanised(original.OldValue))
+                target.Current.Value = romanised(original.NewValue);
 
             updateReadOnlyState();
         }
@@ -245,9 +246,9 @@ namespace typebeat.Game.Screens.Edit.Setup
             RomanisedTitleTextBox.ReadOnly = false;
 
             ArtistTextBox.Current.Value = !string.IsNullOrEmpty(metadata.ArtistUnicode) ? metadata.ArtistUnicode : metadata.Artist;
-            RomanisedArtistTextBox.Current.Value = !string.IsNullOrEmpty(metadata.Artist) ? metadata.Artist : MetadataUtils.StripNonRomanisedCharacters(metadata.ArtistUnicode);
+            RomanisedArtistTextBox.Current.Value = romanised(!string.IsNullOrEmpty(metadata.Artist) ? metadata.Artist : metadata.ArtistUnicode);
             TitleTextBox.Current.Value = !string.IsNullOrEmpty(metadata.TitleUnicode) ? metadata.TitleUnicode : metadata.Title;
-            RomanisedTitleTextBox.Current.Value = !string.IsNullOrEmpty(metadata.Title) ? metadata.Title : MetadataUtils.StripNonRomanisedCharacters(metadata.TitleUnicode);
+            RomanisedTitleTextBox.Current.Value = romanised(!string.IsNullOrEmpty(metadata.Title) ? metadata.Title : metadata.TitleUnicode);
             creatorTextBox.Current.Value = metadata.Author.Username;
             difficultyTextBox.Current.Value = Beatmap.BeatmapInfo.DifficultyName;
             sourceTextBox.Current.Value = metadata.Source;
@@ -271,10 +272,10 @@ namespace typebeat.Game.Screens.Edit.Setup
             if (reloading)
                 return;
 
+            Beatmap.Metadata.Artist = romanisedName(RomanisedArtistTextBox, ArtistTextBox, Beatmap.Metadata.Artist, Beatmap.Metadata.ArtistUnicode);
             Beatmap.Metadata.ArtistUnicode = ArtistTextBox.Current.Value;
-            Beatmap.Metadata.Artist = RomanisedArtistTextBox.Current.Value;
+            Beatmap.Metadata.Title = romanisedName(RomanisedTitleTextBox, TitleTextBox, Beatmap.Metadata.Title, Beatmap.Metadata.TitleUnicode);
             Beatmap.Metadata.TitleUnicode = TitleTextBox.Current.Value;
-            Beatmap.Metadata.Title = RomanisedTitleTextBox.Current.Value;
             Beatmap.Metadata.Author.Username = creatorTextBox.Current.Value;
             Beatmap.BeatmapInfo.DifficultyName = difficultyTextBox.Current.Value;
             Beatmap.Metadata.Source = sourceTextBox.Current.Value;
@@ -290,6 +291,29 @@ namespace typebeat.Game.Screens.Edit.Setup
             Beatmap.Metadata.Author.Username, Beatmap.BeatmapInfo.DifficultyName, Beatmap.Metadata.Source, Beatmap.Metadata.Tags);
 
         private readonly record struct MetadataTexts(string ArtistUnicode, string Artist, string TitleUnicode, string Title, string Creator, string DifficultyName, string Source, string Tags);
+
+        /// <summary>
+        /// What a romanised box shows for <paramref name="name"/>. The box takes ASCII only and would drop the other letters, so a name
+        /// that has no romanised spelling leaves it empty.
+        /// </summary>
+        private static string romanised(string name)
+        {
+            string text = MetadataUtils.Romanise(name);
+            return MetadataUtils.IsRomanised(text) ? text : string.Empty;
+        }
+
+        /// <summary>
+        /// The romanised name to store. An import can store one that is not romanised: while both boxes are left alone it stays as it is,
+        /// the same in every difficulty, and an empty box means the original name.
+        /// </summary>
+        private static string romanisedName(FormTextBox box, FormTextBox original, string stored, string storedOriginal)
+        {
+            if (string.IsNullOrWhiteSpace(box.Current.Value))
+                return original.Current.Value;
+
+            bool untouched = box.Current.Value == romanised(stored) && original.Current.Value == (string.IsNullOrEmpty(storedOriginal) ? stored : storedOriginal);
+            return untouched ? stored : box.Current.Value;
+        }
 
         private partial class FormRomanisedTextBox : FormTextBox
         {

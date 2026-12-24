@@ -103,6 +103,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
+        [TestCase("Beyonc\u00E9", "Beyonce")]
+        [TestCase("Don\u2019t Stop", "Don't Stop")]
+        [TestCase("Sm\u00F8rrebr\u00F8d", "Smorrebrod")]
+        [TestCase("\u591C\u306B\u99C6\u3051\u308B", "\u591C\u306B\u99C6\u3051\u308B")]
+        public void ATagThatIsNotAsciiKeepsAllItsLetters(string tag, string romanised)
+        {
+            var metadata = new BeatmapMetadata();
+
+            ResourcesSection.ApplyAudioTrackChange(metadata, "audio.mp3", tag, tag);
+
+            Assert.That((metadata.Artist, metadata.ArtistUnicode, metadata.Title, metadata.TitleUnicode), Is.EqualTo((romanised, tag, romanised, tag)));
+        }
+
         [Test]
         public void UntaggedReplacementFileDoesNotBlankTheMapsMetadata()
         {
