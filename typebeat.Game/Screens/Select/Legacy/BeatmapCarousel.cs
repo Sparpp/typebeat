@@ -1148,10 +1148,9 @@ namespace typebeat.Game.Screens.Select.Legacy
             if (carouselItems?.Any() != true)
                 return false;
 
-            while (randomHistory.Any())
+            for (int index = randomHistory.Count - 1; index >= 0; index--)
             {
-                var previousBeatmap = randomHistory[^1];
-                randomHistory.RemoveAt(randomHistory.Count - 1);
+                var previousBeatmap = randomHistory[index];
 
                 // when going back through rewind history, we may no longer be in the same grouping mode.
                 // the user wants to go back to the beatmap first and foremost, so the most important thing is to find a panel that corresponds to the beatmap.
@@ -1159,8 +1158,11 @@ namespace typebeat.Game.Screens.Select.Legacy
                 var previousBeatmapItem = carouselItems.Where(i => i.Model is GroupedBeatmap gb && gb.Beatmap.Equals(previousBeatmap.Beatmap))
                                                        .MaxBy(i => ((GroupedBeatmap)i.Model).Group == previousBeatmap.Group);
 
+                // Filtered away or deleted: the one before it is next.
                 if (previousBeatmapItem == null)
-                    return false;
+                    continue;
+
+                randomHistory.RemoveRange(index, randomHistory.Count - index);
 
                 if (CurrentSelection is GroupedBeatmap groupedBeatmap)
                 {

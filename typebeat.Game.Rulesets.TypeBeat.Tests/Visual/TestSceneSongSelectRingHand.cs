@@ -189,6 +189,47 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("back on the earlier selection", () => carousel.CurrentBeatmap?.Equals(before) == true);
         }
 
+        [Test]
+        public void TestRewindingPassesOverHiddenSongs()
+        {
+            BeatmapInfo start = null!;
+            BeatmapInfo second = null!;
+
+            AddStep("remember selection", () => start = carousel.CurrentBeatmap!);
+            AddAssert("random picks a mapset", () => carousel.NextRandom());
+            AddUntilStep("the selection moved", () => carousel.CurrentBeatmap?.Equals(start), () => Is.False);
+            AddStep("remember it", () => second = carousel.CurrentBeatmap!);
+            AddAssert("random picks another", () => carousel.NextRandom());
+            AddUntilStep("the selection moved again", () => carousel.CurrentBeatmap?.Equals(second), () => Is.False);
+
+            AddStep("search the one between away", () => search($"title!=\"{second.Metadata.Title}\""));
+            AddUntilStep("it is not in the list", () => liveCards<HandCardMapset>().Count(), () => Is.EqualTo(set_count - 1));
+
+            AddAssert("rewind once", () => carousel.PreviousRandom());
+            AddUntilStep("back at the start", () => carousel.CurrentBeatmap, () => Is.EqualTo(start));
+        }
+
+        [Test]
+        public void TestRewindingWithEverySongHiddenForgetsNothing()
+        {
+            BeatmapInfo start = null!;
+
+            AddStep("remember selection", () => start = carousel.CurrentBeatmap!);
+            AddAssert("random picks a mapset", () => carousel.NextRandom());
+            AddUntilStep("the selection moved", () => carousel.CurrentBeatmap?.Equals(start), () => Is.False);
+
+            AddStep("search the start away", () => search($"title!=\"{start.Metadata.Title}\""));
+            AddUntilStep("it is not in the list", () => liveCards<HandCardMapset>().Count(), () => Is.EqualTo(set_count - 1));
+            AddAssert("nothing to rewind to", () => carousel.PreviousRandom(), () => Is.False);
+
+            AddStep("clear the search", () => search(string.Empty));
+            AddUntilStep("every song is back", () => liveCards<HandCardMapset>().Count(), () => Is.EqualTo(set_count));
+            AddAssert("rewind", () => carousel.PreviousRandom());
+            AddUntilStep("back at the start", () => carousel.CurrentBeatmap, () => Is.EqualTo(start));
+        }
+
+        private void search(string text) => songSelect.ChildrenOfType<FilterControl>().Single().Search(text);
+
         private IEnumerable<T> liveCards<T>() where T : HandCard
             => carousel.ChildrenOfType<T>().Where(c => c.Item != null);
 

@@ -1,0 +1,116 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System.Linq;
+using NUnit.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.Testing;
+using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
+using typebeat.Game.Database;
+using typebeat.Game.Screens.Select.Filter;
+using typebeat.Game.Tests.Visual;
+using Classic = typebeat.Game.Screens.Select.Legacy;
+
+namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
+{
+    /// <summary>
+    /// The classic song select's list of panels.
+    /// </summary>
+    [TestFixture]
+    public partial class TestSceneClassicSongSelectList : ScreenTestScene
+    {
+        private const int set_count = 4;
+
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
+
+        [Resolved]
+        private RealmAccess realm { get; set; } = null!;
+
+        // OsuGame provides this to song select's carousel; the test browser's game base does not.
+        [Cached(typeof(BeatmapStore))]
+        private readonly RealmDetachedBeatmapStore beatmapStore = new RealmDetachedBeatmapStore();
+
+        private Classic.SoloSongSelect songSelect = null!;
+
+        private bool added;
+
+        private Classic.BeatmapCarousel carousel => songSelect.ChildrenOfType<Classic.BeatmapCarousel>().Single();
+
+        [BackgroundDependencyLoader]
+        private void load() => Add(beatmapStore);
+
+        public override void SetUpSteps()
+        {
+            base.SetUpSteps();
+
+            AddStep("add mapsets of two difficulties", () => realm.Write(r =>
+            {
+                if (added)
+                    return;
+
+                added = true;
+
+                var ruleset = r.Find<RulesetInfo>("typebeat")!;
+
+                for (int i = 0; i < set_count; i++)
+                {
+                    var set = new BeatmapSetInfo();
+
+                    foreach (string name in new[] { "Normal", "Hard" })
+                    {
+                        set.Beatmaps.Add(new BeatmapInfo(ruleset, new BeatmapDifficulty(), new BeatmapMetadata { Title = $"list {i}", Artist = "test" })
+                        {
+                            DifficultyName = name,
+                            MD5Hash = $"{i} {name}",
+                            BeatmapSet = set,
+                        });
+                    }
+
+                    r.Add(set);
+                }
+            }));
+
+            openSongSelect(GroupMode.None);
+        }
+
+        public override void TearDownSteps()
+        {
+            base.TearDownSteps();
+            AddStep("stop grouping", () => config.SetValue(OsuSetting.SongSelectGroupMode, GroupMode.None));
+        }
+
+        [Test]
+        public void TestRewindingPassesOverHiddenSongs()
+        {
+            BeatmapInfo start = null!;
+            BeatmapInfo second = null!;
+
+            AddStep("remember selection", () => start = carousel.CurrentBeatmap!);
+            AddAssert("random picks a mapset", () => carousel.NextRandom());
+            AddUntilStep("the selection moved", () => carousel.CurrentBeatmap?.Equals(start), () => Is.False);
+            AddStep("remember it", () => second = carousel.CurrentBeatmap!);
+            AddAssert("random picks another", () => carousel.NextRandom());
+            AddUntilStep("the selection moved again", () => carousel.CurrentBeatmap?.Equals(second), () => Is.False);
+
+            AddStep("search the one between away", () => songSelect.ChildrenOfType<Classic.FilterControl>().Single().Search($"title!=\"{second.Metadata.Title}\""));
+            AddUntilStep("it is not in the list", () => panels().Length, () => Is.EqualTo(set_count - 1));
+
+            AddAssert("rewind once", () => carousel.PreviousRandom());
+            AddUntilStep("back at the start", () => carousel.CurrentBeatmap, () => Is.EqualTo(start));
+        }
+
+        private void openSongSelect(GroupMode grouping)
+        {
+            AddStep("load song select", () =>
+            {
+                config.SetValue(OsuSetting.SongSelectGroupMode, grouping);
+                LoadScreen(songSelect = new Classic.SoloSongSelect());
+            });
+            AddUntilStep("the list is there with a selection", () => songSelect.IsLoaded && carousel.CurrentBeatmap != null && panels().Any());
+        }
+
+        private Classic.PanelBeatmapSet[] panels() => carousel.ChildrenOfType<Classic.PanelBeatmapSet>().Where(p => p.Item != null).ToArray();
+    }
+}
