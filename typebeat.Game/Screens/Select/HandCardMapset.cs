@@ -419,7 +419,7 @@ namespace typebeat.Game.Screens.Select
             // The map may be another one, or the same with changes.
             if (ratedBeatmap != null)
             {
-                ratedBeatmap = VisibleBeatmaps.Value is { Count: 1 } single ? single.Single() : ratedBeatmap;
+                ratedBeatmap = VisibleBeatmaps.Value?.FirstOrDefault(b => b.Equals(ratedBeatmap)) ?? ratedBeatmap;
                 starRating.ShowRatingOf(ratedBeatmap);
             }
 
