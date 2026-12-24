@@ -297,6 +297,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
+        /// <summary>A file that states no end, or one that is only where the singing ends, still gives its last line a tail to be typed in.</summary>
+        [TestCase("")]
+        [TestCase(" dur=\"14.063\"")]
+        public void TheLastLineKeepsItsTailWhenTheFileEndsWithTheSinging(string dur)
+        {
+            string ttml = $"<tt><body{dur}><p begin=\"9.731\" end=\"12.105\">one two</p><p begin=\"12.105\" end=\"14.063\">three four</p></body></tt>";
+
+            Assert.That(TtmlParser.TryParse(ttml, out var lines, out _), Is.True);
+            Assert.That(lines[^1].EndTime, Is.EqualTo(14063 + TimingJsonLoader.LAST_LINE_TAIL_MS).Within(0.001));
+
+            Assert.That(TimingJsonLoader.TryParse(LyricMapImporter.SynthesizeTimingJsonFromTtml(ttml)!, out var imported), Is.True);
+            Assert.That(imported[^1].EndTime, Is.EqualTo(lines[^1].EndTime));
+        }
+
         #endregion
 
         #region Through the timing.json the map is actually built from

@@ -1219,7 +1219,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 return null;
             }
 
-            return SynthesizedTimingJson.Write(ImportSyllables.Apply(lines, language), wordTiming: true, songEndMs: metadata.SongEndMs ?? lines[^1].SingEndTime);
+            return SynthesizedTimingJson.Write(ImportSyllables.Apply(lines, language), wordTiming: true, songEndMs: TtmlParser.SongEndFor(lines, metadata));
         }
     }
 }

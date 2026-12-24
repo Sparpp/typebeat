@@ -102,11 +102,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (!TryParseRaw(ttml, out IReadOnlyList<LyricLine> raw, out metadata, offsetMs, language))
                 return false;
 
-            string timing = SynthesizedTimingJson.Write(raw, wordTiming: true, songEndMs: metadata.SongEndMs ?? raw[^1].SingEndTime);
+            string timing = SynthesizedTimingJson.Write(raw, wordTiming: true, songEndMs: SongEndFor(raw, metadata));
 
             lines = TimingJsonLoader.TryParse(timing, out IReadOnlyList<LyricLine> loaded) ? loaded : raw;
             return lines.Count > 0;
         }
+
+        /// <summary>
+        /// The song end to store with <paramref name="lines"/>: the document's own when it lies past the last sung
+        /// moment, else null. One that ends with the singing would close the last line on
+        /// its last sung moment, without the tail every other import gives it.
+        /// </summary>
+        public static double? SongEndFor(IReadOnlyList<LyricLine> lines, TtmlMetadata metadata)
+            => metadata.SongEndMs > lines[^1].SingEndTime ? metadata.SongEndMs : null;
 
         /// <summary>
         /// Parses <paramref name="ttml"/> into the document's OWN reading: word and line spans as
