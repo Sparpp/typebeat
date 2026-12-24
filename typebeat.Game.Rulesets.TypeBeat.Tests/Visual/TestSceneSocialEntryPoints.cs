@@ -12,9 +12,11 @@ using typebeat.Game.Online;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Online.Chat;
 using typebeat.Game.Online.Multiplayer;
 using typebeat.Game.Online.Rooms;
 using typebeat.Game.Overlays;
+using typebeat.Game.Overlays.BeatmapListing;
 using typebeat.Game.Overlays.Dashboard;
 using typebeat.Game.Overlays.Toolbar;
 using typebeat.Game.Tests.Visual;
@@ -55,6 +57,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             AddAssert("production", () => new TypebeatEndpointConfiguration().MetadataUrl, () => Is.EqualTo("https://typebeat.sh/signalr/metadata"));
             AddAssert("a local server", () => new TypebeatEndpointConfiguration("http://localhost:5089").MetadataUrl, () => Is.EqualTo("http://localhost:5089/signalr/metadata"));
+        }
+
+        /// <summary>
+        /// The language on a map's page is a link to the listing's language filter; it answered that the link type is not supported.
+        /// </summary>
+        [Test]
+        public void TestALanguageLinkOpensTheListingFiltered()
+        {
+            BeatmapListingOverlay listing = null!;
+            int notificationsBefore = 0;
+
+            AddUntilStep("listing loaded", () => (listing = Game.ChildrenOfType<BeatmapListingOverlay>().SingleOrDefault()!) != null);
+            AddStep("click the language", () =>
+            {
+                notificationsBefore = Game.Notifications.UnreadCount.Value;
+                Game.HandleLink(new LinkDetails(LinkAction.FilterBeatmapSetLanguage, SearchLanguage.Japanese));
+            });
+
+            AddUntilStep("listing shown", () => listing.State.Value, () => Is.EqualTo(Visibility.Visible));
+            AddUntilStep("filtered to the language", () => listing.ChildrenOfType<BeatmapListingSearchControl>().SingleOrDefault()?.Language.Value, () => Is.EqualTo(SearchLanguage.Japanese));
+            AddAssert("nothing was refused", () => Game.Notifications.UnreadCount.Value, () => Is.EqualTo(notificationsBefore));
         }
 
         [Test]

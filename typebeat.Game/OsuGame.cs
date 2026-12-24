@@ -528,6 +528,11 @@ namespace typebeat.Game
                     SearchBeatmapSet(argString);
                     break;
 
+                case LinkAction.FilterBeatmapSetLanguage:
+                    if (link.Argument is SearchLanguage language)
+                        waitForReady(() => beatmapListing, _ => beatmapListing.ShowWithLanguageFilter(language));
+                    break;
+
                 // The website doesn't have these pages (yet), so avoid opening a dead browser tab.
                 case LinkAction.OpenWiki:
                 case LinkAction.OpenChangelog:
@@ -541,7 +546,6 @@ namespace typebeat.Game
                 // Online/social link types are not supported in this build. Surface a notification rather than throwing.
                 case LinkAction.OpenChannel:
                 case LinkAction.FilterBeatmapSetGenre:
-                case LinkAction.FilterBeatmapSetLanguage:
                 case LinkAction.Spectate:
                 case LinkAction.JoinRoom:
                     waitForReady(() => Notifications, _ => Notifications.Post(new SimpleNotification
