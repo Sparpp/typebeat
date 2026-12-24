@@ -7,7 +7,6 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using typebeat.Game.Rulesets;
-using typebeat.Game.Rulesets.Judgements;
 using typebeat.Game.Rulesets.Scoring;
 
 namespace typebeat.Game.Screens.Play.HUD.JudgementCounter
@@ -20,8 +19,6 @@ namespace typebeat.Game.Screens.Play.HUD.JudgementCounter
     {
         [Resolved]
         private ScoreProcessor scoreProcessor { get; set; } = null!;
-
-        private readonly Dictionary<HitResult, JudgementCount> results = new Dictionary<HitResult, JudgementCount>();
 
         public IEnumerable<JudgementCount> Counters => counters;
 
@@ -46,9 +43,6 @@ namespace typebeat.Game.Screens.Play.HUD.JudgementCounter
                 };
 
                 counters.Add(judgementCount);
-
-                foreach (var r in group)
-                    results[r.result] = judgementCount;
             }
         }
 
@@ -58,8 +52,11 @@ namespace typebeat.Game.Screens.Play.HUD.JudgementCounter
 
             scoreProcessor.OnResetFromReplayFrame += updateAllCountsFromReplayFrame;
             scoreProcessor.ResultsUpdated += updateAllCounts;
-            scoreProcessor.NewJudgement += judgement => updateCount(judgement, false);
-            scoreProcessor.JudgementReverted += judgement => updateCount(judgement, true);
+
+            // Read from the score rather than counted here: one judgement can add several results (a
+            // Japanese character adds one for each key it was typed with).
+            scoreProcessor.NewJudgement += _ => updateAllCounts();
+            scoreProcessor.JudgementReverted += _ => updateAllCounts();
         }
 
         private bool hasUpdatedCountsFromReplayFrame;
@@ -75,30 +72,20 @@ namespace typebeat.Game.Screens.Play.HUD.JudgementCounter
 
         private void updateAllCounts()
         {
-            // Accumulated, not assigned, because a ruleset may fold several stored results into one
-            // displayed counter (Ruleset.GetDisplayResultFor). Zeroing first keeps this the absolute
-            // set it has always been. Refresh from the account after seeking or amending a result.
+            // Accumulated because a ruleset may fold several stored results into one displayed counter
+            // (Ruleset.GetDisplayResultFor).
             foreach (var counter in counters)
-                counter.ResultCount.Value = 0;
-
-            foreach (var kvp in scoreProcessor.Statistics)
             {
-                if (!results.TryGetValue(rulesetInstance.GetDisplayResultFor(kvp.Key), out var count))
-                    continue;
+                int total = 0;
 
-                count.ResultCount.Value += kvp.Value;
+                foreach (var kvp in scoreProcessor.Statistics)
+                {
+                    if (counter.Types.Contains(rulesetInstance.GetDisplayResultFor(kvp.Key)))
+                        total += kvp.Value;
+                }
+
+                counter.ResultCount.Value = total;
             }
-        }
-
-        private void updateCount(JudgementResult judgement, bool revert)
-        {
-            if (!results.TryGetValue(rulesetInstance.GetDisplayResultFor(judgement.Type), out var count))
-                return;
-
-            if (revert)
-                count.ResultCount.Value--;
-            else
-                count.ResultCount.Value++;
         }
     }
 }
