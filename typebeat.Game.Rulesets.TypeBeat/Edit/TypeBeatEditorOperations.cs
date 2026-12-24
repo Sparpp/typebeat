@@ -1276,7 +1276,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 wordCountChanged |= originals.Pending.Count > 0 || line.UnromanisedWords.Count > 0;
             }
             else
-                candidate = rebuild(line, rawText: normalized, units: units);
+                candidate = rebuild(line, rawText: normalized, units: units,
+                    originals: tokens.Length != line.Units.Count ? (line.Original, replacedPending(line.UnromanisedWords, units, carriedFrom)) : null);
 
             candidate = normalizeOriginalSubdivisions(editorBeatmap, candidate);
             editorBeatmap.BeginChange();
@@ -1333,6 +1334,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             syncGranularity(editorBeatmap, keepAuthoredWords: true);
             editorBeatmap.EndChange();
         }
+
+        /// <summary>
+        /// Unromanised words at their places among <paramref name="units"/>, a text commit's words, each naming the word it was
+        /// in <paramref name="carriedFrom"/> (null for a new one): still between the kept words they stood between, and by time
+        /// among the new words there.
+        /// </summary>
+        private static IReadOnlyList<UnromanisedWord> replacedPending(IReadOnlyList<UnromanisedWord> pending, IReadOnlyList<TimedUnit> units, int?[] carriedFrom)
+            => pending.Select(word =>
+            {
+                int position = Array.FindLastIndex(carriedFrom, old => old < word.Position) + 1;
+                int next = Array.FindIndex(carriedFrom, old => old >= word.Position);
+
+                while (position < (next < 0 ? units.Count : next) && units[position].StartTime < word.StartTime)
+                    position++;
+
+                return word with { Position = position };
+            }).ToArray();
 
         /// <summary>
         /// Carries word objects across a text commit that rebuilt the units: words are matched by the

@@ -296,5 +296,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(lineAt(editorBeatmap, 0).Line.Units.Select(u => u.Original), Is.All.Null);
             Assert.That(OriginalTextFormatTest.Encode(editorBeatmap), Does.Not.Contain("original"));
         }
+
+        [Test]
+        public void AddingOrDeletingWordsInTheLineBoxKeepsAnUnromanisedWordsPlace()
+        {
+            // "alpha" 1000-1800, an unromanised word at 1800, "beta" 1900-2800.
+            var added = withUnromanised();
+            Assert.That(TypeBeatEditorOperations.SetLineText(added, lineAt(added, 0), "new alpha beta"), Is.True);
+            Assert.That(lineAt(added, 0).Line.UnromanisedWords.Single().Position, Is.EqualTo(2), "still after alpha");
+
+            var deleted = withUnromanised();
+            Assert.That(TypeBeatEditorOperations.SetLineText(deleted, lineAt(deleted, 0), "beta"), Is.True);
+            Assert.That(lineAt(deleted, 0).Line.UnromanisedWords.Single().Position, Is.EqualTo(0), "still before beta");
+
+            static EditorBeatmap withUnromanised()
+            {
+                var editorBeatmap = createBeatmap();
+                var hit = lineAt(editorBeatmap, 0);
+
+                hit.Line = new LyricLine
+                {
+                    RawText = hit.Line.RawText, StartTime = hit.Line.StartTime, EndTime = hit.Line.EndTime, SingEndTime = hit.Line.SingEndTime,
+                    Units = hit.Line.Units, UnromanisedWords = new[] { new UnromanisedWord(1, "日", 1800, 1880) },
+                };
+                return editorBeatmap;
+            }
+        }
+
     }
 }
