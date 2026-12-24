@@ -1301,6 +1301,23 @@ namespace typebeat.Game.Screens.Edit
             if (onlineId > 0)
                 own.BeatmapSetInfo.OnlineID = onlineId;
 
+            // The same for each difficulty: a lookup may have found them online since, although the submission looked failed. The next
+            // submission would replace the online ones otherwise.
+            realm.Run(r =>
+            {
+                foreach (var difficulty in own.BeatmapSetInfo.Beatmaps.Append(own.BeatmapInfo))
+                {
+                    var stored = r.Find<BeatmapInfo>(difficulty.ID);
+
+                    if (stored == null || stored.OnlineID <= 0)
+                        continue;
+
+                    difficulty.OnlineID = stored.OnlineID;
+                    difficulty.OnlineMD5Hash = stored.OnlineMD5Hash;
+                    difficulty.LastOnlineUpdate = stored.LastOnlineUpdate;
+                }
+            });
+
             Beatmap.Value = own;
         }
 

@@ -110,6 +110,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the set kept its online ID", () => row(ids[0], b => b.BeatmapSet!.OnlineID) == online_id);
         }
 
+        /// <summary>
+        /// A submission can have reached the website although it looked failed here. A lookup then links the difficulties while the
+        /// submission screen is open.
+        /// </summary>
+        [Test]
+        public void TheOnlineIdsOfTheDifficultiesSurviveTheNextSave()
+        {
+            leaveAndReturn(() => database.Write(r =>
+            {
+                r.Find<BeatmapInfo>(ids[0])!.OnlineID = 555;
+                r.Find<BeatmapInfo>(ids[0])!.OnlineMD5Hash = "online";
+                r.Find<BeatmapInfo>(ids[1])!.OnlineID = 556;
+            }));
+
+            AddStep("save", () => Assert.That(Editor.Save(), Is.True));
+            AddAssert("the difficulties kept their online IDs", () => ids.Select(id => row(id, b => b.OnlineID)), () => Is.EqualTo(new[] { 555, 556, -1 }));
+            AddAssert("and what was online", () => row(ids[0], b => b.OnlineMD5Hash), () => Is.EqualTo("online"));
+        }
+
         /// <summary>The difficulty switched to is picked from the set the changes were made in, and saving it writes the whole set.</summary>
         [Test]
         public void ADiscardedTitleStaysDiscarded()
