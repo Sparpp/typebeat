@@ -740,6 +740,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                     if (state.ActiveLine.Value == HitObject)
                         state.SetBackingSelection(groupIndices.Length > 0 ? groupIndices : new[] { dragStartIndex }, dragStartIndex);
+                    else
+                        state.SelectLineAtBackingWord(HitObject, dragStartIndex);
 
                     return;
                 }
@@ -793,7 +795,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 dragIndex = index;
                 strip.draggedBacking = (HitObject, index);
 
-                if (state.ActiveLine.Value == HitObject && state.SelectedBackingIndex.Value != index)
+                // Another line becomes the active one only when the drag ends, and takes the word waiting for it then.
+                if (state.ActiveLine.Value != HitObject)
+                    state.SelectLineAtBackingWord(HitObject, index);
+                else if (state.SelectedBackingIndex.Value != index)
                     state.SelectBackingWord(index);
             }
 

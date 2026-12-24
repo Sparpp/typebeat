@@ -863,6 +863,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("ooh is still there", () => TypeBeatEditorOperations.BackingVocalText(lineAt(0).Line).Replace("|", string.Empty), () => Is.EqualTo("ooh"));
         }
 
+        [Test]
+        public void TestDraggingABackingWordOfAnotherLinePastItsNeighbourSelectsIt()
+        {
+            selectLine(1);
+            showOnStrip(2000);
+            dragBy("ooh past yeah", () => strip().BackingBlockOf(lineAt(0), 0),
+                () => new Vector2(strip().ToScreenSpace(new Vector2(strip().PositionOf(2200), 0)).X - strip().ToScreenSpace(new Vector2(strip().PositionOf(1000), 0)).X, 0));
+
+            AddAssert("they swapped places", () => lineAt(0).Line.BackingVocals.Select(w => w.Text), () => Is.EqualTo(new[] { "yeah", "ooh" }));
+            AddUntilStep("line 0 is active", () => state().ActiveLine.Value == lineAt(0));
+            AddAssert("ooh is selected", () => state().SelectedBackingIndices, () => Is.EquivalentTo(new[] { 1 }));
+
+            AddStep("press Delete", () => InputManager.Key(Key.Delete));
+            AddAssert("ooh went", () => lineAt(0).Line.BackingVocals.Select(w => w.Text), () => Is.EqualTo(new[] { "yeah" }));
+        }
+
         private void selectBothLines()
         {
             AddStep("select both lines", () =>
