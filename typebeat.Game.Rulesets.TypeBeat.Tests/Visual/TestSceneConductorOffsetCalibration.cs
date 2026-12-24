@@ -39,6 +39,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddStep("finish a play typed ahead of the song", () => statics.SetValue(Static.LastLocalUserScore, (ScoreInfo?)new ScoreInfo
             {
+                Ruleset = new TypeBeatRuleset().RulesetInfo,
                 Mods = conductor ? new Mod[] { new TypeBeatModPuppeteer() } : Array.Empty<Mod>(),
                 HitEvents = Enumerable.Range(0, 60).Select(_ => new HitEvent(-70, 1, HitResult.Great, new TypeBeatCharObject(), null, null)).ToList(),
             }));
