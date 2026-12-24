@@ -177,7 +177,16 @@ namespace typebeat.Game.Overlays.BeatmapSet.Buttons
         private void attemptStart()
         {
             if (Preview?.Start() != true)
+            {
+                // it has loaded without its audio: let go of it, so that the next press asks for it again.
+                if (Preview?.LoadState >= LoadState.Ready)
+                {
+                    Preview.Expire();
+                    Preview = null;
+                }
+
                 playing.Value = false;
+            }
         }
     }
 }
