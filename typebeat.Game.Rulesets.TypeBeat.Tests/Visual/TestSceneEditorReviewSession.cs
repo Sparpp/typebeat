@@ -557,6 +557,57 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the listing holds it", () => reviews.List!.Reviews.Single(r => r.Id == before.Id), () => Is.SameAs(reviews.Selected));
         }
 
+        /// <summary>
+        /// Moving a sent flag withdraws it and keeps its copy unsent. When the withdrawal's answer never arrives, the listing
+        /// says whether it was done: the flag is left exactly once.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TestAMovedFlagIsLeftOnceWhenTheAnswerIsLost(bool withdrawn)
+        {
+            haveOwnSentFlag();
+
+            AddStep("the connection drops during the withdrawal", () => server.Refuse = request =>
+            {
+                if (request is WithdrawMapReviewFlagRequest withdraw && withdrawn)
+                    server.List.Reviews.ForEach(r => r.Flags.RemoveAll(f => f.Id == withdraw.FlagId));
+
+                // The listing can't be read either until the connection is back.
+                return new WebException(@"timed out", WebExceptionStatus.Timeout);
+            });
+            AddStep("move the flag", () => reviews.MoveSent(9100, ReviewTestSetup.CreateDraft()));
+            AddUntilStep("both failed", () => !reviews.IsBusy.Value && reviews.FetchState.Value == ReviewFetchState.Failed);
+            AddAssert("the copy is kept meanwhile", () => reviews.UnsentCount, () => Is.EqualTo(1));
+
+            AddStep("the connection is back", () => server.Refuse = null);
+            refresh();
+            AddAssert(withdrawn ? "the copy is left" : "the copy is gone, the flag is still sent", () => reviews.UnsentCount, () => Is.EqualTo(withdrawn ? 1 : 0));
+            AddAssert("and the draft file says the same", () => new ReviewDraftStore(storage!).Load(DummyAPIAccess.DUMMY_USER_ID, ReviewTestSetup.SET_ID)?.Flags.Count ?? 0,
+                () => Is.EqualTo(withdrawn ? 1 : 0));
+
+            refresh();
+            AddAssert("nor does another listing change it", () => reviews.UnsentCount, () => Is.EqualTo(withdrawn ? 1 : 0));
+        }
+
+        [Test]
+        public void TestAMovedFlagStaysSentWhenTheWithdrawalIsRefused()
+        {
+            haveOwnSentFlag();
+
+            AddStep("the server refuses", () => server.Refuse = r => r is WithdrawMapReviewFlagRequest ? ReviewTestSetup.Refusal(HttpStatusCode.TooManyRequests, @"Too fast.") : null);
+            AddStep("move the flag", () => reviews.MoveSent(9100, ReviewTestSetup.CreateDraft()));
+            AddUntilStep("write finished", () => !reviews.IsBusy.Value);
+            AddAssert("no copy is left", () => reviews.UnsentCount, () => Is.Zero);
+            AddAssert("nothing was read again for it", () => server.RequestsOf<GetMapReviewsRequest>().Count(), () => Is.EqualTo(1));
+        }
+
+        private void haveOwnSentFlag()
+        {
+            AddStep("have a sent flag", () => server.List.Reviews.Add(ReviewTestSetup.CreateReview(600, DummyAPIAccess.DUMMY_USER_ID, ReviewTestSetup.CreateFlag(9100))));
+            startSession();
+            AddAssert("placing starts", () => reviews.StartPlacing());
+        }
+
         [Test]
         public void TestDraftsArePerUserAndDroppedOnANewRound()
         {

@@ -203,6 +203,12 @@ namespace typebeat.Game.Screens.Edit.Review
         private IEditorReviewHost? host;
 
         /// <summary>
+        /// Moved copies of sent flags whose withdrawal was never answered (see <see cref="MoveSent"/>), by the copy's key: the
+        /// server id of the flag each is a copy of. The next listing read says whether it was withdrawn.
+        /// </summary>
+        private readonly Dictionary<long, long> unansweredMoves = new Dictionary<long, long>();
+
+        /// <summary>
         /// The set the session is about; -1 until an editor attaches.
         /// </summary>
         private long setId = -1;
@@ -478,6 +484,7 @@ namespace typebeat.Game.Screens.Edit.Review
             fetchState.Value = ReviewFetchState.Loaded;
 
             reconcileDrafts(list.VersionNo);
+            settleUnansweredMoves(list);
             recordBases(list);
 
             switch (mode.Value)
@@ -934,6 +941,9 @@ namespace typebeat.Game.Screens.Edit.Review
             if (submitting != null && submitting.Keys.Contains(key))
                 submitting.Edited.Add(key);
 
+            // Changed since it was moved: it is no longer only a copy, so it is kept either way.
+            unansweredMoves.Remove(key);
+
             flag.Id = 0;
             flag.LocalId = key;
             flag.Converted = false;
@@ -1101,7 +1111,9 @@ namespace typebeat.Game.Screens.Edit.Review
         /// <remarks>
         /// The copy is kept before the withdrawal is sent, so nothing is lost when its answer never arrives (the editor
         /// closed, or the player changed, while it was in flight). It is taken away again when the server refuses the
-        /// withdrawal, so the flag is not left both sent and unsent.
+        /// withdrawal, so the flag is not left both sent and unsent. When the withdrawal fails without an answer (the
+        /// connection dropped), the server may have done it: the listing is read again, and the copy is taken away only if
+        /// that still has the flag.
         /// </remarks>
         /// <returns>Whether the move was started.</returns>
         public bool MoveSent(long flagId, APIMapReviewFlag moved)
@@ -1121,8 +1133,36 @@ namespace typebeat.Game.Screens.Edit.Review
             if (key == 0)
                 return false;
 
-            runWrite(new WithdrawMapReviewFlagRequest(setId, flagId), replaceReview, EditorReviewStrings.FlagMoved, failed: () => removeDraft(key, false));
+            runWrite(new WithdrawMapReviewFlagRequest(setId, flagId), replaceReview, EditorReviewStrings.FlagMoved, failed: e =>
+            {
+                if (certainlyNotDone(e))
+                {
+                    removeDraft(key, false);
+                    return;
+                }
+
+                unansweredMoves[key] = flagId;
+                Refresh();
+            });
             return true;
+        }
+
+        /// <summary>
+        /// Takes away the moved copies whose flag <paramref name="list"/> still has: those were not withdrawn after all.
+        /// </summary>
+        private void settleUnansweredMoves(APIMapReviewList list)
+        {
+            if (unansweredMoves.Count == 0)
+                return;
+
+            var moves = unansweredMoves.ToArray();
+            unansweredMoves.Clear();
+
+            foreach (var (key, flagId) in moves)
+            {
+                if (list.Reviews.Any(r => r.Flags.Any(f => f.Id == flagId)))
+                    removeDraft(key, false);
+            }
         }
 
         /// <summary>
@@ -1200,9 +1240,10 @@ namespace typebeat.Game.Screens.Edit.Review
         /// <param name="notFound">What the player is told when the server no longer has what it was about; by default,
         /// that the review or flag no longer exists.</param>
         /// <param name="orphaned">What its answer changes when it arrives after the session let go of the write.</param>
-        /// <param name="failed">What a refusal undoes, while the session still follows the write.</param>
+        /// <param name="failed">What a failure undoes, while the session still follows the write. The server may have done the
+        /// write all the same (see <see cref="certainlyNotDone"/>).</param>
         private void runWrite<T>(APIRequest<T> request, Action<T> apply, LocalisableString done, string? notFound = null, Action<T>? orphaned = null,
-                                 Action? failed = null)
+                                 Action<Exception>? failed = null)
             where T : class
         {
             long requestedFor = userId;
@@ -1242,7 +1283,7 @@ namespace typebeat.Game.Screens.Edit.Review
                 if (e is OperationCanceledException)
                     return;
 
-                failed?.Invoke();
+                failed?.Invoke(e);
 
                 // The server's "not found" is not written for the player; the review or flag went away elsewhere
                 // (withdrawn, deleted by a moderator, or the set hidden).
@@ -1449,6 +1490,7 @@ namespace typebeat.Game.Screens.Edit.Review
             fetchState.Value = ReviewFetchState.Idle;
 
             drafts.Clear();
+            unansweredMoves.Clear();
             draftsLoaded = false;
             draftsRound = 0;
             clearDraftHistory();
@@ -1514,6 +1556,16 @@ namespace typebeat.Game.Screens.Edit.Review
             => e is APIException { StatusCode: HttpStatusCode.NotFound }
                // A body without an error message arrives as the bare status name.
                || (e is WebException && e.Message == nameof(HttpStatusCode.NotFound));
+
+        /// <summary>
+        /// Whether a failed write surely changed nothing on the server: it was refused, or never sent. After any other failure
+        /// (a timeout, a dropped connection) the server may have done it without the answer arriving.
+        /// </summary>
+        private static bool certainlyNotDone(Exception e)
+            => (e is APIException { StatusCode: HttpStatusCode code } && (int)code >= 400 && (int)code < 500)
+               || isNotFound(e)
+               || e is APIAccess.WebRequestFlushedException
+               || (e is WebException && e.Message == APIAccess.NOT_LOGGED_IN_MESSAGE);
 
         /// <summary>
         /// The server's own words when it sent some, otherwise a general apology.
