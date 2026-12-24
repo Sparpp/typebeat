@@ -293,6 +293,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// word survives only in the line's original. A document with nothing to romanise is
         /// returned VERBATIM, and any parse problem returns the input unchanged (any other failure
         /// too, logged as an error).</para>
+        ///
+        /// <para>A word with nothing to type or romanise (a lone music note, a heart) leaves words[] on every line,
+        /// romanised or not: the line text loses it on decode, and one entry too many there costs the whole line its
+        /// aligned times.</para>
         /// </summary>
         public static string RomaniseLines(string timingJson, string? language)
         {
@@ -315,8 +319,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                     bool needs(string? s) => LyricOriginals.CarriesOriginal(s) || Romaniser.NeedsRomanising(s, language);
 
+                    bool freestyle = line["freestyle"] is JsonValue flag && flag.TryGetValue(out bool on) && on;
+
                     if (!needs(text) && (words == null || !words.OfType<JsonObject>().Any(w => w["text"] is JsonValue v && v.TryGetValue(out string? t) && needs(t))))
+                    {
+                        if (words != null && dropEmptyWords(line, text, words, freestyle))
+                            changed = true;
+
                         continue;
+                    }
 
                     changed = true;
                     string[] sourceTokens = LyricOriginals.CollapseWhitespace(text).Split(' ');
@@ -333,7 +344,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     }
 
                     bool byLineTokens = words.Count == sourceTokens.Length;
-                    var expanded = new JsonArray();
+                    var expanded = new List<JsonObject>();
 
                     for (int i = 0; i < words.Count; i++)
                     {
@@ -344,18 +355,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                             ? sourceTokens[i]
                             : sourceWord["text"] is JsonValue value && value.TryGetValue(out string? raw) ? raw ?? string.Empty : string.Empty;
 
-                        foreach (JsonObject part in splitJapaneseTimedWord(sourceWord, source, language))
-                            expanded.Add(part);
+                        expanded.AddRange(splitJapaneseTimedWord(sourceWord, source, language));
                     }
 
-                    line["words"] = expanded;
+                    var kept = new JsonArray();
+                    line["words"] = kept;
                     var typed = new List<string>();
                     bool anyFlagged = false;
 
-                    foreach (JsonNode? entry in expanded)
+                    foreach (JsonObject word in expanded)
                     {
-                        if (entry is not JsonObject word)
-                            continue;
 
                         string source = word["text"] is JsonValue wv && wv.TryGetValue(out string? wt) ? wt ?? string.Empty : string.Empty;
 
@@ -368,9 +377,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                             setAfterText(word, romanised.Original);
                             word.Remove("syllables");
                             word.Remove("split_chars");
+                            kept.Add(word);
                             continue;
                         }
 
+                        if (holdsNothing(romanised.Text) && word["original"] == null)
+                            continue;
+
+                        kept.Add(word);
                         word["text"] = romanised.Text;
 
                         if (romanised.Original != null)
@@ -402,6 +416,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 return timingJson;
             }
         }
+
+        /// <summary>
+        /// Takes the words with nothing to type out of a line that needs no romanising, and out of its text where the
+        /// two pair. A line of nothing else is left for the loader to drop. False when it has no such word.
+        /// </summary>
+        private static bool dropEmptyWords(JsonObject line, string text, JsonArray words, bool freestyle)
+        {
+            bool isEmpty(JsonNode? node)
+                => node is JsonObject word && word["original"] == null && word["text"] is JsonValue value && value.TryGetValue(out string? source)
+                   && holdsNothing(Typeability.Normalize(source ?? string.Empty, keepFreestyleMarkers: freestyle, keepSplitMarkers: true));
+
+            if (!words.Any(isEmpty) || words.All(isEmpty))
+                return false;
+
+            string[] tokens = LyricOriginals.CollapseWhitespace(text).Split(' ');
+
+            if (tokens.Length == words.Count)
+                line["text"] = string.Join(' ', tokens.Where((_, i) => !isEmpty(words[i])));
+
+            line["words"] = new JsonArray(words.Where(w => !isEmpty(w)).Select(w => w?.DeepClone()).ToArray());
+            return true;
+        }
+
+        /// <summary>Whether a normalized word is stored as nothing at all (pipes are authoring marks, not text).</summary>
+        private static bool holdsNothing(string normalized) => normalized.Trim(Typeability.SPLIT_MARKER).Length == 0;
 
         /// <summary>
         /// A timed Japanese phrase may arrive as one aligner word with its pieces listed as

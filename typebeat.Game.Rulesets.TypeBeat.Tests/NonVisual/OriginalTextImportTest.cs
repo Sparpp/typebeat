@@ -327,6 +327,43 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         #endregion
 
+        #region Aligned times kept
+
+        /// <summary>The aligner writes one word per token, a lone symbol included, and the line text loses the symbol on decode.</summary>
+        [Test]
+        public void ALineWithALoneSymbolKeepsItsAlignedTimes()
+        {
+            const string json = "{\"version\":2,\"lines\":[{\"text\":\"♪ hello ♪ world\",\"start_ms\":1000,\"end_ms\":3000,\"words\":["
+                                + "{\"text\":\"♪\",\"start_ms\":1000,\"end_ms\":1000,\"untimed\":true},{\"text\":\"hello\",\"start_ms\":1000,\"end_ms\":1400},"
+                                + "{\"text\":\"♪\",\"start_ms\":1400,\"end_ms\":1400,\"untimed\":true},{\"text\":\"world\",\"start_ms\":2500,\"end_ms\":2900}]}]}";
+
+            var line = load(afterAligner(json, null)).Single();
+
+            Assert.That(line.RawText, Is.EqualTo("hello world"));
+            Assert.That(line.Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (1000.0, 1400.0), (2500, 2900) }));
+
+            // A bracketed word beside the symbol still becomes a backing vocal at its own time.
+            var bracketed = load(afterAligner(json.Replace("hello", "(hello)"), null)).Single();
+            Assert.That(bracketed.Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (2500.0, 2900.0) }));
+            Assert.That(bracketed.BackingVocals, Is.EqualTo(new[] { new BackingVocal("hello", 1000, 1400) }));
+        }
+
+        /// <summary>Japanese is cut at its dictionary words, where a heart touching the last one becomes a word of its own.</summary>
+        [Test]
+        public void AJapaneseLineEndingInAHeartKeepsItsAlignedTimes()
+        {
+            const string json = "{\"version\":2,\"lines\":[{\"text\":\"君が好き♡\",\"start_ms\":1000,\"end_ms\":3000,\"words\":[{\"text\":\"君が好き♡\",\"start_ms\":1000,\"end_ms\":3000,\"syllables\":["
+                                + "{\"text\":\"君\",\"start_ms\":1000,\"end_ms\":1200},{\"text\":\"が\",\"start_ms\":1200,\"end_ms\":2300},{\"text\":\"好\",\"start_ms\":2300,\"end_ms\":2600},"
+                                + "{\"text\":\"き\",\"start_ms\":2600,\"end_ms\":2900},{\"text\":\"♡\",\"start_ms\":2900,\"end_ms\":3000}]}]}]}";
+
+            var line = load(afterAligner(json, "japanese")).Single();
+
+            Assert.That(line.RawText, Is.EqualTo("kimi ga suki"));
+            Assert.That(line.Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (1000.0, 1200.0), (1200, 2300), (2300, 2900) }));
+        }
+
+        #endregion
+
         #region Flagged words
 
         [Test]
