@@ -715,9 +715,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         if (!placing)
                             break;
 
-                        // Ctrl and Shift on a word of the active line select words as they do outside review, so several can
+                        // Ctrl (Command) and Shift on a word of the active line select words as they do outside review, so several can
                         // have their flags copied or pasted onto; such a click flags nothing.
-                        if ((e.ControlPressed || e.ShiftPressed) && selectWith(e, pressed))
+                        if ((e.ControlPressed || e.SuperPressed || e.ShiftPressed) && selectWith(e, pressed))
                             break;
 
                         select(pressed);
@@ -967,7 +967,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 state.DropSection();
 
-                if (e.ControlPressed)
+                if (e.ControlPressed || e.SuperPressed)
                     state.ToggleUnit(pick.UnitIndex);
                 else if (state.SelectedUnitIndex.Value >= 0)
                     state.SelectUnitRange(state.SelectedUnitIndex.Value, pick.UnitIndex);
