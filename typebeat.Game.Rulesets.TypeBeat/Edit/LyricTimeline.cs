@@ -1843,10 +1843,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // at, and it is the natural promotion of "this syllable boundary is really a word
                 // boundary". Alt is free on this surface: the compose screen uses it only to SUPPRESS
                 // its typing hotkeys, and no other timeline gesture claims it.
-                if (e.AltPressed && !state.RefuseDuringTapPass() && TypeBeatEditorOperations.SplitWord(editorBeatmap, hitObject, unitIndex, boundaryIndex))
-                    return true;
+                if (e.AltPressed && !state.RefuseDuringTapPass())
+                    TypeBeatEditorOperations.SplitWord(editorBeatmap, hitObject, unitIndex, boundaryIndex);
 
-                // Pull selection to this word so the detail panel / subdivide button target it.
+                // Pull selection to this word so the detail panel / subdivide button target it. After a split that is its
+                // first half; the words behind it have moved up one, and a selection left there would be on another word.
                 strip.selectWord(hitObject, unitIndex);
 
                 return true;

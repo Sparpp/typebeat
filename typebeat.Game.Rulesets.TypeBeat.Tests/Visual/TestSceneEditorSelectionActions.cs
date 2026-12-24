@@ -879,6 +879,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("ooh went", () => lineAt(0).Line.BackingVocals.Select(w => w.Text), () => Is.EqualTo(new[] { "yeah" }));
         }
 
+        [Test]
+        public void TestSplittingAWordWithAltClickSelectsIt()
+        {
+            selectLine(1);
+            AddStep("subdivide apple, select pie", () =>
+            {
+                TypeBeatEditorOperations.AddSyllableBoundary(EditorBeatmap, lineAt(1), 1, 3700);
+                state().SelectUnit(2);
+            });
+            showOnStrip(3700);
+            AddStep("Alt+click apple's subdivision", () =>
+            {
+                InputManager.MoveMouseTo(strip().SyllableHandleOf(lineAt(1), 1, 0));
+                InputManager.PressKey(Key.AltLeft);
+                InputManager.Click(MouseButton.Left);
+                InputManager.ReleaseKey(Key.AltLeft);
+            });
+            AddAssert("apple is two words", () => lineAt(1).Line.Units.Select(u => u.Text), () => Is.EqualTo(new[] { "red", "ap", "ple", "pie" }));
+            AddAssert("the first of them is selected", () => state().SelectedUnitIndices, () => Is.EquivalentTo(new[] { 1 }));
+        }
+
         private void selectBothLines()
         {
             AddStep("select both lines", () =>
