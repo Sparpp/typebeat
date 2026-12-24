@@ -263,6 +263,9 @@ namespace typebeat.Game.Skinning
             jsonContent = jsonContent.Replace(@"typebeat.Game.Screens.Play.HUD.PerformancePointsCounter", @"typebeat.Game.Skinning.Triangles.TrianglesPerformancePointsCounter");
             jsonContent = jsonContent.Replace(@"typebeat.Game.Screens.Play.HUD.UnstableRateCounter", @"typebeat.Game.Skinning.Triangles.TrianglesUnstableRateCounter");
 
+            // ...and components the game no longer has, which would otherwise fail the whole layout.
+            jsonContent = RemovedSkinComponents.Drop(jsonContent);
+
             try
             {
                 // First attempt to deserialise using the new SkinLayoutInfo format
