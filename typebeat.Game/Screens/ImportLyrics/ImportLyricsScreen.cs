@@ -238,12 +238,13 @@ namespace typebeat.Game.Screens.ImportLyrics
                                         Text = "import a song",
                                         Font = OsuFont.TorusAlternate.With(size: 32, weight: FontWeight.SemiBold),
                                     },
-                                    new OsuSpriteText
+                                    new OsuTextFlowContainer(t => t.Font = OsuFont.Default.With(size: 16))
                                     {
+                                        RelativeSizeAxes = Axes.X,
+                                        AutoSizeAxes = Axes.Y,
                                         Text = "drop an audio file (.mp3/.ogg/.wav) or video (.mp4, needs ffmpeg) in the game window, "
                                                + "plus a lyrics file (.txt/.lrc/.elrc/.ttml)",
                                         Colour = colourProvider.Content2,
-                                        Font = OsuFont.Default.With(size: 16),
                                     },
                                     audioSlot = new FileSlot("audio", "drop .mp3 / .ogg / .wav / .mp4", LyricImportExtensions.AUDIO.Concat(LyricImportExtensions.VIDEO).ToArray())
                                     {
