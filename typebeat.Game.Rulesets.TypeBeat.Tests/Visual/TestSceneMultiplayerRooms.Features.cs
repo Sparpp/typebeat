@@ -399,6 +399,92 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
+        /// A player kicked during a match is taken out of it to the lounge, wherever in the match they are: still loading, waiting
+        /// for the others to load, playing, or waiting for the others to finish.
+        /// </summary>
+        [TestCase("loading")]
+        [TestCase("waiting for the others to load")]
+        [TestCase("playing")]
+        [TestCase("waiting for the results")]
+        public void TestAKickedPlayerIsTakenOutOfTheMatch(string during)
+        {
+            if (during != "waiting for the results")
+                AddStep("import a long map", () => importedBeatmap = importMap(Interlocked.Increment(ref nextOnlineId), long_timing_json));
+
+            createRoom(() => createRoomModel("Kick room"));
+            addReadyPlayer(other_user_id);
+
+            switch (during)
+            {
+                case "loading":
+                    pressReadyButton();
+                    pressReadyButton();
+                    AddUntilStep("player loader up", () => components.CurrentScreen is MultiplayerPlayerLoader);
+                    break;
+
+                case "waiting for the others to load":
+                    pressReadyButton();
+                    pressReadyButton();
+                    AddUntilStep("waiting in the player", () => components.CurrentScreen is MultiplayerPlayer && client.LocalUser?.State == MultiplayerUserState.ReadyForGameplay);
+                    break;
+
+                case "playing":
+                    startTheMatchWithTheOtherPlayer();
+                    break;
+
+                case "waiting for the results":
+                    startTheMatchWithTheOtherPlayer();
+                    AddUntilStep("local play finished", () => client.LocalUser?.State == MultiplayerUserState.FinishedPlay);
+                    break;
+            }
+
+            AddStep("the host kicks the local user", () => client.KickUser(API.LocalUser.Value.OnlineID).WaitSafely());
+            AddUntilStep("out of the match", () => components.CurrentScreen is Screens.OnlinePlay.Multiplayer.Multiplayer);
+            AddUntilStep("in the lounge", () => this.ChildrenOfType<MultiplayerLoungeSubScreen>().Single().IsCurrentScreen());
+            AddAssert("and in no room", () => client.ClientRoom == null);
+        }
+
+        [Test]
+        public void TestAKickedSpectatorIsTakenOutOfTheMatch()
+        {
+            createRoom(() => createRoomModel("Kicked spectator room"));
+            addReadyPlayer(other_user_id);
+
+            ClickButtonWhenEnabled<MultiplayerSpectateButton>();
+            AddUntilStep("local user is spectating", () => client.LocalUser?.State == MultiplayerUserState.Spectating);
+            AddStep("the match starts", () => client.StartMatch().WaitSafely());
+            AddUntilStep("the spectator watches the match", () => components.CurrentScreen is MultiSpectatorScreen { IsLoaded: true });
+
+            AddStep("the host kicks the local user", () => client.KickUser(API.LocalUser.Value.OnlineID).WaitSafely());
+            AddUntilStep("in the lounge", () => components.CurrentScreen is Screens.OnlinePlay.Multiplayer.Multiplayer
+                                                && this.ChildrenOfType<MultiplayerLoungeSubScreen>().Single().IsCurrentScreen());
+        }
+
+        /// <summary>
+        /// A kick after the round leaves the results up, and leaving them leads to the lounge.
+        /// </summary>
+        [Test]
+        public void TestAKickOnTheResultsScreenLeavesTheResultsUp()
+        {
+            createRoom(() => createRoomModel("Kicked after room"));
+            addReadyPlayer(other_user_id);
+            startTheMatchWithTheOtherPlayer();
+
+            AddUntilStep("local play finished", () => client.LocalUser?.State == MultiplayerUserState.FinishedPlay);
+            AddStep("other player finishes", () => client.ChangeUserState(other_user_id, MultiplayerUserState.FinishedPlay));
+            AddUntilStep("results shown", () => components.CurrentScreen is MultiplayerResultsScreen { IsLoaded: true });
+
+            AddStep("the host kicks the local user", () => client.KickUser(API.LocalUser.Value.OnlineID).WaitSafely());
+            AddUntilStep("the local user is in no room", () => client.ClientRoom == null);
+            AddWaitStep("give the screens time to react", 10);
+            AddAssert("the results stay up", () => components.CurrentScreen is MultiplayerResultsScreen);
+
+            AddStep("leave results", () => components.CurrentScreen.Exit());
+            AddUntilStep("in the lounge", () => components.CurrentScreen is Screens.OnlinePlay.Multiplayer.Multiplayer
+                                                && this.ChildrenOfType<MultiplayerLoungeSubScreen>().Single().IsCurrentScreen());
+        }
+
+        /// <summary>
         /// The local user and the other player (already ready) start the match; the local play loads and the other player loads
         /// and starts playing, so gameplay begins for both.
         /// </summary>
@@ -416,6 +502,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("in multiplayer gameplay", () => components.CurrentScreen is MultiplayerPlayer
                                                           && client.LocalUser?.State is MultiplayerUserState.Playing or MultiplayerUserState.FinishedPlay);
         }
+
+        private void addReadyPlayer(int userId, int? team = null) => AddStep($"player {userId} joins ready", () =>
+        {
+            client.AddUser(new APIUser { Id = userId, Username = $"Player {userId}" });
+            if (team != null)
+                client.SendUserMatchRequest(userId, new ChangeTeamRequest { TeamID = team.Value }).WaitSafely();
+            client.ChangeUserBeatmapAvailability(userId, BeatmapAvailability.LocallyAvailable());
+            client.ChangeUserState(userId, MultiplayerUserState.Ready);
+        });
 
         private void pressCountdownButton()
         {

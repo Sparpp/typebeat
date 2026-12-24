@@ -9,6 +9,7 @@ using osu.Framework.Screens;
 using typebeat.Game.Online.Multiplayer;
 using typebeat.Game.Online.Rooms;
 using typebeat.Game.Screens.OnlinePlay.Lounge;
+using typebeat.Game.Screens.OnlinePlay.Multiplayer.Spectate;
 
 namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
 {
@@ -23,6 +24,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
 
             client.RoomUpdated += onRoomUpdated;
             client.GameplayAborted += onGameplayAborted;
+            client.UserKicked += onUserKicked;
             onRoomUpdated();
         }
 
@@ -54,6 +56,20 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
 
                 this.MakeCurrent();
             }
+        }
+
+        private void onUserKicked(MultiplayerRoomUser user)
+        {
+            if (user.UserID != API.LocalUser.Value.OnlineID)
+                return;
+
+            IScreen current = this;
+            while (current.GetChildScreen() is IScreen child)
+                current = child;
+
+            // Exit gameplay screens, as the match goes on without this user. The results of a finished match stay up.
+            if (current is MultiplayerPlayerLoader or MultiplayerPlayer or MultiSpectatorScreen)
+                this.MakeCurrent();
         }
 
         public override void OnResuming(ScreenTransitionEvent e)
@@ -113,6 +129,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             {
                 client.RoomUpdated -= onRoomUpdated;
                 client.GameplayAborted -= onGameplayAborted;
+                client.UserKicked -= onUserKicked;
             }
         }
     }
