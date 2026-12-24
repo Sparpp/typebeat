@@ -1020,6 +1020,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             assertReloadStable(editorBeatmap);
         }
 
+        [Test]
+        public void AddLineBeforeTheSongStartsAtZero()
+        {
+            var editorBeatmap = createBeatmap(); // first line at 1000
+
+            Assert.That(TypeBeatEditorOperations.CanAddLineAt(editorBeatmap, -1500), Is.True);
+
+            var added = TypeBeatEditorOperations.AddLine(editorBeatmap, -1500, "early");
+
+            Assert.That(added!.Line.StartTime, Is.Zero);
+            Assert.That(added.Line.Units[0].StartTime, Is.Zero);
+            Assert.That(added.Line.EndTime, Is.EqualTo(1000));
+            assertReloadStable(editorBeatmap);
+
+            // There is one at 0 now.
+            Assert.That(TypeBeatEditorOperations.CanAddLineAt(editorBeatmap, -1500), Is.False);
+            Assert.That(TypeBeatEditorOperations.AddLine(editorBeatmap, -1500, "early"), Is.Null);
+        }
+
         #region Word insertion / removal
 
         [Test]

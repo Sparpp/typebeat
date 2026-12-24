@@ -2859,6 +2859,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (Typeability.ToDefaultStream(normalized).Length == 0)
                 return null;
 
+            // Around the song's start the strip and the band show time before it, where there is nothing to hear.
+            startTime = Math.Max(0, startTime);
+
             var ordered = orderedLines(editorBeatmap);
 
             // Reject if any existing line starts within MIN_SPAN_MS of the requested time (covers
@@ -4649,7 +4652,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         public static bool CanAddLineAt(EditorBeatmap editorBeatmap, double time) => CanAddLineAt(orderedLines(editorBeatmap), time);
 
         /// <summary><see cref="CanAddLineAt(EditorBeatmap, double)"/> in a map whose lines are <paramref name="lines"/>.</summary>
-        public static bool CanAddLineAt(IEnumerable<TypeBeatHitObject> lines, double time) => !lines.Any(o => Math.Abs(o.Line.StartTime - time) < MIN_SPAN_MS);
+        public static bool CanAddLineAt(IEnumerable<TypeBeatHitObject> lines, double time) => !lines.Any(o => Math.Abs(o.Line.StartTime - Math.Max(0, time)) < MIN_SPAN_MS);
 
         /// <summary>
         /// One target of the text paste: its words become <paramref name="source"/>'s, timed as the
