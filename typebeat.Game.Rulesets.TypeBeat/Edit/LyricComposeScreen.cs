@@ -468,6 +468,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return;
             }
 
+            // The pass works on a copy of the lines, so text still being typed has to be in the map before it is taken.
+            // Leaving the box does that also for a word that was emptied, which CommitPendingText holds back.
+            GetContainingFocusManager()?.ChangeFocus(null);
+
             var ordered = TypeBeatEditorOperations.OrderedLines(EditorBeatmap);
 
             if (ordered.Count == 0)
@@ -488,10 +492,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 lastUnit = lines[lastLine].Units.Count - 1;
 
                 // A word-block selection inside one line narrows the pass to that run of words.
-                if (firstLine == lastLine && state.ActiveLine.Value == section[0] && state.SelectedUnitIndices.Count > 0)
+                if (firstLine == lastLine && state.ActiveLine.Value == section[0]
+                    && state.SelectedUnitsInOrder(lines[firstLine].Units.Count) is { Length: > 0 } words)
                 {
-                    firstUnit = state.SelectedUnitIndices.Min();
-                    lastUnit = state.SelectedUnitIndices.Max();
+                    firstUnit = words[0];
+                    lastUnit = words[^1];
                 }
             }
 

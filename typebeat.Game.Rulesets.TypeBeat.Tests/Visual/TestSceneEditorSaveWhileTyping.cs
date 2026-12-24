@@ -17,6 +17,7 @@ using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit;
+using typebeat.Game.Screens.Edit.Components.Timelines.Summary;
 using typebeat.Game.Tests.Visual;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
@@ -100,6 +101,45 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestATapPassTimesTheTextBeingTyped()
+        {
+            type(lineBox, "hello worlds");
+
+            clickTime();
+            AddUntilStep("recording", () => tapTiming().Active && EditorClock.IsRunning);
+            AddAssert("the pass has it", () => tapTiming().Session!.WordAt(1), () => Is.EqualTo("worlds"));
+
+            AddWaitStep("let the song run", 2);
+            AddStep("tap", () => InputManager.Key(Key.Space));
+            AddUntilStep("tapped", () => tapTiming().Session!.TappedCount == 1);
+
+            clickTime();
+            AddUntilStep("committed", () => !tapTiming().Active);
+            AddAssert("the map still has it", () => line().RawText, () => Is.EqualTo("hello worlds"));
+        }
+
+        [Test]
+        public void TestATapPassLeavesOutTheWordJustEmptied()
+        {
+            showWordBoxes();
+            AddStep("pick the second word", () => Editor.ChildrenOfType<LyricComposeScreen>().Single().EditState.SelectUnit(1));
+            type(lastWordBox, string.Empty);
+
+            clickTime();
+            AddUntilStep("recording", () => tapTiming().Active && EditorClock.IsRunning);
+            AddAssert("the pass times the word that is left", () => Enumerable.Range(0, tapTiming().Session!.Queue.Count).Select(tapTiming().Session!.WordAt),
+                () => Is.EqualTo(new[] { "hitori" }));
+
+            AddWaitStep("let the song run", 2);
+            AddStep("tap", () => InputManager.Key(Key.Space));
+            AddUntilStep("tapped", () => tapTiming().Session!.TappedCount == 1);
+
+            clickTime();
+            AddUntilStep("committed", () => !tapTiming().Active);
+            AddAssert("the word is still without its text", () => line().Units.Count == 1 && line().UnromanisedWords.Count == 1);
+        }
+
+        [Test]
         public void TestUndoAfterSavingStepsBackOverTheTypedText()
         {
             type(lineBox, "hello worlds");
@@ -150,14 +190,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestSavingTakesTheWordBeingTyped()
         {
-            AddStep("give the line an original", () =>
-            {
-                EditorBeatmap.Metadata.Language = BeatmapLanguage.Japanese;
-                TypeBeatEditorOperations.SetLineText(EditorBeatmap, hitObject(), "hitori de");
-                TypeBeatEditorOperations.SetLineOriginal(EditorBeatmap, hitObject(), "ひとりで");
-                Editor.ChildrenOfType<LyricComposeScreen>().Single().EditState.SelectLine(hitObject());
-            });
-            AddUntilStep("word boxes shown", () => Editor.ChildrenOfType<WordScriptEditor>().Single().WordColumnCount == 2);
+            showWordBoxes();
 
             type(wordBox, "futari");
             pressCtrl(Key.S);
@@ -224,9 +257,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddWaitStep("settle", 2);
         }
 
+        private void showWordBoxes()
+        {
+            AddStep("give the line an original", () =>
+            {
+                EditorBeatmap.Metadata.Language = BeatmapLanguage.Japanese;
+                TypeBeatEditorOperations.SetLineText(EditorBeatmap, hitObject(), "hitori de");
+                TypeBeatEditorOperations.SetLineOriginal(EditorBeatmap, hitObject(), "ひとりで");
+                Editor.ChildrenOfType<LyricComposeScreen>().Single().EditState.SelectLine(hitObject());
+            });
+            AddUntilStep("word boxes shown", () => Editor.ChildrenOfType<WordScriptEditor>().Single().WordColumnCount == 2);
+        }
+
+        private void clickTime() => AddStep("click Time", () =>
+        {
+            InputManager.MoveMouseTo(Editor.ChildrenOfType<RulesetActionButton>().Single());
+            InputManager.Click(MouseButton.Left);
+        });
+
+        private TapTimingOverlay tapTiming() => Editor.ChildrenOfType<LyricComposeScreen>().Single().TapTiming;
+
         private OsuTextBox lineBox() => Editor.ChildrenOfType<LineListPanel.LineRow>().Single().TextBox;
 
-        private OsuTextBox wordBox() => Editor.ChildrenOfType<WordScriptEditor>().Single().ChildrenOfType<OsuTextBox>().First(b => b.PlaceholderText.ToString() == "romanised");
+        private OsuTextBox wordBox() => wordBoxes().First();
+
+        private OsuTextBox lastWordBox() => wordBoxes().Last();
+
+        private IEnumerable<OsuTextBox> wordBoxes() => Editor.ChildrenOfType<WordScriptEditor>().Single().ChildrenOfType<OsuTextBox>().Where(b => b.PlaceholderText.ToString() == "romanised");
 
         private IEnumerable<OsuTextBox> scriptBoxes() => Editor.ChildrenOfType<WordScriptEditor>().Single().ChildrenOfType<OsuTextBox>();
 
