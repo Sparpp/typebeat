@@ -153,7 +153,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 string? language = LyricOriginals.RomanisationLanguage(editorBeatmap.BeatmapInfo.Metadata.Language, new[] { collapsed });
                 bool keepJapaneseReading = JapaneseReading.IsJapanese(language) && OriginalLyricAlignment.Matches(collapsed, target.Text, language);
                 if (!keepJapaneseReading)
-                    proposal = LyricOriginals.RomaniseWord(string.Concat(collapsed.Split(' ')), language);
+                    proposal = Import.JapaneseImport.Romanise(string.Concat(collapsed.Split(' ')), null, language);
 
                 if (proposal != null && (proposal.Flagged || proposal.Text.Length == 0 || Typeability.ToDefaultStream(proposal.Text).Length == 0))
                     proposal = null;

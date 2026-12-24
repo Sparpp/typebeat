@@ -31,6 +31,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void AWordThatEndsInASmallTsuKeepsTheConsonantItDoubles(string source, string text)
             => Assert.That(LyricOriginals.RomaniseLine(source, "japanese").Text, Is.EqualTo(text));
 
+        [TestCase("当たり前の日々", "atarimae no hibi")]
+        [TestCase("言い訳", "iiwake")]
+        [TestCase("生まれ変わっても", "umarekawat te mo")]
+        [TestCase("「話し言葉」、", "\"hanashikotoba\",")]
+        [TestCase("木漏れ日", "komorebi")]
+        [TestCase("気持ち良い", "kimochiyoi")]
+        [TestCase("裏切り者", "uragirimono")]
+        [TestCase("背負い投げ", "shoinage")]
+        [TestCase("出会い頭", "deaigashira")]
+        [TestCase("照る照る坊主を見た", "teruterubouzu o mi ta")]
+        public void KanaBetweenKanjiKeepTheWordsReading(string source, string text)
+        {
+            var line = LyricOriginals.RomaniseLine(source, "japanese");
+            Assert.That(line.AnyFlagged, Is.False);
+            Assert.That(line.Text, Is.EqualTo(text));
+        }
+
+        [Test]
+        public void SuchAWordCarriesTheSyllablesOfItsCharacters()
+        {
+            var word = JapaneseImport.Romanise("話し言葉", null, "japanese");
+            Assert.That(word.MapSplits(new[] { 1, 2, 3 }), Is.EqualTo(new[] { (0, 4), (1, 7), (2, 11) }));
+
+            var unit = ImportSyllables.Apply(new TimedUnit { Text = "atarimae", Original = "当たり前", StartTime = 0, EndTime = 1000 }, "japanese");
+            Assert.That(SyllableSegments.SegmentTexts(unit.Text, unit.SyllableSplits), Is.EqualTo(new[] { "a", "ta", "ri", "mae" }));
+        }
+
         [Test]
         public void EveryImportKeepsTheConsonantAndTheWordTimes()
         {
@@ -108,6 +135,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             Assert.That(JapaneseReading.Segment("今日もー笑った", "japanese"), Is.EqualTo(new[] { "今日", "も", "ー", "笑っ", "た" }));
             Assert.That(LyricOriginals.RomaniseWord("笑っ", "japanese").Text, Is.EqualTo("wara"));
+            Assert.That(LyricOriginals.RomaniseWord("話し言葉", "japanese").Text, Is.EqualTo("hanashikotobakotoba"));
         }
 
         private static IReadOnlyList<LyricLine> load(string timingJson)

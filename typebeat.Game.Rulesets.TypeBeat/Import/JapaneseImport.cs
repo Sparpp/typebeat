@@ -4,7 +4,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using Kawazu;
+using NMeCab.Specialized;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 
@@ -18,26 +20,47 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
     /// </summary>
     internal static class JapaneseImport
     {
+        private static readonly object gate = new object();
+        private static readonly Lazy<MeCabIpaDicTagger> tagger = new Lazy<MeCabIpaDicTagger>(() => MeCabIpaDicTagger.Create(JapaneseDictionary.UnpackedDirectory));
+
         /// <summary>
         /// The words of a run of text without spaces, as the dictionary divides it. A long vowel mark the
         /// dictionary cuts off (夢|ー) stays with the word it lengthens.
         /// </summary>
         internal static IReadOnlyList<string> Words(string run, string? language)
         {
-            if (JapaneseReading.Segment(run, language) is not { } pieces)
+            if (!JapaneseReading.IsJapanese(language) || !run.Any(Utilities.IsKanji) || parse(run) is not { } nodes)
                 return new[] { run };
 
-            var words = new List<string>(pieces.Count);
+            var words = new List<string>(nodes.Length);
+            string opening = string.Empty;
 
-            foreach (string piece in pieces)
+            // Punctuation joins the words as in JapaneseReading.Segment. That one finds no words at all in a run with one
+            // that Kawazu fails on (照る照る坊主).
+            foreach (string piece in nodes.Select(n => n.Surface).Where(s => s.Length > 0))
             {
-                if (words.Count > 0 && char.IsLetter(words[^1][^1]) && piece[0] is ('ー' or 'ｰ') && piece.All(c => c is 'ー' or 'ｰ' || char.IsPunctuation(c)))
+                if (piece.All(char.IsPunctuation))
+                {
+                    if (words.Count == 0 || Romaniser.MARKS_OPENING.Contains(piece[0]) || "([{“".Contains(piece[0]))
+                        opening += piece;
+                    else
+                        words[^1] += piece;
+
+                    continue;
+                }
+
+                if (words.Count > 0 && opening.Length == 0 && char.IsLetter(words[^1][^1]) && piece.All(c => c is 'ー' or 'ｰ'))
                     words[^1] += piece;
                 else
-                    words.Add(piece);
+                    words.Add(opening + piece);
+
+                opening = string.Empty;
             }
 
-            return words;
+            if (opening.Length > 0 && words.Count > 0)
+                words[^1] += opening;
+
+            return words.Count > 1 ? words : new[] { run };
         }
 
         /// <summary>
@@ -47,10 +70,96 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// </summary>
         internal static LyricOriginals.RomanisedWord Romanise(string word, string? next, string? language, bool keepMarkers = false)
         {
-            var romanised = LyricOriginals.RomaniseWord(word, language, keepMarkers);
+            var romanised = romaniseMixed(word, language) ?? LyricOriginals.RomaniseWord(word, language, keepMarkers);
             return next != null && JapaneseReading.IsJapanese(language) && romanised.Text.Length > 0 && endsInSmallTsu(word)
                 ? romanised.EndingIn(doubledConsonant(next))
                 : romanised;
+        }
+
+        /// <summary>
+        /// Romanises a word with kana between its kanji (当たり前, 話し言葉) by the dictionary's reading of the whole
+        /// word. Kawazu divides that reading over the characters wrongly: it loses or repeats parts of it. Null for
+        /// every other word and where the dictionary has no reading.
+        /// </summary>
+        private static LyricOriginals.RomanisedWord? romaniseMixed(string word, string? language)
+        {
+            if (!JapaneseReading.IsJapanese(language) || !kanaBetweenKanji(word) || parse(word) is not { } nodes || !nodes.Any(n => kanaBetweenKanji(n.Surface)))
+                return null;
+
+            var reading = new StringBuilder();
+            // The characters each kana of the reading spells.
+            var spans = new List<(int Start, int End)>();
+            int at = 0;
+
+            foreach (var node in nodes)
+            {
+                string surface = node.Surface;
+                var parts = surface.Select(c => c.ToString()).ToArray();
+
+                if (surface.Any(Utilities.IsKanji))
+                {
+                    string kana = Utilities.ToRawHiragana(node.Reading ?? string.Empty);
+
+                    if (kana.Length == 0 || !kana.All(Utilities.IsKana))
+                        return null;
+
+                    parts = JapaneseCharacterReadings.Split(surface, kana);
+
+                    if (parts.Length != surface.Length)
+                        return null;
+                }
+
+                foreach (string part in parts)
+                {
+                    reading.Append(part);
+                    spans.AddRange(Enumerable.Repeat((at, at + 1), part.Length));
+                    at++;
+                }
+            }
+
+            var spelled = Romaniser.Romanise(reading.ToString(), "japanese");
+
+            if (at != word.Length || !spelled.IsComplete)
+                return null;
+
+            var units = spelled.Units.Select(u =>
+            {
+                int start = spans[u.SourceStart].Start;
+                return u with { SourceStart = start, SourceLength = spans[u.SourceStart + u.SourceLength - 1].End - start };
+            }).ToArray();
+
+            // One source word is one typed word: no space after a mark (see LyricOriginals.RomaniseWord).
+            int[] index = new int[spelled.Text.Length + 1];
+            for (int i = 0; i < spelled.Text.Length; i++)
+                index[i + 1] = index[i] + (spelled.Text[i] == ' ' ? 0 : 1);
+
+            return new LyricOriginals.RomanisedWord(word, spelled.Text.Replace(" ", string.Empty), false, new Romaniser.Result(spelled.Text, spelled.Unromanised, units), index);
+        }
+
+        private static bool kanaBetweenKanji(string text)
+        {
+            int first = text.TakeWhile(c => !Utilities.IsKanji(c)).Count();
+            return text.Skip(first).SkipWhile(Utilities.IsKanji).Any(Utilities.IsKanji);
+        }
+
+        /// <summary>The dictionary's words of <paramref name="text"/>, or null when they do not spell all of it.</summary>
+        private static MeCabIpaDicNode[]? parse(string text)
+        {
+            try
+            {
+                MeCabIpaDicNode[] nodes;
+
+                // The tagger is mutable.
+                lock (gate)
+                    nodes = tagger.Value.Parse(text);
+
+                return string.Concat(nodes.Select(n => n.Surface)) == text ? nodes : null;
+            }
+            catch (Exception)
+            {
+                // JapaneseReading is asked next, and logs a dictionary that cannot be loaded.
+                return null;
+            }
         }
 
         /// <summary>
