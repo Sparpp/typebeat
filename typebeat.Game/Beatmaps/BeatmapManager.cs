@@ -57,6 +57,9 @@ namespace typebeat.Game.Beatmaps
 
         public ProcessBeatmapDelegate? ProcessBeatmap { private get; set; }
 
+        /// <inheritdoc cref="BeatmapImporter.LookUpMetadata"/>
+        public ProcessBeatmapDelegate? LookUpMetadata { private get; set; }
+
         /// <summary>
         /// Processes a set after a save, given the difficulties whose files are not the ones they were last processed with.
         /// Without it <see cref="ProcessBeatmap"/> processes the whole set.
@@ -93,6 +96,7 @@ namespace typebeat.Game.Beatmaps
 
             beatmapImporter = CreateBeatmapImporter(storage, realm);
             beatmapImporter.ProcessBeatmap = (beatmapSet, scope) => ProcessBeatmap?.Invoke(beatmapSet, scope);
+            beatmapImporter.LookUpMetadata = (beatmapSet, scope) => LookUpMetadata?.Invoke(beatmapSet, scope);
             beatmapImporter.PostNotification = obj => PostNotification?.Invoke(obj);
 
             workingBeatmapCache = CreateWorkingBeatmapCache(audioManager, gameResources, userResources, defaultBeatmap, host);

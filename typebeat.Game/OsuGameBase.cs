@@ -427,6 +427,7 @@ namespace typebeat.Game
 
             BeatmapManager.ProcessBeatmap = (beatmapSet, scope) => beatmapUpdater.Process(beatmapSet, scope);
             BeatmapManager.ProcessSavedBeatmaps = beatmapUpdater.ProcessDifficulties;
+            BeatmapManager.LookUpMetadata = beatmapUpdater.LookUpAhead;
 
             dependencies.Cache(userCache = new UserLookupCache());
             base.Content.Add(userCache);

@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -39,12 +40,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         // What the server answers a lookup with; null for the map.
         private Exception? failure;
 
+        private readonly List<(int id, string? file)> asked = new List<(int, string?)>();
+        private Action? whileAsked;
+
         [SetUp]
         public void SetUp()
         {
             directory = Path.Combine(Path.GetTempPath(), "typebeat-failed-lookup-" + Guid.NewGuid().ToString("N"));
             storage = new NativeStorage(directory);
             failure = null;
+            asked.Clear();
+            whileAsked = null;
             LyricBeatmapDecoder.Register();
 
             context = new SynchronousRealmTestContext();
@@ -58,6 +64,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     if (req is not GetBeatmapRequest get)
                         return false;
 
+                    asked.Add((get.OnlineID, get.Filename));
+                    whileAsked?.Invoke();
+
                     if (failure != null)
                         get.Fail(failure);
                     else
@@ -68,7 +77,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             };
 
             lookup = new BeatmapUpdaterMetadataLookup(api, storage);
-            importer = new BeatmapImporter(storage, realm) { ProcessBeatmap = (set, scope) => lookup.Update(set, scope == MetadataLookupScope.OnlineFirst) };
+            importer = new BeatmapImporter(storage, realm)
+            {
+                LookUpMetadata = (set, scope) => lookup.LookUpAhead(set, scope == MetadataLookupScope.OnlineFirst),
+                ProcessBeatmap = (set, scope) => lookup.Update(set, scope == MetadataLookupScope.OnlineFirst),
+            };
         }
 
         [TearDown]
@@ -101,6 +114,35 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             failure = new APIException("not found", null, HttpStatusCode.NotFound);
             realm.Write(r => lookup.Update(current(r), true));
             Assert.That(realm.Run(r => current(r).Beatmaps.Single().OnlineID), Is.EqualTo(-1), "the server's own not found unlinks it");
+        }
+
+        /// <summary>The server can take seconds, and every other write waits for the one of the import.</summary>
+        [Test]
+        public async Task OtherWritesGoOnWhileTheServerIsAsked()
+        {
+            var writes = new List<bool>();
+            whileAsked = () => writes.Add(Task.Run(() => realm.Write(_ => { })).Wait(3000));
+
+            await importer.Import(new ImportTask(package("one", (beatmap_id, "Normal"), (beatmap_id + 1, "Hard")))).ConfigureAwait(false);
+
+            Assert.That(writes, Is.EqualTo(new[] { true, true }), "asked once for each difficulty, with the database free");
+            Assert.That(asked, Is.EqualTo(new[] { (beatmap_id, "Normal.osu"), (beatmap_id + 1, "Hard.osu") }));
+            Assert.That(realm.Run(r => current(r).Beatmaps.Count(b => b.OnlineMD5Hash == "online")), Is.GreaterThan(0), "the answers are used");
+        }
+
+        /// <summary>A map that is here already is kept as it is.</summary>
+        [Test]
+        public async Task ImportingTheSameMapAgainAsksNothing()
+        {
+            string file = package("one", (beatmap_id, "Normal"));
+            string again = file + ".typb";
+            File.Copy(file, again);
+
+            await importer.Import(new ImportTask(file)).ConfigureAwait(false);
+            Assert.That(asked, Has.Count.EqualTo(1));
+
+            await importer.Import(new ImportTask(again)).ConfigureAwait(false);
+            Assert.That(asked, Has.Count.EqualTo(1));
         }
 
         [Test]

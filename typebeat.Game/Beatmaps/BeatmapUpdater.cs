@@ -45,6 +45,12 @@ namespace typebeat.Game.Beatmaps
 
         public void Process(BeatmapSetInfo beatmapSet, MetadataLookupScope lookupScope = MetadataLookupScope.LocalCacheFirst) => process(beatmapSet, lookupScope, null);
 
+        public void LookUpAhead(BeatmapSetInfo beatmapSet, MetadataLookupScope lookupScope)
+        {
+            if (lookupScope != MetadataLookupScope.None)
+                metadataLookup.LookUpAhead(beatmapSet, lookupScope == MetadataLookupScope.OnlineFirst);
+        }
+
         public void ProcessDifficulties(BeatmapSetInfo beatmapSet, IReadOnlySet<Guid> difficulties) => process(beatmapSet, MetadataLookupScope.None, difficulties);
 
         private void process(BeatmapSetInfo beatmapSet, MetadataLookupScope lookupScope, IReadOnlySet<Guid>? difficulties)

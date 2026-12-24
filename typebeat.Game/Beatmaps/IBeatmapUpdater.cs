@@ -20,6 +20,15 @@ namespace typebeat.Game.Beatmaps
         void Queue(Live<BeatmapSetInfo> beatmapSet, MetadataLookupScope lookupScope = MetadataLookupScope.LocalCacheFirst);
 
         /// <summary>
+        /// Asks the server about a set that is not in the database yet, so that the next <see cref="Process"/> of it does not have to.
+        /// </summary>
+        /// <param name="beatmapSet">The set that is about to be imported.</param>
+        /// <param name="lookupScope">The preferred scope to use for metadata lookup.</param>
+        void LookUpAhead(BeatmapSetInfo beatmapSet, MetadataLookupScope lookupScope)
+        {
+        }
+
+        /// <summary>
         /// Run all processing on a beatmap immediately.
         /// </summary>
         /// <param name="beatmapSet">The managed beatmap set to update. A transaction will be opened to apply changes.</param>

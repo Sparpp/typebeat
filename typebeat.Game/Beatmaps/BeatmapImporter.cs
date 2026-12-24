@@ -34,6 +34,9 @@ namespace typebeat.Game.Beatmaps
 
         protected override string[] HashableFileTypes => TypeBeatFileExtensions.DIFFICULTIES;
 
+        /// <summary>Asks the server about a set that is about to be imported, so that <see cref="ProcessBeatmap"/> does not wait for it inside the import's write.</summary>
+        public ProcessBeatmapDelegate? LookUpMetadata { private get; set; }
+
         public ProcessBeatmapDelegate? ProcessBeatmap { private get; set; }
 
         public BeatmapImporter(Storage storage, RealmAccess realm)
@@ -213,11 +216,29 @@ namespace typebeat.Game.Beatmaps
 
         protected override bool ShouldDeleteArchive(string path) => HandledExtensions.Contains(Path.GetExtension(path).ToLowerInvariant());
 
-        protected override void Populate(BeatmapSetInfo beatmapSet, ArchiveReader? archive, Realm realm, CancellationToken cancellationToken = default)
+        protected override void Prepare(BeatmapSetInfo beatmapSet, ArchiveReader? archive, Realm realm, ImportParameters parameters)
         {
+            base.Prepare(beatmapSet, archive, realm, parameters);
+
             if (archive != null)
                 beatmapSet.Beatmaps.AddRange(createBeatmapDifficulties(beatmapSet, realm));
 
+            // A copy that is here already is most likely kept, and then nothing has to be asked.
+            if (LookUpMetadata == null || CheckForExisting(beatmapSet, realm) != null)
+                return;
+
+            // The question names each difficulty's file, and its online ID unless another set has it.
+            foreach (BeatmapInfo b in beatmapSet.Beatmaps)
+                b.BeatmapSet = beatmapSet;
+
+            validateOnlineIds(beatmapSet, realm);
+            LookUpMetadata.Invoke(beatmapSet, lookupScopeFor(parameters));
+        }
+
+        private static MetadataLookupScope lookupScopeFor(ImportParameters parameters) => parameters.Batch ? MetadataLookupScope.LocalCacheFirst : MetadataLookupScope.OnlineFirst;
+
+        protected override void Populate(BeatmapSetInfo beatmapSet, ArchiveReader? archive, Realm realm, CancellationToken cancellationToken = default)
+        {
             beatmapSet.DateAdded = getDateAdded(archive);
 
             foreach (BeatmapInfo b in beatmapSet.Beatmaps)
@@ -288,7 +309,7 @@ namespace typebeat.Game.Beatmaps
             // Covers a fresh import; both branches of ImportAsUpdate record it themselves.
             model.RecordLocalFileManifest();
 
-            ProcessBeatmap?.Invoke(model, parameters.Batch ? MetadataLookupScope.LocalCacheFirst : MetadataLookupScope.OnlineFirst);
+            ProcessBeatmap?.Invoke(model, lookupScopeFor(parameters));
         }
 
         private void validateOnlineIds(BeatmapSetInfo beatmapSet, Realm realm)

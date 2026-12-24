@@ -90,6 +90,13 @@ namespace typebeat.Game.Beatmaps
         public bool KeepsOnlineIds { get; set; }
 
         /// <summary>
+        /// What the server said about the difficulties of a set that is being imported, until the import has used it
+        /// (see <see cref="BeatmapUpdaterMetadataLookup.LookUpAhead"/>).
+        /// </summary>
+        [Ignored]
+        internal IReadOnlyDictionary<(Guid id, string md5), OnlineBeatmapMetadata?>? OnlineAnswers { get; set; }
+
+        /// <summary>
         /// How the local auto-aligner times this set's words on its next import or re-align (see
         /// <see cref="Beatmaps.AlignerVocalMode"/>), chosen by the mapper beside the importer's automatic
         /// alignment and the editor's "Generate timing". Per SET because the choice is about the song's

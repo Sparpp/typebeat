@@ -52,6 +52,12 @@ namespace typebeat.Game.Beatmaps
             if (beatmapSet.KeepsOnlineIds)
                 return results;
 
+            if (beatmapSet.OnlineAnswers is { } ahead)
+            {
+                beatmapSet.OnlineAnswers = null;
+                return ahead;
+            }
+
             foreach (var beatmapInfo in beatmapSet.Beatmaps)
             {
                 // note that these lookups DO NOT ACTUALLY FULLY GUARANTEE that the beatmap is what it claims it is,
@@ -71,6 +77,11 @@ namespace typebeat.Game.Beatmaps
 
             return results;
         }
+
+        /// <summary>
+        /// Asks about a set that is about to go into the database. The next <see cref="LookUp"/> of the same object, inside that write, has the answers already.
+        /// </summary>
+        public void LookUpAhead(BeatmapSetInfo beatmapSet, bool preferOnlineFetch) => beatmapSet.OnlineAnswers = LookUp(beatmapSet, preferOnlineFetch);
 
         /// <summary>
         /// The second half of <see cref="Update"/>: writes the answers <see cref="LookUp"/> got. A difficulty that changed since it was asked about is left alone.
