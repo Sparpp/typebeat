@@ -1615,6 +1615,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         #endregion
 
         [Test]
+        public void ShiftingBeforeTheSongStopsAtItsStartAndSaysHowFarItWent()
+        {
+            var editorBeatmap = createBeatmap();
+
+            Assert.That(TypeBeatEditorOperations.ShiftAllTimes(editorBeatmap, 50), Is.EqualTo(50));
+            Assert.That(TypeBeatEditorOperations.ShiftAllTimes(editorBeatmap, -3000), Is.EqualTo(-1050));
+            Assert.That(lineAt(editorBeatmap, 0).Line.StartTime, Is.Zero);
+            Assert.That(TypeBeatEditorOperations.ShiftAllTimes(editorBeatmap, -3000), Is.Zero);
+        }
+
+        [Test]
         public void EverySequencedEditRemainsReloadStable()
         {
             var editorBeatmap = createBeatmap();

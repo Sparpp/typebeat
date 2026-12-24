@@ -213,6 +213,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             OsuTextBox? wordBox() => Editor.ChildrenOfType<WordScriptEditor>().SingleOrDefault()?.ChildrenOfType<OsuTextBox>().FirstOrDefault(b => b.Text == "hello");
         }
 
+        [Test]
+        public void TheShiftIsReportedAsFarAsItWent()
+        {
+            openSetup();
+            AddStep("shift the lines 5 seconds earlier", () => shift("-5000"));
+            AddAssert("the first line is at the start", () => starts()[0] == 0);
+            AddAssert("the second it could move is reported", () => notifications.Posted.OfType<SimpleNotification>().Last().Text.ToString() == "Shifted all lyric timings by -1000 ms");
+
+            AddStep("shift again", () => shift("-50"));
+            AddAssert("nothing moved, nothing is claimed", () => notifications.Posted.OfType<SimpleNotification>().Last().Text.ToString() == "Shifted all lyric timings by 0 ms");
+            AddAssert("the number stays", () => shiftBox().Current.Value == "-50");
+        }
+
         private void openSetup()
         {
             AddStep("open setup", () => Editor.Mode.Value = EditorScreenMode.SongSetup);
@@ -232,7 +245,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the aligner was asked", () => importer.Lyrics != null);
         }
 
+        private void shift(string text)
+        {
+            shiftBox().Current.Value = text;
+            button("Shift timings").Action!();
+        }
+
         private FormButton button(string text) => Editor.ChildrenOfType<TypeBeatSetupSection>().Single().ChildrenOfType<FormButton>().Single(b => b.ButtonText.ToString() == text);
+
+        private FormNumberBox shiftBox() => Editor.ChildrenOfType<FormNumberBox>().Single(b => b.Caption.ToString() == "Shift all timings (ms)");
 
         private OsuTextBox firstRow() => Editor.ChildrenOfType<LineListPanel.LineRow>().Single(r => r.HitObject == TypeBeatEditorOperations.OrderedLines(EditorBeatmap)[0]).TextBox;
 

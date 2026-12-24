@@ -26,18 +26,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// moves before 0, preserving all relative timing. This is distinct from the player-side
         /// LyricOffsetMs preference, which never touches the map.
         /// </summary>
-        public static void ShiftAllTimes(EditorBeatmap editorBeatmap, double deltaMs)
+        /// <returns>How far everything moved, in ms: 0 when it could not move.</returns>
+        public static double ShiftAllTimes(EditorBeatmap editorBeatmap, double deltaMs)
         {
             var objects = editorBeatmap.HitObjects.OfType<TypeBeatHitObject>().ToList();
 
             if (objects.Count == 0 || deltaMs == 0)
-                return;
+                return 0;
 
             double earliest = objects.Min(o => o.Line.StartTime);
             double applied = Math.Max(deltaMs, -earliest);
 
             if (applied == 0)
-                return;
+                return 0;
 
             editorBeatmap.BeginChange();
 
@@ -49,6 +50,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             ReviewEditLog.Shifted(editorBeatmap, applied);
             editorBeatmap.EndChange();
+            return applied;
         }
 
         /// <summary>Returns a copy of <paramref name="line"/> with all times moved by <paramref name="deltaMs"/>.</summary>

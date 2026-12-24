@@ -381,9 +381,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (delta == 0)
                 return;
 
-            TypeBeatEditorOperations.ShiftAllTimes(Beatmap, delta);
-            offsetBox.Current.Value = string.Empty;
-            notify($"Shifted all lyric timings by {delta:0.##} ms");
+            // Less than asked when the first line would land before the song.
+            double applied = TypeBeatEditorOperations.ShiftAllTimes(Beatmap, delta);
+
+            if (applied != 0)
+                offsetBox.Current.Value = string.Empty;
+
+            notify($"Shifted all lyric timings by {applied:0.##} ms");
         }
 
         private CancellationTokenSource? importCancellation;
