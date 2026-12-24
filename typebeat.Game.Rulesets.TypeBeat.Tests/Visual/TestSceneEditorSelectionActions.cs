@@ -213,6 +213,61 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("nothing is selected", () => state().SelectedLine.Value, () => Is.Null);
         }
 
+        /// <summary>An undo replaces every line, the one worked on included: T goes on with the selected word, not with the line's first.</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TestUndoKeepsTheSelectedWord(bool lineSelected)
+        {
+            if (lineSelected)
+                selectLine(1);
+
+            playheadTo(3500);
+            AddUntilStep("line 1 is shown", () => state().ActiveLine.Value == lineAt(1));
+            AddStep("select apple", () => state().SelectUnit(1));
+            AddStep("press T", () => InputManager.Key(Key.T));
+            AddAssert("apple starts at the playhead, pie is next", () => (timesOf(1)[2], state().SelectedUnitIndex.Value), () => Is.EqualTo((3500d, 2)));
+
+            AddStep("undo", () => Editor.Undo());
+            AddUntilStep("undone", () => timesOf(1)[2] == 3400 && state().ActiveLine.Value == lineAt(1));
+            AddAssert("pie is still selected", () => state().SelectedUnitIndex.Value == 2 && state().SelectedUnitIndices.SequenceEqual(new[] { 2 }));
+
+            playheadTo(4100);
+            AddStep("press T", () => InputManager.Key(Key.T));
+            AddAssert("pie starts at the playhead", () => timesOf(1)[4], () => Is.EqualTo(4100));
+            AddAssert("red did not move", () => timesOf(1)[0], () => Is.EqualTo(3000));
+        }
+
+        [Test]
+        public void TestUndoKeepsTheSelectedBackingWord()
+        {
+            selectLine(0);
+            selectBackingWord(1);
+            AddStep("move yeah", () => TypeBeatEditorOperations.MoveBackingVocal(EditorBeatmap, lineAt(0), 1, 2100));
+            AddAssert("moved", () => backing()[1].Item1, () => Is.EqualTo(2100));
+
+            AddStep("undo", () => Editor.Undo());
+            AddUntilStep("undone", () => backing()[1].Item1 == 2033 && state().ActiveLine.Value == lineAt(0));
+            AddAssert("yeah is still selected", () => state().BackingTrackSelected && state().SelectedBackingIndices.SequenceEqual(new[] { 1 }) && state().SelectedBackingIndex.Value == 1);
+        }
+
+        /// <summary>A word the undo took away again leaves the selection with it.</summary>
+        [Test]
+        public void TestUndoOfAnAddedWordDropsItFromTheSelection()
+        {
+            selectLine(0);
+            AddStep("select world", () => state().SelectUnit(1));
+            AddStep("type a third word and add it to the selection", () =>
+            {
+                TypeBeatEditorOperations.SetLineText(EditorBeatmap, lineAt(0), "hello world too");
+                state().ToggleUnit(2);
+            });
+            AddAssert("two words selected", () => state().SelectedUnitIndices.SetEquals(new[] { 1, 2 }) && state().SelectedUnitIndex.Value == 2);
+
+            AddStep("undo", () => Editor.Undo());
+            AddUntilStep("undone", () => lineAt(0).Line.RawText == "hello world" && state().ActiveLine.Value == lineAt(0));
+            AddAssert("world is left", () => state().SelectedUnitIndices.SequenceEqual(new[] { 1 }) && state().SelectedUnitIndex.Value == 1);
+        }
+
         [Test]
         public void TestDeletingEveryWordOfALineDeletesTheLine()
         {

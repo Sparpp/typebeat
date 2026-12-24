@@ -1069,6 +1069,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (state.SelectedLine.Value is TypeBeatHitObject selected && !EditorBeatmap.HitObjects.Contains(selected))
                 state.SelectedLine.Value = state.Rebound(ordered, selected);
 
+            // And the shown line's, whose selected words survive the replacement (below).
+            var shown = state.ActiveLine.Value;
+            var replacement = shown != null && !EditorBeatmap.HitObjects.Contains(shown) ? state.Rebound(ordered, shown) : null;
+
             // Same rebind for the multi-selection and its range anchor, dropping vanished lines.
             state.RebindMultiSelection(ordered, o => EditorBeatmap.HitObjects.Contains(o));
 
@@ -1102,8 +1106,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 state.ActiveLine.Value = active;
 
                 // Reset word focus on line change (keeping a word one click on another line asked
-                // for, backlog 343); keep the list following along.
-                state.ResetUnitSelectionFor(active);
+                // for, backlog 343); keep the list following along. The same line after an undo or redo keeps its words.
+                if (active != null && active == replacement)
+                    state.KeepUnitSelectionFor(active);
+                else
+                    state.ResetUnitSelectionFor(active);
 
                 if (active != null && lastAutoScrolled != active)
                 {

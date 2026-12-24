@@ -356,6 +356,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
+        /// The counterpart of <see cref="ResetUnitSelectionFor"/> for the same line after an undo or redo, where
+        /// <paramref name="replacement"/> stands in for the active line's old instance: the selected words stay selected,
+        /// save those the line no longer has.
+        /// </summary>
+        public void KeepUnitSelectionFor(TypeBeatHitObject replacement)
+        {
+            pendingUnit = null;
+            pendingBacking = null;
+
+            dropPastEnd(SelectedUnitIndices, SelectedUnitIndex, TypeBeatEditorOperations.WordCount(replacement.Line));
+            dropPastEnd(SelectedBackingIndices, SelectedBackingIndex, replacement.Line.BackingVocals.Count);
+
+            if (stampedToEnd is (_, LyricTrack track, double time))
+                stampedToEnd = (replacement, track, time);
+        }
+
+        private static void dropPastEnd(HashSet<int> selected, BindableInt primary, int count)
+        {
+            selected.RemoveWhere(i => i >= count);
+
+            if (primary.Value >= count)
+                primary.Value = selected.Count > 0 ? selected.Max() : -1;
+        }
+
+        /// <summary>
         /// The line and track whose last word tap-to-time (the T key) stamped last, and when: nothing is selected after it,
         /// as before a line's first word. Forgotten when the active line changes.
         /// </summary>
