@@ -385,6 +385,10 @@ namespace typebeat.Game.Skinning
                     switch (containerLookup.Lookup)
                     {
                         case GlobalSkinnableContainers.MainHUDComponents:
+                            // A skin without its own score digits gets the HUD of the skin it falls back to.
+                            if (!this.HasFont(LegacyFont.Score))
+                                return null;
+
                             if (containerLookup.Ruleset != null)
                             {
                                 return new DefaultSkinComponentsContainer(container =>

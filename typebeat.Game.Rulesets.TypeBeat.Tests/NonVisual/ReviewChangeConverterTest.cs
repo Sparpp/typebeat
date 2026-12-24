@@ -890,7 +890,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(signatures(result), Is.EqualTo(new[]
             {
                 "setting [Metadata: Title] other Title should be \"Song (TV Size)\"",
-                "setting [Metadata: Mapper Tags] other Tags should be \"pop live\"",
+                "setting [Metadata: Mapper tags] other Tags should be \"pop live\"",
                 "setting [Resources: Background] other Background should be \"bg.jpg\"",
                 "difficulty other The preview point should be at 00:05:000",
                 "setting [BPM] other The timing points should be 00:00:000 120 BPM",
