@@ -15,6 +15,7 @@ using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Localisation;
 using typebeat.Game.Overlays;
 using typebeat.Game.Resources.Localisation.Web;
+using typebeat.Game.Screens.Edit.Review;
 
 namespace typebeat.Game.Screens.Edit.Setup
 {
@@ -31,6 +32,7 @@ namespace typebeat.Game.Screens.Edit.Setup
         private FormTextBox sourceTextBox = null!;
         private FormTextBox tagsTextBox = null!;
         private FormMultiEnumDropdown<BeatmapLanguage> languageDropdown = null!;
+        private RoundedButton syncButton = null!;
 
         /// <summary>
         /// The stored language text (<see cref="BeatmapMetadata.LanguageIDs"/>) the dropdown last showed, so the per-frame
@@ -54,6 +56,12 @@ namespace typebeat.Game.Screens.Edit.Setup
 
         [Resolved]
         private IDialogOverlay? dialogOverlay { get; set; }
+
+        [Resolved]
+        private EditorReviewSession? reviewSession { get; set; }
+
+        // whose difficulty it is, is known only once the reviews are read.
+        private IBindable<ReviewFetchState>? reviewsRead;
 
         [BackgroundDependencyLoader]
         private void load(SetupScreen? setupScreen)
@@ -81,14 +89,13 @@ namespace typebeat.Game.Screens.Edit.Setup
                     ToggleRule = BeatmapLanguageExtensions.Toggle,
                     SelectedValues = { Value = Beatmap.Metadata.Languages },
                 },
-                new RoundedButton
+                syncButton = new RoundedButton
                 {
                     RelativeSizeAxes = Axes.X,
                     Text = EditorSetupStrings.SyncMetadataWithAllDifficulties,
                     TooltipText = EditorSetupStrings.SyncMetadataWithAllDifficultiesTooltip,
                     Margin = new MarginPadding { Top = 10 },
                     Action = () => dialogOverlay?.Push(new SyncMetadataConfirmationDialog(syncMetadataToAllOtherDifficulties)),
-                    Enabled = { Value = working.Value.BeatmapSetInfo.Beatmaps.Count > 1 }
                 }
             };
 
@@ -187,6 +194,9 @@ namespace typebeat.Game.Screens.Edit.Setup
                 editor.Saved += () => dirty = false;
 
             updateReadOnlyState();
+
+            reviewsRead = reviewSession?.FetchState.GetBoundCopy();
+            reviewsRead?.BindValueChanged(_ => updateReadOnlyState());
         }
 
         protected override void UpdateAfterChildren()
@@ -213,8 +223,16 @@ namespace typebeat.Game.Screens.Edit.Setup
 
         private void updateReadOnlyState()
         {
-            RomanisedArtistTextBox.ReadOnly = MetadataUtils.IsRomanised(ArtistTextBox.Current.Value);
-            RomanisedTitleTextBox.ReadOnly = MetadataUtils.IsRomanised(TitleTextBox.Current.Value);
+            // all but the difficulty's name belongs to the whole set, which only the map's owner changes.
+            bool given = reviewSession?.IsGivenDifficulty(Beatmap.BeatmapInfo.OnlineID) == true;
+
+            foreach (var box in new[] { ArtistTextBox, TitleTextBox, creatorTextBox, sourceTextBox, tagsTextBox })
+                box.ReadOnly = given;
+
+            RomanisedArtistTextBox.ReadOnly = given || MetadataUtils.IsRomanised(ArtistTextBox.Current.Value);
+            RomanisedTitleTextBox.ReadOnly = given || MetadataUtils.IsRomanised(TitleTextBox.Current.Value);
+            languageDropdown.Current.Disabled = given;
+            syncButton.Enabled.Value = !given && working.Value.BeatmapSetInfo.Beatmaps.Count > 1;
         }
 
         private void reloadMetadata()

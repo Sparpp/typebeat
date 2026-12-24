@@ -327,7 +327,10 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
             tryUpdateSliderFromTextBox();
             // If the attempted update above failed, restore text box to match the slider.
             currentNumberInstantaneous.TriggerChange();
-            current.Value = currentNumberInstantaneous.Value;
+
+            // Disabling takes the focus away, which commits.
+            if (!current.Disabled)
+                current.Value = currentNumberInstantaneous.Value;
 
             background.FlashOnCommit();
         }

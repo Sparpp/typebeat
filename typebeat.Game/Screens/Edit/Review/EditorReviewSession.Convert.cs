@@ -142,7 +142,7 @@ namespace typebeat.Game.Screens.Edit.Review
         /// that cannot be reviewed), in which case nothing changed.</returns>
         internal ReviewConvertedDrafts? AddConvertedDrafts(IReadOnlyList<APIMapReviewFlag> flags)
         {
-            if (disposed || List == null || !draftsLoaded || setId <= 0 || userId <= APIUser.SYSTEM_USER_ID || IsOwner || !List.Reviewable)
+            if (disposed || List == null || !draftsLoaded || setId <= 0 || userId <= APIUser.SYSTEM_USER_ID || WorksOnMap || !List.Reviewable)
                 return null;
 
             var accepted = new List<APIMapReviewFlag>(flags.Count);

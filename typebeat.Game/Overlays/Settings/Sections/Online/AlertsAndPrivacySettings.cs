@@ -38,6 +38,14 @@ namespace typebeat.Game.Overlays.Settings.Sections.Online
                 {
                     Keywords = new[] { "review", "flag", "answer", "fixed", "won't fix", "reopened" },
                 },
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = OnlineSettingsStrings.NotifyOnMapUpload,
+                    Current = config.GetBindable<bool>(OsuSetting.NotifyOnMapUpload),
+                })
+                {
+                    Keywords = new[] { "upload", "version", "collaborator" },
+                },
             };
         }
     }

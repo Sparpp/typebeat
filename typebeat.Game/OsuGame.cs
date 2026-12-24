@@ -1237,6 +1237,7 @@ namespace typebeat.Game
 
             // Tells a map's owner when one of their maps is reviewed (backlog 556, the NotifyOnMapReview setting), and a
             // reviewer when the owner answers their review (backlog 572, NotifyOnMapReviewAnswer).
+            // Tells whoever works on a map when somebody else uploads it (NotifyOnMapUpload).
             Add(new MapReviewNotifier());
 
             // Routes dropped raw audio/lyrics files (and command-line paths) to the lyric import screen.

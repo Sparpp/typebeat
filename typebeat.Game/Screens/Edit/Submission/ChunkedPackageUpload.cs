@@ -380,6 +380,9 @@ namespace typebeat.Game.Screens.Edit.Submission
         /// </summary>
         public Action<Exception>? OnFailed { get; init; }
 
+        /// <inheritdoc cref="PutBeatmapSetRequest.BaseVersionNo"/>
+        public int BaseVersionNo { get; init; }
+
         /// <summary>
         /// The highest number of chunks the server has confirmed it holds, over the life of this flow.
         /// </summary>
@@ -789,7 +792,7 @@ namespace typebeat.Game.Screens.Edit.Submission
 
             log($"Completing upload session {sessionId} (attempt {completeAttempts}/{UploadRetryPolicy.MAX_ATTEMPTS})");
 
-            var request = new CompleteUploadSessionRequest(sessionId);
+            var request = new CompleteUploadSessionRequest(sessionId) { BaseVersionNo = BaseVersionNo };
             activeRequest = request;
 
             request.Success += () =>

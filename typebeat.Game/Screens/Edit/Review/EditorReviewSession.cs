@@ -83,6 +83,24 @@ namespace typebeat.Game.Screens.Edit.Review
 
         public bool CanModerate => List?.CanModerate == true;
 
+        /// <summary>The difficulties given to others and accepted, whoever is signed in. None before the listing is read.</summary>
+        public IReadOnlySet<int> Given => List?.Beatmaps.Where(b => b.Collaborators?.Length > 0).Select(b => (int)b.Id).ToHashSet() ?? new HashSet<int>();
+
+        /// <summary>The difficulties of <see cref="List"/> given to the signed-in player. Kept, as the editor asks every frame.</summary>
+        private HashSet<int> givenToPlayer = [];
+
+        /// <summary>Whether the owner gave the signed-in player a difficulty.</summary>
+        public bool IsCollaborator => givenToPlayer.Count > 0;
+
+        /// <summary>Whether the signed-in player may upload this difficulty: the owner may every one, a collaborator those given to them.</summary>
+        public bool IsOwnDifficulty(int onlineId) => IsOwner || givenToPlayer.Contains(onlineId);
+
+        /// <summary>Whether the signed-in player has this difficulty from the map's owner, who alone changes what the whole set shares.</summary>
+        public bool IsGivenDifficulty(int onlineId) => !IsOwner && IsOwnDifficulty(onlineId);
+
+        /// <summary>Whether the map is the signed-in player's, in part or in whole, so not one they can review.</summary>
+        public bool WorksOnMap => IsOwner || IsCollaborator;
+
         public IBindable<ReviewSessionMode> Mode => mode;
 
         /// <summary>
@@ -474,6 +492,7 @@ namespace typebeat.Game.Screens.Edit.Review
         private void onListLoaded(APIMapReviewList list)
         {
             List = list;
+            givenToPlayer = list.Beatmaps.Where(b => b.Collaborators?.Contains(userId) == true).Select(b => (int)b.Id).ToHashSet();
             FailureMessage = null;
             fetchState.Value = ReviewFetchState.Loaded;
 
@@ -767,7 +786,7 @@ namespace typebeat.Game.Screens.Edit.Review
             if (!listUsable || List == null)
                 return FailureMessage ?? blocker_loading;
 
-            if (IsOwner)
+            if (WorksOnMap)
                 return blocker_own_map;
 
             if (!List.Reviewable)
@@ -1040,7 +1059,7 @@ namespace typebeat.Game.Screens.Edit.Review
             if (drafts.Count == 0 || !canWrite())
                 return;
 
-            if (IsOwner)
+            if (WorksOnMap)
             {
                 postError(blocker_own_map);
                 return;
@@ -1445,6 +1464,7 @@ namespace typebeat.Game.Screens.Edit.Review
             }
 
             List = null;
+            givenToPlayer = [];
             FailureMessage = null;
             fetchState.Value = ReviewFetchState.Idle;
 

@@ -50,7 +50,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
     ///
     /// <para>
     /// Copy puts the flag's kind, severity and detail on the editor's clipboard (<see cref="ReviewFlagClipboard"/>), as
-    /// the editor's copy key does while the popover is open (never for the map's owner, who reviews nothing to paste it into,
+    /// the editor's copy key does while the popover is open (never for those who work on the map, who review nothing to paste it into,
     /// see <see cref="LyricReviewState.CanCopyFlag"/>); the editor's paste key pastes it into a new flag as Paste
     /// does (<see cref="PasteFlag"/>). A focused text box keeps both keys for its text. Enter in the detail box saves as Save
     /// (or Add) does.
@@ -143,6 +143,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         public ChoiceButton SuggestionButton { get; private set; } = null!;
         private OsuTextFlowContainer description = null!;
         private OsuTextFlowContainer details = null!;
+        private OsuTextFlowContainer outdated = null!;
         private OsuTextFlowContainer message = null!;
 
         /// <summary>For a new or unsent flag: where it goes, as captured (its scope, anchor and snapshot).</summary>
@@ -176,7 +177,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             var shown = Target.IsNew ? null : review.Find(Target.Key);
 
             anchor = Target.Anchor;
-            EditsSentFlag = shown != null && !shown.IsDraft && review.CanWithdraw(shown);
+            // a collaborator can only withdraw what they flagged before the map was theirs too.
+            EditsSentFlag = shown != null && !shown.IsDraft && review.CanWithdraw(shown) && review.Session?.IsCollaborator != true;
 
             if (shown?.IsDraft == true || EditsSentFlag)
                 anchor = anchorOf(shown!);
@@ -192,6 +194,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 AutoSizeAxes = Axes.Y,
                 Colour = colours.RedLight,
                 Alpha = 0,
+            };
+
+            outdated = new OsuTextFlowContainer(s => s.Font = OsuFont.GetFont(size: 12))
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Colour = colours.Yellow,
+                Text = EditorReviewStrings.FlagOutdated,
+                Alpha = shown?.Outdated == true ? 1 : 0,
             };
 
             Child = new FillFlowContainer
@@ -321,6 +332,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                     AutoSizeAxes = Axes.Y,
                     Text = draft != null ? "Flag on " + ReviewFlagText.Place(draft) : "Flag " + ReviewFlagText.Place(place),
                 },
+                outdated,
                 kindFlow,
                 new FillFlowContainer
                 {
@@ -850,6 +862,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                     AutoSizeAxes = Axes.Y,
                     Colour = Colour4.White.Opacity(0.55f),
                 },
+                outdated,
                 WithdrawButton = wideButton("Withdraw", () => review.Session?.Withdraw(Target.Key)),
                 FixedButton = wideButton("Fixed", () => resolve(MapReviewWire.STATUS_FIXED, null)),
                 ReasonBox,
@@ -871,6 +884,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
             description.Text = ReviewFlagText.Describe(flag);
             details.Text = ReviewFlagText.Details(flag);
+            outdated.Alpha = flag.Outdated ? 1 : 0;
             WithdrawButton.Alpha = own ? 1 : 0;
             FixedButton.Alpha = ReasonBox.Alpha = WontFixButton.Alpha = answering && !resolved ? 1 : 0;
             ReopenButton.Alpha = answering && resolved ? 1 : 0;

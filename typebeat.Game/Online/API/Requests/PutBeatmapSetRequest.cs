@@ -17,6 +17,8 @@ namespace typebeat.Game.Online.API.Requests
 {
     public class PutBeatmapSetRequest : APIRequest<PutBeatmapSetResponse>
     {
+        public const string BASE_VERSION_HEADER = @"X-Base-Version";
+
         protected override string Uri
         {
             get
@@ -52,6 +54,13 @@ namespace typebeat.Game.Online.API.Requests
         [JsonProperty("explicit")]
         public bool ExplicitContent { get; init; }
 
+        /// <summary>
+        /// The online version the submitted copy came from, 0 when that is not known. Sent as a header; on a map others work on
+        /// the server answers 412 if it is not the latest.
+        /// </summary>
+        [JsonIgnore]
+        public int BaseVersionNo { get; set; }
+
         private PutBeatmapSetRequest()
         {
         }
@@ -77,6 +86,7 @@ namespace typebeat.Game.Online.API.Requests
             var req = base.CreateWebRequest();
             req.Method = HttpMethod.Put;
             req.ContentType = @"application/json";
+            req.AddHeader(BASE_VERSION_HEADER, $@"{BaseVersionNo}");
             req.AddRaw(JsonConvert.SerializeObject(this));
             return req;
         }

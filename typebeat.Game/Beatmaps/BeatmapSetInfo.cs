@@ -90,6 +90,13 @@ namespace typebeat.Game.Beatmaps
         public bool KeepsOnlineIds { get; set; }
 
         /// <summary>
+        /// The online version this copy was made from, null if unknown or if a difficulty lost its ID. Never higher than what the copy
+        /// holds, or "Get the latest" would take others' changes for the player's own.
+        /// </summary>
+        /// <remarks>Not copied by the realm write mapper, like <see cref="IntroPoolInclusion"/>.</remarks>
+        public int? OnlineVersionNo { get; set; }
+
+        /// <summary>
         /// How the local auto-aligner times this set's words on its next import or re-align (see
         /// <see cref="Beatmaps.AlignerVocalMode"/>), chosen by the mapper beside the importer's automatic
         /// alignment and the editor's "Generate timing". Per SET because the choice is about the song's
@@ -192,6 +199,17 @@ namespace typebeat.Game.Beatmaps
         {
             if (OnlineFileManifest != manifest)
                 OnlineFileManifest = manifest;
+        }
+
+        /// <summary>
+        /// Stores <see cref="OnlineVersionNo"/>, or null if one of the difficulties that are online in that version has no ID here.
+        /// </summary>
+        /// <param name="versionNo">The version this copy was made from.</param>
+        /// <param name="onlineIds">The IDs of its difficulties. One missing here beside one without an ID looks like a lost ID.</param>
+        public void RecordOnlineVersionNo(int? versionNo, IReadOnlyCollection<int> onlineIds)
+        {
+            int held = Beatmaps.AsEnumerable().Select(b => b.OnlineID).Intersect(onlineIds).Count();
+            OnlineVersionNo = held == Math.Min(onlineIds.Count, Beatmaps.Count) ? versionNo : null;
         }
 
         public double MaxStarDifficulty => Beatmaps.Count == 0 ? 0 : Beatmaps.Max(b => b.StarRating);

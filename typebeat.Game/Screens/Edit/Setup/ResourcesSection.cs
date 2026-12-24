@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -118,6 +119,17 @@ namespace typebeat.Game.Screens.Edit.Setup
         [Resolved]
         private EditorReviewSession? reviewSession { get; set; }
 
+        // whose difficulty it is, is known only once the reviews are read.
+        private IBindable<ReviewFetchState>? reviewsRead;
+
+        /// <summary>The difficulties given to others, which have no say in what the shared background is.</summary>
+        private IReadOnlySet<int> given = new HashSet<int>();
+
+        /// <summary>
+        /// Whether the map's owner gave the open difficulty to the player, who then changes nothing the whole set shares.
+        /// </summary>
+        private bool isGivenDifficulty => reviewSession?.IsGivenDifficulty(currentWorkingBeatmap.Value.BeatmapInfo.OnlineID) == true;
+
         /// <summary>
         /// While a review is being placed the map must not change, but a file dropped onto the window still reaches the
         /// choosers here (they take drops wherever the editor is). Every change of a resource refuses then, which puts
@@ -218,7 +230,7 @@ namespace typebeat.Game.Screens.Edit.Setup
             syncingSeparateBackgroundTick = true;
             separateBackgroundCheckBox.Current.Value = HasSeparateBackground;
             syncingSeparateBackgroundTick = false;
-            updateBackgroundHint();
+            updateBackgroundLock();
             separateBackgroundCheckBox.Current.BindValueChanged(separateBackgroundTickChanged);
 
             backgroundChooser.Current.BindValueChanged(backgroundChanged);
@@ -240,6 +252,41 @@ namespace typebeat.Game.Screens.Edit.Setup
             setupScreen.MetadataChanged += reloadAudioGain;
 
             analyseTrackPeaks();
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            reviewsRead = reviewSession?.FetchState.GetBoundCopy();
+            reviewsRead?.BindValueChanged(_ => updateOwnership(), true);
+        }
+
+        /// <summary>
+        /// Follows whose each difficulty is. The tick is only derived again when that changes the answer, so one the mapper
+        /// has just set stays.
+        /// </summary>
+        private void updateOwnership()
+        {
+            bool wasSeparate = HasSeparateBackground;
+            given = reviewSession!.Given;
+
+            if (HasSeparateBackground != wasSeparate)
+            {
+                syncingSeparateBackgroundTick = true;
+                separateBackgroundCheckBox.Current.Value = !wasSeparate;
+                syncingSeparateBackgroundTick = false;
+            }
+
+            // the only way to a background of their own, so also there on a set with one difficulty.
+            separateBackgroundCheckBox.Alpha = beatmapHasMultipleDifficulties || isGivenDifficulty ? 1 : 0;
+
+            videoChooser.Current.Disabled = isGivenDifficulty;
+            audioTrackChooser.Current.Disabled = isGivenDifficulty;
+            audioGain.Disabled = isGivenDifficulty;
+            // Not disabled: a text box that has a text throws when that happens before it has loaded.
+            videoOffsetBox.ReadOnly = isGivenDifficulty;
+            updateBackgroundLock();
         }
 
         /// <summary>
@@ -553,24 +600,27 @@ namespace typebeat.Game.Screens.Edit.Setup
 
         public bool ChangeBackgroundImage(FileInfo source, bool applyToAllDifficulties)
         {
-            if (reviewLocked)
+            if (reviewLocked || (isGivenDifficulty && applyToAllDifficulties))
                 return false;
 
             if (!source.Exists)
                 return false;
 
+            string shared = SharedBackgroundFile;
+
             changeResource(source, applyToAllDifficulties, @"bg",
                 working => working.BeatmapInfo.Metadata.BackgroundFile,
-                writeBackgroundFilename);
+                writeBackgroundFilename,
+                keeps: info => given.Contains(info.OnlineID) && hasOwnBackground(info, shared));
 
             refreshBackgroundDisplays();
             return true;
         }
 
         /// <summary>
-        /// The background the set shares: the file a strict majority of its difficulties name, falling
-        /// back to the first difficulty's (the first, in the set's order, that names one). Empty when no
-        /// difficulty names one.
+        /// The background the set shares (<see cref="SharedBackground.Of"/>): the file a strict majority of
+        /// its difficulties name, falling back to the first difficulty's (the first, in the set's order,
+        /// that names one). Empty when no difficulty names one. Those given to others don't count.
         /// </summary>
         /// <remarks>
         /// Counted over the WHOLE set rather than over the open difficulty's siblings, because the tick is
@@ -589,14 +639,8 @@ namespace typebeat.Game.Screens.Edit.Setup
                 var difficulties = working.BeatmapSetInfo.Beatmaps;
 
                 // The open difficulty is read off the working beatmap, the copy every write goes to.
-                string[] named = difficulties.Select(b => b.Equals(working.BeatmapInfo) ? working.BeatmapInfo : b)
-                                             .Select(b => b.Metadata.BackgroundFile).Where(f => !string.IsNullOrEmpty(f)).ToArray();
-
-                if (named.Length == 0)
-                    return string.Empty;
-
-                var majority = named.GroupBy(f => f, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() * 2 > difficulties.Count);
-                return majority?.First() ?? named[0];
+                return SharedBackground.Of(difficulties.Select(b => b.Equals(working.BeatmapInfo) ? working.BeatmapInfo : b)
+                                                       .Select(b => ((string?)b.Metadata.BackgroundFile, given.Contains(b.OnlineID))).ToArray());
             }
         }
 
@@ -612,16 +656,16 @@ namespace typebeat.Game.Screens.Edit.Setup
             {
                 var working = currentWorkingBeatmap.Value;
 
-                if (working.BeatmapSetInfo.Beatmaps.Count <= 1)
-                    return false;
-
-                string own = working.BeatmapInfo.Metadata.BackgroundFile;
-                string shared = SharedBackgroundFile;
-
-                return !string.IsNullOrEmpty(own) && working.BeatmapSetInfo.GetFile(own) != null
-                                                  && !string.IsNullOrEmpty(shared)
-                                                  && !string.Equals(own, shared, StringComparison.OrdinalIgnoreCase);
+                return working.BeatmapSetInfo.Beatmaps.Count > 1 && hasOwnBackground(working.BeatmapInfo, SharedBackgroundFile);
             }
+        }
+
+        private bool hasOwnBackground(BeatmapInfo info, string shared)
+        {
+            string own = info.Metadata.BackgroundFile;
+
+            return !string.IsNullOrEmpty(own) && currentWorkingBeatmap.Value.BeatmapSetInfo.GetFile(own) != null
+                                              && !string.Equals(own, shared, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -648,7 +692,7 @@ namespace typebeat.Game.Screens.Edit.Setup
             // Show the shared file in the chooser without running a change for it: the rollback guard
             // is exactly "set the displayed value, touch nothing".
             rollingBackBackgroundChange = true;
-            backgroundChooser.Current.Value = new FileInfo(shared);
+            backgroundChooser.Current.Value = shared.Length > 0 ? new FileInfo(shared) : null;
             rollingBackBackgroundChange = false;
 
             refreshBackgroundDisplays();
@@ -670,21 +714,25 @@ namespace typebeat.Game.Screens.Edit.Setup
 
         private void separateBackgroundTickChanged(ValueChangedEvent<bool> tick)
         {
-            updateBackgroundHint();
-
             // Ticking changes nothing until a file is chosen; unticking re-syncs to the shared image.
-            if (syncingSeparateBackgroundTick || tick.NewValue)
-                return;
+            if (!syncingSeparateBackgroundTick && !tick.NewValue)
+                ResyncToSharedBackground();
 
-            ResyncToSharedBackground();
+            // After the re-sync, which shows the shared image in the chooser: a locked one can't be written to.
+            updateBackgroundLock();
         }
 
-        private void updateBackgroundHint()
-            => backgroundChooser.HintText = separateBackgroundCheckBox.Current.Value ? BACKGROUND_HINT_THIS_DIFFICULTY : BACKGROUND_HINT_ALL_DIFFICULTIES;
+        private void updateBackgroundLock()
+        {
+            bool separate = separateBackgroundCheckBox.Current.Value;
+
+            backgroundChooser.Current.Disabled = isGivenDifficulty && !separate;
+            backgroundChooser.HintText = separate ? BACKGROUND_HINT_THIS_DIFFICULTY : isGivenDifficulty ? EditorSetupStrings.BackgroundNeedsOwn : BACKGROUND_HINT_ALL_DIFFICULTIES;
+        }
 
         public bool ChangeVideo(FileInfo? source)
         {
-            if (reviewLocked)
+            if (reviewLocked || isGivenDifficulty)
                 return false;
 
             if (source != null && !source.Exists)
@@ -711,7 +759,7 @@ namespace typebeat.Game.Screens.Edit.Setup
         /// </summary>
         public bool ChangeVideoOffset(int offsetMs)
         {
-            if (reviewLocked)
+            if (reviewLocked || isGivenDifficulty)
                 return false;
 
             var storyboard = currentWorkingBeatmap.Value.Storyboard;
@@ -827,7 +875,7 @@ namespace typebeat.Game.Screens.Edit.Setup
 
         public bool ChangeAudioTrack(FileInfo source, bool applyToAllDifficulties)
         {
-            if (reviewLocked)
+            if (reviewLocked || isGivenDifficulty)
                 return false;
 
             if (!source.Exists)
@@ -943,7 +991,8 @@ namespace typebeat.Game.Screens.Edit.Setup
             string baseFilename,
             Func<WorkingBeatmap, string> readOldFilenameFrom,
             Action<BeatmapInfo, WorkingBeatmap, string?> writeNewFilenameTo,
-            string? existingFilename = null)
+            string? existingFilename = null,
+            Func<BeatmapInfo, bool>? keeps = null)
         {
             var current = currentWorkingBeatmap.Value;
             var set = current.BeatmapSetInfo;
@@ -954,7 +1003,7 @@ namespace typebeat.Game.Screens.Edit.Setup
             var difficulties = infos.Select(info => (Info: info, Working: info.Equals(current.BeatmapInfo)
                 ? current
                 : beatmaps.GetWorkingBeatmap(info))).ToArray();
-            var targets = difficulties.Where(d => applyToAllDifficulties || d.Info.Equals(current.BeatmapInfo)).ToArray();
+            var targets = difficulties.Where(d => d.Info.Equals(current.BeatmapInfo) || (applyToAllDifficulties && keeps?.Invoke(d.Info) != true)).ToArray();
             var oldFiles = targets.Select(d => set.GetFile(readOldFilenameFrom(d.Working)))
                                   .Where(f => f != null).Distinct().ToArray();
 

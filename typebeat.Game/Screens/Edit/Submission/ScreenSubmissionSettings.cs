@@ -28,10 +28,30 @@ namespace typebeat.Game.Screens.Edit.Submission
         [Resolved]
         private BeatmapSubmissionSettings settings { get; set; } = null!;
 
+        [Resolved]
+        private IAPIProvider api { get; set; } = null!;
+
+        private Drawable[] ownersControls = null!;
+
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager configManager)
         {
             configManager.BindWith(OsuSetting.EditorSubmissionLoadInBrowserAfterSubmission, loadInBrowserAfterSubmission);
+
+            ownersControls = new Drawable[]
+            {
+                new FormEnumDropdown<BeatmapSubmissionTarget>
+                {
+                    RelativeSizeAxes = Axes.X,
+                    Caption = BeatmapSubmissionStrings.BeatmapSubmissionTargetCaption,
+                    Current = settings.Target,
+                },
+                new FormCheckBox
+                {
+                    Caption = BeatmapSubmissionStrings.ExplicitContent,
+                    Current = settings.ExplicitContent,
+                },
+            };
 
             // Unlike lazer there is no legacy-export disclaimer here: submission exports through
             // the native format encoder, so nothing is lost.
@@ -40,26 +60,18 @@ namespace typebeat.Game.Screens.Edit.Submission
                 RelativeSizeAxes = Axes.X,
                 AutoSizeAxes = Axes.Y,
                 Spacing = new Vector2(5),
-                Children = new Drawable[]
-                {
-                    new FormEnumDropdown<BeatmapSubmissionTarget>
-                    {
-                        RelativeSizeAxes = Axes.X,
-                        Caption = BeatmapSubmissionStrings.BeatmapSubmissionTargetCaption,
-                        Current = settings.Target,
-                    },
-                    new FormCheckBox
-                    {
-                        Caption = BeatmapSubmissionStrings.ExplicitContent,
-                        Current = settings.ExplicitContent,
-                    },
+                Children =
+                [
+                    .. ownersControls,
                     new FormCheckBox
                     {
                         Caption = BeatmapSubmissionStrings.LoadInBrowserAfterSubmission,
                         Current = loadInBrowserAfterSubmission,
                     },
-                }
+                ]
             });
+
+            hideOwnersControls();
 
             switch (settings.LatestOnlineStateRequest?.CompletionState)
             {
@@ -78,6 +90,15 @@ namespace typebeat.Game.Screens.Edit.Submission
             }
         }
 
+        private void hideOwnersControls()
+        {
+            if (!settings.IsOfAnother(api.LocalUser.Value.OnlineID))
+                return;
+
+            foreach (var control in ownersControls)
+                control.Hide();
+        }
+
         private void setPrefilledControlsDisabled(bool disabled)
         {
             settings.Target.Disabled = disabled;
@@ -88,6 +109,7 @@ namespace typebeat.Game.Screens.Edit.Submission
         {
             Debug.Assert(settings.LatestOnlineStateRequest != null);
             setPrefilledControlsDisabled(false);
+            hideOwnersControls();
 
             settings.Target.Value = settings.LatestOnlineStateRequest.Response?.Status switch
             {

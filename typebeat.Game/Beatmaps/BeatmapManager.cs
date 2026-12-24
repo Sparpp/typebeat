@@ -596,7 +596,7 @@ namespace typebeat.Game.Beatmaps
 
                 // AddFile generally handles updating/replacing files, but this is a case where the filename may have also changed so let's delete for simplicity.
                 var existingFileInfo = beatmapInfo.Path != null ? setInfo.GetFile(beatmapInfo.Path) : null;
-                string targetFilename = createBeatmapFilenameFromMetadata(beatmapInfo);
+                string targetFilename = CreateBeatmapFilenameFromMetadata(beatmapInfo);
 
                 // Whether this save substantively changes the map for ONLINE-STATUS purposes. For a
                 // native-format ruleset we ask it to compare the new encoding against the stored one
@@ -648,7 +648,7 @@ namespace typebeat.Game.Beatmaps
                 beatmapInfo.MD5Hash = stream.ComputeMD5Hash();
                 beatmapInfo.Hash = stream.ComputeSHA2Hash();
 
-                inSaveTransaction(r, setInfo, managed => AddFile(managed, stream, createBeatmapFilenameFromMetadata(beatmapInfo), r));
+                inSaveTransaction(r, setInfo, managed => AddFile(managed, stream, CreateBeatmapFilenameFromMetadata(beatmapInfo), r));
 
                 // Recompute the set hash; demote the set to LocallyModified only for substantive changes
                 // (a beatdrop-only edit keeps the set's prior online status, e.g. Ranked).
@@ -671,12 +671,12 @@ namespace typebeat.Game.Beatmaps
             });
 
             Debug.Assert(beatmapInfo.BeatmapSet != null);
+        }
 
-            static string createBeatmapFilenameFromMetadata(BeatmapInfo beatmapInfo)
-            {
-                var metadata = beatmapInfo.Metadata;
-                return $"{metadata.Artist} - {metadata.Title} ({metadata.Author.Username}) [{beatmapInfo.DifficultyName}]{TypeBeatFileExtensions.DIFFICULTY_WRITTEN}".GetValidFilename();
-            }
+        internal static string CreateBeatmapFilenameFromMetadata(BeatmapInfo beatmapInfo)
+        {
+            var metadata = beatmapInfo.Metadata;
+            return $"{metadata.Artist} - {metadata.Title} ({metadata.Author.Username}) [{beatmapInfo.DifficultyName}]{TypeBeatFileExtensions.DIFFICULTY_WRITTEN}".GetValidFilename();
         }
 
         /// <summary>

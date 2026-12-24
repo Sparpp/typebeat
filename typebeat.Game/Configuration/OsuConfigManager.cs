@@ -253,6 +253,9 @@ namespace typebeat.Game.Configuration
             // On by default (backlog 572): a reviewer hears when the map's owner answers their review.
             SetDefault(OsuSetting.NotifyOnMapReviewAnswer, true);
 
+            // On by default: an owner or collaborator hears when somebody else uploads their map.
+            SetDefault(OsuSetting.NotifyOnMapUpload, true);
+
             SetDefault(OsuSetting.ComboColourNormalisationAmount, 0.2f, 0f, 1f, 0.01f);
 
             SetDefault(OsuSetting.EditorTimelineShowTimingChanges, true);
@@ -504,6 +507,7 @@ namespace typebeat.Game.Configuration
         HideCountryFlags,
         NotifyOnMapReview,
         NotifyOnMapReviewAnswer,
+        NotifyOnMapUpload,
         EditorTimelineShowTimingChanges,
         AlwaysShowHoldForMenuButton,
         AlwaysRequireHoldingForPause,

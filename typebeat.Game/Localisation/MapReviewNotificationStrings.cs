@@ -6,8 +6,8 @@ using osu.Framework.Localisation;
 namespace typebeat.Game.Localisation
 {
     /// <summary>
-    /// The notifications a map's owner gets when it is reviewed, and a reviewer gets when the owner answers their review
-    /// (<see cref="Online.MapReviewNotifier"/>).
+    /// The notifications a map's owner gets when it is reviewed, a reviewer gets when the owner answers their review, and
+    /// an owner or collaborator gets when somebody else uploads the map (<see cref="Online.MapReviewNotifier"/>).
     /// </summary>
     public static class MapReviewNotificationStrings
     {
@@ -96,6 +96,17 @@ namespace typebeat.Game.Localisation
         /// </summary>
         public static LocalisableString AnsweredReviewsBeforeNotifications(int count) => new TranslatableString(getKey(@"answered_reviews_before_notifications"),
             @"Mappers answered {0} of your reviews (from before notifications)", count);
+
+        /// <summary>
+        /// "{0} uploaded a new version of {1}"
+        /// </summary>
+        public static LocalisableString Uploaded(string uploader, string map)
+            => new TranslatableString(getKey(@"uploaded"), @"{0} uploaded a new version of {1}", uploader, map);
+
+        /// <summary>
+        /// "{0} new uploads of maps you work on"
+        /// </summary>
+        public static LocalisableString NewUploads(int count) => new TranslatableString(getKey(@"new_uploads"), @"{0} new uploads of maps you work on", count);
 
         /// <summary>
         /// The counts <see cref="Answered"/> and <see cref="AnsweredBeforeNotifications"/> carry in their brackets, the

@@ -599,7 +599,7 @@ namespace typebeat.Game.Screens.Edit.History
             }
 
             [Resolved]
-            private VersionHistoryPanel panel { get; set; } = null!;
+            private VersionHistoryPanel? panel { get; set; }
 
             [Resolved]
             private OverlayColourProvider colourProvider { get; set; } = null!;
@@ -692,12 +692,12 @@ namespace typebeat.Game.Screens.Edit.History
                     place.Text = shown.Place;
                     place.Margin = new MarginPadding { Right = shown.Place.Length > 0 ? 8 : 0 };
                     text.Text = shown.Text;
-                    change.Action = panel.timeOf(Current.Value) == null ? null : seek;
+                    change.Action = panel?.timeOf(Current.Value) == null ? null : seek;
                     return;
                 }
 
                 name.Text = section.Name;
-                name.Colour = section.OnlineId == panel.editorBeatmap.BeatmapInfo.OnlineID ? colourProvider.Highlight1 : colourProvider.Content1;
+                name.Colour = panel != null && section.OnlineId == panel.editorBeatmap.BeatmapInfo.OnlineID ? colourProvider.Highlight1 : colourProvider.Content1;
                 count.Text = section.State == VersionSectionState.Added ? VersionHistoryStrings.DifficultyAdded
                     : section.State == VersionSectionState.Removed ? VersionHistoryStrings.DifficultyRemoved
                     : VersionHistoryStrings.ChangeCount(section.Changes.Count);
@@ -706,7 +706,7 @@ namespace typebeat.Game.Screens.Edit.History
             // found again, as the map may have been edited since the row was drawn.
             private void seek()
             {
-                if (panel.timeOf(Current.Value) is double time)
+                if (panel?.timeOf(Current.Value) is double time)
                     panel.SeekTo?.Invoke(time);
             }
         }

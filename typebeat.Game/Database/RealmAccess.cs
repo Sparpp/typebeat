@@ -179,8 +179,10 @@ namespace typebeat.Game.Database
         /// 71   2026-12-22    Added KeepsOnlineIds to BeatmapSetInfo (a set that went back to a version and is not
         ///                    submitted yet). No migration body: the column's realm default (false) is right for every
         ///                    existing set.
+        /// 72   2026-12-23    Added OnlineVersionNo to BeatmapSetInfo (the online version a copy was made from). No migration
+        ///                    body: null, "unknown", is right for every existing set.
         /// </summary>
-        private const int schema_version = 71;
+        private const int schema_version = 72;
 
         /// <summary>
         /// Lock object which is held during <see cref="BlockAllOperations"/> sections, blocking realm retrieval during blocking periods.

@@ -192,6 +192,170 @@ namespace typebeat.Game.Localisation
         /// </summary>
         public static LocalisableString DifficultyRemoved => new TranslatableString(getKey(@"difficulty_removed"), @"removed");
 
+        /// <summary>
+        /// "Get the latest"
+        /// </summary>
+        public static LocalisableString GetLatest => new TranslatableString(getKey(@"get_latest"), @"Get the latest");
+
+        /// <summary>
+        /// "Looking for changes online..."
+        /// </summary>
+        public static LocalisableString LookingForLatest => new TranslatableString(getKey(@"looking_for_latest"), @"Looking for changes online...");
+
+        /// <summary>
+        /// "Getting v{0}..."
+        /// </summary>
+        public static LocalisableString GettingVersion(int version) => new TranslatableString(getKey(@"getting_version"), @"Getting v{0}...", version);
+
+        /// <summary>
+        /// "Your copy is already up to date"
+        /// </summary>
+        public static LocalisableString UpToDate => new TranslatableString(getKey(@"up_to_date"), @"Your copy is already up to date");
+
+        /// <summary>
+        /// "Couldn't get the latest version, so nothing was changed"
+        /// </summary>
+        public static LocalisableString GetLatestFailed => new TranslatableString(getKey(@"get_latest_failed"), @"Couldn't get the latest version, so nothing was changed");
+
+        /// <summary>
+        /// "This map can't be updated right now, so nothing was changed"
+        /// </summary>
+        public static LocalisableString GetLatestRefused => new TranslatableString(getKey(@"get_latest_refused"), @"This map can't be updated right now, so nothing was changed");
+
+        /// <summary>
+        /// "This map isn't online any more, or you no longer work on it."
+        /// </summary>
+        public static LocalisableString NoLongerOnline => new TranslatableString(getKey(@"no_longer_online"), @"This map isn't online any more, or you no longer work on it.");
+
+        /// <summary>
+        /// "Your copy changed in the meantime, so it was left as it is. Get the latest again."
+        /// </summary>
+        public static LocalisableString ChangedMeanwhile => new TranslatableString(getKey(@"changed_meanwhile"), @"Your copy changed in the meantime, so it was left as it is. Get the latest again.");
+
+        /// <summary>
+        /// "You now have v{0}, but its online IDs could not be kept. Get the latest again before you submit."
+        /// </summary>
+        public static LocalisableString LatestOnlineIdsNotKept(int version) => new TranslatableString(getKey(@"latest_online_ids_not_kept"),
+            @"You now have v{0}, but its online IDs could not be kept. Get the latest again before you submit.", version);
+
+        /// <summary>
+        /// "{0} changed {1} too"
+        /// </summary>
+        public static LocalisableString AlsoChangedDifficulty(string uploader, string difficultyName) => new TranslatableString(getKey(@"also_changed_difficulty"),
+            @"{0} changed {1} too", uploader, difficultyName);
+
+        /// <summary>
+        /// "{0} was changed online too"
+        /// </summary>
+        public static LocalisableString AlsoChangedDifficultyOnline(string difficultyName) => new TranslatableString(getKey(@"also_changed_difficulty_online"),
+            @"{0} was changed online too", difficultyName);
+
+        /// <summary>
+        /// "{0} is different online"
+        /// </summary>
+        public static LocalisableString DifficultyDifferentOnline(string difficultyName) => new TranslatableString(getKey(@"difficulty_different_online"),
+            @"{0} is different online", difficultyName);
+
+        /// <summary>
+        /// "The song details and files are different online"
+        /// </summary>
+        public static LocalisableString DetailsDifferentOnline => new TranslatableString(getKey(@"details_different_online"), @"The song details and files are different online");
+
+        /// <summary>
+        /// "{0} changed the song details and files too"
+        /// </summary>
+        public static LocalisableString AlsoChangedDetails(string uploader) => new TranslatableString(getKey(@"also_changed_details"),
+            @"{0} changed the song details and files too", uploader);
+
+        /// <summary>
+        /// "The song details and files were changed online too"
+        /// </summary>
+        public static LocalisableString AlsoChangedDetailsOnline => new TranslatableString(getKey(@"also_changed_details_online"), @"The song details and files were changed online too");
+
+        /// <summary>
+        /// "{0} deleted {1}"
+        /// </summary>
+        public static LocalisableString DeletedDifficulty(string uploader, string difficultyName) => new TranslatableString(getKey(@"deleted_difficulty"),
+            @"{0} deleted {1}", uploader, difficultyName);
+
+        /// <summary>
+        /// "{0} was deleted online"
+        /// </summary>
+        public static LocalisableString DeletedDifficultyOnline(string difficultyName) => new TranslatableString(getKey(@"deleted_difficulty_online"),
+            @"{0} was deleted online", difficultyName);
+
+        /// <summary>
+        /// "You deleted {1}, and {0} changed it"
+        /// </summary>
+        public static LocalisableString ChangedWhatYouDeleted(string uploader, string difficultyName) => new TranslatableString(getKey(@"changed_what_you_deleted"),
+            @"You deleted {1}, and {0} changed it", uploader, difficultyName);
+
+        /// <summary>
+        /// "You deleted {0}, and it was changed online"
+        /// </summary>
+        public static LocalisableString ChangedOnlineWhatYouDeleted(string difficultyName) => new TranslatableString(getKey(@"changed_online_what_you_deleted"),
+            @"You deleted {0}, and it was changed online", difficultyName);
+
+        /// <summary>
+        /// "Use {0}'s"
+        /// </summary>
+        public static LocalisableString UseTheirs(string uploader) => new TranslatableString(getKey(@"use_theirs"), @"Use {0}'s", uploader);
+
+        /// <summary>
+        /// "Use the latest"
+        /// </summary>
+        public static LocalisableString UseLatest => new TranslatableString(getKey(@"use_latest"), @"Use the latest");
+
+        /// <summary>
+        /// "Delete mine too"
+        /// </summary>
+        public static LocalisableString DeleteMineToo => new TranslatableString(getKey(@"delete_mine_too"), @"Delete mine too");
+
+        /// <summary>
+        /// "Keep mine"
+        /// </summary>
+        public static LocalisableString KeepMine => new TranslatableString(getKey(@"keep_mine"), @"Keep mine");
+
+        /// <summary>
+        /// "Keep it deleted"
+        /// </summary>
+        public static LocalisableString KeepDeleted => new TranslatableString(getKey(@"keep_deleted"), @"Keep it deleted");
+
+        /// <summary>
+        /// "Your edits to {0} are lost"
+        /// </summary>
+        public static LocalisableString EditsAreLost(string difficultyName) => new TranslatableString(getKey(@"edits_are_lost"), @"Your edits to {0} are lost", difficultyName);
+
+        /// <summary>
+        /// "Your edits to the song details and files are lost"
+        /// </summary>
+        public static LocalisableString DetailsEditsAreLost => new TranslatableString(getKey(@"details_edits_are_lost"), @"Your edits to the song details and files are lost");
+
+        /// <summary>
+        /// "{0} comes back"
+        /// </summary>
+        public static LocalisableString DifficultyComesBack(string difficultyName) => new TranslatableString(getKey(@"difficulty_comes_back"), @"{0} comes back", difficultyName);
+
+        /// <summary>
+        /// "What changed online:"
+        /// </summary>
+        public static LocalisableString WhatTheyChanged => new TranslatableString(getKey(@"what_they_changed"), @"What changed online:");
+
+        /// <summary>
+        /// "How the version online differs from yours:"
+        /// </summary>
+        public static LocalisableString HowTheirsDiffers => new TranslatableString(getKey(@"how_theirs_differs"), @"How the version online differs from yours:");
+
+        /// <summary>
+        /// "Something changed that can't be listed here."
+        /// </summary>
+        public static LocalisableString ChangesNotListed => new TranslatableString(getKey(@"changes_not_listed"), @"Something changed that can't be listed here.");
+
+        /// <summary>
+        /// "The version online stays in the version history, whichever you pick."
+        /// </summary>
+        public static LocalisableString StaysInHistory => new TranslatableString(getKey(@"stays_in_history"), @"The version online stays in the version history, whichever you pick.");
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

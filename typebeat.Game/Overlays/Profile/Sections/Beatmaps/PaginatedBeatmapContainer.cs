@@ -44,6 +44,9 @@ namespace typebeat.Game.Overlays.Profile.Sections.Beatmaps
                 case BeatmapSetType.Graveyard:
                     return user.GraveyardBeatmapsetCount;
 
+                case BeatmapSetType.Guest:
+                    return user.GuestBeatmapsetCount;
+
                 case BeatmapSetType.Ranked:
                     return user.RankedBeatmapsetCount;
 
