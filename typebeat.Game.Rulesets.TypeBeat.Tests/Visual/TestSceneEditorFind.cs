@@ -184,6 +184,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("none left", () => search().ResultText, () => Is.EqualTo("No results"));
         }
 
+        [TestCase("Replace")]
+        [TestCase("All")]
+        public void TestReplacingWithTheCaretInALineKeepsBoth(string how)
+        {
+            pressFind();
+            type("loved");
+            openReplace();
+            type("liked");
+            AddUntilStep("found", () => search().ResultText, () => Is.EqualTo("1 of 2"));
+
+            AddStep("edit the second row", () => click(row(1).TextBox));
+            AddUntilStep("in it", () => row(1).TextBox.HasFocus);
+            // Two spaces, which the line does not keep: the box and the line then differ even once committed.
+            AddStep("add a word", () => row(1).TextBox.Text = "Everything I  truly loved");
+
+            AddStep($"click {how}", () => click(search().ChildrenOfType<LyricSearchBar.BarButton>().Single(b => b.Text == how)));
+            AddUntilStep("out of the row", () => search().ReplaceBox.HasFocus);
+            AddWaitStep("settle", 2);
+            AddAssert("the word and the replacement", () => line(1).Line.RawText, () => Is.EqualTo("Everything I truly liked"));
+            AddAssert("the other line", () => line(4).Line.RawText, () => Is.EqualTo(how == "All" ? "Love is all I liked" : lyrics[4]));
+        }
+
         [Test]
         public void TestReplaceAllIsOneUndoStep()
         {

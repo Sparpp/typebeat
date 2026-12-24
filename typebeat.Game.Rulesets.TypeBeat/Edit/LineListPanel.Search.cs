@@ -267,12 +267,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             });
         }
 
+        // A press on a button takes the focus out of a row's box only after it was handled. So both of these commit the text
+        // being typed there first, as it would otherwise go over the replacement.
         private void replaceCurrentMatch()
         {
             if (state.ReadOnly.Value || currentMatch < 0 || state.RefuseDuringTapPass())
                 return;
 
             var (line, order, match) = matches[currentMatch];
+            var before = line.Line;
+
+            CommitPendingText();
+
+            // Found again in what was typed: still this match, unless the typing took it out of its line.
+            searchFrom = (order, line.Line == before ? match.Index : 0);
+            updateSearch(EditorLineSnapshot.For(editorBeatmap));
+
+            if (currentMatch < 0 || matches[currentMatch].HitObject != line)
+                return;
+
+            (line, order, match) = matches[currentMatch];
 
             if (!replaceIn(line, new[] { match }))
                 state.Refuse();
@@ -286,6 +300,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             if (state.ReadOnly.Value || matches.Count == 0 || state.RefuseDuringTapPass())
                 return;
+
+            CommitPendingText();
+            updateSearch(EditorLineSnapshot.For(editorBeatmap));
 
             bool refused = false;
             bool changed = false;

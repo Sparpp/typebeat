@@ -111,6 +111,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private EditorClock editorClock { get; set; } = null!;
 
         [Resolved]
+        private LyricComposeScreen compose { get; set; } = null!;
+
+        [Resolved]
         private OsuConfigManager config { get; set; } = null!;
 
         private FreestyleTextFlow header = null!;
@@ -342,10 +345,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>Width of the four LINE action buttons (see the note where they are built).</summary>
         private const float line_button_width = 100;
 
-        private static RoundedButton actionButton(string text, System.Action action, float width = 108, string? tooltip = null) => new InertWhenDisabledButton
+        private RoundedButton actionButton(string text, System.Action action, float width = 108, string? tooltip = null) => new InertWhenDisabledButton
         {
             Text = text,
-            Action = action,
+            Action = () =>
+            {
+                // A click takes the focus only after it was handled, so the text being typed is not in the map yet.
+                compose.CommitPendingText();
+                action();
+            },
             Width = width,
             Height = 30,
             TooltipText = tooltip ?? string.Empty,

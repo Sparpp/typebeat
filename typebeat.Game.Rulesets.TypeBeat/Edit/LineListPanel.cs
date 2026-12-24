@@ -701,7 +701,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     return;
                 }
 
-                if (textBox.Text == committedText())
+                // Nothing typed since it was last settled: the line may have changed under the box (a button, a
+                // drag, the other script), and its old text must not go over that.
+                if (textBox.Text == committedText() || textBox.Text == textBox.SettledText)
                     return;
 
                 if (state.ShowOriginalLyrics.Value)
@@ -709,6 +711,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     if (!TypeBeatEditorOperations.SetLineBoxText(editorBeatmap, HitObject, textBox.Text, original: true))
                         background.FlashColour(TypeBeatStyle.ErrorChar, 400, Easing.OutQuint);
                     textBox.Text = committedText();
+                    textBox.SettledText = textBox.Text;
                     return;
                 }
 
@@ -720,6 +723,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     textBox.Text = textBox.HasFocus ? committedText() : restText;
                     background.FlashColour(TypeBeatStyle.ErrorChar, 400, Easing.OutQuint);
                 }
+
+                textBox.SettledText = textBox.Text;
             }
 
             private string committedText() => TypeBeatEditorOperations.LineBoxText(editorBeatmap, HitObject.Line, state.ShowOriginalLyrics.Value);
@@ -982,6 +987,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 /// <summary>The line's committed pipe-form text, the value an in-progress edit reverts to.</summary>
                 public Func<string> CommittedText { get; init; } = () => string.Empty;
 
+                /// <summary>The text the box took on focus, or was last committed with: while it still has it, there is nothing to commit.</summary>
+                public string? SettledText;
+
                 private readonly List<Triangle> restMarkers = new List<Triangle>();
                 private int[] restGaps = Array.Empty<int>();
                 private bool restMarkersShown;
@@ -1239,6 +1247,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     pendingRestCaret = null;
 
                     string edit = CommittedText();
+                    SettledText = edit;
 
                     if (Text == edit)
                         return;

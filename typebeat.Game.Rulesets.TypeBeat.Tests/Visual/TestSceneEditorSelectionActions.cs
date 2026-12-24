@@ -620,6 +620,86 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                                  + string.Join('/', lineAt(0).Line.Units.Select(u => $"{string.Join(',', u.SyllableSplits)} {string.Join(',', u.Pauses)} {string.Join(',', u.Objects.Holds.Select(h => (h.Char, h.StartTime, h.EndTime)))}"));
         }
 
+        /// <summary>A click is handled before it takes the focus from the box, so the box commits after the button has acted.</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestMergingLinesWithTheCaretInOneKeepsBoth(bool typed)
+        {
+            selectLine(0);
+            clickLineBox(0);
+
+            // Two spaces, which the line does not keep: the box and the line then differ even once committed.
+            if (typed)
+                AddStep("correct a word", () => lineBox(0).Text = "hello  worlds (ooh yeah)");
+
+            clickButton("merge next (M)");
+            AddUntilStep("one line", () => EditorBeatmap.HitObjects.Count == 1);
+            AddUntilStep("out of the box", () => !lineBox(0).HasFocus);
+            AddWaitStep("settle", 2);
+            AddAssert("with the words of both", () => lineAt(0).Line.RawText, () => Is.EqualTo(typed ? "hello worlds red apple pie" : "hello world red apple pie"));
+            AddAssert("at their times", () => timesOf(0)[4..], () => Is.EqualTo(new[] { 3000d, 3040, 3400, 4000, 4000, 4600 }));
+        }
+
+        [Test]
+        public void TestAddingAWordWithTheCaretInTheLineAddsIt()
+        {
+            selectLine(1);
+            clickLineBox(1);
+            clickButton("add word");
+            AddUntilStep("out of the box", () => !lineBox(1).HasFocus);
+            AddWaitStep("settle", 2);
+            AddAssert("a word more", () => lineAt(1).Line.Units.Count, () => Is.EqualTo(4));
+        }
+
+        [Test]
+        public void TestShowingTheOtherScriptWithTheCaretInALineKeepsBoth()
+        {
+            string original = string.Empty;
+
+            AddStep("give line 1 an original", () =>
+            {
+                EditorBeatmap.Metadata.Language = BeatmapLanguage.Japanese;
+                TypeBeatEditorOperations.SetLineText(EditorBeatmap, lineAt(1), "hitori de");
+                TypeBeatEditorOperations.SetLineOriginal(EditorBeatmap, lineAt(1), "ひとりで");
+                original = lineAt(1).Line.Original!;
+            });
+            AddUntilStep("the other script can be shown", () => scriptButton().Enabled.Value && scriptButton().IsPresent);
+            clickLineBox(1);
+            AddStep("show it", () =>
+            {
+                InputManager.MoveMouseTo(scriptButton());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("shown", () => state().ShowOriginalLyrics.Value && !lineBox(1).HasFocus);
+            AddWaitStep("settle", 2);
+            AddAssert("the original is as it was", () => lineAt(1).Line.Original, () => Is.EqualTo(original));
+            AddAssert("so are the words", () => lineAt(1).Line.RawText, () => Is.EqualTo("hitori de"));
+
+            RoundedButton scriptButton() => Editor.ChildrenOfType<LineListPanel>().Single().ChildrenOfType<RoundedButton>().Single(b => b.Text.ToString().StartsWith("Lyrics:", StringComparison.Ordinal));
+        }
+
+        private OsuTextBox lineBox(int index) => Editor.ChildrenOfType<LineListPanel.LineRow>().Single(r => r.HitObject == lineAt(index)).TextBox;
+
+        private void clickLineBox(int index)
+        {
+            AddStep($"click into line {index}'s text", () =>
+            {
+                InputManager.MoveMouseTo(lineBox(index));
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("the caret is in it", () => lineBox(index).HasFocus);
+        }
+
+        private void clickButton(string text)
+        {
+            AddUntilStep($"{text} is lit", () => button(text).Enabled.Value);
+            AddStep($"click {text}", () =>
+            {
+                InputManager.MoveMouseTo(button(text));
+                InputManager.Click(MouseButton.Left);
+            });
+        }
+
         private void selectBothLines()
         {
             AddStep("select both lines", () =>
