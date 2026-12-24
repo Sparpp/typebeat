@@ -559,6 +559,55 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void TestALastWordLastsPastItsLastSyllable()
+        {
+            var sung = subdivide(line("hold on remember", 0, 1000, 900, (0, 300), (300, 600), (600, 900)), 2, 700, 800);
+            double[] taps = { 1000, 1200, 1400, 2200, 3000 };
+
+            // Nothing behind it: "ber" gets its three letters at the line's 400 ms for six.
+            var alone = build(taps, line("later", 9000, 10000, 9900, (9000, 9900)));
+            Assert.That(alone[0].Units[2].SyllableBoundaries, Is.EqualTo(new[] { 2200d, 3000 }));
+            Assert.That(alone[0].Units[2].EndTime, Is.EqualTo(3200).Within(1e-6));
+
+            // An untapped line that would begin in the middle of the word is moved behind it.
+            var pushed = build(taps, line("later", 2500, 4000, 3900, (2500, 3900)));
+            Assert.That(pushed[0].Units[2].SyllableBoundaries, Is.EqualTo(new[] { 2200d, 3000 }));
+            Assert.That(pushed[1].StartTime, Is.EqualTo(3200).Within(1e-6));
+
+            // The next line's tap still ends it.
+            var tapped = build(taps.Append(3100).ToArray(), line("later", 9000, 10000, 9900, (9000, 9900)));
+            Assert.That(tapped[0].Units[2].SyllableBoundaries, Is.EqualTo(new[] { 2200d, 3000 }));
+            Assert.That(tapped[0].Units[2].EndTime, Is.EqualTo(3100));
+
+            IReadOnlyList<LyricLine> build(double[] times, LyricLine next)
+            {
+                var lines = new[] { sung, next };
+                var built = TapTimingBuilder.Build(lines, TapTimingBuilder.BuildQueue(lines, 0, 0, times.Length > 5 ? 1 : 0, 2), times);
+                assertMonotonic(built);
+                return built;
+            }
+        }
+
+        [Test]
+        public void TestSyllablesTappedPastTheNextWordMoveIt()
+        {
+            // Only "remember" is timed, and sung on past where "me" (1900 to 2800) begins.
+            var lines = subdividedSheet();
+            var built = TapTimingBuilder.Build(lines, TapTimingBuilder.BuildQueue(lines, 0, 0, 0, 0), new[] { 1000d, 1500, 2200 });
+
+            Assert.That(built[0].Units[0].SyllableBoundaries, Is.EqualTo(new[] { 1500d, 2200 }));
+            Assert.That(built[0].Units[1].StartTime, Is.EqualTo(2200 + TypeBeatEditorOperations.MIN_SYLLABLE_MS));
+            assertMonotonic(built);
+
+            // Sung past more than one word, they keep their widths until a gap takes the push up.
+            var longer = new[] { subdivide(line("remember me now then", 1000, 9000, 4000, (1000, 1500), (1500, 1800), (1800, 2100), (3000, 4000)), 0, 1200, 1300) };
+            built = TapTimingBuilder.Build(longer, TapTimingBuilder.BuildQueue(longer, 0, 0, 0, 0), new[] { 1000d, 1500, 2200 });
+
+            Assert.That(spans(built[0]).Skip(1), Is.EqualTo(new[] { (2220d, 2520d), (2520, 2820), (3000, 4000) }));
+            assertMonotonic(built);
+        }
+
+        [Test]
         public void TestWordLeftTooNarrowForItsSyllablesKeepsNone()
         {
             var lines = subdividedSheet();
@@ -637,6 +686,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(queue, Has.Count.EqualTo(6));
             Assert.That(queue[2], Is.EqualTo(new TapTarget(1, 0)));
         }
+
+        private static (double start, double end)[] spans(LyricLine line) => line.Units.Select(u => (u.StartTime, u.EndTime)).ToArray();
 
         /// <summary>Every line and word start is ordered, and no line or word is inverted.</summary>
         private static void assertMonotonic(IReadOnlyList<LyricLine> built)

@@ -44,7 +44,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     /// <item>A word's END is the next word's start when that next word is in the SAME line (words in
     /// a phrase run together). A line's LAST word has no such next word, so it is given a DEFAULT
     /// WIDTH that scales with its character count (<see cref="DefaultWordDuration"/>) at the line's
-    /// own measured per-character rate, so an instrumental gap after a line survives as a gap
+    /// own measured per-character rate, and reaches past its last syllable tap by that syllable's own
+    /// width when it was sung slower than that, so an instrumental gap after a line survives as a gap
     /// instead of being sung through, "everything" is held longer than "on", and the very last word
     /// of all is timed by the same rule. Whatever follows that word is pushed out far enough to
     /// leave it its default width at <see cref="DEFAULT_CHAR_MS"/> (see the ordering pass), because
@@ -65,7 +66,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     /// monotonically ordered with at least <see cref="TypeBeatEditorOperations.MIN_SPAN_MS"/>
     /// between consecutive word starts. Content BEFORE the queue is never moved (the first tap is
     /// clamped to sit after it); content AFTER the queue is pushed later only as far as ordering
-    /// requires.</item>
+    /// requires. A late syllable can reach past many words there, so what it pushes
+    /// keeps its width, until a gap has taken the push up.</item>
     /// <item>Retimed words become <see cref="TimingSource.Explicit"/> hand timing; words the pass
     /// did not touch keep their source, confidence and subdivisions. One whose span a neighbour's
     /// taps changed is fitted into it as an edge drag would, and a pushed one keeps at least
@@ -269,7 +271,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // sliver. Two tiers, because moving content the mapper did not tap is a cost:
             //   - GUARANTEED room is the word's default width at DEFAULT_CHAR_MS, which is small
             //     (80ms a character) and bounded by the word's own length, so the shove is one
-            //     word wide at worst however sloppy the taps were.
+            //     word wide at worst however sloppy the taps were. Only a tapped syllable
+            //     asks for more, and that can reach past any number of words: they move as they
+            //     are, each as wide as before, until a gap between them has taken the push up.
             //   - Room BEYOND that, up to the line's own measured cadence, is taken only where the
             //     content behind already leaves it, so a line's last word matches its line-mates
             //     whenever that costs nothing.
@@ -278,32 +282,61 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             double[] lastWidth = new double[lines.Count];
             double previous = double.NegativeInfinity;
             double required = TypeBeatEditorOperations.MIN_SPAN_MS;
+            bool keepWidths = false;
 
             for (int p = 0; p < n; p++)
             {
+                double push = previous + required - start[p];
+                keepWidths &= push > 0 && !retimed[p];
+
                 start[p] = Math.Max(start[p], previous + required);
                 previous = start[p];
                 required = TypeBeatEditorOperations.MIN_SPAN_MS;
 
                 var (sl, su) = slots[p];
 
-                if (su != lines[sl].Units.Count - 1 || !retimed[p])
+                if (!retimed[p])
+                {
+                    if (keepWidths)
+                    {
+                        end[p] += push;
+                        required = Math.Max(required, end[p] - start[p]);
+                    }
+
                     continue;
+                }
+
+                var word = lines[sl].Units[su];
+                bool endsLine = su == lines[sl].Units.Count - 1;
+
+                // The tap that opened the word's last syllable, if they all got one: the word lasts past it.
+                double? lastSyllable = syllablesTapped[p] >= syllablesWanted[p] ? syllableTaps[p]?.Max() : null;
 
                 // Every start of this line is settled by the time the pass reaches its last slot
                 // (it runs in sheet order), so the line's cadence is measured here, once, at the one
                 // slot that needs it.
-                lastWidth[sl] = DefaultWordDuration(lines[sl].Units[su].Text,
-                    lineCharPaceOf(lines, slotIndex, start, retimed, sl, charPace));
+                if (endsLine)
+                    lastWidth[sl] = lastWordWidth(word, start[p], lastSyllable, lineCharPaceOf(lines, slotIndex, start, retimed, sl, charPace));
 
                 if (p + 1 >= n || (retimed[p + 1] && !paced[p + 1]))
                     continue;
+
+                double followingStart = endsLine ? lines[slots[p + 1].line].StartTime : lines[sl].Units[su + 1].StartTime;
+                keepWidths = lastSyllable + TypeBeatEditorOperations.MIN_SYLLABLE_MS > followingStart;
+
+                if (!endsLine)
+                {
+                    if (lastSyllable is double tap)
+                        required = Math.Max(required, tap - start[p] + TypeBeatEditorOperations.MIN_SYLLABLE_MS);
+
+                    continue;
+                }
 
                 // The next slot opens the next LINE, and no word may spill past its own line's end,
                 // which is where that line STARTS, lead-in included (see the line-boundary pass
                 // below). So the room to clear is the guaranteed width plus that lead-in.
                 int following = slots[p + 1].line;
-                double guaranteed = Math.Min(lastWidth[sl], DefaultWordDuration(lines[sl].Units[su].Text, DEFAULT_CHAR_MS));
+                double guaranteed = Math.Min(lastWidth[sl], lastWordWidth(word, start[p], lastSyllable, DEFAULT_CHAR_MS));
                 required = guaranteed - Math.Min(0, lines[following].StartTime - lines[following].Units[0].StartTime);
             }
 
@@ -352,7 +385,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 // A lead-in gives way to a last word pushed into it from the line before.
                 if (first > 0 && !retimed[first - 1] && start[first - 1] > lines[slots[first - 1].line].Units[slots[first - 1].unit].StartTime)
-                    s = Math.Max(s, start[first - 1] + TypeBeatEditorOperations.MIN_SPAN_MS);
+                    s = Math.Max(s, end[first - 1]);
 
                 lineStart[l] = Math.Max(s, previousLineStart + TypeBeatEditorOperations.MIN_SPAN_MS);
                 previousLineStart = lineStart[l];
@@ -626,6 +659,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// </summary>
         public static double DefaultWordDuration(string text, double perCharMs)
             => Math.Max(charsOf(text) * perCharMs, TypeBeatEditorOperations.MIN_SPAN_MS);
+
+        /// <summary>
+        /// The width of a line's last word that starts at <paramref name="start"/>: its default one, or, when its last
+        /// syllable was tapped at <paramref name="lastSyllable"/>, at least up to that tap and the default width of that syllable.
+        /// </summary>
+        private static double lastWordWidth(TimedUnit word, double start, double? lastSyllable, double perCharMs)
+        {
+            double width = DefaultWordDuration(word.Text, perCharMs);
+
+            return lastSyllable is double tap
+                ? Math.Max(width, tap - start + DefaultWordDuration(SyllableTextOf(word, SyllableCount(word) - 1), perCharMs))
+                : width;
+        }
 
         /// <summary>A word's typeable character count, never zero (a word of pure punctuation still has a width).</summary>
         private static double charsOf(string text) => Math.Max(1, Typeability.TypeableCount(text));
