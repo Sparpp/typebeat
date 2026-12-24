@@ -11,6 +11,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
+using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
@@ -20,6 +21,7 @@ using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Overlays;
+using typebeat.Game.Screens.Select;
 using osuTK;
 using osuTK.Graphics;
 
@@ -432,9 +434,17 @@ namespace typebeat.Game.Screens.Edit.Review
         /// <summary>
         /// "Update my copy" replaces the reviewer's copy, and with it their unsaved edits and those held for it while they
         /// reviewed, so when there are any it asks first, naming the difficulties they are on. Saving them would not keep them.
+        /// Saved changes, such as a difficulty of their own beside the uploaded ones, are asked about as song select's update
+        /// button does.
         /// </summary>
         private void updateMyCopy()
         {
+            if (session.OwnBeatmapSet?.Status == BeatmapOnlineStatus.LocallyModified)
+            {
+                dialogOverlay?.Push(new UpdateLocalConfirmationDialog(() => session.UpdateMapAndExit(confirmed: true)));
+                return;
+            }
+
             var unsaved = session.DifficultiesWithUnsavedEdits();
 
             if (unsaved.Count == 0)
