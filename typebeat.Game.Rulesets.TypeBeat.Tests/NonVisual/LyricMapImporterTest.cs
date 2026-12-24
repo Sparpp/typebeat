@@ -1167,6 +1167,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         };
 
         [Test]
+        public void TheFfmpegThatCameWithDemucsIsUsed()
+        {
+            string demucs = Path.Combine(tempRoot, "demucs");
+            string ffmpeg = FfmpegAudioTrackExtractor.FfmpegExeFor(demucs);
+            Directory.CreateDirectory(Path.GetDirectoryName(ffmpeg)!);
+            File.WriteAllText(ffmpeg, string.Empty);
+
+            Assert.That(FfmpegAudioTrackExtractor.Resolve(null, new[] { tempRoot }, demucs), Is.EqualTo(ffmpeg));
+        }
+
+        [Test]
         public async Task RealFfmpegExtractionProducesAStandaloneAudioFile()
         {
             // The one test that exercises a real container and a real encoder. Self-skipping in the

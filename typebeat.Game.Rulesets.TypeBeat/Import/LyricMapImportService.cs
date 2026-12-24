@@ -78,7 +78,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             string? demucsDir = isolateVocals ? await demucsDirForRunAsync(progress, token).ConfigureAwait(false) : null;
 
             return await LyricMapImporter.BuildOszAsync(audioPath, lyricsPath, artist, title, effectiveConfiguredPath(), StartDirectories(), progress, token,
-                useAutomaticAlignment, languages: languages, highQualityAlignment: HighQualityAlignment(config()), vocalMode: vocalMode,
+                useAutomaticAlignment, audioExtractor: new FfmpegAudioTrackExtractor(effectiveConfiguredPath(), StartDirectories(), managedDemucsDir()),
+                languages: languages, highQualityAlignment: HighQualityAlignment(config()), vocalMode: vocalMode,
                 requiredAlignerVersion: ShippedVersion, remoteAlign: useServerAligner ? ServerAligner(api) : null, isolateVocals: isolateVocals,
                 demucsDir: demucsDir, creator: creator).ConfigureAwait(false);
         }

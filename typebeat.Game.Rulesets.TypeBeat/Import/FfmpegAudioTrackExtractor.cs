@@ -20,7 +20,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
     /// no muxers, pipe protocol only), so it can play a video and nothing else; BASS ships with no
     /// AAC/MP4 plugin at all on Linux. So the probe order is the aligner venv's provisioned ffmpeg
     /// (the static imageio-ffmpeg build <c>lyriclab/setup</c> copies beside the venv python, present
-    /// only when the optional local aligner was installed), then a plain <c>ffmpeg</c> on PATH.
+    /// only when the optional local aligner was installed), the same in the folder of Demucs, then a
+    /// plain <c>ffmpeg</c> on PATH, and on macOS where Homebrew and MacPorts put it.
     /// Neither is guaranteed, which is why "no extractor" is a first-class outcome.</para>
     ///
     /// <para>WHY IT RE-ENCODES. Stream-copying the container's AAC into an .m4a is the cheapest
@@ -56,11 +57,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
         private readonly string? configuredLyricLabPath;
         private readonly IEnumerable<string> startDirectories;
+        private readonly string? demucsDir;
 
-        public FfmpegAudioTrackExtractor(string? configuredLyricLabPath, IEnumerable<string> startDirectories)
+        public FfmpegAudioTrackExtractor(string? configuredLyricLabPath, IEnumerable<string> startDirectories, string? demucsDir = null)
         {
             this.configuredLyricLabPath = configuredLyricLabPath;
             this.startDirectories = startDirectories;
+            this.demucsDir = demucsDir;
         }
 
         /// <summary>The provisioned ffmpeg beside an aligner venv's python (may not exist).</summary>
@@ -71,9 +74,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
         /// <summary>
         /// The ffmpeg an extraction would run, or null when there is none. The aligner venv's copy
-        /// wins (it is the one the game itself provisioned), then a system-wide install.
+        /// wins (it is the one the game itself provisioned), then that of Demucs, then a system-wide install.
         /// </summary>
-        public static string? Resolve(string? configuredLyricLabPath, IEnumerable<string> startDirectories)
+        public static string? Resolve(string? configuredLyricLabPath, IEnumerable<string> startDirectories, string? demucsDir = null)
         {
             string? lyricLabDir = AlignerEnvironment.ResolveLyricLabDir(configuredLyricLabPath, startDirectories);
 
@@ -85,12 +88,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     return venvFfmpeg;
             }
 
-            return runsOnPath("ffmpeg") ? "ffmpeg" : null;
+            if (demucsDir != null && File.Exists(FfmpegExeFor(demucsDir)))
+                return FfmpegExeFor(demucsDir);
+
+            if (runsOnPath("ffmpeg"))
+                return "ffmpeg";
+
+            // An app opened from the Finder or the Dock does not get the PATH of the player's shell.
+            return OperatingSystem.IsMacOS() ? Array.Find(mac_ffmpegs, File.Exists) : null;
         }
+
+        private static readonly string[] mac_ffmpegs = { "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/opt/local/bin/ffmpeg" };
 
         public async Task<AudioExtractionResult> ExtractAsync(string videoPath, string outputDirectory, Action<string> progress, CancellationToken token)
         {
-            string? ffmpeg = Resolve(configuredLyricLabPath, startDirectories);
+            string? ffmpeg = Resolve(configuredLyricLabPath, startDirectories, demucsDir);
 
             if (ffmpeg == null)
                 return AudioExtractionResult.Unavailable("no ffmpeg found on this machine");
