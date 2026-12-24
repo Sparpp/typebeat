@@ -9,6 +9,7 @@ using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.Multiplayer;
 using typebeat.Game.Scoring;
+using typebeat.Game.Screens.Edit.Submission;
 
 namespace typebeat.Game.Online
 {
@@ -120,7 +121,14 @@ namespace typebeat.Game.Online
             }).FireAndForget();
         }
 
-        private void queue(long onlineScoreId, byte[] replayData, string origin)
+        /// <summary>How long to wait before the given round of an upload (ms). Tests shorten it.</summary>
+        internal Func<int, double> DelayBeforeRound { get; init; } = UploadRetryPolicy.DelayBeforeGatewayRound;
+
+        /// <remarks>
+        /// An upload that a restart of the site swallows is sent again in rounds, as the score itself is (<c>SubmittingPlayer</c>). After the
+        /// last one the score may be picked up again by the next look at its leaderboard.
+        /// </remarks>
+        private void queue(long onlineScoreId, byte[] replayData, string origin, int round = 1)
         {
             if (onlineScoreId <= 0 || replayData.Length == 0)
                 return;
@@ -141,11 +149,39 @@ namespace typebeat.Game.Online
 
             request.Success += () => Logger.Log($@"Replay uploaded for score {onlineScoreId} ({origin}, {replayData.Length} bytes).", LoggingTarget.Network);
 
-            // Deliberately not Logger.Error: an old server answers 404 here, and no upload failure is
-            // worth interrupting the user over.
-            request.Failure += e => Logger.Log($@"Replay upload for score {onlineScoreId} failed ({e.Message}); the score itself is unaffected.", LoggingTarget.Network);
+            int userId = api.LocalUser.Value.OnlineID;
+
+            request.Failure += e =>
+            {
+                bool sendAgain = FailureClassifier.RESEND.Matches(e);
+
+                if (sendAgain && round < UploadRetryPolicy.MAX_GATEWAY_ROUNDS)
+                {
+                    uploadLater().FireAndForget();
+                    return;
+                }
+
+                if (sendAgain)
+                {
+                    lock (attempted)
+                        attempted.Remove(onlineScoreId);
+                }
+
+                // Deliberately not Logger.Error: an old server answers 404 here, and no upload failure is
+                // worth interrupting the user over.
+                Logger.Log($@"Replay upload for score {onlineScoreId} failed ({e.Message}); the score itself is unaffected.", LoggingTarget.Network);
+            };
 
             api.Queue(request);
+
+            async Task uploadLater()
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(DelayBeforeRound(round + 1))).ConfigureAwait(false);
+
+                // The site takes a replay from the player of the score alone.
+                if (api.LocalUser.Value.OnlineID == userId)
+                    queue(onlineScoreId, replayData, origin, round + 1);
+            }
         }
     }
 }
