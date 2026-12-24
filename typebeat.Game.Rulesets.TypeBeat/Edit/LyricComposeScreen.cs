@@ -24,6 +24,7 @@ using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Edit.Compose.Components.Timeline;
+using typebeat.Game.Screens.Edit.History;
 using typebeat.Game.Screens.Edit.Review;
 using osuTK.Input;
 
@@ -113,6 +114,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// </summary>
         [Resolved(canBeNull: true)]
         private Clipboard? osClipboard { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private VersionPreviewPlayer? versionPreview { get; set; }
 
         [Resolved(canBeNull: true)]
         private OnScreenDisplay? onScreenDisplay { get; set; }
@@ -501,6 +505,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 ? lines[firstLine].Units[firstUnit].StartTime
                 : lines[firstLine].StartTime;
 
+            // Before the pass starts, as closing it may stop the song.
+            versionPreview?.Hide();
+
             // The same span the queue was built from, in hit-object terms: while the pass runs every
             // surface hides the lines outside it, so the mapper reads only the section they are
             // timing. A whole-sheet pass (the fresh-paste default) hides nothing.
@@ -531,6 +538,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
 
             double startFrom = lines[queue[0].LineIndex].BackingVocals[queue[0].UnitIndex].StartTime;
+
+            versionPreview?.Hide();
 
             // The scope hides whole lines only: the typed words of a scoped line stay in view as the reference.
             tapOverlay.Begin(lines, queue, startFrom, new TapScope(ordered, firstLine, 0, lastLine, lines[lastLine].Units.Count - 1));
@@ -916,10 +925,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             // Auto-pause for line/word replay.
             if (state.ReplayStopTime is double stop && editorClock.IsRunning && editorClock.CurrentTime >= stop)
-            {
                 editorClock.Stop();
+
+            // also when paused by something else, or the next play would stop there.
+            if (!editorClock.IsRunning)
                 state.ReplayStopTime = null;
-            }
 
             updateNoteTicks();
             updateActiveLine();
@@ -938,7 +948,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             // During a tap-timing pass the map still holds the OLD timing; clicking it over the
             // mapper's taps would fight the ear they are timing by. The overlay clicks each tap instead.
-            if (tapOverlay.Active)
+            // A version preview ticks the words of the version it plays.
+            if (tapOverlay.Active || versionPreview?.State.Value == Visibility.Visible)
             {
                 tickTracker.Reset();
                 syllableTickTracker.Reset();

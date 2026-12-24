@@ -106,6 +106,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
             return anchor.UnitIndex >= 0 ? line.Units[anchor.UnitIndex].StartTime : line.StartTime;
         }
 
+        public IReadOnlyList<VersionPreviewLine> LinesOf(string chart)
+            => TypeBeatEditorOperations.OrderedLines(decode<Beatmap>(chart).HitObjects).Select(h => previewOf(h.Line)).ToArray();
+
+        private static VersionPreviewLine previewOf(LyricLine line)
+        {
+            double[] marks = EditorTickTimes.Collect(new[] { line }).syllableBoundaries.Distinct().Order().ToArray();
+
+            return new VersionPreviewLine(line.StartTime, line.SingEndTime, line.EndTime,
+                line.Units.Select(u => new VersionPreviewWord(u.Text, u.StartTime, u.EndTime, marks.Where(t => t > u.StartTime && t < u.EndTime).ToArray(), false))
+                    .Concat(line.BackingVocals.Select(b => new VersionPreviewWord(b.Text, b.StartTime, b.EndTime, Array.Empty<double>(), true))).ToArray());
+        }
+
         /// <summary>What differs on each difficulty, or null for one there is no copy of.</summary>
         private static ReviewDifficultyChanges?[] find(IReadOnlyList<ReviewChangeDifficulty> difficulties, bool history, CancellationToken cancellationToken)
         {

@@ -349,7 +349,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
                 }
 
                 if (!shiftSaid)
+                {
                     difficultyNote(say("Move the whole map", "moved") + $" {ReviewChangeText.Shift(mapShift)}");
+
+                    if (history)
+                    {
+                        // heard from the first line both have.
+                        var first = based.Compared.Matches.First(m => m.IsPair).Run;
+                        Flags[^1].AnchorMs = Up[first.Upload].StartTime;
+                        Flags[^1].TargetMs = copy[first.Local].StartTime;
+                    }
+                }
 
                 if (!history)
                     flagOriginalsAdded();
@@ -749,6 +759,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
                     stays = Enumerable.Range(before, Up.Count - before).FirstOrDefault(i => !removed[i], Math.Max(0, before - 1));
 
                 lineFlag(stays, 1, ReviewFlagKind.Other, at, say("Add a line", "line added") + $" {(stays < before ? "after" : "before")} this one {what}");
+
+                // the time of the line beside it is not one of this change.
+                if (history)
+                    Flags[^1].AnchorMs = null;
             }
 
             /// <summary>
