@@ -214,7 +214,7 @@ namespace typebeat.Game.Online.Leaderboards
                 if (!CurrentCriteria.ExactMods.Any())
                 {
                     // we need to filter out all scores that have any mods to get all local nomod scores
-                    newScores = newScores.Where(s => !s.Mods.Any());
+                    newScores = newScores.Where(s => !chosenMods(s).Any());
                 }
                 else
                 {
@@ -222,7 +222,7 @@ namespace typebeat.Game.Online.Leaderboards
                     // we're creating and using a string HashSet representation of selected mods so that it can be translated into the DB query itself
                     var selectedMods = CurrentCriteria.ExactMods.Select(m => m.Acronym).ToHashSet();
 
-                    newScores = newScores.Where(s => selectedMods.SetEquals(s.Mods.Select(m => m.Acronym)));
+                    newScores = newScores.Where(s => selectedMods.SetEquals(chosenMods(s).Select(m => m.Acronym)));
                 }
             }
 
@@ -231,6 +231,11 @@ namespace typebeat.Game.Online.Leaderboards
             var newScoresArray = newScores.ToArray();
             scores.Value = LeaderboardScores.Success(newScoresArray, scoresRequested: newScoresArray.Length, totalScores: newScoresArray.Length, null);
         }
+
+        /// <summary>
+        /// A score's mods without the marks that no player can select, such as the one of a play in the phone app.
+        /// </summary>
+        private static IEnumerable<Mod> chosenMods(ScoreInfo score) => score.Mods.Where(m => m.Type != ModType.System || m is UnknownMod);
 
         protected override void Dispose(bool isDisposing)
         {
