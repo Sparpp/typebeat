@@ -120,7 +120,12 @@ namespace typebeat.Game.Online
             }
         }
 
-        private void onRequestSuccess(string _) => Schedule(() => UpdateState(DownloadState.Importing));
+        private void onRequestSuccess(string _) => Schedule(() =>
+        {
+            // The import runs on its own and may have ended before this.
+            if (State.Value == DownloadState.Downloading)
+                UpdateState(DownloadState.Importing);
+        });
 
         private void onRequestProgress(float progress) => Schedule(() => UpdateProgress(progress));
 

@@ -5,6 +5,7 @@
 
 using System;
 using System.IO;
+using System.Threading;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
@@ -39,7 +40,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             Dependencies.Cache(beatmaps = new BeatmapManager(LocalStorage, Realm, API, audio, Resources, host, Beatmap.Default));
         }
 
-        private void setUp(bool installed)
+        private void setUp(bool installed, bool importEndsFirst = false)
         {
             AddStep($"a set that is {(installed ? "installed" : "not installed")}, and its tracker", () =>
             {
@@ -65,7 +66,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
 
             AddUntilStep("state known", () => tracker.State.Value, () => Is.EqualTo(installed ? DownloadState.LocallyAvailable : DownloadState.NotDownloaded));
-            AddStep("download it", () => downloader.Begin(request));
+            AddStep("download it", () =>
+            {
+                downloader.Begin(request);
+
+                // Between the import, which is told first that the file is there, and the tracker.
+                if (importEndsFirst)
+                    request.Success += _ => SpinWait.SpinUntil(() => downloader.GetExistingDownload(request.Model) == null, 10000);
+            });
             AddUntilStep("downloading", () => tracker.State.Value, () => Is.EqualTo(DownloadState.Downloading));
         }
 
@@ -80,6 +88,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("download it again", () => downloader.Begin(request = new TestRequest(tracker.TrackedItem)));
             AddUntilStep("downloading", () => tracker.State.Value, () => Is.EqualTo(DownloadState.Downloading));
+        }
+
+        [Test]
+        public void TestAnImportThatEndsAtOnceIsNotShownAsRunning()
+        {
+            setUp(installed: false, importEndsFirst: true);
+
+            AddStep("a damaged file arrives", () => request.Finish(damagedFile()));
+            AddUntilStep("not downloaded", () => tracker.State.Value, () => Is.EqualTo(DownloadState.NotDownloaded));
         }
 
         [Test]
