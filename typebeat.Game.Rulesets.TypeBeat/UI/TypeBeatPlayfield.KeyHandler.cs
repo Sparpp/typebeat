@@ -290,6 +290,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     committed.Clear();
 
                 waitingPresses.Clear();
+                justReleased.Clear();
                 lastPress = null;
                 secondCommitDueSince = null;
             }
@@ -500,9 +501,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             private bool heldKeyCommits(string text) => GetContainingInputManager()?.CurrentState.Keyboard.Keys
                                                                                     .Any(k => TypingKeys.CommitsText(k) && isSameLetter(textOfKey.GetValueOrDefault(k, text), text)) == true;
 
-            /// <summary>Whether a key now down, other than <paramref name="besides"/>, is known to commit <paramref name="text"/>.</summary>
-            private bool anotherHeldKeyCommits(string text, Key besides) => GetContainingInputManager()?.CurrentState.Keyboard.Keys
-                                                                                                       .Any(k => k != besides && textOfKey.TryGetValue(k, out string? own) && isSameLetter(own, text)) == true;
+            /// <summary>
+            /// The keys let go of since the last update, and what each committed: the OS may have repeated one just before, and
+            /// the update that sees the repeat then no longer finds its key down.
+            /// </summary>
+            private readonly List<(Key key, string text)> justReleased = new List<(Key, string)>();
+
+            /// <summary>Whether a key now down or just let go of, other than <paramref name="besides"/>, is known to commit <paramref name="text"/>.</summary>
+            private bool anotherHeldKeyCommits(string text, Key besides)
+                => justReleased.Any(r => r.key != besides && isSameLetter(r.text, text))
+                   || GetContainingInputManager()?.CurrentState.Keyboard.Keys
+                                                 .Any(k => k != besides && textOfKey.TryGetValue(k, out string? own) && isSameLetter(own, text)) == true;
 
             /// <summary>Whether one key can commit both: a held letter changes its case with Shift and Caps Lock.</summary>
             private static bool isSameLetter(string first, string second) => string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
@@ -563,6 +572,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                         for (; index < own; index++)
                             committed[index].Repeat = true;
+                    }
+
+                    // A letter typed twice in a row: the second one's text is marked as well if it came ahead of its key, while
+                    // the key was still down or just let go of. It is this press's, before anything typed after it.
+                    if (pressed is Key again && textOfKey.TryGetValue(again, out string? last) && (index < 0 || !isSameLetter(committed[index].Text, last)))
+                    {
+                        int early = committed.FindIndex(t => t.Repeat && isSameLetter(t.Text, last));
+
+                        if (early >= 0 && (index < 0 || early < index))
+                            index = early;
                     }
 
                     if (index < 0 && committed.Count > 0)
@@ -822,12 +841,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                         if (double.IsNaN(text.Since))
                         {
                             text.Since = now;
-                            text.Repeat |= heldKeyCommits(text.Text);
+                            text.Repeat |= heldKeyCommits(text.Text) || justReleased.Any(r => isSameLetter(r.text, text.Text));
                         }
                     }
 
                     committed.RemoveAll(t => now - t.Since > pairing_grace_ms);
                 }
+
+                justReleased.Clear();
 
                 for (int i = 0; i < waitingPresses.Count; i++)
                 {
@@ -1090,6 +1111,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             {
                 // The key's up frame, ahead of the release it may cause below.
                 keyCameUp(e.Key, Math.Round(Time.Current));
+
+                if (latinTextInputActive && textOfKey.TryGetValue(e.Key, out string? own))
+                    justReleased.Add((e.Key, own));
 
                 if (isModifier(e.Key))
                     textOfKey.Clear();

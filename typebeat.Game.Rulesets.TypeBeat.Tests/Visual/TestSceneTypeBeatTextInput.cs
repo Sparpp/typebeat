@@ -454,6 +454,72 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
         }
 
+        /// <summary>The same when the repeat comes in with the release of its key, so that no update sees the two together.</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestTheNextPressDoesNotTakeARepeatArrivingWithTheRelease(bool nextPressToo)
+        {
+            load();
+
+            holdThePairingGrace();
+            AddStep("press and hold A", () => InputManager.PressKey(Key.A));
+            AddWaitStep("held", 3);
+            AddStep(nextPressToo ? "the OS repeats A, A is let go and B goes down, in one update" : "the OS repeats A, and A is let go, in one update", () =>
+            {
+                os.Text("a");
+                InputManager.ReleaseKey(Key.A);
+
+                if (nextPressToo)
+                    InputManager.PressKey(Key.B);
+            });
+
+            if (!nextPressToo)
+            {
+                AddWaitStep("let an update see it", 3);
+                AddStep("press B", () => InputManager.PressKey(Key.B));
+            }
+
+            AddAssert("one 'a' and one 'b'", typed, () => Is.EqualTo("ab"));
+            press(Key.Space);
+            AddAssert("and the next key types its own", typed, () => Is.EqualTo("ab "));
+
+            releaseThePairingGrace();
+            AddStep("release B", () => InputManager.ReleaseKey(Key.B));
+        }
+
+        /// <summary>A letter typed twice in a row, the second one's text ahead of its key while the first is let go: not a repeat, and typed before the letter after it.</summary>
+        [Test]
+        public void TestTheSecondOfTwoEqualLettersKeepsItsPlaceWhenItsTextComesFirst()
+        {
+            load();
+            typeAbSpace();
+            press(Key.E);
+
+            holdThePairingGrace();
+            AddStep("press S", () => InputManager.PressKey(Key.S));
+            AddWaitStep("down", 3);
+            AddStep("let go of S, the text of its next press ahead of the key", () =>
+            {
+                InputManager.ReleaseKey(Key.S);
+                os.Text("s");
+            });
+            AddWaitStep("let an update see it", 3);
+            AddStep("press S, then Space, in one update", () =>
+            {
+                os.CommitOnNextPress(null);
+                InputManager.PressKey(Key.S);
+                InputManager.PressKey(Key.Space);
+            });
+            AddAssert("typed in the order pressed", typed, () => Is.EqualTo("ab ess "));
+
+            releaseThePairingGrace();
+            AddStep("release the keys", () =>
+            {
+                InputManager.ReleaseKey(Key.S);
+                InputManager.ReleaseKey(Key.Space);
+            });
+        }
+
         /// <summary>A key held past the release of Shift repeats without it, and the next press does not take that either.</summary>
         [TestCase(Key.A, "a", "Ab")]
         [TestCase(Key.Semicolon, ";", "b")]
