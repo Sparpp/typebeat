@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -59,6 +60,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var originals = OriginalLyricGenerator.MatchLines(new[] { line("ni hao", 10000) }, "[00:02.00]世界\n[00:10.20]你好", BeatmapLanguage.Chinese);
             Assert.That(originals.Single(), Is.EqualTo("你好"));
             Assert.That(OriginalLyricGenerator.MatchLines(new[] { line("ni hao", 20000) }, "[00:10.20]你好", BeatmapLanguage.Chinese).Single(), Is.Null);
+        }
+
+        [Test]
+        public void SyncedLinesGoToTheNearestLineOfTheMap()
+        {
+            const string source = "[00:10.00]世界\n[00:11.20]你好\n[00:12.40]朋友\n[00:13.60]再见";
+            IReadOnlyList<string?> match(params double[] starts) => OriginalLyricGenerator.MatchLines(starts.Select(s => line("la la", s)).ToArray(), source, BeatmapLanguage.Chinese);
+
+            Assert.That(match(11200, 12400, 13600), Is.EqualTo(new[] { "你好", "朋友", "再见" }), "a line that the map lacks");
+            Assert.That(match(10050, 11250, 11800, 13500), Is.EqualTo(new[] { "世界", "你好", "朋友", "再见" }));
+            Assert.That(match(10000, 10700, 11200, 12400), Is.EqualTo(new[] { "世界", null, "你好", "朋友" }), "a line that the source lacks");
         }
 
         [Test]
