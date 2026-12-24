@@ -1338,7 +1338,10 @@ namespace typebeat.Game.Screens.Edit
         private void confirmExitWithSave()
         {
             if (!attemptMutationOperation(Save))
+            {
+                cancelExit();
                 return;
+            }
 
             ExitConfirmed = true;
             this.Exit();
