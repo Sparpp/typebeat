@@ -358,18 +358,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     list.UpdateSubTree();
                     band.UpdateSubTree();
 
-                    long before = GC.GetAllocatedBytesForCurrentThread();
-
-                    for (int i = 0; i < frames; i++)
+                    long[] perFrame = new Drawable[] { strip, list, band }.Select(surface =>
                     {
-                        strip.UpdateSubTree();
-                        list.UpdateSubTree();
-                        band.UpdateSubTree();
-                    }
+                        long before = GC.GetAllocatedBytesForCurrentThread();
 
-                    long perFrame = (GC.GetAllocatedBytesForCurrentThread() - before) / frames;
-                    TestContext.Progress.WriteLine($"idle allocation, original view {originalView}: {perFrame} bytes per frame");
-                    return perFrame <= max_bytes_per_frame;
+                        for (int i = 0; i < frames; i++)
+                            surface.UpdateSubTree();
+
+                        return (GC.GetAllocatedBytesForCurrentThread() - before) / frames;
+                    }).ToArray();
+
+                    TestContext.Progress.WriteLine($"idle allocation, original view {originalView}: strip {perFrame[0]}, list {perFrame[1]}, band {perFrame[2]} bytes per frame");
+                    return perFrame.Sum() <= max_bytes_per_frame;
                 });
             }
         }

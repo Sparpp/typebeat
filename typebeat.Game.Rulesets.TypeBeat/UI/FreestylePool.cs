@@ -23,14 +23,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             if (measured == null || measuredFamily != family)
             {
-                string fontName = TypeBeatStyle.Lyric(1, family).FontName;
-
-                // SpriteText's lookup order: the font's own glyph, then the default font.
-                measured = FreestyleGlyphs.BuildPool(c => (fonts.Get(fontName, c) ?? fonts.Get(null, c))?.XAdvance);
+                measured = measure(fonts, TypeBeatStyle.Lyric(1, family).FontName);
                 measuredFamily = family;
             }
 
             return measured;
         }
+
+        // On its own: what a lambda captures is created when its method begins, and the one above is called for every word on every frame.
+        // SpriteText's lookup order: the font's own glyph, then the default font.
+        private static char[] measure(FontStore fonts, string fontName)
+            => FreestyleGlyphs.BuildPool(c => (fonts.Get(fontName, c) ?? fonts.Get(null, c))?.XAdvance);
     }
 }
