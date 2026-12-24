@@ -26,6 +26,9 @@ namespace typebeat.Game.Screens.Select
             private const float controls_height = 22f;
             private const double controls_fade_duration = 200;
 
+            private const float side_padding = 10;
+            private const float scope_spacing = 4;
+
             public readonly Bindable<BeatmapLeaderboardScope> Scope = new Bindable<BeatmapLeaderboardScope>();
 
             public readonly BindableBool LeaderboardShown = new BindableBool(true);
@@ -36,6 +39,8 @@ namespace typebeat.Game.Screens.Select
 
             private SectionHeading heading = null!;
             private Container controls = null!;
+            private FillFlowContainer scope = null!;
+            private OsuSpriteText showing = null!;
             private ScopeDropdown scopeDropdown = null!;
             private VisibilityButton visibilityButton = null!;
 
@@ -65,6 +70,11 @@ namespace typebeat.Game.Screens.Select
             /// </summary>
             public float CoveredAtTheRight { get; set; }
 
+            /// <summary>
+            /// The same at its left end. Below zero while there is room to spare, which the header may move into.
+            /// </summary>
+            public float CoveredAtTheLeft { get; set; } = float.MinValue;
+
             public Header(OverlayColourProvider colourProvider)
             {
                 this.colourProvider = colourProvider;
@@ -88,15 +98,15 @@ namespace typebeat.Game.Screens.Select
                         Height = controls_height,
                         Children = new Drawable[]
                         {
-                            new FillFlowContainer
+                            scope = new FillFlowContainer
                             {
                                 RelativeSizeAxes = Axes.Both,
                                 Direction = FillDirection.Horizontal,
-                                Padding = new MarginPadding { Left = 10 },
-                                Spacing = new Vector2(4, 0),
+                                Padding = new MarginPadding { Left = side_padding },
+                                Spacing = new Vector2(scope_spacing, 0),
                                 Children = new Drawable[]
                                 {
-                                    new OsuSpriteText
+                                    showing = new OsuSpriteText
                                     {
                                         Margin = new MarginPadding { Vertical = ScopeDropdown.TEXT_MARGIN },
                                         Text = BeatmapLeaderboardWedgeStrings.Showing,
@@ -116,7 +126,7 @@ namespace typebeat.Game.Screens.Select
                                 Anchor = Anchor.TopRight,
                                 Origin = Anchor.TopRight,
                                 Size = new Vector2(30, controls_height),
-                                X = -10,
+                                X = -side_padding,
                                 Shown = { BindTarget = LeaderboardShown },
                             },
                         },
@@ -139,6 +149,13 @@ namespace typebeat.Game.Screens.Select
 
                 X = Math.Min(0, roomForTheButton - (visibilityButton.DrawWidth - visibilityButton.X));
                 controls.Padding = new MarginPadding { Right = Math.Max(0, CoveredAtTheRight + X) };
+
+                // Nor may the left end lie over the bar's buttons there. The word before the scope is the first to go for want of room.
+                float scopeStart = Math.Max(side_padding, CoveredAtTheLeft - X + scope_spacing);
+                float scopeWidth = ToLocalSpace(scopeDropdown.WordQuad.TopRight).X - ToLocalSpace(scopeDropdown.WordQuad.TopLeft).X;
+                float buttonStart = DrawWidth - controls.Padding.Right + visibilityButton.X - visibilityButton.DrawWidth;
+                scope.Padding = new MarginPadding { Left = scopeStart };
+                showing.Alpha = scopeStart + showing.DrawWidth + scope_spacing + scopeWidth > buttonStart ? 0 : 1;
 
                 // On a narrow screen the heading would lie over which scores are shown, and neither could be read.
                 float scopeEnd = ToLocalSpace(scopeDropdown.WordQuad.TopRight).X;

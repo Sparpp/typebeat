@@ -618,6 +618,7 @@ namespace typebeat.Game.Screens.Select
 
             // The bar's own buttons reach into that where the screen is narrow for its height, as a phone's is.
             topBarHeader.CoveredAtTheRight = Math.Max(0, (topBarHeader.Width - toolbar.DrawWidth) / 2 + toolbar.RightButtonsWidth);
+            topBarHeader.CoveredAtTheLeft = (topBarHeader.Width - toolbar.DrawWidth) / 2 + toolbar.LeftButtonsWidth;
 
             // The bar stays when the leaderboard goes out of sight, but there is nothing for the controls to do then.
             topBarHeader.ControlsShown = rankingArea.State.Value == Visibility.Visible
