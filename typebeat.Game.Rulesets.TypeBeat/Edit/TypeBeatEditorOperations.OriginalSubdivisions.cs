@@ -159,10 +159,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             {
                 if (c == Typeability.SPLIT_MARKER)
                     cuts.Add(result.Length);
-                else
+                else if (c != ' ' || (result.Length > 0 && result[^1] != ' ')) // a space on each side of a marker is one space without it
                     result.Append(c);
             }
-            return (result.ToString(), cuts);
+            string stripped = result.ToString().TrimEnd(' ');
+            return (stripped, cuts.Select(c => Math.Min(c, stripped.Length)).ToArray());
         }
 
         private static bool sameOriginalWord(TimedUnit left, TimedUnit right)

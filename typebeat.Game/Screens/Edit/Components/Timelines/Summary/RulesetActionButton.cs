@@ -72,7 +72,8 @@ namespace typebeat.Game.Screens.Edit.Components.Timelines.Summary
             rulesetAction.Suppressed.BindValueChanged(_ => updateOccupied(), true);
 
             rulesetAction.Text.BindValueChanged(t => Text = t.NewValue, true);
-            rulesetAction.Armed.BindValueChanged(_ => updateColour(), true);
+            // Scheduled because compose withdraws the action when disposed, which may be off the update thread.
+            rulesetAction.Armed.BindValueChanged(_ => Scheduler.AddOnce(updateColour), true);
         }
 
         private void updateOccupied()

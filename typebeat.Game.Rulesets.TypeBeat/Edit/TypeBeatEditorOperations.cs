@@ -1009,19 +1009,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             IReadOnlyDictionary<int, int>?[]? wordMarks = null;
             string[] sourceWords = sourceText.Split(' ');
 
+            // sourceText has no marker-only words, so the marks may not count them either.
+            sourceMarks = sourceMarks?.Where(w => w.Token.Trim(Typeability.SPLIT_MARKER).Length > 0).ToArray();
+
             if (sourceMarks != null && sourceMarks.Count == sourceWords.Length)
             {
                 var perWord = new List<IReadOnlyDictionary<int, int>?>(romanised.Words.Count);
                 var none = new Dictionary<int, int>();
 
-                // sourceText is source without its split markers, so a marker-only token is an empty one here.
                 for (int t = 0; t < sourceWords.Length; t++)
                 {
                     string sourceWord = sourceWords[t];
-
-                    if (sourceWord.Length == 0)
-                        continue;
-
                     var words = LyricOriginals.RomaniseLine(sourceWord, language, keepMarkers: true).Words;
                     var holds = sourceMarks[t].Holds;
                     bool carried = words.Count == 1
