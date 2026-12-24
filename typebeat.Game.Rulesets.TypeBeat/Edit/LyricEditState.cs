@@ -180,13 +180,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// the step moved or reworded is found by its index, but only while the number of lines is the same:
         /// a line added or removed above it hands its index to another one. Null when it is gone.
         /// </summary>
-        public TypeBeatHitObject? Rebound(IReadOnlyList<TypeBeatHitObject> ordered, TypeBeatHitObject stale)
+        public TypeBeatHitObject? Rebound(IReadOnlyList<TypeBeatHitObject> ordered, TypeBeatHitObject stale) => Rebound(ordered, stale, boundLineCount);
+
+        /// <summary><see cref="Rebound(IReadOnlyList{TypeBeatHitObject}, TypeBeatHitObject)"/> for a line bound to the map when it had <paramref name="lineCount"/> lines.</summary>
+        public static TypeBeatHitObject? Rebound(IReadOnlyList<TypeBeatHitObject> ordered, TypeBeatHitObject stale, int lineCount)
         {
             var line = stale.Line;
 
             return ordered.FirstOrDefault(o => Math.Abs(o.Line.StartTime - line.StartTime) < 1
                                                && (o.Line.RawText.StartsWith(line.RawText, StringComparison.Ordinal) || line.RawText.StartsWith(o.Line.RawText, StringComparison.Ordinal)))
-                   ?? (ordered.Count == boundLineCount ? ordered.FirstOrDefault(o => o.LineIndex == stale.LineIndex) : null);
+                   ?? (ordered.Count == lineCount ? ordered.FirstOrDefault(o => o.LineIndex == stale.LineIndex) : null);
         }
 
         private static int indexOf(IReadOnlyList<TypeBeatHitObject> list, TypeBeatHitObject item)

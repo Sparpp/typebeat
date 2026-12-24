@@ -44,6 +44,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         // The lines "find in selection" was switched on for. Going to a match changes the selection itself.
         private List<TypeBeatHitObject>? searchScope;
 
+        // How many lines the map had when they were last found in it, and its revision then.
+        private int scopeLineCount;
+        private int scopeRevision;
+
         // What to do with the current match once the search has run over the lines as they now are.
         private bool goToMatch;
         private bool scrollToMatch;
@@ -73,7 +77,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 if (e.NewValue)
                 {
-                    searchScope = state.SelectedLinesInOrder(EditorLineSnapshot.For(editorBeatmap).Lines);
+                    var snapshot = EditorLineSnapshot.For(editorBeatmap);
+
+                    searchScope = state.SelectedLinesInOrder(snapshot.Lines);
+                    scopeLineCount = snapshot.Lines.Count;
+                    scopeRevision = snapshot.Revision;
 
                     if (searchScope.Count == 0 && state.ActiveLine.Value is TypeBeatHitObject active)
                         searchScope.Add(active);
@@ -106,6 +114,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             Search.Y = headerHeight + search_top;
 
             updateListTop();
+            rebindScope(snapshot);
 
             if (!searchChanged && (!Search.Open.Value || (searchedRevision == snapshot.Revision && searchedOriginal == state.ShowOriginalLyrics.Value)))
                 return;
@@ -151,6 +160,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             listTop = top;
         }
 
+        /// <summary>
+        /// Finds the lines of "find in selection" again after an edit: an undo replaces every line's object, and a line that
+        /// was deleted or merged into another leaves the selection.
+        /// </summary>
+        private void rebindScope(EditorLineSnapshot snapshot)
+        {
+            if (searchScope == null || scopeRevision == snapshot.Revision)
+                return;
+
+            var lines = snapshot.Lines;
+
+            searchScope = searchScope.Select(s => lines.Contains(s) ? s : LyricEditState.Rebound(lines, s, scopeLineCount)).OfType<TypeBeatHitObject>().ToList();
+            scopeLineCount = lines.Count;
+            scopeRevision = snapshot.Revision;
+        }
+
         /// <summary>Finds every match. Returns false when what is searched for is not a valid expression.</summary>
         private bool findMatches(IReadOnlyList<TypeBeatHitObject> lines)
         {
@@ -165,9 +190,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (regex == null)
                 return false;
-
-            // Undo replaces every line's object.
-            searchScope = searchScope?.Select(s => lines.Contains(s) ? s : lines.FirstOrDefault(l => l.LineIndex == s.LineIndex)).OfType<TypeBeatHitObject>().ToList();
 
             var texts = new Dictionary<LyricLine, (string, string)>();
 
