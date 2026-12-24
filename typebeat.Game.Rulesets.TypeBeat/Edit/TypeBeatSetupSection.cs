@@ -240,12 +240,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             // Seed the font controls from what the map already carries; the value-changed wiring in
             // LoadComplete only runs on later, user-made changes.
-            string initialFamily = string.IsNullOrEmpty(Beatmap.Metadata.LyricFont) ? LYRIC_FONT_NONE : Beatmap.Metadata.LyricFont;
-            fontDropdown.Current.Value = initialFamily;
-            bundleToggle.Current.Value = !string.IsNullOrEmpty(Beatmap.Metadata.LyricFontFile);
-            bundleToggle.Current.Disabled = initialFamily == LYRIC_FONT_NONE;
-            updateBundleNote(initialFamily);
-            updateFontPreview(initialFamily);
+            showFont();
 
             // The set's stored aligner vocal mode (realm user data, see BeatmapSetInfo.AlignerVocalMode).
             estimatedVocalsToggle.Current.Value = storedVocalMode() == AlignerVocalMode.Estimated;
@@ -707,6 +702,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 editor?.SaveAndReload(withDialog: false);
         }
 
+        // The font the controls show: an undo changes the map's without telling them.
+        private (string Family, string File) shownFont;
+
+        private void showFont()
+        {
+            shownFont = (Beatmap.Metadata.LyricFont, Beatmap.Metadata.LyricFontFile);
+            string family = string.IsNullOrEmpty(shownFont.Family) ? LYRIC_FONT_NONE : shownFont.Family;
+
+            updatingFontControls = true;
+            fontDropdown.Current.Value = family;
+            bundleToggle.Current.Disabled = false;
+            bundleToggle.Current.Value = !string.IsNullOrEmpty(shownFont.File);
+            bundleToggle.Current.Disabled = family == LYRIC_FONT_NONE;
+            updatingFontControls = false;
+
+            updateBundleNote(family);
+            updateFontPreview(family);
+        }
+
         private void bundleChanged(bool on)
         {
             if (updatingFontControls)
@@ -996,6 +1010,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (freestyleColourPending && !isMouseHeld)
                 storeFreestyleColour();
+
+            if (shownFont != (Beatmap.Metadata.LyricFont, Beatmap.Metadata.LyricFontFile))
+                showFont();
         }
 
         protected override void Dispose(bool isDisposing)
