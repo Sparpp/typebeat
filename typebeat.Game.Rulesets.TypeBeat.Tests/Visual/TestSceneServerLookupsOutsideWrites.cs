@@ -123,6 +123,38 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the answer was written", () => onlineHash(), () => Is.EqualTo("newer"));
         }
 
+        /// <summary>
+        /// The server answers a few hundred lookups at once and refuses more until some time has passed.
+        /// </summary>
+        [Test]
+        public void UpdateAllBeatmapsAsksAgainWhenTheServerRefuses()
+        {
+            BeatmapSettings settings = null!;
+            int lookups = 0;
+
+            AddStep("the server refuses the first lookup", () =>
+            {
+                lookups = 0;
+                ((DummyAPIAccess)API).HandleRequest = req =>
+                {
+                    if (req is not GetBeatmapRequest get)
+                        return false;
+
+                    if (++lookups == 1)
+                        get.Fail(new WebException("TooManyRequests"));
+                    else
+                        get.TriggerSuccess(new APIBeatmap { OnlineID = 9, OnlineBeatmapSetID = 7, Checksum = "newer", Status = BeatmapOnlineStatus.Ranked, LastUpdated = DateTimeOffset.Now });
+
+                    return true;
+                };
+            });
+            AddStep("open the settings", () => Child = settings = new BeatmapSettings());
+            AddStep("check every map", () => work = (Task)typeof(BeatmapSettings).GetMethod("checkAll", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(settings, null)!);
+            AddUntilStep("done", () => work.IsCompletedSuccessfully);
+            AddAssert("asked again", () => lookups, () => Is.EqualTo(2));
+            AddAssert("the answer was written", () => onlineHash(), () => Is.EqualTo("newer"));
+        }
+
         [Test]
         public void ImportingTheirOwnPlay()
         {

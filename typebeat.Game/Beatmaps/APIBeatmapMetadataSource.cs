@@ -46,6 +46,15 @@ namespace typebeat.Game.Beatmaps
             => failure is APIException { StatusCode: HttpStatusCode.NotFound }
                || (failure is WebException webException && webException.Message == nameof(HttpStatusCode.NotFound));
 
+        /// <summary>
+        /// How many lookups the server has refused because too many came at once. Asked again a little later, it answers them.
+        /// </summary>
+        public int RefusedLookups { get; private set; }
+
+        private static bool isRefusal(Exception? failure)
+            => failure is APIException { StatusCode: HttpStatusCode.TooManyRequests }
+               || (failure is WebException webException && webException.Message == nameof(HttpStatusCode.TooManyRequests));
+
         public bool TryLookup(BeatmapInfo beatmapInfo, out OnlineBeatmapMetadata? onlineMetadata)
         {
             if (!Available)
@@ -69,6 +78,10 @@ namespace typebeat.Game.Beatmaps
                 if (req.CompletionState == APIRequestCompletionState.Failed)
                 {
                     logForModel(beatmapInfo.BeatmapSet, $@"Online retrieval failed for {beatmapInfo}");
+
+                    if (isRefusal(req.FailureException))
+                        RefusedLookups++;
+
                     onlineMetadata = null;
                     return IsNotFoundVerdict(req.FailureException);
                 }
