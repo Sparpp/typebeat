@@ -533,6 +533,49 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("a third line was added", () => EditorBeatmap.HitObjects.Count == 3);
         }
 
+        /// <summary>The first click moves the playhead, and the band scrolls with it before the second one.</summary>
+        [Test]
+        public void TestDoubleClickOnTheBandAddsTheLineWhereItWasClicked()
+        {
+            LineBoundariesBand band = null!;
+            var clicks = new List<double>();
+            double before = 0;
+            int waited = 0;
+
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+            AddStep("pause with playhead over the last line", () =>
+            {
+                band = Editor.ChildrenOfType<LineBoundariesBand>().Single();
+                EditorClock.Stop();
+                EditorClock.Seek(4500);
+            });
+            AddUntilStep("band present + sized", () => band.IsLoaded && band.DrawWidth > 0 && Math.Abs(band.TimeAt(band.DrawWidth / 2) - 4500) < 20);
+            AddStep("note the time to click at", () => before = timeThere());
+
+            // One step, since the clicks have to follow each other quickly. Where they did not, it starts over.
+            AddUntilStep("double click, with the band scrolling in between", () =>
+            {
+                if (EditorBeatmap.HitObjects.Count == 3)
+                    return true;
+
+                if (clicks.Count % 2 == 1 ? timeThere() - clicks[^1] > 500 : clicks.Count == 0 || (++waited > 30 && Math.Abs(timeThere() - before) < 20))
+                {
+                    waited = 0;
+                    clicks.Add(timeThere());
+                    InputManager.MoveMouseTo(band.ToScreenSpace(new Vector2(band.DrawWidth * 0.9f, band.DrawHeight / 2)));
+                    InputManager.Click(MouseButton.Left);
+                }
+                else if (waited == 20)
+                    EditorClock.Seek(4500);
+
+                return false;
+            });
+
+            AddAssert("the line starts at the time first clicked", () => TypeBeatEditorOperations.OrderedLines(EditorBeatmap)[2].Line.StartTime, () => Is.EqualTo(clicks[^2]).Within(1));
+
+            double timeThere() => band.TimeAt(band.DrawWidth * 0.9f);
+        }
+
         [Test]
         public void TestClickBandSelectsLineAndSeeks()
         {

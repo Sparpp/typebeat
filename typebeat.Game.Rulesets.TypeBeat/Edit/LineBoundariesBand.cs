@@ -286,13 +286,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>Local X pixels → time.</summary>
         public double TimeAt(float x) => windowStart + x / DrawWidth * windowLength;
 
+        // The time the last click was at. It scrolls the band (which follows the playhead), so by the second click of a
+        // double click the same place is another time.
+        private double clickedTime;
+
         protected override bool OnClick(ClickEvent e)
         {
             // Click a line's extent: select it and bring the playhead to its start (same as the
             // old per-line overview bars in the waveform). Empty space just seeks to that time,
             // consistent with the word strip, and it also keeps the band the click-owner so a
             // double-click on empty space reaches OnDoubleClick below.
-            double time = TimeAt(ToLocalSpace(e.ScreenSpaceMousePosition).X);
+            double time = clickedTime = TimeAt(ToLocalSpace(e.ScreenSpaceMousePosition).X);
             var hit = EditorLineSnapshot.For(editorBeatmap).Lines
                                   .FirstOrDefault(o => o.Line.StartTime <= time && time <= o.Line.EndTime);
 
@@ -316,8 +320,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (state.ReadOnly.Value || state.RefuseDuringTapPass())
                 return true;
 
-            double time = TimeAt(ToLocalSpace(e.ScreenSpaceMousePosition).X);
-            var added = TypeBeatEditorOperations.AddLine(editorBeatmap, snap(time));
+            var added = TypeBeatEditorOperations.AddLine(editorBeatmap, snap(clickedTime));
 
             if (added != null)
             {
