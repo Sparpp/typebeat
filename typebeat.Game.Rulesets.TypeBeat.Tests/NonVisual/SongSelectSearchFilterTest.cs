@@ -68,6 +68,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("length:1:30-2:00", "trapper popper")]
         [TestCase("length:>1:30", "popper rocker")]
         [TestCase("len<=1m", "rapper plain")]
+        // A value after a space, unless what follows is a filter itself.
+        [TestCase("tag: rap", "rapper trapper plain")]
+        [TestCase("tags: \"rap\"", "rapper plain")]
+        [TestCase("star: >4", "popper rocker")]
+        [TestCase("bpm: 120", "trapper")]
+        [TestCase("star:  4-6 trapper", "trapper")]
+        [TestCase("title: star:>4", "popper rocker")]
         // Any kind of space is one between two words: a Japanese keyboard types the wide one.
         [TestCase("band\u3000trapper", "trapper")]
         [TestCase("popper\u3000", "popper")]
@@ -108,6 +115,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(criteria.Terms, Has.Count.EqualTo(4));
         }
 
+        /// <summary>Square brackets in the search box name a difficulty, so a title or an artist with some is searched for as such.</summary>
+        [TestCase("Idol [TV Size]")]
+        [TestCase("[Alexandros]")]
+        [TestCase("Say \"yes\"")]
+        [TestCase("plain")]
+        public void ALinkedTitleFindsItsMap(string title)
+        {
+            var linked = map(title, id: 1, tags: "", stars: 1, target: 1, average: 1, freestyle: 0, bpm: 1, seconds: 1, submitted: null);
+
+            Assert.That(BeatmapCarouselFilterMatching.CheckCriteriaMatch(linked, parse(FilterQueryParser.SearchFor("title", title))), Is.True);
+        }
+
         [TestCase("star:4-")]
         [TestCase("star:-4")]
         [TestCase("star:4-x")]
@@ -117,6 +136,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("fs:most")]
         [TestCase("wpm:>")]
         [TestCase("id:x")]
+        [TestCase("wpm: fast")]
+        [TestCase("Re: zero")]
         [TestCase("ratio:4-6")]
         public void WhatIsNoFilterStaysSearchText(string query)
         {
