@@ -131,47 +131,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         public static int SyllableCount(TimedUnit unit) => unit.SyllableBoundaries.Count + 1;
 
         /// <summary>
-        /// The characters of <paramref name="text"/> that belong to syllable segment
-        /// <paramref name="syllableIndex"/> of <paramref name="syllableCount"/>, under exactly the
-        /// split the engine judges by: <see cref="Gameplay.TypingLine"/> spreads a word's k typeable
-        /// chars evenly across the segments in index space, so typeable char j sits in segment
-        /// floor(j * count / k). Non-typeable characters (punctuation) ride along with the typeable
-        /// char before them. Concatenating every index reproduces <paramref name="text"/>, so the
-        /// recording surface can show the mapper the exact char run each tap will drive.
+        /// The characters of <paramref name="unit"/> that syllable <paramref name="syllableIndex"/> drives,
+        /// cut where the timeline and the engine cut the word (<see cref="SyllableSegments.SplitsFor(TimedUnit)"/>).
+        /// Empty for a syllable past the pieces a short word can be cut into.
         /// </summary>
-        public static string SyllableTextOf(string text, int syllableIndex, int syllableCount)
+        public static string SyllableTextOf(TimedUnit unit, int syllableIndex)
         {
-            if (syllableCount <= 1 || string.IsNullOrEmpty(text))
-                return syllableIndex == 0 ? text : string.Empty;
-
-            int k = 0;
-
-            foreach (char c in text)
-            {
-                if (Typeability.IsCell(c))
-                    k++;
-            }
-
-            if (k == 0)
-                return syllableIndex == 0 ? text : string.Empty;
-
-            var slice = new System.Text.StringBuilder();
-            int j = 0;
-            int segment = 0;
-
-            foreach (char c in text)
-            {
-                if (Typeability.IsCell(c))
-                {
-                    segment = Math.Min((int)Math.Floor((double)j * syllableCount / k), syllableCount - 1);
-                    j++;
-                }
-
-                if (segment == syllableIndex)
-                    slice.Append(c);
-            }
-
-            return slice.ToString();
+            var segments = SyllableSegments.SegmentTexts(unit.Text, SyllableSegments.SplitsFor(unit));
+            return syllableIndex >= 0 && syllableIndex < segments.Count ? segments[syllableIndex] : string.Empty;
         }
 
         /// <summary>The whole sheet as one flat run of word slots, in sheet order.</summary>

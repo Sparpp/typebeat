@@ -483,7 +483,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var lines = subdividedSheet();
             var queue = TapTimingBuilder.BuildQueue(lines, 0, 0, 0, 1);
 
-            // remember start / -emb / -er, then "me". The old boundaries (1300, 1550) are replaced
+            // remember start / -mem / -ber, then "me". The old boundaries (1300, 1550) are replaced
             // outright by what was tapped, so the caret sweeps at the speed the mapper sang.
             var built = TapTimingBuilder.Build(lines, queue, new[] { 1000d, 1250, 1600, 2000 });
 
@@ -575,27 +575,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void TestSyllableTextMatchesTheEngineCharSplit()
+        public void TestTheTappedSyllablesAreTheWordsOwn()
         {
-            // The chips the recording surface shows are the exact char runs TypingLine judges by:
-            // k typeable chars spread evenly across the segments in index space.
-            Assert.That(TapTimingBuilder.SyllableTextOf("remember", 0, 3), Is.EqualTo("rem"));
-            Assert.That(TapTimingBuilder.SyllableTextOf("remember", 1, 3), Is.EqualTo("emb"));
-            Assert.That(TapTimingBuilder.SyllableTextOf("remember", 2, 3), Is.EqualTo("er"));
+            // The pieces the timeline prints and the engine judges by, not equal shares of the letters.
+            Assert.That(syllables("remember", 3), Is.EqualTo(new[] { "re", "mem", "ber" }));
+            Assert.That(syllables("remember", 3, 3, 6), Is.EqualTo(new[] { "rem", "emb", "er" }), "cut by hand");
+            Assert.That(syllables("me", 1), Is.EqualTo(new[] { "me" }));
 
-            // An undivided word is its whole self.
-            Assert.That(TapTimingBuilder.SyllableTextOf("me", 0, 1), Is.EqualTo("me"));
-
-            // Punctuation rides with the typeable char before it, and the split is always lossless:
-            // the chips spell the word back exactly, however many ways it is cut.
+            // Nothing is lost however many ways a word is cut, a word too short for its cuts included.
             foreach (string word in new[] { "remember", "hey!", "don't", "a", "rhythm", "fire" })
             {
                 for (int count = 1; count <= 4; count++)
+                    Assert.That(string.Concat(syllables(word, count)), Is.EqualTo(word), $"{word} split {count} ways");
+            }
+
+            static string[] syllables(string text, int count, params int[] splits)
+            {
+                var unit = new TimedUnit
                 {
-                    string joined = string.Concat(Enumerable.Range(0, count)
-                                                             .Select(i => TapTimingBuilder.SyllableTextOf(word, i, count)));
-                    Assert.That(joined, Is.EqualTo(word), $"{word} split {count} ways");
-                }
+                    Text = text, StartTime = 1000, EndTime = 2000, SyllableSplits = splits,
+                    SyllableBoundaries = Enumerable.Range(1, count - 1).Select(i => 1000d + 100 * i).ToArray(),
+                };
+                var line = new LyricLine { RawText = text, StartTime = 1000, EndTime = 2000, SingEndTime = 2000, Units = new[] { unit } };
+                var session = new TapTimingSession(new[] { line }, TapTimingBuilder.BuildQueue(new[] { line }));
+
+                return Enumerable.Range(0, session.Queue.Count).Select(session.SyllableTextAt).ToArray();
             }
         }
 

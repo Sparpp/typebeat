@@ -439,7 +439,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // Hyphen-split chips: a subdivided word appears as one chip per syllable, carrying
                 // the exact char run that syllable drives, and every chip after the word's first is
                 // prefixed with the hyphen that says "still the same word". So "remember me" with
-                // remember split three ways reads  / rem  -emb  -er  me : four chips, four taps,
+                // remember split three ways reads  / re  -mem  -ber  me : four chips, four taps,
                 // and the mapper can see the word continuing rather than a new word arriving.
                 bool wordStart = session.StartsWord(index);
 
