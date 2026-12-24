@@ -375,8 +375,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
-        /// The whole sheet as timed, tagged markers: one per line (its text and window), one per
-        /// word (its text, end, subdivisions, letter splits, pauses and holds) and one per backing word. Two markers compare equal only when nothing about
+        /// The whole sheet as timed, tagged markers: one per line (its text, original and window), one per
+        /// word (its text, original, end, subdivisions, letter splits, pauses and holds), one per word still without a romanisation
+        /// and one per backing word. Two markers compare equal only when nothing about
         /// that line or word moved or was retyped, so the symmetric difference of two snapshots is
         /// exactly the set of places an edit touched.
         /// </summary>
@@ -387,15 +388,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             foreach (var hitObject in TypeBeatEditorOperations.OrderedLines(EditorBeatmap))
             {
                 var line = hitObject.Line;
-                markers.Add((line.StartTime, $"L|{line.RawText}|{line.EndTime}|{line.SingEndTime}"));
+                markers.Add((line.StartTime, $"L|{line.RawText}|{line.Original}|{line.EndTime}|{line.SingEndTime}"));
 
                 foreach (var unit in line.Units)
                 {
                     string holds = string.Join(',', unit.Objects.Holds.Select(h => $"{h.Char} {h.StartTime} {h.EndTime} {string.Join(' ', h.Ticks)}"));
 
                     markers.Add((unit.StartTime, $"U|{unit.Text}|{unit.EndTime}|{string.Join(',', unit.SyllableBoundaries)}|{string.Join(',', unit.SyllableSplits)}"
-                                                 + $"|{string.Join(',', unit.Pauses)}|{holds}"));
+                                                 + $"|{string.Join(',', unit.Pauses)}|{holds}|{unit.Original}|{string.Join(',', unit.OriginalSplits)}"));
                 }
+
+                foreach (var word in line.UnromanisedWords)
+                    markers.Add((word.StartTime, $"R|{word}"));
 
                 foreach (var word in line.BackingVocals)
                     markers.Add((word.StartTime, $"B|{word}"));

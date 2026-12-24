@@ -295,8 +295,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// including off the strip's current view. Ctrl+Z therefore pans the strip to the place the
         /// two states disagree. The CARET is not moved: an undo is not a seek.
         /// </summary>
-        [Test]
-        public void TestCtrlZPansTheStripToTheUndoneEdit()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestCtrlZPansTheStripToTheUndoneEdit(bool original)
         {
             double caretBefore = 0;
 
@@ -310,8 +311,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddUntilStep("strip sized", () => strip().IsLoaded && strip().DrawWidth > 0);
 
-            AddStep("retime line 1's word to 1600", () => TypeBeatEditorOperations.StampUnitStart(EditorBeatmap, lineAt(0), 0, 1600));
-            AddAssert("word start moved", () => lineAt(0).Line.Units[0].StartTime == 1600);
+            if (original)
+            {
+                // An undo reads the map back from its saved form. From the second one on nothing differs but the edit.
+                AddStep("edit and undo", () =>
+                {
+                    TypeBeatEditorOperations.StampUnitStart(EditorBeatmap, lineAt(0), 0, 1600);
+                    Editor.Undo();
+                });
+                AddUntilStep("undone", () => lineAt(0).Line.Units[0].StartTime == 1000);
+
+                AddStep("write line 1's original", () => TypeBeatEditorOperations.SetLineOriginal(EditorBeatmap, lineAt(0), "\u30cf\u30ed\u30fc \u30ef\u30fc\u30eb\u30c9"));
+                AddAssert("only the original changed", () => lineAt(0).Line.Original != null && lineAt(0).Line.RawText == "hello world");
+            }
+            else
+            {
+                AddStep("retime line 1's word to 1600", () => TypeBeatEditorOperations.StampUnitStart(EditorBeatmap, lineAt(0), 0, 1600));
+                AddAssert("word start moved", () => lineAt(0).Line.Units[0].StartTime == 1600);
+            }
 
             // A manual strip click disarms the strip's playhead follow, which is the state the view
             // is in for a mapper who has been working with the mouse.
@@ -328,7 +345,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             pressCtrlZ();
 
-            AddUntilStep("the word start was reverted", () => lineAt(0).Line.Units[0].StartTime == 1000);
+            AddUntilStep("the edit was reverted", () => lineAt(0).Line.Units[0].StartTime == 1000 && lineAt(0).Line.Original == null);
             AddUntilStep("the view snapped to the undone edit", () => Math.Abs(viewCentre() - 1000) < 400);
             AddAssert("the undo did not move the caret", () => Math.Abs(EditorClock.CurrentTime - caretBefore) < 5);
         }
