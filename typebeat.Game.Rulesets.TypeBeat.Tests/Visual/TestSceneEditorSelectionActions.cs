@@ -10,6 +10,7 @@ using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.ControlPoints;
+using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
@@ -354,6 +355,56 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the screen was disposed of whole", () => !button.Armed.Value && button.Activated == null);
         }
 
+        /// <summary>Finish writes the lines the pass started from, so an edit made beside it would go with it.</summary>
+        [Test]
+        public void TestEditsBesideATapPassAreRefused()
+        {
+            selectLine(1);
+            AddStep("start a tap pass, the song stopped", () =>
+            {
+                compose().ToggleTapTiming();
+                EditorClock.Stop();
+            });
+            AddUntilStep("recording", () => compose().TapTiming.Active && compose().TapTiming.HasFocus);
+
+            AddStep("click the line's text box", clickLineBox);
+            AddWaitStep("wait for the focus to settle", 3);
+            AddAssert("it cannot be typed in", () => !lineBox().HasFocus);
+            AddAssert("the pass still has the keys", () => compose().TapTiming.HasFocus);
+
+            AddStep("replace \"pie\" everywhere", () =>
+            {
+                var search = Editor.ChildrenOfType<LineListPanel>().Single().Search;
+                search.Open.Value = true;
+                search.Query.Value = "pie";
+                search.Replacement.Value = "tart";
+            });
+            AddWaitStep("let it search", 3);
+            AddStep("press replace all", () => Editor.ChildrenOfType<LineListPanel>().Single().Search.ReplaceAll!());
+            AddAssert("refused", () => (refusals, lineAt(1).Line.RawText), () => Is.EqualTo((1, "red apple pie")));
+
+            showOnStrip(3700);
+            dragBy("apple", () => strip().WordBlockOf(lineAt(1), 1), new Vector2(30, 0));
+            AddAssert("refused", () => refusals, () => Is.EqualTo(2));
+            AddAssert("nothing moved", () => timesOf(1), () => Is.EqualTo(new[] { 3000d, 3040, 3400, 4000, 4000, 4600 }));
+
+            AddStep("cancel the pass", () => compose().TapTiming.Cancel());
+            showOnStrip(3700);
+            dragBy("apple", () => strip().WordBlockOf(lineAt(1), 1), new Vector2(-30, 0));
+            AddAssert("it moves now", () => timesOf(1)[2], () => Is.LessThan(3400));
+
+            AddStep("show the line list", () => compose().LineListSidebar.Expanded.Value = true);
+            AddUntilStep("shown", () => compose().LineListSidebar.CoveredWidth > 200);
+            AddStep("click the line's text box", clickLineBox);
+            AddUntilStep("it takes text again", () => lineBox().HasFocus);
+
+            void clickLineBox()
+            {
+                InputManager.MoveMouseTo(lineBox());
+                InputManager.Click(MouseButton.Left);
+            }
+        }
+
         [Test]
         public void TestLineButtonsAreGreyedWhileTheyWouldDoNothing()
         {
@@ -636,6 +687,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             => Editor.ChildrenOfType<ActiveLineDetailPanel>().Single().ChildrenOfType<RoundedButton>().Single(b => b.Text.ToString() == text);
 
         private LyricTimeline strip() => Editor.ChildrenOfType<LyricTimeline>().Single();
+
+        private LyricComposeScreen compose() => Editor.ChildrenOfType<LyricComposeScreen>().Single();
+
+        private OsuTextBox lineBox() => Editor.ChildrenOfType<LineListPanel.LineRow>().Single(r => r.HitObject == lineAt(1)).TextBox;
 
         private LyricEditState state() => Editor.ChildrenOfType<LyricComposeScreen>().Single().EditState;
 

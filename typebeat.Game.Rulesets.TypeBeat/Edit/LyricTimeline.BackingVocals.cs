@@ -677,6 +677,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnDragStart(DragStartEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return false;
+
                 if (word is not BackingVocal current)
                     return false;
 
@@ -905,6 +908,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnDoubleClick(DoubleClickEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return true;
+
                 TypeBeatEditorOperations.RemoveBackingSubdivision(editorBeatmap, HitObject, Index);
                 strip.selectBackingWord(HitObject, Math.Max(0, Index - 1));
                 return true;
@@ -912,6 +918,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnDragStart(DragStartEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return false;
+
                 strip.selectBackingWord(HitObject, Index);
                 strip.SetEdgeDragging(true);
                 state.BeginInteraction();
@@ -1043,12 +1052,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnDoubleClick(DoubleClickEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return true;
+
                 TypeBeatEditorOperations.SetBackingVocalAnchor(editorBeatmap, HitObject, Index, null);
                 return true;
             }
 
             protected override bool OnDragStart(DragStartEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return false;
+
                 if (Index >= HitObject.Line.BackingVocals.Count)
                     return false;
 

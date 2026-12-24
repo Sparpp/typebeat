@@ -183,15 +183,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("pass still recording", () => compose().TapTiming.Active);
             AddAssert("mid-pass ctrl+z mutated nothing", () => lineAt(0).Line.RawText == "renamed line" && lineAt(0).Line.StartTime == 1000);
 
-            // Steal focus from the overlay (a whole-sheet pass keeps every row visible, so a text
-            // box is clickable). Ctrl+Z now arrives as a platform action instead of a raw key the
+            // Steal focus from the overlay (the find bar's box can still be typed in, unlike the
+            // lines' own). Ctrl+Z now arrives as a platform action instead of a raw key the
             // focused overlay could swallow; the pass must still refuse it.
-            AddStep("click a text box mid-pass", () =>
-            {
-                InputManager.MoveMouseTo(textBoxOf(0));
-                InputManager.Click(MouseButton.Left);
-            });
-            AddUntilStep("box focused, overlay not", () => textBoxOf(0).HasFocus);
+            AddStep("open the find bar mid-pass", () => Editor.ChildrenOfType<LyricSearchBar>().Single().Show(null));
+            AddUntilStep("its box focused, overlay not", () => Editor.ChildrenOfType<LyricSearchBar>().Single().FindBox.HasFocus);
 
             pressCtrlZ();
             AddAssert("pass still recording after unfocused ctrl+z", () => compose().TapTiming.Active);

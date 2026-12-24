@@ -269,7 +269,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         private void replaceCurrentMatch()
         {
-            if (state.ReadOnly.Value || currentMatch < 0)
+            if (state.ReadOnly.Value || currentMatch < 0 || state.RefuseDuringTapPass())
                 return;
 
             var (line, order, match) = matches[currentMatch];
@@ -284,7 +284,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         private void replaceAllMatches()
         {
-            if (state.ReadOnly.Value || matches.Count == 0)
+            if (state.ReadOnly.Value || matches.Count == 0 || state.RefuseDuringTapPass())
                 return;
 
             bool refused = false;

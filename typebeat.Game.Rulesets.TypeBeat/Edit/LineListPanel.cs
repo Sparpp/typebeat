@@ -123,7 +123,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     Alpha = 0,
                     Action = () =>
                     {
-                        if (state.ReadOnly.Value)
+                        if (state.ReadOnly.Value || state.RefuseDuringTapPass())
                             return;
 
                         foreach (LineRow row in rows)

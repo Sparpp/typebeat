@@ -31,6 +31,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         [Resolved]
         private TextInputSource textInput { get; set; } = null!;
 
+        [Resolved(CanBeNull = true)]
+        private LyricEditState? state { get; set; }
+
+        // Typed during a tap pass, a text would go again when the pass is finished, which writes the lines it started from.
+        public override bool AcceptsFocus => state?.TapSession == null && base.AcceptsFocus;
+
         // The text the unfocused view was last anchored to the start of; null after a focus loss,
         // which anchors again whatever the text.
         private string? anchoredText;

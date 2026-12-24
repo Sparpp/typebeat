@@ -442,6 +442,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// </summary>
         public TapTimingSession? TapSession;
 
+        /// <summary>
+        /// Refuses an edit made beside a running tap pass (<see cref="Refuse"/>), and returns whether one runs. Its Finish
+        /// writes the lines as they were when it started, so the edit would be lost with it.
+        /// </summary>
+        public bool RefuseDuringTapPass()
+        {
+            if (TapSession == null)
+                return false;
+
+            Refuse();
+            return true;
+        }
+
         /// <summary>The time of a tap whose key is held past the hold threshold, drawn as a growing ghost bar.</summary>
         public double? TapHoldStart;
 

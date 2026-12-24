@@ -829,6 +829,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             // Double click on empty space (outside every line band, before the first line or
             // after the last) authors a new line there; bands/blocks consume their own clicks.
+            if (state.RefuseDuringTapPass())
+                return true;
+
             double time = SnapToGrid(TimeAt(ToLocalSpace(e.ScreenSpaceMousePosition).X));
             var added = TypeBeatEditorOperations.AddLine(editorBeatmap, time);
 
@@ -1315,6 +1318,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnDragStart(DragStartEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return false;
+
                 if (index >= hitObject.Line.Units.Count)
                     return false;
 
@@ -1543,6 +1549,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnDragStart(DragStartEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return false;
+
                 state.BeginInteraction();
                 editorBeatmap.BeginChange();
                 baseline = DragBaseline.Capture(editorBeatmap);
@@ -1829,7 +1838,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // at, and it is the natural promotion of "this syllable boundary is really a word
                 // boundary". Alt is free on this surface: the compose screen uses it only to SUPPRESS
                 // its typing hotkeys, and no other timeline gesture claims it.
-                if (e.AltPressed && TypeBeatEditorOperations.SplitWord(editorBeatmap, hitObject, unitIndex, boundaryIndex))
+                if (e.AltPressed && !state.RefuseDuringTapPass() && TypeBeatEditorOperations.SplitWord(editorBeatmap, hitObject, unitIndex, boundaryIndex))
                     return true;
 
                 // Pull selection to this word so the detail panel / subdivide button target it.
@@ -1840,6 +1849,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnDoubleClick(DoubleClickEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return true;
+
                 if (!TypeBeatEditorOperations.RemoveSyllableBoundary(editorBeatmap, hitObject, unitIndex, boundaryIndex))
                     state.Refuse();
                 return true;
@@ -1847,6 +1859,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnDragStart(DragStartEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return false;
+
                 double? from = boundaryTime();
 
                 // SHIFT+drag promotes this divider into a rest. Whether THIS sweep is one the word can take
@@ -2074,12 +2089,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnDoubleClick(DoubleClickEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return true;
+
                 TypeBeatEditorOperations.RemoveWordPause(editorBeatmap, hitObject, unitIndex, pauseIndex);
                 return true;
             }
 
             protected override bool OnDragStart(DragStartEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return false;
+
                 strip.SetEdgeDragging(true);
                 state.BeginInteraction();
                 editorBeatmap.BeginChange();
