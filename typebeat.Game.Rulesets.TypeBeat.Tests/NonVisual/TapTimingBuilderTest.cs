@@ -589,6 +589,104 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void TestAHeldLastWordLastsUntilTheRelease()
+        {
+            var sung = line("my love", 0, 1000, 900, (0, 450), (450, 900));
+
+            // At the line's 100 ms a letter "love" would be over at 1600.
+            var alone = build(line("later", 9000, 10000, 9900, (9000, 9900)), 4200);
+            Assert.That(alone[0].Units[1].EndTime, Is.EqualTo(4200 + TypeBeatEditorOperations.MIN_SYLLABLE_MS), "\"ove\" still has a moment");
+            Assert.That(holds(alone), Is.EqualTo(new[] { new WordHold(0, 1200, 4200) }));
+
+            // An untapped line it was sung over is moved behind it...
+            var pushed = build(line("later", 2500, 6000, 5900, (2500, 5900)), 4200);
+            Assert.That(holds(pushed), Is.EqualTo(new[] { new WordHold(0, 1200, 4200) }));
+            Assert.That(pushed[1].StartTime, Is.EqualTo(4200 + TypeBeatEditorOperations.MIN_SYLLABLE_MS));
+
+            // ...but not for a key let go a moment too late, nor when the next line was tapped.
+            var late = build(line("later", 4100, 6000, 5900, (4100, 5900)), 4200);
+            Assert.That(holds(late), Is.EqualTo(new[] { new WordHold(0, 1200, 4100 - TypeBeatEditorOperations.MIN_SYLLABLE_MS) }));
+            Assert.That(late[1].StartTime, Is.EqualTo(4100));
+
+            var tapped = build(line("later", 9000, 10000, 9900, (9000, 9900)), 4200, 4200);
+            Assert.That(holds(tapped), Is.EqualTo(new[] { new WordHold(0, 1200, 4200 - TypeBeatEditorOperations.MIN_SYLLABLE_MS) }));
+            Assert.That(tapped[1].StartTime, Is.EqualTo(4200));
+
+            IReadOnlyList<LyricLine> build(LyricLine next, double release, params double[] nextTaps)
+            {
+                var lines = new[] { sung, next };
+                var queue = TapTimingBuilder.BuildQueue(lines, 0, 0, nextTaps.Length, 1);
+                var built = TapTimingBuilder.Build(lines, queue, new[] { 1000d, 1200 }.Concat(nextTaps).ToArray(), new double?[] { null, release, null });
+                assertMonotonic(built);
+                return built;
+            }
+
+            static IReadOnlyList<WordHold> holds(IReadOnlyList<LyricLine> built) => HeldWord.UsableHolds(built[0].Units[1]);
+        }
+
+        [Test]
+        public void TestAHoldPastManyUntappedWordsMovesThemWhole()
+        {
+            // Sung over a whole line that was timed already: the line moves as it is, the gap behind it takes up the rest.
+            var sheet = new[]
+            {
+                line("my love", 1000, 2300, 1600, (1000, 1200), (1200, 1600)),
+                line("you were always", 2300, 6000, 3700, (2500, 2900), (2900, 3300), (3300, 3700)),
+                line("on my mind", 6000, 8000, 7200, (6100, 6400), (6400, 6800), (6800, 7200)),
+            };
+            var built = build(sheet, 1, new[] { 1000d, 1200 }, 4200);
+            Assert.That(spans(built[1]), Is.EqualTo(new[] { (4420d, 4820d), (4820, 5220), (5220, 5620) }));
+            Assert.That(spans(built[2]), Is.EqualTo(spans(sheet[2])));
+            Assert.That(built[2].StartTime, Is.EqualTo(6000));
+
+            // With less room behind it the next line gives up its lead-in before it moves.
+            sheet[2] = line("on my mind", 5400, 8000, 6700, (5600, 5900), (5900, 6300), (6300, 6700));
+            built = build(sheet, 1, new[] { 1000d, 1200 }, 4200);
+            Assert.That(built[2].StartTime, Is.EqualTo(5620));
+            Assert.That(spans(built[2]), Is.EqualTo(new[] { (5620d, 5920d), (5920, 6320), (6320, 6720) }));
+
+            // The same inside a line of which only one word is timed again.
+            sheet = new[] { line("my love is gone away", 1000, 9000, 3000, (1000, 1200), (1200, 1600), (1600, 2000), (2000, 2500), (2500, 3000)) };
+            var queue = new[] { new TapTarget(0, 1) };
+            built = TapTimingBuilder.Build(sheet, queue, new[] { 1200d }, new double?[] { 3200 });
+            assertMonotonic(built);
+            Assert.That(spans(built[0]).Skip(2), Is.EqualTo(new[] { (3220d, 3620d), (3620, 4120), (4120, 4620) }));
+
+            static IReadOnlyList<LyricLine> build(LyricLine[] lines, int lastUnit, double[] taps, double release)
+            {
+                var result = TapTimingBuilder.Build(lines, TapTimingBuilder.BuildQueue(lines, 0, 0, 0, lastUnit), taps, new double?[] { null, release });
+                assertMonotonic(result);
+                return result;
+            }
+        }
+
+        [Test]
+        public void TestThePassFinishedAfterAHoldIsPacedOnFromTheRelease()
+        {
+            // Twelve words nobody has timed, four tapped 400 ms apart and the fourth held.
+            var lines = Enumerable.Range(0, 3)
+                                  .Select(l => line("one two six ten", l * 400, l * 400 + 400, l * 400 + 400,
+                                      Enumerable.Range(0, 4).Select(w => (l * 400 + w * 100d, l * 400 + w * 100d + 100)).ToArray())).ToArray();
+            var built = TapTimingBuilder.Build(lines, TapTimingBuilder.BuildQueue(lines), new[] { 5000d, 5400, 5800, 6200 }, new double?[] { null, null, null, 9500 });
+
+            assertMonotonic(built);
+            Assert.That(HeldWord.UsableHolds(built[0].Units[3]).Single().EndTime, Is.EqualTo(9500));
+            Assert.That(built.Skip(1).SelectMany(l => l.Units).Select(u => u.StartTime), Is.EqualTo(Enumerable.Range(1, 8).Select(i => 9500d + i * 400)));
+
+            // Paced past the end of the timed part, they move the line behind it whole.
+            var timed = new[]
+            {
+                line("my love is", 1000, 2300, 2000, (1000, 1200), (1200, 1600), (1600, 2000)),
+                line("you were always", 2300, 6000, 3700, (2500, 2900), (2900, 3300), (3300, 3700)),
+            };
+            built = TapTimingBuilder.Build(timed, TapTimingBuilder.BuildQueue(timed, 0, 0, 0, 2), new[] { 1000d, 1200 }, new double?[] { null, 3200 });
+
+            assertMonotonic(built);
+            Assert.That(built[0].Units[2].StartTime, Is.EqualTo(3400));
+            Assert.That(spans(built[1]).Select(s => s.end - s.start), Is.EqualTo(new[] { 400d, 400, 400 }));
+        }
+
+        [Test]
         public void TestSyllablesTappedPastTheNextWordMoveIt()
         {
             // Only "remember" is timed, and sung on past where "me" (1900 to 2800) begins.

@@ -18,6 +18,7 @@ using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
+using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Edit;
@@ -770,6 +771,47 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("undo once", () => Editor.Undo());
             AddUntilStep("one undo restored the original timing", () => firstLine().Line.StartTime == 1000);
             AddAssert("and took the note back", () => EditorBeatmap.ReviewEdits, () => Is.Null);
+        }
+
+        [Test]
+        public void TestTheLastTapOfAPassCanBeAHold()
+        {
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+            AddStep("select only line 2", () => clickRow(1));
+            AddUntilStep("line 2 selected", () => state().SelectedLine.Value == rows()[1].HitObject);
+
+            AddStep("start a pass", () => compose().ToggleTapTiming());
+            AddUntilStep("recording", () => compose().TapTiming.Active && EditorClock.IsRunning);
+            AddAssert("one word to time", () => compose().TapTiming.Session!.Queue.Count == 1);
+
+            AddStep("press space", () => InputManager.PressKey(Key.Space));
+            AddUntilStep("tapped", () => compose().TapTiming.Session!.QueueComplete);
+            AddUntilStep("the hold is shown growing", () => state().TapHoldStart != null
+                && EditorClock.CurrentTime > compose().TapTiming.Session!.Taps[0] + TapTimingSession.HOLD_THRESHOLD_MS * 2);
+
+            AddStep("let go", () => InputManager.ReleaseKey(Key.Space));
+            AddUntilStep("the song stops", () => !EditorClock.IsRunning);
+            AddAssert("the hold was recorded", () => compose().TapTiming.Session!.Releases.Single() > compose().TapTiming.Session!.Taps[0] + TapTimingSession.HOLD_THRESHOLD_MS * 2);
+
+            AddStep("cancel", () => compose().TapTiming.Cancel());
+            AddUntilStep("no longer recording", () => !compose().TapTiming.Active);
+        }
+
+        [Test]
+        public void TestFinishingWithTheKeyDownKeepsTheHold()
+        {
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+            AddStep("select only line 2", () => clickRow(1));
+            AddUntilStep("line 2 selected", () => state().SelectedLine.Value == rows()[1].HitObject);
+
+            AddStep("start a pass", () => compose().ToggleTapTiming());
+            AddUntilStep("recording", () => compose().TapTiming.Active && EditorClock.IsRunning);
+            AddStep("press space", () => InputManager.PressKey(Key.Space));
+            AddUntilStep("the hold is shown growing", () => state().TapHoldStart != null);
+
+            AddStep("finish", () => compose().ToggleTapTiming());
+            AddStep("let go", () => InputManager.ReleaseKey(Key.Space));
+            AddAssert("the word has the hold", () => HeldWord.UsableHolds(TypeBeatEditorOperations.OrderedLines(EditorBeatmap)[1].Line.Units[0]).Count, () => Is.EqualTo(1));
         }
 
         [Test]

@@ -198,6 +198,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return;
             }
 
+            // Finish clicked with the key of the last tap still down: its hold ends here.
+            releaseTimingKey();
+
             var built = session.BuildCommit();
 
             editorClock.Stop();
@@ -279,13 +282,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         protected override void OnKeyUp(KeyUpEvent e)
         {
-            if (timingKeyDown != null && e.Key == timingKeyDown)
-            {
-                Session?.Release(editorClock.CurrentTime);
-                timingKeyDown = null;
-            }
+            if (e.Key == timingKeyDown)
+                releaseTimingKey();
 
             base.OnKeyUp(e);
+        }
+
+        private void releaseTimingKey()
+        {
+            if (timingKeyDown == null)
+                return;
+
+            timingKeyDown = null;
+            Session?.Release(editorClock.CurrentTime);
+
+            // The queue completing is the natural end of the pass: hold the song so the mapper is not left listening past
+            // the section they timed. Only now, as the last tap may be a hold.
+            if (Session?.QueueComplete == true)
+                editorClock.Stop();
         }
 
         protected override bool OnKeyDown(KeyDownEvent e)
@@ -299,8 +313,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 case Key.Enter:
                 case Key.KeypadEnter:
                     // Mappers alternate Space and Enter: a still-held key ends its hold at this press.
-                    if (timingKeyDown != null)
-                        Session?.Release(editorClock.CurrentTime);
+                    releaseTimingKey();
 
                     timingKeyDown = tap() ? e.Key : null;
                     return true;
@@ -378,11 +391,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 channel.Volume.Value = 0.6;
                 channel.Play();
             }
-
-            // The queue completing is the natural end of the pass: hold the song so the mapper is
-            // not left listening past the section they timed.
-            if (session.QueueComplete)
-                editorClock.Stop();
 
             return true;
         }
