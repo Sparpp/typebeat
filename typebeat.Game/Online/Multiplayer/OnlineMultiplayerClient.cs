@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Localisation;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.Matchmaking;
@@ -173,16 +174,27 @@ namespace typebeat.Game.Online.Multiplayer
             }
             catch (HubException exception)
             {
-                switch (exception.GetHubExceptionMessage())
-                {
-                    case UserBlockedException.MESSAGE:
-                        PostNotification?.Invoke(new SimpleErrorNotification { Text = OnlinePlayStrings.InviteFailedUserBlocked });
-                        break;
+                PostNotification?.Invoke(new SimpleErrorNotification { Text = InviteFailureText(exception) });
+            }
+        }
 
-                    case UserBlocksPMsException.MESSAGE:
-                        PostNotification?.Invoke(new SimpleErrorNotification { Text = OnlinePlayStrings.InviteFailedUserOptOut });
-                        break;
-                }
+        /// <summary>
+        /// Why the server refused an invite. Only the first two have a text here, any other reason is shown in the server's own words.
+        /// </summary>
+        internal static LocalisableString InviteFailureText(HubException exception)
+        {
+            string? message = exception.GetHubExceptionMessage();
+
+            switch (message)
+            {
+                case UserBlockedException.MESSAGE:
+                    return OnlinePlayStrings.InviteFailedUserBlocked;
+
+                case UserBlocksPMsException.MESSAGE:
+                    return OnlinePlayStrings.InviteFailedUserOptOut;
+
+                default:
+                    return message ?? string.Empty;
             }
         }
 
