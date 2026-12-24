@@ -645,6 +645,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
             // judging Great, and could not re-arm while the sprint continued. The flag's own doc has
             // the whole argument, including why no finite cap value fixes it.
             engine.RushCapExempt = true;
+
+            // The forgiven windows grade presses; they do not hold lines open.
+            engine.TimingForgiven = true;
         }
 
         /// <summary>Publish the starting rate from the first frame.</summary>

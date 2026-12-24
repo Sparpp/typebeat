@@ -37,6 +37,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             [nameof(TypingEngine.MashingEnabled)] = "a mod, travels on the score",
             [nameof(TypingEngine.AnyOrderWithinWord)] = "a mod (Dyslexia), travels on the score",
             [nameof(TypingEngine.RushCapExempt)] = "a mod flag (Puppeteer), travels on the score",
+            [nameof(TypingEngine.TimingForgiven)] = "a mod flag (Puppeteer), travels on the score",
             [nameof(TypingEngine.FlexibleCaretFromMod)] = "the retired FT mod's half of bit 5, travels on the score",
             [nameof(TypingEngine.HardRockFromMod)] = "Hard Rock's half of bit 13, travels on the score",
             [nameof(TypingEngine.CaseSensitive)] = "decided by the cell list (Literate), not by a header",

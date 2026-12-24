@@ -128,6 +128,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                          nameof(TypingEngine.RushCapExempt), nameof(TypingEngine.MashingEnabled), nameof(TypingEngine.AnyOrderWithinWord),
                          nameof(TypingEngine.FlexibleCaretFromMod), nameof(TypingEngine.FletcherEnabled), nameof(TypingEngine.FlexibleLineSnap),
                          nameof(TypingEngine.AllowWrongInput), nameof(TypingEngine.SyllableTiming), nameof(TypingEngine.UnhalvedHardRockWindows),
+                         nameof(TypingEngine.TimingForgiven),
                      })
             {
                 Assert.That(names, Does.Contain(name));

@@ -24,6 +24,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         public SyncWindows WindowsFor(TypingCell cell) => cell.IsFreestyle ? freestyleWindows : Windows;
 
         /// <summary>
+        /// Whether a mod grades every press Great whenever it lands (Puppeteer, whose <see cref="WindowScale"/> is far wider
+        /// than any map). Lines close as they do without the mod then: held to those windows, a line with a freestyle cell
+        /// left untyped would never close, and the play never end.
+        ///
+        /// <para>A mod flag and no era bit, like <see cref="RushCapExempt"/>: it travels on the score's mod list, through the
+        /// same <c>ApplyToEngine</c>.</para>
+        /// </summary>
+        public bool TimingForgiven { get; set; }
+
+        /// <summary>
         /// A line's hard deadline, preserving the full late window of every freestyle target.
         /// Completed lines can still seal at EndTime, and manual newlines can advance at once.
         /// </summary>
@@ -33,10 +43,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             if (!line.HasFreestyleCells)
                 return deadline;
 
+            double late = TimingForgiven ? SyncWindows.Default.MehLate * SyncWindows.FREESTYLE_WINDOW_SCALE : freestyleWindows.MehLate;
+
             foreach (var cell in line.Cells)
             {
                 if (cell.IsFreestyle)
-                    deadline = Math.Max(deadline, cell.TargetTime + WindowsFor(cell).MehLate + 1);
+                    deadline = Math.Max(deadline, cell.TargetTime + late + 1);
             }
 
             return deadline;

@@ -2580,6 +2580,65 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
+        /// The forgiven windows do not reach a line's deadline: a line with a freestyle letter the player gave up closes when
+        /// it does without the mod, so the lines after it close too and the play ends.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AGivenUpLineWithAFreestyleLetterStillCloses(bool puppeteer)
+        {
+            var engine = freestyleEngine(puppeteer);
+            var plain = freestyleEngine(false);
+
+            Assert.AreEqual(plain.EffectiveSealTime(plain.Lines[0]), engine.EffectiveSealTime(engine.Lines[0]), "the line's deadline");
+
+            engine.Update(4000);
+            Assert.IsTrue(engine.ProcessKey('a', 4000));
+            Assert.IsTrue(engine.ProcessEnter(4100), "the rest of the line is given up");
+
+            engine.Update(22000);
+            Assert.IsTrue(engine.ProcessKey('c', 22000));
+            Assert.IsTrue(engine.ProcessKey('d', 22100));
+
+            engine.Update(90000);
+
+            Assert.IsTrue(engine.IsFinished, "a minute after the last line the play is over");
+            Assert.AreEqual(2, engine.BuildResults().Counts[JudgementType.Miss], "and the two letters given up are misses");
+        }
+
+        private static TypingEngine freestyleEngine(bool puppeteer)
+        {
+            var engine = engineOver(new List<LyricLine>
+            {
+                new LyricLine
+                {
+                    RawText = "a" + Typeability.FREESTYLE_MARKER + "b",
+                    StartTime = 2000,
+                    EndTime = 12000,
+                    SingEndTime = 10000,
+                    Units = new[] { new TimedUnit { Text = "a" + Typeability.FREESTYLE_MARKER + "b", StartTime = 4000, EndTime = 10000 } },
+                },
+                new LyricLine
+                {
+                    RawText = "cd",
+                    StartTime = 12000,
+                    EndTime = 30000,
+                    SingEndTime = 28000,
+                    Units = new[] { new TimedUnit { Text = "cd", StartTime = 22000, EndTime = 28000 } },
+                },
+            }, "freestyle");
+
+            engine.FletcherEnabled = true;
+            engine.BoundedRush = true;
+            engine.ManualNewlines = true;
+
+            if (puppeteer)
+                new TypeBeatModPuppeteer().ApplyToEngine(engine);
+
+            return engine;
+        }
+
+        /// <summary>
         /// A dense line for the sprint: twenty characters 150 ms apart, over
         /// <c>[1000, 4000]</c>. Dense enough that a 200 wpm burst (one character every 60 ms) leaves
         /// the cap of five behind within ten presses while every press is still on the right
