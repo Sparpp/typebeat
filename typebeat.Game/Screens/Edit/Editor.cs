@@ -803,6 +803,8 @@ namespace typebeat.Game.Screens.Edit
             clock.EndHeld();
             clock.Stop();
 
+            commitPendingText();
+
             // Nothing authored yet (a blank map straight out of an audio-only import): the same
             // refusal the submit path already gives an empty beatmap. Testing it would push a
             // Player with zero hit objects, which loads nothing and shows an empty screen.
@@ -862,12 +864,16 @@ namespace typebeat.Game.Screens.Edit
         /// <returns>Whether the save was successful.</returns>
         internal bool Save()
         {
-            // Text typed but not confirmed yet is part of what the mapper means to save. An autosave leaves it alone, as it may be half a word.
+            // An autosave leaves it alone, as it may be half a word.
             commitPendingText();
 
             return save(announce: true);
         }
 
+        /// <summary>
+        /// Text typed but not confirmed yet is part of what the mapper means to save, play or upload. A shortcut leaves the box focused, and
+        /// a click is handled before it takes the focus, so the box has not committed it by then.
+        /// </summary>
         private void commitPendingText()
         {
             if (!isReviewLocked)
@@ -2077,6 +2083,8 @@ namespace typebeat.Game.Screens.Edit
             if (isReviewLocked)
                 return;
 
+            commitPendingText();
+
             if (HasUnsavedChanges)
             {
                 dialogOverlay.Push(new SaveRequiredPopupDialog(() => attemptMutationOperation(() =>
@@ -2104,6 +2112,8 @@ namespace typebeat.Game.Screens.Edit
                 loginOverlay?.Show();
                 return;
             }
+
+            commitPendingText();
 
             if (!editorBeatmap.HitObjects.Any())
             {

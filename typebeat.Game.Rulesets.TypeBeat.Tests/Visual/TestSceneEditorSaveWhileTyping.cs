@@ -150,6 +150,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("back to what it was", () => line().RawText == "hello world" && lineBox().Text == "hello world");
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestTestPlayAsksToSaveTheLineBeingTyped(bool withTheMouse)
+        {
+            type(lineBox, "hello worlds");
+
+            if (withTheMouse)
+            {
+                AddStep("click Test", () =>
+                {
+                    InputManager.MoveMouseTo(Editor.ChildrenOfType<TestGameplayButton>().Single());
+                    InputManager.Click(MouseButton.Left);
+                });
+            }
+            else
+                AddStep("press F5", () => InputManager.Key(Key.F5));
+
+            AddUntilStep("asked to save", () => DialogOverlay.CurrentDialog is SaveRequiredPopupDialog);
+            AddAssert("no test play yet", () => Editor.IsCurrentScreen());
+            AddAssert("the map has the text", () => line().RawText, () => Is.EqualTo("hello worlds"));
+
+            AddStep("save", () => DialogOverlay.CurrentDialog!.ChildrenOfType<PopupDialogOkButton>().Single().TriggerClick());
+            AddUntilStep("then it is played", () => !Editor.IsCurrentScreen());
+            AddAssert("with nothing left unsaved", () => !Editor.HasUnsavedChanges);
+        }
+
         [Test]
         public void TestAutosaveLeavesTheLineBeingTyped()
         {
