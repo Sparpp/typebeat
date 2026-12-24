@@ -12,6 +12,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
 using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
@@ -40,6 +41,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private readonly HashSet<int> held = new HashSet<int>();
         private readonly Dictionary<int, GetBeatmapSetRequest> setRequests = new Dictionary<int, GetBeatmapSetRequest>();
         private readonly List<int> commentPages = new List<int>();
+        private CommentPostRequest? post;
 
         [SetUpSteps]
         public void SetUpSteps()
@@ -50,6 +52,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 held.Clear();
                 setRequests.Clear();
                 commentPages.Clear();
+
+                post = null;
 
                 dummyApi.SetState(APIState.Online);
                 dummyApi.HandleRequest = handle;
@@ -70,6 +74,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
                 if (held.Contains(set.ID))
                     return true;
+            }
+
+            if (request is CommentPostRequest posting)
+            {
+                post = posting;
+                return true;
             }
 
             if (failing.Contains(request.GetType()))
@@ -231,6 +241,50 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the next comment is there", () => comments()!.ChildrenOfType<DrawableComment>().Count(), () => Is.EqualTo(2));
             AddAssert("it was page 2", () => commentPages, () => Is.EqualTo(new[] { 2, 2 }));
         }
+
+        /// <summary>
+        /// All maps share one page, and with it one box for a new comment.
+        /// </summary>
+        [Test]
+        public void TestACommentStaysWithItsMap()
+        {
+            openAndScroll(1);
+            AddStep("type a comment", () => commentBox().Text = @"for map 1");
+            AddStep("another account", () => dummyApi.LocalUser.Value = new APIUser { Id = 778, Username = @"another" });
+            AddWaitStep("let it land", 5);
+            AddAssert("still there", () => commentBox().Text, () => Is.EqualTo(@"for map 1"));
+
+            openAndScroll(2);
+            AddAssert("not taken along", () => commentBox().Text, () => Is.Empty);
+
+            AddStep("type a comment", () => commentBox().Text = @"for map 2");
+            AddStep("post it", () => postButton().TriggerClick());
+            AddUntilStep("sent for map 2", () => post?.CommentableId, () => Is.EqualTo(2));
+            AddAssert("one at a time", () => postButton().Enabled.Value, () => Is.False);
+
+            openAndScroll(3);
+            AddStep("type a comment", () => commentBox().Text = @"for map 3");
+            AddUntilStep("it can be posted", () => postButton().Enabled.Value);
+            AddStep("map 2's comment is posted", () => post!.TriggerSuccess(new CommentBundle
+            {
+                Comments = new List<Comment> { new Comment { Id = 1000, Message = @"for map 2", User = new APIUser { Id = 5, Username = @"someone" }, CreatedAt = DateTimeOffset.Now } },
+            }));
+            AddWaitStep("let it land", 5);
+            AddAssert("not shown here", () => comments()!.ChildrenOfType<DrawableComment>().Count(), () => Is.EqualTo(1));
+            AddAssert("the text is still there", () => commentBox().Text, () => Is.EqualTo(@"for map 3"));
+        }
+
+        private void openAndScroll(int id)
+        {
+            AddStep($"open map {id}", () => overlay.FetchAndShowBeatmapSet(id));
+            AddUntilStep($"map {id} shown", () => shownSet(), () => Is.EqualTo(id));
+            scrollTo(() => comments());
+            AddUntilStep("the comment is there", () => comments()?.ChildrenOfType<DrawableComment>().Count(), () => Is.EqualTo(1));
+        }
+
+        private OsuTextBox commentBox() => comments()!.ChildrenOfType<OsuTextBox>().Single();
+
+        private RoundedButton postButton() => comments()!.ChildrenOfType<CommentEditor>().Single().ChildrenOfType<RoundedButton>().First();
 
         /// <summary>A part of the page that is out of sight does not run, the same as in the game.</summary>
         private void scrollTo(Func<Drawable?> part)

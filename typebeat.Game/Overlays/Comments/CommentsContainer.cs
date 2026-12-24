@@ -170,11 +170,17 @@ namespace typebeat.Game.Overlays.Comments
         /// <param name="id">The id of the resource to get comments for.</param>
         public void ShowComments(CommentableType type, long id)
         {
+            bool otherPage = type != this.type.Value || id != this.id.Value;
+
             this.type.Value = type;
             this.id.Value = id;
 
             if (!IsLoaded)
                 return;
+
+            // What was typed belongs to the page it was typed on. The same page is shown again when another account signs in.
+            if (otherPage)
+                newCommentEditor.Clear();
 
             // only reset when changing ID/type. other refetch ops are generally just changing sort order.
             commentCounter.Current.Value = 0;
@@ -354,6 +360,16 @@ namespace typebeat.Game.Overlays.Comments
 
             public Action<CommentBundle> OnPost;
 
+            // The comment being posted from the page that is shown.
+            private CommentPostRequest posting;
+
+            public void Clear()
+            {
+                posting = null;
+                ShowLoadingSpinner = false;
+                Current.Value = string.Empty;
+            }
+
             //TODO should match web, left empty due to no multiline support
             protected override LocalisableString FooterText => default;
 
@@ -365,17 +381,21 @@ namespace typebeat.Game.Overlays.Comments
             protected override void OnCommit(string text)
             {
                 ShowLoadingSpinner = true;
-                CommentPostRequest req = new CommentPostRequest(commentsContainer.Type.Value, commentsContainer.Id.Value, text);
+                CommentPostRequest req = posting = new CommentPostRequest(commentsContainer.Type.Value, commentsContainer.Id.Value, text);
                 req.Failure += e => Schedule(() =>
                 {
-                    ShowLoadingSpinner = false;
+                    if (posting == req)
+                        ShowLoadingSpinner = false;
+
                     Logger.Error(e, "Posting comment failed.");
                 });
                 req.Success += cb => Schedule(() =>
                 {
-                    ShowLoadingSpinner = false;
-                    Current.Value = string.Empty;
-                    OnPost?.Invoke(cb);
+                    if (posting == req)
+                        Clear();
+
+                    if (req.Commentable == commentsContainer.Type.Value && req.CommentableId == commentsContainer.Id.Value)
+                        OnPost?.Invoke(cb);
                 });
                 API.Queue(req);
             }
