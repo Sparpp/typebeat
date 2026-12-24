@@ -83,7 +83,9 @@ namespace typebeat.Android
             // OnNewIntent() only fires for an activity if it's *re-launched* while it's on top of the activity stack.
             // on first launch we still have to fire manually.
             // reference: https://developer.android.com/reference/android/app/Activity#onNewIntent(android.content.Intent)
-            handleIntent(Intent);
+            // An activity that Android closed for its memory comes back with the same intent, whose file was imported the first time.
+            if (savedInstanceState == null && Intent?.Flags.HasFlag(ActivityFlags.LaunchedFromHistory) != true)
+                handleIntent(Intent);
 
             Debug.Assert(Window != null);
 
