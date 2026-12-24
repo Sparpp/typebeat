@@ -274,6 +274,18 @@ printf '%s\n' "$pips" | sed -n 2p | grep -qE " onnxruntime-webgpu==1\.27\.0; \(s
     && printf '%s' "$out" | grep -qF 'fetching the model files Demucs needs (~260 MB)'
 check "demucs: a processor install adds the WebGPU build alone and fetches the converted network" $? "$calls
 $out"
+sizes=''
+while IFS='|' read -r says want; do
+    out="$(FAKE_PY_SIZE="$says" PATH="$work/fakeuv:$base_path" bash "$work/run-demucs/setup.sh" --component=demucs --update 2>&1)"; rc=$?
+    [ $rc -eq 0 ] && printf '%s\n' "$out" | grep -qxF "fetching the model files Demucs needs ($want)..." || sizes="$sizes [$says]"
+done <<'EOF4'
+|~260 MB
+260 MB|~260 MB
+84 MB|84 MB the first time
+EOF4
+[ -z "$sizes" ]
+check "sizes: Demucs's models, as the aligner says it" $? "wrong for$sizes
+$out"
 new_lab run-demucs-cuda
 out="$(PATH="$work/fakeuv:$base_path" bash "$work/run-demucs-cuda/setup.sh" cuda --component=demucs 2>&1)"; rc=$?
 [ $rc -eq 0 ] && ! grep -q onnxruntime "$work/run-demucs-cuda/uv-calls.txt" && ! printf '%s' "$out" | grep -qF '~260 MB' \

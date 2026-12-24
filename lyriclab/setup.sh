@@ -273,10 +273,13 @@ download_size() {
 # full, so a file already in place is kept and a damaged one is replaced. Best effort: one WARNING
 # line on failure, after which the first import that needs a file fetches it itself.
 fetch_model_files() {
-    local rc=0 model_set="$COMPONENT"
+    local rc=0 model_set="$COMPONENT" size=''
     if [ "$COMPONENT" = 'demucs' ] && [ "$RUNTIME_INSTALLED" -eq 1 ]; then
-        echo 'fetching the model files Demucs needs (~260 MB)...'
         model_set='demucs-onnx'
+        size="$(download_size "$model_set" '260 MB')"
+        # 84 MB: the converted network is not fetched here, only the published model, as in the next case
+        [ "$size" = '84 MB' ] && size='84 MB the first time' || size="~$size"
+        echo "fetching the model files Demucs needs ($size)..."
     elif [ "$COMPONENT" = 'demucs' ]; then
         echo 'fetching the model files Demucs needs (84 MB the first time)...'
     elif [ "$RUNTIME_INSTALLED" -eq 1 ]; then

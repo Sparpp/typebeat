@@ -265,7 +265,12 @@ function Get-DownloadSize([string]$modelSet, [string]$otherwise) {
 # line on failure, after which the first import that needs a file fetches it itself.
 function Get-ModelFiles {
     $modelSet = if (-not $runtimeInstalled) { $Component } elseif ($isDemucs) { 'demucs-onnx' } else { 'aligner-onnx' }
-    if ($isDemucs -and $runtimeInstalled) { Write-Output 'fetching the model files Demucs needs (~260 MB)...' }
+    if ($isDemucs -and $runtimeInstalled) {
+        $size = Get-DownloadSize $modelSet '260 MB'
+        # 84 MB: the converted network is not fetched here, only the published model, as in the next case
+        $size = if ($size -eq '84 MB') { '84 MB the first time' } else { "~$size" }
+        Write-Output "fetching the model files Demucs needs ($size)..."
+    }
     elseif ($isDemucs) { Write-Output 'fetching the model files Demucs needs (84 MB the first time)...' }
     elseif ($runtimeInstalled) { Write-Output "fetching the model files the aligner needs, its converted model (about $(Get-DownloadSize $modelSet '2.3 GB') the first time)..." }
     else { Write-Output 'fetching the model files the aligner needs (about 2.3 GB the first time)...' }
