@@ -14,6 +14,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Audio.Track;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics.Textures;
+using osu.Framework.Logging;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Rulesets;
@@ -61,15 +62,25 @@ namespace typebeat.Game.Screens.Play.HUD
 
                 var gameplayWorkingBeatmap = new GameplayWorkingBeatmap(gameplayState.Beatmap);
                 difficultyCache.GetTimedDifficultyAttributesAsync(gameplayWorkingBeatmap, gameplayState.Ruleset, clonedMods, loadCancellationSource.Token)
-                               .ContinueWith(task => Schedule(() =>
+                               .ContinueWith(task =>
                                {
-                                   timedAttributes = task.GetResultSafely();
+                                   // Some maps cannot be rated (one with over 30 minutes of lyrics). The counter stays dimmed then.
+                                   if (task.Exception != null)
+                                   {
+                                       Logger.Log($"No difficulty for the pp counter: {task.Exception.InnerException?.Message}");
+                                       return;
+                                   }
 
-                                   IsValid = true;
+                                   Schedule(() =>
+                                   {
+                                       timedAttributes = task.GetResultSafely();
 
-                                   if (lastJudgement != null)
-                                       onJudgementChanged(lastJudgement);
-                               }), TaskContinuationOptions.OnlyOnRanToCompletion);
+                                       IsValid = true;
+
+                                       if (lastJudgement != null)
+                                           onJudgementChanged(lastJudgement);
+                                   });
+                               }, TaskContinuationOptions.NotOnCanceled);
             }
         }
 
