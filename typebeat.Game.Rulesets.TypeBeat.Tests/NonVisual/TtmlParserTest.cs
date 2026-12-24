@@ -325,6 +325,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(lines.All(l => l.EndTime > l.StartTime), Is.True);
         }
 
+        /// <summary>The other times TTML allows: a number with its unit, and a length instead of an end.</summary>
+        [Test]
+        public void TimesWithAUnitAndLengthsAreRead()
+        {
+            Assert.That(new[] { "12.5s", "1500ms", "2m", "1h" }.Select(t => TtmlParser.TryParseTimestamp(t, out double ms) ? ms : -1), Is.EqualTo(new[] { 12500.0, 1500, 120000, 3600000 }));
+            Assert.That(new[] { "s", "12.5x", "-1s", "1:2s" }.Any(t => TtmlParser.TryParseTimestamp(t, out _)), Is.False);
+
+            const string ttml = "<tt><body><p begin=\"1s\" dur=\"2.5s\">one two</p><p begin=\"4\" end=\"6\"><span begin=\"4\" dur=\"500ms\">three</span> <span begin=\"5\" end=\"6\">four</span></p></body></tt>";
+
+            Assert.That(TtmlParser.TryParse(ttml, out var lines, out _), Is.True);
+            Assert.That(lines[0].SingEndTime, Is.EqualTo(3500));
+            Assert.That(lines[1].Units[0].EndTime, Is.EqualTo(4500));
+        }
+
         #endregion
 
         #region Through the timing.json the map is actually built from

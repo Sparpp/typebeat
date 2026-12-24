@@ -239,13 +239,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             return prefixed_root.IsMatch(content);
         }
 
+        private static readonly Regex offset_time = new Regex(@"^\s*([0-9]+(?:\.[0-9]+)?)(h|ms|m|s)\s*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
         // A root carrying a namespace prefix ("<tt:tt ...>"), after any XML declaration, comments and doctype.
         private static readonly Regex prefixed_root = new Regex(@"\A\s*(?:<\?.*?\?>\s*|<!--.*?-->\s*|<!DOCTYPE[^>]*>\s*)*<[\w.-]+:tt[\s/>]",
             RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.Singleline);
 
         /// <summary>
         /// "SS.mmm", "MM:SS.mmm" or "HH:MM:SS.mmm" -> milliseconds. Every segment is a plain
-        /// invariant-culture number, so a fractional seconds field needs no special case.
+        /// invariant-culture number, so a fractional seconds field needs no special case. One number
+        /// with a unit ("12.5s", "1500ms", "2m", "1h") is read too.
         /// </summary>
         public static bool TryParseTimestamp(string? token, out double milliseconds)
         {
@@ -253,6 +256,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             if (string.IsNullOrWhiteSpace(token))
                 return false;
+
+            Match offset = offset_time.Match(token);
+
+            if (offset.Success)
+            {
+                milliseconds = double.Parse(offset.Groups[1].Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture) * offset.Groups[2].Value switch
+                {
+                    "h" => 3600000,
+                    "m" => 60000,
+                    "s" => 1000,
+                    _ => 1,
+                };
+                return true;
+            }
 
             string[] parts = token.Trim().Split(':');
 
@@ -324,7 +341,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             // fallback when the line itself states no time.
             XElement? part = paragraph.Parent;
             double? partStart = part != null && part.Name.LocalName == "div" ? readTime(part, "begin") : null;
-            double? partEnd = part != null && part.Name.LocalName == "div" ? readTime(part, "end") : null;
+            double? partEnd = part != null && part.Name.LocalName == "div" ? readEnd(part, partStart) : null;
 
             var pieces = new List<Piece>();
             var backingPieces = new List<Piece>();
@@ -334,7 +351,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             // The paragraph's own span, for backing vocals that state none.
             double? paragraphStart = readTime(paragraph, "begin") ?? partStart;
-            double? paragraphEnd = readTime(paragraph, "end") ?? partEnd;
+            double? paragraphEnd = readEnd(paragraph, paragraphStart) ?? partEnd;
 
             if (words.Count == 0)
             {
@@ -385,7 +402,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 return false;
 
             double start = statedStart.Value;
-            double singEnd = readTime(paragraph, "end") ?? partEnd ?? firstTime(words, useStart: false) ?? start;
+            double singEnd = readEnd(paragraph, start) ?? partEnd ?? firstTime(words, useStart: false) ?? start;
 
             if (singEnd < start)
                 singEnd = start;
@@ -687,7 +704,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                     case XElement span when span.Name.LocalName == "span":
                         double? start = readTime(span, "begin") ?? inheritedStart;
-                        double? end = readTime(span, "end") ?? inheritedEnd;
+                        double? end = readEnd(span, start) ?? inheritedEnd;
 
                         // A BACKING VOCAL never reaches the typed pieces; its own pieces (timed as the
                         // typed ones are) are collected for the line's backing vocals (backlog 445).
@@ -1032,6 +1049,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             return null;
         }
+
+        /// <summary>An element's end: stated, or its <c>dur</c> past <paramref name="start"/>.</summary>
+        private static double? readEnd(XElement element, double? start)
+            => readTime(element, "end") ?? start + readTime(element, "dur");
 
         /// <summary>A plain attribute value, matched on local name like <see cref="readTime"/>.</summary>
         private static string? readAttribute(XElement element, string attribute)
