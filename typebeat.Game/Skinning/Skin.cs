@@ -266,7 +266,7 @@ namespace typebeat.Game.Skinning
             try
             {
                 // First attempt to deserialise using the new SkinLayoutInfo format
-                layout = JsonConvert.DeserializeObject<SkinLayoutInfo>(jsonContent);
+                layout = JsonConvert.DeserializeObject<SkinLayoutInfo>(jsonContent, new UnknownTypeConverter());
             }
             catch (Exception ex)
             {
@@ -276,7 +276,7 @@ namespace typebeat.Game.Skinning
             // If deserialisation using SkinLayoutInfo fails, attempt to deserialise using the old naked list.
             if (layout == null)
             {
-                var deserializedContent = JsonConvert.DeserializeObject<IEnumerable<SerialisedDrawableInfo>>(jsonContent);
+                var deserializedContent = JsonConvert.DeserializeObject<IEnumerable<SerialisedDrawableInfo>>(jsonContent, new UnknownTypeConverter());
                 if (deserializedContent == null)
                     return null;
 
@@ -285,6 +285,8 @@ namespace typebeat.Game.Skinning
 
                 Logger.Log($"Ferrying {deserializedContent.Count()} components in {target} to global section of new {nameof(SkinLayoutInfo)} format");
             }
+
+            removeUnknownComponents(layout);
 
             for (int i = layout.Version + 1; i <= SkinLayoutInfo.LATEST_VERSION; i++)
                 applyMigration(layout, target, i);
@@ -301,6 +303,45 @@ namespace typebeat.Game.Skinning
             }
 
             return layout;
+        }
+
+        /// <summary>
+        /// Drops the components whose type this version of the game does not have, so the rest of the layout still applies.
+        /// A group of nothing but such components is dropped whole, which leaves the default components in its place.
+        /// </summary>
+        private static void removeUnknownComponents(SkinLayoutInfo layout)
+        {
+            foreach (var (key, components) in layout.DrawableInfo.ToArray())
+            {
+                if (components.Length == 0)
+                    continue;
+
+                var known = components.Where(isKnown).ToArray();
+
+                if (known.Length > 0)
+                    layout.DrawableInfo[key] = known;
+                else
+                    layout.DrawableInfo.Remove(key);
+            }
+
+            static bool isKnown(SerialisedDrawableInfo component)
+            {
+                component.Children.RemoveAll(c => !isKnown(c));
+                return component.Type != null;
+            }
+        }
+
+        /// <summary>
+        /// Reads the name of a type that does not exist as null, where the default is to fail the whole read.
+        /// </summary>
+        private class UnknownTypeConverter : JsonConverter<Type>
+        {
+            public override bool CanWrite => false;
+
+            public override Type? ReadJson(JsonReader reader, Type objectType, Type? existingValue, bool hasExistingValue, JsonSerializer serializer)
+                => reader.Value is string name ? Type.GetType(name) : null;
+
+            public override void WriteJson(JsonWriter writer, Type? value, JsonSerializer serializer) => throw new NotSupportedException();
         }
 
         private bool isValidDrawable(SerialisedDrawableInfo di)
