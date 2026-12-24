@@ -69,6 +69,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(details.Argument, Is.EqualTo(expectedArgument));
         }
 
+        /// <summary>osu! links [[page]] to its wiki. There is no wiki here, and the brackets were lost with it.</summary>
+        [Test]
+        public void DoubleBracketsInChatStayAsTyped()
+        {
+            var result = MessageFormatter.FormatText("sing [[chorus]] now");
+
+            Assert.That(result.Text, Is.EqualTo("sing [[chorus]] now"));
+            Assert.That(result.Links, Is.Empty);
+        }
+
         [Test]
         public void ACopiedDifficultyLinkInChatOpensInGame()
         {

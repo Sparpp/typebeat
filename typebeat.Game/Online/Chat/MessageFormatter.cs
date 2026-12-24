@@ -20,9 +20,6 @@ namespace typebeat.Game.Online.Chat
             ? TimeSpan.FromSeconds(1)
             : TimeSpan.FromMilliseconds(5);
 
-        // [[Performance Points]] -> wiki:Performance Points (https://osu.ppy.sh/wiki/Performance_Points)
-        private static readonly Regex wiki_regex = new Regex(@"\[\[(?<text>[^\]]+)\]\]", RegexOptions.None, regex_timeout);
-
         // (test)[https://osu.ppy.sh/b/1234] -> test (https://osu.ppy.sh/b/1234)
         private static readonly Regex old_link_regex =
             new Regex(@"\((?<text>(((?<=\\)[\(\)])|[^\(\)])*(((?<open>\()(((?<=\\)[\(\)])|[^\(\)])*)+((?<close-open>\))(((?<=\\)[\(\)])|[^\(\)])*)+)*(?(open)(?!)))\)\[(?<url>[a-z]+://[^ ]+)\]",
@@ -328,9 +325,6 @@ namespace typebeat.Game.Online.Chat
 
             // handle the ()[] link format
             handleMatches(old_link_regex, "{1}", "{2}", result, startIndex, escapeChars: new[] { '(', ')' });
-
-            // handle wiki links
-            handleMatches(wiki_regex, "{1}", $"https://{WebsiteRootUrl}/wiki/{{1}}", result, startIndex);
 
             // handle bare links
             handleAdvanced(advanced_link_regex, result, startIndex);
