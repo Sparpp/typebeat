@@ -120,6 +120,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("tooltip names both versions and the place to update", () => tooltipOf(screen) == ImportLyricsScreen.AutomaticAlignmentTooltip(expectedTooltip, true));
         }
 
+        /// <summary>The settings open over the screen, which stays the current one, and an install can end long after they closed.</summary>
+        [Test]
+        public void AnInstallMadeInTheSettingsShowsWithoutLeavingTheScreen()
+        {
+            AddStep("no Demucs either", () => aligner.DemucsInstalled = false);
+            loadImportScreen(installed: false);
+            AddAssert("both choices disabled", () => screen.AutomaticAlignment.Current.Disabled && screen.IsolateVocals.Current.Disabled);
+
+            AddStep("both are installed", () => aligner.IsInstalled = aligner.DemucsInstalled = true);
+            AddUntilStep("both choices enabled", () => !screen.AutomaticAlignment.Current.Disabled && !screen.IsolateVocals.Current.Disabled);
+            AddAssert("no tooltip", () => string.IsNullOrEmpty(tooltipOf(screen)) && string.IsNullOrEmpty(isolateTooltipOf(screen)));
+
+            AddStep("tick it", () => screen.AutomaticAlignment.Current.Value = true);
+            AddWaitStep("a while", 20);
+            AddAssert("still ticked", () => screen.AutomaticAlignment.Current.Value);
+        }
+
         /// <summary>
         /// The state is re-read when the screen becomes current again, in both directions: a player
         /// who installs and comes back finds the choice enabled, and an aligner that went away while

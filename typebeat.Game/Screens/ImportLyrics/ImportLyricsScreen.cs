@@ -180,6 +180,11 @@ namespace typebeat.Game.Screens.ImportLyrics
         /// <summary>Set while <see cref="refreshAlignerAvailability"/> drives the checkboxes, so its own writes are not taken for the player's choice.</summary>
         private bool refreshingAligners;
 
+        /// <summary>Why the aligner and Demucs cannot run, as the choices show it.</summary>
+        private (string? Aligner, string? Demucs) shownReasons;
+
+        private (string? Aligner, string? Demucs) unavailableReasons() => (AlignerUnavailableReason(alignerManager), IsolateVocalsUnavailableReason(alignerManager));
+
         /// <summary>
         /// The stored "isolate vocals" choice (on by default), or a screen-local stand-in when the
         /// build has nowhere to keep it, so the screen always has the player's choice to come back to.
@@ -361,6 +366,13 @@ namespace typebeat.Game.Screens.ImportLyrics
 
             refreshAlignerAvailability();
 
+            // The settings open over this screen, and what is installed there shows here without leaving it.
+            Scheduler.AddDelayed(() =>
+            {
+                if (!importing && unavailableReasons() != shownReasons)
+                    refreshAlignerAvailability();
+            }, 1000, true);
+
             AddFiles(initialFiles);
         }
 
@@ -432,6 +444,7 @@ namespace typebeat.Game.Screens.ImportLyrics
                 return;
 
             refreshingAligners = true;
+            shownReasons = unavailableReasons();
 
             try
             {
