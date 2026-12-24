@@ -4425,7 +4425,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // window is reload-derived as min(song_end, singEnd + tail); apply the same
                 // clamp SetSingEnd uses or the saved map would reopen differently.
                 bool isLast = ordered.Count > 0 && ordered[^1] == target;
-                double singEnd = Math.Clamp(line.StartTime + source.SingEndOffset, line.StartTime + MIN_SPAN_MS, line.EndTime);
+                double singEnd = Math.Clamp(line.StartTime + source.SingEndOffset, Math.Min(line.StartTime + MIN_SPAN_MS, line.EndTime), line.EndTime);
                 double end = isLast ? Math.Clamp(line.EndTime, singEnd, singEnd + LAST_LINE_TAIL_MS) : line.EndTime;
 
                 int n = line.Units.Count;
@@ -4688,7 +4688,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             else
             {
                 // As the timing paste does: the sung end rebased into the window the target keeps.
-                singEnd = Math.Clamp(start + source.SingEndOffset, start + MIN_SPAN_MS, line.EndTime);
+                singEnd = Math.Clamp(start + source.SingEndOffset, Math.Min(start + MIN_SPAN_MS, line.EndTime), line.EndTime);
                 end = line.EndTime;
             }
 

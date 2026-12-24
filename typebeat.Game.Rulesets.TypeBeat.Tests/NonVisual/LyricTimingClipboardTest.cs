@@ -651,6 +651,51 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
+        /// <summary>
+        /// Two lines of an imported LRC file can share a stamp, and then the first has no room. A paste onto it must close its change:
+        /// left open, nothing is an undo step any more and the editor sees no unsaved changes.
+        /// </summary>
+        [Test]
+        public void APasteOntoALineWithoutRoomStaysInItsWindow([Values(0, 20)] double room, [Values] bool wholeLine)
+        {
+            var beatmap = new Beatmap();
+            beatmap.BeatmapInfo.Ruleset = new TypeBeatRuleset().RulesetInfo;
+            beatmap.Metadata.AudioFile = "audio.mp3";
+            addLine(beatmap, 0, "twin", 1000, 1000 + room, 1000 + room, (1000, 1000 + room));
+            addLine(beatmap, 1, "alpha beta", 1000 + room, 3000, 2800, (1000 + room, 1800), (1900, 2800));
+            addLine(beatmap, 2, "gamma delta", 3000, 6000, 5500, (3000, 4200), (4300, 5500));
+
+            var editorBeatmap = new EditorBeatmap(beatmap);
+            var changeHandler = new RulesetBeatmapChangeHandler(editorBeatmap, new TypeBeatRuleset());
+            var payload = TypeBeatEditorOperations.CopyLineTimings(new[] { line(editorBeatmap, 2) });
+
+            paste(line(editorBeatmap, 0));
+
+            var pasted = line(editorBeatmap, 0).Line;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(changeHandler.TransactionActive, Is.False);
+                Assert.That((pasted.StartTime, pasted.EndTime), Is.EqualTo((1000d, 1000 + room)));
+                Assert.That(pasted.Units.SelectMany(u => new[] { u.StartTime, u.EndTime }), Is.Ordered);
+                Assert.That(pasted.Units.SelectMany(u => new[] { u.StartTime, u.EndTime }), Is.All.InRange(1000, 1000 + room));
+            });
+
+            string before = changeHandler.CurrentStateHash;
+            paste(line(editorBeatmap, 1));
+            Assert.That(changeHandler.CurrentStateHash, Is.Not.EqualTo(before), "an edit after it is noticed");
+            changeHandler.RestoreState(-1);
+            Assert.That(changeHandler.CurrentStateHash, Is.EqualTo(before), "and can be undone");
+
+            void paste(TypeBeatHitObject target)
+            {
+                if (wholeLine)
+                    TypeBeatEditorOperations.PasteLine(editorBeatmap, new[] { target }, payload);
+                else
+                    TypeBeatEditorOperations.PasteLineTimings(editorBeatmap, new[] { target }, payload);
+            }
+        }
+
         // ---- backlog 339: the line paste carries the words ----
 
         /// <summary>The fixture's words and spans of one line, for whole-line comparisons.</summary>
