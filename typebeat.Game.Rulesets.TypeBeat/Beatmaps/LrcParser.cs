@@ -117,6 +117,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
                 // Where the file says the singing stops ahead of the line's end: a bare stamp before the next line.
                 double sungLimit = double.PositiveInfinity;
+                bool followed = true;
 
                 if (e < emitted.Count - 1)
                 {
@@ -150,6 +151,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
                     end = terminator ?? start + Math.Min(DEFAULT_LAST_LINE_DURATION_MS, MAX_MS_PER_TYPEABLE_CHAR * typeable);
 
+                    followed = terminator != null;
+
                     // A word-stamped last line with nothing after it reaches at least as far as its
                     // own stamps say it is sung, so they are not clamped back into a guessed length.
                     if (terminator == null && stamps != null)
@@ -165,7 +168,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
                 if (stamps != null)
                 {
-                    result.Add(withBacking(stampedLine(stamps, text, start, end, singEnd, sungLimit, ref clampedWordStamps), backing));
+                    result.Add(withBacking(stampedLine(stamps, text, start, end, singEnd, sungLimit, followed, ref clampedWordStamps), backing));
                     continue;
                 }
 
@@ -1056,14 +1059,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// <paramref name="clamped"/>), then the words are timed in GROUPS: a stamped word and the
         /// unstamped words after it share [its stamp, the next stamp], char-weighted by
         /// <see cref="InterpolateWords"/>, the words before the first stamp share [the line tag, that
-        /// stamp], and the last group ends at the closing stamp, else where the line's singing ends
-        /// (<paramref name="plainSingEnd"/>, what the plain path would give the whole line) or after
-        /// the vocal-density allowance for its own letters if that reaches further, bounded by the
+        /// stamp], and the last group ends at the closing stamp, else after the vocal-density
+        /// allowance for its own letters, or where the line's singing ends
+        /// (<paramref name="plainSingEnd"/>, what the plain path would give the whole line) if that
+        /// reaches further, unless the group has a stamp and a gap follows (the line is
+        /// <paramref name="followed"/> by something that starts only after that): there the whole
+        /// line's allowance would stretch a last word over many seconds. It is bounded by the
         /// line's end, and by a bare stamp that ends the singing before it (<paramref name="sungLimit"/>),
         /// either way. A stamped word is
         /// <see cref="TimingSource.Explicit"/>; the line sings until its last group ends.
         /// </summary>
-        private static LyricLine stampedLine(StampedLine stamps, string text, double start, double end, double plainSingEnd, double sungLimit, ref int clamped)
+        private static LyricLine stampedLine(StampedLine stamps, string text, double start, double end, double plainSingEnd, double sungLimit, bool followed, ref int clamped)
         {
             var words = stamps.Words;
             var at = new double?[words.Count];
@@ -1088,9 +1094,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     next++;
 
                 double from = at[g] ?? start;
+                double bound = sungLimit > from ? Math.Min(sungLimit, end) : end;
+                double reach = from + MAX_MS_PER_TYPEABLE_CHAR * weight(words, g, next);
+
+                if (at[g] == null || !followed || bound <= plainSingEnd)
+                    reach = Math.Max(plainSingEnd, reach);
+
                 double to = next < words.Count
                     ? at[next]!.Value
-                    : closing ?? Math.Min(sungLimit > from ? Math.Min(sungLimit, end) : end, Math.Max(plainSingEnd, from + MAX_MS_PER_TYPEABLE_CHAR * weight(words, g, next)));
+                    : closing ?? Math.Min(bound, reach);
 
                 var group = new List<(string Text, bool Flagged, string Source, string? Original)>();
                 for (int i = g; i < next; i++)

@@ -8,6 +8,7 @@ using System;
 using System.Linq;
 using NUnit.Framework;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Import;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
@@ -579,6 +580,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             var stamped = LrcParser.Parse("[00:10.00]<00:10.00>oh <00:10.50>forever\n[00:12.00]\n[00:30.00]next line\n[00:32.00]\n");
             Assert.That(stamped[0].Units[^1].EndTime, Is.EqualTo(12000));
+        }
+
+        /// <summary>The last word of a stamped line before a gap is as long as its own letters take, not the whole line's.</summary>
+        [Test]
+        public void ALastStampedWordIsNotStretchedOverAGap()
+        {
+            const string lrc = "[00:10.00]<00:10.00>I <00:10.30>will <00:10.60>wait <00:10.90>for <00:11.10>you <00:11.30>forever\n[00:40.00]<00:40.00>next <00:40.50>line<00:41.00>\n";
+
+            Assert.That(TimingJsonLoader.TryParse(LyricMapImporter.SynthesizeTimingJsonFromEnhancedLrc(lrc, "english", out _)!, out var lines), Is.True);
+
+            var last = lines[0].Units[^1];
+            Assert.That(last.EndTime, Is.EqualTo(11300 + 7 * LrcParser.MAX_MS_PER_TYPEABLE_CHAR));
+            Assert.That(last.SyllableBoundaries[^1], Is.LessThan(13500));
+            Assert.That(lines[0].EndTime, Is.EqualTo(40000));
+
+            // With no gap a held word still runs to the next line, or to the empty stamp ahead of it.
+            const string held = "[00:10.00]<00:10.00>I <00:10.30>will <00:10.60>wait <00:10.90>for <00:11.10>you\n[00:13.00]next line\n[00:15.00]\n";
+            Assert.That(LrcParser.Parse(held)[0].Units[^1].EndTime, Is.EqualTo(13000));
+            Assert.That(LrcParser.Parse(held.Replace("[00:13.00]", "[00:12.50]\n[00:13.00]"))[0].Units[^1].EndTime, Is.EqualTo(12500));
         }
 
         [Test]
