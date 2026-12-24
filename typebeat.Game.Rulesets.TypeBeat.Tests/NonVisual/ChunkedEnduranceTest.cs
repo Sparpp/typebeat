@@ -182,6 +182,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(report.Stars, Is.GreaterThan(0), "the chunk grid still rates");
             Assert.That(report.Sizing, Is.EqualTo(ChunkedEndurance.sizing_nearest), "and still reports its own sizing");
             Assert.That(report.MergeMode, Is.EqualTo(ChunkedEndurance.merge_runs), "and still runs its merges");
+            Assert.That(report.RunSpans, Is.Not.Empty, "which this map has");
+
+            // A mod shaped play is still handed the plain map's runs there, and so decides none of its own.
+            ChunkedEndurance.Report literate = LyricDifficulty.RateChunked(lines, 1, true, LyricDifficulty.NoScores, chunked).Report;
+
+            Assert.That(literate.MergeRuns, Is.EqualTo(report.RunSpans.Count), "the runs of the plain map");
+            Assert.That(literate.RunSpans, Is.Empty, "and none of its own");
         }
 
         /// <summary>
