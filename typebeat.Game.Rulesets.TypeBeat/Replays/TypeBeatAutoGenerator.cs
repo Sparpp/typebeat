@@ -219,7 +219,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
                 }
 
                 if (japanese)
-                    Frames.Insert(Frames.Count - 1, new TypeBeatReplayFrame(Frames[^1].Time, TypeBeatReplayFrame.JAPANESE_ALIGNMENT));
+                    Frames.Insert(Frames.Count - 1, TypeBeatReplayFrame.CreateJapaneseAlignmentFrame(Frames[^1].Time));
             }
         }
 

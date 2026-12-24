@@ -347,7 +347,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             bool spaceless = Mods?.Any(m => m is TypeBeatModSpaceless) == true;
 
             var created = new TypingEngine(lyricBeatmap, literate, polyglot, polyglotLanguage, legacyJapaneseSpaces, shorthand, spaceless,
-                legacyJapaneseAlignment: polyglot && lineObjects.Any(h => h.LegacyJapaneseAlignment))
+                legacyJapaneseAlignment: polyglot && lineObjects.Any(h => h.LegacyJapaneseAlignment),
+                legacyJapaneseSyllables: polyglot && lineObjects.Any(h => h.LegacyJapaneseSyllables))
             {
                 // THE live judgement rule since backlog 179, for every player and (since backlog
                 // 180) every mod stack but Hard Rock, which turns it back off from its own

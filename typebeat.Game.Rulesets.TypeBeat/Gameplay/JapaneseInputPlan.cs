@@ -26,7 +26,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         private readonly string text;
 
         private JapaneseInputPlan(string text, List<Group> groups, List<Word> authoredWords, List<Word> dictionaryWords, bool characterTiming,
-                                  List<(Word Word, string Spelling)> authoredSpellings)
+                                  List<(Word Word, string Spelling)> authoredSpellings, bool legacySyllables)
         {
             this.text = text;
             this.authoredWords = authoredWords;
@@ -40,16 +40,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                     if (!g.Furigana || g.EndCellExclusive - g.StartCell <= 1)
                         return new[] { g };
                     string surface = text.Substring(g.StartCell, g.EndCellExclusive - g.StartCell);
-                    string[] readings = JapaneseCharacterReadings.Split(surface, g.Reading);
-                    return readings.Length == surface.Length
-                        ? readings.Select((reading, i) => new Group(g.StartCell + i, g.StartCell + i + 1, reading, true))
-                        : new[] { g };
+                    string[] readings = JapaneseCharacterReadings.Split(surface, g.Reading, legacySyllables);
+                    if (readings.Length != surface.Length)
+                        return new[] { g };
+                    var characters = new List<Group>();
+                    for (int i = 0; i < readings.Length; i++)
+                    {
+                        // A small kana of the lyric is typed with the character before it (じゃ), as addKana does.
+                        if (!legacySyllables && i > 0 && JapaneseCharacterReadings.IsSmall(readings[i][0]))
+                            characters[^1] = characters[^1] with { EndCellExclusive = g.StartCell + i + 1, Reading = characters[^1].Reading + readings[i] };
+                        else
+                            characters.Add(new Group(g.StartCell + i, g.StartCell + i + 1, readings[i], true));
+                    }
+                    return characters.ToArray();
                 }).ToList();
             }
             characterReadings = new string?[text.Length];
             foreach (var group in groups)
             {
-                var readings = JapaneseCharacterReadings.Split(text.Substring(group.StartCell, group.EndCellExclusive - group.StartCell), group.Reading);
+                var readings = JapaneseCharacterReadings.Split(text.Substring(group.StartCell, group.EndCellExclusive - group.StartCell), group.Reading, legacySyllables);
                 for (int i = group.StartCell; i < group.EndCellExclusive; i++)
                     characterReadings[i] = readings.Length == group.EndCellExclusive - group.StartCell ? readings[i - group.StartCell] : i == group.StartCell ? group.Reading : null;
             }
@@ -217,8 +226,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// whenever the line's dictionary parts, the word read on its own or the romaji itself can. Clear,
         /// this is exactly the plan every replay recorded before that era was played on.</param>
         /// <param name="legacyAlignment">Retain short readings spanning several timed cells for old recordings.</param>
+        /// <param name="legacySyllables">Cut a reading inside a syllable, for old recordings (see
+        /// <see cref="JapaneseCharacterReadings.Split"/>).</param>
         internal static JapaneseInputPlan Create(string text, LyricLine? authored = null, bool respectWordBoundaries = true, bool era3 = true, bool characterTiming = false,
-                                                 bool authoredReadings = true, bool legacyAlignment = false)
+                                                 bool authoredReadings = true, bool legacyAlignment = false, bool legacySyllables = false)
         {
             var groups = new List<Group>();
             var parts = JapaneseReading.Read(text).ToList();
@@ -402,7 +413,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             }
             addKana(freeStart, text[freeStart..]);
             groups.Sort((a, b) => a.StartCell.CompareTo(b.StartCell));
-            return new JapaneseInputPlan(text, groups, authoredWords, dictionaryWords, characterTiming, authoredSpellings);
+            return new JapaneseInputPlan(text, groups, authoredWords, dictionaryWords, characterTiming, authoredSpellings, legacySyllables);
 
             void addKana(int start, string source)
             {

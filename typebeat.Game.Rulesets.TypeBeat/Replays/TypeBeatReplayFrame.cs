@@ -280,6 +280,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
     /// read on its own or the romaji itself can (see <c>TypingEngine.JapaneseAuthoredReadings</c>). Absent
     /// on existing replays, which re-derive on the readings they were played on. It is the LAST bit this
     /// word can carry (a fully set word is 131071), so the next era moves to the third carrier.</para>
+    ///
+    /// <para><b>The <see cref="JAPANESE_ALIGNMENT"/> frame's value, from 1: <see cref="JapaneseWholeSyllables"/>.</b>
+    /// The reading of a Japanese word is divided over its characters between syllables only (今日 is きょ and う). Frames
+    /// written before carry 0 there, and re-derive on the division they were played on (き and ょう).</para>
     /// </summary>
     public class TypeBeatReplayFrame : ReplayFrame, IConvertibleReplayFrame
     {
@@ -306,7 +310,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
 
         /// <summary>
         /// Japanese Polyglot uses the complete caption and character-aligned cuts. Both flags
-        /// words are full, so this cell-list change has its own non-input header.
+        /// words are full, so this cell-list change has its own non-input header. Legacy mapping:
+        /// MouseX = 7, MouseY = <see cref="JapaneseAlignmentEra"/>.
         /// </summary>
         public const char JAPANESE_ALIGNMENT = '\u0007';
 
@@ -706,6 +711,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// </summary>
         public bool JapaneseAuthoredReadings;
 
+        /// <summary>A <see cref="JAPANESE_ALIGNMENT"/> frame's value: 1 since <see cref="JapaneseWholeSyllables"/>, 0 before.</summary>
+        public int JapaneseAlignmentEra;
+
+        /// <summary>
+        /// No reading of the run was cut inside a syllable (see <see cref="Gameplay.JapaneseCharacterReadings.Split"/>).
+        /// </summary>
+        public bool JapaneseWholeSyllables => Character == JAPANESE_ALIGNMENT && JapaneseAlignmentEra >= 1;
+
 
 
         /// <summary>
@@ -840,6 +853,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
 
         };
 
+        /// <summary>The <see cref="JAPANESE_ALIGNMENT"/> frame of a new Japanese Polyglot run.</summary>
+        public static TypeBeatReplayFrame CreateJapaneseAlignmentFrame(double time) => new TypeBeatReplayFrame(time, JAPANESE_ALIGNMENT)
+        {
+            JapaneseAlignmentEra = 1,
+        };
+
         /// <summary>
         /// A key frame: <see cref="KEY_DOWN"/> when <paramref name="down"/>, <see cref="KEY_UP"/>
         /// otherwise, for the key numbered <paramref name="keyNumber"/> in this run.
@@ -862,6 +881,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
                 return;
             }
 
+            if (Character == JAPANESE_ALIGNMENT)
+            {
+                JapaneseAlignmentEra = flags;
+                return;
+            }
+
             // The two header kinds carry DIFFERENT words in the same slot, so each decodes its own
             // and leaves the other's fields false. Before backlog 347 every frame decoded the first
             // word regardless of kind, which was harmless because only a CONFIG frame carries a
@@ -871,7 +896,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         }
 
         public LegacyReplayFrame ToLegacy(IBeatmap beatmap) =>
-            new LegacyReplayFrame(Time, Character, IsConfig ? ReplayEraBits.Encode(this, EraWord.Config) : IsConfigExtended ? ReplayEraBits.Encode(this, EraWord.ConfigExtended) : IsKeyEvent ? KeyNumber : 0, ReplayButtonState.None);
+            new LegacyReplayFrame(Time, Character, IsConfig ? ReplayEraBits.Encode(this, EraWord.Config) : IsConfigExtended ? ReplayEraBits.Encode(this, EraWord.ConfigExtended) : IsKeyEvent ? KeyNumber : Character == JAPANESE_ALIGNMENT ? JapaneseAlignmentEra : 0, ReplayButtonState.None);
 
         /// <summary>
         /// Never equivalent: every frame is a discrete keystroke. Two identical characters at the

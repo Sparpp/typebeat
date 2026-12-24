@@ -182,6 +182,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             static int judged(IReadOnlyDictionary<HitResult, int> statistics) => statistics.Where(s => s.Key.IsScorable()).Sum(s => s.Value);
         }
 
+        [TestCase("kyou")]
+        [TestCase("きょう")]
+        public void TestASyllableIsTypedOnOneCharacter(string typed)
+        {
+            AddStep("今日", () => testLine = new LyricLine
+            {
+                RawText = "kyou", Original = "今日", StartTime = 0, EndTime = 600000, SingEndTime = 300000,
+                Units = new[] { new TimedUnit { Text = "kyou", Original = "今日", StartTime = 0, EndTime = 300000 } },
+            });
+            load();
+            input(typed);
+            AddAssert("typed without a mistake", () => engine.Mistypes == 0 && engine.Lines[0].Cells.All(c => c.State == CellState.Correct));
+            AddAssert("the replay says how the word was divided", () => frames.Count(f => f.JapaneseWholeSyllables) == 1);
+            AddAssert("legacy replay reproduces the play", reDerivedMatchesLive);
+        }
+
         [TestCase("tuki", 4)]
         [TestCase("tsuki", 5)]
         public void TestCompletedCharacterCommitsInputGradesAndMinimumComboTogether(string input, int grades)

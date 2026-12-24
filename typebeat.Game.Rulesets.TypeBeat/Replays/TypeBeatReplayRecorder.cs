@@ -157,7 +157,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
             emit(config);
             emit(extended);
             if (engine.UsesJapaneseRomaji)
-                emit(new TypeBeatReplayFrame(configTime, TypeBeatReplayFrame.JAPANESE_ALIGNMENT));
+                emit(TypeBeatReplayFrame.CreateJapaneseAlignmentFrame(configTime));
         }
 
         /// <summary>

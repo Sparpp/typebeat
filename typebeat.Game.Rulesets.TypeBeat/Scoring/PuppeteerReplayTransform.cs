@@ -442,10 +442,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             }
         }
 
-        /// <summary>The stored frame at a new time, every era field of both words and a key frame's key number carried across.</summary>
+        /// <summary>The stored frame at a new time, every era field, header value and key number carried across.</summary>
         internal static TypeBeatReplayFrame Clone(TypeBeatReplayFrame source, double time)
         {
-            var frame = new TypeBeatReplayFrame(time, source.Character) { KeyNumber = source.KeyNumber };
+            var frame = new TypeBeatReplayFrame(time, source.Character) { KeyNumber = source.KeyNumber, JapaneseAlignmentEra = source.JapaneseAlignmentEra };
             ReplayEraBits.Copy(source, frame);
             return frame;
         }

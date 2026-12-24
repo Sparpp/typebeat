@@ -105,6 +105,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                     parts = JapaneseCharacterReadings.Split(surface, kana);
 
+                    // Fewer syllables than characters (しょ for 背負). Only the spelling counts here: a unit takes in every
+                    // character its syllable is spread over.
+                    if (parts.Length != surface.Length)
+                        parts = JapaneseCharacterReadings.Split(surface, kana, legacySyllables: true);
+
                     if (parts.Length != surface.Length)
                         return null;
                 }
