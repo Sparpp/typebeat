@@ -9,13 +9,14 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
-using typebeat.Game.Rulesets.Difficulty;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Mods;
+using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Ranking.Statistics;
+using typebeat.Game.Tests.Beatmaps;
 using typebeat.Game.Tests.Visual;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
@@ -73,23 +74,45 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void FullComboOfAJapanesePolyglotPlayIsItsShortestSpelling()
         {
-            var ruleset = new TypeBeatRuleset();
-            var attributes = new DifficultyAttributes { MaxCombo = 4 };
-
-            ScoreInfo play(BeatmapLanguage language, params Mod[] mods) => new ScoreInfo(new BeatmapInfo { Metadata = new BeatmapMetadata { Language = language } }, ruleset.RulesetInfo)
-            {
-                Mods = mods,
-                MaxCombo = 4,
-                MaximumStatistics = new Dictionary<HitResult, int> { [HitResult.Great] = 6 },
-            };
-
             Assert.Multiple(() =>
             {
-                Assert.That(ruleset.GetMaximumAchievableCombo(play(BeatmapLanguage.Japanese, new TypeBeatModPolyglot()), attributes), Is.EqualTo(4));
-                Assert.That(ruleset.GetMaximumAchievableCombo(play(BeatmapLanguage.Japanese, new TypeBeatModPolyglot()), null), Is.EqualTo(6), "a map that is not here");
-                Assert.That(ruleset.GetMaximumAchievableCombo(play(BeatmapLanguage.Japanese), attributes), Is.EqualTo(6), "the romanized lyrics");
-                Assert.That(ruleset.GetMaximumAchievableCombo(play(BeatmapLanguage.Russian, new TypeBeatModPolyglot()), attributes), Is.EqualTo(6), "another language");
+                foreach (var language in new[] { BeatmapLanguage.Japanese, BeatmapLanguage.Unspecified, BeatmapLanguage.Other, BeatmapLanguage.Instrumental })
+                {
+                    Assert.That(fullCombo(language, "ちょう", 6), Is.EqualTo(4), $"{language}, six keys for three characters");
+                    Assert.That(fullCombo(language, "ちょう", 3), Is.EqualTo(3), $"{language}, a score that counted the characters");
+                    Assert.That(fullCombo(language, "ちょう", 6, known: false), Is.EqualTo(6), $"{language}, a map that is not here");
+                }
+
+                Assert.That(fullCombo(BeatmapLanguage.Japanese, "ちょう", 5, new TypeBeatModDoubleTime()), Is.EqualTo(5), "without Polyglot the score is asked alone");
+                Assert.That(fullCombo(BeatmapLanguage.Russian, "чоу", 3), Is.EqualTo(3), "another language");
+                Assert.That(fullCombo(BeatmapLanguage.Unspecified, "чоу", 3), Is.EqualTo(3), "another language that is not named");
             });
+        }
+
+        /// <summary>The maximum combo shown for a play of one word with <paramref name="keys"/> keys in its maximum statistics, on the map as it is rated.</summary>
+        private static int fullCombo(BeatmapLanguage language, string original, int keys, Mod? mod = null, bool known = true)
+        {
+            var ruleset = new TypeBeatRuleset();
+            var map = new TypeBeatBeatmap { BeatmapInfo = { Ruleset = ruleset.RulesetInfo } };
+            map.BeatmapInfo.Metadata.Language = language;
+            map.HitObjects.Add(new TypeBeatHitObject
+            {
+                Granularity = TimingGranularity.Word,
+                Line = new LyricLine
+                {
+                    RawText = "chou", Original = original, StartTime = 0, EndTime = 4000, SingEndTime = 2000,
+                    Units = new[] { new TimedUnit { Text = "chou", Original = original, StartTime = 1000, EndTime = 2000 } },
+                },
+            });
+
+            Mod[] mods = { mod ?? new TypeBeatModPolyglot() };
+            var attributes = known ? ruleset.CreateDifficultyCalculator(new TestWorkingBeatmap(map)).Calculate(mods) : null;
+
+            return ruleset.GetMaximumAchievableCombo(new ScoreInfo(map.BeatmapInfo, ruleset.RulesetInfo)
+            {
+                Mods = mods,
+                MaximumStatistics = new Dictionary<HitResult, int> { [HitResult.Great] = keys },
+            }, attributes);
         }
 
         private partial class CountingPanel : StatisticsPanel

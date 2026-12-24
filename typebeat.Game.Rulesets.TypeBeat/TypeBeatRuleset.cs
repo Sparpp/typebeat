@@ -329,6 +329,18 @@ namespace typebeat.Game.Rulesets.TypeBeat
         public override HitResult GetDisplayResultFor(HitResult result)
             => result == TypeBeatResultMapping.UNFIXED_TYPO ? HitResult.Miss : result;
 
+        /// <summary>
+        /// A Japanese character typed under Polyglot adds its shortest romaji spelling to the combo, whatever spelling
+        /// was typed, while the score's maximum statistics count the keys that were pressed. Its map knows the full combo.
+        /// A map that names no language can be Japanese by its lyrics (<see cref="LyricOriginals.RomanisationLanguage"/>);
+        /// if it is not, both counts are the same. The smaller one also keeps scores from before every key was counted right.
+        /// </summary>
+        public override int GetMaximumAchievableCombo(ScoreInfo score, DifficultyAttributes? attributes)
+            => attributes?.MaxCombo > 0 && score.Mods.OfType<TypeBeatModPolyglot>().Any()
+                                        && score.BeatmapInfo?.Metadata.Language is BeatmapLanguage.Japanese or BeatmapLanguage.Unspecified or BeatmapLanguage.Other or BeatmapLanguage.Instrumental
+                ? Math.Min(attributes.MaxCombo, base.GetMaximumAchievableCombo(score, attributes))
+                : base.GetMaximumAchievableCombo(score, attributes);
+
         public override ScoreRank GetDisplayRankForScore(ScoreInfo score)
         {
             if (!score.Passed || score.Rank == ScoreRank.F)

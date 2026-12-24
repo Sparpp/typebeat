@@ -593,6 +593,13 @@ namespace typebeat.Game.Rulesets
         public virtual HitResult GetDisplayResultFor(HitResult result) => result;
 
         /// <summary>
+        /// The largest combo the map of a score allows with its mods, for display.
+        /// </summary>
+        /// <param name="score">The score.</param>
+        /// <param name="attributes">The difficulty of the score's map with its mods, or null when it is not known.</param>
+        public virtual int GetMaximumAchievableCombo(ScoreInfo score, DifficultyAttributes? attributes) => score.GetMaximumAchievableCombo();
+
+        /// <summary>
         /// The grade shown for a stored score. Rulesets may derive it using their current grade rules.
         /// </summary>
         public virtual ScoreRank GetDisplayRankForScore(ScoreInfo score) => score.Rank;
