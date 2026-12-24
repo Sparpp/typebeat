@@ -1476,7 +1476,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 if (u.Pauses.Count > 0 && tokens[i] == u.Text)
                     return withPipeAuthoredCuts(u, tokens[i], wordPipes);
 
-                if (u.SyllableBoundaries.Count == 0 && wordPipes.Count > 0
+                // Another word typed over a divided one with another number of dividers, none of which it can keep, is divided
+                // where they were typed, as a word that had none is.
+                if (wordPipes.Count > 0
+                    && (u.SyllableBoundaries.Count == 0 || (tokens[i] != u.Text && u.Pauses.Count == 0 && wordPipes.Count != u.SyllableBoundaries.Count))
                     && SplitMarkers.Authored(tokens[i], u.StartTime, u.EndTime, wordPipes) is (double[] boundaries, int[] splits))
                 {
                     any = true;

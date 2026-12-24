@@ -2455,6 +2455,60 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             assertReloadStable(editorBeatmap);
         }
 
+        /// <summary>
+        /// Another word typed over a divided one is divided where the mapper typed it, as a word that had no dividers is.
+        /// With as many dividers as before, each keeps its time.
+        /// </summary>
+        [TestCase("wait|ing me", new[] { 1500d }, new[] { 4 })]
+        [TestCase("un|e|ven|ly me", new[] { 1100d, 1600d, 1900d }, new[] { 2, 3, 6 })]
+        [TestCase("un|e|ven|ness|es me", new[] { 1200d, 1400d, 1600d, 1800d }, new[] { 2, 3, 6, 10 })]
+        [TestCase("waiting me", new[] { 1100d, 1600d, 1900d }, null)]
+        public void AnotherWordTypedOverADividedOneHasTheDividersTypedInIt(string typed, double[] times, int[]? cuts)
+        {
+            var editorBeatmap = createLocalEditBeatmap("acquaintance me", 1000, 3000, (1000, 2000), (2500, 3000));
+            subdivide(editorBeatmap, 0, 0, new[] { 1100d, 1600d, 1900d }, new[] { 2, 7, 10 });
+            var line = lineAt(editorBeatmap, 0);
+
+            Assert.That(TypeBeatEditorOperations.SetLineText(editorBeatmap, line, typed), Is.True);
+
+            if (cuts != null)
+            {
+                Assert.That(TypeBeatEditorOperations.PipeDisplayText(line.Line), Is.EqualTo(typed));
+                Assert.That(line.Line.Units[0].SyllableSplits, Is.EqualTo(cuts));
+                Assert.That(line.Line.Units[0].SyllableBoundaries, Is.EqualTo(times).Within(1e-6));
+            }
+
+            assertReloadStable(editorBeatmap);
+        }
+
+        /// <summary>
+        /// A word that still waits for its romanisation is sung inside its line like any other, so a line that is made
+        /// shorter does not close late for it once the map is opened again.
+        /// </summary>
+        [Test]
+        public void AWaitingWordStaysInsideALineThatIsMadeShorter()
+        {
+            var editorBeatmap = createBeatmap();
+            var line = lineAt(editorBeatmap, 0).Line;
+
+            lineAt(editorBeatmap, 0).Line = new LyricLine
+            {
+                RawText = line.RawText,
+                StartTime = line.StartTime,
+                EndTime = line.EndTime,
+                SingEndTime = line.SingEndTime,
+                Units = line.Units,
+                Original = "alpha beta 君",
+                UnromanisedWords = new[] { new UnromanisedWord(2, "君", 2800, 3000) },
+            };
+
+            TypeBeatEditorOperations.SetLineStart(editorBeatmap, lineAt(editorBeatmap, 1), 2500);
+
+            var waiting = lineAt(editorBeatmap, 0).Line.UnromanisedWords.Single();
+            Assert.That((waiting.StartTime, waiting.EndTime), Is.EqualTo((2500d, 2500d)));
+            assertReloadStable(editorBeatmap);
+        }
+
         /// <summary>A rest prints the same pipe and starts the same piece, so it stays with it too.</summary>
         [Test]
         public void RetypedWordKeepsTheRestBeforeAnUnchangedPiece()
