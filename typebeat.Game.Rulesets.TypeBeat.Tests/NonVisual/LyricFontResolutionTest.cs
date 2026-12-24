@@ -12,6 +12,7 @@ using osu.Framework.Graphics.Rendering.Dummy;
 using osu.Framework.IO.Stores;
 using SixLabors.Fonts;
 using typebeat.Game.Graphics.Fonts;
+using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.UI;
@@ -169,6 +170,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(cache.ResolveForEditor(config, manager), Is.Null);
             config.SetValue(TypeBeatRulesetSetting.LyricFont, "typebeat-unavailable-editor-font");
             Assert.That(cache.ResolveForEditor(config, manager), Is.Null, "an unavailable typing font falls back to the built-in editor font");
+        }
+
+        // ---- the fallback faces (originals in a script the game's own fonts lack) ----
+
+        [Test]
+        public void ACharacterDrawnBeforeItsFallbackFontWasFoundIsDrawnAfterwards()
+        {
+            const char letter = '\u10D0'; // Georgian
+
+            using var fonts = new FontStore(new DummyRenderer(), null, 100);
+            var text = new SurrogatePlaceholderGlyphStore(fonts);
+
+            // A title in song select, for one, which the font store remembers as a character nothing can draw.
+            Assert.That(text.Get(string.Empty, letter), Is.Null);
+
+            if (new LyricFontManager(fonts, null).EnsureCoverage(new[] { letter }).Count > 0)
+                Assert.Ignore("no installed font has the letter.");
+
+            Assert.That(text.Get(string.Empty, letter)?.Character, Is.EqualTo(letter));
         }
 
         // ---- the register-from-stream path (the bundled file) ----

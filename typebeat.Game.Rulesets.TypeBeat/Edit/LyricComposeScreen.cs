@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using typebeat.Game.Graphics.Fonts;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -180,10 +181,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             => dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
 
         [BackgroundDependencyLoader]
-        private void load(AudioManager audio, IRulesetConfigCache? configCache)
+        private void load(AudioManager audio, IRulesetConfigCache? configCache, LyricFontManager? fontManager)
         {
             if (configCache?.GetConfigFor(new TypeBeatRuleset()) is TypeBeatRulesetConfigManager config)
                 dependencies.CacheAs(config);
+
+            // Originals and backing words are shown in their own script, which the game's fonts may lack (as in LyricStage).
+            fontManager?.EnsureCoverage(EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>().Select(h => h.Line).SelectMany(l =>
+                (l.Original ?? string.Empty).Concat(l.Units.SelectMany(u => u.Original ?? string.Empty))
+                                            .Concat(l.UnromanisedWords.SelectMany(w => w.Original))
+                                            .Concat(l.BackingVocals.SelectMany(w => w.Text))));
 
             state.SnapToCaret.BindTo(timingSettings.SnapToCaret);
 
