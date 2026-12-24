@@ -5876,7 +5876,7 @@ def self_test_card_verdict() -> int:
     import tempfile
 
     hour, day = 3600.0, 86400.0
-    names = ("CARD_VERDICT", "_CARD_REFUSED", "CARD_VERDICT_DIR", "timing_card_verdicts", "adapter_fingerprint", "converted_session",
+    names = ("CARD_VERDICT", "_CARD_REFUSED", "_NO_CARD_FOR", "CARD_VERDICT_DIR", "timing_card_verdicts", "adapter_fingerprint", "converted_session",
              "graphics_device_listed", "webgpu_probe", "fallback", "PROCESSOR_INT8", "INT8_FAILED", "CONVERTED_WEIGHTS",
              "card_possible", "model_file_path", "retire_published_model")
     real, real_time = {k: globals()[k] for k in names}, time.time
@@ -5897,7 +5897,7 @@ def self_test_card_verdict() -> int:
                         if not here["adapter"]:
                             raise RuntimeError("the session runs on ['CPUExecutionProvider'], not the graphics card")
 
-                    globals().update(CARD_VERDICT=switch, _CARD_REFUSED=None, adapter_fingerprint=lambda: here["key"],
+                    globals().update(CARD_VERDICT=switch, _CARD_REFUSED=None, CARD_VERDICT_DIR=Path(tmp), adapter_fingerprint=lambda: here["key"],
                                      timing_card_verdicts=lambda: CardVerdicts(Path(tmp) / "v.json", "rules", "the test"),
                                      converted_session=open_small, graphics_device_listed=lambda: here["device"],
                                      webgpu_probe=lambda threads: (False, "x", here["speed"]), fallback=lambda where, exc: None)
@@ -5946,7 +5946,8 @@ def self_test_card_verdict() -> int:
                     def open_small(graph, threads, card):
                         if not adapter:
                             raise RuntimeError("no adapter")
-                    globals().update(CARD_VERDICT="refusals", _CARD_REFUSED=None, adapter_fingerprint=lambda: "a", converted_session=open_small,
+                    globals().update(CARD_VERDICT="refusals", _CARD_REFUSED=None, CARD_VERDICT_DIR=Path(tmp), adapter_fingerprint=lambda: "a",
+                                     converted_session=open_small,
                                      timing_card_verdicts=lambda: CardVerdicts(Path(tmp) / "v.json", "rules", "the test"),
                                      graphics_device_listed=lambda: False, webgpu_probe=lambda threads: (False, "x", 0.2), fallback=lambda where, exc: None)
                     time.time = lambda: 1e9 + at
@@ -6004,7 +6005,7 @@ def self_test_card_verdict() -> int:
             def again():
                 """A process of its own, as setup starts them."""
                 globals().update(CARD_VERDICT="refusals", PROCESSOR_INT8=True, INT8_FAILED=False, CONVERTED_WEIGHTS="fp32",
-                                 _CARD_REFUSED=None, adapter_fingerprint=lambda: "a", converted_session=open_small,
+                                 _CARD_REFUSED=None, CARD_VERDICT_DIR=Path(tmp), adapter_fingerprint=lambda: "a", converted_session=open_small,
                                  card_possible=lambda: card_refused() is None, model_file_path=lambda key, **more: Path(key),
                                  timing_card_verdicts=lambda: CardVerdicts(Path(tmp) / "v.json", "rules", "the test"),
                                  graphics_device_listed=lambda: False, webgpu_probe=lambda threads: (False, "x", 0.2),
@@ -6064,6 +6065,178 @@ def self_test_card_verdict() -> int:
         ("setup: the size alone on standard output, the rest of what asking for the card says beside it, and a refusal kept",
          [setup(False), setup(True)], [("590 MB\n", 2, "w2vbert_onnx_q_data", False), ("590 MB\n", 0, "w2vbert_onnx_q_data", True)]),
         *linux,
+    ])
+
+
+def self_test_shipped_weights() -> int:
+    """Pins when the shipped full precision weights are deleted (standard library only; the card, the clock, the
+    model folder and the files faked): SHIPPED_WEIGHTS_KEPT_S after the first of the runs that found no card,
+    by a run that asked and aligned on the 8 bit weights, that one file only, and never while anything about
+    them, the card or the 8 bit files is in doubt; and which files later runs then take."""
+    import contextlib
+    import hashlib
+    import io
+    import tempfile
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    day, start = 86400.0, 1.8e9
+    names = ("CARD_VERDICT", "PROCESSOR_INT8", "CONVERTED_WEIGHTS", "CONVERTED_IN_USE", "INT8_FAILED", "INT8_TRIED", "CONVERTED_RAN_ON", "_CARD_REFUSED",
+             "_NO_CARD_FOR", "CARD_VERDICT_DIR", "timing_card_verdicts", "adapter_fingerprint", "converted_session", "graphics_device_listed",
+             "webgpu_probe", "fallback", "shipped_weights")
+    real, rows, real_time, torch_here = {k: globals()[k] for k in names}, dict(MODEL_FILES), time.time, sys.modules.get("torch")
+    big = MODEL_FILES["w2vbert_onnx_data"]
+    big_at = f"{big.subdir}/{big.name}"
+    none, soft, card, busy = "none", "software", "card", "busy"       # busy: a card that is listed and does not open
+
+    def runs(*steps, before=lambda hub, work: None, after=lambda hub, work: None):
+        """One install that holds every form of the weights, over several runs, each (days since the first, what
+        asking for the card finds, {what else is different}): (per run "deleted", "kept" or "gone" for the shipped
+        weights, the files deleted in all, the lines printed)"""
+        out, printed = [], io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            hub, work = Path(tmp) / "hub" / "checkpoints", Path(tmp) / "work"
+            for key in (*converted_model_keys("fp32"), "w2vbert_onnx_q", "w2vbert_onnx_q_data", "w2vbert_onnx_x", "w2vbert_onnx_x_data", "w2vbert_model"):
+                data = key.encode()
+                MODEL_FILES[key] = replace(rows[key], size=len(data), sha256=hashlib.sha256(data).hexdigest())
+                path = hub / rows[key].subdir / rows[key].name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+                os.utime(path, (start - day, start - day))
+            files = lambda: {p.relative_to(hub).as_posix() for p in hub.rglob("*") if p.is_file()}
+            all_files = files()
+            sys.modules["torch"] = SimpleNamespace(hub=SimpleNamespace(get_dir=lambda: str(hub.parent)))
+            try:
+                before(hub, work)
+                for at, found, *other in steps:
+                    other, held = dict(*other), (hub / big_at).is_file()
+
+                    def open_small(graph, threads, card):
+                        if found in (none, busy):
+                            raise RuntimeError("no adapter")
+
+                    globals().update({"CARD_VERDICT": "refusals", "PROCESSOR_INT8": True, "INT8_FAILED": False, "INT8_TRIED": True,
+                                      "CONVERTED_RAN_ON": "onnxruntime", "CONVERTED_WEIGHTS": "half-download"}, CONVERTED_IN_USE=None, _CARD_REFUSED=None, _NO_CARD_FOR=None,
+                                     CARD_VERDICT_DIR=work, adapter_fingerprint=lambda: "a", converted_session=open_small,
+                                     timing_card_verdicts=lambda: CardVerdicts(work / "v.json", "rules", "the test"),
+                                     graphics_device_listed=lambda: found in (card, busy), webgpu_probe=lambda threads: (False, "x", 0.2),
+                                     fallback=lambda where, exc: None)
+                    globals().update({k: v for k, v in other.items() if k in names})
+                    time.time = lambda: start + at * day
+                    with contextlib.redirect_stdout(printed):
+                        if other.get("asks", True):                      # False: TYPEBEAT_ALIGNER_NO_GPU, or no graphics runtime
+                            if card_refused() is None and "full" in other:
+                                timing_card_verdicts().keep("numbers", other["full"])      # what the full check found
+                        if other.get("ends", True):                      # False: setup, a run on kept letters, one that failed
+                            retire_shipped_weights()
+                    out.append("gone" if not held else "kept" if (hub / big_at).is_file() else "deleted")
+                after(hub, work)
+                gone = all_files - files()
+            finally:
+                time.time = real_time
+                globals().update(real)
+                MODEL_FILES.clear()
+                MODEL_FILES.update(rows)
+                if torch_here is None:
+                    sys.modules.pop("torch", None)
+                else:
+                    sys.modules["torch"] = torch_here
+        return out, sorted(gone), [line.partition("] ")[2] for line in printed.getvalue().splitlines()]
+
+    def deleted(*steps, **k):
+        return runs(*steps, **k)[0]
+
+    def spoil(key, data=None):
+        """A `before` that gives a file other bytes, or takes it away."""
+        def do(hub, work):
+            path = hub / rows[key].subdir / rows[key].name
+            path.unlink() if data is None else path.write_bytes(data)
+        return do
+
+    def note(text):
+        def do(hub, work):
+            work.mkdir()
+            (work / NO_CARD_FILE).write_text(text, encoding="utf-8")
+        return do
+
+    def linked(hub, work):
+        """The weights are a link to a file somewhere else."""
+        path, other = hub / big_at, hub.parent / "elsewhere"
+        os.replace(path, other)
+        path.symlink_to(other)
+
+    def linked_folder(hub, work):
+        """The folder of the weights is a link to one somewhere else."""
+        folder, other = (hub / big_at).parent, hub.parent / "elsewhere"
+        os.replace(folder, other)
+        folder.symlink_to(other, target_is_directory=True)
+
+    def no_delete(hub, work):
+        """Another run has the weights open, and the system refuses to delete them."""
+        class Open(type(Path())):
+            def unlink(self, missing_ok=False):
+                if self.name == big.name:
+                    raise PermissionError("in use")
+                super().unlink(missing_ok=missing_ok)
+        globals()["shipped_weights"] = lambda: Open(hub / big_at)
+
+    def later():
+        """After a deletion: the weights a run takes, whether one whose 8 bit weights fail is done again on other
+        converted ones (no: the published model does it), and the weights taken when they cannot be had"""
+        got = []
+
+        def after(hub, work):
+            globals().update(CONVERTED_IN_USE=None, INT8_FAILED=False, INT8_TRIED=True)
+            os.replace(hub / rows["w2vbert_onnx_x_data"].subdir / big.name, hub / "aside")      # an install that never had them
+            got.append([MODEL_FILES[k].subdir for k in first_converted_keys()[4:]])
+            got.append(int8_run_failed(RuntimeError("failed")))
+            globals().update(INT8_FAILED=True)
+            got.append([MODEL_FILES[k].subdir for k in first_converted_keys()[4:]])
+        runs((0, none), (7, none), after=after)
+        return got
+
+    waited = ((0, none), (7, none))
+    links = [("weights kept elsewhere, behind a link to them or to their folder, are left alone",
+              [deleted(*waited, before=link) for link in (linked, linked_folder)], [["kept"] * 2] * 2)] if os.name != "nt" else []
+    return _check_all("shipped weights", [
+        ("no adapter: deleted by the first run 7 days after the first that found none, that file alone, with one line",
+         runs((0, none), (3, none), (6.9, none), (7, none), (8, none)),
+         (["kept", "kept", "kept", "deleted", "gone"], [big_at], [f"removed w2vbert.onnx.data ({size_words(len('w2vbert_onnx_data'))})"])),
+        ("the line's size for the file as shipped", f"removed {big.name} ({size_words(big.size)})", "removed w2vbert.onnx.data (2.3 GB)"),
+        ("a software adapter: the same, by a run that asked, not by one that read the kept refusal",
+         deleted((0, soft), (0.1, soft), (7.05, soft), (7.2, soft)), ["kept", "kept", "kept", "deleted"]),
+        ("setup asks too and deletes nothing itself", deleted((0, none, {"ends": False}), (7, none, {"ends": False}), (7.1, none)), ["kept", "kept", "deleted"]),
+        ("one run is never enough", deleted((30, none)), ["kept"]),
+        ("a card in between starts the count again", deleted((0, none), (3, card), (7, none), (13.9, none), (14, none)), ["kept"] * 4 + ["deleted"]),
+        ("the other kind of refusal starts it again", deleted((0, none), (7, soft), (14.5, soft)), ["kept", "kept", "deleted"]),
+        ("a card now: kept, however long there was none", deleted((0, none), (8, card)), ["kept"] * 2),
+        ("a card that is there and does not open, at two moments or in between: kept",
+         [deleted((0, busy), (8, busy)), deleted((0, none), (3, busy), (8, none)), deleted((0, none), (8, busy))], [["kept"] * 2, ["kept"] * 3, ["kept"] * 2]),
+        ("a card refused for its numbers, by the full check or by what is kept of it: kept",
+         deleted((0, none), (1, card, {"full": "wrong"}), (1.1, card, {"full": "wrong"}), (8, none), (9, card)), ["kept"] * 5),
+        ("a clock set back starts it again", deleted((0, none), (-1, none), (5.9, none), (6, none)), ["kept"] * 3 + ["deleted"]),
+        ("a first date from before the weights were there does not count",
+         deleted((0, none), (7, none), before=note(json.dumps({"kind": "none", "since": 1e9}))), ["kept", "deleted"]),
+        ("a note that cannot be read, or without a date, does not count",
+         [deleted((0, none), before=note(text)) for text in ("", "{", "[]", '{"kind": "none"}', '{"kind": "none", "since": NaN}', '{"kind": "none", "since": "x"}',
+                                                             '{"since": 1799990000}')], [["kept"]] * 7),
+        ("... a good one does", deleted((7, none), before=note(json.dumps({"kind": "none", "since": start}))), ["deleted"]),
+        ("a run that did not ask for the card", deleted((0, none), (8, none, {"asks": False})), ["kept"] * 2),
+        ("a run that did not align on the 8 bit weights: they failed, the graph was never opened, no model ran, a card did it",
+         [deleted((0, none), (8, none, other)) for other in ({"INT8_FAILED": True}, {"INT8_TRIED": False}, {"CONVERTED_RAN_ON": None},
+                                                             {"CONVERTED_RAN_ON": "onnxruntime-webgpu"}, {"ends": False})], [["kept"] * 2] * 5),
+        ("either switch off: kept", [deleted((0, none), (8, none, {switch: off})) for switch, off in (("PROCESSOR_INT8", False), ("CARD_VERDICT", "off"))],
+         [["kept"] * 2] * 2),
+        ("8 bit files that are missing, cut short or damaged, their graph too, or a small file: kept",
+         [deleted(*waited, before=spoil(key, data)) for key, data in (
+             ("w2vbert_onnx_q_data", None), ("w2vbert_onnx_q_data", b"short"), ("w2vbert_onnx_q_data", bytes(len("w2vbert_onnx_q_data"))),
+             ("w2vbert_onnx_q", None), ("w2vbert_onnx_q", bytes(len("w2vbert_onnx_q"))), ("w2vbert_vocab", None))], [["kept"] * 2] * 6),
+        ("a file of that name with another size is not the shipped one", deleted(*waited, before=spoil("w2vbert_onnx_data", b"other")), ["kept"] * 2),
+        ("no shipped weights: nothing to do, no line", runs(*waited, before=spoil("w2vbert_onnx_data"))[::2], (["gone"] * 2, [])),
+        ("the system refuses to delete them: kept, no line", runs(*waited, before=no_delete), (["kept"] * 2, [], [])),
+        ("later runs: the 8 bit weights; the published model when they fail; the half precision download when they cannot be had",
+         later(), [[rows["w2vbert_onnx_q"].subdir], False, [rows["w2vbert_onnx_x"].subdir]]),
+        *links,
     ])
 
 
@@ -7984,6 +8157,7 @@ def card_refused():
         kept = timing_card_verdicts()
         v = kept.read()
         _CARD_REFUSED = (v["why"], "kept") if v is not None else adapter_refusal(default_threads(), kept)
+        note_no_card(_CARD_REFUSED[1])
     return _CARD_REFUSED[0]
 
 
@@ -8507,6 +8681,93 @@ def demucs_on_card(song_wav: Path, out: Path, work: Path, threads: int) -> bool:
         if tmp.exists():
             tmp.unlink()
     return True
+
+
+# The shipped full precision weights (2.3 GB) on an install that moved to the 8 bit ones (PROCESSOR_INT8 with
+# CARD_VERDICT). A card that passes runs on them, and the full check, which ends or renews a refusal for
+# wrong numbers or speed, reads them, so those installs keep them. So does an install whose card is there and
+# does not open (busy, out of memory, a broken driver): ONNX Runtime lists it. Where there is no adapter or only
+# a software adapter nothing reads them any more: such a run deletes them (retire_shipped_weights) when it asked
+# the card itself, found the same as SHIPPED_WEIGHTS_KEPT_S or longer ago, and aligned its song on the 8 bit
+# weights. When those fail later, the run falls back on the published model and fetches it; a card
+# that appears fetches its own weights again.
+SHIPPED_WEIGHTS_KEPT_S = 7 * 24 * 3600
+NO_CARD_FILE = "no_card_since.json"          # beside the kept verdict: {"kind", "since"}
+_NO_CARD_FOR = None                          # for how many seconds this install has had no card, by a run that asked
+
+
+def shipped_weights():
+    """The shipped full precision weights file of this install, by its folder, name and size, or None. What a
+    link inside the checkpoint dir leads to, the file's or its folder's, is not the install's own file."""
+    import torch
+
+    m = MODEL_FILES["w2vbert_onnx_data"]
+    hub = Path(torch.hub.get_dir()) / "checkpoints"
+    path = hub / m.subdir / m.name
+    own = os.path.realpath(path) == os.path.join(os.path.realpath(hub), m.subdir, m.name)
+    return path if own and path.is_file() and path.stat().st_size == m.size else None
+
+
+def note_no_card(how) -> None:
+    """Keeps since when every run that asked for a graphics card found none, or a software adapter (`how`,
+    adapter_refusal's), while the install holds the shipped weights. Anything else found starts it again
+    with the next refusal: a card, one that ONNX Runtime lists but that did not open, the other of the two, a
+    clock set back, a file that cannot be read, or a time before the weights were there. A run that only read
+    the kept verdict ("kept") asked nothing and changes nothing. Best effort and silent: at worst the weights
+    stay."""
+    global _NO_CARD_FOR
+    _NO_CARD_FOR = None
+    if how == "kept" or not PROCESSOR_INT8:
+        return
+    path = CARD_VERDICT_DIR / NO_CARD_FILE
+    try:
+        weights = shipped_weights() if how in ("none", "software") and not graphics_device_listed() else None
+        if weights is None:
+            path.unlink(missing_ok=True)
+            return
+        now, since = time.time(), None
+        try:
+            v = json.loads(path.read_text(encoding="utf-8"))
+            if v["kind"] == how and weights.stat().st_mtime <= float(v["since"]) <= now:
+                since = float(v["since"])
+        except Exception:
+            pass
+        if since is None:
+            path.unlink(missing_ok=True)                  # so that a write that fails leaves no older date
+            since = now
+            write_note(path, {"kind": how, "since": since})
+        _NO_CARD_FOR = now - since
+    except Exception:
+        pass
+
+
+def aligned_on_int8() -> bool:
+    """Whether the letters this run just made are the 8 bit weights': the model ran, on the processor, on them."""
+    return PROCESSOR_INT8 and INT8_TRIED and not INT8_FAILED and CONVERTED_RAN_ON == "onnxruntime"
+
+
+def retire_shipped_weights() -> None:
+    """At the end of a run that aligned on the 8 bit weights (aligned_on_int8), whose session on them is the only
+    one it opened: deletes the shipped full precision weights by the rule above SHIPPED_WEIGHTS_KEPT_S, and
+    no other file. The 8 bit files are hashed in full first. Best effort and silent: Windows refuses to
+    delete a file that another run has open."""
+    if CARD_VERDICT == "off" or not aligned_on_int8() or _NO_CARD_FOR is None or _NO_CARD_FOR < SHIPPED_WEIGHTS_KEPT_S:
+        return
+    try:
+        import torch
+
+        weights = shipped_weights()
+        if weights is None:
+            return
+        for m in (MODEL_FILES[key] for key in converted_model_keys("int8")):
+            if model_file_problem(Path(torch.hub.get_dir()) / "checkpoints" / m.subdir / m.name, m, True) is not None:
+                return
+        size = weights.stat().st_size
+        weights.unlink()
+        log(f"removed {weights.name} ({size_words(size)})")
+        (CARD_VERDICT_DIR / NO_CARD_FILE).unlink(missing_ok=True)
+    except Exception:
+        pass
 
 
 def retire_published_model() -> None:
@@ -9078,6 +9339,7 @@ def main():
         pytorch_threads()
         LETTER_MODEL, LETTER_MODEL_KEYS = load_w2vbert, None
         log_probs, evidence = on_gpu_or_cpu("emissions", args.device, emissions)
+    int8_aligned = converted and aligned_on_int8()        # not a run on kept letters
     log(f"emissions: {log_probs.size(0)} frames x {log_probs.size(1)} labels")
 
     rms = frame_rms(wav)
@@ -9150,6 +9412,8 @@ def main():
     log(f"outputs written to {out_dir}")
     if converted:
         retire_published_model()
+        if int8_aligned:
+            retire_shipped_weights()
     log(f"total time: {time.time() - t0:.0f}s")
 
 
@@ -9203,6 +9467,8 @@ if __name__ == "__main__":
         sys.exit(self_test_demucs_card())
     if "--self-test-card-verdict" in sys.argv:
         sys.exit(self_test_card_verdict())
+    if "--self-test-shipped-weights" in sys.argv:
+        sys.exit(self_test_shipped_weights())
     if "--self-test" in sys.argv:
         sys.exit(max(self_test_syllables(), self_test_normalize(), self_test_sections(), self_test_garbage(),
                      self_test_even_letters(), self_test_estimated(), self_test_spacing(), self_test_late(), self_test_band(),
@@ -9210,5 +9476,6 @@ if __name__ == "__main__":
                      self_test_cache(), self_test_fused(), self_test_espeak(), self_test_separate_only(), self_test_ffmpeg(),
                      self_test_model_files(), self_test_gpu_fallback(), self_test_lag(),
                      self_test_attention(),
-                     self_test_demucs_card(), self_test_card_verdict()))
+                     self_test_demucs_card(), self_test_card_verdict(),
+                     self_test_shipped_weights()))
     main()
