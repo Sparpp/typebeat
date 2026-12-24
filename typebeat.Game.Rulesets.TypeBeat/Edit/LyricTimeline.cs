@@ -920,7 +920,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // their own clicks), and select the line so the detail panel edits it, on the track
                 // the click landed in (backlog 445).
                 strip.SeekToScreenSpace(e.ScreenSpaceMousePosition);
-                state.DropSection();
+
+                // Picking the other track inside a selected section keeps the section: that is how its backing vocals are timed.
+                if (!state.MultiSelectedLines.Contains(hitObject) || strip.trackAt(e.ScreenSpaceMousePosition) == state.SelectedTrack.Value)
+                    state.DropSection();
+
                 state.SelectedLine.Value = hitObject;
                 strip.selectTrackAt(e.ScreenSpaceMousePosition);
                 return true;

@@ -349,6 +349,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestPickingTheBackingTrackInASelectedLineKeepsTheSelectedLines()
+        {
+            selectBothLines();
+            showOnStrip(4000);
+            AddStep("click line 1 in the backing lane", clickBackingLane);
+            AddAssert("the backing track is picked and both lines are selected", () => state().BackingTrackSelected && state().MultiSelectedLines.Count == 2);
+            AddStep("click there again", clickBackingLane);
+            AddAssert("it is the only line selected", () => state().BackingTrackSelected && state().SelectedLine.Value == lineAt(1) && state().MultiSelectedLines.Count == 0);
+
+            void clickBackingLane()
+            {
+                InputManager.MoveMouseTo(strip().ToScreenSpace(new Vector2(strip().PositionOf(4800), strip().DrawHeight * LyricTimeline.BACKING_LANE_HEIGHT / 2)));
+                InputManager.Click(MouseButton.Left);
+            }
+        }
+
+        [Test]
         public void TestSelectingAllWordsDropsTheSelectedLines()
         {
             selectBothLines();
