@@ -1462,6 +1462,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        [Platform(Exclude = "Win")]
+        public void PackageOszNamesTheSongAsEverySystemAllows()
+        {
+            string audioPath = Path.Combine(tempRoot, "NieR: Automata, what?.mp3");
+            AudioFixtures.WriteMinimalMp3(audioPath);
+
+            string oszPath = Path.Combine(tempRoot, "named.osz");
+            var result = OszPackager.PackageOsz(oszPath, "A", "B", audioPath, LyricMapImporter.BLANK_TIMING_JSON, string.Empty);
+            Assert.That(result.Success, Is.True, result.Error);
+
+            using var archive = ZipFile.OpenRead(oszPath);
+            using var reader = new StreamReader(archive.Entries.Single(e => e.Name.EndsWith(TypeBeatFileExtensions.DIFFICULTY_WRITTEN, StringComparison.Ordinal)).Open());
+
+            Assert.That(reader.ReadToEnd(), Does.Contain("AudioFilename: NieR Automata, what.mp3"));
+            Assert.That(archive.GetEntry("NieR Automata, what.mp3"), Is.Not.Null, "the file has the name the difficulty asks for");
+        }
+
+        [Test]
         public void PackageOszCarriesTheVocalsStemUnderItsFixedName()
         {
             string audioPath = Path.Combine(tempRoot, "audio.mp3");

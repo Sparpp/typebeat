@@ -13,6 +13,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Extensions;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Screens.ImportLyrics;
 
@@ -80,7 +81,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     languageList = declared.ToCanonicalList();
                 }
 
-                string audioFilename = Path.GetFileName(audioSourcePath);
+                // Linux and macOS take a colon in a name ("NieR: Automata"), and the site then refuses the upload.
+                string audioFilename = Path.GetFileName(audioSourcePath).GetValidFilename();
 
                 // Deliberately the UNSTRIPPED document: preview point and lead-in are read off the
                 // aligner's own line times, so they are the same numbers this map has always got.
