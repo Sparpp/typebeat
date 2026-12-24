@@ -428,6 +428,11 @@ namespace typebeat.Game.Online.API
                 {
                     return;
                 }
+                catch (Exception) when (authentication.LoginUnanswered && moveToOtherHost())
+                {
+                    // Still connecting, so the next attempt sends the same sign-in to the other host.
+                    return;
+                }
                 catch (Exception e)
                 {
                     //todo: this fails even on network-related issues. we should probably handle those differently.
@@ -627,6 +632,12 @@ namespace typebeat.Game.Online.API
             {
                 req.Perform();
             }
+            // Only when there was no connection at all is it sure that the account was not created.
+            catch (HttpRequestException e) when (e.HttpRequestError is HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError or HttpRequestError.SecureConnectionError
+                                                 && moveToOtherHost())
+            {
+                return CreateAccount(email, username, password);
+            }
             catch (Exception e)
             {
                 try
@@ -786,23 +797,12 @@ namespace typebeat.Game.Online.API
             // the current root for every connection attempt, see `GetHubConnector`; a hub that is not
             // connected is told to try again now, see `HubClientConnector.ApiRootMoved`).
             //
-            // This runs on the API thread, which is the only writer. Other threads read `APIUrl` (the
+            // This runs on the API thread, which is the only writer (but for creating an account, which
+            // nobody does while signed in). Other threads read `APIUrl` (the
             // `PerformAsync` path does), and a reference assignment is atomic, so the worst a racing
             // reader sees is the previous root, which is exactly what it would have seen a moment
             // earlier anyway.
-            if (hostSelector.NotifyTransportFailure())
-            {
-                Endpoints.APIUrl = hostSelector.CurrentApiRoot;
-                log.Add($@"API host failover: requests now target {Endpoints.APIUrl} for the rest of this session", LogLevel.Important);
-
-                HubClientConnector[] hubs;
-
-                lock (hubConnectors)
-                    hubs = hubConnectors.ToArray();
-
-                foreach (var hub in hubs)
-                    hub.ApiRootMoved();
-            }
+            moveToOtherHost();
 
             failureCount++;
             log.Add($@"API failure count is now {failureCount}");
@@ -812,6 +812,29 @@ namespace typebeat.Game.Online.API
                 state.Value = APIState.Failing;
                 flushQueue();
             }
+        }
+
+        /// <summary>
+        /// Publishes the other host after a request that got no answer, if there is one and the session is not on it already.
+        /// </summary>
+        /// <returns>Whether the session moved.</returns>
+        private bool moveToOtherHost()
+        {
+            if (!hostSelector.NotifyTransportFailure())
+                return false;
+
+            Endpoints.APIUrl = hostSelector.CurrentApiRoot;
+            log.Add($@"API host failover: requests now target {Endpoints.APIUrl} for the rest of this session", LogLevel.Important);
+
+            HubClientConnector[] hubs;
+
+            lock (hubConnectors)
+                hubs = hubConnectors.ToArray();
+
+            foreach (var hub in hubs)
+                hub.ApiRootMoved();
+
+            return true;
         }
 
         public bool IsLoggedIn => State.Value > APIState.Offline;

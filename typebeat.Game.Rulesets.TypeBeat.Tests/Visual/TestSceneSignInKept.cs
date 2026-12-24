@@ -10,6 +10,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using osu.Framework.Extensions;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Platform;
 using osu.Framework.Testing;
@@ -200,15 +201,76 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("signed out", () => api.State.Value == APIState.Offline && storedToken.Length == 0);
         }
 
+        /// <summary>The first host hangs up on everything, or is not there at all; the second one works.</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TestSigningInMovesToTheOtherHost(bool there)
+        {
+            StubServer first = null!;
+
+            AddStep("start the game signed out", () =>
+            {
+                first = new StubServer { TokenAnswer = (0, string.Empty) };
+
+                if (!there)
+                    first.Dispose();
+
+                start(first.Root, null, new ApiHostSelector(first.Root, server.Root));
+            });
+            AddStep("sign in", () => api.Login("player", "password"));
+
+            AddUntilStep("signed in", () => api.State.Value == APIState.Online);
+            AddAssert("on the second host", () => first.TokenRequests > 0 == there && server.TokenRequests == 1);
+            AddStep("stop the first host", () => first.Dispose());
+        }
+
+        /// <summary>A refusal is the answer, from whichever host.</summary>
+        [Test]
+        public void TestAWrongPasswordStaysOnTheHost()
+        {
+            StubServer second = null!;
+
+            AddStep("start the game signed out", () =>
+            {
+                second = new StubServer();
+                server.TokenAnswer = (400, @"{""error"":""invalid_grant"",""hint"":""wrong"",""message"":""wrong""}");
+                start(server.Root, null, new ApiHostSelector(server.Root, second.Root));
+            });
+            AddStep("sign in", () => api.Login("player", "wrong"));
+
+            AddUntilStep("refused", () => api.LastLoginError != null && api.State.Value == APIState.Offline);
+            AddAssert("asked once, and only there", () => (server.TokenRequests, second.TokenRequests), () => Is.EqualTo((1, 0)));
+            AddStep("stop the second host", () => second.Dispose());
+        }
+
+        /// <summary>Neither host is there: a stand-in cannot take the registration, which always goes over https.</summary>
+        [Test]
+        public void TestCreatingAnAccountMovesToTheOtherHost()
+        {
+            string second = null!;
+
+            AddStep("start the game signed out", () =>
+            {
+                using var first = new StubServer();
+                using var other = new StubServer();
+                start(first.Root, null, new ApiHostSelector(first.Root, second = other.Root));
+            });
+
+            AddAssert("creating an account fails", () => Task.Run(() => api.CreateAccount("a@example.com", "player", "password")).ContinueWith(t => t.Exception != null).GetResultSafely());
+            AddAssert("after the second host was tried", () => api.Endpoints.APIUrl, () => Is.EqualTo(second));
+        }
+
         private OAuth authentication() => (OAuth)typeof(APIAccess).GetField("authentication", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(api)!;
 
         private void startWith(bool accessTokenValid)
             => AddStep("start the game", () => start(server.Root, accessTokenValid, new ApiHostSelector(server.Root)));
 
-        private void start(string root, bool accessTokenValid, ApiHostSelector hosts)
+        private void start(string root, bool? accessTokenValid, ApiHostSelector hosts)
         {
             config = new OsuConfigManager(new NativeStorage(storagePath));
-            config.SetValue(OsuSetting.Token, $"access|{DateTimeOffset.UtcNow.AddHours(accessTokenValid ? 1 : -1).ToUnixTimeSeconds()}|refresh");
+
+            if (accessTokenValid is bool valid)
+                config.SetValue(OsuSetting.Token, $"access|{DateTimeOffset.UtcNow.AddHours(valid ? 1 : -1).ToUnixTimeSeconds()}|refresh");
             config.SetValue(OsuSetting.Username, "player");
 
             Add(api = new APIAccess(new OsuGameBase(), config, new EndpointConfiguration { APIUrl = root, WebsiteUrl = root }, "test", hosts));

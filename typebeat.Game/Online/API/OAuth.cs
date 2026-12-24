@@ -82,6 +82,7 @@ namespace typebeat.Game.Online.API
                 catch (Exception ex)
                 {
                     Token.Value = null;
+                    LoginUnanswered = accessTokenRequest.ResponseStatusCode == null;
 
                     var throwableException = ex;
 
@@ -138,6 +139,11 @@ namespace typebeat.Game.Online.API
                 }
             }
         }
+
+        /// <summary>
+        /// Whether the last failed sign-in got no answer from the server at all, as opposed to a refusal.
+        /// </summary>
+        internal bool LoginUnanswered { get; private set; }
 
         /// <summary>
         /// Whether the last failed refresh got no answer from the server at all, as opposed to one that was not a new token.
