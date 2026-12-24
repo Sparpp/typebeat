@@ -168,6 +168,36 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("save stored one word in 48", () => freestyle(plainId), () => Is.EqualTo(100.0 / 48).Within(1e-9));
         }
 
+        /// <summary>
+        /// A map with over 30 minutes of lyrics has no star rating. The author's work is saved all the same.
+        /// </summary>
+        [Test]
+        public void MapTooLongToRateIsSaved()
+        {
+            AddStep("save a map with a line after 31 minutes", () =>
+            {
+                var content = map(null);
+                var late = map(null).HitObjects[0];
+                const double at = 31 * 60 * 1000;
+
+                late.StartTime = at;
+                late.LineIndex = content.HitObjects.Count;
+                late.Line = new LyricLine
+                {
+                    RawText = late.Line.RawText,
+                    StartTime = at,
+                    EndTime = at + late.Line.EndTime,
+                    SingEndTime = at + late.Line.SingEndTime,
+                    Units = late.Line.Units.Select(u => new TimedUnit { Text = u.Text, StartTime = at + u.StartTime, EndTime = at + u.EndTime, Source = u.Source }).ToList(),
+                };
+                content.HitObjects.Add(late);
+                plainId = save(content);
+            });
+            AddAssert("all lines are in the file", () => beatmaps.GetWorkingBeatmap(realm.Run(r => r.Find<BeatmapInfo>(plainId)!.Detach())).Beatmap.HitObjects.Count, () => Is.EqualTo(13));
+            AddAssert("no star rating", () => realm.Run(r => r.Find<BeatmapInfo>(plainId)!.StarRating), () => Is.EqualTo(-1));
+            AddAssert("its length is stored", () => realm.Run(r => r.Find<BeatmapInfo>(plainId)!.Length), () => Is.GreaterThan(30 * 60 * 1000));
+        }
+
         private partial class TestProcessor : BackgroundDataStoreProcessor
         {
             public bool Finished => ProcessingTask.IsCompleted;

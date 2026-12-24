@@ -76,7 +76,18 @@ namespace typebeat.Game.Beatmaps
                     var ruleset = working.BeatmapInfo.Ruleset.CreateInstance();
                     var calculator = ruleset.CreateDifficultyCalculator(working);
 
-                    beatmap.StarRating = calculator.Calculate().StarRating;
+                    try
+                    {
+                        beatmap.StarRating = calculator.Calculate().StarRating;
+                    }
+                    catch (InvalidOperationException e)
+                    {
+                        // Not a reason to refuse a save or an import: a map with over 30 minutes of lyrics has no rating but
+                        // can be played.
+                        beatmap.StarRating = -1;
+                        Logger.Log($"Failed to calculate the star rating of {beatmap}: {e.Message}");
+                    }
+
                     beatmap.UpdateStatisticsFromBeatmap(working.Beatmap);
 
                     // Typing pace and intro beatdrop, stored for song select (see StoredBeatmapFacts).
