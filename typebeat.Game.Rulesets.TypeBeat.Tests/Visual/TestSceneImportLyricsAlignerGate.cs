@@ -5,6 +5,8 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -19,6 +21,8 @@ using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics.Cursor;
 using typebeat.Game.Online.API;
+using typebeat.Game.Rulesets.TypeBeat.Import;
+using typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual;
 using typebeat.Game.Screens;
 using typebeat.Game.Screens.ImportLyrics;
 using typebeat.Game.Tests.Visual;
@@ -53,6 +57,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 importer.Preference.Value = false;
                 importer.IsolatePreference.Value = true;
                 importer.CallQueue.Clear();
+                importer.Build = null;
                 aligner.DemucsInstalled = true;
                 aligner.DemucsNeedsRepair = false;
             });
@@ -233,6 +238,63 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("importer called", () => importer.Calls.Count, () => Is.EqualTo(1));
             AddAssert("automatic alignment asked for", () => importer.Calls.Single().Automatic);
             AddAssert("server asked for exactly when ticked", () => importer.Calls.Single().Server, () => Is.EqualTo(ticked));
+        }
+
+        /// <summary>A package the game cannot import ends like a failed build: on the screen, ready for another try.</summary>
+        [Test]
+        public void APackageThatDoesNotImportKeepsTheScreenOpen([Values] AlignerVocalMode vocalMode)
+        {
+            string directory = null!;
+
+            AddStep("the importer packs an archive without a map in it", () =>
+            {
+                directory = Directory.CreateTempSubdirectory("typebeat-import-screen-").FullName;
+                string path = Path.Combine(directory, "song.osz");
+
+                using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+                using (var writer = new StreamWriter(zip.CreateEntry("notes.txt").Open()))
+                    writer.Write("no map in here");
+
+                importer.Build = (_, _, _) => Task.FromResult(LyricImportResult.Ok(path));
+            });
+            loadImportScreen(installed: true);
+            startImport(vocalMode);
+
+            AddUntilStep("the import can be tried again", () => importer.Calls.Count == 1 && screen.ImportButton.Enabled.Value);
+            AddAssert("the import screen is still there", () => screen.IsCurrentScreen());
+            AddStep("clean up", () => Directory.Delete(directory, true));
+        }
+
+        [Test]
+        public void AnImportedPackageClosesTheScreen()
+        {
+            string directory = null!;
+
+            AddStep("the importer packs a map", () =>
+            {
+                directory = Directory.CreateTempSubdirectory("typebeat-import-screen-").FullName;
+                string audio = Path.Combine(directory, "Some Artist - A Song.mp3");
+                AudioFixtures.WriteMinimalMp3(audio);
+
+                importer.Build = (artist, title, token) => LyricMapImporter.BuildOszAsync(audio, null, artist, title, null, Array.Empty<string>(), _ => { }, token);
+            });
+            loadImportScreen(installed: true);
+            startImport(AlignerVocalMode.Aligned);
+
+            AddUntilStep("the import screen closes", () => !screen.IsCurrentScreen());
+            AddStep("clean up", () => Directory.Delete(directory, true));
+        }
+
+        private void startImport(AlignerVocalMode vocalMode)
+        {
+            AddStep("add audio and choose a language", () =>
+            {
+                screen.AddFiles(new[] { "Some Artist - A Song.mp3" });
+                screen.Languages.Value = new[] { BeatmapLanguage.English };
+                screen.AutomaticAlignment.Current.Value = true;
+                screen.EstimatedVocals.Current.Value = vocalMode == AlignerVocalMode.Estimated;
+            });
+            AddStep("import", () => screen.ImportButton.TriggerClick());
         }
 
         // -----------------------------------------------------------------------------------------
@@ -434,7 +496,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             public Task<LyricImportResult> InstallAsync(Action<string> progress, CancellationToken token) => throw new NotSupportedException();
         }
 
-        /// <summary>Records what each import asked for and fails it at once; holds the remembered server choice.</summary>
+        /// <summary>Records what each import asked for and fails it at once, unless a test says otherwise; holds the remembered server choice.</summary>
         internal class FakeImporter : ILyricMapImporter
         {
             public readonly Bindable<bool> Preference = new Bindable<bool>();
@@ -447,6 +509,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             public List<(bool Automatic, bool Server, bool Isolate, IReadOnlyList<BeatmapLanguage> Languages)> Calls => CallQueue.ToList();
 
+            /// <summary>What an import of an artist and a title comes to; null fails it.</summary>
+            public Func<string, string, CancellationToken, Task<LyricImportResult>>? Build;
+
             public Bindable<bool>? ServerAlignerPreference => Preference.GetBoundCopy();
 
             public Bindable<bool>? IsolateVocalsPreference => IsolatePreference.GetBoundCopy();
@@ -458,7 +523,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                                                          AlignerVocalMode vocalMode = AlignerVocalMode.Aligned, bool useServerAligner = false, bool isolateVocals = false)
             {
                 CallQueue.Enqueue((useAutomaticAlignment, useServerAligner, isolateVocals, languages));
-                return Task.FromResult(LyricImportResult.Fail("stub"));
+                return Build?.Invoke(artist, title, token) ?? Task.FromResult(LyricImportResult.Fail("stub"));
             }
 
             public Task<(LyricImportResult Result, string? TimingJson)> ProduceTimingJsonAsync(string audioPath, string lyricsContent, string artist, string title, Action<string> progress,

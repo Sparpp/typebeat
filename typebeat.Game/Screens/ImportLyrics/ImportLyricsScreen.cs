@@ -679,15 +679,27 @@ namespace typebeat.Game.Screens.ImportLyrics
                 {
                     Schedule(() => report("importing beatmap"));
 
-                    if (vocalMode != AlignerVocalMode.Aligned && beatmaps != null)
+                    if (beatmaps != null)
                     {
+                        // An import that fails does not throw: it posts its notification and returns no set. The
+                        // global file route returns nothing either way, so this goes to the beatmap manager directly,
+                        // through the same notification path.
+                        var sets = (await beatmaps.ImportReturningSets(result.OszPath).ConfigureAwait(false)).ToArray();
+
+                        if (sets.Length == 0)
+                        {
+                            Schedule(() => finishFailure(null));
+                            return;
+                        }
+
                         // The estimated vocals choice is remembered on the imported SET (realm user data,
-                        // never in the package), so the editor's re-align runs the same way. That needs
-                        // the set back, which the global file route does not return, so this one import
-                        // goes to the beatmap manager directly, through the same notification path. An
-                        // aligned import (every set's default) keeps the global route unchanged.
-                        foreach (var set in await beatmaps.ImportReturningSets(result.OszPath).ConfigureAwait(false))
-                            beatmaps.SetAlignerVocalMode(set.ID, vocalMode);
+                        // never in the package), so the editor's re-align runs the same way. Aligned is every
+                        // set's default.
+                        if (vocalMode != AlignerVocalMode.Aligned)
+                        {
+                            foreach (var set in sets)
+                                beatmaps.SetAlignerVocalMode(set.ID, vocalMode);
+                        }
                     }
                     else
                         await game.Import(result.OszPath).ConfigureAwait(false);
