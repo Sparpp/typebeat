@@ -6282,7 +6282,7 @@ def self_test_card_verdict() -> int:
     hour, day = 3600.0, 86400.0
     names = ("CARD_VERDICT", "_CARD_REFUSED", "_NO_CARD_FOR", "CARD_VERDICT_DIR", "timing_card_verdicts", "adapter_fingerprint", "converted_session",
              "graphics_device_listed", "webgpu_probe", "fallback", "PROCESSOR_INT8", "INT8_FAILED", "BOUNDARY_HEAD", "CONVERTED_WEIGHTS",
-             "card_possible", "model_file_path", "retire_published_model")
+             "card_possible", "model_file_path", "SETUP_SIZE", "retire_published_model")
     real, real_time = {k: globals()[k] for k in names}, time.time
 
     def runs(*steps, switch="refusals"):
@@ -6396,9 +6396,10 @@ def self_test_card_verdict() -> int:
                 return sorted(p.name for p in Path(tmp).iterdir()), True
             return sorted(p.name for p in Path(tmp).iterdir()), False
 
-    def setup(adapter):
+    def setup(adapter, told=True):
         """(what print_download_size leaves on standard output, what it and then ensure_model_files say on the
-        error output, the last file fetched, whether a verdict is kept) in a processor install"""
+        error output, the last file fetched, whether a verdict is kept) in a processor install; told: the second
+        process is given the size"""
         size, out, err = io.StringIO(), io.StringIO(), io.StringIO()
         with tempfile.TemporaryDirectory() as tmp:
             def open_small(graph, threads, card):
@@ -6406,20 +6407,20 @@ def self_test_card_verdict() -> int:
                     print("the runtime's own words")
                     raise RuntimeError("no adapter")
 
-            def again():
+            def again(size=""):
                 """A process of its own, as setup starts them."""
                 globals().update(CARD_VERDICT="refusals", PROCESSOR_INT8=True, INT8_FAILED=False, BOUNDARY_HEAD=False, CONVERTED_WEIGHTS="fp32",
                                  _CARD_REFUSED=None, CARD_VERDICT_DIR=Path(tmp), adapter_fingerprint=lambda: "a", converted_session=open_small,
                                  card_possible=lambda: card_refused() is None, model_file_path=lambda key, **more: Path(key),
                                  timing_card_verdicts=lambda: CardVerdicts(Path(tmp) / "v.json", "rules", "the test"),
                                  graphics_device_listed=lambda: False, webgpu_probe=lambda threads: (False, "x", 0.2),
-                                 retire_published_model=lambda: None)
+                                 SETUP_SIZE=size, retire_published_model=lambda: None)
             try:
                 with contextlib.redirect_stderr(err):
                     again()
                     with contextlib.redirect_stdout(size):
                         print_download_size("aligner-onnx")
-                    again()
+                    again(size.getvalue().strip() if told else "")
                     with contextlib.redirect_stdout(out):
                         got = ensure_model_files(component="aligner-onnx")
             finally:
@@ -6467,7 +6468,8 @@ def self_test_card_verdict() -> int:
         ("a file without its reason or time is no verdict",
          [reads(), reads(why=None), reads(why=5), reads(when=None), reads(when=float("nan")), reads(acts=None)], [True] + [False] * 5),
         ("setup: the size alone on standard output, the rest of what asking for the card says beside it, and a refusal kept",
-         [setup(False), setup(True)], [("590 MB\n", 2, "w2vbert_onnx_q_data", False), ("590 MB\n", 0, "w2vbert_onnx_q_data", True)]),
+         [setup(False), setup(True)], [("590 MB\n", 1, "w2vbert_onnx_q_data", False), ("590 MB\n", 0, "w2vbert_onnx_q_data", True)]),
+        ("setup: the card is asked for again only by a fetch that is not told the size", setup(False, told=False), ("590 MB\n", 2, "w2vbert_onnx_q_data", False)),
         *linux,
     ])
 
@@ -7672,15 +7674,25 @@ def stall_limit():
     return limited() if PROCESSOR_INT8 or BOUNDARY_HEAD or CONVERTED_WEIGHTS != "fp32" else contextlib.nullcontext()
 
 
+# print_download_size's answer, which the setup scripts hand to the process that then fetches ("": not asked)
+SETUP_SIZE = ""
+
+
 def component_keys(component: str) -> tuple:
     """The files ensure_model_files puts in place for an install component: MODEL_COMPONENTS', or for a processor
-    install the converted weights this one takes (first_converted_keys), with BOUNDARY_HEAD's file."""
-    keys = MODEL_COMPONENTS[component]
+    install the converted weights this one takes (first_converted_keys), with BOUNDARY_HEAD's file. Which weights
+    those are can take asking for the graphics card; with SETUP_SIZE they are the ones it stands for and nothing is
+    asked again."""
+    def with_head(keys):
+        return keys + (boundary_head_keys(component == "aligner-onnx") if BOUNDARY_HEAD and component in ("aligner", "aligner-onnx") else ())
+
     if component == "aligner-onnx" and (PROCESSOR_INT8 or CONVERTED_WEIGHTS == "half-download"):
-        keys = first_converted_keys()                     # an install holding the shipped weights keeps them
-    if BOUNDARY_HEAD and component in ("aligner", "aligner-onnx"):
-        keys += boundary_head_keys(component == "aligner-onnx")
-    return keys
+        for weights in ("int8", converted_in_use()) if SETUP_SIZE and PROCESSOR_INT8 else ():
+            keys = with_head(converted_model_keys(weights))
+            if download_size(keys) == SETUP_SIZE:
+                return keys
+        return with_head(first_converted_keys())          # an install holding the shipped weights keeps them
+    return with_head(MODEL_COMPONENTS[component])
 
 
 def ensure_model_files(keys=None, *, component: str = "aligner", verify: bool = True, progress: bool = False) -> list:

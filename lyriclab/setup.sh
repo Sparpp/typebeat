@@ -261,12 +261,11 @@ install_runtime() {
     return 0
 }
 
-# What a new install of model file set $1 downloads, as the aligner words it ("590 MB"): its switches decide,
-# and asking may open the graphics card, whose messages are shown as they come. $2 when it does not say.
+# What a new install of model file set $1 downloads, as the aligner words it ("590 MB"), or nothing when it does not
+# say: its switches decide, and asking may open the graphics card, whose messages are shown as they come. The fetch is
+# given the answer, so that it does not ask again.
 download_size() {
-    local size
-    size="$("$PY" -c "import align_lyrics; align_lyrics.print_download_size('$1')" | grep -E '^[0-9.]+ [MG]B$' | tail -n 1)" || true
-    echo "${size:-$2}"
+    "$PY" -c "import align_lyrics; align_lyrics.print_download_size('$1')" | grep -E '^[0-9.]+ [MG]B$' | tail -n 1 || true
 }
 
 # The model files through the aligner's own ensure_model_files (see the header), each one hashed in
@@ -276,19 +275,20 @@ fetch_model_files() {
     local rc=0 model_set="$COMPONENT" size=''
     if [ "$COMPONENT" = 'demucs' ] && [ "$RUNTIME_INSTALLED" -eq 1 ]; then
         model_set='demucs-onnx'
-        size="$(download_size "$model_set" '260 MB')"
+        size="$(download_size "$model_set")"
         # 84 MB: the converted network is not fetched here, only the published model, as in the next case
-        [ "$size" = '84 MB' ] && size='84 MB the first time' || size="~$size"
-        echo "fetching the model files Demucs needs ($size)..."
+        if [ "$size" = '84 MB' ]; then echo 'fetching the model files Demucs needs (84 MB the first time)...'
+        else echo "fetching the model files Demucs needs (~${size:-260 MB})..."; fi
     elif [ "$COMPONENT" = 'demucs' ]; then
         echo 'fetching the model files Demucs needs (84 MB the first time)...'
     elif [ "$RUNTIME_INSTALLED" -eq 1 ]; then
         model_set='aligner-onnx'
-        echo "fetching the model files the aligner needs, its converted model (about $(download_size "$model_set" '2.3 GB') the first time)..."
+        size="$(download_size "$model_set")"
+        echo "fetching the model files the aligner needs, its converted model (about ${size:-2.3 GB} the first time)..."
     else
         echo 'fetching the model files the aligner needs (about 2.3 GB the first time)...'
     fi
-    "$PY" -c "import align_lyrics; align_lyrics.ensure_model_files(component='$model_set')" || rc=$?
+    "$PY" -c "import align_lyrics; align_lyrics.SETUP_SIZE='$size'; align_lyrics.ensure_model_files(component='$model_set')" || rc=$?
     if [ "$rc" -ne 0 ]; then
         echo "WARNING: the model files could not all be fetched (exit code $rc); the first import that needs one fetches it instead"
     fi
