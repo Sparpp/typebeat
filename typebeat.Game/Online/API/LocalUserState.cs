@@ -4,6 +4,7 @@
 using System.Linq;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
+using osu.Framework.Threading;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
 
@@ -22,6 +23,16 @@ namespace typebeat.Game.Online.API
         private readonly BindableList<APIRelation> friends = new BindableList<APIRelation>();
         private readonly BindableList<APIRelation> blocks = new BindableList<APIRelation>();
         private readonly BindableList<int> favouriteBeatmapSets = new BindableList<int>();
+
+        /// <summary>
+        /// How long after a failed request for one of the lists it is asked for again, in milliseconds. Nothing else would
+        /// ask before the next sign-in, and the list would stay empty.
+        /// </summary>
+        private const double retry_delay = 60000;
+
+        private ScheduledDelegate? friendsRetry;
+        private ScheduledDelegate? blocksRetry;
+        private ScheduledDelegate? favouritesRetry;
 
         // Upstream also kept three settings here in sync with the website: the online status, a cached
         // "was a supporter" flag for the placeholder user and "PMs from friends only". All three were
@@ -78,6 +89,8 @@ namespace typebeat.Game.Online.API
 
         public void UpdateFriends()
         {
+            friendsRetry?.Cancel();
+
             if (!api.IsLoggedIn)
                 return;
 
@@ -94,11 +107,15 @@ namespace typebeat.Game.Online.API
                 friends.RemoveAll(f => !updatedFriends.Contains(f.TargetID));
             };
 
+            friendsReq.Failure += _ => friendsRetry = Scheduler.AddDelayed(UpdateFriends, retry_delay);
+
             api.Queue(friendsReq);
         }
 
         public void UpdateBlocks()
         {
+            blocksRetry?.Cancel();
+
             if (!api.IsLoggedIn)
                 return;
 
@@ -118,11 +135,15 @@ namespace typebeat.Game.Online.API
                 friends.RemoveAll(f => updatedBlocks.Contains(f.TargetID));
             };
 
+            blocksReq.Failure += _ => blocksRetry = Scheduler.AddDelayed(UpdateBlocks, retry_delay);
+
             api.Queue(blocksReq);
         }
 
         public void UpdateFavouriteBeatmapSets()
         {
+            favouritesRetry?.Cancel();
+
             if (!api.IsLoggedIn)
                 return;
 
@@ -135,6 +156,8 @@ namespace typebeat.Game.Online.API
                 favouriteBeatmapSets.AddRange(updatedBeatmapSets.Except(existingBeatmapSets));
                 favouriteBeatmapSets.RemoveAll(b => !updatedBeatmapSets.Contains(b));
             };
+
+            favouritesReq.Failure += _ => favouritesRetry = Scheduler.AddDelayed(UpdateFavouriteBeatmapSets, retry_delay);
 
             api.Queue(favouritesReq);
         }
