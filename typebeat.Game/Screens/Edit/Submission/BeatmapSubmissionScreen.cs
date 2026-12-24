@@ -527,7 +527,14 @@ namespace typebeat.Game.Screens.Edit.Submission
 
             log($"Uploading package (attempt {uploadAttempt}/{UploadRetryPolicy.MAX_ATTEMPTS})...");
 
-            api.Queue(request);
+            // Not through the queue while online: it sends one request at a time, so everything else the game asks for would
+            // wait until the whole package is up. Without a connection the queue holds the upload back until there is one, and
+            // fails it when nobody is signed in.
+            if (api.State.Value == APIState.Online)
+                _ = api.PerformAsync(request);
+            else
+                api.Queue(request);
+
             uploadStep.SetInProgress();
         }
 

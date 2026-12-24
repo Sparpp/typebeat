@@ -16,6 +16,7 @@ using osu.Framework.Extensions.ObjectExtensions;
 using typebeat.Game.Configuration;
 using typebeat.Game.Online;
 using typebeat.Game.Online.API;
+using typebeat.Game.Online.API.Requests;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
@@ -45,6 +46,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         [BackgroundDependencyLoader]
         private void load() => Add(api);
+
+        [Test]
+        public void TestOtherRequestsAreAnsweredDuringTheUpload()
+        {
+            var arrive = new ManualResetEventSlim();
+            GetFriendsRequest request = null!;
+
+            AddUntilStep("signed in", () => api.State.Value, () => Is.EqualTo(APIState.Online));
+            AddStep("a slow upload", () => server.Start(package: arrive));
+
+            SubmitNewMap();
+            AddUntilStep("the package is on its way", () => server.PackageRequests, () => Is.EqualTo(1));
+
+            AddStep("ask for something else", () => api.Queue(request = new GetFriendsRequest()));
+            AddUntilStep("answered", () => request.CompletionState, () => Is.EqualTo(APIRequestCompletionState.Completed));
+            AddAssert("before the upload ended", () => server.Uploads, () => Is.Zero);
+
+            AddStep("the package arrives", () => arrive.Set());
+            AddUntilStep("uploaded", () => server.Uploads, () => Is.EqualTo(1));
+        }
 
         [Test]
         public void TestChunksAreKeptWhileTheConnectionIsAway()
