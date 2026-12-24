@@ -556,6 +556,37 @@ namespace typebeat.Game.Beatmaps
             var setInfo = beatmapInfo.BeatmapSet;
             Debug.Assert(setInfo != null);
 
+            // A failed save rolls the database back, not the detached copies. Left as the save changed them, the difficulty no longer
+            // finds its file, and every later save takes the file's name for another difficulty's.
+            var files = setInfo.Files.ToArray();
+            var (setHash, setStatus) = (setInfo.Hash, setInfo.Status);
+            var (hash, md5Hash, status, lastLocalUpdate) = (beatmapInfo.Hash, beatmapInfo.MD5Hash, beatmapInfo.Status, beatmapInfo.LastLocalUpdate);
+
+            try
+            {
+                writeSave(beatmapInfo, beatmapContent, beatmapSkin, storyboard, transferCollections);
+            }
+            catch
+            {
+                if (!setInfo.IsManaged)
+                {
+                    setInfo.Files.Clear();
+                    setInfo.Files.AddRange(files);
+                    (setInfo.Hash, setInfo.Status) = (setHash, setStatus);
+                }
+
+                if (!beatmapInfo.IsManaged)
+                    (beatmapInfo.Hash, beatmapInfo.MD5Hash, beatmapInfo.Status, beatmapInfo.LastLocalUpdate) = (hash, md5Hash, status, lastLocalUpdate);
+
+                throw;
+            }
+        }
+
+        private void writeSave(BeatmapInfo beatmapInfo, IBeatmap beatmapContent, ISkin? beatmapSkin, Storyboard? storyboard, bool transferCollections)
+        {
+            var setInfo = beatmapInfo.BeatmapSet;
+            Debug.Assert(setInfo != null);
+
             // Difficulty settings must be copied first due to the clone in `Beatmap<>.BeatmapInfo_Set`.
             // This should hopefully be temporary, assuming said clone is eventually removed.
 
