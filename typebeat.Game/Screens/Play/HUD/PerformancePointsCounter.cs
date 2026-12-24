@@ -51,7 +51,8 @@ namespace typebeat.Game.Screens.Play.HUD
         [BackgroundDependencyLoader]
         private void load(BeatmapDifficultyCache difficultyCache)
         {
-            if (gameplayState != null)
+            // An unranked mod earns no pp, so there is nothing to count and the counter stays dimmed.
+            if (gameplayState != null && gameplayState.Mods.All(m => m.Ranked))
             {
                 performanceCalculator = gameplayState.Ruleset.CreatePerformanceCalculator();
                 clonedMods = gameplayState.Mods.Select(m => m.DeepClone()).ToArray();

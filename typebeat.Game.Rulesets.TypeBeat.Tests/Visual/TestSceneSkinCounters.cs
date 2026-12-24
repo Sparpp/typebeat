@@ -23,7 +23,9 @@ using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.Scoring;
 using typebeat.Game.Screens.Play;
+using typebeat.Game.Screens.Play.HUD;
 using typebeat.Game.Screens.Play.HUD.JudgementCounter;
+using typebeat.Game.Skinning;
 using typebeat.Game.Skinning.Triangles;
 using typebeat.Game.Tests.Beatmaps;
 using typebeat.Game.Tests.Visual;
@@ -81,23 +83,40 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void PpCounterIsForPlaysThatCanEarnIt([Values] bool ranked)
+        public void PpCounterIsForPlaysThatCanEarnIt([Values] bool ranked, [Values] PpCounter skin)
         {
-            TrianglesPerformancePointsCounter counter = null!;
+            PerformancePointsCounter counter = null!;
             CountingRuleset ruleset = null!;
 
-            AddStep("create", () => Child = playWith(ruleset = new CountingRuleset(), ranked ? new TypeBeatModDoubleTime() : new TypeBeatModAutoplay(), counter = new TrianglesPerformancePointsCounter()));
+            AddStep("create", () => Child = playWith(ruleset = new CountingRuleset(), ranked ? new TypeBeatModDoubleTime() : new TypeBeatModAutoplay(), counter = create(skin)));
             AddUntilStep("loaded", () => counter.IsLoaded);
 
             if (ranked)
+            {
                 AddUntilStep("it counts", () => counter.IsValid);
+                AddUntilStep("the number is bright", () => counter.DrawableCount.Alpha, () => Is.EqualTo(1));
+            }
             else
             {
                 AddWaitStep("wait", 3);
                 AddAssert("no rating was asked for", () => ruleset.Calculators, () => Is.Zero);
-                AddAssert("it stays dimmed", () => !counter.IsValid);
+                AddAssert("the number is dimmed", () => counter.DrawableCount.Alpha, () => Is.LessThan(1));
             }
         }
+
+        public enum PpCounter
+        {
+            Argon,
+            Triangles,
+            Legacy,
+        }
+
+        private static PerformancePointsCounter create(PpCounter skin) => skin switch
+        {
+            PpCounter.Argon => new ArgonPerformancePointsCounter(),
+            PpCounter.Triangles => new TrianglesPerformancePointsCounter(),
+            _ => new LegacyPerformancePointsCounter(),
+        };
 
         [Test]
         public void LeavingAPlayStopsTheRatingForItsPpCounter()
