@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using typebeat.Game.Extensions;
@@ -126,7 +127,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
         /// <summary>
         /// Reads a typed time the way the editor's own timestamp box does (bare numbers are milliseconds). A time outside
-        /// the range a flag may carry, or not a number at all, does not read.
+        /// the range a flag may carry, or not a number at all, does not read. Nor does one with anything after it, which that
+        /// box would skip: here the words are a comment (<see cref="FindTime"/>).
         /// </summary>
         public static bool TryParseTime(string typed, out double milliseconds)
         {
@@ -140,7 +142,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 return inRange(bare);
             }
 
-            if (EditorTimestampParser.TryParse(trimmed, out var parsed, out _) && inRange(parsed.Value.TotalMilliseconds))
+            // The editor's parser accepts " (...)" and " - ..." after the time, each set off by a space.
+            if (!trimmed.Any(char.IsWhiteSpace) && EditorTimestampParser.TryParse(trimmed, out var parsed, out _) && inRange(parsed.Value.TotalMilliseconds))
             {
                 milliseconds = parsed.Value.TotalMilliseconds;
                 return true;

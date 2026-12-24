@@ -1026,6 +1026,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the time is added to the comment", () => popover.DetailBox.Text, () => Is.EqualTo("should start at " + ReviewFlagText.FormatTime(1500)));
             AddAssert("which reads as that time", () => popover.BuildFlag(out _) is APIMapReviewFlag f && f.TargetMs == 1500);
 
+            // How osu!'s modders write.
+            AddStep("write the comment after a time", () => popover.DetailBox.Text = "00:01:234 - it drags");
+            AddAssert("both are kept", () => popover.BuildFlag(out _) is APIMapReviewFlag f ? (f.Text, f.TargetMs) : default, () => Is.EqualTo(("00:01:234 - it drags", (double?)1234)));
+            clickTimestamp();
+            AddUntilStep("the clock's time does not replace the comment", () => popover.DetailBox.Text, () => Is.EqualTo("00:01:234 - it drags " + ReviewFlagText.FormatTime(1500)));
+
             AddStep("close the popover", () => compose().LineList.PopoverAnchor.Close());
             AddUntilStep("closed", () => popover.State.Value == Visibility.Hidden);
             clickTimestamp();
