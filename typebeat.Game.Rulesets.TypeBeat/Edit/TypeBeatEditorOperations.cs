@@ -3586,7 +3586,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// between - a rest that would overlap or split one of the word's holds (a hold sits inside one sung
         /// stretch, <see cref="HeldWord.ClearOfRest"/>), or a word too short to hold a rest with a character of
         /// room either side.
-        /// Single undo step. Inserting over a rest the word already had replaces it.</para>
+        /// Single undo step. Inserting over a rest the word already had replaces it, and a subdivision at the
+        /// rest's own letter becomes the rest.</para>
         /// </summary>
         /// <param name="editorBeatmap">The map being edited.</param>
         /// <param name="hitObject">The line owning the word.</param>
@@ -3624,6 +3625,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // rest that does nothing is worse than a button that says so.
             if (pauses.Count != unit.Pauses.Count + 1)
                 return null;
+
+            // A divider at the rest's own letter becomes the rest, as in ExtendSubdivisionIntoPause: kept
+            // beside it, it would cut the word a second time one letter over.
+            var splits = ShownSplits(unit);
+            int divider = splits.Count == unit.SyllableBoundaries.Count ? splits.ToList().IndexOf(split) : -1;
+
+            if (divider >= 0)
+            {
+                var kept = SyllableSegments.IsAuthoredValid(unit.Text, unit.SyllableBoundaries.Count + 1, unit.SyllableSplits)
+                    ? unit.SyllableSplits.Where((_, i) => i != divider).ToArray()
+                    : Array.Empty<int>();
+
+                return replaceUnitShape(editorBeatmap, hitObject, unitIndex, unit.SyllableBoundaries.Where((_, i) => i != divider).ToArray(), kept, pauses) ? pause : null;
+            }
 
             // A rest that would overlap or split a hold the word plays is refused too.
             if (!keepsHolds(unit, pauses))

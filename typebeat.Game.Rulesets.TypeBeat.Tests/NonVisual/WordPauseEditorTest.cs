@@ -692,6 +692,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(lineAt(beatmap, 0).Line.Units[0].SyllableBoundaries, Is.EqualTo(new[] { 1100d, 1150d }));
         }
 
+        [TestCase(1200)]
+        [TestCase(1300)]
+        public void ARestInsertedAtADividersLetterReplacesTheDivider(double playhead)
+        {
+            var beatmap = createSubdividedMap("remember", 1000, 2000, 1300, 2, null);
+
+            Assert.That(TypeBeatEditorOperations.InsertWordPause(beatmap, lineAt(beatmap, 0), 0, playhead)?.SplitChar, Is.EqualTo(2));
+
+            var line = lineAt(beatmap, 0).Line;
+            Assert.That(TypeBeatEditorOperations.PipeDisplayText(line), Is.EqualTo("re|member"));
+            Assert.That(line.Units[0].SyllableBoundaries, Is.Empty);
+            Assert.That(TypingLine.CellTargetsFor(line.Units[0], 8), Is.Ordered.Ascending.And.Unique);
+        }
+
         #endregion
 
         private static EditorBeatmap createBeatmap() => createMap(("please", 1000, 2000), ("go", 2600, 3000));
