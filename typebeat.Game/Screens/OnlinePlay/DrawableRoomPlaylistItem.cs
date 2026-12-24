@@ -184,6 +184,15 @@ namespace typebeat.Game.Screens.OnlinePlay
 
                         beatmap = await beatmapLookupCache.GetBeatmapAsync(Item.Beatmap.OnlineID).ConfigureAwait(false);
 
+                        // Without an answer the row has no cover and no download button, so ask again for as long as a restart of the site takes.
+                        for (int delay = 3000; beatmap == null && delay <= 48000 && !IsDisposed; delay *= 2)
+                        {
+                            await Task.Delay(delay).ConfigureAwait(false);
+
+                            if (!IsDisposed)
+                                beatmap = await beatmapLookupCache.GetBeatmapAsync(Item.Beatmap.OnlineID).ConfigureAwait(false);
+                        }
+
                         Scheduler.AddOnce(refresh);
                     }
                     catch (Exception e)

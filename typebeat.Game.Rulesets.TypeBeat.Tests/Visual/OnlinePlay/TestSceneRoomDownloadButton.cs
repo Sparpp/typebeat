@@ -52,6 +52,46 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
             Add(userLookupCache);
         }
 
+        /// <summary>A site that restarts just as the room opens left the row without cover, stars and download for as long as the room was open.</summary>
+        [Test]
+        public void TestASongThatCouldNotBeLookedUpIsAskedForAgain()
+        {
+            const int other_beatmap = 79_102;
+            DrawableRoomPlaylistItem item = null!;
+            int asked = 0;
+
+            AddStep("the site answers the second time", () => ((DummyAPIAccess)API).HandleRequest = request =>
+            {
+                if (request is not GetBeatmapsRequest lookup)
+                    return false;
+
+                if (++asked == 1)
+                    lookup.TriggerFailure(new System.InvalidOperationException("restarting"));
+                else
+                    answer(lookup, other_beatmap);
+
+                return true;
+            });
+
+            AddStep("show the song of the room", () => Add(item = new DrawableRoomPlaylistItem(
+                new PlaylistItem(new APIBeatmap { OnlineID = other_beatmap, Checksum = "version 1" }), loadImmediately: true)));
+            AddUntilStep("asked once, without an answer", () => asked, () => Is.EqualTo(1));
+            AddUntilStep("the download is offered in the end", () => item.ChildrenOfType<BeatmapDownloadButton>().SingleOrDefault()?.Alpha > 0);
+            AddStep("remove it", () => Remove(item, true));
+        }
+
+        private static void answer(GetBeatmapsRequest lookup, int id) => lookup.TriggerSuccess(new GetBeatmapsResponse
+        {
+            Beatmaps = new System.Collections.Generic.List<APIBeatmap>
+            {
+                new APIBeatmap
+                {
+                    OnlineID = id, OnlineBeatmapSetID = set_id, Checksum = "version 1", DifficultyName = "Normal",
+                    BeatmapSet = new APIBeatmapSet { OnlineID = set_id, Title = "Song", Artist = "Singer" },
+                },
+            },
+        });
+
         [TestCase("version 2", true)]
         [TestCase("version 1", false)]
         [TestCase("", false)]
@@ -80,17 +120,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
                     if (request is not GetBeatmapsRequest lookup)
                         return false;
 
-                    lookup.TriggerSuccess(new GetBeatmapsResponse
-                    {
-                        Beatmaps = new System.Collections.Generic.List<APIBeatmap>
-                        {
-                            new APIBeatmap
-                            {
-                                OnlineID = beatmap_id, OnlineBeatmapSetID = set_id, Checksum = "version 1", DifficultyName = "Normal",
-                                BeatmapSet = new APIBeatmapSet { OnlineID = set_id, Title = "Song", Artist = "Singer" },
-                            },
-                        },
-                    });
+                    answer(lookup, beatmap_id);
                     return true;
                 };
             });
