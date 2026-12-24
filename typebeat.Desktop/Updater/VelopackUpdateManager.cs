@@ -5,7 +5,6 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
-using osu.Framework.Graphics.Sprites;
 using osu.Framework.Logging;
 using osu.Framework.Threading;
 using typebeat.Game;
@@ -250,10 +249,9 @@ namespace typebeat.Desktop.Updater
             return true;
         }, cancellationToken);
 
-        private void postStalledDownloadNotification(CancellationToken cancellationToken) => runOutsideOfGameplay(() => notificationOverlay.Post(new SimpleNotification
+        private void postStalledDownloadNotification(CancellationToken cancellationToken) => runOutsideOfGameplay(() => notificationOverlay.Post(new UpdateAvailableNotification(cancellationToken)
         {
             Text = @"Update download stalled. Click to retry",
-            Icon = FontAwesome.Solid.Download,
             Activated = () =>
             {
                 CheckForUpdate();
