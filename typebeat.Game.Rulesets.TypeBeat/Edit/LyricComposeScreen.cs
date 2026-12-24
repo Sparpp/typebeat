@@ -1080,7 +1080,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             // Undo/redo replaces every hit object instance: re-bind a stale selection to the same line.
             if (state.SelectedLine.Value is TypeBeatHitObject selected && !EditorBeatmap.HitObjects.Contains(selected))
-                state.SelectedLine.Value = state.Rebound(ordered, selected);
+            {
+                var rebound = state.Rebound(ordered, selected);
+
+                // The second half of a split that was undone: on to the whole line, at the same word.
+                if (rebound == null && LyricEditState.HolderOfWords(ordered, selected) is (TypeBeatHitObject whole, int firstWord))
+                {
+                    if (state.SelectedUnitIndex.Value >= 0)
+                        state.SelectLineAtWord(whole, firstWord + state.SelectedUnitIndex.Value);
+
+                    rebound = whole;
+                }
+
+                state.SelectedLine.Value = rebound;
+            }
 
             // And the shown line's, whose selected words survive the replacement (below).
             var shown = state.ActiveLine.Value;
@@ -1217,7 +1230,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 }
 
                 case Key.S when line != null && state.SelectedUnitIndex.Value > 0:
-                    TypeBeatEditorOperations.SplitLine(EditorBeatmap, line, state.SelectedUnitIndex.Value);
+                    detailPanel.SplitAtSelectedWord();
                     return true;
 
                 case Key.M when line != null:

@@ -192,6 +192,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                    ?? (ordered.Count == lineCount ? ordered.FirstOrDefault(o => o.LineIndex == stale.LineIndex) : null);
         }
 
+        /// <summary>
+        /// The live line that holds the words of a line which is gone (<see cref="Rebound(IReadOnlyList{TypeBeatHitObject}, TypeBeatHitObject)"/>
+        /// found none) at its end, at their times, and where they begin in it: the undo of a split joins the second half to
+        /// the first again. Null when the words are gone too.
+        /// </summary>
+        public static (TypeBeatHitObject Line, int FirstWord)? HolderOfWords(IReadOnlyList<TypeBeatHitObject> ordered, TypeBeatHitObject stale)
+        {
+            var words = stale.Line.Units;
+
+            if (words.Count == 0)
+                return null;
+
+            foreach (var o in ordered)
+            {
+                int first = o.Line.Units.Count - words.Count;
+
+                if (first > 0 && Math.Abs(o.Line.Units[first].StartTime - words[0].StartTime) < 1
+                              && o.Line.RawText.EndsWith(" " + stale.Line.RawText, StringComparison.Ordinal))
+                    return (o, first);
+            }
+
+            return null;
+        }
+
         private static int indexOf(IReadOnlyList<TypeBeatHitObject> list, TypeBeatHitObject item)
         {
             for (int i = 0; i < list.Count; i++)

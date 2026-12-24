@@ -900,6 +900,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the first of them is selected", () => state().SelectedUnitIndices, () => Is.EquivalentTo(new[] { 1 }));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestSplittingALineKeepsTheWordSelected(bool withTheKey)
+        {
+            selectLine(1);
+            AddStep("select apple", () => state().SelectUnit(1));
+
+            if (withTheKey)
+                AddStep("press S", () => InputManager.Key(Key.S));
+            else
+                clickButton("split line (S)");
+
+            AddUntilStep("two lines of it", () => EditorBeatmap.HitObjects.Count == 3 && lineAt(1).Line.RawText == "red" && lineAt(2).Line.RawText == "apple pie");
+            AddUntilStep("the second is active", () => state().ActiveLine.Value == lineAt(2));
+            AddAssert("with apple selected", () => state().SelectedUnitIndices, () => Is.EquivalentTo(new[] { 0 }));
+
+            pressCtrlZ();
+            AddUntilStep("one line of it again", () => EditorBeatmap.HitObjects.Count == 2 && lineAt(1).Line.RawText == "red apple pie");
+            AddUntilStep("still the one worked on", () => state().ActiveLine.Value == lineAt(1) && state().SelectedLine.Value == lineAt(1));
+            AddAssert("at apple", () => state().SelectedUnitIndices, () => Is.EquivalentTo(new[] { 1 }));
+
+            AddStep("press S", () => InputManager.Key(Key.S));
+            AddUntilStep("split again", () => EditorBeatmap.HitObjects.Count == 3 && state().ActiveLine.Value == lineAt(2));
+            AddStep("press Delete", () => InputManager.Key(Key.Delete));
+            AddAssert("apple went, and nothing else", () => new[] { 1, 2 }.Select(i => lineAt(i).Line.RawText), () => Is.EqualTo(new[] { "red", "pie" }));
+        }
+
         private void selectBothLines()
         {
             AddStep("select both lines", () =>

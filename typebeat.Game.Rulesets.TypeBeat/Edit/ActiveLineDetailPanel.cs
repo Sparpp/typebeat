@@ -651,11 +651,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 state.Refuse();
         }
 
-        /// <summary>"split line (S)": splits the active line before the selected word.</summary>
+        /// <summary>
+        /// "split line (S)": splits the active line before the selected word, which stays selected as the first word of the
+        /// new line. Left on the old line, the selection would point past its end, and Delete would take the whole line.
+        /// </summary>
         internal void SplitAtSelectedWord()
         {
-            if (state.ActiveLine.Value is TypeBeatHitObject line && state.SelectedUnitIndex.Value > 0)
-                TypeBeatEditorOperations.SplitLine(editorBeatmap, line, state.SelectedUnitIndex.Value);
+            if (state.ActiveLine.Value is not TypeBeatHitObject line || state.SelectedUnitIndex.Value <= 0)
+                return;
+
+            int count = editorBeatmap.HitObjects.Count;
+
+            TypeBeatEditorOperations.SplitLine(editorBeatmap, line, state.SelectedUnitIndex.Value);
+
+            if (editorBeatmap.HitObjects.Count == count)
+                return;
+
+            var ordered = TypeBeatEditorOperations.OrderedLines(editorBeatmap);
+
+            state.DropSection();
+            state.ClearUnitSelection();
+            state.SelectLineAtWord(ordered[ordered.IndexOf(line) + 1], 0);
         }
 
         /// <summary>
