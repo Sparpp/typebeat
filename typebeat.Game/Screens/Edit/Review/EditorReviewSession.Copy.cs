@@ -531,10 +531,13 @@ namespace typebeat.Game.Screens.Edit.Review
         #region Held edits
 
         /// <summary>
-        /// Keeps the editor's unsaved edits before it makes way for a review, in memory and on disk.
+        /// Keeps the editor's unsaved edits before it makes way for a review, in memory and on disk. Text still being typed is
+        /// one of them: the review copy can arrive in the middle of a word.
         /// </summary>
         private void holdEdits(IEditorReviewHost ownHost)
         {
+            ownHost.CommitPendingText();
+
             if (!ownHost.HasUnsavedChanges)
                 return;
 

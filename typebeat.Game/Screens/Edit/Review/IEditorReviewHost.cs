@@ -25,6 +25,11 @@ namespace typebeat.Game.Screens.Edit.Review
         bool HasUnsavedChanges { get; }
 
         /// <summary>
+        /// Puts text still being typed into the map, as a save the player asks for does.
+        /// </summary>
+        void CommitPendingText();
+
+        /// <summary>
         /// Drops unsaved changes and reloads the difficulty, asking first when there are any.
         /// <paramref name="onConfirmed"/> runs only when the reload goes ahead, before it starts.
         /// </summary>

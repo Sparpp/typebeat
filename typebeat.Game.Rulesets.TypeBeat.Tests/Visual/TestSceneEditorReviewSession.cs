@@ -1804,6 +1804,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             public bool HasUnsavedChanges { get; set; }
 
+            public void CommitPendingText()
+            {
+            }
+
             public void DiscardAndReload(Action onConfirmed)
             {
                 Reloads++;

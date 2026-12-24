@@ -843,10 +843,15 @@ namespace typebeat.Game.Screens.Edit
         internal bool Save()
         {
             // Text typed but not confirmed yet is part of what the mapper means to save. An autosave leaves it alone, as it may be half a word.
-            if (!isReviewLocked)
-                currentScreen?.CommitPendingText();
+            commitPendingText();
 
             return save(announce: true);
+        }
+
+        private void commitPendingText()
+        {
+            if (!isReviewLocked)
+                currentScreen?.CommitPendingText();
         }
 
         private bool save(bool announce)
@@ -2377,6 +2382,8 @@ namespace typebeat.Game.Screens.Edit
         BeatmapInfo IEditorReviewHost.ReviewBeatmap => editorBeatmap.BeatmapInfo;
 
         BeatmapSetInfo IEditorReviewHost.ReviewBeatmapSet => Beatmap.Value.BeatmapSetInfo;
+
+        void IEditorReviewHost.CommitPendingText() => commitPendingText();
 
         void IEditorReviewHost.ExitWithoutSaving(Action onExited)
         {
