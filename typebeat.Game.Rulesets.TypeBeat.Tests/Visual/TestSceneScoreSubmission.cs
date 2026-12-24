@@ -12,6 +12,7 @@ using osu.Framework.Testing;
 using osuTK.Input;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
+using typebeat.Game.Online;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
@@ -27,7 +28,8 @@ using typebeat.Game.Tests.Visual;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// A finished play is on this computer before the server is asked to take it and holds what the server answered afterwards.
+    /// A finished play is on this computer before the server is asked to take it, holds what the server answered afterwards, and is sent
+    /// again when the server was only restarting.
     /// </summary>
     [HeadlessTest]
     public partial class TestSceneScoreSubmission : PlayerTestScene
@@ -50,6 +52,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private readonly List<SubmitSoloScoreRequest> sent = new List<SubmitSoloScoreRequest>();
         private Guid beatmapId;
+
+        [TearDownSteps]
+        public override void TearDownSteps()
+        {
+            base.TearDownSteps();
+            AddStep("sign back in", () => api.LocalUser.Value = new APIUser { Id = DummyAPIAccess.DUMMY_USER_ID, Username = "Local user" });
+        }
 
         [Test]
         public void ThePlayIsStoredBeforeTheServerAnswers()
@@ -98,6 +107,44 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("stored once, without an online id", () => stored().Single().OnlineID, () => Is.LessThanOrEqualTo(0));
             AddWaitStep("wait", 10);
             AddAssert("sent once", () => sent.Count, () => Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ARestartingServerIsAskedAgain()
+        {
+            play(r =>
+            {
+                if (sent.Count == 1)
+                    r.TriggerFailure(new WebException("BadGateway"));
+                else
+                    succeed(r);
+            });
+
+            AddUntilStep("results shown", () => Stack.CurrentScreen is ResultsScreen);
+            AddAssert("without waiting for the server", () => sent.Count, () => Is.EqualTo(1));
+            AddUntilStep("sent again", () => sent.Count == 2);
+            AddAssert("as a request of its own", () => sent[0] != sent[1]);
+            assertRecorded();
+            AddWaitStep("let the results follow", 5);
+            AddAssert("which still find the replay", () => ((ResultsScreen)Stack.CurrentScreen).ChildrenOfType<ScoreDownloadTracker>().Select(t => t.State.Value), () => Is.Not.Empty.And.All.EqualTo(DownloadState.LocallyAvailable));
+        }
+
+        [Test]
+        public void APlayIsNotSentForSomeoneElse()
+        {
+            play(r => r.TriggerFailure(new WebException("BadGateway")));
+
+            AddUntilStep("results shown", () => Stack.CurrentScreen is ResultsScreen);
+            AddStep("someone else signs in", () => api.LocalUser.Value = new APIUser { Id = 1002, Username = "someone else" });
+            wait(7);
+            AddAssert("not sent again", () => sent.Count, () => Is.EqualTo(1));
+        }
+
+        private void wait(double seconds)
+        {
+            DateTime until = default;
+            AddStep($"start waiting {seconds} s", () => until = DateTime.Now.AddSeconds(seconds));
+            AddUntilStep("waited", () => DateTime.Now > until);
         }
 
         private void assertStoredWithTheAnswer()

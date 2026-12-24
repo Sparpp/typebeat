@@ -50,9 +50,12 @@ namespace typebeat.Game.Online
             long onlineId = TrackedItem.OnlineID;
             long legacyOnlineId = TrackedItem.LegacyOnlineID;
             string hash = TrackedItem.Hash;
+            // A play shown before the server has taken it gets its online id, and with that another hash, while it is tracked here.
+            Guid id = TrackedItem.ID;
 
             realmSubscription = realm.RegisterForNotifications(r => r.All<ScoreInfo>().Where(s =>
-                ((s.OnlineID > 0 && s.OnlineID == onlineId)
+                (s.ID == id
+                 || (s.OnlineID > 0 && s.OnlineID == onlineId)
                  || (s.LegacyOnlineID > 0 && s.LegacyOnlineID == legacyOnlineId)
                  || (!string.IsNullOrEmpty(s.Hash) && s.Hash == hash))
                 && !s.DeletePending), (items, _) =>

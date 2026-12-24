@@ -28,6 +28,7 @@ using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Scoring;
+using typebeat.Game.Screens.Edit.Submission;
 using typebeat.Game.Screens.Ranking;
 
 namespace typebeat.Game.Screens.Play
@@ -487,8 +488,11 @@ namespace typebeat.Game.Screens.Play
         /// trigger paths are gated on its completion state under a lock), so a failed one can never
         /// fire again. Each attempt's handlers close over their own request, so nothing here depends
         /// on telling two in-flight requests apart.
+        ///
+        /// A server that is restarting answers with a gateway error for a while. The results do not wait for that: the
+        /// play counts as not submitted for them, and is sent again in the background until the server is back.
         /// </remarks>
-        private void queueSubmission(Score score, string routeWhenSent, bool isRetry)
+        private void queueSubmission(Score score, string routeWhenSent, bool isRetry, int gatewayRound = 1)
         {
             var request = CreateSubmissionRequest(score, token.Value);
 
@@ -507,8 +511,11 @@ namespace typebeat.Game.Screens.Play
                 // asserted.
                 score.ScoreInfo.PP = s.PP;
 
-                scoreSubmissionSource.SetResult(true);
                 Logger.Log($"Score submission completed! (token:{token.Value} id:{s.ID})");
+
+                // The results went ahead without this attempt.
+                if (!scoreSubmissionSource.TrySetResult(true))
+                    Task.Run(onScoreSubmitted).FireAndForget();
             };
 
             request.Failure += e =>
@@ -516,15 +523,42 @@ namespace typebeat.Game.Screens.Play
                 if (!isRetry && ApiHostSelector.ShouldRetryOnNewHost(e, routeWhenSent, api.Endpoints.APIUrl))
                 {
                     Logger.Log($"Score submission failed on {routeWhenSent}, retrying on {api.Endpoints.APIUrl} (id: {token.Value})");
-                    queueSubmission(score, api.Endpoints.APIUrl, isRetry: true);
+                    queueSubmission(score, api.Endpoints.APIUrl, isRetry: true, gatewayRound);
                     return;
                 }
 
-                Logger.Error(e, $"{getUserFacingAPIError(e)}\n\nScore was not submitted (id: {token.Value})");
-                scoreSubmissionSource.SetResult(false);
+                if (UploadRetryPolicy.ShouldRetryGatewayAfter(gatewayRound, e) && isPlayerSignedIn())
+                {
+                    resubmitLater(e).FireAndForget();
+                    scoreSubmissionSource.TrySetResult(false);
+                    return;
+                }
+
+                giveUp(e);
             };
 
             api.Queue(request);
+
+            async Task resubmitLater(Exception e)
+            {
+                double delay = UploadRetryPolicy.DelayBeforeGatewayRound(gatewayRound + 1);
+
+                Logger.Log($"Score submission met a gateway error ({e.Message}), trying again in {delay:N0} ms (id: {token.Value})");
+                await Task.Delay(TimeSpan.FromMilliseconds(delay)).ConfigureAwait(false);
+
+                if (isPlayerSignedIn())
+                    queueSubmission(score, api.Endpoints.APIUrl, isRetry, gatewayRound + 1);
+                else
+                    giveUp(e);
+            }
+
+            bool isPlayerSignedIn() => api.IsLoggedIn && api.LocalUser.Value.OnlineID == score.ScoreInfo.UserID;
+
+            void giveUp(Exception e)
+            {
+                Logger.Error(e, $"{getUserFacingAPIError(e)}\n\nScore was not submitted (id: {token.Value})");
+                scoreSubmissionSource.TrySetResult(false);
+            }
         }
 
         private static string getUserFacingAPIError(Exception exception)
