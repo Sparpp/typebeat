@@ -210,7 +210,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             // stepBackIntoLine): the line it comes back to is one the player may have given the rest
             // of up to a mid-line Enter, and the characters that press gave up have to be in front of
             // the caret again for coming back to mean anything.
-            if (caretIndex == 0 && activeLineIndex > 0 && FletcherEnabled)
+            if (caretAtLineHead() && activeLineIndex > 0 && FletcherEnabled)
             {
                 int previous = activeLineIndex - 1;
 
@@ -228,6 +228,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
             consumed = false;
             return false;
+        }
+
+        /// <summary>
+        /// Whether nothing the player types lies behind the caret on its line. That is not always caret 0: under Shorthand with
+        /// Literate, the mark a line opens with is completed for them and the caret starts after it.
+        /// </summary>
+        private bool caretAtLineHead()
+        {
+            var cells = lines[activeLineIndex].Cells;
+
+            for (int i = 0; i < caretIndex; i++)
+            {
+                if (cells[i].IsTypeable)
+                    return false;
+            }
+
+            return true;
         }
 
         /// <summary>
@@ -363,7 +380,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         {
             get
             {
-                if (isFinished || activeLineIndex == -1)
+                if (isFinished || activeLineIndex == -1 || caretAtLineHead())
                     return caretIndex;
 
                 var cells = lines[activeLineIndex].Cells;
