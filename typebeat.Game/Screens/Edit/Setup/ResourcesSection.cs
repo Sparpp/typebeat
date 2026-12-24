@@ -785,13 +785,15 @@ namespace typebeat.Game.Screens.Edit.Setup
 
             // An emptied box reads as "no offset"; anything unparseable restores what the map
             // actually carries rather than silently rewriting it to something the user did not type.
-            int offset = 0;
+            double? number = text.Length > 0 ? videoOffsetBox.Number : 0;
 
-            if (text.Length > 0 && !int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out offset))
+            if (number is not (>= int.MinValue and <= int.MaxValue))
             {
                 updateVideoOffsetDisplay();
                 return;
             }
+
+            int offset = (int)number.Value;
 
             if (offset != (int)Math.Round(video.StartTime))
                 ChangeVideoOffset(offset);

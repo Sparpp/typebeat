@@ -3,6 +3,7 @@
 
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -148,6 +149,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the box is restored again", () => offsetBox().Current.Value == "-1500");
         }
 
+        /// <summary>Swedish writes its minus as U+2212 and a comma in decimals. The numbers the game puts in a box use neither.</summary>
+        [Test]
+        public void TestNumbersAreTypedInALanguageWithItsOwnSigns()
+        {
+            CultureInfo previous = null!;
+
+            AddStep("switch to a language with another minus and a decimal comma", () =>
+            {
+                previous = CultureInfo.CurrentCulture;
+
+                var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+                culture.NumberFormat.NegativeSign = "\u2212";
+                culture.NumberFormat.NumberDecimalSeparator = ",";
+                culture.NumberFormat.NumberGroupSeparator = ".";
+                CultureInfo.CurrentCulture = culture;
+            });
+
+            showSetup();
+            commitOffset("-1500");
+            AddUntilStep("the offset is negative", () => EditorBeatmap.Storyboard.PrimaryVideo!.StartTime == -1500);
+            AddUntilStep("and shown so", () => offsetBox().Current.Value == "-1500");
+
+            commitOffset("\u2212700");
+            AddUntilStep("the language's own minus is taken too", () => EditorBeatmap.Storyboard.PrimaryVideo!.StartTime == -700);
+
+            AddStep("shift by -12,5", () => shift("-12,5"));
+            AddAssert("the lines moved", () => firstStart() == 987.5);
+            AddStep("shift by 2.5", () => shift("2.5"));
+            AddAssert("a point is a decimal point", () => firstStart() == 990);
+
+            AddStep("switch back", () => CultureInfo.CurrentCulture = previous);
+        }
+
         [Test]
         public void TestEmptyingTheBoxRemovesTheOffset()
         {
@@ -227,6 +261,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep($"enter \"{text}\"", () => offsetTextBox().Text = text);
             AddStep("commit", () => InputManager.Key(Key.Enter));
         }
+
+        private void shift(string text)
+        {
+            Editor.ChildrenOfType<FormNumberBox>().Single(b => b.Caption.ToString() == "Shift all timings (ms)").ChildrenOfType<OsuTextBox>().Single().Text = text;
+            Editor.ChildrenOfType<FormButton>().Single(b => b.ButtonText.ToString() == "Shift timings").Action!();
+        }
+
+        private double firstStart() => TypeBeatEditorOperations.OrderedLines(EditorBeatmap)[0].Line.StartTime;
 
         private void deleteFirstLine()
             => TypeBeatEditorOperations.DeleteLine(EditorBeatmap, EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>().First());

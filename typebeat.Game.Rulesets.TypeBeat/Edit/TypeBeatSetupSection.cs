@@ -360,7 +360,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return;
             }
 
-            if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) && parsed >= 0)
+            if (beatdropBox.Number is double parsed && parsed >= 0)
                 Beatmap.IntroBeatdrop.Value = Math.Round(parsed);
             else
             {
@@ -372,9 +372,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         private void applyShift()
         {
-            string raw = offsetBox.Current.Value?.Trim() ?? string.Empty;
-
-            if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double delta))
+            if (offsetBox.Number is not double delta)
             {
                 notify("Enter a number of milliseconds to shift by");
                 return;
