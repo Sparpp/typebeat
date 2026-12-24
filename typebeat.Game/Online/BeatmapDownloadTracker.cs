@@ -19,6 +19,11 @@ namespace typebeat.Game.Online
 
         private IDisposable? realmSubscription;
 
+        /// <summary>
+        /// Whether the set is in the library, whatever a download of it is doing.
+        /// </summary>
+        private bool installed;
+
         [Resolved]
         private RealmAccess realm { get; set; } = null!;
 
@@ -45,7 +50,9 @@ namespace typebeat.Game.Online
 
             realmSubscription = realm.RegisterForNotifications(r => r.All<BeatmapSetInfo>().Where(s => s.OnlineID == onlineId && !s.DeletePending), (items, _) =>
             {
-                if (items.Any())
+                installed = items.Any();
+
+                if (installed)
                 {
                     Schedule(() =>
                     {
@@ -106,8 +113,10 @@ namespace typebeat.Game.Online
             }
             else
             {
-                if (State.Value == DownloadState.Downloading)
-                    UpdateState(DownloadState.NotDownloaded);
+                // The download or the import that followed it ended without a new set. A successful import does not come through here
+                // before the library has the set, which has left these states already.
+                if (State.Value == DownloadState.Downloading || State.Value == DownloadState.Importing)
+                    UpdateState(installed ? DownloadState.LocallyAvailable : DownloadState.NotDownloaded);
             }
         }
 
