@@ -155,6 +155,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the other team, without a point of its own, has none", () => leaderboard()!.TeamScores[0].Value, () => Is.EqualTo(0));
         }
 
+        /// <summary>
+        /// With everybody on one team there is nothing to compare, so the play shows no team scores (nor do the results and the
+        /// spectator screen).
+        /// </summary>
+        [Test]
+        public void TestEverybodyOnOneTeamShowsNoTeamScores()
+        {
+            AddStep("import a long map", () => importedBeatmap = importMap(Interlocked.Increment(ref nextOnlineId), long_timing_json));
+            createRoom(() => createRoomModel("One team room", type: MatchType.TeamVersus));
+            addReadyPlayer(other_user_id, team: 0);
+            startTheMatchWithTheOtherPlayer();
+
+            AddUntilStep("leaderboard tracks both players", () => leaderboard()?.Scores.Count == 2);
+            AddAssert("one team is in the match", () => leaderboard()!.TeamScores.Count == 1);
+            AddAssert("no team scores shown", () => ((Drawable)components.CurrentScreen).ChildrenOfType<GameplayMatchScoreDisplay>().Single().Alpha == 0);
+        }
+
         [Test]
         public void TestAllPlayersQueueLetsEveryPlayerAddAndManageTheirOwnItems()
         {
