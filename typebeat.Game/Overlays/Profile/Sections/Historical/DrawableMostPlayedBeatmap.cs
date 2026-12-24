@@ -25,6 +25,9 @@ namespace typebeat.Game.Overlays.Profile.Sections.Historical
 
         private readonly APIUserMostPlayedBeatmap mostPlayed;
 
+        private MostPlayedBeatmapMetadataContainer metadata = null!;
+        private Drawable playCount = null!;
+
         public DrawableMostPlayedBeatmap(APIUserMostPlayedBeatmap mostPlayed)
         {
             this.mostPlayed = mostPlayed;
@@ -76,7 +79,7 @@ namespace typebeat.Game.Overlays.Profile.Sections.Historical
                                                 Direction = FillDirection.Vertical,
                                                 Children = new Drawable[]
                                                 {
-                                                    new MostPlayedBeatmapMetadataContainer(mostPlayed.BeatmapInfo),
+                                                    metadata = new MostPlayedBeatmapMetadataContainer(mostPlayed.BeatmapInfo),
                                                     new LinkFlowContainer(t =>
                                                     {
                                                         t.Font = OsuFont.GetFont(size: 12, weight: FontWeight.Regular);
@@ -92,7 +95,7 @@ namespace typebeat.Game.Overlays.Profile.Sections.Historical
                                                     }),
                                                 }
                                             },
-                                            new PlayCountText(mostPlayed.PlayCount)
+                                            playCount = new PlayCountText(mostPlayed.PlayCount)
                                             {
                                                 Anchor = Anchor.CentreRight,
                                                 Origin = Anchor.CentreRight
@@ -105,6 +108,13 @@ namespace typebeat.Game.Overlays.Profile.Sections.Historical
                     }
                 }
             });
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            metadata.MaxWidth = ToLocalSpace(playCount.ScreenSpaceDrawQuad.TopLeft).X - ToLocalSpace(metadata.ScreenSpaceDrawQuad.TopLeft).X - 10;
         }
 
         private partial class MostPlayedBeatmapContainer : ProfileItemContainer
@@ -124,11 +134,11 @@ namespace typebeat.Game.Overlays.Profile.Sections.Historical
             {
             }
 
-            protected override Drawable[] CreateText(IBeatmapInfo beatmapInfo)
+            protected override SpriteText[] CreateText(IBeatmapInfo beatmapInfo)
             {
                 var metadata = beatmapInfo.Metadata;
 
-                return new Drawable[]
+                return new SpriteText[]
                 {
                     new OsuSpriteText
                     {
