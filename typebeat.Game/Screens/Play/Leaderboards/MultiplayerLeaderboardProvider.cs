@@ -39,6 +39,11 @@ namespace typebeat.Game.Screens.Play.Leaderboards
 
         private readonly IBindableList<int> playingUserIds = new BindableList<int>();
 
+        /// <summary>
+        /// The users this leaderboard watches right now. Others may be watching them too, so each watch is ended only once.
+        /// </summary>
+        private readonly HashSet<int> watchedUserIds = new HashSet<int>();
+
         [Resolved]
         private UserLookupCache userLookupCache { get; set; } = null!;
 
@@ -112,6 +117,7 @@ namespace typebeat.Game.Screens.Play.Leaderboards
             foreach (var user in users)
             {
                 spectatorClient.WatchUser(user.UserID);
+                watchedUserIds.Add(user.UserID);
 
                 if (!multiplayerClient.CurrentMatchPlayingUserIds.Contains(user.UserID))
                     playingUsersChanged(this, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Remove, new[] { user.UserID }));
@@ -134,7 +140,8 @@ namespace typebeat.Game.Screens.Play.Leaderboards
 
                     foreach (int userId in e.OldItems.OfType<int>())
                     {
-                        spectatorClient.StopWatchingUser(userId);
+                        if (watchedUserIds.Remove(userId))
+                            spectatorClient.StopWatchingUser(userId);
 
                         // Finished, not quit: the results have been reached.
                         if (multiplayerClient.Room?.Users.Any(u => u.UserID == userId && u.State == MultiplayerUserState.Results) == true)
@@ -203,8 +210,8 @@ namespace typebeat.Game.Screens.Play.Leaderboards
 
             if (spectatorClient.IsNotNull())
             {
-                foreach (var user in users)
-                    spectatorClient.StopWatchingUser(user.UserID);
+                foreach (int userId in watchedUserIds)
+                    spectatorClient.StopWatchingUser(userId);
             }
         }
 

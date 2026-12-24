@@ -99,7 +99,15 @@ namespace typebeat.Game.Screens.Spectate
                 spectatorClient.OnNewFrames += onNewFrames;
 
                 userStates.BindTo(spectatorClient.WatchedUserStates);
-                userStates.BindCollectionChanged(onUserStatesChanged, true);
+                userStates.BindCollectionChanged(onUserStatesChanged);
+
+                // A user watched elsewhere already has a state. An ended play is not this screen's to end: it is the last one,
+                // and the next is still to come.
+                foreach ((int id, var state) in userStates)
+                {
+                    if (state.State == SpectatedUserState.Playing)
+                        onUserStateChanged(id, state);
+                }
 
                 realmSubscription = realm.RegisterForNotifications(
                     realm => realm.All<BeatmapSetInfo>().Where(s => !s.DeletePending), beatmapsChanged);
