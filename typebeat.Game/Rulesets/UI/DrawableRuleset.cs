@@ -17,6 +17,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Input;
 using osu.Framework.Input.Events;
+using osu.Framework.Input.States;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Graphics.Cursor;
@@ -465,6 +466,13 @@ namespace typebeat.Game.Rulesets.UI
         /// The frame-stable clock which is being used for playfield display.
         /// </summary>
         public abstract IFrameStableClock FrameStableClock { get; }
+
+        /// <summary>
+        /// Whether the key newly pressed in <paramref name="state"/> types in the play right now. Global key bindings are
+        /// handled ahead of the play, so one that must not take such a key has to ask.
+        /// </summary>
+        /// <param name="state">The input state of the press, which the play itself has not received yet.</param>
+        public virtual bool TypesNewlyPressedKey(InputState state) => false;
 
         /// <summary>
         /// Whether to enable frame-stable playback.

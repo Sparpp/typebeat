@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Input;
+using osu.Framework.Input.States;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Input;
@@ -131,6 +132,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
         [BackgroundDependencyLoader]
         private void load() => Overlays.Add(new LinePushWarning((TypeBeatPlayfield)Playfield));
+
+        public override bool TypesNewlyPressedKey(InputState state) => ((TypeBeatPlayfield)Playfield).TypesNewlyPressedKey(state);
 
         protected override Playfield CreatePlayfield() => new TypeBeatPlayfield(Engine);
 

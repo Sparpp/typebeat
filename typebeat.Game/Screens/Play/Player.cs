@@ -373,6 +373,7 @@ namespace typebeat.Game.Screens.Play
                 GameplayClockContainer.Add(retryOverlay = new HotkeyRetryOverlay
                 {
                     Depth = float.MinValue,
+                    TypesInPlay = state => DrawableRuleset.TypesNewlyPressedKey(state),
                     Action = () =>
                     {
                         if (!this.IsCurrentScreen()) return;

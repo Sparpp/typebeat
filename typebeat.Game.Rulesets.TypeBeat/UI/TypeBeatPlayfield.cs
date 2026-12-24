@@ -18,6 +18,7 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Framework.Input.States;
 using osu.Framework.Timing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
@@ -81,6 +82,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         internal LyricStage Stage => stage;
 
         private TypeBeatKeyHandler keyHandler = null!;
+
+        /// <inheritdoc cref="DrawableRuleset.TypesNewlyPressedKey"/>
+        internal bool TypesNewlyPressedKey(InputState state) => keyHandler.TypesLetterOnLayout(state);
 
         /// <summary>
         /// Test seam: stops (or restarts) the key handler's real-time clock for the text pairing's

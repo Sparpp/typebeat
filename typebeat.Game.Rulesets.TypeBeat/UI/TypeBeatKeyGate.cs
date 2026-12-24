@@ -9,9 +9,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
     /// <summary>
     /// One key press as the playfield's key handler reads it: the key, the framework's repeat flag,
     /// the modifiers held, and the word-level gesture the user's CURRENT bindings resolve it to
-    /// (<see cref="TypeBeatInputManager.ResolveGesture"/>), before any shadowing.
+    /// (<see cref="TypeBeatInputManager.ResolveGesture"/>), before any shadowing. <see cref="IsLetterOnLayout"/>
+    /// says whether the player's own layout has a letter on a key that carries a mark on the US one
+    /// (the Russian 'ё' left of the 1); only a Polyglot play asks.
     /// </summary>
-    public readonly record struct TypeBeatKeyPress(Key Key, bool Repeat, bool Shift, bool Control, bool Alt, bool Super, TypeBeatAction? Gesture);
+    public readonly record struct TypeBeatKeyPress(Key Key, bool Repeat, bool Shift, bool Control, bool Alt, bool Super, TypeBeatAction? Gesture, bool IsLetterOnLayout = false);
 
     /// <summary>
     /// What the gate knows about the PLAY before the engine is advanced to a press: the input mods,
@@ -372,15 +374,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         }
 
         /// <summary>
-        /// What a Polyglot play swallows as a character key, unchanged since backlog 331, where it
-        /// was "the key would type with the punctuation surface open" on the US table: every
+        /// What a Polyglot play swallows as a character key: since backlog 331, "the key would type
+        /// with the punctuation surface open" on the US table, which is every
         /// letter and digit (top row or keypad) and the spacebar, the punctuation positions that
         /// carry a supported mark on either legend, and of the three with a mark on only one, the
-        /// legend that has it (the brackets unshifted, the tilde shifted).
+        /// legend that has it (the brackets unshifted, the tilde shifted). Any key that is a letter
+        /// on the player's own layout is swallowed as well.
         /// </summary>
         private static bool polyglotSwallows(TypeBeatKeyPress press)
         {
-            if (TypingKeys.AlwaysSwallowed(press.Key))
+            if (TypingKeys.AlwaysSwallowed(press.Key) || press.IsLetterOnLayout)
                 return true;
 
             switch (press.Key)

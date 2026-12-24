@@ -5,7 +5,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using osu.Framework.Allocation;
 using osu.Framework.Input;
+using osu.Framework.Input.Bindings;
+using osu.Framework.Testing;
+using osuTK.Input;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
@@ -16,6 +20,7 @@ using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.Replays;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Scoring;
+using typebeat.Game.Screens.Play;
 using typebeat.Game.Tests.Visual;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
@@ -99,6 +104,58 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
+        /// The key left of the 1 is the quick retry's. On a layout with a letter there (the Russian 'ё') it types on an open
+        /// line and nothing else; on one with a mark there it still starts the retry.
+        /// </summary>
+        [TestCase("Ё", "ё", false)]
+        [TestCase("'", "'", false)]
+        [TestCase("`", "`", true)]
+        public void TestALetterLeftOfTheOneIsNoQuickRetry(string name, string commit, bool retries)
+        {
+            AddStep("the finished-line map", () => finishedLineMap = true);
+            AddStep($"a layout with {name} left of the 1", () => layout.LeftOfTheOne = name);
+            loadWith(new TypeBeatModPolyglot());
+
+            AddUntilStep("line 0 active", () => engine.ActiveLineIndex == 0);
+            AddStep("no restart, please", () => Player.PrepareLoaderForRestart = _ => { });
+            AddStep("hold the key", () =>
+            {
+                os.CommitOnNextPress(null);
+                InputManager.PressKey(Key.Tilde);
+                os.Text(commit);
+            });
+
+            double progress = 0;
+            AddWaitStep("hold on", 5);
+            AddStep("release it", () =>
+            {
+                progress = retryProgress;
+                InputManager.ReleaseKey(Key.Tilde);
+            });
+
+            AddAssert(retries ? "the retry was on its way" : "no retry was on its way", () => progress, () => retries ? Is.GreaterThan(0) : Is.Zero);
+        }
+
+        private double retryProgress => Player.ChildrenOfType<HotkeyRetryOverlay>().Single().Progress.Value;
+
+        private readonly TestLayout layout = new TestLayout();
+
+        protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
+        {
+            var dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
+            dependencies.CacheAs<ReadableKeyCombinationProvider>(layout);
+            return dependencies;
+        }
+
+        /// <summary>Stands in for the names the OS layout gives the keys.</summary>
+        private class TestLayout : ReadableKeyCombinationProvider
+        {
+            public string? LeftOfTheOne;
+
+            protected override string GetReadableKey(InputKey key) => key == InputKey.Tilde && LeftOfTheOne != null ? LeftOfTheOne : base.GetReadableKey(key);
+        }
+
+        /// <summary>
         /// The finished-line gate the Latin path has always had, on the IME path (G2-007): a commit on
         /// a typed-out line is a letter only as the typed-through newline, which rides the manual
         /// newline setting. With it on the commit hands the line on (the next line awaits its window,
@@ -142,6 +199,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("the default map", () =>
             {
                 finishedLineMap = false;
+                layout.LeftOfTheOne = null;
                 language = BeatmapLanguage.Unspecified;
             });
             AddStep("manual newlines at their default", () => config.GetBindable<bool>(TypeBeatRulesetSetting.ManualNewlines).SetDefault());

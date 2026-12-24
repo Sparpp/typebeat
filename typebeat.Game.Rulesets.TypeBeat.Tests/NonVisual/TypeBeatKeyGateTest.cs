@@ -187,6 +187,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(decide(ime, typing, press(Key.F1)), Is.EqualTo(TypeBeatKeyOutcome.FallThrough));
         }
 
+        [TestCase(Key.Tilde, false)]
+        [TestCase(Key.Tilde, true)]
+        [TestCase(Key.BracketLeft, true)]
+        [TestCase(Key.Plus, false)]
+        public void APolyglotImePlaySwallowsAKeyThatIsALetterOnThePlayersLayout(Key key, bool shift)
+        {
+            var letter = press(key, shift: shift) with { IsLetterOnLayout = true };
+
+            Assert.That(decide(ime, typing, letter), Is.EqualTo(TypeBeatKeyOutcome.Swallow));
+            Assert.That(decide(ime, typing, letter with { Repeat = true }), Is.EqualTo(TypeBeatKeyOutcome.Swallow), "for as long as it is held");
+            Assert.That(decide(ime, typing with { LineOpen = false }, letter), Is.EqualTo(TypeBeatKeyOutcome.FallThrough), "with no line open it types nothing");
+        }
+
         [Test]
         public void ALatinTypingKey()
         {

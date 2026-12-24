@@ -20,6 +20,7 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Framework.Input.States;
 using osu.Framework.Timing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
@@ -1192,7 +1193,44 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 var gesture = TypeBeatInputManager.ResolveGesture(e, rulesetInput?.CurrentGestureBindings
                                                                     ?? (fallbackBindings ??= new TypeBeatRuleset().GetDefaultKeyBindings()));
 
-                return new TypeBeatKeyPress(e.Key, e.Repeat, e.ShiftPressed, e.ControlPressed, e.AltPressed, e.SuperPressed, gesture);
+                return new TypeBeatKeyPress(e.Key, e.Repeat, e.ShiftPressed, e.ControlPressed, e.AltPressed, e.SuperPressed, gesture, usesIme && isLetterOnLayout(e.Key));
+            }
+
+            /// <summary>Names a key by what the player's own layout has on it.</summary>
+            [Resolved]
+            private ReadableKeyCombinationProvider? keyNames { get; set; }
+
+            /// <summary>
+            /// Whether the player's own layout has a letter or a digit on a punctuation position, or the apostrophe,
+            /// which Ukrainian words are spelled with (the key left of the 1 there).
+            /// </summary>
+            private bool isLetterOnLayout(Key key)
+                => TypingKeys.IsPunctuationPosition(key)
+                   && keyNames?.GetReadableString(new KeyCombination(KeyCombination.FromKey(key))) is { Length: 1 } name
+                   && (Typeability.IsPolyglotCell(name[0]) || name[0] == '\'');
+
+            /// <summary>
+            /// Whether the key newly pressed in <paramref name="state"/>, which this handler has not received yet, is a letter
+            /// on the player's own layout that an open Polyglot line takes. The global bindings are handled before the
+            /// play's keys, so swallowing the press here is too late for them.
+            /// </summary>
+            internal bool TypesLetterOnLayout(InputState state)
+            {
+                if (!usesIme || rulesetInput == null || drawableRuleset?.ReplayScore != null || drawableRuleset?.IsPaused.Value == true || !HasFocus)
+                    return false;
+
+                if (state.Keyboard.ControlPressed || state.Keyboard.AltPressed || state.Keyboard.SuperPressed)
+                    return false;
+
+                var received = rulesetInput.CurrentState.Keyboard.Keys;
+                Key[] pressed = state.Keyboard.Keys.Where(k => !isModifier(k) && !received.IsPressed(k)).ToArray();
+
+                if (pressed.Length != 1 || !isLetterOnLayout(pressed[0]))
+                    return false;
+
+                var press = new TypeBeatKeyPress(pressed[0], false, state.Keyboard.ShiftPressed, false, false, false, null, true);
+                var line = TypeBeatKeyLine.Of(engine, Math.Round(Time.Current), playfield.CurrentRetypeSelection is not null);
+                return TypeBeatKeyGate.Decide(keyPlay, line, press) == TypeBeatKeyOutcome.Swallow;
             }
 
             /// <summary>Carries out the arm the gate chose for a press at <paramref name="time"/>. Returns whether the press is swallowed.</summary>
