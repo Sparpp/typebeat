@@ -1083,6 +1083,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             var shown = state.ActiveLine.Value;
             var replacement = shown != null && !EditorBeatmap.HitObjects.Contains(shown) ? state.Rebound(ordered, shown) : null;
 
+            var replayed = lineOfReplay(ordered);
+
             // Same rebind for the multi-selection and its range anchor, dropping vanished lines.
             state.RebindMultiSelection(ordered, o => EditorBeatmap.HitObjects.Contains(o));
 
@@ -1097,13 +1099,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // an explicit selection wins; with none, the playhead line is shown. Only listening to the
             // song (the key that started it is held) is no different from being paused: the playhead
             // stays, so what is selected does too. The first moments of the press count as that already,
-            // as a line dropped then would not come back.
-            bool playing = editorClock.IsRunning && editorClock.HeldFrom == null;
+            // as a line dropped then would not come back. Nor does a replay of a line (the R key), whose pre-roll and
+            // end lie in the lines beside it.
+            bool playing = editorClock.IsRunning && editorClock.HeldFrom == null && replayed == null;
 
             if (ordered.Count > 0 && (active == null || playing))
             {
                 double now = editorClock.HeldFrom ?? editorClock.CurrentTime;
-                var playheadLine = ordered.LastOrDefault(o => o.Line.StartTime <= now) ?? ordered[0];
+                var playheadLine = replayed ?? ordered.LastOrDefault(o => o.Line.StartTime <= now) ?? ordered[0];
 
                 if (playing && active != null && active != playheadLine)
                     state.SelectedLine.Value = null;
@@ -1273,6 +1276,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private bool replayRunning;
         private bool replaySought;
 
+        // The line being replayed. Where nothing is selected it also stays the one shown after the replay, until the
+        // playhead leaves the place the replay paused at.
+        private TypeBeatHitObject? replayedLine;
+        private double? replayPausedAt;
+
         private IBindable<bool> seekingOrStopped = null!;
 
         /// <summary>The R key: plays <paramref name="line"/> from a short pre-roll and pauses just after it ends.</summary>
@@ -1284,6 +1292,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             replayRunning = replaySought = false;
             state.ReplayStopTime = line.Line.EndTime + replay_tail;
+            replayedLine = line;
+            replayPausedAt = null;
         }
 
         /// <summary>
@@ -1329,11 +1339,41 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (editorClock.CurrentTime >= stop)
             {
                 editorClock.Stop();
-                endReplay();
+                state.ReplayStopTime = null;
+
+                if (state.SelectedLine.Value != null)
+                    replayedLine = null;
             }
         }
 
-        private void endReplay() => state.ReplayStopTime = null;
+        private void endReplay()
+        {
+            state.ReplayStopTime = null;
+            replayedLine = null;
+        }
+
+        /// <summary>The line a replay is playing, or has just played (see <see cref="replayedLine"/>), or null.</summary>
+        private TypeBeatHitObject? lineOfReplay(IReadOnlyList<TypeBeatHitObject> ordered)
+        {
+            if (replayedLine == null)
+                return null;
+
+            bool paused = !editorClock.IsRunning || editorClock.HeldFrom != null;
+
+            if (state.ReplayStopTime == null && (paused || replayPausedAt != null))
+            {
+                double now = editorClock.HeldFrom ?? editorClock.CurrentTime;
+                replayPausedAt ??= now;
+
+                if (!paused || Math.Abs(now - replayPausedAt.Value) > seek_tolerance)
+                    return replayedLine = null;
+            }
+
+            if (!EditorBeatmap.HitObjects.Contains(replayedLine))
+                replayedLine = state.Rebound(ordered, replayedLine);
+
+            return replayedLine;
+        }
 
         protected override void PopOut()
         {

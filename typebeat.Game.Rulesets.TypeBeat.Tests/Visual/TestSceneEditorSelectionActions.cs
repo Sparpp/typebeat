@@ -748,6 +748,41 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("paused after the line", () => !EditorClock.IsRunning && EditorClock.CurrentTime >= 3200 && EditorClock.CurrentTime < 4000);
         }
 
+        /// <summary>Line 0's replay pauses in line 1, 200 ms after line 0 ends.</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TestReplayingALineKeepsItAndItsWord(bool selected)
+        {
+            if (selected)
+                selectLine(0);
+            else
+            {
+                playheadTo(1500);
+                AddUntilStep("line 0 is shown, not selected", () => state().ActiveLine.Value == lineAt(0) && state().SelectedLine.Value == null);
+            }
+
+            AddStep("select world", () => state().SelectUnit(1));
+            pressRAndWait();
+            pressRAndWait();
+            AddAssert("no more is selected than before", () => state().SelectedLine.Value, () => Is.EqualTo(selected ? lineAt(0) : null));
+
+            if (!selected)
+            {
+                playheadTo(3800);
+                AddUntilStep("the playhead's line is shown again", () => state().ActiveLine.Value == lineAt(1));
+            }
+
+            void pressRAndWait()
+            {
+                AddStep("press R", () => InputManager.Key(Key.R));
+                AddAssert("line 0 is to be played", () => state().ReplayStopTime, () => Is.EqualTo(3200));
+                AddUntilStep("from its start", () => EditorClock.IsRunning && EditorClock.CurrentTime < 2900);
+                AddUntilStep("played", () => !EditorClock.IsRunning && EditorClock.CurrentTime >= 3200);
+                AddWaitStep("settle", 3);
+                AddAssert("line 0 and its word are still the ones worked on", () => state().ActiveLine.Value == lineAt(0) && state().SelectedUnitIndices.SetEquals(new[] { 1 }));
+            }
+        }
+
         private void selectBothLines()
         {
             AddStep("select both lines", () =>
