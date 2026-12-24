@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
@@ -50,6 +51,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private const int trail = 3;
         private const int lookahead = 8;
 
+        /// <summary>The height of the bar, which only grows where the key help takes more than one line.</summary>
+        private const float bar_height = 92;
+
         /// <summary>Slack on the backward-seek check, to absorb clock jitter (see <see cref="Update"/>).</summary>
         private const double seek_tolerance_ms = 20;
 
@@ -62,6 +66,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         [Resolved]
         private EditorClock editorClock { get; set; } = null!;
 
+        private readonly FillFlowContainer content;
         private readonly FillFlowContainer<WordChip> chips;
         private readonly OsuSpriteText status;
 
@@ -79,7 +84,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         public TapTimingOverlay()
         {
             RelativeSizeAxes = Axes.X;
-            Height = 92;
+            Height = bar_height;
             Anchor = Anchor.BottomLeft;
             Origin = Anchor.BottomLeft;
             Alpha = 0;
@@ -92,9 +97,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     Colour = TypeBeatStyle.PanelBackground,
                     Alpha = 0.94f,
                 },
-                new FillFlowContainer
+                content = new FillFlowContainer
                 {
-                    RelativeSizeAxes = Axes.Both,
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
                     Direction = FillDirection.Vertical,
                     Padding = new MarginPadding { Horizontal = 12, Vertical = 8 },
                     Spacing = new Vector2(0, 4),
@@ -112,12 +118,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                             Direction = FillDirection.Horizontal,
                             Spacing = new Vector2(6, 0),
                         },
-                        new OsuSpriteText
+                        // Goes on in a second line where one is too narrow for it.
+                        new FillFlowContainer
                         {
-                            Font = TypeBeatStyle.Mono(11),
-                            Colour = TypeBeatStyle.UntypedChar,
-                            Text = "space / enter = tap the next syllable    p = pause or resume    backspace = undo a tap    "
-                                   + "seek back = drop the taps after that point    esc = cancel    Finish = commit (one undo step)",
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Direction = FillDirection.Full,
+                            Spacing = new Vector2(26, 2),
+                            ChildrenEnumerable = new[]
+                            {
+                                "space / enter = tap the next syllable", "p = pause or resume", "backspace = undo a tap",
+                                "seek back = drop the taps after that point", "esc = cancel", "Finish = commit (one undo step)",
+                            }.Select(key => new OsuSpriteText
+                            {
+                                Font = TypeBeatStyle.Mono(11),
+                                Colour = TypeBeatStyle.UntypedChar,
+                                Text = key,
+                            }),
                         },
                     },
                 },
@@ -242,6 +259,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         protected override void Update()
         {
             base.Update();
+
+            Height = Math.Max(bar_height, content.DrawHeight);
 
             if (Session is not TapTimingSession session)
                 return;
