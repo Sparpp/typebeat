@@ -570,16 +570,22 @@ namespace typebeat.Game.Screens.ImportLyrics
         protected virtual bool OpenSystemFileDialog(string filterName, string[] extensions, Action<string?> closed, Action failed)
             => IO.SystemFileDialog.Open(host, filterName, extensions, closed, failed);
 
+        /// <summary>The artist and title the last guess left in the boxes. While they still hold it, another audio file is guessed afresh.</summary>
+        private (string Artist, string Title) guessedMetadata;
+
         private void setAudio(string path)
         {
             audioPath = path;
             audioSlot.SetFile(System.IO.Path.GetFileName(path));
 
-            if (importer != null && string.IsNullOrEmpty(artistBox.Current.Value) && string.IsNullOrEmpty(titleBox.Current.Value))
+            (string Artist, string Title) entered = (artistBox.Current.Value, titleBox.Current.Value);
+
+            if (importer != null && (entered == guessedMetadata || (string.IsNullOrEmpty(entered.Artist) && string.IsNullOrEmpty(entered.Title))))
             {
                 (string artist, string title) = importer.GuessArtistTitle(path);
                 artistBox.Current.Value = artist;
                 titleBox.Current.Value = title;
+                guessedMetadata = (artistBox.Current.Value, titleBox.Current.Value);
             }
         }
 

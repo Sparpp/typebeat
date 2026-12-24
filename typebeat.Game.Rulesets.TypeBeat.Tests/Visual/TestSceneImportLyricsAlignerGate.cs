@@ -20,6 +20,7 @@ using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics.Cursor;
+using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Online.API;
 using typebeat.Game.Rulesets.TypeBeat.Import;
 using typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual;
@@ -58,6 +59,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 importer.IsolatePreference.Value = true;
                 importer.CallQueue.Clear();
                 importer.Build = null;
+                importer.Guess = null;
                 aligner.DemucsInstalled = true;
                 aligner.DemucsNeedsRepair = false;
             });
@@ -283,6 +285,36 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddUntilStep("the import screen closes", () => !screen.IsCurrentScreen());
             AddStep("clean up", () => Directory.Delete(directory, true));
+        }
+
+        /// <summary>The artist and title come from the audio file's name, the newest file's until the player writes their own.</summary>
+        [Test]
+        public void TheGuessedTitleFollowsTheAudioFileUntilItIsEdited()
+        {
+            string packed = null!;
+
+            AddStep("the importer guesses from the file's name", () =>
+            {
+                importer.Guess = LyricMapImporter.GuessArtistTitle;
+                importer.Build = (artist, title, _) =>
+                {
+                    packed = $"{artist} / {title}";
+                    return Task.FromResult(LyricImportResult.Fail("stub"));
+                };
+            });
+            loadImportScreen(installed: true);
+            AddStep("pick English", () => screen.Languages.Value = new[] { BeatmapLanguage.English });
+
+            AddStep("the wrong file", () => screen.AddFiles(new[] { "First - One.mp3" }));
+            AddStep("then the right one", () => screen.AddFiles(new[] { "Second - Two.mp3" }));
+            AddStep("import", () => screen.ImportButton.TriggerClick());
+            AddUntilStep("named after the right one", () => packed, () => Is.EqualTo("Second / Two"));
+
+            AddUntilStep("wait for the import to end", () => screen.ImportButton.Enabled.Value);
+            AddStep("write another title", () => screen.ChildrenOfType<LabelledTextBox>().Single(b => b.Current.Value == "Two").Current.Value = "Mine");
+            AddStep("another file", () => screen.AddFiles(new[] { "Third - Three.mp3" }));
+            AddStep("import", () => screen.ImportButton.TriggerClick());
+            AddUntilStep("both are left as they were", () => packed, () => Is.EqualTo("Second / Mine"));
         }
 
         private void startImport(AlignerVocalMode vocalMode)
@@ -516,7 +548,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             public Bindable<bool>? IsolateVocalsPreference => IsolatePreference.GetBoundCopy();
 
-            public (string Artist, string Title) GuessArtistTitle(string audioPath) => ("Some Artist", "A Song");
+            public Func<string, (string Artist, string Title)>? Guess;
+
+            public (string Artist, string Title) GuessArtistTitle(string audioPath) => Guess?.Invoke(audioPath) ?? ("Some Artist", "A Song");
 
             public Task<LyricImportResult> BuildOszAsync(string audioPath, string? lyricsPath, string artist, string title, Action<string> progress, CancellationToken token,
                                                          bool useAutomaticAlignment, IReadOnlyList<BeatmapLanguage> languages,
