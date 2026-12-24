@@ -37,6 +37,11 @@ namespace typebeat.Game.Overlays.BeatmapListing
         public Action<SearchResult> SearchFinished;
 
         /// <summary>
+        /// Fired when a search fails, with whether it was its first page. The page can be asked for again with <see cref="FetchNextPage"/>.
+        /// </summary>
+        public Action<bool> SearchFailed;
+
+        /// <summary>
         /// Fired when search criteria change.
         /// </summary>
         public Action SearchStarted;
@@ -307,10 +312,19 @@ namespace typebeat.Game.Overlays.BeatmapListing
                 if (e is OperationCanceledException || request != getSetsRequest)
                     return;
 
+                bool firstPage = lastResponse == null;
+
+                // Give the page back, so that the next fetch asks for it again.
+                getSetsRequest = null;
+                if (!firstPage)
+                    CurrentPage--;
+
                 // The first page failed, so the dimmed count still describes the previous criteria: hide it rather than
                 // let it pass for this search's. A later page failing leaves the (still right) count alone.
-                if (CurrentPage == 0)
+                if (firstPage)
                     resultCount.FadeOut(200, Easing.OutQuint);
+
+                SearchFailed?.Invoke(firstPage);
             };
 
             api.Queue(getSetsRequest);
