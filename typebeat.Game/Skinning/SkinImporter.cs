@@ -120,10 +120,31 @@ namespace typebeat.Game.Skinning
                 }
             }
 
+            model.InstantiationInfo = resolveInstantiationInfo(model.InstantiationInfo);
+
             // Always rewrite instantiation info (even after parsing in from the skin json) for sanity.
             model.InstantiationInfo = createInstance(model).GetType().GetInvariantInstantiationInfo();
 
             checkSkinIniMetadata(model, realm);
+        }
+
+        /// <summary>
+        /// A skin exported by osu!lazer names lazer's own class, which is here under another namespace. A class this game does not
+        /// have at all reads as a legacy skin, like an archive that names none.
+        /// </summary>
+        private static string resolveInstantiationInfo(string? instantiationInfo)
+        {
+            const string lazer_assembly = @"osu.Game";
+
+            if (string.IsNullOrEmpty(instantiationInfo))
+                return string.Empty;
+
+            string[] parts = instantiationInfo.Split(',', StringSplitOptions.TrimEntries);
+
+            if (parts.Length > 1 && parts[1] == lazer_assembly && parts[0].StartsWith($@"{lazer_assembly}.", StringComparison.Ordinal))
+                instantiationInfo = $@"typebeat.Game{parts[0][lazer_assembly.Length..]}, typebeat.Game";
+
+            return Type.GetType(instantiationInfo) == null ? string.Empty : instantiationInfo;
         }
 
         private void checkSkinIniMetadata(SkinInfo item, Realm realm)
