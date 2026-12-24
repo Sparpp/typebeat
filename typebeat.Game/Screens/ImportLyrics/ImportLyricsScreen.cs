@@ -158,6 +158,7 @@ namespace typebeat.Game.Screens.ImportLyrics
         private OsuCheckbox estimatedVocalsCheckbox = null!;
         private TooltipCheckbox isolateVocalsCheckbox = null!;
         private RoundedButton importButton = null!;
+        private OsuScrollContainer scroll = null!;
         private OsuSpriteText statusText = null!;
         private ImportProgressDisplay progressDisplay = null!;
         private Container contentContainer = null!;
@@ -221,7 +222,7 @@ namespace typebeat.Game.Screens.ImportLyrics
                             RelativeSizeAxes = Axes.Both,
                             Colour = colourProvider.Background4,
                         },
-                        new OsuScrollContainer
+                        scroll = new OsuScrollContainer
                         {
                             RelativeSizeAxes = Axes.Both,
                             Padding = new MarginPadding { Horizontal = 50, Vertical = 40 },
@@ -636,6 +637,21 @@ namespace typebeat.Game.Screens.ImportLyrics
                 statusText.Text = string.Empty;
         }
 
+        private float heightBelowButton;
+
+        protected override void UpdateAfterChildren()
+        {
+            base.UpdateAfterChildren();
+
+            // What is still missing, the progress and the error stand below the button, where most screens end. They come into sight as they appear.
+            float height = statusText.DrawHeight + (progressDisplay.IsPresent ? progressDisplay.DrawHeight : 0);
+
+            if (height > heightBelowButton)
+                scroll.ScrollToEnd();
+
+            heightBelowButton = height;
+        }
+
         private void startImport()
         {
             if (importing || importer == null || string.IsNullOrEmpty(audioPath)
@@ -795,6 +811,7 @@ namespace typebeat.Game.Screens.ImportLyrics
             // failed stage row is already showing.
             Logger.Log($@"[import] failed: {error}");
             progressDisplay.Fail(error);
+            scroll.ScrollToEnd();
             updateImportButton();
         }
 

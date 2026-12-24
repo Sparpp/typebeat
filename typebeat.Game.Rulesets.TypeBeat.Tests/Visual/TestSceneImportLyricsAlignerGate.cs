@@ -13,12 +13,14 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Cursor;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Online.API;
@@ -257,6 +259,51 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("importer called", () => importer.Calls.Count, () => Is.EqualTo(1));
             AddAssert("automatic alignment asked for", () => importer.Calls.Single().Automatic);
             AddAssert("server asked for exactly when ticked", () => importer.Calls.Single().Server, () => Is.EqualTo(ticked));
+        }
+
+        /// <summary>Most screens end with the form's button. What is said below it comes into sight: what is still missing, the progress, the error.</summary>
+        [Test]
+        public void WhatIsSaidBelowTheButtonComesIntoSight()
+        {
+            TaskCompletionSource<LyricImportResult> import = null!;
+
+            AddStep("the importer takes its time", () =>
+            {
+                import = new TaskCompletionSource<LyricImportResult>();
+                importer.Build = (_, _, _) => import.Task;
+            });
+            loadImportScreen(installed: true);
+            AddWaitStep("wait", 5);
+            AddAssert("the form begins at its top", () => scroll().Target, () => Is.EqualTo(0));
+
+            AddStep("add audio alone", () => screen.AddFiles(new[] { "Some Artist - A Song.mp3" }));
+            AddUntilStep("the missing language can be read", () => isInSight(text("select the song's language to import")));
+
+            AddStep("back to the top", () => scroll().ScrollToStart(false));
+            AddStep("choose a language and import", () =>
+            {
+                screen.Languages.Value = new[] { BeatmapLanguage.English };
+                screen.ImportButton.TriggerClick();
+            });
+            AddUntilStep("the progress is in sight", () => isInSight(screen.ChildrenOfType<ImportProgressDisplay>().Single()));
+
+            AddStep("back to the top", () => scroll().ScrollToStart(false));
+            AddStep("the import fails", () => import.SetResult(LyricImportResult.Fail("unreadable")));
+            AddUntilStep("the error can be read", () => isInSight(text("unreadable")));
+
+            OsuScrollContainer scroll() => screen.ChildrenOfType<OsuScrollContainer>().First();
+
+            SpriteText? text(string text) => screen.ChildrenOfType<SpriteText>().FirstOrDefault(t => t.Text.ToString().Contains(text));
+
+            bool isInSight(Drawable? drawable)
+            {
+                if (drawable == null || drawable.DrawHeight == 0)
+                    return false;
+
+                var panel = scroll().ScreenSpaceDrawQuad.AABBFloat;
+                var shown = drawable.ScreenSpaceDrawQuad.AABBFloat;
+                return shown.Top >= panel.Top && shown.Bottom <= panel.Bottom;
+            }
         }
 
         /// <summary>A package the game cannot import ends like a failed build: on the screen, ready for another try.</summary>
