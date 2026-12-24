@@ -345,6 +345,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                     bool byLineTokens = words.Count == sourceTokens.Length;
                     var expanded = new List<JsonObject>();
+                    var following = new List<string?>();
 
                     for (int i = 0; i < words.Count; i++)
                     {
@@ -355,7 +356,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                             ? sourceTokens[i]
                             : sourceWord["text"] is JsonValue value && value.TryGetValue(out string? raw) ? raw ?? string.Empty : string.Empty;
 
-                        expanded.AddRange(splitJapaneseTimedWord(sourceWord, source, language));
+                        var parts = splitJapaneseTimedWord(sourceWord, source, language);
+
+                        for (int p = 0; p < parts.Count; p++)
+                        {
+                            expanded.Add(parts[p]);
+                            following.Add(p + 1 < parts.Count ? parts[p + 1]["text"]!.GetValue<string>() : null);
+                        }
                     }
 
                     var kept = new JsonArray();
@@ -363,13 +370,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     var typed = new List<string>();
                     bool anyFlagged = false;
 
-                    foreach (JsonObject word in expanded)
+                    for (int i = 0; i < expanded.Count; i++)
                     {
-
+                        var word = expanded[i];
                         string source = word["text"] is JsonValue wv && wv.TryGetValue(out string? wt) ? wt ?? string.Empty : string.Empty;
 
                         // A word that needs no romanising keeps its authoring marks, the ampersands only on a freestyle line.
-                        var romanised = LyricOriginals.RomaniseWord(source, language, keepMarkers: true);
+                        var romanised = JapaneseImport.Romanise(source, following[i], language, keepMarkers: true);
                         string spelled = freestyle ? romanised.Text : romanised.Text.Replace(Typeability.FREESTYLE_MARKER.ToString(), string.Empty);
 
                         if (romanised.Flagged)
@@ -452,9 +459,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// </summary>
         private static IReadOnlyList<JsonObject> splitJapaneseTimedWord(JsonObject word, string source, string? language)
         {
-            IReadOnlyList<string>? parts = JapaneseReading.Segment(source, language);
+            IReadOnlyList<string> parts = JapaneseImport.Words(source, language);
 
-            if (parts == null)
+            if (parts.Count == 1)
             {
                 var unchanged = (JsonObject)word.DeepClone();
                 unchanged["text"] = source;
@@ -640,6 +647,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     array.Add(split);
 
                 word["split_chars"] = array;
+
+                if (JapaneseImport.EndsInDoubledConsonant(romanised.Text, romanised.Original))
+                    word["original_splits"] = SynthesizedTimingJson.OriginalSplits(kept.Select(k => new OriginalLyricSplit(k.TextSplit, cuts[k.SourceCut])));
             }
             else
             {

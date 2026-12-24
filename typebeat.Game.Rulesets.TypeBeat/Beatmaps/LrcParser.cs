@@ -10,6 +10,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using typebeat.Game.Rulesets.TypeBeat.Import;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 {
@@ -958,11 +959,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
             foreach ((int tokenStart, string token) in whitespaceTokens(unbracketed))
             {
-                IReadOnlyList<string> pieces = romanise ? JapaneseReading.Segment(token, language) ?? new[] { token } : new[] { token };
+                IReadOnlyList<string> pieces = romanise ? JapaneseImport.Words(token, language) : new[] { token };
                 int at = tokenStart;
 
-                foreach (string piece in pieces)
+                for (int p = 0; p < pieces.Count; p++)
                 {
+                    string piece = pieces[p];
                     double? stamp = null;
 
                     while (nextStamp < stampsAt.Count && stampsAt[nextStamp].Position <= at)
@@ -986,7 +988,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
                     if (romanise)
                     {
-                        var romanised = LyricOriginals.RomaniseWord(piece, language, keepMarkers: true);
+                        var romanised = JapaneseImport.Romanise(piece, p + 1 < pieces.Count ? pieces[p + 1] : null, language, keepMarkers: true);
                         text = LyricOriginals.CollapseWhitespace(romanised.Text);
                         flagged = romanised.Flagged;
                         original = romanised.Original;

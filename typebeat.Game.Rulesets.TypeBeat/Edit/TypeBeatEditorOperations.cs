@@ -998,7 +998,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 if (JapaneseReading.IsJapanese(language))
                 {
-                    var linked = Import.OriginalLyricGenerator.MatchWords(hitObject.Line, sourceText, typebeat.Game.Beatmaps.BeatmapLanguage.Japanese);
+                    var linked = Import.OriginalLyricGenerator.MatchWords(Import.JapaneseImport.AsRead(hitObject.Line), sourceText, typebeat.Game.Beatmaps.BeatmapLanguage.Japanese);
                     if (linked.Any(o => o != null)
                         && string.Concat(linked.Select((o, i) => o ?? hitObject.Line.Units[i].Text)) == string.Concat(sourceText.Split(' ')))
                         return SetLineOriginal(editorBeatmap, hitObject, rawUserText);

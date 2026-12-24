@@ -50,6 +50,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             return JsonSerializer.Serialize(payload);
         }
 
+        /// <summary>A word's <c>original_splits</c>: its linked cuts, each as [index in the text, index in the original].</summary>
+        internal static JsonArray OriginalSplits(IEnumerable<OriginalLyricSplit> splits)
+            => new JsonArray(splits.Select(s => (JsonNode)new JsonArray(s.TextIndex, s.OriginalIndex)).ToArray());
+
         /// <summary>
         /// One line object. Text is emitted through a real JSON writer so punctuation, quotes and
         /// unicode escape correctly.
@@ -130,6 +134,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                     if (unit.Original != null && unit.Original != unit.Text)
                         word["original"] = unit.Original;
+
+                    if (unit.OriginalSplits.Count > 0)
+                        word["original_splits"] = OriginalSplits(unit.OriginalSplits);
 
                     word["start_ms"] = unit.StartTime;
                     word["end_ms"] = unit.EndTime;

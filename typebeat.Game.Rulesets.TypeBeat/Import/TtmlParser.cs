@@ -308,6 +308,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             /// <summary>The word as the document writes it (backlog 330).</summary>
             public string Raw => string.Concat(Fragments.Select(f => f.Raw));
+
+            /// <summary>The word written straight after it, without a space (see <see cref="splitJapaneseWords"/>).</summary>
+            public string? Next;
         }
 
         /// <summary>
@@ -611,7 +614,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (!LyricOriginals.CarriesOriginal(raw) && !Romaniser.NeedsRomanising(raw, language))
                 return new ResolvedWord { Text = word.Text, Fragments = word.Fragments };
 
-            var romanised = LyricOriginals.RomaniseWord(raw, language);
+            var romanised = JapaneseImport.Romanise(raw, word.Next, language);
 
             if (romanised.Flagged)
                 return new ResolvedWord { Text = string.Empty, Original = romanised.Original, Flagged = true, Fragments = word.Fragments };
@@ -873,9 +876,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             foreach (WordBuffer word in words)
             {
-                IReadOnlyList<string>? parts = JapaneseReading.Segment(word.Raw, language);
+                IReadOnlyList<string> parts = JapaneseImport.Words(word.Raw, language);
 
-                if (parts == null)
+                if (parts.Count == 1)
                 {
                     result.Add(word);
                     continue;
@@ -918,9 +921,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                         if (sourceAt == partEnd)
                         {
+                            partIndex++;
+                            split.Next = partIndex < parts.Count ? parts[partIndex] : null;
                             result.Add(split);
                             split = new WordBuffer();
-                            partIndex++;
 
                             if (partIndex < parts.Count)
                                 partEnd += parts[partIndex].Length;

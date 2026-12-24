@@ -218,7 +218,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                               && string.Concat(line.Units.Select(u => string.Concat(u.Original!.Where(c => !char.IsWhiteSpace(c)))))
                               == string.Concat(value.Where(c => !char.IsWhiteSpace(c)))
                     ? line.Units.Select(u => u.Original).ToArray()
-                    : Import.OriginalLyricGenerator.MatchWords(line, value, editorBeatmap.Metadata.Language);
+                    : Import.OriginalLyricGenerator.MatchWords(Import.JapaneseImport.AsRead(line), value, editorBeatmap.Metadata.Language);
                 string? language = LyricOriginals.RomanisationLanguage(editorBeatmap.Metadata.Language, new[] { value });
                 int cursor = 0;
                 for (int i = 0; i < units.Length; i++)
