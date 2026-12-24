@@ -1351,6 +1351,50 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("nothing switched", () => host.Switches, () => Is.Empty);
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TestAReviewWhoseListingFailedDoesNotTakeOverLater(bool signedOut)
+        {
+            startSession();
+            AddAssert("placing starts", () => reviews.StartPlacing());
+
+            if (signedOut)
+                AddStep("the connection is down", () => dummyApi.SetState(APIState.Offline));
+            else
+                AddStep("the listing can't be read", () => server.Refuse = r => r is GetMapReviewsRequest ? ReviewTestSetup.Refusal(HttpStatusCode.ServiceUnavailable, @"down") : null);
+
+            AddStep("ask for a review", () => reviews.ShowReview(501));
+            AddUntilStep("not read", () => reviews.FetchState.Value, () => Is.EqualTo(signedOut ? ReviewFetchState.Unavailable : ReviewFetchState.Failed));
+
+            AddStep("the server is back", () =>
+            {
+                server.Refuse = null;
+                dummyApi.SetState(APIState.Online);
+            });
+            refresh();
+            AddAssert("still placing", () => reviews.Mode.Value, () => Is.EqualTo(ReviewSessionMode.Placing));
+            AddAssert("the editor was taken nowhere", () => host.Shown, () => Is.Empty);
+
+            AddStep("ask for it again", () => reviews.ShowReview(501));
+            AddUntilStep("it shows", () => reviews.Mode.Value == ReviewSessionMode.Viewing && reviews.Selected?.Id == 501);
+        }
+
+        [Test]
+        public void TestAnEditorOpenedForAReviewShowsItOnceTheFirstListingIsRead()
+        {
+            AddStep("the listing can't be read", () => server.Refuse = r => r is GetMapReviewsRequest ? ReviewTestSetup.Refusal(HttpStatusCode.ServiceUnavailable, @"down") : null);
+            AddStep("an editor opens for a review", () =>
+            {
+                session = new EditorReviewSession(dummyApi, storage!, notifications, null, null);
+                session.ShowReview(501);
+                session.Attach(host);
+            });
+            AddUntilStep("not read", () => reviews.FetchState.Value, () => Is.EqualTo(ReviewFetchState.Failed));
+            AddStep("the server is back", () => server.Refuse = null);
+            refresh();
+            AddAssert("the review is showing", () => reviews.Mode.Value == ReviewSessionMode.Viewing && reviews.Selected?.Id == 501);
+        }
+
         [Test]
         public void TestLeavingFromTheCopyShowsTheOwnCopy()
         {

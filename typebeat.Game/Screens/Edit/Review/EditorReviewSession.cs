@@ -429,6 +429,8 @@ namespace typebeat.Game.Screens.Edit.Review
 
             if (!isSignedIn || setId <= 0)
             {
+                forgetReviewToShow();
+
                 FailureMessage = null;
                 fetchState.Value = ReviewFetchState.Unavailable;
                 changed();
@@ -466,6 +468,8 @@ namespace typebeat.Game.Screens.Edit.Review
                 if (startAfterRefresh)
                     abandonPendingStart();
 
+                forgetReviewToShow();
+
                 FailureMessage = isNotFound(e) ? reviews_unavailable : messageFor(e);
                 fetchState.Value = ReviewFetchState.Failed;
                 changed();
@@ -477,6 +481,17 @@ namespace typebeat.Game.Screens.Edit.Review
             changed();
 
             api.Queue(request);
+        }
+
+        /// <summary>
+        /// Lets go of a review asked for (<see cref="ShowReview"/>) whose listing could not be read: shown on a later one, it
+        /// would end the placing or take over the editing the player went on with. An editor opened for the review still waits
+        /// for its first listing.
+        /// </summary>
+        private void forgetReviewToShow()
+        {
+            if (List != null)
+                reviewToShow = null;
         }
 
         private void onListLoaded(APIMapReviewList list)
@@ -591,7 +606,8 @@ namespace typebeat.Game.Screens.Edit.Review
         /// <summary>
         /// Shows one review's flags as picking it does (<see cref="Select"/>), and takes the editor to the first of them. The
         /// listing is read for it first, since the review may be newer than the one in hand; with no editor yet, the one the
-        /// next editor reads is waited for. A review that is gone by then shows nothing.
+        /// next editor reads is waited for. A review that is gone by then shows nothing, nor does one whose listing fails to load
+        /// in an editor that already has one.
         /// </summary>
         /// <param name="reviewId">The review to show.</param>
         /// <param name="withAnswered">Whether to turn <see cref="ShowAnswered"/> on for it. It is left as it is otherwise.</param>
