@@ -117,22 +117,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// AN INTER-WORD SPACE IS A CELL (backlog 269), and the space belongs to the LINE rather
-        /// than to the pair of words: a word whose successor is on the same line carries the
-        /// spacebar press after it, and a word ending its line does not, because what follows it is
-        /// a line break. So the same two words at the same two times rate differently depending on
-        /// whether the author put them on one line or two, and that is correct: on two lines the
-        /// player really does type one keystroke fewer.
-        ///
-        /// <para>FOUR WORDS RATHER THAN TWO, so the two layouts are clear to compare: one line of four
-        /// carries 3 spaces over the same timeline that four lines of one carry none, which is the
-        /// whole of the difference between the two ratings below.</para>
+        /// An inter-word space is a cell, and so is the line break that stands in for it, so the same four words at the
+        /// same times rate the same on one line as on four.
         /// </summary>
         [Test]
-        public void AnInterWordSpaceIsACellAndBelongsToItsLine()
+        public void AnInterWordSpaceAndALineBreakAreBothOneCell()
         {
             var oneLine = new[] { line(0, 4000, ("flame", 0, 1000), ("river", 1000, 2000), ("cider", 2000, 3000), ("amber", 3000, 4000)) };
-            var twoLines = new[]
+            var fourLines = new[]
             {
                 line(0, 1000, ("flame", 0, 1000)),
                 line(1000, 2000, ("river", 1000, 2000)),
@@ -142,8 +134,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(Shipped(oneLine), Is.EqualTo(2.1199807191856981).Within(1e-12), "23 cells: four words + the 3 spaces between them");
-                Assert.That(Shipped(twoLines), Is.EqualTo(1.8144651891518342).Within(1e-12), "20 cells: no space over a line break");
+                Assert.That(Shipped(oneLine), Is.EqualTo(2.03025087352606).Within(1e-12), "23 cells: four words + the 3 spaces between them");
+                Assert.That(Shipped(fourLines), Is.EqualTo(Shipped(oneLine)).Within(1e-12), "23 cells: four words + the 3 line breaks between them");
             });
         }
 
@@ -160,9 +152,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(Shipped(map, 0.75), Is.EqualTo(7.0942361340489963).Within(1e-12), "sr_ht");
-                Assert.That(Shipped(map), Is.EqualTo(9.1479110913862964).Within(1e-12), "difficulty_rating");
-                Assert.That(Shipped(map, 1.50), Is.EqualTo(13.179254698759967).Within(1e-12), "sr_dt");
+                Assert.That(Shipped(map, 0.75), Is.EqualTo(7.5416856010813813).Within(1e-12), "sr_ht");
+                Assert.That(Shipped(map), Is.EqualTo(9.5857601509930817).Within(1e-12), "difficulty_rating");
+                Assert.That(Shipped(map, 1.50), Is.EqualTo(14.031653105263103).Within(1e-12), "sr_dt");
             });
         }
 
@@ -182,7 +174,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             double noMod = Shipped(map);
             double doubleTime = Shipped(map, 1.50);
 
-            Assert.That(noMod, Is.EqualTo(8.495598923660129).Within(1e-9));
+            Assert.That(noMod, Is.EqualTo(9.5176395259925268).Within(1e-9));
             Assert.That(doubleTime, Is.GreaterThan(noMod * 1.3), "rate-adjusted ratings must not clamp at 10.00");
         }
 
@@ -408,14 +400,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(Shipped(big), Is.EqualTo(17.680993873799345).Within(1e-12));
-                Assert.That(Shipped(big, 1.50), Is.EqualTo(25.844677637677709).Within(1e-12));
-                Assert.That(Shipped(realistic), Is.EqualTo(4.710041288520376).Within(1e-12));
-                Assert.That(Shipped(mid, 0.75), Is.EqualTo(7.0942361340489963).Within(1e-12));
-                Assert.That(Shipped(mid), Is.EqualTo(9.1479110913862964).Within(1e-12));
-                Assert.That(Shipped(mid, 1.50), Is.EqualTo(13.179254698759967).Within(1e-12));
+                Assert.That(Shipped(big), Is.EqualTo(19.262990456371519).Within(1e-12));
+                Assert.That(Shipped(big, 1.50), Is.EqualTo(28.133640374600205).Within(1e-12));
+                Assert.That(Shipped(realistic), Is.EqualTo(5.3756012582249761).Within(1e-12));
+                Assert.That(Shipped(mid, 0.75), Is.EqualTo(7.5416856010813813).Within(1e-12));
+                Assert.That(Shipped(mid), Is.EqualTo(9.5857601509930817).Within(1e-12));
+                Assert.That(Shipped(mid, 1.50), Is.EqualTo(14.031653105263103).Within(1e-12));
                 // No mark and no capital in the pool, so the Literate stream is the same stream.
-                Assert.That(Shipped(mid, 1, literate: true), Is.EqualTo(9.1479110913862964).Within(1e-12));
+                Assert.That(Shipped(mid, 1, literate: true), Is.EqualTo(9.5857601509930817).Within(1e-12));
             });
         }
 

@@ -6,21 +6,21 @@ using System;
 namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 {
     /// <summary>
-    /// Fixed reference scales calibrated across the 878 ranked maps under difficulty v20 at 1.0x.
+    /// Fixed reference scales calibrated across 868 ranked maps under difficulty v21 at 1.0x.
     /// Complexity scales linearly between p99 no-mod and p01 Literate; Rhythm uses a square-root
     /// curve between the quietest non-zero no-mod map and p99 Hard Rock so typical maps spread
     /// cleanly across 1 to 10 while extreme outliers extend past 10 (only the visual bar caps at 1).
     /// </summary>
     internal static class DifficultyMetricScale
     {
-        // p99 easiest no-mod typability across the 878 ranked maps under difficulty v20.
-        internal const double MostTypableZ = 1.0079;
-        // p01 hardest Literate typability across the 878 ranked maps under difficulty v20.
-        internal const double LeastTypableLiterateZ = -1.2852;
+        // p99 easiest no-mod typability across 868 ranked maps under difficulty v21.
+        internal const double MostTypableZ = 0.8704;
+        // p01 hardest Literate typability across 868 ranked maps under difficulty v21.
+        internal const double LeastTypableLiterateZ = -1.5675;
         // Acetone - If You Only Knew [Easy], no mods (online map 637).
         internal const double LeastRhythmLoad = 2.3209808574674337e-06;
-        // p99 Hard Rock peak/whole-map rhythm load per second across the 878 ranked maps under difficulty v20.
-        internal const double MostHardRockRhythmLoad = 2.1380;
+        // p99 Hard Rock peak/whole-map rhythm load per second across 868 ranked maps under difficulty v21.
+        internal const double MostHardRockRhythmLoad = 1.8063;
 
         internal static double Complexity(double z)
             => Math.Max(0, 1 + 9 * (MostTypableZ - z) / (MostTypableZ - LeastTypableLiterateZ));

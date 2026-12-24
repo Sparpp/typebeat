@@ -1058,8 +1058,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// the typo tier is excluded from the numerator and the same play reads completion 0 and a
         /// D, which is what a play that typed none of the map should read.
         ///
-        /// <para>The MISS COUNT stays zero throughout, which is the property that must survive: pp
-        /// still prices this play through the mistype term, not the cleanliness term, because the
+        /// <para>The stored MISS COUNT stays zero throughout, which is the property that must survive: the
         /// player did reach and finish every character.</para>
         /// </summary>
         [Test]
@@ -1090,8 +1089,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(account.Rank, Is.EqualTo(ScoreRank.D));
 
                 // Still thirteen notes, and since backlog 213 every one of them is a MISS to pp: the
-                // play typed none of the map, so it prices through the cleanliness term at exponent
-                // 10 rather than reading as a clean map with thirteen recovered stumbles. The typo
+                // play typed none of the map, so it prices through the miss multiplier
+                // rather than reading as a clean map with thirteen recovered stumbles. The typo
                 // term is empty, because all thirteen keypresses went uncorrected.
                 Assert.That(notes.Notes, Is.EqualTo(13));
                 Assert.That(notes.Misses, Is.EqualTo(13));

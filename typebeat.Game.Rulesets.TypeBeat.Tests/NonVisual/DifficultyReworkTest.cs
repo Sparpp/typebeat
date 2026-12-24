@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
@@ -13,7 +14,7 @@ using typebeat.Game.Rulesets.TypeBeat.Objects;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
     /// <summary>
-    /// End-to-end behavioural invariants for the difficulty v20 rework:
+    /// End-to-end behavioural invariants for the difficulty v20 and v21 reworks:
     /// holds (short fast holds > long static holds), freestyle (anti-cheese vs patterned/interleaved),
     /// unified rhythm (no cross-break stitching, hold-release syncopation), and typability-based
     /// local repetition (asymmetric credit without global proportion distortion).
@@ -236,9 +237,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             double srRepFillerAndHard = LyricDifficulty.Compute(repeatedEasyFillerThenHard);
             double srUniqFillerAndHard = LyricDifficulty.Compute(uniqueEasyFillerThenHard);
 
+            // The same six lines with the repetition rules switched off, so only the repeats can differ.
+            static double withoutRepetition(LyricLine[] map) => LyricDifficulty.RateChunked(map, 1, false, LyricDifficulty.ShippedScores,
+                ChunkedEndurance.Live with { rep_typ_strength = 0, rep_typ_loop_strength = 0, rep_grace = 1e9 }).Report.Stars;
+
             Assert.Multiple(() =>
             {
-                Assert.That(srRepeatedHard, Is.LessThan(srUniqueHard), "repeating the hard section 6 times must reduce SR via typability relief & length credit");
+                Assert.That(srRepeatedHard, Is.LessThan(withoutRepetition(repeatedHard)), "repeating the hard section 6 times must reduce SR via typability relief & length credit");
+                Assert.That(srUniqueHard, Is.EqualTo(withoutRepetition(uniqueHard)).Within(srUniqueHard * 0.005), "lines that barely repeat must keep their rating");
                 Assert.That(srRepFillerAndHard, Is.EqualTo(srUniqFillerAndHard).Within(srUniqFillerAndHard * 0.05),
                     "repeating slow easy filler must not slash a unique hard section's SR the way a global proportion cut did");
             });
@@ -280,7 +286,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             Mod[] pg = { new TypeBeatModPolyglot() };
 
-            // 1. Japanese Polyglot scores word-spaced shortest romaji, not a collapsed spaceless super-word.
+            // 1. Japanese Polyglot scores the actual continuous spaceless keystroke stream (harder than
+            //    artificially spaced text due to cross-word bigrams and no spacebar resets) while avoiding
+            //    a naive single-super-word jargon cliff.
             var jpLine = new LyricLine
             {
                 RawText = "Anata no koe ga michishirube",
@@ -299,8 +307,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             };
             var jpPg = PolyglotDifficulty.LinesFor(new[] { jpLine }, pg, "japanese");
             var jpPgDetail = LyricDifficulty.ComputeDetail(jpPg);
-            Assert.That(jpPgDetail.TypabilityMeanZ, Is.GreaterThan(-1.2),
-                "word-spaced shortest romaji must not collapse into a -2.0 spaceless super-word penalty");
+            TypabilityIndex.TryScore("anatanokoegamitisirube", out var rawSpacelessScore);
+            TypabilityIndex.TryScore("anata no koe ga mitisirube", out var spacedScore);
+            Assert.Multiple(() =>
+            {
+                Assert.That(jpPgDetail.TypabilityMeanZ, Is.GreaterThan(TypabilityIndex.SoftClampZ(rawSpacelessScore.Z)),
+                    "continuous Japanese PG must not collapse all the way into the raw spaceless super-word cliff");
+                Assert.That(jpPgDetail.TypabilityMeanZ, Is.LessThan(TypabilityIndex.SoftClampZ(spacedScore.Z)),
+                    "continuous Japanese PG must rate less typable than artificially spaced romaji");
+            });
 
             // 2. Accented Latin (and combining marks) scores identical typability z to its unaccented ASCII equivalent.
             var plainLatin = new LyricLine
@@ -436,6 +451,103 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void JapanesePolyglotDoesNotInflateRhythmWindowsOrEmbeddedEnglish()
+        {
+            var pg = new Mod[] { new TypeBeatModPolyglot() };
+
+            // 1. Pure Japanese line: PG has fewer keypresses (no spaces + shorter romaji like "si"/"tu")
+            //    and must rate lower than romanized NM without inflating rhythm or giving free HR SR.
+            var jpLine = new LyricLine
+            {
+                RawText = "boku o tsuretette shimikonde shimau mae ni",
+                Original = "僕を連れてって浸み込んでしまう前に",
+                StartTime = 1000,
+                EndTime = 4200,
+                SingEndTime = 4000,
+                Units = new[]
+                {
+                    new TimedUnit { Text = "boku", Original = "僕", StartTime = 1000, EndTime = 1300 },
+                    new TimedUnit { Text = "o", Original = "を", StartTime = 1350, EndTime = 1600 },
+                    new TimedUnit { Text = "tsuretette", Original = "連れてって", StartTime = 1700, EndTime = 2300 },
+                    new TimedUnit { Text = "shimikonde", Original = "浸み込んで", StartTime = 2350, EndTime = 3150 },
+                    new TimedUnit { Text = "shimau", Original = "しまう", StartTime = 3200, EndTime = 3650 },
+                    new TimedUnit { Text = "mae", Original = "前", StartTime = 3700, EndTime = 3900 },
+                    new TimedUnit { Text = "ni", Original = "に", StartTime = 3900, EndTime = 4000 },
+                },
+            };
+
+            var nm = LyricDifficulty.ComputeDetail(new[] { jpLine });
+            var pgLines = PolyglotDifficulty.LinesFor(new[] { jpLine }, pg, "japanese");
+            var pgRes = LyricDifficulty.ComputeDetail(pgLines);
+            var pgHrRes = LyricDifficulty.ComputeDetail(pgLines, 1.0, false, LyricDifficulty.Live, LyricDifficulty.JudgementArm.HardRock);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(pgRes.Cells, Is.LessThan(nm.Cells), "Japanese PG needs fewer keypresses than romanized NM");
+                Assert.That(pgRes.Stars, Is.LessThan(nm.Stars), "fewer keypresses on Japanese PG must not inflate SR above NM");
+                Assert.That(pgRes.ComplexityMultiplier, Is.LessThan(nm.ComplexityMultiplier + 0.05),
+                    "Japanese PG must not create phantom per-keystroke rhythm inflation");
+                Assert.That(pgHrRes.Stars, Is.EqualTo(pgRes.Stars).Within(1e-9),
+                    "HR does not tighten Japanese kana timing windows in gameplay, so pure-Japanese PG HR adds no SR");
+            });
+
+            // 2. Embedded English line on a Japanese map must stay coalesced as whole words (not 1-char segments).
+            var mixedLine = new LyricLine
+            {
+                RawText = "doryoku mirai a beautiful star",
+                Original = "努力未来 a beautiful star",
+                StartTime = 1000,
+                EndTime = 4000,
+                SingEndTime = 3800,
+                Units = new[]
+                {
+                    new TimedUnit { Text = "doryoku", Original = "努力", StartTime = 1000, EndTime = 1600 },
+                    new TimedUnit { Text = "mirai", Original = "未来", StartTime = 1600, EndTime = 2100 },
+                    new TimedUnit { Text = "a", StartTime = 2200, EndTime = 2400 },
+                    new TimedUnit { Text = "beautiful", StartTime = 2400, EndTime = 3200 },
+                    new TimedUnit { Text = "star", StartTime = 3200, EndTime = 3800 },
+                },
+            };
+            var mixedPg = PolyglotDifficulty.LinesFor(new[] { mixedLine }, pg, "japanese");
+            var mixedWords = LyricDifficulty.BuildWords(mixedPg, 1.0, false);
+            Assert.That(mixedWords.Any(w => w.Token == "beautiful"), Is.True,
+                "embedded English words in a Japanese map must remain whole words rather than single-character segments");
+        }
+
+        [Test]
+        public void HardRockScalesWithProportionOfAddedTimingWindows()
+        {
+            // Fully subdivided (1-char words -> 100% point-timed on NM -> 0 added HR timing windows).
+            var allPoint = new[]
+            {
+                makeLine(0, ("a", 200, 250, null), ("b", 200, 250, null), ("c", 200, 250, null),
+                    ("d", 200, 250, null), ("e", 200, 250, null), ("f", 200, 250, null),
+                    ("g", 200, 250, null), ("h", 200, 250, null)),
+            };
+
+            // Un-subdivided long words (~17% NM window density -> ~83% added HR timing windows).
+            var unsubdivided = new[]
+            {
+                makeLine(0, ("wonderful", 900, 1000, null), ("mountains", 900, 1000, null),
+                    ("whispered", 900, 1000, null), ("something", 900, 1000, null)),
+            };
+
+            double allPointNm = LyricDifficulty.Compute(allPoint, 1.0, false, LyricDifficulty.Live, LyricDifficulty.JudgementArm.None);
+            double allPointHr = LyricDifficulty.Compute(allPoint, 1.0, false, LyricDifficulty.Live, LyricDifficulty.JudgementArm.HardRock);
+
+            double unsubNm = LyricDifficulty.Compute(unsubdivided, 1.0, false, LyricDifficulty.Live, LyricDifficulty.JudgementArm.None);
+            double unsubHr = LyricDifficulty.Compute(unsubdivided, 1.0, false, LyricDifficulty.Live, LyricDifficulty.JudgementArm.HardRock);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(allPointHr, Is.EqualTo(allPointNm).Within(1e-9),
+                    "a map already 100% point-timed on NM gains zero HR boost");
+                Assert.That(unsubHr / unsubNm, Is.GreaterThan(1.07),
+                    "an un-subdivided map gains a substantial proportional HR SR boost");
+            });
+        }
+
+        [Test]
         public void LocalTypabilityRepetitionSoftensRepeatedLines()
         {
             string[] repeatedTexts = Enumerable.Repeat("zephyr quartz sphinx jukebox", 12).ToArray();
@@ -472,6 +584,225 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     "repeated occurrences lift local typability z (cognitive relief)");
                 Assert.That(repDetail.UniqueMemorizableCharacters, Is.LessThan(uniqDetail.UniqueMemorizableCharacters),
                     "repeated map carries far fewer unique memorizable characters for FL/RE");
+            });
+        }
+
+        [TestCase("japanese", "kodoku", "孤独", "michishirube", "道しるべ")]
+        [TestCase("spanish", "corazon", "corazón", "jamas", "jamás")]
+        public void RepeatedLinesAreEasedUnderPolyglotToo(string language, string first, string firstOriginal, string second, string secondOriginal)
+        {
+            LyricLine[] repeated(int count) => Enumerable.Range(0, count).Select(l => new LyricLine
+            {
+                RawText = $"{first} {second}",
+                Original = $"{firstOriginal} {secondOriginal}",
+                StartTime = l * 2000,
+                EndTime = l * 2000 + 1900,
+                SingEndTime = l * 2000 + 1900,
+                Units = new[]
+                {
+                    new TimedUnit { Text = first, Original = firstOriginal, StartTime = l * 2000, EndTime = l * 2000 + 900 },
+                    new TimedUnit { Text = second, Original = secondOriginal, StartTime = l * 2000 + 950, EndTime = l * 2000 + 1900 },
+                },
+            }).ToArray();
+
+            double meanZ(double strength) => LyricDifficulty.RateChunked(PolyglotDifficulty.LinesFor(repeated(30), new Mod[] { new TypeBeatModPolyglot() }, language), 1, false,
+                LyricDifficulty.ShippedScores, ChunkedEndurance.Live with { rep_typ_strength = strength, rep_typ_loop_strength = strength }).TypabilityMeanZ;
+
+            Assert.That(meanZ(0.5), Is.GreaterThan(meanZ(0) + 0.05));
+        }
+
+        [Test]
+        public void SplittingALyricOverMoreLinesDoesNotChangeItsRating()
+        {
+            string[] words = { "never", "gonna", "give", "you", "up", "never", "gonna", "let", "you", "down", "making", "every", "single", "line", "break", "fast" };
+
+            LyricLine[] buildSplit(int wordsPerLine, double gapMs)
+            {
+                var lines = new List<LyricLine>();
+                double t = 0;
+
+                for (int i = 0; i < words.Length; i += wordsPerLine)
+                {
+                    var slice = words.Skip(i).Take(wordsPerLine).ToArray();
+                    var units = new List<TimedUnit>();
+                    double ls = t;
+
+                    for (int w = 0; w < slice.Length; w++)
+                    {
+                        units.Add(new TimedUnit { Text = slice[w], StartTime = t, EndTime = t + 350 });
+                        t += 350 + (w == slice.Length - 1 ? gapMs : 100);
+                    }
+
+                    lines.Add(new LyricLine { RawText = string.Join(" ", slice), Units = units, StartTime = ls, EndTime = units[^1].EndTime, SingEndTime = units[^1].EndTime });
+                }
+
+                return lines.ToArray();
+            }
+
+            var oneLine = LyricDifficulty.ComputeDetail(buildSplit(words.Length, 100));
+
+            Assert.Multiple(() =>
+            {
+                foreach (int wordsPerLine in new[] { 1, 2, 4, 8 })
+                {
+                    var split = LyricDifficulty.ComputeDetail(buildSplit(wordsPerLine, 100));
+                    Assert.That(split.Stars, Is.EqualTo(oneLine.Stars).Within(1e-9), $"{wordsPerLine} words a line: the line break costs what the space did");
+                    Assert.That(split.TypabilityMeanZ, Is.EqualTo(oneLine.TypabilityMeanZ).Within(1e-9), $"{wordsPerLine} words a line: typability reads across the break");
+                }
+
+                Assert.That(LyricDifficulty.Compute(buildSplit(1, 2500)), Is.LessThan(oneLine.Stars), "a real pause between lines still makes the map easier");
+            });
+        }
+
+        [Test]
+        public void TextThatIsNearlyAllOneLoopIsEasedMoreThanOrdinaryRepetition()
+        {
+            string[] verse =
+            {
+                "bright velvet harbor lantern", "silver canyon meadow bridge", "crimson kettle orchard shadow", "marble compass winter signal",
+                "golden pebble cedar mirror", "purple anchor thunder willow", "copper whistle forest canyon", "scarlet feather mountain river",
+            };
+            string[] chorus = Enumerable.Repeat("dancing under neon lights", 30).ToArray();
+
+            static double eased(string[] texts, double loopStrength) => LyricDifficulty.Compute(lyrics(texts))
+                                                                        / LyricDifficulty.RateChunked(lyrics(texts), 1, false, LyricDifficulty.ShippedScores,
+                                                                            ChunkedEndurance.Live with { rep_typ_loop_strength = loopStrength }).Report.Stars;
+
+            double ordinary = ChunkedEndurance.Live.rep_typ_strength;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(eased(chorus, ordinary), Is.LessThan(0.999), "a map that is nothing but one loop gets extra relief");
+                Assert.That(eased(verse.Concat(chorus).ToArray(), ordinary), Is.EqualTo(1).Within(1e-9), "a repeated chorus between verses does not");
+            });
+        }
+
+        [Test]
+        public void SpeedingUpAHoldMapNeverSuddenlyMakesItEasier()
+        {
+            string[] pool = { "flame", "river", "cider", "amber", "otter", "nudge", "vivid", "query" };
+
+            // Each word's last letter is held until 80 ms before the next word, so its release passes from a separate
+            // action to part of the next press somewhere between 1.0x and 1.8x.
+            var map = Enumerable.Range(0, 12).Select(l => makeLine(l * 1800, Enumerable.Range(0, 4).Select(w =>
+            {
+                string text = pool[(l * 4 + w) % pool.Length];
+                double start = l * 1800 + w * 450;
+                return (text, 450.0, 450.0, (WordHold?)new WordHold(text.Length - 1, start + 250, start + 370));
+            }).ToArray())).ToArray();
+
+            // With a single cut-off between the two cases this map lost 11% of its rating between 1.23x and 1.24x.
+            double highest = 0;
+
+            for (int percent = 80; percent <= 180; percent++)
+            {
+                double stars = LyricDifficulty.Compute(map, percent / 100.0);
+                Assert.That(stars, Is.GreaterThan(highest * 0.99), $"the rating fell by {percent}% speed");
+                highest = Math.Max(highest, stars);
+            }
+        }
+
+        [Test]
+        public void EmptyMapsRateZeroWithoutDifficultCharacters()
+        {
+            foreach (var map in new[] { Array.Empty<LyricLine>(), new[] { new LyricLine { RawText = "", StartTime = 0, EndTime = 1000, SingEndTime = 1000, Units = Array.Empty<TimedUnit>() } } })
+            {
+                var rating = LyricDifficulty.ComputeDetail(map);
+                Assert.That(rating.Stars, Is.Zero);
+                Assert.That(rating.DifficultCharacters, Is.Zero);
+            }
+        }
+
+        [Test]
+        public void AnEasyIntroAddsFewDifficultCharacters()
+        {
+            string[] hard = { "cryptic rhythm sprints", "jagged quartz glyphs", "swirling phantom sparks", "bright velvet harbor", "marble compass winter", "copper whistle forest" };
+            string[] easy = { "slow walk home", "warm rain falls", "soft wind blows", "calm sky turns", "long road leads", "quiet night rests" };
+
+            static LyricLine[] build(IEnumerable<(string text, double wordMs)> items)
+            {
+                var lines = new List<LyricLine>();
+                double t = 0;
+
+                foreach (var (text, wordMs) in items)
+                {
+                    lines.Add(makeLine(t, text.Split(' ').Select(w => (w, wordMs, wordMs, (WordHold?)null)).ToArray()));
+                    t += 3 * wordMs + 100;
+                }
+
+                return lines.ToArray();
+            }
+
+            var hardPart = Enumerable.Range(0, 60).Select(i => (hard[i % hard.Length], 350.0)).ToList();
+            var hardOnly = LyricDifficulty.ComputeDetail(build(hardPart));
+            var withIntro = LyricDifficulty.ComputeDetail(build(Enumerable.Range(0, 20).Select(i => (easy[i % easy.Length], 1500.0)).Concat(hardPart)));
+
+            Assert.That(withIntro.DifficultCharacters - hardOnly.DifficultCharacters, Is.LessThan(0.3 * (withIntro.Cells - hardOnly.Cells)));
+        }
+
+        [Test]
+        public void PriorEffortNervesWeightsLateBurstAboveOpeningBurstAndStaysMonotonic()
+        {
+            string[] burstTexts =
+            {
+                "cryptic rhythm sprints across keyboard",
+                "jagged quartz glyphs blaze through",
+                "swirling phantom sparks collide fast",
+            };
+
+            string[] fillerPool =
+            {
+                "slow walk home today", "warm rain falls down", "soft wind blows near", "calm sky turns blue",
+                "long road leads back", "quiet night rests now", "bright moon shines on", "deep sea sleeps still",
+                "sweet song plays low", "old clock ticks slow", "green hill stands tall", "white cloud drifts past",
+            };
+
+            static LyricLine[] buildSequence(IEnumerable<(string text, double wordMs)> items, double startOffsetMs = 0)
+            {
+                var lines = new List<LyricLine>();
+                double t = startOffsetMs;
+
+                foreach (var (text, wordMs) in items)
+                {
+                    string[] toks = text.Split(' ');
+                    var units = toks.Select((tok, i) => new TimedUnit
+                    {
+                        Text = tok,
+                        StartTime = t + i * wordMs,
+                        EndTime = t + (i + 1) * wordMs,
+                    }).ToArray();
+
+                    double span = toks.Length * wordMs;
+                    lines.Add(new LyricLine { RawText = text, StartTime = t, EndTime = t + span, SingEndTime = t + span, Units = units });
+                    t += span + 200;
+                }
+
+                return lines.ToArray();
+            }
+
+            var fillerItems = Enumerable.Range(0, 60).Select(i => (fillerPool[i % fillerPool.Length], 500.0)).ToList();
+            var burstItems = burstTexts.Select(b => (b, 200.0)).ToList();
+
+            var burstAtStart = buildSequence(burstItems.Concat(fillerItems));
+            var burstAtEnd = buildSequence(fillerItems.Concat(burstItems));
+            var burstAfterSilence = buildSequence(burstItems.Concat(fillerItems), startOffsetMs: 120000);
+            var steadyBase = buildSequence(fillerItems.Take(20));
+            var steadyExtended = buildSequence(fillerItems.Take(40));
+
+            double srStart = LyricDifficulty.Compute(burstAtStart);
+            double srEnd = LyricDifficulty.Compute(burstAtEnd);
+            double srSilence = LyricDifficulty.Compute(burstAfterSilence);
+            double srSteadyBase = LyricDifficulty.RateChunked(steadyBase, 1, false, LyricDifficulty.NoScores, ChunkedEndurance.Live).Report.Stars;
+            double srSteadyExt = LyricDifficulty.RateChunked(steadyExtended, 1, false, LyricDifficulty.NoScores, ChunkedEndurance.Live).Report.Stars;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(srEnd, Is.GreaterThan(srStart * 1.03),
+                    "a burst reached after 1,200+ chars of prior material must rate noticeably higher than the same burst at the start");
+                Assert.That(srSilence, Is.EqualTo(srStart).Within(1e-9),
+                    "leading instrumental silence must not add prior-effort nerves credit");
+                Assert.That(srSteadyExt, Is.GreaterThan(srSteadyBase),
+                    "continuing at the same pace must strictly raise star rating under causal prior-effort weighting");
             });
         }
 

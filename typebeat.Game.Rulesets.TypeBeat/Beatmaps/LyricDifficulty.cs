@@ -93,6 +93,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             public readonly double DemandCells;
             public readonly double FreestyleDemandCells;
             public readonly double NoveltyRank;
+
+            /// <summary>How many times the word's text already appeared earlier in the map, on average over its 8-character shingles.</summary>
+            public readonly double PriorRepeats;
+            public readonly bool IsJapaneseKana;
             public readonly int LineIndex;
             public readonly string Token;
 
@@ -120,7 +124,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             public double End => Start + Span;
 
             public Word(double start, double span, double cells, int lineIndex, string token, double[]? groups, double z, bool scored, double[]? groupEnds = null, double extraInputs = 0,
-                        double[]? repeats = null, double demandCells = -1, double noveltyRank = 1, HoldSpan[]? holds = null, double freestyleDemandCells = 0)
+                        double[]? repeats = null, double demandCells = -1, double noveltyRank = 1, HoldSpan[]? holds = null, double freestyleDemandCells = 0,
+                        double priorRepeats = 0, bool isJapaneseKana = false)
             {
                 Start = start;
                 Span = span;
@@ -128,6 +133,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 DemandCells = demandCells >= 0 ? demandCells : cells;
                 FreestyleDemandCells = Math.Max(0, freestyleDemandCells);
                 NoveltyRank = noveltyRank;
+                PriorRepeats = priorRepeats;
+                IsJapaneseKana = isJapaneseKana;
                 LineIndex = lineIndex;
                 Token = token;
                 Groups = groups;
@@ -138,6 +145,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 Repeats = repeats;
                 Holds = holds;
             }
+
+            /// <summary>The same word with another typability reading or extra ordinary cells.</summary>
+            public Word With(double? z = null, bool? scored = null, double extraCells = 0)
+                => new Word(Start, Span, Cells + extraCells, LineIndex, Token, Groups, z ?? Z, scored ?? Scored, GroupEnds, ExtraInputs, Repeats,
+                    DemandCells + extraCells, NoveltyRank, Holds, FreestyleDemandCells, PriorRepeats, IsJapaneseKana);
         }
 
         private readonly struct Interval
@@ -163,8 +175,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             public required double Stars { get; init; }
 
             /// <summary>
-            /// THE DIFFICULT CHARACTERS: the chunked axis's LengthCharacters, every weighted
-            /// character credited by how close its window's strain sits to the map's own score.
+            /// THE DIFFICULT CHARACTERS a miss is priced against: every weighted character, weighted
+            /// again by how hard its section is for the map (see
+            /// <see cref="ChunkedEndurance.Report.DifficultCharacters"/>).
             /// </summary>
             public required double DifficultCharacters { get; init; }
 
@@ -855,11 +868,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// the normalized default non-freestyle text stream. Also computes the map's unique
         /// memorizable character count for FL/RE scaling.
         /// </summary>
-        private static (List<double[]> Decay, List<double[]> Rank, double UniqueMemorizableCharacters) ComputeLocalNovelty(
+        private static (List<double[]> Repeats, List<double[]> Rank, double UniqueMemorizableCharacters) ComputeLocalNovelty(
             IReadOnlyList<LyricLine> orderedLines,
             ChunkedEndurance.Settings settings)
         {
-            var wordDecay = new List<double[]>(orderedLines.Count);
+            var wordRepeats = new List<double[]>(orderedLines.Count);
             var wordRank = new List<double[]>(orderedLines.Count);
             var sb = new StringBuilder();
             var owners = new List<(int LineIdx, int TokenIdx)>();
@@ -867,11 +880,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             for (int li = 0; li < orderedLines.Count; li++)
             {
                 string[] tokens = orderedLines[li].RawText.Split(' ');
-                var dec = new double[tokens.Length];
+                var rep = new double[tokens.Length];
                 var rnk = new double[tokens.Length];
-                Array.Fill(dec, 1.0);
                 Array.Fill(rnk, 1.0);
-                wordDecay.Add(dec);
+                wordRepeats.Add(rep);
                 wordRank.Add(rnk);
 
                 for (int ti = 0; ti < tokens.Length; ti++)
@@ -899,10 +911,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             int k = Math.Max(1, settings.rep_shingle_len);
 
             if (full.Length == 0)
-                return (wordDecay, wordRank, 0);
+                return (wordRepeats, wordRank, 0);
 
             if (full.Length < k)
-                return (wordDecay, wordRank, full.Length);
+                return (wordRepeats, wordRank, full.Length);
 
             var seenCounts = new Dictionary<string, int>(StringComparer.Ordinal);
             var charPriorSum = new double[full.Length];
@@ -943,12 +955,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 double excess = Math.Max(0.0, avgPrior - settings.rep_grace);
                 double decay = Math.Exp(-excess / tau);
 
-                wordDecay[key.Item1][key.Item2] = decay;
+                wordRepeats[key.Item1][key.Item2] = avgPrior;
                 wordRank[key.Item1][key.Item2] = settings.rep_rank_floor + (1.0 - settings.rep_rank_floor) * decay;
             }
 
             double uniqueChars = Math.Min(full.Length, seenCounts.Count + k - 1);
-            return (wordDecay, wordRank, uniqueChars);
+            return (wordRepeats, wordRank, uniqueChars);
         }
 
         /// <summary>
@@ -1023,6 +1035,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             double durationSeconds = (t1 - t0) / 1000.0;
 
             int nb = Math.Max(1, (int)Math.Ceiling((t1 - t0) / settings.bin_ms) + 1);
+
+            // The pace readout counts what is typed, so it is read before line breaks are charged. Same
+            // timeline as TargetWpm, so the two cannot disagree about where a word's cells sit.
+            BuildTimeline(words, t0, nb, literate, rate, settings, out double[] typed, out _, out _, out _, out _, out _);
+            double targetWpm = ChunkedEndurance.TargetWpm(new ChunkedEndurance.Timeline(words, t0, nb, settings.bin_ms, typed), settings, TargetWindowSeconds, MinimumWindowChars);
+
+            if (TypabilityIndex.Strength > 0 && scores == ShippedScores && !lines.Any(l => PolyglotDifficulty.TypabilityFor(l) != null))
+                readTypability(words, literate, settings);
+
+            easeRepeats(words, settings);
+            chargeLineBreaks(words, settings);
+
             BuildTimeline(words, t0, nb, literate, rate, settings, out double[] pre, out double[] preDemand, out double[] preNov, out double[] preTypWeight, out double[] preZ, out double[] preScored);
 
             // Typability applies strictly to non-freestyle text (freestyle never enters numerator or denominator).
@@ -1065,10 +1089,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 ChunkedEndurance.BuildShiftPrefix(words, t0, nb, literate, settings),
                 preDemand, preNov);
 
-            // Read off the very timeline the rating lays out, so the readout and the rating cannot
-            // disagree about where a word's cells sit (see TargetWpm).
-            double targetWpm = ChunkedEndurance.TargetWpm(timeline, settings, TargetWindowSeconds, MinimumWindowChars);
-
             IReadOnlyList<ChunkedEndurance.RunSpan>? baseRuns = null;
 
             bool modShapedPlay = literate || settings.complexity_mod != ChunkedEndurance.mod_none;
@@ -1092,7 +1112,113 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 WholeMapTypabilityMultiplier = wholeMapMultiplier,
             };
 
-            return new ChunkedRating(report, pre[nb], durationSeconds, meanZ, scoredFraction, applies, targetWpm, uniqueMemChars);
+            return new ChunkedRating(report, typed[nb], durationSeconds, meanZ, scoredFraction, applies, targetWpm, uniqueMemChars);
+        }
+
+        private static string typedStream(string text, bool literate)
+            => (literate ? text : Typeability.ToDefaultStream(text)).Replace("&", string.Empty);
+
+        /// <summary>
+        /// The raw z of a text from its default and authored spellings, either of which may be missing. Under Literate
+        /// the Shift surcharge already charges capitals and the marks are cells of their own, so only 35% of the
+        /// authored spelling's extra difficulty is added on top.
+        /// </summary>
+        private static double blendLiterate(double? defaultZ, double? authoredZ)
+            => defaultZ is double plain
+                ? plain + 0.35 * Math.Min(0.0, (authoredZ ?? plain) - plain)
+                : authoredZ ?? 0;
+
+        /// <summary>
+        /// Gives every word the typability of the <see cref="ChunkedEndurance.Settings.typability_context_words"/> words
+        /// around it. A line break does not end the context, only a real pause does, so where a mapper splits the lyrics
+        /// does not change how hard the text reads.
+        /// </summary>
+        private static void readTypability(List<Word> words, bool literate, ChunkedEndurance.Settings settings)
+        {
+            int size = Math.Max(1, settings.typability_context_words);
+            string[] plain = words.Select(w => typedStream(w.Token, false)).ToArray();
+            string[]? authored = literate ? words.Select(w => typedStream(w.Token, true)).ToArray() : null;
+            var known = new Dictionary<string, double?>(StringComparer.Ordinal);
+
+            double? score(string[] texts, int from, int to)
+            {
+                string text = TypabilityIndex.Normalise(string.Join(' ', texts, from, to - from));
+
+                if (!known.TryGetValue(text, out double? z))
+                    known[text] = z = TypabilityIndex.TryScore(text, out TypabilityIndex.Score read) ? read.Z : null;
+
+                return z;
+            }
+
+            for (int start = 0, end; start < words.Count; start = end)
+            {
+                end = start + 1;
+
+                while (end < words.Count && words[end].Start - words[end - 1].End <= settings.continuity_break_ms)
+                    end++;
+
+                for (int i = start; i < end; i++)
+                {
+                    if (string.IsNullOrWhiteSpace(plain[i]) && (authored == null || string.IsNullOrWhiteSpace(authored[i])))
+                        continue;
+
+                    int from = Math.Clamp(i - size / 2, start, Math.Max(start, end - size));
+                    int to = Math.Min(end, from + size);
+                    double? plainZ = score(plain, from, to), authoredZ = authored == null ? null : score(authored, from, to);
+                    bool scored = plainZ.HasValue || authoredZ.HasValue;
+
+                    words[i] = words[i].With(z: scored ? TypabilityIndex.SoftClampZ(blendLiterate(plainZ, authoredZ)) : 0, scored: scored);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Makes heavily repeated text a little easier to type: nothing for the first few repeats, then smoothly more
+        /// (see <see cref="ChunkedEndurance.Settings.rep_typ_strength"/>).
+        /// </summary>
+        private static void easeRepeats(List<Word> words, ChunkedEndurance.Settings settings)
+        {
+            if (!(settings.rep_typ_base_boost > 0) || !(settings.rep_typ_tau > 0))
+                return;
+
+            double ease(Word w) => 1 - Math.Exp(-Math.Max(0, w.PriorRepeats - settings.rep_typ_grace) / settings.rep_typ_tau);
+
+            double typed = 0, repeated = 0;
+
+            foreach (Word w in words)
+            {
+                double cells = Math.Max(0, w.Cells - w.FreestyleDemandCells);
+                typed += cells;
+                repeated += cells * ease(w);
+            }
+
+            if (!(repeated > 0))
+                return;
+
+            double looped = Math.Clamp((repeated / typed - settings.rep_typ_loop_from) / Math.Max(1e-9, settings.rep_typ_loop_to - settings.rep_typ_loop_from), 0, 1);
+            double strength = settings.rep_typ_strength + (settings.rep_typ_loop_strength - settings.rep_typ_strength) * looped * looped * (3 - 2 * looped);
+
+            for (int i = 0; i < words.Count; i++)
+            {
+                Word w = words[i];
+                double relief = ease(w);
+
+                if (!w.Scored || relief <= 0)
+                    continue;
+
+                double lift = strength * (settings.rep_typ_base_boost + settings.rep_typ_hard_relief * Math.Max(0.0, -w.Z)) * relief;
+                words[i] = w.With(z: TypabilityIndex.SoftClampZ(w.Z + lift), scored: true);
+            }
+        }
+
+        /// <summary>Charges the last word of a line for moving to the next one, unless a real pause separates them.</summary>
+        private static void chargeLineBreaks(List<Word> words, ChunkedEndurance.Settings settings)
+        {
+            for (int i = 0; i + 1 < words.Count; i++)
+            {
+                if (words[i].LineIndex != words[i + 1].LineIndex && words[i + 1].Start - words[i].End <= settings.continuity_break_ms)
+                    words[i] = words[i].With(extraCells: settings.line_break_cells);
+            }
         }
 
         /// <summary>
@@ -1113,7 +1239,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             return new ModelResult
             {
                 Stars = Math.Max(rating.Report.Stars, 0),
-                DifficultCharacters = rating.Report.LengthCharacters,
+                DifficultCharacters = rating.Report.DifficultCharacters,
                 Fill = 1 - Math.Exp(-rating.Report.LengthCharacters / settings.chars),
                 Cells = rating.Cells,
                 DurationSeconds = rating.DurationSeconds,
@@ -1150,12 +1276,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         {
             _ = beatLengthAt;
             double spanFloorMs = settings.span_ms;
-            bool isShippedScores = ReferenceEquals(scores, (LyricScoreSource)ShippedScores) || scores == ShippedScores;
+            bool isShippedScores = scores == ShippedScores;
+            // Shipped scores are read word by word in context afterwards (see readTypability), except on a map Polyglot projected.
+            bool scoresByLine = !isShippedScores || lines.Any(l => PolyglotDifficulty.TypabilityFor(l) != null);
 
             // Order lines chronologically by their words (never by line display boundary) so local
             // repetition novelty is strictly chronological regardless of storage order.
             var orderedLines = lines.OrderBy(LineOrderTime).ToList();
-            var (wordDecay, wordNovRank, uniqueChars) = ComputeLocalNovelty(orderedLines, settings);
+            var (wordRepeats, wordNovRank, uniqueChars) = ComputeLocalNovelty(orderedLines, settings);
             uniqueMemorizableCharacters = uniqueChars;
 
             var words = new List<Word>();
@@ -1227,12 +1355,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                             groups[g + 1] = boundaries[g] / rate;
                     }
 
-                    if (!hasScoreResult)
+                    if (scoresByLine && !hasScoreResult)
                     {
-                        PolyglotDifficulty.LineTypability? polyTyp = isShippedScores ? PolyglotDifficulty.TypabilityFor(line) : null;
-
-                        if (polyTyp != null)
+                        if (isShippedScores)
                         {
+                            PolyglotDifficulty.LineTypability polyTyp = PolyglotDifficulty.TypabilityFor(line)
+                                ?? new PolyglotDifficulty.LineTypability(typedStream(line.RawText, false), typedStream(line.RawText, true), PolyglotDifficulty.TypabilityMode.Standard);
+
                             if (TypabilityIndex.Strength > 0)
                             {
                                 bool hasDef, hasLit;
@@ -1246,6 +1375,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                                     if (literate)
                                     {
                                         hasLit = TypabilityModel.TryScoreCyrillic(polyTyp.LiterateText, polyTyp.LiterateOriginals ?? polyTyp.LiterateText, out TypabilityModel.Reading lRead);
+                                        if (hasLit) litZ = lRead.Z;
+                                    }
+                                    else
+                                    {
+                                        hasLit = false;
+                                    }
+                                }
+                                else if (polyTyp.Mode == PolyglotDifficulty.TypabilityMode.JapaneseContinuous)
+                                {
+                                    hasDef = TypabilityModel.TryScoreContinuous(polyTyp.DefaultText, polyTyp.DefaultOriginals ?? polyTyp.DefaultText, out TypabilityModel.Reading dRead);
+                                    if (hasDef) defZ = dRead.Z;
+
+                                    if (literate)
+                                    {
+                                        hasLit = TypabilityModel.TryScoreContinuous(polyTyp.LiterateText, polyTyp.LiterateOriginals ?? polyTyp.LiterateText, out TypabilityModel.Reading lRead);
                                         if (hasLit) litZ = lRead.Z;
                                     }
                                     else
@@ -1269,69 +1413,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                                     }
                                 }
 
-                                if (literate)
-                                {
-                                    scored = hasLit || hasDef;
-                                    double rawZ = (hasLit && hasDef)
-                                        ? (defZ + 0.35 * Math.Min(0.0, litZ - defZ))
-                                        : (hasLit ? litZ : (hasDef ? defZ : 0));
-                                    lineZ = scored ? TypabilityIndex.SoftClampZ(rawZ) : 0;
-                                }
-                                else
-                                {
-                                    scored = hasDef;
-                                    lineZ = scored ? TypabilityIndex.SoftClampZ(defZ) : 0;
-                                }
+                                scored = hasLit || hasDef;
+                                lineZ = scored ? TypabilityIndex.SoftClampZ(blendLiterate(hasDef ? defZ : null, hasLit ? litZ : null)) : 0;
                             }
                         }
                         else
                         {
-                            string typedText = (literate ? line.RawText : Typeability.ToDefaultStream(line.RawText)).Replace("&", string.Empty);
-
-                            if (isShippedScores)
-                            {
-                                if (literate)
-                                {
-                                    // Under Literate, ShiftSurcharge already charges every Shift press and
-                                    // punctuation marks add cells directly. Blend 35% of the extra orthographic
-                                    // z-drop onto the default-stream biomechanical z so Shift isn't double-charged.
-                                    string defText = Typeability.ToDefaultStream(line.RawText).Replace("&", string.Empty);
-                                    bool hasLit = TypabilityIndex.Strength > 0 && TypabilityIndex.TryScore(typedText, out TypabilityIndex.Score litScore);
-                                    bool hasDef = TypabilityIndex.Strength > 0 && TypabilityIndex.TryScore(defText, out TypabilityIndex.Score defScore);
-                                    scored = hasLit || hasDef;
-                                    double rawZ = (hasLit && hasDef)
-                                        ? (defScore.Z + 0.35 * Math.Min(0.0, litScore.Z - defScore.Z))
-                                        : (hasLit ? litScore.Z : (hasDef ? defScore.Z : 0));
-                                    lineZ = scored ? TypabilityIndex.SoftClampZ(rawZ) : 0;
-                                }
-                                else
-                                {
-                                    scored = TypabilityIndex.Strength > 0 && TypabilityIndex.TryScore(typedText, out TypabilityIndex.Score score);
-                                    lineZ = scored ? TypabilityIndex.SoftClampZ(score.Z) : 0;
-                                }
-                            }
-                            else
-                            {
-                                scored = scores(typedText, out lineZ);
-                            }
+                            scored = scores(typedStream(line.RawText, literate), out lineZ);
                         }
 
                         hasScoreResult = true;
                     }
 
-                    // Local typability-based repetition relief (cognitive/reading relief, not physical WPM cut).
-                    // Pure freestyle tokens are rhythmic patterns rather than memorized text, so novelty stays 1.
+                    // Pure freestyle tokens are rhythmic patterns rather than text, so they never repeat.
                     bool pureFreestyle = chars == 0 && freestyle > 0;
-                    double decay = (!pureFreestyle && li < wordDecay.Count && j < wordDecay[li].Length) ? wordDecay[li][j] : 1.0;
+                    double repeats = (!pureFreestyle && li < wordRepeats.Count && j < wordRepeats[li].Length) ? wordRepeats[li][j] : 0;
                     double novRank = (!pureFreestyle && li < wordNovRank.Count && j < wordNovRank[li].Length) ? wordNovRank[li][j] : 1.0;
-                    double unitZ = lineZ;
-
-                    if (!pureFreestyle && scored && settings.rep_typ_base_boost > 0 && decay < 1.0)
-                    {
-                        double repProgress = Math.Clamp(1.0 - decay, 0.0, 1.0);
-                        double zLift = (settings.rep_typ_base_boost + settings.rep_typ_hard_relief * Math.Max(0.0, -lineZ)) * repProgress;
-                        unitZ = TypabilityIndex.SoftClampZ(lineZ + zLift);
-                    }
 
                     wordIndices[j] = words.Count;
 
@@ -1401,7 +1498,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                         li,
                         token,
                         groups,
-                        pureFreestyle ? 0 : unitZ,
+                        pureFreestyle ? 0 : lineZ,
                         !pureFreestyle && scored,
                         groupEnds,
                         j < line.Units.Count ? PolyglotDifficulty.ExtraInputs(line.Units[j]) : 0,
@@ -1409,7 +1506,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                         demandCells: cellMass + doubleTapDemand,
                         noveltyRank: novRank,
                         holds: holds,
-                        freestyleDemandCells: fsBaseMass));
+                        freestyleDemandCells: fsBaseMass,
+                        priorRepeats: repeats));
                 }
 
                 if (!literate)
@@ -1420,10 +1518,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             for (int i = 0; i < words.Count; i++)
             {
                 if (literate && i + 1 < words.Count && words[i + 1].LineIndex == words[i].LineIndex)
-                {
-                    Word w = words[i];
-                    words[i] = new Word(w.Start, w.Span, w.Cells + 1, w.LineIndex, w.Token, w.Groups, w.Z, w.Scored, w.GroupEnds, w.ExtraInputs, w.Repeats, w.DemandCells + 1, w.NoveltyRank, w.Holds, w.FreestyleDemandCells);
-                }
+                    words[i] = words[i].With(extraCells: 1);
             }
 
             // Smart freestyle demand weighting: uniform freestyle spam stays at settings.freestyle (0.25),
@@ -1522,7 +1617,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                         if (extraDemand > 0)
                         {
                             words[i] = new Word(w.Start, w.Span, w.Cells, w.LineIndex, w.Token, w.Groups, w.Z, w.Scored,
-                                w.GroupEnds, w.ExtraInputs, w.Repeats, w.DemandCells + extraDemand, w.NoveltyRank, w.Holds, fsMass);
+                                w.GroupEnds, w.ExtraInputs, w.Repeats, w.DemandCells + extraDemand, w.NoveltyRank, w.Holds, fsMass, w.PriorRepeats, w.IsJapaneseKana);
                         }
                     }
                 }
@@ -1546,15 +1641,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     }
 
                     double trailing = word.Cells - segments.Sum(s => s.Text.Length);
+                    double extraDemand = Math.Max(0, word.DemandCells - word.Cells);
+                    double segTotalLen = Math.Max(1.0, segments.Sum(s => s.Text.Length));
 
                     for (int j = 0; j < segments.Count; j++)
                     {
                         var segment = segments[j];
                         double segCells = segment.Text.Length + (j == segments.Count - 1 ? trailing : 0);
+                        double segDemand = segCells + extraDemand * (segment.Text.Length / segTotalLen);
+                        // Each Japanese kana is one timing window in gameplay (first key anchored,
+                        // subsequent keys free in the kana span), and coalesced non-Japanese words
+                        // are single words. Leaving groups null avoids turning every individual
+                        // romaji keystroke into a separate timing window and rhythmic event.
                         expanded.Add(new Word(segment.Start / rate, Math.Max(segment.End - segment.Start, spanFloorMs) / rate,
                             segCells, word.LineIndex, segment.Text,
-                            segment.Targets.Select(t => t / rate).ToArray(), word.Z, word.Scored,
-                            demandCells: segCells, noveltyRank: word.NoveltyRank));
+                            null, word.Z, word.Scored,
+                            demandCells: segDemand, noveltyRank: word.NoveltyRank,
+                            priorRepeats: word.PriorRepeats, isJapaneseKana: segment.IsJapaneseKana));
                     }
                 }
 
@@ -1598,10 +1701,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
                 int index = wordIndices[owner >= 0 ? owner : firstWord];
 
-                Word word = words[index];
-                words[index] = new Word(word.Start, word.Span, word.Cells + 1, word.LineIndex,
-                    word.Token, word.Groups, word.Z, word.Scored, word.GroupEnds, word.ExtraInputs, word.Repeats,
-                    word.DemandCells + 1, word.NoveltyRank, word.Holds, word.FreestyleDemandCells);
+                words[index] = words[index].With(extraCells: 1);
             }
         }
 

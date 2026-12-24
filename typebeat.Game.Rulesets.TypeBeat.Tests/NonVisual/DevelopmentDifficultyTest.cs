@@ -25,11 +25,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var ruleset = new TypeBeatRuleset();
             var beatmap = new TestWorkingBeatmap(new TypeBeatBeatmap());
             var calculator = new TypeBeatDifficultyCalculator(ruleset.RulesetInfo, beatmap);
-            Assert.That(calculator.Version, Is.EqualTo(20));
+            Assert.That(calculator.Version, Is.EqualTo(21));
         }
 
-        [TestCase(1, 5.0769334380555868)]
-        [TestCase(2, 9.7819586658968589)]
+        [TestCase(1, 5.6123910705082443)]
+        [TestCase(2, 10.754186671060566)]
         public void WholeMapWindowsMatchTheSandboxAtDifferentRates(double rate, double stars)
         {
             var report = LyricDifficulty.RateChunked(steady(100), rate, false, LyricDifficulty.NoScores,
@@ -51,7 +51,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void ExactWholeMapWindowIsScoredEvenWhenNoSamplePlacementMatchesItsEdges()
         {
             var report = LyricDifficulty.RateChunked(steady(75), 1, false, LyricDifficulty.NoScores,
-                ChunkedEndurance.Development with { complexity_strength = 0 }).Report;
+                ChunkedEndurance.Development with { complexity_strength = 0, nerves_base = 1, nerves_lift = 0 }).Report;
             // Sample centres are offset by 187.5 ms; none can centre a 180-second window on this map.
             Assert.That(report.WholeMapWindow.Seconds, Is.EqualTo(180));
             Assert.That(report.HardestWindow.StartMs, Is.EqualTo(report.WholeMapWindow.StartMs));
