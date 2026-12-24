@@ -113,6 +113,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }));
         }
 
+        /// <summary>
+        /// Chat outside rooms and the scroll speed do not exist here: a row for them could be bound and never did anything,
+        /// and held its key against the actions that do.
+        /// </summary>
+        [Test]
+        public void TestActionsThatDoNothingHaveNoRow()
+        {
+            GlobalAction[] dead = { GlobalAction.ToggleChat, GlobalAction.IncreaseScrollSpeed, GlobalAction.DecreaseScrollSpeed };
+
+            AddStep("an install from before still has them saved", () => realm.Write(r =>
+            {
+                foreach (var action in dead.Where(a => !r.All<RealmKeyBinding>().AsEnumerable().Any(b => b.RulesetName == null && b.ActionInt == (int)a)))
+                    r.Add(new RealmKeyBinding(action, new KeyCombination(InputKey.F8)));
+            }));
+
+            AddAssert("no rows for them", () => rows().Any(r => r.Action is GlobalAction action && dead.Contains(action)), () => Is.False);
+
+            foreach (var neighbour in new[] { GlobalAction.ToggleNowPlaying, GlobalAction.SaveReplay })
+            {
+                AddAssert($"none of them conflicts with {neighbour}", () => rows().Single(r => r.Action is GlobalAction action && action == neighbour)
+                                                                                 .GetAllSectionBindings().Any(b => dead.Contains((GlobalAction)b.ActionInt)), () => Is.False);
+            }
+        }
+
         private IEnumerable<KeyBindingRow> rows() => panel.ChildrenOfType<KeyBindingRow>();
 
         private KeyBindingRow? rowFor(TypeBeatAction action) => rows().SingleOrDefault(r => r.Action is TypeBeatAction bound && bound == action);
