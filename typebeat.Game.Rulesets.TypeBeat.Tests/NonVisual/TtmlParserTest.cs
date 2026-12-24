@@ -288,6 +288,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             {
                 Assert.That(TtmlParser.LooksLikeTtml(syllable_timed), Is.True);
                 Assert.That(TtmlParser.LooksLikeTtml("<?xml version=\"1.0\"?><tt xmlns=\"http://www.w3.org/ns/ttml\"/>"), Is.True);
+                Assert.That(TtmlParser.LooksLikeTtml("<?xml version=\"1.0\"?>\n<!-- subtitles -->\n<tt:tt xmlns:tt=\"http://www.w3.org/ns/ttml\"/>"), Is.True);
+                Assert.That(TtmlParser.LooksLikeTtml("<ttm:agent/>"), Is.False);
+                Assert.That(TtmlParser.LooksLikeTtml("<html><tt:tt/></html>"), Is.False);
                 Assert.That(TtmlParser.LooksLikeTtml("[00:01.00] hello\n[00:03.00] world"), Is.False);
                 Assert.That(TtmlParser.LooksLikeTtml("hello world"), Is.False);
                 Assert.That(TtmlParser.LooksLikeTtml(""), Is.False);

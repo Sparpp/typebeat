@@ -9,6 +9,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
@@ -235,8 +236,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     return true;
             }
 
-            return false;
+            return prefixed_root.IsMatch(content);
         }
+
+        // A root carrying a namespace prefix ("<tt:tt ...>"), after any XML declaration, comments and doctype.
+        private static readonly Regex prefixed_root = new Regex(@"\A\s*(?:<\?.*?\?>\s*|<!--.*?-->\s*|<!DOCTYPE[^>]*>\s*)*<[\w.-]+:tt[\s/>]",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.Singleline);
 
         /// <summary>
         /// "SS.mmm", "MM:SS.mmm" or "HH:MM:SS.mmm" -> milliseconds. Every segment is a plain
