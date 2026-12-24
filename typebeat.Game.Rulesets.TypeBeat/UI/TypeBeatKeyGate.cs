@@ -267,8 +267,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             if (route.Gesture == TypeBeatAction.SelectBackToTypo)
                 return TypeBeatKeyOutcome.SelectBackToTypo;
 
+            // One press gives up one line: held down, it would go on through the lines after it.
             if (route.Gesture == TypeBeatAction.SkipLine)
-                return TypeBeatKeyOutcome.SkipLine;
+                return route.Press.Repeat ? TypeBeatKeyOutcome.Swallow : TypeBeatKeyOutcome.SkipLine;
 
             return null;
         }
@@ -311,10 +312,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             //
             // The newline space stays on the KEY (backlog 383): whether it is taken decides
             // whether the press falls through, and only the engine can answer that, now.
+            //
+            // A key still held from before (the space that skipped the last word, the Enter that
+            // closed the line before) closes nothing: one press is one newline.
             var key = route.Press.Key;
 
             if (line.ManualNewlines && (key == Key.Space || key == Key.Enter || key == Key.KeypadEnter))
-                return TypeBeatKeyOutcome.NewLine;
+                return route.Press.Repeat ? TypeBeatKeyOutcome.Swallow : TypeBeatKeyOutcome.NewLine;
 
             // AND BY TYPING (the typed-through era bit): a typeable letter hands the line on
             // here rather than falling through to the global bindings, so the caret can be

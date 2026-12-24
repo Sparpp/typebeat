@@ -52,6 +52,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private LyricLine recordedLine = null!;
         private LyricLine trailingLine = null!;
 
+        /// <summary>The lines the next load uses in place of the long one, for the tests that need others.</summary>
+        private (string text, int start, int sungUntil, int end)[]? otherLines;
+
         protected override Ruleset CreatePlayerRuleset() => new TypeBeatRuleset();
 
         private Configuration.TypeBeatRulesetConfigManager config
@@ -66,6 +69,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// </summary>
         public override void SetUpSteps()
         {
+            AddStep("the long line", () => otherLines = null);
             AddStep("word skipping off", () => config.SetValue(Configuration.TypeBeatRulesetSetting.SpaceSkipsWord, false));
 
             // AUTOMATIC NEWLINES, declared for the same reason: the game now ships with
@@ -116,6 +120,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             beatmap.BeatmapInfo.Ruleset = ruleset;
             beatmap.BeatmapInfo.Metadata.Artist = "Test";
             beatmap.BeatmapInfo.Metadata.Title = "WordInput";
+
+            if (otherLines != null)
+            {
+                foreach (var (text, start, sungUntil, end) in otherLines)
+                {
+                    string[] words = text.Split(' ');
+                    double wordLength = (double)(sungUntil - start) / words.Length;
+
+                    beatmap.HitObjects.Add(new TypeBeatHitObject
+                    {
+                        StartTime = start,
+                        LineIndex = beatmap.HitObjects.Count,
+                        Line = new LyricLine
+                        {
+                            RawText = text,
+                            StartTime = start,
+                            EndTime = end,
+                            SingEndTime = sungUntil,
+                            Units = words.Select((word, i) => new TimedUnit { Text = word, StartTime = start + i * wordLength, EndTime = start + (i + 1) * wordLength }).ToArray(),
+                        },
+                        Granularity = TimingGranularity.Word,
+                    });
+                }
+
+                return beatmap;
+            }
 
             recordedLine = new LyricLine
             {
@@ -687,6 +717,38 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("and moved nothing", () => engine.CaretIndex == 8);
 
             AddAssert("the recorded run re-derives to the live one", reDerivedMatchesLive);
+        }
+
+        /// <summary>One press of Enter is one newline: held down, it does not go on to give up the line it landed on.</summary>
+        [Test]
+        public void TestHoldingEnterGivesUpNoFurtherLine()
+        {
+            double pressedAt = 0;
+
+            AddStep("two lines close together, closed by hand", () =>
+            {
+                otherLines = new[] { ("ab", 0, 4000, 4000), ("cd", 4000, 600000, 600000) };
+                config.SetValue(Configuration.TypeBeatRulesetSetting.ManualNewlines, true);
+            });
+            reloadWithoutFletcher();
+            waitForLine();
+
+            type("ab");
+            AddUntilStep("the next line may be typed", () => engine.LastUpdateTime > 3000);
+
+            AddStep("hold Enter", () =>
+            {
+                pressedAt = engine.LastUpdateTime!.Value;
+                InputManager.PressKey(Key.Enter);
+            });
+            AddUntilStep("for longer than a key takes to repeat", () => engine.LastUpdateTime > pressedAt + 600);
+            AddStep("let go", () => InputManager.ReleaseKey(Key.Enter));
+
+            AddAssert("the next line is there to be typed", () => engine.ActiveLineIndex == 1 && engine.CaretIndex == 0);
+            AddAssert("one newline was recorded", () => frames.Count(f => f.IsEnter), () => Is.EqualTo(1));
+
+            AddStep("a second press", () => InputManager.Key(Key.Enter));
+            AddAssert("gives that line up", () => engine.CaretIndex, () => Is.EqualTo(2));
         }
 
         /// <summary>

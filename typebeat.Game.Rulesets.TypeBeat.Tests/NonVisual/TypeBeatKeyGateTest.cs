@@ -164,6 +164,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(decide(latin, finished with { NewlineOnTypedLetter = false }, press(Key.A)), Is.EqualTo(TypeBeatKeyOutcome.FallThrough));
         }
 
+        [TestCase(Key.Enter)]
+        [TestCase(Key.KeypadEnter)]
+        [TestCase(Key.Space)]
+        public void AHeldKeyClosesOrSkipsOneLineOnly(Key key)
+        {
+            Assert.That(decide(latin, finished, press(key, repeat: true)), Is.EqualTo(TypeBeatKeyOutcome.Swallow));
+
+            if (key != Key.Space)
+            {
+                Assert.That(decide(latin, finished, press(key, TypeBeatAction.SkipLine, repeat: true)), Is.EqualTo(TypeBeatKeyOutcome.Swallow));
+                Assert.That(decide(latin, typing, press(key, TypeBeatAction.SkipLine, repeat: true)), Is.EqualTo(TypeBeatKeyOutcome.Swallow));
+            }
+        }
+
         [Test]
         public void ALiveSelectionSuspendsTheFinishedLine()
         {
