@@ -43,6 +43,9 @@ namespace typebeat.Game.Screens.Play
         /// </summary>
         private long? token;
 
+        /// <summary>The waits in milliseconds before a lost token request is repeated. The first repeat only follows a change of the API host.</summary>
+        private static readonly int[] token_retry_waits = { 0, 1000, 2000 };
+
         [Resolved]
         private IAPIProvider api { get; set; }
 
@@ -164,21 +167,28 @@ namespace typebeat.Game.Screens.Play
             }
 
             string routeWhenSent = api.Endpoints.APIUrl;
+            long asked = Environment.TickCount64;
             var failure = runTokenRequest(req);
 
-            // If that attempt is what moved the session on to the fallback API host, the token was
-            // lost to a route the game has now abandoned, and the play would go unsubmitted for a
-            // reason that has already stopped being true. One repeat, on the new host, with a fresh
-            // request (a completed one can never fire again).
-            if (failure != null && FailureClassifier.TOKEN_FAILOVER.Matches(failure) && api.Endpoints.APIUrl != routeWhenSent)
+            foreach (int wait in token_retry_waits)
             {
-                var retry = CreateTokenRequest();
+                // If that attempt is what moved the session on to the fallback API host, the token was
+                // lost to a route the game has now abandoned, and the play would go unsubmitted for a
+                // reason that has already stopped being true: one repeat at once, on the new host.
+                // A server that is restarting, or a connection that was away for a moment, gets the short
+                // waits, while the loader is still there. Never later: the server counts the play's time
+                // from its token.
+                bool again = wait == 0
+                    ? FailureClassifier.TOKEN_FAILOVER.Matches(failure) && api.Endpoints.APIUrl != routeWhenSent
+                    : FailureClassifier.RESEND.Matches(failure) && api.State.Value == APIState.Online && Environment.TickCount64 - asked < 10000;
 
-                if (retry != null)
-                {
-                    Logger.Log($"Score submission token retrieval failed on {routeWhenSent}, retrying on {api.Endpoints.APIUrl}");
-                    failure = runTokenRequest(retry);
-                }
+                // A fresh request each time, as a completed one can never fire again.
+                if (!again || CreateTokenRequest() is not { } retry)
+                    continue;
+
+                Logger.Log($"Score submission token retrieval failed on {routeWhenSent} ({failure.Message}), trying again in {wait} ms on {api.Endpoints.APIUrl}");
+                Thread.Sleep(wait);
+                failure = runTokenRequest(retry);
             }
 
             if (failure != null)
@@ -489,10 +499,11 @@ namespace typebeat.Game.Screens.Play
         /// fire again. Each attempt's handlers close over their own request, so nothing here depends
         /// on telling two in-flight requests apart.
         ///
-        /// A server that is restarting answers with a gateway error for a while. The results do not wait for that: the
-        /// play counts as not submitted for them, and is sent again in the background until the server is back.
+        /// A server that is restarting answers with a gateway error for a while, and a connection that dropped gives no answer
+        /// at all. The results do not wait for that: the play counts as not submitted for them, and is sent again in the
+        /// background until the server is back.
         /// </remarks>
-        private void queueSubmission(Score score, string routeWhenSent, bool isRetry, int gatewayRound = 1)
+        private void queueSubmission(Score score, string routeWhenSent, bool isRetry, int round = 1)
         {
             var request = CreateSubmissionRequest(score, token.Value);
 
@@ -523,11 +534,19 @@ namespace typebeat.Game.Screens.Play
                 if (!isRetry && ApiHostSelector.ShouldRetryOnNewHost(e, routeWhenSent, api.Endpoints.APIUrl))
                 {
                     Logger.Log($"Score submission failed on {routeWhenSent}, retrying on {api.Endpoints.APIUrl} (id: {token.Value})");
-                    queueSubmission(score, api.Endpoints.APIUrl, isRetry: true, gatewayRound);
+                    queueSubmission(score, api.Endpoints.APIUrl, isRetry: true, round);
                     return;
                 }
 
-                if (UploadRetryPolicy.ShouldRetryGatewayAfter(gatewayRound, e) && isPlayerSignedIn())
+                // The server takes each token once: an earlier attempt arrived, and only its answer was lost.
+                if ((isRetry || round > 1) && e is APIException && e.Message == @"invalid token")
+                {
+                    Logger.Log($"Score submission had arrived before (token:{token.Value})");
+                    scoreSubmissionSource.TrySetResult(false);
+                    return;
+                }
+
+                if (round < UploadRetryPolicy.MAX_GATEWAY_ROUNDS && FailureClassifier.RESEND.Matches(e) && isPlayerSignedIn())
                 {
                     resubmitLater(e).FireAndForget();
                     scoreSubmissionSource.TrySetResult(false);
@@ -541,13 +560,13 @@ namespace typebeat.Game.Screens.Play
 
             async Task resubmitLater(Exception e)
             {
-                double delay = UploadRetryPolicy.DelayBeforeGatewayRound(gatewayRound + 1);
+                double delay = UploadRetryPolicy.DelayBeforeGatewayRound(round + 1);
 
-                Logger.Log($"Score submission met a gateway error ({e.Message}), trying again in {delay:N0} ms (id: {token.Value})");
+                Logger.Log($"Score submission got no answer from the server ({e.Message}), trying again in {delay:N0} ms (id: {token.Value})");
                 await Task.Delay(TimeSpan.FromMilliseconds(delay)).ConfigureAwait(false);
 
                 if (isPlayerSignedIn())
-                    queueSubmission(score, api.Endpoints.APIUrl, isRetry, gatewayRound + 1);
+                    queueSubmission(score, api.Endpoints.APIUrl, isRetry, round + 1);
                 else
                     giveUp(e);
             }

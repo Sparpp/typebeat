@@ -6,8 +6,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Logging;
 using osu.Framework.Testing;
 using osuTK.Input;
 using typebeat.Game.Beatmaps;
@@ -29,7 +31,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
     /// A finished play is on this computer before the server is asked to take it, holds what the server answered afterwards, and is sent
-    /// again when the server was only restarting.
+    /// again when the server was only restarting or the connection away for a moment. Its token is asked for again likewise.
     /// </summary>
     [HeadlessTest]
     public partial class TestSceneScoreSubmission : PlayerTestScene
@@ -51,6 +53,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private DummyAPIAccess api => (DummyAPIAccess)API;
 
         private readonly List<SubmitSoloScoreRequest> sent = new List<SubmitSoloScoreRequest>();
+
+        private int tokensAsked;
+
+        /// <summary>What the first requests for a token end in.</summary>
+        private Exception[] tokenFailures = Array.Empty<Exception>();
+
         private Guid beatmapId;
 
         [TearDownSteps]
@@ -58,6 +66,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             base.TearDownSteps();
             AddStep("sign back in", () => api.LocalUser.Value = new APIUser { Id = DummyAPIAccess.DUMMY_USER_ID, Username = "Local user" });
+            AddStep("tokens for everyone", () => tokenFailures = Array.Empty<Exception>());
         }
 
         [Test]
@@ -129,6 +138,67 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("which still find the replay", () => ((ResultsScreen)Stack.CurrentScreen).ChildrenOfType<ScoreDownloadTracker>().Select(t => t.State.Value), () => Is.Not.Empty.And.All.EqualTo(DownloadState.LocallyAvailable));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ADroppedConnectionIsTriedAgain(bool flushed)
+        {
+            play(r =>
+            {
+                if (sent.Count == 1)
+                    r.TriggerFailure(flushed ? new APIAccess.WebRequestFlushedException(APIState.Failing) : new HttpRequestException("Connection reset"));
+                else
+                    succeed(r);
+            });
+
+            AddUntilStep("sent again", () => sent.Count == 2);
+            assertRecorded();
+        }
+
+        [Test]
+        public void APlayWhoseAnswerWasLostIsSentOnceMore()
+        {
+            var errors = new List<string>();
+            void collect(LogEntry entry)
+            {
+                if (entry.Level >= LogLevel.Error)
+                    errors.Add(entry.Message);
+            }
+
+            AddStep("listen for errors", () => Logger.NewEntry += collect);
+            play(r => r.TriggerFailure(sent.Count == 1
+                ? new HttpRequestException("Connection reset")
+                : new APIException("invalid token", null, HttpStatusCode.UnprocessableEntity)));
+
+            AddUntilStep("sent again", () => sent.Count == 2);
+            AddWaitStep("wait", 10);
+            AddStep("stop listening", () => Logger.NewEntry -= collect);
+            AddAssert("no error shown", () => errors, () => Is.Empty);
+            AddAssert("no third time", () => sent.Count, () => Is.EqualTo(2));
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        public void ALostTokenIsAskedForAgain(int failures)
+        {
+            AddStep("no answer at first", () => tokenFailures = new Exception[] { new WebException("BadGateway"), new HttpRequestException("Connection reset") }.Take(failures).ToArray());
+            play(succeed);
+
+            AddAssert("asked again", () => tokensAsked, () => Is.EqualTo(failures + 1));
+            assertRecorded();
+        }
+
+        [Test]
+        public void ARefusedTokenIsNotAskedForAgain()
+        {
+            AddStep("refused", () => tokenFailures = new Exception[] { new APIException("outdated client", null, HttpStatusCode.UnprocessableEntity), null! });
+            start(succeed);
+            finish();
+
+            AddUntilStep("results shown", () => Stack.CurrentScreen is ResultsScreen);
+            AddAssert("asked once", () => tokensAsked, () => Is.EqualTo(1));
+            AddAssert("nothing sent", () => sent, () => Is.Empty);
+        }
+
         [Test]
         public void APlayIsNotSentForSomeoneElse()
         {
@@ -176,12 +246,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("server", () =>
             {
                 sent.Clear();
+                tokensAsked = 0;
                 api.HandleRequest = req =>
                 {
                     switch (req)
                     {
                         case CreateSoloScoreRequest token:
-                            token.TriggerSuccess(new APIScoreToken { ID = 5 });
+                            if (tokensAsked++ < tokenFailures.Length)
+                                token.TriggerFailure(tokenFailures[tokensAsked - 1]);
+                            else
+                                token.TriggerSuccess(new APIScoreToken { ID = 5 });
                             return true;
 
                         case SubmitSoloScoreRequest submission:

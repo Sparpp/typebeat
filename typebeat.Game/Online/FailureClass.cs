@@ -56,8 +56,7 @@ namespace typebeat.Game.Online
         WebGateway = 1 << 5,
 
         /// <summary>
-        /// Any other <see cref="WebException"/>: the framework's idle timeout, a request queued while logged out,
-        /// or a non-gateway status that did not decode into an <see cref="APIException"/>.
+        /// Any other <see cref="WebException"/>: the framework's idle timeout, or a request queued while logged out.
         /// </summary>
         WebOther = 1 << 6,
 
@@ -87,8 +86,14 @@ namespace typebeat.Game.Online
         /// </summary>
         Stalled = 1 << 11,
 
+        /// <summary>
+        /// A <see cref="WebException"/> for a non-gateway status that did not decode into an <see cref="APIException"/>:
+        /// the server answered.
+        /// </summary>
+        WebVerdict = 1 << 12,
+
         AnyApi = ApiVerdict | ApiGateway | ApiNoStatus,
 
-        AnyWeb = WebGateway | WebOther,
+        AnyWeb = WebGateway | WebOther | WebVerdict,
     }
 }
