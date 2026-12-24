@@ -1511,10 +1511,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     SyllableSplits = splitsFromPipes(tokens[i], u.SyllableBoundaries.Count + 1, u.SyllableSplits, wordPipes),
                     Pauses = carryPausesAcrossText(u, tokens[i]),
                 };
-            }).Select((unit, i) => OriginalLyricSubdivisions.CarryExplicit(source[i], unit)).ToArray();
+            }).Select((unit, i) => OriginalLyricSubdivisions.CarryExplicit(source[i], withKeptHolds(source[i], unit))).ToArray();
 
             authored = any;
             return units;
+        }
+
+        /// <summary>
+        /// <paramref name="retyped"/> with the holds of <paramref name="word"/> whose letter is in the beginning or the end that both spellings
+        /// share (a capital is the same letter), as long as the new word can play them. Every other hold is gone with its letter.
+        /// </summary>
+        private static TimedUnit withKeptHolds(TimedUnit word, TimedUnit retyped)
+        {
+            string old = word.Text, text = retyped.Text;
+
+            if (word.Objects.Holds.Count == 0 || retyped.Objects.Holds.Count > 0 || old == text)
+                return retyped;
+
+            int shorter = Math.Min(old.Length, text.Length);
+            int beginning = 0, end = 0;
+
+            while (beginning < shorter && sameLetter(old[beginning], text[beginning]))
+                beginning++;
+
+            while (end < shorter - beginning && sameLetter(old[^(end + 1)], text[^(end + 1)]))
+                end++;
+
+            var holds = word.Objects.Holds.Where(h => h.Char < beginning || h.Char >= old.Length - end)
+                            .Select(h => h.Char < beginning ? h : h with { Char = h.Char + text.Length - old.Length }).ToArray();
+
+            var kept = HeldWord.UsableHolds(retyped.WithObjects(retyped.Objects with { Holds = holds }));
+            return kept.Count == 0 ? retyped : retyped.WithObjects(retyped.Objects with { Holds = kept });
+
+            static bool sameLetter(char a, char b) => char.ToLowerInvariant(a) == char.ToLowerInvariant(b);
         }
 
         /// <summary>
