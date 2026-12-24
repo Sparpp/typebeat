@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using osu.Framework.Bindables;
 
 namespace typebeat.Game.Configuration
@@ -31,6 +32,9 @@ namespace typebeat.Game.Configuration
         /// the moment the gate opened. A gate that FORCES a value (the pace colour gradient pinned to 0
         /// while approach bars are on) must hold its pin against a write made with the gate lifted, as the
         /// gradient does (Gameplay presets lift gates the same way, with values that are not defaults).</para>
+        ///
+        /// <para>A setting another part of the game has taken over with a lease (the open skin editor) is left alone: only the
+        /// lease can write it, and it gets the player's value back when that ends.</para>
         /// </summary>
         public static int Reset<TLookup>(IEnumerable<KeyValuePair<TLookup, IBindable>> store, Func<TLookup, bool> keep)
             where TLookup : struct, Enum
@@ -59,7 +63,7 @@ namespace typebeat.Game.Configuration
 
             foreach (var bindable in pending)
             {
-                if (isDefault(bindable))
+                if (isDefault(bindable) || isLeased(bindable))
                     continue;
 
                 setDisabled(bindable, false);
@@ -73,6 +77,21 @@ namespace typebeat.Game.Configuration
 
         private static bool isDefault(IBindable bindable) =>
             (bool)bindable.GetType().GetProperty(nameof(Bindable<int>.IsDefault))!.GetValue(bindable)!;
+
+        // For a disabled bindable, as in LiveGameplaySetting.IsLeased: a second lease is refused before anything changes, and
+        // one that is given and returned at once changes nothing either.
+        private static bool isLeased(IBindable bindable)
+        {
+            try
+            {
+                ((ILeasedBindable)bindable.GetType().GetMethod(nameof(Bindable<int>.BeginLease))!.Invoke(bindable, new object[] { false })!).Return();
+                return false;
+            }
+            catch (TargetInvocationException e) when (e.InnerException is InvalidOperationException)
+            {
+                return true;
+            }
+        }
 
         private static void setDisabled(IBindable bindable, bool disabled) =>
             bindable.GetType().GetProperty(nameof(Bindable<int>.Disabled))!.SetValue(bindable, disabled);

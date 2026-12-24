@@ -633,6 +633,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             game.SetValue(OsuSetting.HUDVisibilityMode, HUDVisibilityMode.Never);
             game.SetValue(OsuSetting.DimLevel, 0.9);
+            ruleset.SetValue(TypeBeatRulesetSetting.LineSpacing, 150f);
 
             using (new SkinEditorLikeLease(game))
             {
@@ -641,7 +642,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     game.ResetToDefaults();
                     ruleset.ResetToDefaults();
                 });
+
+                Assert.That(ruleset.GetBindable<float>(TypeBeatRulesetSetting.LineSpacing).IsDefault, Is.True);
+                Assert.That(game.Get<bool>(OsuSetting.BeatmapSkins), Is.False, "the lease still holds beatmap skins");
             }
+
+            Assert.That(game.Get<bool>(OsuSetting.BeatmapSkins), Is.True);
 
             Assert.That(presets.Current.Value, Is.SameAs(presets.Minimal));
             Assert.That(coveredAreDefault(), Is.True);
@@ -875,25 +881,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// What SkinEditorOverlay does to HUD visibility while it is open: binds its own copy, leases it
-        /// (reverting on return) and holds it at Always. Disposing returns the lease.
+        /// What SkinEditorOverlay does to HUD visibility and beatmap skins while it is open: binds its own copies, leases them
+        /// (reverting on return) and holds them at Always and off. Disposing returns the leases.
         /// </summary>
         private sealed class SkinEditorLikeLease : IDisposable
         {
             private readonly Bindable<HUDVisibilityMode> copy = new Bindable<HUDVisibilityMode>();
             private readonly LeasedBindable<HUDVisibilityMode> lease;
+            private readonly Bindable<bool> beatmapSkins = new Bindable<bool>();
+            private readonly LeasedBindable<bool> beatmapSkinsLease;
 
             public SkinEditorLikeLease(OsuConfigManager config)
             {
                 config.BindWith(OsuSetting.HUDVisibilityMode, copy);
                 lease = copy.BeginLease(true);
                 lease.Value = HUDVisibilityMode.Always;
+
+                config.BindWith(OsuSetting.BeatmapSkins, beatmapSkins);
+                beatmapSkinsLease = beatmapSkins.BeginLease(true);
+                beatmapSkinsLease.Value = false;
             }
 
             public void Dispose()
             {
                 lease.Return();
                 copy.UnbindAll();
+                beatmapSkinsLease.Return();
+                beatmapSkins.UnbindAll();
             }
         }
 
