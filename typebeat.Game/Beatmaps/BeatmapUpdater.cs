@@ -44,13 +44,20 @@ namespace typebeat.Game.Beatmaps
 
         public void Process(BeatmapSetInfo beatmapSet, MetadataLookupScope lookupScope = MetadataLookupScope.LocalCacheFirst)
         {
+            // Outside of the write (unless the caller is in one already): every other write waits for that one, and this waits for the server.
+            var onlineMetadata = lookupScope == MetadataLookupScope.None ? null : metadataLookup.LookUp(beatmapSet, lookupScope == MetadataLookupScope.OnlineFirst);
+
             beatmapSet.Realm!.Write(_ =>
             {
+                // Deleted while the server was asked.
+                if (!beatmapSet.IsValid)
+                    return;
+
                 // Before we use below, we want to invalidate.
                 workingBeatmapCache.Invalidate(beatmapSet);
 
-                if (lookupScope != MetadataLookupScope.None)
-                    metadataLookup.Update(beatmapSet, lookupScope == MetadataLookupScope.OnlineFirst);
+                if (onlineMetadata != null)
+                    metadataLookup.Apply(beatmapSet, onlineMetadata);
 
                 foreach (BeatmapInfo beatmap in beatmapSet.Beatmaps)
                 {

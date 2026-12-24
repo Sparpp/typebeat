@@ -16,6 +16,7 @@ using typebeat.Game.Database;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
 using typebeat.Game.Overlays.Notifications;
+using Realms;
 
 namespace typebeat.Game.Overlays.Settings.Sections.Maintenance
 {
@@ -280,11 +281,22 @@ namespace typebeat.Game.Overlays.Settings.Sections.Maintenance
                 updateAllButton.Text = MaintenanceSettingsStrings.CheckingBeatmapsForUpdates(i + 1, ids.Count);
                 Guid id = ids[i];
 
-                await Task.Run(() => realm.Write(r =>
+                await Task.Run(() =>
                 {
-                    if (r.Find<BeatmapSetInfo>(id) is BeatmapSetInfo set && !set.DeletePending)
-                        lookup.Update(set, preferOnlineFetch: true);
-                })).ConfigureAwait(true);
+                    // Asked before the write starts: every other write, the update thread's too, waits for that one.
+                    var results = realm.Run(r => find(r) is BeatmapSetInfo set ? lookup.LookUp(set, preferOnlineFetch: true) : null);
+
+                    if (results == null)
+                        return;
+
+                    realm.Write(r =>
+                    {
+                        if (find(r) is BeatmapSetInfo set)
+                            lookup.Apply(set, results);
+                    });
+                }).ConfigureAwait(true);
+
+                BeatmapSetInfo? find(Realm r) => r.Find<BeatmapSetInfo>(id) is BeatmapSetInfo set && !set.DeletePending ? set : null;
             }
         }
 

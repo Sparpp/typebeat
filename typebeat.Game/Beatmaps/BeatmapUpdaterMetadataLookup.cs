@@ -38,12 +38,19 @@ namespace typebeat.Game.Beatmaps
         /// </remarks>
         /// <param name="beatmapSet">The beatmap set to update. Updates will be applied directly (so a transaction should be started if this instance is managed).</param>
         /// <param name="preferOnlineFetch">Whether metadata from an online source should be preferred. If <c>true</c>, the local cache will be skipped to ensure the freshest data state possible.</param>
-        public void Update(BeatmapSetInfo beatmapSet, bool preferOnlineFetch)
-        {
-            if (beatmapSet.KeepsOnlineIds)
-                return;
+        public void Update(BeatmapSetInfo beatmapSet, bool preferOnlineFetch) => Apply(beatmapSet, LookUp(beatmapSet, preferOnlineFetch));
 
-            var lookupResults = new List<OnlineBeatmapMetadata?>();
+        /// <summary>
+        /// The first half of <see cref="Update"/>: asks the sources about every difficulty of a set and changes nothing. Each question can
+        /// wait seconds for a server, so where there is a choice this runs outside of a database write.
+        /// </summary>
+        /// <returns>The answers for <see cref="Apply"/>, by difficulty. One that no source answered for is absent; null is a map that is not online.</returns>
+        public IReadOnlyDictionary<(Guid id, string md5), OnlineBeatmapMetadata?> LookUp(BeatmapSetInfo beatmapSet, bool preferOnlineFetch)
+        {
+            var results = new Dictionary<(Guid, string), OnlineBeatmapMetadata?>();
+
+            if (beatmapSet.KeepsOnlineIds)
+                return results;
 
             foreach (var beatmapInfo in beatmapSet.Beatmaps)
             {
@@ -58,7 +65,28 @@ namespace typebeat.Game.Beatmaps
                 // would reuse online IDs of already submitted beatmaps, which means that information is pretty much expected to be bogus in a nonzero number of beatmapsets.
                 // type!beat does send it (APIBeatmapMetadataSource), but its server reads it only after the MD5 and the filename have not
                 // named one difficulty, as a tie-break between live difficulties that share a filename.
-                if (!tryLookup(beatmapInfo, preferOnlineFetch, out var res))
+                if (tryLookup(beatmapInfo, preferOnlineFetch, out var res))
+                    results[(beatmapInfo.ID, beatmapInfo.MD5Hash)] = res;
+            }
+
+            return results;
+        }
+
+        /// <summary>
+        /// The second half of <see cref="Update"/>: writes the answers <see cref="LookUp"/> got. A difficulty that changed since it was asked about is left alone.
+        /// </summary>
+        /// <param name="beatmapSet">The beatmap set to update. Updates will be applied directly (so a transaction should be started if this instance is managed).</param>
+        /// <param name="results">The answers.</param>
+        public void Apply(BeatmapSetInfo beatmapSet, IReadOnlyDictionary<(Guid id, string md5), OnlineBeatmapMetadata?> results)
+        {
+            if (beatmapSet.KeepsOnlineIds)
+                return;
+
+            var lookupResults = new List<OnlineBeatmapMetadata?>();
+
+            foreach (var beatmapInfo in beatmapSet.Beatmaps)
+            {
+                if (!results.TryGetValue((beatmapInfo.ID, beatmapInfo.MD5Hash), out var res))
                     continue;
 
                 if (res == null)
