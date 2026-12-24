@@ -26,7 +26,6 @@ using typebeat.Game.Localisation;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Settings;
 using typebeat.Game.Overlays.Settings.Sections.Audio;
-using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.UI;
 using typebeat.Game.Scoring;
@@ -256,7 +255,7 @@ namespace typebeat.Game.Screens.Play.PlayerSettings
             if (!score.NewValue.BeatmapInfo.AsNonNull().Equals(beatmap.Value.BeatmapInfo))
                 return;
 
-            if (score.NewValue.Mods.Any(m => !m.UserPlayable || m is IHasNoTimedInputs))
+            if (!score.NewValue.HasPlayerTimedInputs())
                 return;
 
             var hitEvents = score.NewValue.HitEvents;

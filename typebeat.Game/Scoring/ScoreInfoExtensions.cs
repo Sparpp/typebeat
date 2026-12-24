@@ -9,6 +9,7 @@ using typebeat.Game.IO;
 using typebeat.Game.Models;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.Leaderboards;
+using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
 using Realms;
 
@@ -83,6 +84,17 @@ namespace typebeat.Game.Scoring
         /// Returns whether the supplied <paramref name="score"/> is a "perfect" score (also referred to as "full combo").
         /// </summary>
         public static bool IsPerfect(this IScoreInfo score) => score.MaxCombo == score.GetMaximumAchievableCombo();
+
+        /// <summary>
+        /// Whether the player timed the inputs of this score, so that its hit errors say something about their offset.
+        /// The mark of the phone app is no mod a player can select, but the play is the player's own.
+        /// </summary>
+        public static bool HasPlayerTimedInputs(this ScoreInfo score)
+        {
+            string? mobileMark = score.Ruleset.CreateInstance().GetMobileMod()?.Acronym;
+
+            return score.Mods.All(m => (m.UserPlayable || m.Acronym == mobileMark) && m is not IHasNoTimedInputs);
+        }
 
         /// <summary>
         /// Performs a realm filter that returns all scores that belong to the user with the given <paramref name="userId"/>.

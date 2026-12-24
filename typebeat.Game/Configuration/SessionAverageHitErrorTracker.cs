@@ -1,11 +1,9 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
-using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Scoring;
 
@@ -37,7 +35,7 @@ namespace typebeat.Game.Configuration
             if (newScore == null)
                 return;
 
-            if (newScore.Mods.Any(m => !m.UserPlayable || m is IHasNoTimedInputs))
+            if (!newScore.HasPlayerTimedInputs())
                 return;
 
             if (newScore.HitEvents.Count < 50)
