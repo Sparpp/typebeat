@@ -34,6 +34,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(read(declaringNoSize(archiveOf(content))), Is.EqualTo(content));
         }
 
+        /// <summary>A map with a long uncompressed song or a large video in it, which the game itself exports, opens again.</summary>
+        [Test]
+        public void AnEntryOfOverAHundredMegabytesOpensWithTheDefaultLimit()
+        {
+            const int size = 101 * 1024 * 1024;
+
+            using var reader = new ZipArchiveReader(new MemoryStream(archiveOf(new byte[size])));
+            using var entry = reader.GetStream("big.bin");
+
+            Assert.That(entry.Length, Is.EqualTo(size));
+        }
+
         /// <summary>
         /// SharpCompress steps over an entry by the size it declares, and up to 0.50.11 a negative one took it back to
         /// the same entry for good (GHSA-5rmx-wmjg-v3rg). The whole file: one entry of -43 bytes, and the end record.
