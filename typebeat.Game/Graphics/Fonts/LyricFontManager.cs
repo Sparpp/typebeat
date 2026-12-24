@@ -53,10 +53,6 @@ namespace typebeat.Game.Graphics.Fonts
         // family name -> whether it is registered and usable. Absent = not yet attempted.
         private readonly Dictionary<string, bool> registered = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
-        // Families added from arbitrary streams (a beatmap set's bundled font file) live here so the
-        // parsed data outlives the registration call; SixLabors ties a FontFamily to its collection.
-        private readonly FontCollection streamCollection = new FontCollection();
-
         private readonly FontCollection openDyslexicCollection = new FontCollection();
         private FontFamily? openDyslexicFamily;
         private bool openDyslexicProbed;
@@ -185,8 +181,10 @@ namespace typebeat.Game.Graphics.Fonts
                         {
                             byte[] font = stream.ReadAllBytesToArray();
 
+                            // A collection of its own, which the family keeps alive: in a shared one, a second file of
+                            // the same family (another map's bold or newer copy) would be drawn with the first file.
                             if (MapFontSafety.MakeSafe(font))
-                                family = streamCollection.Add(new MemoryStream(font), CultureInfo.InvariantCulture);
+                                family = new FontCollection().Add(new MemoryStream(font), CultureInfo.InvariantCulture);
                         }
                     }
 

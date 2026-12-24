@@ -258,6 +258,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(widthOfA(font), Is.EqualTo(1));
         }
 
+        /// <summary>One map bundles the regular file of a family, another its bold or a newer one. Each is drawn with its own.</summary>
+        [Test]
+        public void TwoFilesOfOneFamilyAreKeptApart()
+        {
+            var fonts = new FontStore(new DummyRenderer(), null, 100);
+            var manager = new LyricFontManager(fonts, null);
+
+            byte[] first = File.ReadAllBytes(fixture("lookup-of-itself.ttf"));
+            byte[] second = [.. first];
+
+            // the same outlines at half the size
+            BinaryPrimitives.WriteUInt16BigEndian(second.AsSpan(tableOffset(second, "head"u8) + 18), 2000);
+
+            Assert.That(manager.EnsureRegisteredFromStream("MapFont-first", () => new MemoryStream(first)), Is.True);
+            Assert.That(manager.EnsureRegisteredFromStream("MapFont-second", () => new MemoryStream(second)), Is.True);
+            Assert.That(fonts.Get("MapFont-second", 'a')!.XAdvance, Is.EqualTo(fonts.Get("MapFont-first", 'a')!.XAdvance / 2).Within(0.1));
+        }
+
         /// <summary>The library makes room for as many groups of characters as a font says it has: one of 776 bytes could say 12 GB.</summary>
         [TestCase(12, 1_000_000_000, false)]
         [TestCase(14, 1_000_000_000, false)]
