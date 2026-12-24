@@ -1015,10 +1015,19 @@ namespace typebeat.Game
             Add(performFromMainMenuTask = new PerformFromMenuRunner(action, validScreens, () => ScreenStack.CurrentScreen, abandoned));
         }
 
+        private int exitAttempts;
+
         public override void AttemptExit()
         {
+            int attempt = ++exitAttempts;
+
             // The main menu exit implementation gives the user a chance to interrupt the exit process if needed.
-            PerformFromScreen(menu => menu.Exit(), new[] { typeof(MainMenu) });
+            PerformFromScreen(menu => menu.Exit(), new[] { typeof(MainMenu) }, () =>
+            {
+                // Whoever stays has no use for a restart at the next exit. One that another attempt takes the place of may have asked for it just now.
+                if (attempt == exitAttempts)
+                    CancelRestartOnExit();
+            });
         }
 
         /// <summary>
