@@ -1,19 +1,27 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Testing;
+using osuTK;
 using osuTK.Input;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Overlays.Settings;
 using typebeat.Game.Overlays.SkinEditor;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Play.HUD;
+using typebeat.Game.Skinning;
 using typebeat.Game.Tests.Visual;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
@@ -95,6 +103,45 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // position, which is exactly what was missing before (there was no blueprint at all).
             AddUntilStep("combo blueprint is hovered under the cursor",
                 () => skinEditor.ChildrenOfType<SkinBlueprint>().Single(b => b.Item is ArgonComboCounter).IsHovered);
+        }
+
+        /// <summary>
+        /// A dropped picture goes on the layer being edited, and its position was worked out for the one the editor opens on.
+        /// </summary>
+        [Test]
+        public void TestADroppedPictureLandsUnderTheCursor()
+        {
+            SkinnableContainer layer = null!;
+            string picture = null!;
+
+            AddUntilStep("player loaded", () => Player.IsLoaded && Player.Alpha == 1);
+
+            AddStep("create skin editor on the player", () => Add(skinEditor = new TestSkinEditor(Player)));
+            AddUntilStep("editor ready", () => skinEditor.IsLoaded && skinEditor.ChildrenOfType<SkinBlueprint>().Any());
+
+            AddStep("edit a layer that starts elsewhere", () =>
+            {
+                var opened = Player.ChildrenOfType<SkinnableContainer>().Single(c => c.Lookup.Equals(layerChoice().Value));
+                layer = Player.ChildrenOfType<SkinnableContainer>().First(c => c.ComponentsLoaded && Vector2.Distance(origin(c), origin(opened)) > 20);
+                layerChoice().Value = layer.Lookup;
+            });
+
+            AddStep("point into it", () => InputManager.MoveMouseTo(Player.ScreenSpaceDrawQuad.Centre));
+            AddStep("drop a picture", () =>
+            {
+                picture = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.png");
+                using (var image = new Image<Rgba32>(40, 40, new Rgba32(255, 0, 0)))
+                    image.SaveAsPng(picture);
+
+                skinEditor.Import(picture);
+            });
+
+            AddUntilStep("it is on that layer", () => layer.ChildrenOfType<SkinnableSprite>().Any(s => s.IsLoaded && s.DrawWidth > 0));
+            AddAssert("under the cursor", () => Vector2.Distance(layer.ChildrenOfType<SkinnableSprite>().Single().ScreenSpaceDrawQuad.Centre, InputManager.CurrentState.Mouse.Position), () => Is.LessThan(2));
+            AddStep("clean up", () => File.Delete(picture));
+
+            Bindable<GlobalSkinnableContainerLookup?> layerChoice() => skinEditor.ChildrenOfType<SettingsDropdown<GlobalSkinnableContainerLookup?>>().Single().Current;
+            Vector2 origin(Drawable drawable) => drawable.ToScreenSpace(Vector2.Zero);
         }
 
         private partial class TestSkinEditor : SkinEditor

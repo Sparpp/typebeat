@@ -737,7 +737,8 @@ namespace typebeat.Game.Overlays.SkinEditor
                 // This is the best we can do for now.
                 realm.Run(r => r.Refresh());
 
-                var skinnableTarget = getFirstTarget();
+                // The layer placeComponent() puts it on: each has its own coordinates.
+                var skinnableTarget = getTarget(selectedTarget.Value);
 
                 // Import still should happen for now, even if not placeable (as it allows a user to import skin resources that would apply to legacy gameplay skins).
                 if (skinnableTarget == null)
