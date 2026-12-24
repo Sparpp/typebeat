@@ -8,8 +8,11 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Localisation;
+using osu.Framework.Screens;
+using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.Drawables.Cards;
+using typebeat.Game.Beatmaps.Drawables.Cards.Buttons;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;
 using typebeat.Game.Graphics;
@@ -137,6 +140,27 @@ namespace typebeat.Game.Overlays.FirstRunSetup
                     showList(200);
                 });
             }, true);
+        }
+
+        public override void OnSuspending(ScreenTransitionEvent e)
+        {
+            stopPreviews();
+            base.OnSuspending(e);
+        }
+
+        public override bool OnExiting(ScreenExitEvent e)
+        {
+            stopPreviews();
+            return base.OnExiting(e);
+        }
+
+        /// <summary>
+        /// Stops the preview playing on a card, or still loading there: the button that stops it leaves the screen with this step.
+        /// </summary>
+        private void stopPreviews()
+        {
+            foreach (var button in cardFlow.ChildrenOfType<PlayButton>())
+                button.Playing.Value = false;
         }
 
         private static IEnumerable<BeatmapCard> createCards(IEnumerable<APIBeatmapSet> sets) =>
