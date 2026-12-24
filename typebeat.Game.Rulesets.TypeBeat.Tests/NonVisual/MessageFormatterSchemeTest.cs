@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Linq;
 using NUnit.Framework;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.Chat;
@@ -52,6 +53,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("https://typebeat.sh/beatmapsets/2626", LinkAction.OpenBeatmapSet, "2626")]
         [TestCase("https://typebeat.mingda.sh/beatmapsets/2626", LinkAction.OpenBeatmapSet, "2626")] // pre-move host, from old pasted links
         [TestCase("https://typebeat.sh/beatmaps/252238", LinkAction.OpenBeatmap, "252238")]
+        [TestCase("https://typebeat.sh/beatmapsets/2626?diff=252238", LinkAction.OpenBeatmap, "252238")] // what "Copy link" gives for a difficulty
+        [TestCase("https://typebeat.sh/beatmapsets/2626?diff=252238&board=ranked", LinkAction.OpenBeatmap, "252238")]
+        [TestCase("https://typebeat.sh/beatmapsets/2626?board=unranked&diff=252238#comments", LinkAction.OpenBeatmap, "252238")]
+        [TestCase("https://typebeat.sh/beatmapsets/2626?diff=hard", LinkAction.OpenBeatmapSet, "2626")]
+        [TestCase("https://typebeat.sh/beatmapsets/2626?comment=slow#comments", LinkAction.OpenBeatmapSet, "2626")]
+        [TestCase("https://typebeat.sh/beatmapsets/2626#osu/252238", LinkAction.OpenBeatmap, "252238")] // the address copied links had before
+        [TestCase("https://typebeat.sh/beatmapsets?q=love", LinkAction.External, "https://typebeat.sh/beatmapsets?q=love")]
         [TestCase("https://typebeat.sh/wiki/Welcome", LinkAction.OpenWiki, "Welcome")]
         public void WebsiteLinkParses(string url, LinkAction expectedAction, string expectedArgument)
         {
@@ -62,9 +70,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void WebsiteUserLinkParses()
+        public void ACopiedDifficultyLinkInChatOpensInGame()
         {
-            var details = MessageFormatter.GetLinkDetails("https://typebeat.sh/users/42");
+            var link = MessageFormatter.FormatText("try https://typebeat.sh/beatmapsets/2626?diff=252238 next").Links.Single();
+
+            Assert.That(link.Action, Is.EqualTo(LinkAction.OpenBeatmap));
+            Assert.That(link.Argument, Is.EqualTo("252238"));
+        }
+
+        [TestCase("https://typebeat.sh/users/42")]
+        [TestCase("https://typebeat.sh/users/42?tab=maps")]
+        [TestCase("https://typebeat.sh/users/42#maps")]
+        public void WebsiteUserLinkParses(string url)
+        {
+            var details = MessageFormatter.GetLinkDetails(url);
 
             Assert.That(details.Action, Is.EqualTo(LinkAction.OpenUserProfile));
             Assert.That(details.Argument, Is.InstanceOf<APIUser>());
