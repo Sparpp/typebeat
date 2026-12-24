@@ -179,8 +179,10 @@ namespace typebeat.Game.Database
         /// 71   2026-12-22    Added KeepsOnlineIds to BeatmapSetInfo (a set that went back to a version and is not
         ///                    submitted yet). No migration body: the column's realm default (false) is right for every
         ///                    existing set.
+        /// 72   2026-12-24    The editor's paste, paste timings, clone and find moved from Ctrl to Command by default on
+        ///                    macOS: rows still on the old default are dropped there, as 56 did for the typing gestures.
         /// </summary>
-        private const int schema_version = 71;
+        private const int schema_version = 72;
 
         /// <summary>
         /// Lock object which is held during <see cref="BlockAllOperations"/> sections, blocking realm retrieval during blocking periods.
@@ -1592,9 +1594,45 @@ namespace typebeat.Game.Database
 
                     break;
                 }
+
+                case 72:
+                {
+                    // Only the macOS defaults moved.
+                    if (RuntimeInfo.OS == RuntimeInfo.Platform.macOS)
+                    {
+                        Realm realm = migration.NewRealm;
+                        DropOldEditorClipboardBindings(realm);
+                    }
+
+                    break;
+                }
             }
 
             Logger.Log($"Migration completed in {stopwatch.ElapsedMilliseconds}ms");
+        }
+
+        /// <summary>
+        /// Removes the editor's paste, paste timings, clone and find bindings that still hold the Ctrl chord they had by
+        /// default on every platform, so that <see cref="RealmKeyBindingStore"/> puts the platform's own default there on
+        /// the next startup (see case 56). A binding moved somewhere else stays.
+        /// </summary>
+        internal static void DropOldEditorClipboardBindings(Realm realm)
+        {
+            foreach (var (action, combination) in new[]
+                     {
+                         (GlobalAction.EditorCloneSelection, new KeyCombination(InputKey.Control, InputKey.D)),
+                         (GlobalAction.EditorPaste, new KeyCombination(InputKey.Control, InputKey.V)),
+                         (GlobalAction.EditorPasteTimings, new KeyCombination(InputKey.Control, InputKey.Shift, InputKey.V)),
+                         (GlobalAction.EditorFind, new KeyCombination(InputKey.Control, InputKey.F)),
+                     })
+            {
+                int actionInt = (int)action;
+
+                var binding = realm.All<RealmKeyBinding>().FirstOrDefault(k => k.RulesetName == null && k.ActionInt == actionInt);
+
+                if (binding?.KeyCombination.Equals(combination) == true)
+                    realm.Remove(binding);
+            }
         }
 
         /// <summary>

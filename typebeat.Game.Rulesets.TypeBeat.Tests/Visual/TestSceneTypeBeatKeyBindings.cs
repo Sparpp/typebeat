@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Testing;
@@ -135,6 +136,51 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 AddAssert($"none of them conflicts with {neighbour}", () => rows().Single(r => r.Action is GlobalAction action && action == neighbour)
                                                                                  .GetAllSectionBindings().Any(b => dead.Contains((GlobalAction)b.ActionInt)), () => Is.False);
             }
+        }
+
+        /// <summary>The editor copies with the platform's own chord, so it pastes, clones and finds with the same modifier.</summary>
+        [TestCase(RuntimeInfo.Platform.macOS, InputKey.Super)]
+        [TestCase(RuntimeInfo.Platform.Windows, InputKey.Control)]
+        [TestCase(RuntimeInfo.Platform.Linux, InputKey.Control)]
+        public void TestTheEditorsClipboardChordsFollowThePlatform(RuntimeInfo.Platform platform, InputKey modifier)
+        {
+            KeyCombination chordFor(GlobalAction action) => GlobalActionContainer.EditorKeyBindingsFor(platform).Single(b => (GlobalAction)b.Action == action).KeyCombination;
+
+            AddAssert("paste", () => chordFor(GlobalAction.EditorPaste), () => Is.EqualTo(new KeyCombination(modifier, InputKey.V)));
+            AddAssert("paste timings", () => chordFor(GlobalAction.EditorPasteTimings), () => Is.EqualTo(new KeyCombination(modifier, InputKey.Shift, InputKey.V)));
+            AddAssert("clone", () => chordFor(GlobalAction.EditorCloneSelection), () => Is.EqualTo(new KeyCombination(modifier, InputKey.D)));
+            AddAssert("find", () => chordFor(GlobalAction.EditorFind), () => Is.EqualTo(new KeyCombination(modifier, InputKey.F)));
+        }
+
+        /// <summary>
+        /// What an existing macOS install goes through (<see cref="RealmAccess"/>'s version 72): a chord still on the old Ctrl
+        /// default is dropped, for the store to put the new default there, and one the mapper chose stays.
+        /// </summary>
+        [Test]
+        public void TestOldEditorClipboardChordsAreDropped()
+        {
+            GlobalAction[] actions = { GlobalAction.EditorPaste, GlobalAction.EditorPasteTimings, GlobalAction.EditorCloneSelection, GlobalAction.EditorFind, GlobalAction.EditorAddBookmark };
+            GlobalAction[]? left = null;
+
+            AddStep("migrate and undo it", () => realm.Run(r =>
+            {
+                using var transaction = r.BeginWrite();
+
+                r.RemoveAll<RealmKeyBinding>();
+                r.Add(new RealmKeyBinding(GlobalAction.EditorPaste, new KeyCombination(InputKey.Control, InputKey.V)));
+                r.Add(new RealmKeyBinding(GlobalAction.EditorPasteTimings, new KeyCombination(InputKey.Control, InputKey.Shift, InputKey.V)));
+                r.Add(new RealmKeyBinding(GlobalAction.EditorCloneSelection, new KeyCombination(InputKey.Control, InputKey.D)));
+                r.Add(new RealmKeyBinding(GlobalAction.EditorFind, new KeyCombination(InputKey.F3)));
+                r.Add(new RealmKeyBinding(GlobalAction.EditorAddBookmark, new KeyCombination(InputKey.Control, InputKey.B)));
+
+                RealmAccess.DropOldEditorClipboardBindings(r);
+
+                left = r.All<RealmKeyBinding>().AsEnumerable().Select(b => (GlobalAction)b.ActionInt).Where(actions.Contains).ToArray();
+
+                transaction.Rollback();
+            }));
+
+            AddAssert("the moved one and the others are left", () => left, () => Is.EquivalentTo(new[] { GlobalAction.EditorFind, GlobalAction.EditorAddBookmark }));
         }
 
         private IEnumerable<KeyBindingRow> rows() => panel.ChildrenOfType<KeyBindingRow>();

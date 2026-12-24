@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using osu.Framework;
 using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
@@ -126,7 +127,12 @@ namespace typebeat.Game.Input.Bindings
             new KeyBinding(new[] { InputKey.Control, InputKey.P }, GlobalAction.ToggleProfile),
         };
 
-        private static IEnumerable<KeyBinding> editorKeyBindings => new[]
+        private static IEnumerable<KeyBinding> editorKeyBindings => EditorKeyBindingsFor(RuntimeInfo.OS);
+
+        /// <summary>The modifier of the editor's paste, clone and find: the one the platform's own copy, undo and save have there.</summary>
+        internal static InputKey EditorClipboardModifierFor(RuntimeInfo.Platform platform) => platform == RuntimeInfo.Platform.macOS ? InputKey.Super : InputKey.Control;
+
+        internal static IEnumerable<KeyBinding> EditorKeyBindingsFor(RuntimeInfo.Platform platform) => new[]
         {
             new KeyBinding(new[] { InputKey.F1 }, GlobalAction.EditorComposeMode),
             new KeyBinding(new[] { InputKey.F2 }, GlobalAction.EditorDesignMode),
@@ -146,9 +152,9 @@ namespace typebeat.Game.Input.Bindings
             new KeyBinding(new[] { InputKey.Alt, InputKey.W }, GlobalAction.EditorToggleAdditionNormalBank),
             new KeyBinding(new[] { InputKey.Alt, InputKey.E }, GlobalAction.EditorToggleAdditionSoftBank),
             new KeyBinding(new[] { InputKey.Alt, InputKey.R }, GlobalAction.EditorToggleAdditionDrumBank),
-            new KeyBinding(new[] { InputKey.Control, InputKey.D }, GlobalAction.EditorCloneSelection),
-            new KeyBinding(new[] { InputKey.Control, InputKey.V }, GlobalAction.EditorPaste),
-            new KeyBinding(new[] { InputKey.Control, InputKey.Shift, InputKey.V }, GlobalAction.EditorPasteTimings),
+            new KeyBinding(new[] { EditorClipboardModifierFor(platform), InputKey.D }, GlobalAction.EditorCloneSelection),
+            new KeyBinding(new[] { EditorClipboardModifierFor(platform), InputKey.V }, GlobalAction.EditorPaste),
+            new KeyBinding(new[] { EditorClipboardModifierFor(platform), InputKey.Shift, InputKey.V }, GlobalAction.EditorPasteTimings),
             new KeyBinding(new[] { InputKey.J }, GlobalAction.EditorNudgeLeft),
             new KeyBinding(new[] { InputKey.K }, GlobalAction.EditorNudgeRight),
             new KeyBinding(new[] { InputKey.F5 }, GlobalAction.EditorTestGameplay),
@@ -158,7 +164,7 @@ namespace typebeat.Game.Input.Bindings
             new KeyBinding(new[] { InputKey.Control, InputKey.Alt, InputKey.MouseWheelUp }, GlobalAction.EditorIncreaseDistanceSpacing),
             new KeyBinding(new[] { InputKey.Shift, InputKey.MouseWheelUp }, GlobalAction.EditorScrollLeft),
             new KeyBinding(new[] { InputKey.Shift, InputKey.MouseWheelDown }, GlobalAction.EditorScrollRight),
-            new KeyBinding(new[] { InputKey.Control, InputKey.F }, GlobalAction.EditorFind),
+            new KeyBinding(new[] { EditorClipboardModifierFor(platform), InputKey.F }, GlobalAction.EditorFind),
             new KeyBinding(InputKey.None, GlobalAction.EditorToggleMoveControl),
             new KeyBinding(new[] { InputKey.Control, InputKey.R }, GlobalAction.EditorToggleRotateControl),
             new KeyBinding(new[] { InputKey.Control, InputKey.E }, GlobalAction.EditorToggleScaleControl),

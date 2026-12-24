@@ -1090,7 +1090,7 @@ namespace typebeat.Game.Screens.Edit
                     Clone();
                     return true;
 
-                // Rebindable (Ctrl+V and Ctrl+Shift+V by default). A focused text box keeps the
+                // Rebindable (Ctrl+V and Ctrl+Shift+V by default, with Command on macOS). A focused text box keeps the
                 // keystroke: it pastes text through its own platform action.
                 case GlobalAction.EditorPaste:
                     if (GetContainingInputManager()?.FocusedDrawable is TextBox)
