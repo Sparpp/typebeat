@@ -48,8 +48,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// Full-keyboard typing input, taken via raw <see cref="OnKeyDown"/> inside the ruleset
         /// input manager's subtree (raw key events pass through RulesetInputManager to its
         /// children; children receive them before the key-binding container, so typing letters
-        /// wins over the vestigial Z/X action bindings). OS/framework key-repeat is honoured ONLY
-        /// for backspace (hold to erase); a held character key never machine-guns judgements at the
+        /// wins over the vestigial Z/X action bindings). A held key repeats ONLY where it is
+        /// backspace (hold to erase); a held character key never machine-guns judgements at the
         /// keyboard's own repeat rate, and holding it produces nothing at all beyond the initial
         /// press. Ctrl/Alt combos fall through to framework shortcuts, EXCEPT the two word-level
         /// editing gestures every typing site has and backlog 182 brought here: ERASE WORD (default
@@ -192,7 +192,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 isPaused.BindValueChanged(paused =>
                 {
                     if (paused.NewValue)
+                    {
+                        heldErase = null;
                         DeactivateTextInput();
+                    }
                     else
                         ActivateTextInput();
                 }, true);
@@ -311,6 +314,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 if (!usesIme)
                     pairCommittedText();
+
+                repeatHeldErase();
 
                 // The engine completed the hold itself (a Great at its end): its key no longer ends anything.
                 if (engine.ActiveHold == null)
@@ -1232,6 +1237,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 var route = TypeBeatKeyGate.Route(keyPlay, pressOf(e));
 
+                // The framework's repeats of an erase key are left alone: repeatHeldErase makes them.
+                if (e.Repeat && erases(route))
+                    return true;
+
+                if (!e.Repeat && !isModifier(e.Key))
+                    heldErase = erases(route) ? (e.Key, pairingNow + erase_repeat_delay_ms) : null;
+
+                return perform(route, time);
+            }
+
+            /// <summary>Takes a routed press through the gate's second stage and carries it out. Returns whether the press is swallowed.</summary>
+            private bool perform(TypeBeatKeyRoute route, double time)
+            {
                 if (route.Settled is TypeBeatKeyOutcome settled)
                     return perform(settled, route, time);
 
@@ -1243,6 +1261,55 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 var line = TypeBeatKeyLine.Of(engine, time, playfield.CurrentRetypeSelection is not null);
                 return perform(TypeBeatKeyGate.Decide(line, route), route, time);
             }
+
+            #region Held Backspace
+
+            /// <summary>
+            /// How long an erase key is held before it repeats, and the time between two repeats: the framework's own figures, but in
+            /// REAL milliseconds. The framework counts them on the gameplay clock, which a rate mod speeds up (a slightly long tap then
+            /// erased twice) and Conductor all but stops while it waits for the player.
+            /// </summary>
+            private const double erase_repeat_delay_ms = 250;
+
+            /// <inheritdoc cref="erase_repeat_delay_ms"/>
+            private const double erase_repeat_interval_ms = 70;
+
+            /// <summary>The erase key held down, if it was the last key pressed, and when it repeats next on <see cref="pairingClock"/>.</summary>
+            private (Key key, double repeatsAt)? heldErase;
+
+            /// <summary>Whether a press asks for an erase, plain or by word, whatever becomes of it on the line as it stands.</summary>
+            private static bool erases(TypeBeatKeyRoute route)
+                => route.Gesture == TypeBeatAction.EraseWord || (route.Gesture == null && route.Press.Key == Key.BackSpace);
+
+            /// <summary>
+            /// Hold to erase: repeats the erase key held down, with the modifiers held now. At most once per update, so that a hitch
+            /// does not end in a burst.
+            /// </summary>
+            private void repeatHeldErase()
+            {
+                if (heldErase is not (Key key, double repeatsAt))
+                    return;
+
+                if (!isDown(key) || !HasFocus || drawableRuleset?.ReplayScore != null)
+                {
+                    heldErase = null;
+                    return;
+                }
+
+                double now = pairingNow;
+
+                if (now < repeatsAt)
+                    return;
+
+                heldErase = (key, repeatsAt + erase_repeat_interval_ms > now ? repeatsAt + erase_repeat_interval_ms : now + erase_repeat_interval_ms);
+
+                var route = TypeBeatKeyGate.Route(keyPlay, pressOf(new KeyDownEvent(GetContainingInputManager()!.CurrentState, key, true)));
+
+                if (erases(route))
+                    perform(route, Math.Round(Time.Current));
+            }
+
+            #endregion
 
             /// <summary>
             /// <paramref name="e"/> as the gate reads it, with the word-level gesture (if any) it
@@ -1366,8 +1433,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// <summary>A backspace, plain or by word (<paramref name="word"/>), on a play that has something to erase. Swallowed.</summary>
             private bool erase(bool word, Key? textKey, double time)
             {
-                // Repeat honoured: hold to erase, monkeytype-style. Only an erase that actually
-                // changed state is recorded.
+                // Held down it repeats (see repeatHeldErase), monkeytype-style. Only an erase that
+                // actually changed state is recorded.
                 //
                 // The ERASE WORD binding takes the whole word (backlog 182). A live SELECTION
                 // takes precedence over either width: an erase key over one collapses it and

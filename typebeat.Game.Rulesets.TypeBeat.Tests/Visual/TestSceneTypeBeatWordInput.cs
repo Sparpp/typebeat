@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework;
@@ -892,6 +893,79 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 return burst.All(f => f.IsBackspace)
                        && burst.GroupBy(f => f.Time).Select(g => g.Count()).SequenceEqual(new[] { 2, 3, 3 });
             });
+        }
+
+        /// <summary>
+        /// The delay before a held Backspace repeats, and the time between repeats, are real time whatever the song's speed:
+        /// at a high speed a slightly long tap still erases one letter.
+        /// </summary>
+        [TestCase(1.0)]
+        [TestCase(2.0)]
+        public void TestHeldBackspaceKeepsRealTimeAtEverySpeed(double rate)
+        {
+            const int cells = 8;
+
+            Stopwatch held = null!;
+            var erasedAt = new List<double>();
+
+            AddStep("load player", () => LoadPlayer(rate == 1 ? Array.Empty<Mod>() : new Mod[] { new TypeBeatModDoubleTime { SpeedChange = { Value = rate } } }));
+            AddUntilStep("player loaded", () => Player.IsLoaded && Player.Alpha == 1);
+            waitForLine();
+            type("ab cd ef");
+
+            AddStep("hold Backspace", () =>
+            {
+                playfield.OnUpdate += _ =>
+                {
+                    while (held != null && erasedAt.Count < cells - engine.CaretIndex)
+                        erasedAt.Add(held.Elapsed.TotalMilliseconds);
+                };
+
+                held = Stopwatch.StartNew();
+                InputManager.PressKey(Key.BackSpace);
+            });
+            AddUntilStep("the line was erased", () => erasedAt.Count == cells);
+            AddStep("let go", () => InputManager.ReleaseKey(Key.BackSpace));
+
+            // Lower bounds only: a busy machine is late, never early.
+            AddAssert("the first repeat waits a quarter of a second", () => erasedAt[1], () => Is.GreaterThan(240));
+            AddAssert("and the rest follow one by one", () => erasedAt[^1], () => Is.GreaterThan(240 + (cells - 2) * 65));
+        }
+
+        /// <summary>Under Conductor a caret gone back behind the song all but stops it, and a held Backspace erases on.</summary>
+        [Test]
+        public void TestHeldBackspaceErasesOnWhileConductorWaits()
+        {
+            AddStep("a line sung in its first moments", () => otherLines = new[] { ("ab cd ef", 0, 900, 600000), ("g", 700000, 800000, 1200000) });
+            AddStep("load player with Conductor", () => LoadPlayer(new Mod[] { new TypeBeatModPuppeteer() }));
+            AddUntilStep("player loaded", () => Player.IsLoaded && Player.Alpha == 1);
+            waitForLine();
+            type("ab cd ef");
+            AddAssert("line complete", () => engine.CaretIndex, () => Is.EqualTo(8));
+            AddUntilStep("the song has passed it", () => engine.LastUpdateTime > 1500);
+
+            AddStep("hold Backspace", () => InputManager.PressKey(Key.BackSpace));
+            AddUntilStep("the line was erased", () => engine.CaretIndex == 0);
+            AddStep("let go", () => InputManager.ReleaseKey(Key.BackSpace));
+        }
+
+        /// <summary>Another key ends the erasing, though Backspace is still down.</summary>
+        [Test]
+        public void TestAHeldBackspaceStopsForAnotherKey()
+        {
+            Stopwatch since = null!;
+
+            waitForLine();
+            type("ab cd ef");
+            AddStep("hold Backspace, then type a letter", () =>
+            {
+                InputManager.PressKey(Key.BackSpace);
+                InputManager.Key(Key.F);
+                since = Stopwatch.StartNew();
+            });
+            AddUntilStep("wait past the delay", () => since.ElapsedMilliseconds > 400);
+            AddAssert("nothing more was erased", () => engine.CaretIndex, () => Is.EqualTo(8));
+            AddStep("let go", () => InputManager.ReleaseKey(Key.BackSpace));
         }
 
         #region Harness
