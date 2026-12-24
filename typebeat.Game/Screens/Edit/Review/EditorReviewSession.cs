@@ -519,15 +519,7 @@ namespace typebeat.Game.Screens.Edit.Review
             if (reviewToShow is (long wanted, bool withAnswered))
             {
                 reviewToShow = null;
-                Select(wanted);
-
-                if (mode.Value == ReviewSessionMode.Viewing && Selected?.Id == wanted)
-                {
-                    if (withAnswered)
-                        ShowAnswered.Value = true;
-
-                    host?.ShowFlags(visibleFlags.Min(f => f.AnchorMs));
-                }
+                select(wanted, toFirstFlag: true, withAnswered);
             }
 
             if (startAfterRefresh)
@@ -547,7 +539,12 @@ namespace typebeat.Game.Screens.Edit.Review
         /// Shows one review's flags. Leaves placing if the player was placing; on the review copy, by going back to the
         /// reviewer's own copy first, where the review is then shown.
         /// </summary>
-        public void Select(long reviewId)
+        public void Select(long reviewId) => select(reviewId, toFirstFlag: false, withAnswered: false);
+
+        /// <param name="reviewId">The review to show.</param>
+        /// <param name="toFirstFlag">Whether the editor goes to the first of its flags (<see cref="ShowReview"/>).</param>
+        /// <param name="withAnswered">Whether its answered flags are then shown too.</param>
+        private void select(long reviewId, bool toFirstFlag, bool withAnswered)
         {
             var review = findReview(reviewId);
 
@@ -556,7 +553,7 @@ namespace typebeat.Game.Screens.Edit.Review
 
             if (onCopyOrReturning)
             {
-                selectOnReturn = reviewId;
+                selectOnReturn = (reviewId, toFirstFlag, withAnswered);
                 beginReturn(null);
                 changed();
                 return;
@@ -575,6 +572,20 @@ namespace typebeat.Game.Screens.Edit.Review
                 giveBackHeldEdits(host);
 
             changed();
+
+            if (toFirstFlag)
+                showFirstFlag(withAnswered);
+        }
+
+        /// <summary>
+        /// Takes the editor to the first flag of the review that is showing, <see cref="VisibleFlags"/> being up to date.
+        /// </summary>
+        private void showFirstFlag(bool withAnswered)
+        {
+            if (withAnswered)
+                ShowAnswered.Value = true;
+
+            host?.ShowFlags(visibleFlags.Min(f => f.AnchorMs));
         }
 
         /// <summary>

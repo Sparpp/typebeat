@@ -1120,6 +1120,40 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestAReviewAskedForOnTheCopyShowsItsFlagsOnTheOwnCopy()
+        {
+            EditorStandIn onCopy = null!;
+
+            AddStep("another review was answered", () => server.List.Reviews.Add(ReviewTestSetup.CreateReview(777, ReviewTestSetup.OTHER_REVIEWER_ID,
+                ReviewTestSetup.CreateFlag(9777, status: MapReviewWire.STATUS_WONT_FIX))));
+            startSession();
+            enterCopy(c => onCopy = c);
+
+            AddStep("ask for it with its answered flags", () => reviews.ShowReview(777, withAnswered: true));
+            AddUntilStep("going back", () => onCopy.Switches.Count, () => Is.EqualTo(1));
+            attachOwn();
+            AddAssert("viewing it there", () => reviews.Mode.Value == ReviewSessionMode.Viewing && reviews.Selected?.Id == 777);
+            AddAssert("its answered flag is on show", () => reviews.VisibleFlags.Select(f => f.Id), () => Is.EqualTo(new long[] { 9777 }));
+            AddAssert("and the editor went to it", () => host.Shown, () => Is.EqualTo(new double?[] { reviews.VisibleFlags.Single().AnchorMs }));
+
+            // One the player picks instead goes nowhere, as picking never does.
+            AddStep("hide answered flags again", () => reviews.ShowAnswered.Value = false);
+            enterCopy(c => onCopy = c);
+            AddStep("ask for the answered one", () => reviews.ShowReview(777, withAnswered: true));
+            AddUntilStep("going back", () => onCopy.Switches.Count, () => Is.EqualTo(1));
+            AddStep("pick the open one before the own editor is there", () => reviews.Select(501));
+            attachOwn();
+            AddAssert("the picked one shows", () => reviews.Selected?.Id == 501 && !reviews.ShowAnswered.Value);
+            AddAssert("the editor was taken nowhere", () => host.Shown, () => Has.Count.EqualTo(1));
+
+            void attachOwn() => AddStep("the own editor attaches", () =>
+            {
+                reviews.Detach(onCopy);
+                reviews.Attach(host);
+            });
+        }
+
+        [Test]
         public void TestSwitchingDifficultyOnTheCopyKeepsPlacing()
         {
             EditorStandIn onCopy = null!;

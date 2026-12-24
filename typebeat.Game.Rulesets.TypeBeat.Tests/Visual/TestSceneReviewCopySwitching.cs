@@ -172,6 +172,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestAReviewAskedForOnTheCopyTakesTheOwnEditorToItsFlag()
+        {
+            const double flagged = 200;
+
+            AddStep("another review was answered", () =>
+            {
+                var flag = ReviewTestSetup.CreateFlag(9001, beatmapId: NORMAL_ID, status: MapReviewWire.STATUS_FIXED);
+                flag.AnchorMs = flagged;
+                server.List.Reviews.Add(ReviewTestSetup.CreateReview(501, ReviewTestSetup.OTHER_REVIEWER_ID, flag));
+            });
+
+            saveAnEditAndLeaveAnother();
+            AddStep("start a review", () => ReviewSession.StartReview());
+            AddUntilStep("the editor is on the review copy", () => Editor.ReadyForUse && ReviewSession.OnReviewCopy);
+
+            AddAssert("its notification is clicked", () => Editor.ShowReview((int)SET_ID, 501, withAnswered: true));
+            AddUntilStep("back on the own copy", () => Editor.ReadyForUse && Editor.IsCurrentScreen() && !ReviewSession.OnReviewCopy && ReviewSession.Mode.Value == ReviewSessionMode.Viewing);
+            AddAssert("its flag is on show", () => ReviewSession.VisibleFlags.Select(f => f.Id), () => Is.EqualTo(new long[] { 9001 }));
+            AddUntilStep("the editor is at it", () => EditorClock.CurrentTimeAccurate, () => Is.EqualTo(flagged).Within(1));
+            AddAssert("with the unsaved change back", () => line().Line.RawText == @"hello there" && Editor.HasUnsavedChanges);
+        }
+
+        [Test]
         public void TestLeavingFromTheCopyAndComingBack()
         {
             Guid ownNormal = Guid.Empty;

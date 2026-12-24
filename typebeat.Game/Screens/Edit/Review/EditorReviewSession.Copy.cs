@@ -116,9 +116,9 @@ namespace typebeat.Game.Screens.Edit.Review
         private IEditorReviewHost? returnRequestedOf;
 
         /// <summary>
-        /// The review to show once the editor is back on the reviewer's own copy.
+        /// The review to show once the editor is back on the reviewer's own copy, and whether to go to its first flag there.
         /// </summary>
-        private long? selectOnReturn;
+        private (long Id, bool ToFirstFlag, bool WithAnswered)? selectOnReturn;
 
         /// <summary>
         /// Moves on with every request for the copy and every cancel, so a copy that arrives for an older request is ignored.
@@ -466,7 +466,7 @@ namespace typebeat.Game.Screens.Edit.Review
 
             leavePlacing();
 
-            if (selectOnReturn is long reviewId)
+            if (selectOnReturn is (long reviewId, bool toFirstFlag, bool withAnswered))
             {
                 selectOnReturn = null;
 
@@ -474,6 +474,12 @@ namespace typebeat.Game.Screens.Edit.Review
                 {
                     Selected = review;
                     setMode(ReviewSessionMode.Viewing);
+
+                    if (toFirstFlag)
+                    {
+                        changed();
+                        showFirstFlag(withAnswered);
+                    }
                 }
             }
         }
