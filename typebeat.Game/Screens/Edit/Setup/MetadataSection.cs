@@ -38,6 +38,9 @@ namespace typebeat.Game.Screens.Edit.Setup
         /// </summary>
         private string shownLanguageIDs = string.Empty;
 
+        /// <summary>The map's texts as the boxes last read or wrote them, so the per-frame undo follow notices a change made elsewhere.</summary>
+        private MetadataTexts shownTexts;
+
         private bool reloading;
         private bool dirty;
 
@@ -203,6 +206,11 @@ namespace typebeat.Game.Screens.Edit.Setup
                 showLanguages();
                 reloading = false;
             }
+
+            // The texts follow it too, the box being typed in included: the map no longer has what it shows, and the next
+            // change to any box writes all of them back.
+            if (shownTexts != currentTexts())
+                reloadMetadata();
         }
 
         private void transferIfRomanised(string value, FormTextBox target)
@@ -236,6 +244,7 @@ namespace typebeat.Game.Screens.Edit.Setup
             difficultyTextBox.Current.Value = Beatmap.BeatmapInfo.DifficultyName;
             sourceTextBox.Current.Value = metadata.Source;
             tagsTextBox.Current.Value = metadata.Tags;
+            shownTexts = currentTexts();
             showLanguages();
 
             updateReadOnlyState();
@@ -264,9 +273,15 @@ namespace typebeat.Game.Screens.Edit.Setup
             Beatmap.Metadata.Tags = tagsTextBox.Current.Value;
             Beatmap.Metadata.Languages = languageDropdown.SelectedValues.Value;
             shownLanguageIDs = Beatmap.Metadata.LanguageIDs;
+            shownTexts = currentTexts();
 
             dirty = true;
         }
+
+        private MetadataTexts currentTexts() => new MetadataTexts(Beatmap.Metadata.ArtistUnicode, Beatmap.Metadata.Artist, Beatmap.Metadata.TitleUnicode, Beatmap.Metadata.Title,
+            Beatmap.Metadata.Author.Username, Beatmap.BeatmapInfo.DifficultyName, Beatmap.Metadata.Source, Beatmap.Metadata.Tags);
+
+        private readonly record struct MetadataTexts(string ArtistUnicode, string Artist, string TitleUnicode, string Title, string Creator, string DifficultyName, string Source, string Tags);
 
         private partial class FormRomanisedTextBox : FormTextBox
         {
