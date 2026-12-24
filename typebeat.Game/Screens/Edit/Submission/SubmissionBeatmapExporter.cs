@@ -34,6 +34,7 @@ namespace typebeat.Game.Screens.Edit.Submission
     {
         private readonly uint beatmapSetId;
         private readonly HashSet<int> allocatedBeatmapIds;
+        private readonly Dictionary<Guid, int> assignedBeatmapIds = new Dictionary<Guid, int>();
         private readonly string? uploader;
 
         public SubmissionBeatmapExporter(Storage storage, PutBeatmapSetResponse putBeatmapSetResponse, string? uploader = null)
@@ -192,7 +193,23 @@ namespace typebeat.Game.Screens.Edit.Submission
 
             int newId = allocatedBeatmapIds.First();
             allocatedBeatmapIds.Remove(newId);
+            assignedBeatmapIds[beatmapInfo.ID] = newId;
             return newId;
         }
+
+        /// <summary>
+        /// Stores the online IDs the export gave to new difficulties, for an uploaded set whose local copy could not be updated
+        /// from the package. Without them the next submission would replace the difficulties online with new ones.
+        /// </summary>
+        public void StoreAssignedOnlineIds(RealmAccess realm) => realm.Write(r =>
+        {
+            foreach ((Guid id, int onlineId) in assignedBeatmapIds)
+            {
+                var beatmap = r.Find<BeatmapInfo>(id);
+
+                if (beatmap?.BeatmapSet?.DeletePending == false && beatmap.OnlineID <= 0)
+                    beatmap.OnlineID = onlineId;
+            }
+        });
     }
 }

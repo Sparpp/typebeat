@@ -77,6 +77,7 @@ namespace typebeat.Game.Screens.Edit.Submission
 
         private uint? beatmapSetId;
         private MemoryStream? beatmapPackageStream;
+        private SubmissionBeatmapExporter? submissionExporter;
         private IReadOnlySet<string> filesInUse = new HashSet<string>();
 
         private ProgressNotification? exportProgressNotification;
@@ -322,7 +323,7 @@ namespace typebeat.Game.Screens.Edit.Submission
                 beatmapPackageStream = new MemoryStream();
                 exportProgressNotification = new ProgressNotification();
 
-                var submissionExporter = new SubmissionBeatmapExporter(storage, response, api.State.Value == APIState.Online ? api.LocalUser.Value.Username : null);
+                submissionExporter = new SubmissionBeatmapExporter(storage, response, api.State.Value == APIState.Online ? api.LocalUser.Value.Username : null);
 
                 var liveSet = Beatmap.Value.BeatmapSetInfo.ToLive(realmAccess);
 
@@ -818,10 +819,17 @@ namespace typebeat.Game.Screens.Edit.Submission
             }
             catch (Exception ex)
             {
+                submissionExporter?.StoreAssignedOnlineIds(realmAccess);
                 updateStep.SetFailed(ex.Message);
                 log($@"Local update failed: {ex}");
                 allowExit();
                 return;
+            }
+
+            if (importedSet == null)
+            {
+                log(@"Local update failed: the package was not imported");
+                submissionExporter?.StoreAssignedOnlineIds(realmAccess);
             }
 
             updateStep.SetCompleted();
