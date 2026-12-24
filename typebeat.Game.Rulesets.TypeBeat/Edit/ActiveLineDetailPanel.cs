@@ -124,6 +124,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         /// <summary>Commits the word box being typed in, which keeps its focus.</summary>
         public void CommitPendingText() => wordScript.CommitPendingText();
+
+        /// <summary>Whether the cursor is in a word box.</summary>
+        public bool IsTyping => wordScript.IsTyping;
         private RoundedButton addLineButton = null!;
         private RoundedButton splitLineButton = null!;
         private RoundedButton mergeNextButton = null!;

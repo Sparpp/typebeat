@@ -190,6 +190,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 column.CommitPendingText();
         }
 
+        /// <summary>Whether the cursor is in a word box.</summary>
+        public bool IsTyping => columns.OfType<ScriptColumn>().Any(c => c.HasFocusedBox);
+
         private static string signatureOf(LyricLine line)
             => string.Join('\u0001', new[] { line.Original ?? string.Empty }
                 .Concat(TypeBeatEditorOperations.WordSlots(line).Select(s => $"{s.Original != null}:{s.Original}\u0002{s.Text}\u0002{s.Unromanised}"))

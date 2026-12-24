@@ -582,6 +582,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             detailPanel.CommitPendingText();
         }
 
+        public override bool IsTyping => lineList is { IsLoaded: true, IsTyping: true } || detailPanel is { IsLoaded: true, IsTyping: true };
+
         public override void Copy()
         {
             var active = state.ActiveLine.Value;

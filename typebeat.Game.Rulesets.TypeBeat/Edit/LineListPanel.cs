@@ -395,6 +395,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         #endregion
 
+        /// <summary>Whether the cursor is in a row.</summary>
+        public bool IsTyping => rows.Any(r => r.IsTyping);
+
         /// <summary>Commits the row being typed in, which keeps its focus.</summary>
         public void CommitPendingText()
         {
@@ -750,6 +753,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
 
             private string committedText() => TypeBeatEditorOperations.LineBoxText(editorBeatmap, HitObject.Line, state.ShowOriginalLyrics.Value);
+
+            public bool IsTyping => textBox is { HasFocus: true };
 
             /// <summary>Commits a focused edit before the view button changes the row's text.</summary>
             public void CommitPendingText()

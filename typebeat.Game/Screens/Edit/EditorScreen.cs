@@ -53,6 +53,12 @@ namespace typebeat.Game.Screens.Edit
         {
         }
 
+        /// <summary>
+        /// Whether the cursor is in a text box of this screen that belongs to a part of the map. What is typed next goes to the part the
+        /// box was made for, so it is lost if that part is replaced meanwhile, also when nothing has been typed yet.
+        /// </summary>
+        public virtual bool IsTyping => false;
+
         #region Clipboard operations
 
         public BindableBool CanCopy { get; } = new BindableBool();

@@ -859,6 +859,11 @@ namespace typebeat.Game.Screens.Edit
         internal event Action Saved;
 
         /// <summary>
+        /// Whether the cursor is in a text box that belongs to a part of the map, which must not be replaced under it.
+        /// </summary>
+        public bool IsTyping => currentScreen?.IsTyping == true;
+
+        /// <summary>
         /// Saves the currently edited beatmap.
         /// </summary>
         /// <returns>Whether the save was successful.</returns>

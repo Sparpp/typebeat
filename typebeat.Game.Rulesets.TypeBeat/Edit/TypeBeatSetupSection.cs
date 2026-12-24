@@ -15,6 +15,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
+using osu.Framework.Screens;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
@@ -105,6 +106,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         [Resolved]
         private Storage storage { get; set; } = null!;
+
+        [Resolved]
+        private GameHost host { get; set; } = null!;
 
         [Resolved(CanBeNull = true)]
         private BeatmapManager? beatmaps { get; set; }
@@ -482,11 +486,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             notifications?.Post(progressNotification);
 
             importCancellation?.Cancel();
-            importCancellation = new CancellationTokenSource();
-            var token = importCancellation.Token;
+            var cancellation = importCancellation = new CancellationTokenSource();
+            var token = cancellation.Token;
             progressNotification.CancelRequested += () =>
             {
-                importCancellation?.Cancel();
+                cancellation.Cancel();
                 return true;
             };
 
@@ -532,21 +536,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                     if (realignment != null)
                     {
-                        Schedule(() =>
+                        int aligned = await whenMapIsFree(() =>
                         {
                             var current = TypeBeatEditorOperations.OrderedLines(Beatmap).Select(h => h.Line).ToList();
 
                             if (realignment.Apply(timingJson, current, language) is not IReadOnlyList<LyricLine> retimed || retimed.Count == 0)
-                            {
-                                progressNotification.State = ProgressNotificationState.Cancelled;
-                                progressNotification.Text = "The alignment produced no usable lines";
-                                return;
-                            }
+                                return 0;
 
                             replaceLines(retimed);
-                            progressNotification.State = ProgressNotificationState.Completed;
-                            progressNotification.Text = $"Aligned {retimed.Count} lyric lines";
-                        });
+                            return retimed.Count;
+                        }, token).ConfigureAwait(false);
+
+                        progressNotification.State = aligned > 0 ? ProgressNotificationState.Completed : ProgressNotificationState.Cancelled;
+                        progressNotification.Text = aligned > 0 ? $"Aligned {aligned} lyric lines" : "The alignment produced no usable lines";
                         return;
                     }
 
@@ -557,12 +559,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         return;
                     }
 
-                    Schedule(() =>
+                    await whenMapIsFree(() =>
                     {
                         replaceLines(lines);
-                        progressNotification.State = ProgressNotificationState.Completed;
-                        progressNotification.Text = $"Imported {lines.Count} lyric lines";
-                    });
+                        return true;
+                    }, token).ConfigureAwait(false);
+
+                    progressNotification.State = ProgressNotificationState.Completed;
+                    progressNotification.Text = $"Imported {lines.Count} lyric lines";
+                }
+                catch (OperationCanceledException)
+                {
+                    progressNotification.State = ProgressNotificationState.Cancelled;
+                    progressNotification.Text = "Timing failed: import cancelled";
                 }
                 catch (Exception e)
                 {
@@ -576,6 +585,50 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 }
             });
         }
+
+        /// <summary>
+        /// Runs <paramref name="change"/>, the last step of a job that ran in the background, on the update thread as soon as the map can take it,
+        /// whichever tab is open. The section's own scheduler would wait for the setup tab: a hidden screen gets no updates.
+        /// The task is cancelled when <paramref name="token"/> is, or when the editor closed first.
+        /// </summary>
+        private Task<T> whenMapIsFree<T>(Func<T> change, CancellationToken token)
+        {
+            var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            host.UpdateThread.Scheduler.Add(attempt);
+            return done.Task;
+
+            void attempt()
+            {
+                if (IsDisposed || token.IsCancellationRequested)
+                {
+                    done.SetCanceled(CancellationToken.None);
+                    return;
+                }
+
+                if (!mapIsFree)
+                {
+                    host.UpdateThread.Scheduler.AddDelayed(attempt, 100);
+                    return;
+                }
+
+                try
+                {
+                    done.SetResult(change());
+                }
+                catch (Exception e)
+                {
+                    done.SetException(e);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Whether the lines can be replaced without breaking what the mapper is in the middle of: a drag, the cursor in a lyric box, a tap pass
+        /// (its Finish writes back the lines it started from), a review being placed, or another screen on top of the editor.
+        /// </summary>
+        private bool mapIsFree => !Beatmap.TransactionActive && reviewSession?.Locked.Value != true
+                                                             && (editor == null || (editor.IsCurrentScreen() && !editor.IsTyping && !editor.RulesetAction.Armed.Value));
 
         // ---- the lyric font picker (backlog 291) ----
 
