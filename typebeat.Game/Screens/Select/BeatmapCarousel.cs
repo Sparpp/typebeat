@@ -609,6 +609,9 @@ namespace typebeat.Game.Screens.Select
                             oldBeatmap.Status == newBeatmap.Status &&
                             // displayed on card
                             oldBeatmap.DifficultyName == newBeatmap.DifficultyName &&
+                            // "Group by date ranked", and the sorts and search filters by either date
+                            oldBeatmap.BeatmapSet?.DateRanked == newBeatmap.BeatmapSet?.DateRanked &&
+                            oldBeatmap.BeatmapSet?.DateSubmitted == newBeatmap.BeatmapSet?.DateSubmitted &&
                             // The update button can change without changing the installed map's hash or status.
                             oldBeatmap.BeatmapSet?.AllBeatmapsUpToDate == newBeatmap.BeatmapSet?.AllBeatmapsUpToDate &&
                             // hidden changed, needs re-filter
