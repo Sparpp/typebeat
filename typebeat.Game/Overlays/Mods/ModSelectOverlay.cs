@@ -651,7 +651,9 @@ namespace typebeat.Game.Overlays.Mods
 
                     if (matchingMod is not null)
                     {
-                        matchingMod.Active.Value = !matchingMod.Active.Value;
+                        // As with a click on its panel, a mod the beatmap cannot carry is not selected.
+                        if (matchingMod.Active.Value || matchingMod.AvailableForBeatmap.Value)
+                            matchingMod.Active.Value = !matchingMod.Active.Value;
                         SearchTextBox.SelectAll();
                     }
 
