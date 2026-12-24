@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Testing;
@@ -13,6 +14,8 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;
 using typebeat.Game.Graphics.Containers;
+using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
@@ -21,6 +24,7 @@ using typebeat.Game.Online.Placeholders;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens;
+using typebeat.Game.Screens.Play.Leaderboards;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Tests.Visual;
 using Classic = typebeat.Game.Screens.Select.Legacy;
@@ -136,6 +140,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("sign out", () => dummyAPI.Logout());
             AddUntilStep("the board of a guest again", () => isGuestBoard(scope));
+        }
+
+        [Test]
+        public void TestSelectedModsOnlyFiltersTheLocalScores()
+        {
+            AddStep("\"Selected mods\" on", () => config.SetValue(OsuSetting.BeatmapDetailModsFilter, true));
+            openSongSelect(true, BeatmapDetailTab.Global);
+            AddUntilStep("the global board", rows, () => Is.EqualTo(2));
+            AddAssert("it cannot be used there", () => !selectedMods().Active.Value && !selectedMods().Enabled.Value);
+
+            AddStep("local scores", () => scope().Value = BeatmapLeaderboardScope.Local);
+            AddUntilStep("it is on there", () => selectedMods().Active.Value && selectedMods().Enabled.Value);
+            AddUntilStep("it filters", () => leaderboardManager.CurrentCriteria?.ExactMods, () => Is.Not.Null);
+
+            AddStep("global scores", () => scope().Value = BeatmapLeaderboardScope.Global);
+            AddUntilStep("the global board", rows, () => Is.EqualTo(2));
+            AddAssert("the setting was left alone", () => config.Get<bool>(OsuSetting.BeatmapDetailModsFilter));
+            AddStep("\"Selected mods\" off", () => config.SetValue(OsuSetting.BeatmapDetailModsFilter, false));
+
+            ShearedToggleButton selectedMods() => songSelect.ChildrenOfType<Classic.BeatmapDetailsArea.Header>().Single().ChildrenOfType<ShearedToggleButton>().Single();
+            Bindable<BeatmapLeaderboardScope> scope() => songSelect.ChildrenOfType<ShearedDropdown<BeatmapLeaderboardScope>>().Single().Current;
         }
 
         private void openSongSelect(bool classic, BeatmapDetailTab scope)

@@ -38,6 +38,7 @@ namespace typebeat.Game.Screens.Select.Legacy
             public IBindable<LeaderboardSortMode> Sorting => sortDropdown.Current;
 
             private readonly Bindable<LeaderboardSortMode> configLeaderboardSortMode = new Bindable<LeaderboardSortMode>();
+            private readonly BindableBool configFilterBySelectedMods = new BindableBool();
 
             public IBindable<bool> FilterBySelectedMods => selectedModsToggle.Active;
 
@@ -106,7 +107,7 @@ namespace typebeat.Game.Screens.Select.Legacy
 
                 config.BindWith(OsuSetting.BeatmapDetailTab, configDetailTab);
                 config.BindWith(OsuSetting.BeatmapLeaderboardSortMode, configLeaderboardSortMode);
-                config.BindWith(OsuSetting.BeatmapDetailModsFilter, selectedModsToggle.Active);
+                config.BindWith(OsuSetting.BeatmapDetailModsFilter, configFilterBySelectedMods);
             }
 
             protected override void LoadComplete()
@@ -126,10 +127,12 @@ namespace typebeat.Game.Screens.Select.Legacy
                 scopeDropdown.Current.BindValueChanged(scope =>
                 {
                     sortDropdown.Current.Disabled = false;
+                    selectedModsToggle.Active.Disabled = false;
 
                     if (scope.NewValue == BeatmapLeaderboardScope.Local)
                     {
                         sortDropdown.Current.BindTo(configLeaderboardSortMode);
+                        selectedModsToggle.Active.BindTo(configFilterBySelectedMods);
                     }
                     else
                     {
@@ -137,6 +140,10 @@ namespace typebeat.Game.Screens.Select.Legacy
                         sortDropdown.Current.UnbindFrom(configLeaderboardSortMode);
                         sortDropdown.Current.Value = LeaderboardSortMode.Score;
                         sortDropdown.Current.Disabled = true;
+
+                        selectedModsToggle.Active.UnbindFrom(configFilterBySelectedMods);
+                        selectedModsToggle.Active.Value = false;
+                        selectedModsToggle.Active.Disabled = true;
                     }
                 }, true);
             }
