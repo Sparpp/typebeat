@@ -118,7 +118,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             // Which current line is which timed one: the longest common run of lines with the same words, so a line
             // edited, added or removed while the aligner ran neither takes nor shifts another line's times.
-            var matches = match(current.Select(signatureOf).ToArray(), aligned.Select(a => signatureOf(a.Line)).ToArray());
+            var matches = Match(current.Select(signatureOf).ToArray(), aligned.Select(a => signatureOf(a.Line)).ToArray());
 
             // A line timed by hand while the aligner ran keeps the mapper's times.
             for (int i = 0; i < matches.Length; i++)
@@ -249,7 +249,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>For each current signature, the index of the timed line it is, by the longest common subsequence.</summary>
-        private static int?[] match(string[] current, string[] timed)
+        internal static int?[] Match(string[] current, string[] timed)
         {
             int[,] lengths = new int[current.Length + 1, timed.Length + 1];
 

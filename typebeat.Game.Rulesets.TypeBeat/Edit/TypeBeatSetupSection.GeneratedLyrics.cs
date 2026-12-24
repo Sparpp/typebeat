@@ -63,8 +63,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 if (OriginalLyricGenerator.HasOriginalScript(content, Beatmap.Metadata.Language))
                     provided = content;
             }
-            var targets = TypeBeatEditorOperations.OrderedLines(Beatmap);
-            var snapshot = targets.Select(h => h.Line).ToArray();
+            var snapshot = TypeBeatEditorOperations.OrderedLines(Beatmap).Select(h => h.Line).ToArray();
             BeatmapLanguage language = Beatmap.Metadata.Language;
             string artist = string.IsNullOrWhiteSpace(Beatmap.Metadata.ArtistUnicode) ? Beatmap.Metadata.Artist : Beatmap.Metadata.ArtistUnicode;
             string title = string.IsNullOrWhiteSpace(Beatmap.Metadata.TitleUnicode) ? Beatmap.Metadata.Title : Beatmap.Metadata.TitleUnicode;
@@ -110,7 +109,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                                         || Beatmap.Metadata.Artist == romanizedArtist && Beatmap.Metadata.Title == romanizedTitle
                                         && Beatmap.Metadata.ArtistUnicode == unicodeArtist && Beatmap.Metadata.TitleUnicode == unicodeTitle);
                         return sameSong
-                            ? TypeBeatEditorOperations.AddGeneratedOriginals(Beatmap, targets, snapshot, originals, replaceExisting: provided != null)
+                            ? TypeBeatEditorOperations.AddGeneratedOriginals(Beatmap, snapshot, originals, replaceExisting: provided != null)
                             : 0;
                     }, cancellation.Token).ConfigureAwait(false);
 
