@@ -603,7 +603,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("have an earlier submission of their own", () =>
             {
-                server.List.Reviews.Add(ReviewTestSetup.CreateReview(600, DummyAPIAccess.DUMMY_USER_ID, ReviewTestSetup.CreateFlag(9100), ReviewTestSetup.CreateFlag(9101)));
+                server.List.Reviews.Add(ReviewTestSetup.CreateReview(600, DummyAPIAccess.DUMMY_USER_ID, ReviewTestSetup.CreateFlag(9100), ReviewTestSetup.CreateFlag(9101), ReviewTestSetup.CreateFlag(9102)));
                 ReviewSession.Refresh();
             });
             AddUntilStep("read", () => ReviewSession.List?.Reviews.Any(r => r.Id == 600) == true && ReviewSession.FetchState.Value == ReviewFetchState.Loaded);
@@ -634,6 +634,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddUntilStep("the popover closes", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
             AddAssert("the flag says it", () => flag(9100).Text, () => Is.EqualTo(comment));
+
+            // Withdrawn after all: the popover goes with the flag.
+            open(9102);
+            AddStep("a change fails to save", () =>
+            {
+                server.Refuse = r => r is EditMapReviewFlagRequest ? new WebException("timed out", WebExceptionStatus.Timeout) : null;
+                popover.KindButton(ReviewFlagKind.Other).TriggerClick();
+                popover.DetailBox.Text = comment;
+                popover.CommitButton.TriggerClick();
+            });
+            staysWithTheComment();
+            AddUntilStep("the flag can be withdrawn", () => popover.WithdrawButton.Enabled.Value);
+            AddStep("withdraw it", () => popover.WithdrawButton.TriggerClick());
+            AddUntilStep("the flag is gone", () => ReviewSession.VisibleFlags.All(f => f.Id != 9102));
+            AddUntilStep("the popover closes", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
 
             // Answered by the owner while the comment was being written: it can't be saved, but it can be copied.
             open(9101);

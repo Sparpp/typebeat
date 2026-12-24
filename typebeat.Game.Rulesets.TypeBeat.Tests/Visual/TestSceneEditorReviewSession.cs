@@ -500,6 +500,40 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("said why", () => notifications.Posted.Last() is SimpleErrorNotification error && error.Text.ToString() == EditorReviewStrings.NotReviewable.ToString());
         }
 
+        [Test]
+        public void TestDifficultySwitchAfterAFailedListingKeepsPlacing()
+        {
+            EditorStandIn other = null!;
+
+            AddStep("upload a second difficulty, held locally", () =>
+            {
+                server.List.Beatmaps.Add(ReviewTestSetup.LiveBeatmap(ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5));
+                other = new EditorStandIn(host.Beatmap.BeatmapSet!, ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5);
+            });
+            startSession();
+            placeDrafts(1);
+
+            // One failed request is not a lost connection yet: nothing reads the listing again by itself.
+            AddStep("a listing fails", () =>
+            {
+                server.Refuse = r => r is GetMapReviewsRequest ? new WebException(@"timed out", WebExceptionStatus.Timeout) : null;
+                reviews.Refresh();
+            });
+            AddUntilStep("failed", () => reviews.FetchState.Value, () => Is.EqualTo(ReviewFetchState.Failed));
+
+            int posted = 0;
+            AddStep("switch difficulty", () =>
+            {
+                posted = notifications.Posted.Count;
+                server.Refuse = null;
+                reviews.Detach(host);
+                reviews.Attach(other);
+            });
+            AddUntilStep("read again", () => reviews.FetchState.Value, () => Is.EqualTo(ReviewFetchState.Loaded));
+            AddAssert("still placing, locked", () => reviews.Mode.Value == ReviewSessionMode.Placing && reviews.Locked.Value && reviews.UnsentCount == 1);
+            AddAssert("no error", () => notifications.Posted.Count, () => Is.EqualTo(posted));
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void TestDifficultySwitchWhileReconnectingKeepsPlacing(bool onReviewCopy)

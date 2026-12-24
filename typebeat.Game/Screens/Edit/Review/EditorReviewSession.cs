@@ -321,7 +321,8 @@ namespace typebeat.Game.Screens.Edit.Review
 
             bool accountChanged = checkAccount();
 
-            if (!accountChanged && (setChanged || fetchState.Value == ReviewFetchState.Idle || fetchState.Value == ReviewFetchState.Unavailable))
+            // One that failed is asked for again as well: the review under way goes on with the last listing meanwhile.
+            if (!accountChanged && (setChanged || fetchState.Value is ReviewFetchState.Idle or ReviewFetchState.Unavailable or ReviewFetchState.Failed))
                 Refresh();
 
             if (onCopy)

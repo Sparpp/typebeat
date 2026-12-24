@@ -422,7 +422,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             {
                 CommitButton = actionButton("Save", commitEdit),
                 EditsSentFlag
-                    ? WithdrawButton = actionButton("Withdraw", () => review.Session?.Withdraw(Target.Key))
+                    ? WithdrawButton = actionButton("Withdraw", withdrawEdited)
                     : RemoveButton = actionButton("Remove", removeDraft),
                 CopyButton = actionButton("Copy", CopyFlag),
             };
@@ -596,6 +596,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 session.UpdateDraft(Target.Key, flag);
 
             this.HidePopover();
+        }
+
+        private void withdrawEdited()
+        {
+            // What was typed is given up with the flag: nothing keeps the popover open once that is gone.
+            saveFailedWhile = null;
+            review.Session?.Withdraw(Target.Key);
         }
 
         /// <summary>
