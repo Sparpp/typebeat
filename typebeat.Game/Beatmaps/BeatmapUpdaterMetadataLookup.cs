@@ -128,6 +128,9 @@ namespace typebeat.Game.Beatmaps
                 // Some metadata should only be applied if there's no local changes.
                 if (beatmapInfo.MatchesOnlineVersion)
                 {
+                    // Whatever was saved here is online now, so a later upload is an ordinary update (BeatmapSetInfo.HasLocalEdits).
+                    beatmapInfo.LastLocalUpdate = null;
+
                     beatmapInfo.Status = res.BeatmapStatus;
                     beatmapInfo.Metadata.Author.OnlineID = res.AuthorID;
                     beatmapInfo.Metadata.UserTags.Clear();

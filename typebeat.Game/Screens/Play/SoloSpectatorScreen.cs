@@ -312,7 +312,7 @@ namespace typebeat.Game.Screens.Play
 
             // Updating replaces the local copy, so a locally modified one is only replaced on request,
             // as song select's update button does.
-            if (dialogOverlay != null && set.Status == BeatmapOnlineStatus.LocallyModified)
+            if (dialogOverlay != null && set.HasLocalEdits)
             {
                 dialogOverlay.Push(new UpdateLocalConfirmationDialog(() => beatmapDownloader.DownloadAsUpdate(set)));
                 return;
@@ -327,7 +327,7 @@ namespace typebeat.Game.Screens.Play
                 return;
 
             // Never automatically over a local modification.
-            if (outdatedCopy?.BeatmapSet is BeatmapSetInfo outdatedSet && outdatedSet.Status != BeatmapOnlineStatus.LocallyModified)
+            if (outdatedCopy?.BeatmapSet is BeatmapSetInfo outdatedSet && !outdatedSet.HasLocalEdits)
             {
                 beatmapDownloader.DownloadAsUpdate(outdatedSet);
                 return;

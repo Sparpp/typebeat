@@ -3,6 +3,7 @@
 
 #nullable enable
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
@@ -33,6 +34,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private const int edited_set_id = 78_101;
         private const int untouched_set_id = 78_102;
         private const int absent_set_id = 78_103;
+        private const int edited_ranked_set_id = 78_104;
 
         private BeatmapManager beatmaps = null!;
         private BeatmapModelDownloader downloader = null!;
@@ -57,6 +59,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     r.RemoveAll<BeatmapSetInfo>();
                     r.Add(new BeatmapSetInfo { OnlineID = edited_set_id, Status = BeatmapOnlineStatus.LocallyModified });
                     r.Add(new BeatmapSetInfo { OnlineID = untouched_set_id, Status = BeatmapOnlineStatus.Ranked });
+
+                    // A moved beatdrop: the save kept the rank.
+                    r.Add(new BeatmapSetInfo(new[]
+                    {
+                        new BeatmapInfo
+                        {
+                            Ruleset = r.All<RulesetInfo>().FirstOrDefault() ?? new TypeBeatRuleset().RulesetInfo,
+                            Status = BeatmapOnlineStatus.Ranked,
+                            MD5Hash = "edited",
+                            OnlineMD5Hash = "uploaded",
+                            LastLocalUpdate = DateTimeOffset.UtcNow.AddDays(-1),
+                            LastOnlineUpdate = DateTimeOffset.UtcNow,
+                        },
+                    }) { OnlineID = edited_ranked_set_id, Status = BeatmapOnlineStatus.Ranked });
                 });
 
                 dialogs.Clear();
@@ -72,20 +88,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
         }
 
-        [Test]
-        public void TestADownloadThePlayerAskedForAsksFirst()
+        [TestCase(edited_set_id)]
+        [TestCase(edited_ranked_set_id)]
+        public void TestADownloadThePlayerAskedForAsksFirst(int id)
         {
-            AddStep("download the edited set", () => downloader.Download(online(edited_set_id)));
+            AddStep("download the edited set", () => downloader.Download(online(id)));
 
             AddAssert("nothing was downloaded", () => began, () => Is.Empty);
             AddAssert("the player is asked", () => dialogs.Single(), Is.InstanceOf<UpdateLocalConfirmationDialog>);
             AddAssert("no notice", () => notifications, () => Is.Empty);
         }
 
-        [Test]
-        public void TestAnAutomaticDownloadIsDropped()
+        [TestCase(edited_set_id)]
+        [TestCase(edited_ranked_set_id)]
+        public void TestAnAutomaticDownloadIsDropped(int id)
         {
-            AddStep("download the edited set automatically", () => downloader.Download(online(edited_set_id), isAutomaticDownload: true));
+            AddStep("download the edited set automatically", () => downloader.Download(online(id), isAutomaticDownload: true));
 
             AddAssert("nothing was downloaded", () => began, () => Is.Empty);
             AddAssert("no dialog", () => dialogs, () => Is.Empty);

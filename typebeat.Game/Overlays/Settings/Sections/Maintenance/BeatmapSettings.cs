@@ -126,7 +126,7 @@ namespace typebeat.Game.Overlays.Settings.Sections.Maintenance
         /// <summary>
         /// The sets the "update all" button updates: every local set the song select would show an update button
         /// for (<see cref="BeatmapSetInfo.AllBeatmapsUpToDate"/> false), except deleted, protected and never-online
-        /// sets. Sets the player edited locally are counted apart and left alone: updating overwrites the edits, which
+        /// sets. Sets the player edited locally (<see cref="BeatmapSetInfo.HasLocalEdits"/>) are counted apart and left alone: updating overwrites the edits, which
         /// is why the single-set button asks first (<see cref="Screens.Select.UpdateLocalConfirmationDialog"/>), and one bulk click
         /// should not stand in for that question.
         /// </summary>
@@ -140,7 +140,7 @@ namespace typebeat.Game.Overlays.Settings.Sections.Maintenance
                 if (set.DeletePending || set.Protected || set.OnlineID <= 0 || set.AllBeatmapsUpToDate)
                     continue;
 
-                if (set.Status == BeatmapOnlineStatus.LocallyModified)
+                if (set.HasLocalEdits)
                     locallyModified++;
                 else
                     toUpdate.Add(set);

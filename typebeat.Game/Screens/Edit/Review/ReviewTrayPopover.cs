@@ -439,7 +439,7 @@ namespace typebeat.Game.Screens.Edit.Review
         /// </summary>
         private void updateMyCopy()
         {
-            if (session.OwnBeatmapSet?.Status == BeatmapOnlineStatus.LocallyModified)
+            if (session.OwnBeatmapSet?.HasLocalEdits == true)
             {
                 dialogOverlay?.Push(new UpdateLocalConfirmationDialog(() => session.UpdateMapAndExit(confirmed: true)));
                 return;

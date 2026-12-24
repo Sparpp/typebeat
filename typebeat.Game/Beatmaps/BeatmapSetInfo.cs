@@ -248,5 +248,11 @@ namespace typebeat.Game.Beatmaps
         /// path cannot see a cut that only adds a stem, so presence is the signal for it.
         /// </remarks>
         public bool AllBeatmapsUpToDate => Beatmaps.All(b => b.MatchesOnlineVersion) && !OnlineFilesMissingLocally;
+
+        /// <summary>
+        /// Whether this set holds edits an update would overwrite. The status alone does not tell: a save that only moves the
+        /// beatdrop or changes an offered phrase keeps the map's rank, and with it the set's status.
+        /// </summary>
+        public bool HasLocalEdits => Status == BeatmapOnlineStatus.LocallyModified || Beatmaps.Any(b => b.LastLocalUpdate != null && !b.MatchesOnlineVersion);
     }
 }
