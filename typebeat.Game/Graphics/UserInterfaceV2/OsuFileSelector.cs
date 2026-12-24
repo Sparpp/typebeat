@@ -23,9 +23,15 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
         private Box hiddenToggleBackground = null!;
 
         public OsuFileSelector(string? initialPath = null, string[]? validFileExtensions = null)
-            : base(initialPath, validFileExtensions)
+            : base(initialPath, withCapitals(validFileExtensions))
         {
         }
+
+        /// <summary>
+        /// The base class compares extensions exactly, but cameras and older programs write them in capitals.
+        /// </summary>
+        private static string[]? withCapitals(string[]? extensions) =>
+            extensions?.Concat(extensions.Select(e => e.ToUpperInvariant())).Distinct().ToArray();
 
         [BackgroundDependencyLoader]
         private void load(OverlayColourProvider colourProvider)

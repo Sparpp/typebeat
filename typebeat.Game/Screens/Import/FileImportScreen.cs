@@ -160,7 +160,7 @@ namespace typebeat.Game.Screens.Import
                 // extra safety against various I/O errors (lack of access, deleted directory, etc.)
                 && newDirectory.Exists
                 // there must be at least one file in the current directory for the game to import (non-recursive)
-                && newDirectory.EnumerateFiles().Any(file => game.HandledExtensions.Contains(file.Extension));
+                && newDirectory.EnumerateFiles().Any(file => game.HandledExtensions.Contains(file.Extension.ToLowerInvariant()));
         }
 
         private void fileChanged(ValueChangedEvent<FileInfo> selectedFile)
@@ -194,7 +194,7 @@ namespace typebeat.Game.Screens.Import
 
             // get only files that match extensions handled by the game
             IEnumerable<string> filesToImport = Directory.EnumerateFiles(path)
-                                                         .Where(file => game.HandledExtensions.Contains(Path.GetExtension(file)));
+                                                         .Where(file => game.HandledExtensions.Contains(Path.GetExtension(file).ToLowerInvariant()));
             if (!filesToImport.Any())
                 return;
 
