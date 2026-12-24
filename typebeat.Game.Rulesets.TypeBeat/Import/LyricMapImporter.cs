@@ -458,8 +458,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (stem == null)
                 return (null, notice, false);
 
-            string stemFile = await OszPackager.EncodedVocalsStemAsync(stem, oszDir, demucsDir, startDirectories, token).ConfigureAwait(false) ?? stem;
-            return (stemFile, notice, false);
+            string? encoded = await OszPackager.EncodedVocalsStemAsync(stem, oszDir, demucsDir, startDirectories, token).ConfigureAwait(false);
+
+            if (encoded == null)
+                return (stem, notice, false);
+
+            deleteProducedStem(stem);
+            return (encoded, notice, false);
         }
 
         /// <summary>
@@ -492,12 +497,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                 string? encoded = await OszPackager.EncodedVocalsStemAsync(stem, destination, demucsDir, startDirectories, token).ConfigureAwait(false);
 
-                if (encoded != null)
-                    return VocalsSeparationResult.Ok(encoded);
+                if (encoded == null)
+                {
+                    encoded = Path.Combine(destination, VocalsStem.WAV_FILENAME);
+                    File.Copy(stem, encoded, overwrite: true);
+                }
 
-                string copy = Path.Combine(destination, VocalsStem.WAV_FILENAME);
-                File.Copy(stem, copy, overwrite: true);
-                return VocalsSeparationResult.Ok(copy);
+                deleteProducedStem(stem);
+                return VocalsSeparationResult.Ok(encoded);
             }
             catch (Exception e)
             {
@@ -506,6 +513,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                 Logger.Error(e, "The separated vocals could not be prepared");
                 return VocalsSeparationResult.Fail($"the separated vocals could not be prepared ({e.Message})");
+            }
+        }
+
+        /// <summary>The stem in the script's output folder (7 MB for a 3:30 song), once the map's own copy of it is made.</summary>
+        private static void deleteProducedStem(string stem)
+        {
+            try
+            {
+                File.Delete(stem);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // best effort
             }
         }
 
@@ -566,7 +586,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 if (File.Exists(stale))
                     File.Delete(stale);
 
-                using var song = AlignerSong.Prepare(audioPath, out string? unreadable);
+                using var song = AlignerSong.Prepare(lyricLabDir, audioPath, out string? unreadable);
 
                 if (song == null)
                     return (null, $"the separation could not run ({unreadable})", false);
@@ -589,6 +609,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     Logger.Log($"Vocals separation exited with code {exitCode}: {tail}", LoggingTarget.Runtime, LogLevel.Important);
                     return (null, $"the separation failed ({why})", false);
                 }
+
+                song.Succeeded();
 
                 string? stem = FindProducedVocalsStem(lyricLabDir, outDir);
                 return stem == null ? (null, $"the separation wrote no {VocalsStem.WAV_FILENAME}", false) : (stem, null, false);
@@ -965,7 +987,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             // afresh, so its timing.json would sit beside this run's and could be the one read below.
             DeleteEarlierRunOutputs(outDir);
 
-            using var song = AlignerSong.Prepare(audioPath, out string? unreadable);
+            using var song = AlignerSong.Prepare(lyricLabDir, audioPath, out string? unreadable);
 
             if (song == null)
                 return (LyricImportResult.Fail(unreadable!), null, null);
@@ -1010,6 +1032,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             if (exitCode != 0)
                 return (AlignerEnvironment.AlignerFailure(lyricLabDir, exitCode, tail), null, null);
+
+            song.Succeeded();
 
             string? timingPath = Directory.Exists(outDir)
                 ? Directory.EnumerateFiles(outDir, "*.timing.json").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).FirstOrDefault()

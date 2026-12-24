@@ -2603,6 +2603,104 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
+        /// <summary>
+        /// The script keeps the decoded song, some 45 MB of it, after every run. That of the last song stays, for a run that is
+        /// repeated; the rest goes, with what runs left behind before this was tidied. The model's output and files of other names stay.
+        /// </summary>
+        [Test]
+        public async Task OnlyTheLastSongsSoundStaysInTheWorkFolder()
+        {
+            string lab = makeInstalledLab(separate_only_version);
+            writeAligningPython(lab);
+
+            string work = Path.Combine(lab, "work");
+            string guid = Guid.NewGuid().ToString("N");
+            Directory.CreateDirectory(Path.Combine(work, "htdemucs", guid));
+
+            foreach (string file in new[] { $"{guid}.wav", $"{guid}.mix16k.wav", $"htdemucs/{guid}/vocals.wav", "My Song.wav" })
+                File.WriteAllText(Path.Combine(work, file), "sound");
+
+            await align("first song").ConfigureAwait(false);
+            string[] afterFirst = keptFiles();
+            await align("second song").ConfigureAwait(false);
+            string[] afterSecond = keptFiles();
+            await align("second song").ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(afterFirst, Has.Length.EqualTo(4).And.Contains("My Song.wav").And.Contains("emissions_0123456789abcdef.pt"));
+                Assert.That(afterSecond, Has.Length.EqualTo(4).And.Contains("My Song.wav").And.Contains("emissions_0123456789abcdef.pt"));
+                Assert.That(afterSecond, Is.Not.EqualTo(afterFirst), "one song's sound took the place of the other's");
+                Assert.That(keptFiles(), Is.EqualTo(afterSecond));
+            });
+
+            await align("broken song").ConfigureAwait(false);
+            Assert.That(keptFiles(), Is.EqualTo(new[] { "My Song.wav", "emissions_0123456789abcdef.pt" }), "nothing half made is trusted later");
+
+            string[] keptFiles() => Directory.GetFiles(work, "*", SearchOption.AllDirectories).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray()!;
+
+            // As the editor does it: a new copy of the song each time.
+            Task align(string content)
+            {
+                string song = Path.Combine(tempRoot, Guid.NewGuid().ToString("N") + ".mp3");
+                File.WriteAllText(song, content);
+                return LyricMapImporter.ProduceTimingJsonAsync(song, "some words", "A", "B", lab, Array.Empty<string>(), _ => { }, CancellationToken.None);
+            }
+        }
+
+        /// <summary>As above for Demucs, whose work folder and output folder are its own.</summary>
+        [Test]
+        public async Task OnlyTheLastSeparationsSoundIsKept()
+        {
+            string lab = makeInstalledLab(separate_only_version);
+
+            foreach (string folder in new[] { "first", "second" })
+            {
+                var separated = await LyricMapImporter.SeparateVocalsForEditorAsync(lab, writeSameNamedSong(folder), Array.Empty<string>(),
+                    _ => { }, CancellationToken.None, new FakeSeparation("cache").Run).ConfigureAwait(false);
+
+                Assert.That(separated.Success, Is.True, separated.Error);
+                Directory.Delete(Path.GetDirectoryName(separated.StemPath)!, true);
+            }
+
+            Assert.That(Directory.GetFiles(Path.Combine(lab, "work"), "*", SearchOption.AllDirectories), Has.Length.EqualTo(3), "the song, its vocals, and those at 16 kHz");
+            Assert.That(Directory.GetFiles(Path.Combine(lab, "out"), "*", SearchOption.AllDirectories), Is.Empty);
+        }
+
+        /// <summary>
+        /// Earlier versions gave the script the player's own file, so an import's sound was kept under that file's name. In an
+        /// install the game made, which has the marker of its setup, it goes too. Any other folder may be someone's own checkout.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task TheSoundOfEarlierImportsGoesFromTheGamesOwnInstall(bool installedByGame)
+        {
+            string lab = makeInstalledLab(separate_only_version);
+            string work = Path.Combine(lab, "work");
+
+            if (installedByGame)
+                File.WriteAllText(Path.Combine(lab, AlignerEnvironment.DEVICE_MARKER_FILE), "cpu");
+
+            Directory.CreateDirectory(Path.Combine(work, "htdemucs", "My_Song"));
+
+            foreach (string file in new[] { "My_Song.wav", "My_Song.mix16k.wav", "My_Song.vocals16k.wav", "htdemucs/My_Song/vocals.wav", "emissions_0123456789abcdef.pt" })
+                File.WriteAllText(Path.Combine(work, file), "kept");
+
+            var separated = await LyricMapImporter.SeparateVocalsForEditorAsync(lab, writeSameNamedSong("first"), Array.Empty<string>(),
+                _ => { }, CancellationToken.None, new FakeSeparation("cache").Run).ConfigureAwait(false);
+
+            Assert.That(separated.Success, Is.True, separated.Error);
+            Directory.Delete(Path.GetDirectoryName(separated.StemPath)!, true);
+
+            string[] files = Directory.GetFiles(work, "*", SearchOption.AllDirectories);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(files.Count(f => f.Contains("My_Song")), Is.EqualTo(installedByGame ? 0 : 4));
+                Assert.That(files.Count(f => !f.Contains("My_Song")), Is.EqualTo(4), "the model's output, and the last song with its vocals, also at 16 kHz");
+            });
+        }
+
         private string writeStampedLyrics()
         {
             string lyricsPath = Path.Combine(tempRoot, "lyrics.lrc");
