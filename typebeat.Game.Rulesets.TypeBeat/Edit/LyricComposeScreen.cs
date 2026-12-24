@@ -440,7 +440,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         ///
         /// <para>SCOPE. The pass times the mapper's selection: a multi-line section from the line
         /// list, or the single selected line, and within a single selected line a word-block
-        /// selection narrows it to that run of words. A ctrl-picked selection with gaps is filled in
+        /// selection narrows it to that run of words, also when the line was not selected itself but is
+        /// the one the playhead is on. A ctrl-picked selection with gaps is filled in
         /// (the pass covers the contiguous span from its first line to its last), because taps are
         /// inherently continuous in time. With NOTHING selected the scope is the WHOLE SHEET, which
         /// is the fresh-paste case: paste lyrics, press Time, tap the song through.</para>
@@ -479,6 +480,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             var lines = ordered.Select(o => o.Line).ToList();
             var section = state.SelectedLinesInOrder(ordered);
+
+            // Picking words of the line the playhead is on does not select that line.
+            if (section.Count == 0 && state.ActiveLine.Value is TypeBeatHitObject active && ordered.Contains(active)
+                && (state.BackingTrackSelected
+                    ? state.SelectedBackingInOrder(active.Line.BackingVocals.Count).Length > 0
+                    : state.SelectedUnitsInOrder(active.Line.Units.Count).Length > 0))
+                section.Add(active);
 
             int firstLine = 0;
             int lastLine = ordered.Count - 1;

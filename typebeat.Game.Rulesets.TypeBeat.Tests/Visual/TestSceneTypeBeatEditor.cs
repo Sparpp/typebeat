@@ -885,6 +885,43 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("no longer recording", () => !compose().TapTiming.Active);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestTapTimingTakesTheWordsPickedOnThePlayheadLine(bool backing)
+        {
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+
+            AddStep("two words on line 2, main and backing", () =>
+            {
+                TypeBeatEditorOperations.SetLineText(EditorBeatmap, lineAt(1), "two words");
+                TypeBeatEditorOperations.SetBackingVocalText(EditorBeatmap, lineAt(1), "ooh aah");
+            });
+            AddAssert("they are there", () => lineAt(1).Line.Units.Count == 2 && lineAt(1).Line.BackingVocals.Count == 2);
+
+            AddStep("put the playhead on line 2, nothing selected", () =>
+            {
+                state().ClearMultiLineSelection();
+                state().SelectedLine.Value = null;
+                EditorClock.Seek(3500);
+            });
+            AddUntilStep("line 2 is active", () => state().ActiveLine.Value == lineAt(1));
+
+            AddStep("pick its second word", () =>
+            {
+                if (backing)
+                    state().SelectBackingWord(1);
+                else
+                    state().SelectUnit(1);
+            });
+
+            AddStep("start a pass", () => compose().ToggleTapTiming());
+            AddUntilStep("recording", () => compose().TapTiming.Active);
+            AddAssert("only that word is timed", () => compose().TapTiming.Session!.Queue, () => Is.EqualTo(new[] { new TapTarget(1, 1, Backing: backing) }));
+
+            AddStep("cancel", () => compose().TapTiming.Cancel());
+            AddUntilStep("no longer recording", () => !compose().TapTiming.Active);
+        }
+
         /// <summary>
         /// A pass shows ONLY the section it is recording: the lyric surfaces hide everything outside
         /// the scope for its duration, so the mapper is not reading past lines they are not timing,
