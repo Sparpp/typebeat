@@ -1864,6 +1864,49 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
+        /// A drag on the strip takes the keys from a line's text as a click there does: Space plays the song again instead of typing
+        /// into the lyric. What was typed before it is kept.
+        /// </summary>
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, true)]
+        public void TestADragOnTheStripTakesTheKeysFromTheLyric(bool pan, bool typed)
+        {
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+            AddUntilStep("rows built", () => rows().Count == 2);
+            AddStep("a word clear of the line's ends, the song at 2000", () =>
+            {
+                EditorClock.Stop();
+                EditorClock.Seek(2000);
+                TypeBeatEditorOperations.SetUnitTiming(EditorBeatmap, lineAt(0), 0, 1400, 2600);
+            });
+            AddUntilStep("strip sized", () => strip().IsLoaded && strip().DrawWidth > 0);
+            AddUntilStep("word pulled in", () => wordStart() == 1400);
+
+            AddStep("click into the line's text", () =>
+            {
+                InputManager.MoveMouseTo(textBoxOf(0));
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("it has the keys", () => textBoxOf(0).HasFocus);
+
+            if (typed)
+                AddStep("type", () => textBoxOf(0).Text = "hallo world");
+
+            dragOnStrip(() => strip().PositionOf(pan ? 1200 : 1400) + 3, () => strip().PositionOf(1700));
+
+            AddUntilStep("the box let go of them", () => !textBoxOf(0).HasFocus);
+
+            if (typed)
+                AddUntilStep("the typed text is kept", () => lineAt(0).Line.RawText, () => Is.EqualTo("hallo world"));
+            else
+                AddAssert("the word is where it was dragged to", () => wordStart(), () => Is.GreaterThan(1600));
+
+            AddStep("press Space", () => InputManager.Key(Key.Space));
+            AddUntilStep("the song plays", () => EditorClock.IsRunning);
+        }
+
+        /// <summary>
         /// Double-clicking a word block jumps the caret to the clicked position, exactly as the grey
         /// space between blocks does. It no longer pre-rolls and replays the word.
         /// </summary>

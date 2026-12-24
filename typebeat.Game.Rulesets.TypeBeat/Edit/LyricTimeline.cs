@@ -13,6 +13,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.IO.Stores;
@@ -367,6 +368,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             base.LoadComplete();
             state.ViewSnapRequested += requestViewSnap;
+            state.InteractionEnded += releaseTextBox;
         }
 
         /// <summary>
@@ -794,6 +796,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         protected override void OnDrag(DragEvent e) => panWith(e);
 
+        protected override void OnDragEnd(DragEndEvent e) => releaseTextBox();
+
+        /// <summary>
+        /// Takes the keys away from a text box once a drag on the strip is over, as a click there does: the framework moves the focus
+        /// with clicks only. What was typed becomes an edit after the drag's.
+        /// </summary>
+        private void releaseTextBox()
+        {
+            if (GetContainingInputManager()?.FocusedDrawable is TextBox)
+                GetContainingFocusManager()?.ChangeFocus(null);
+        }
+
         private void beginPan()
         {
             dragStartViewStart = viewStart;
@@ -854,6 +868,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // The shared state outlives this drawable (the screen owns it), so the handler has to go.
             if (state.IsNotNull())
                 state.ViewSnapRequested -= requestViewSnap;
+                state.InteractionEnded -= releaseTextBox;
 
             base.Dispose(isDisposing);
         }

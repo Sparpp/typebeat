@@ -440,7 +440,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         public void BeginInteraction() => interactionLocks++;
 
-        public void EndInteraction() => interactionLocks = System.Math.Max(0, interactionLocks - 1);
+        public void EndInteraction()
+        {
+            interactionLocks = System.Math.Max(0, interactionLocks - 1);
+
+            if (interactionLocks == 0)
+                InteractionEnded?.Invoke();
+        }
+
+        /// <summary>Raised when the last live drag is over and its change closed.</summary>
+        public event Action? InteractionEnded;
 
         /// <summary>When set, playback auto-pauses at this time (A/B line replay).</summary>
         public double? ReplayStopTime;
