@@ -1078,6 +1078,45 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestACommentOnADraggedSubdivisionIsThereWhenItsFlagIsOpenedAgain()
+        {
+            const string comment = "cut after the vowel";
+
+            ReviewFlagPopover popover = null!;
+            long key = 0;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddStep("drag the cut of \"second\" to 00:03:500", () => compose().LineList.PopoverAnchor.Open(
+                ReviewFlagTarget.ForNew(ReviewAnchors.CaptureWord(lyricLines(), 1, 0, ReviewFlagPart.Boundary, 0), 3500, ReviewFlagKind.Early), rowOf(1)));
+            untilOpen();
+            AddStep("say in words how it should be cut", () =>
+            {
+                popover.KindButton(ReviewFlagKind.Subdivisions).TriggerClick();
+                popover.DetailBox.Text = comment;
+                popover.CommitButton.TriggerClick();
+            });
+            AddUntilStep("placed", () => ReviewSession.UnsentCount, () => Is.EqualTo(1));
+            AddStep("note the flag", () => key = ReviewSession.VisibleFlags.Single(f => f.IsDraft).Key);
+            AddUntilStep("the popover closes", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+
+            AddStep("open it again", () => compose().LineList.PopoverAnchor.Open(ReviewFlagTarget.ForFlag(key), rowOf(1)));
+            untilOpen();
+            AddAssert("the comment is in the box", () => popover.DetailBox.Text, () => Is.EqualTo(comment));
+
+            AddStep("make it a suggestion and save", () =>
+            {
+                popover.SuggestionButton.TriggerClick();
+                popover.CommitButton.TriggerClick();
+            });
+            AddAssert("the flag still says it", () => ReviewSession.VisibleFlags.Where(f => f.Key == key).Select(f => (f.Severity, f.Text)).Single(), () => Is.EqualTo((MapReviewWire.SEVERITY_SUGGESTION, comment)));
+
+            removeUnsentFlags();
+
+            void untilOpen() => AddUntilStep("open for editing", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                                         && popover.IsEditor);
+        }
+
+        [Test]
         public void TestUndoAndRedoStepThroughTheUnsentFlagsOnly()
         {
             const long sent = 9100;

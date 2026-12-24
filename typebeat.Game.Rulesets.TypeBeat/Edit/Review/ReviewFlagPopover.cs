@@ -256,8 +256,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             {
                 Kind.Value = ReviewFlags.KindOf(draft);
                 Severity.Value = ReviewFlags.SeverityOf(draft) == ReviewFlagSeverity.Suggestion ? ReviewFlagSeverity.Suggestion : ReviewFlagSeverity.MustFix;
-                // A time kept on a boundary came from where it was dragged to, so a split there can still say it.
-                hasDraggedTime = ReviewFlags.PartOf(draft) == ReviewFlagPart.Boundary && draft.TargetMs != null;
+                // A time kept on a boundary came from where it was dragged to, so a split there can still say it. So did the
+                // box a subdivision flag's comment was typed in, whether or not the comment has a time in it.
+                hasDraggedTime = ReviewFlags.PartOf(draft) == ReviewFlagPart.Boundary
+                                 && (draft.TargetMs != null || (Kind.Value == ReviewFlagKind.Subdivisions && draft.Text != null));
 
                 if (draft.TargetMs is double time)
                     detailTexts[ReviewDetailInput.Time] = ReviewFlagText.FormatTime(time);
