@@ -441,6 +441,21 @@ namespace typebeat.Game
             // Transfer any runtime changes back to configuration file.
             SkinManager.CurrentSkinInfo.ValueChanged += skin => configSkin.Value = skin.NewValue.ID.ToString();
 
+            // Resetting all settings changes only the configuration.
+            configSkin.BindValueChanged(id =>
+            {
+                string current = SkinManager.CurrentSkinInfo.Value.ID.ToString();
+
+                if (id.NewValue == current)
+                    return;
+
+                // The skin editor holds on to the skin it edits, and makes a copy of a built-in one.
+                if (SkinManager.CurrentSkinInfo.Disabled || skinEditor?.State.Value == Visibility.Visible)
+                    configSkin.Value = current;
+                else
+                    SkinManager.SetSkinFromConfiguration(id.NewValue);
+            });
+
             UserPlayingState.BindValueChanged(p =>
             {
                 BeatmapManager.PauseImports = p.NewValue != LocalUserPlayingState.NotPlaying;
