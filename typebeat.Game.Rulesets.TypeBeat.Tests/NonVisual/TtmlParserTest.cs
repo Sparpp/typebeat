@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using NUnit.Framework;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
@@ -49,12 +50,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("span")]
         public void ADeeplyNestedLineDoesNotOverflowTheStack(string element)
         {
-            const int depth = 100000;
+            // A small stack instead of a deeper file: the XML reader's own time grows with the square of the depth.
+            const int depth = 10000;
+            const int stack_size = 256 * 1024;
 
             string nested = string.Concat(Enumerable.Repeat($"<{element}>", depth)) + "deep" + string.Concat(Enumerable.Repeat($"</{element}>", depth));
             string ttml = line_timed.Replace("So the bar is where I go", "So the bar " + nested);
 
-            Assert.That(TtmlParser.TryParse(ttml, out var lines, out _), Is.True);
+            bool parsed = false;
+            IReadOnlyList<LyricLine> lines = Array.Empty<LyricLine>();
+
+            var thread = new Thread(() => parsed = TtmlParser.TryParse(ttml, out lines, out _), stack_size);
+            thread.Start();
+            thread.Join();
+
+            Assert.That(parsed, Is.True);
             Assert.That(lines.Select(l => l.RawText), Does.Contain("The club isn't the best place to find a lover"), "the rest of the file is still read");
         }
 
