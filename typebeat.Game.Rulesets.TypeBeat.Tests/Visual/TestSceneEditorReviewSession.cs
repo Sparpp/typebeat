@@ -500,6 +500,57 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("said why", () => notifications.Posted.Last() is SimpleErrorNotification error && error.Text.ToString() == EditorReviewStrings.NotReviewable.ToString());
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestDifficultySwitchWhileReconnectingKeepsPlacing(bool onReviewCopy)
+        {
+            EditorStandIn current = null!;
+            EditorStandIn other = null!;
+
+            AddStep("upload a second difficulty, held locally", () =>
+            {
+                server.List.Beatmaps.Add(ReviewTestSetup.LiveBeatmap(ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5));
+                other = new EditorStandIn(host.Beatmap.BeatmapSet!, ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5);
+            });
+            startSession();
+
+            if (onReviewCopy)
+            {
+                enterCopy(c => current = c, withUnsavedEdits: false);
+                AddStep("take the copy's other difficulty", () => other = new EditorStandIn(copies.Copy!.ForOnlineId(ReviewTestSetup.OTHER_BEATMAP_ID)!.BeatmapInfo));
+            }
+            else
+            {
+                placeDrafts(1);
+                AddStep("note the editor", () => current = host);
+            }
+
+            foreach (var state in new[] { APIState.Failing, APIState.Connecting })
+            {
+                int posted = 0;
+
+                AddStep($"the connection is {state}", () =>
+                {
+                    dummyApi.SetState(state);
+                    posted = notifications.Posted.Count;
+                });
+                AddStep("switch difficulty", () =>
+                {
+                    reviews.Detach(current);
+                    reviews.Attach(other);
+                    (current, other) = (other, current);
+                });
+                AddAssert("still placing, locked", () => reviews.Mode.Value == ReviewSessionMode.Placing && reviews.Locked.Value && !reviews.ReturningToOwnCopy);
+                AddAssert("no error", () => notifications.Posted.Count, () => Is.EqualTo(posted));
+            }
+
+            // Only a review under way goes on without a connection.
+            AddStep("stop placing", () => reviews.StopPlacing());
+
+            if (!onReviewCopy)
+                AddAssert("none can start", () => !reviews.StartPlacing());
+        }
+
         [Test]
         public void TestSecondSubmitWhileBusySendsNothing()
         {

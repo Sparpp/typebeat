@@ -348,7 +348,7 @@ namespace typebeat.Game.Screens.Edit.Review
                     else
                         enterPlacing();
                 }
-                else if (mode.Value == ReviewSessionMode.Placing && placeHereBlocker(acceptRefreshing: true) is string reason)
+                else if (mode.Value == ReviewSessionMode.Placing && placeHereBlocker(acceptRefreshing: true, acceptReconnecting: true) is string reason)
                 {
                     // A difficulty switch can land on one that was never uploaded, or one with stray changes.
                     leavePlacing();
@@ -377,11 +377,13 @@ namespace typebeat.Game.Screens.Edit.Review
                 return;
             }
 
+            bool wasPlacing = mode.Value == ReviewSessionMode.Placing;
+
             // The review copy is only for placing flags: an editor on it never runs unlocked.
-            if (mode.Value != ReviewSessionMode.Placing)
+            if (!wasPlacing)
                 enterPlacing();
 
-            if (placeHereBlocker(acceptRefreshing: true) is string reason)
+            if (placeHereBlocker(acceptRefreshing: true, acceptReconnecting: wasPlacing) is string reason)
                 beginReturn(reason);
         }
 
@@ -761,9 +763,13 @@ namespace typebeat.Game.Screens.Edit.Review
         /// </summary>
         /// <param name="acceptRefreshing">Whether the last listing still counts while a newer one is being read.
         /// Only safe where the answer is checked again when it lands (placing re-checks in <see cref="onListLoaded"/>).</param>
-        private string? hardBlocker(bool acceptRefreshing = false)
+        /// <param name="acceptReconnecting">Whether a player whose connection is down for the moment still counts as signed in:
+        /// for placing that is under way, which needs no connection until something is sent.</param>
+        private string? hardBlocker(bool acceptRefreshing = false, bool acceptReconnecting = false)
         {
-            if (api.State.Value != APIState.Online || !isSignedIn)
+            bool connected = api.State.Value == APIState.Online || (acceptReconnecting && api.State.Value is APIState.Failing or APIState.Connecting);
+
+            if (!connected || !isSignedIn)
                 return blocker_sign_in;
 
             if (host == null || setId <= 0)
@@ -788,9 +794,10 @@ namespace typebeat.Game.Screens.Edit.Review
         /// copy that is not exactly the upload. On the review copy that can only mean a newer upload.
         /// </summary>
         /// <param name="acceptRefreshing">As for <see cref="hardBlocker"/>.</param>
-        private string? placeHereBlocker(bool acceptRefreshing = false)
+        /// <param name="acceptReconnecting">As for <see cref="hardBlocker"/>.</param>
+        private string? placeHereBlocker(bool acceptRefreshing = false, bool acceptReconnecting = false)
         {
-            if (hardBlocker(acceptRefreshing) is string reason)
+            if (hardBlocker(acceptRefreshing, acceptReconnecting) is string reason)
                 return reason;
 
             string? differs = differsFromUpload();
