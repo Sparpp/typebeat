@@ -100,6 +100,7 @@ namespace typebeat.Desktop
         };
 
         private IBindable<APIUser>? user;
+        private IBindable<APIState> apiState = null!;
 
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager config, SessionStatics session)
@@ -156,6 +157,11 @@ namespace typebeat.Desktop
             base.LoadComplete();
 
             user = api.LocalUser.GetBoundCopy();
+            apiState = api.State.GetBoundCopy();
+
+            // Signing out or changing account changes who is shown. The API changes these from its own thread.
+            user.BindValueChanged(_ => Schedule(schedulePresenceUpdate));
+            apiState.BindValueChanged(_ => Schedule(schedulePresenceUpdate));
 
             ruleset.BindValueChanged(_ => schedulePresenceUpdate());
             userActivity.BindValueChanged(_ => schedulePresenceUpdate());
