@@ -5549,6 +5549,173 @@ def self_test_model_files() -> int:
     ])
 
 
+def self_test_card_verdict() -> int:
+    """Pins CARD_VERDICT (standard library only, the card, ONNX Runtime and the clock faked): what stops a
+    run before a model's weights are read, which refusals are kept and when a run may rely on them, what
+    ends them, and that a card that passes is never remembered; and graphics_drivers noticing an update."""
+    import contextlib
+    import io
+    import tempfile
+
+    hour, day = 3600.0, 86400.0
+    names = ("CARD_VERDICT", "_CARD_REFUSED", "CARD_VERDICT_DIR", "timing_card_verdicts", "adapter_fingerprint", "converted_session",
+             "graphics_device_listed", "webgpu_probe", "fallback")
+    real, real_time = {k: globals()[k] for k in names}, time.time
+
+    def runs(*steps, switch="refusals"):
+        """One install over several runs, each step (seconds since the first run, machine, what the full check
+        finds or None): per run "kept", "adapter" or "software" when the card is refused before the
+        weights are read, else "checked"."""
+        out = []
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                for at, machine, found in steps:
+                    here = {"adapter": True, "device": True, "speed": 5.0, "key": "a", **machine}
+                    opened = []
+
+                    def open_small(graph, threads, card):
+                        opened.append(card)
+                        if not here["adapter"]:
+                            raise RuntimeError("the session runs on ['CPUExecutionProvider'], not the graphics card")
+
+                    globals().update(CARD_VERDICT=switch, _CARD_REFUSED=None, adapter_fingerprint=lambda: here["key"],
+                                     timing_card_verdicts=lambda: CardVerdicts(Path(tmp) / "v.json", "rules", "the test"),
+                                     converted_session=open_small, graphics_device_listed=lambda: here["device"],
+                                     webgpu_probe=lambda threads: (False, "x", here["speed"]), fallback=lambda where, exc: None)
+                    time.time = lambda: 1e9 + at
+                    why = card_refused()
+                    if card_refused() != why:
+                        out.append("two answers in one run")
+                    if why is None:
+                        out.append("checked")
+                        kept = timing_card_verdicts()
+                        if found == "pass":
+                            kept.forget()
+                        elif found == "numbers":
+                            kept.keep("numbers", "wrong")
+                        elif found is not None and found != "error":
+                            kept.keep("slow", "slow", faster=found)
+                    else:
+                        out.append("adapter" if "session runs on" in why else "kept" if not opened else "software")
+            finally:
+                time.time = real_time
+                globals().update(real)
+        return out
+
+    def drivers(change):
+        """Whether graphics_drivers answers differently after `change` on a made up Linux root."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, text in (("sys/module/nvidia/version", "580.1"), ("usr/lib64/libv.so", "one"),
+                               ("usr/share/vulkan/icd.d/v.json", '{"ICD": {"library_path": "libv.so"}}')):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text)
+            before = graphics_drivers(tmp)
+            change(root)
+            return bool(before) and before != graphics_drivers(tmp)
+
+    def says(*steps):
+        """What each run of one install logs on a machine whose card is refused before the weights are read:
+        steps of (seconds since the first run, whether there is an adapter)."""
+        from types import SimpleNamespace
+
+        runtime, no_gpu, printed = sys.modules.get("onnxruntime"), os.environ.pop("TYPEBEAT_ALIGNER_NO_GPU", None), io.StringIO()
+        sys.modules["onnxruntime"] = SimpleNamespace(get_available_providers=lambda: ["WebGpuExecutionProvider"], __version__="0")
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                for at, adapter in steps:
+                    def open_small(graph, threads, card):
+                        if not adapter:
+                            raise RuntimeError("no adapter")
+                    globals().update(CARD_VERDICT="refusals", _CARD_REFUSED=None, adapter_fingerprint=lambda: "a", converted_session=open_small,
+                                     timing_card_verdicts=lambda: CardVerdicts(Path(tmp) / "v.json", "rules", "the test"),
+                                     graphics_device_listed=lambda: False, webgpu_probe=lambda threads: (False, "x", 0.2), fallback=lambda where, exc: None)
+                    time.time = lambda: 1e9 + at
+                    with contextlib.redirect_stdout(printed):
+                        card_or_processor(Path("graph"), 1, None, Path(tmp))
+            finally:
+                time.time = real_time
+                globals().update(real)
+                if no_gpu is not None:
+                    os.environ["TYPEBEAT_ALIGNER_NO_GPU"] = no_gpu
+                if runtime is None:
+                    del sys.modules["onnxruntime"]
+                else:
+                    sys.modules["onnxruntime"] = runtime
+        return [line.partition("] ")[2] for line in printed.getvalue().splitlines()]
+
+    def reads(**change):
+        """Whether a run relies on a software adapter's verdict whose file was changed (a None takes the entry out)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                globals().update(adapter_fingerprint=lambda: "a")
+                kept = CardVerdicts(Path(tmp) / "v.json", "rules", "the test")
+                time.time = lambda: real_time() - hour
+                kept.keep("software", "slow", faster=0.1)
+                time.time = real_time                                             # found twice, an hour apart
+                kept.keep("software", "slow", faster=0.1)
+                v = dict(json.loads(kept.path.read_text(encoding="utf-8")), **change)
+                kept.path.write_text(json.dumps({k: x for k, x in v.items() if x is not None}), encoding="utf-8")
+                return kept.read() is not None
+            finally:
+                time.time = real_time
+                globals().update(real)
+
+    def full_disk():
+        """The files in the work folder after a note that could not be put in place, and whether that raised."""
+        with tempfile.TemporaryDirectory() as tmp:
+            at = Path(tmp) / "note.json"
+            at.mkdir()                                     # nothing can be moved to this name
+            try:
+                write_note(at, {"kind": "none"})
+            except OSError:
+                return sorted(p.name for p in Path(tmp).iterdir()), True
+            return sorted(p.name for p in Path(tmp).iterdir()), False
+
+    gone, soft = {"adapter": False}, {"device": False, "speed": 0.7}
+    linux = [("drivers: the kernel module's version and the Vulkan library are part of the key, an unchanged machine is the same",
+              [drivers(lambda r: (r / "sys/module/nvidia/version").write_text("580.2")),
+               drivers(lambda r: (r / "usr/lib64/libv.so").write_text("another")), drivers(lambda r: None)], [True, True, False])
+             ] if sys.platform.startswith("linux") else []
+    return _check_all("card verdict", [
+        ("a note that cannot be put in place leaves nothing beside it", full_disk(), (["note.json"], True)),
+        ("off: nothing is asked and nothing is kept", runs((0, gone, None), (0, soft, None), (hour, {}, "numbers"), (3 * hour, {}, None), switch="off"),
+         ["checked"] * 4),
+        ("no adapter: refused, never kept, so a card that appears is checked at once", runs((0, gone, None), (1, gone, None), (2, {}, "pass")),
+         ["adapter", "adapter", "checked"]),
+        ("software adapter: refused on every run, relied on once found twice, an hour apart, for its time only",
+         runs((0, soft, None), (1, soft, None), (2 * hour, soft, None), (3 * hour, soft, None), (6 * day, soft, None), (8 * day, soft, None), (9 * day, soft, None)),
+         ["software", "software", "software", "kept", "kept", "software", "kept"]),
+        ("log: a run that asked gives the reason, one that only read the kept refusal says that it did",
+         [says((0, False), (2 * hour, False)), says((0, True), (2 * hour, True), (3 * hour, True))],
+         [["timing model: on the processor (the graphics card failed its check: RuntimeError: no adapter)"] * 2,
+          ["timing model: on the processor (the graphics card is not fast enough to be worth it: 0.2x the processor on the check clip)"] * 2
+          + ["timing model: CPU (no usable graphics card, remembered from an earlier check)"]]),
+        ("... so one slow moment of a card that is not listed is gone on the next run", runs((0, soft, None), (1, {"device": False}, "pass")),
+         ["software", "checked"]),
+        ("no device listed but a card's speed, or an error in the small graph: the full check decides",
+         runs((0, {"device": False}, "pass"), (1, {"device": False, "speed": 0.0}, "pass")), ["checked"] * 2),
+        ("wrong numbers: relied on once found twice, an hour apart",
+         runs((0, {}, "numbers"), (60, {}, "numbers"), (2 * hour, {}, "numbers"), (3 * hour, {}, None), (6 * day, {}, None)),
+         ["checked", "checked", "checked", "kept", "kept"]),
+        ("... after its time one check more, and one refusal renews it",
+         runs((0, {}, "numbers"), (hour, {}, "numbers"), (8 * day, {}, "numbers"), (9 * day, {}, None)), ["checked", "checked", "checked", "kept"]),
+        ("a pass in between starts the count again", runs((0, {}, "numbers"), (hour, {}, "pass"), (2 * hour, {}, "numbers"), (2 * hour + 1, {}, None)),
+         ["checked"] * 4),
+        ("two refusals of different kinds are not the same one twice", runs((0, {}, "numbers"), (hour, {}, 0.1), (hour + 1, {}, None)), ["checked"] * 3),
+        ("far too slow is kept as wrong numbers are, a little too slow never",
+         [runs((0, {}, f), (2 * hour, {}, f), (3 * hour, {}, None))[-1] for f in (0.2, 0.5, 1.4)], ["kept", "checked", "checked"]),
+        ("an error is never kept", runs((0, {}, "error"), (2 * hour, {}, "error"), (4 * hour, {}, None)), ["checked"] * 3),
+        ("a pass is never remembered", runs((0, {}, "pass"), (hour, {}, "pass"), (2 * hour, {}, None)), ["checked"] * 3),
+        ("another adapter, driver or version, and a clock set back: checked again",
+         [runs((0, soft, None), (hour, soft, None), (hour + at, {"key": key}, None))[-1] for at, key in ((1, "a"), (1, "b"), (-1, "a"))],
+         ["kept", "checked", "checked"]),
+        ("a file without its reason or time is no verdict",
+         [reads(), reads(why=None), reads(why=5), reads(when=None), reads(when=float("nan")), reads(acts=None)], [True] + [False] * 5),
+        *linux,
+    ])
+
+
 def self_test_attention() -> int:
     """Pins attention_by_distance: on a small random model of the same kind (needs torch and
     transformers; skipped without them), the rewritten layers give the published layers' output to
@@ -6943,9 +7110,10 @@ def converted_session(graph: Path, threads: int, card: bool):
     options = ort.SessionOptions()
     if threads:
         options.intra_op_num_threads = threads
+    source = graph if isinstance(graph, (bytes, bytearray)) else str(graph)    # a path, or the model itself
     if not card:
-        return ort.InferenceSession(str(graph), sess_options=options, providers=["CPUExecutionProvider"])
-    session = ort.InferenceSession(str(graph), sess_options=options,
+        return ort.InferenceSession(source, sess_options=options, providers=["CPUExecutionProvider"])
+    session = ort.InferenceSession(source, sess_options=options,
                                    providers=[("WebGpuExecutionProvider", {"powerPreference": "high-performance"}),
                                               "CPUExecutionProvider"])
     if "WebGpuExecutionProvider" not in session.get_providers():
@@ -6963,6 +7131,148 @@ CARD_FASTER_BY = 1.5
 # measured 5e-4 on the RX 9070 XT and 1.5e-3 between the processor and the published model; a card
 # that computes wrongly is off by whole units (DirectML's fused Demucs: noise above the signal).
 CARD_LOGPROB_LIMIT = 2e-2
+
+# Whether a run may leave the graphics card alone without opening the timing model's weights on it.
+# "off" (version 14): the full check on every run. "refusals": before any weights are fetched or opened,
+#   1. a refusal kept from earlier runs (CardVerdicts) is taken, else
+#   2. a graph of 447 bytes is opened on the card (adapter_refusal). No adapter: the processor, found
+#      afresh on every run and never kept, as it costs under 0.1 s. A software adapter (ONNX Runtime
+#      lists no graphics device, and the card runs the graph slower than the processor): the processor,
+#      and noted.
+# After that the full check runs as in version 14, and its refusals are noted only when they last: an
+# answer with wrong numbers, or a card slower than CARD_VERDICT_SLOW times the processor. Every refusal
+# has to be found twice, CARD_VERDICT_APART_S or more apart, before a run relies on it, so one bad moment
+# (memory taken by the game, a busy card) decides nothing for later runs. An error (memory, a lost
+# device, a session that does not open) and a card between that speed and the bar are never kept. A card
+# that passes is never remembered: it is checked on every run, and a pass deletes what was kept.
+CARD_VERDICT = "off"
+CARD_VERDICT_MAX_AGE_S = 7 * 24 * 3600
+CARD_VERDICT_APART_S = 3600
+CARD_VERDICT_SLOW = 0.5
+_CARD_REFUSED = None         # (why or None, how) once card_refused has decided it for this run; how: "kept" or adapter_refusal's
+CARD_REMEMBERED = "CPU (no usable graphics card, remembered from an earlier check)"      # the log's words for "kept"
+
+
+def card_refused():
+    """With CARD_VERDICT: why this run leaves the card alone before its weights are read (the text the
+    log gives as the reason), or None. Decided once per run, so the files a run fetches and the device
+    it runs on follow from one answer."""
+    global _CARD_REFUSED
+    if CARD_VERDICT == "off":
+        return None
+    if _CARD_REFUSED is None:
+        kept = timing_card_verdicts()
+        v = kept.read()
+        _CARD_REFUSED = (v["why"], "kept") if v is not None else adapter_refusal(default_threads(), kept)
+    return _CARD_REFUSED[0]
+
+
+def timing_card_verdicts() -> "CardVerdicts":
+    """The timing model's kept verdict, for the model conversion, the ONNX Runtime
+    version, the check's limits and the aligner's version, in CARD_VERDICT_DIR."""
+    import onnxruntime as ort
+
+    return CardVerdicts(CARD_VERDICT_DIR / f"card_verdict_{ONNX_CONVERSION}_{ort.__version__}.json",
+                        f"{ALIGNER_VERSION}|{CARD_FASTER_BY:g}|{CARD_LOGPROB_LIMIT:g}|{CARD_VERDICT_SLOW:g}", "the timing model")
+
+
+CARD_VERDICT_DIR = Path(__file__).parent / "work"      # --work-dir's default, for the setup scripts; main sets it
+
+
+def write_note(path: Path, note: dict) -> None:
+    """Writes a small JSON file, whole or not at all: a write that fails (a full disk) raises and leaves nothing beside it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.part")
+    try:
+        tmp.write_text(json.dumps(note), encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+
+
+class CardVerdicts:
+    """One model's graphics card verdict in a small JSON file: {"kind", "why", "faster", "first",
+    "when", "acts", "key"}. It holds only for the same key: `rules` (whatever else the verdict
+    depends on) with adapter_fingerprint. Reading or writing never stops a run: at worst there is no verdict."""
+
+    def __init__(self, path: Path, rules: str, what: str):
+        self.path, self.rules, self.what = path, rules, what
+
+    def key(self) -> str:
+        return f"{self.rules};{adapter_fingerprint()}"
+
+    def _stored(self):
+        try:
+            v = json.loads(self.path.read_text(encoding="utf-8"))
+            return v if v["key"] == self.key() else None
+        except Exception:
+            return None
+
+    def read(self):
+        """The refusal a run may rely on: this machine's, younger than CARD_VERDICT_MAX_AGE_S and found
+        often enough; else None."""
+        v = self._stored()
+        try:
+            return v if (v is not None and v["acts"] and 0 <= time.time() - float(v["when"]) <= CARD_VERDICT_MAX_AGE_S
+                         and isinstance(v["why"], str)) else None
+        except Exception:
+            return None
+
+    def keep(self, kind: str, why: str, faster=None) -> None:
+        """Notes a refusal ("software", "numbers" or "slow"), which counts once the same one was first found
+        CARD_VERDICT_APART_S or longer ago. "slow" at CARD_VERDICT_SLOW or more is not noted, and leaves
+        nothing behind."""
+        if kind == "slow" and not faster < CARD_VERDICT_SLOW:
+            return self.forget()
+        now, before = time.time(), self._stored()
+        try:
+            first = float(before["first"]) if before is not None and before["kind"] == kind and float(before["first"]) <= now else now
+        except Exception:
+            first = now
+        try:
+            write_note(self.path, {"kind": kind, "why": why, "faster": faster, "first": first, "when": now,
+                                   "acts": now - first >= CARD_VERDICT_APART_S, "key": self.key()})
+        except Exception as exc:
+            fallback(f"keeping the graphics card check's verdict for {self.what}", exc)
+
+    def forget(self) -> None:
+        try:
+            self.path.unlink()
+        except Exception:
+            pass
+
+
+def adapter_refusal(threads: int, kept: CardVerdicts, where: str = "the graphics card check, running on the processor"):
+    """(why the graphics card is refused before a model's weights are read, how it was found), or
+    (None, None): WEBGPU_PROBE_ONNX does not open on it (no adapter, or no device: "none"), or it is a
+    software adapter (see CARD_VERDICT: "software"), which is noted in `kept`. The reasons, and `where`
+    for the fallback line, read as the full check's do."""
+    import base64
+
+    try:
+        converted_session(base64.b64decode(WEBGPU_PROBE_ONNX), threads, card=True)
+    except Exception as exc:
+        fallback(where, exc)
+        return f"the graphics card failed its check: {type(exc).__name__}: {exc}", "none"
+    if graphics_device_listed():
+        return None, None
+    _, _, faster = webgpu_probe(threads)
+    if not 0 < faster < 1:
+        return None, None                # not a software adapter, or an error: the full check decides
+    why = f"the graphics card is not fast enough to be worth it: {faster:.1f}x the processor on the check clip"
+    kept.keep("software", why, faster=faster)
+    return why, "software"
+
+
+def graphics_device_listed() -> bool:
+    """Whether ONNX Runtime lists a graphics device on this machine. It lists hardware only (Windows:
+    no software and no remote adapter; Linux: /sys/class/drm, then the PCI bus). True when it cannot say."""
+    try:
+        import onnxruntime as ort
+        return any(d.device.type == ort.OrtHardwareDeviceType.GPU for d in ort.get_ep_devices())
+    except Exception:
+        return True
 
 
 def card_check_audio():
@@ -6984,7 +7294,7 @@ def card_or_processor(graph: Path, threads: int, extractor, work: Path):
     log-probabilities within CARD_LOGPROB_LIMIT) and it is at least CARD_FASTER_BY faster; else
     None, meaning the processor. The processor's answer and time are made once and kept in the work
     dir (per model conversion and runtime version); the card is checked on every run, so a new driver
-    is checked too. TYPEBEAT_ALIGNER_NO_GPU=1 keeps the run on the processor."""
+    is checked too (CARD_VERDICT can refuse it before that, never pass it). TYPEBEAT_ALIGNER_NO_GPU=1 keeps the run on the processor."""
     import onnxruntime as ort
 
     if os.environ.get("TYPEBEAT_ALIGNER_NO_GPU") == "1":
@@ -6993,6 +7303,11 @@ def card_or_processor(graph: Path, threads: int, extractor, work: Path):
     if "WebGpuExecutionProvider" not in ort.get_available_providers():
         log("timing model: on the processor (this ONNX Runtime has no graphics card support)")
         return None
+    why = card_refused()
+    if why is not None:
+        log(f"timing model: {CARD_REMEMBERED}" if _CARD_REFUSED[1] == "kept" else f"timing model: on the processor ({why})")
+        return None
+    verdicts = timing_card_verdicts() if CARD_VERDICT != "off" else None
     feats = extractor(card_check_audio(), sampling_rate=SAMPLE_RATE, return_tensors="np")
     inputs = {"input_features": np.ascontiguousarray(feats["input_features"], dtype=np.float32),
               "attention_mask": np.ascontiguousarray(feats["attention_mask"], dtype=np.int64)}
@@ -7023,11 +7338,13 @@ def card_or_processor(graph: Path, threads: int, extractor, work: Path):
         except Exception as exc:
             fallback("keeping the processor's answer for the graphics card check", exc)
         log(f"timing model: the processor's answer for the graphics card check, made in {time.time() - t0:.1f}s")
+    lasting = False                                        # whether a failure is about the card's numbers
     try:
         t0 = time.time()
         card = converted_session(graph, threads, card=True)
         answer(card)                                       # the first call compiles the card's shaders
         logits, card_s = answer(card)
+        lasting = True
         if not np.isfinite(logits).all():
             raise RuntimeError("its answer holds something not a number")
         off = float(np.abs(log_probs(logits) - reference).max())
@@ -7035,12 +7352,20 @@ def card_or_processor(graph: Path, threads: int, extractor, work: Path):
             raise RuntimeError(f"its answer differs from the processor's by {off:.3g} (the limit is {CARD_LOGPROB_LIMIT:g})")
     except Exception as exc:
         fallback("the graphics card check, running on the processor", exc)
-        log(f"timing model: on the processor (the graphics card failed its check: {type(exc).__name__}: {exc})")
+        why = f"the graphics card failed its check: {type(exc).__name__}: {exc}"
+        if verdicts is not None and lasting:
+            verdicts.keep("numbers", why)
+        log(f"timing model: on the processor ({why})")
         return None
     faster = processor_s / max(card_s, 1e-6)
     if faster < CARD_FASTER_BY:
-        log(f"timing model: on the processor (the graphics card is not fast enough to be worth it: {faster:.1f}x the processor on the check clip)")
+        why = f"the graphics card is not fast enough to be worth it: {faster:.1f}x the processor on the check clip"
+        if verdicts is not None:
+            verdicts.keep("slow", why, faster=faster)
+        log(f"timing model: on the processor ({why})")
         return None
+    if verdicts is not None:
+        verdicts.forget()
     log(f"timing model: on the graphics card through WebGPU ({faster:.1f}x the processor on the check clip; "
         f"checked in {time.time() - t0:.1f}s, answer within {off:.2g} of the processor's)")
     return card
@@ -7132,6 +7457,123 @@ def demucs_check_audio(rate: int, n: int):
     wav = np.stack([left, right])
     ref = wav.mean(0)
     return ((wav - ref.mean()) / ref.std()).astype(np.float32)[None]
+
+
+# A model with no weights, y = a b b ... b, 16 MatMuls on two [1, 512, 512] inputs (ONNX, opset 17, 447
+# bytes), so a WebGPU session can be tried before a model is fetched or opened. A chain, because one
+# MatMul mostly measures the copies to and from the card and calls a good card slower than the processor.
+WEBGPU_PROBE_ONNX = (
+    "CAgSADqyAwoSCgFhCgFiEgJtMSIGTWF0TXVsChMKAm0xCgFiEgJtMiIGTWF0TXVsChMKAm0yCgFiEgJtMyIGTWF0TXVsChMKAm0z"
+    "CgFiEgJtNCIGTWF0TXVsChMKAm00CgFiEgJtNSIGTWF0TXVsChMKAm01CgFiEgJtNiIGTWF0TXVsChMKAm02CgFiEgJtNyIGTWF0"
+    "TXVsChMKAm03CgFiEgJtOCIGTWF0TXVsChMKAm04CgFiEgJtOSIGTWF0TXVsChQKAm05CgFiEgNtMTAiBk1hdE11bAoVCgNtMTAK"
+    "AWISA20xMSIGTWF0TXVsChUKA20xMQoBYhIDbTEyIgZNYXRNdWwKFQoDbTEyCgFiEgNtMTMiBk1hdE11bAoVCgNtMTMKAWISA20x"
+    "NCIGTWF0TXVsChUKA20xNAoBYhIDbTE1IgZNYXRNdWwKEwoDbTE1CgFiEgF5IgZNYXRNdWwSBXByb2JlWhkKAWESFAoSCAESDgoC"
+    "CAEKAwiABAoDCIAEWhkKAWISFAoSCAESDgoCCAEKAwiABAoDCIAEYhkKAXkSFAoSCAESDgoCCAEKAwiABAoDCIAEQgQKABAR")
+
+
+def webgpu_probe(threads: int):
+    """(ok, why, faster): runs WEBGPU_PROBE_ONNX on the graphics card through WebGPU and on the
+    processor, on fixed inputs uniform in [0, 1), `b` scaled so the products keep their size. ok when
+    the card session really uses the card and its answer is all numbers and within 1e-3 of the
+    processor's largest value; faster is how many times the processor's speed it has (median of 3
+    runs each, after one set-up run)."""
+    import base64
+
+    graph = base64.b64decode(WEBGPU_PROBE_ONNX)
+    rng = np.random.default_rng(14)
+    inputs = {"a": rng.random((1, 512, 512), dtype=np.float32), "b": rng.random((1, 512, 512), dtype=np.float32) / 256}
+
+    def timed(session):
+        session.run(["y"], inputs)
+        times, got = [], None
+        for _ in range(3):
+            t0 = time.perf_counter()
+            got = np.asarray(session.run(["y"], inputs)[0], dtype=np.float32)
+            times.append(time.perf_counter() - t0)
+        return got, sorted(times)[1]
+
+    try:
+        card_y, card_s = timed(converted_session(graph, threads, card=True))
+    except Exception as exc:
+        return False, f"{type(exc).__name__}: {exc}".splitlines()[0][:200], 0.0
+    cpu_y, cpu_s = timed(converted_session(graph, threads, card=False))
+    faster = cpu_s / max(card_s, 1e-9)
+    if not np.isfinite(card_y).all():
+        return False, "the probe's answer holds something not a number", faster
+    off = float(np.abs(card_y - cpu_y).max())
+    if not off <= 1e-3 * float(np.abs(cpu_y).max()):
+        return False, f"the probe's answer differs from the processor's by {off:.3g}", faster
+    return True, None, faster
+
+
+def adapter_fingerprint() -> str:
+    """What identifies this machine's graphics setup for a kept card verdict: the devices ONNX Runtime
+    lists (vendor, ids and what it reports of each, but for Windows' LUID, which is new after every
+    restart), the installed graphics drivers with their versions, and the platform string."""
+    import platform
+
+    parts = []
+    try:
+        import onnxruntime as ort
+
+        for d in ort.get_ep_devices():
+            h = d.device
+            told = sorted((k, v) for k, v in dict(h.metadata).items() if k != "LUID")
+            parts.append(f"{d.ep_name}|{h.type}|{h.vendor}|{h.vendor_id}|{h.device_id}|{told}")
+    except Exception:
+        pass
+    try:
+        parts += graphics_drivers()
+    except Exception:
+        pass
+    return ";".join(sorted(set(parts)) + [platform.platform()])
+
+
+def graphics_drivers(root: str = "/") -> list:
+    """The installed graphics drivers, one text each, so that an update of one is noticed. Standard
+    library only. Windows: name and version of every display adapter's driver in the registry. Linux: the
+    version of the kernel's graphics modules that tell one, and size and time of every Vulkan driver's
+    manifest and library, with the variables that choose among them (the kernel's own drivers change with
+    its release, in the platform string). macOS: nothing, as its drivers come with the system. What cannot
+    be read is left out. root is for the self-test."""
+    found = []
+    if sys.platform == "win32":
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                            r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}") as adapters:
+            for i in range(winreg.QueryInfoKey(adapters)[0]):
+                name = winreg.EnumKey(adapters, i)
+                if not name.isdigit():
+                    continue
+                try:
+                    with winreg.OpenKey(adapters, name) as one:
+                        found.append("driver|" + "|".join(str(winreg.QueryValueEx(one, v)[0]) for v in ("DriverDesc", "DriverVersion")))
+                except OSError:
+                    pass
+    elif sys.platform.startswith("linux"):
+        for version in sorted(Path(root).glob("sys/module/*/version")):
+            if version.parent.name in ("nvidia", "amdgpu", "i915", "xe", "nouveau", "radeon"):
+                try:
+                    found.append(f"driver|{version.parent.name}|{version.read_text().strip()}")
+                except OSError:
+                    pass
+        chosen = [os.environ.get(k, "") for k in ("VK_DRIVER_FILES", "VK_ICD_FILENAMES")]
+        manifests = [Path(p) for c in chosen for p in c.split(os.pathsep) if p]
+        homes = [Path(root) / "usr/share/vulkan/icd.d", Path(root) / "usr/local/share/vulkan/icd.d", Path(root) / "etc/vulkan/icd.d",
+                 Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "vulkan/icd.d"]
+        for m in sorted({*manifests, *(m for home in homes for m in home.glob("*.json"))}):
+            try:
+                library = json.loads(m.read_text(encoding="utf-8"))["ICD"]["library_path"]
+                files = [m, *([Path(library)] if os.path.isabs(library) else [m.parent / library] if os.sep in library else
+                              [p for d in ("usr/lib/x86_64-linux-gnu", "usr/lib/aarch64-linux-gnu", "usr/lib64", "usr/lib")
+                               for p in (Path(root) / d / library,) if p.exists()][:1])]
+                found.append(f"vulkan|{m}|{library}|" + "|".join(f"{f.stat().st_size},{f.stat().st_mtime_ns}" for f in files if f.exists()))
+            except Exception:
+                pass
+        if any(chosen):
+            found.append(f"vulkan|{chosen}")
+    return found
 
 
 def demucs_on_card(song_wav: Path, out: Path, work: Path, threads: int) -> bool:
@@ -7580,8 +8022,9 @@ def resolve_device(device: str, torch) -> str:
 
 
 def main():
-    global LETTER_MODEL, GARBAGE_CRAMMED_FRAC, CONVERTED_FILES
+    global LETTER_MODEL, GARBAGE_CRAMMED_FRAC, CONVERTED_FILES, CARD_VERDICT_DIR
     args = parse_arguments()
+    CARD_VERDICT_DIR = args.work_dir
 
     t0 = time.time()
     os.environ["OMP_NUM_THREADS"] = str(args.threads)
@@ -7909,6 +8352,8 @@ if __name__ == "__main__":
         sys.exit(self_test_attention())
     if "--self-test-demucs-card" in sys.argv:
         sys.exit(self_test_demucs_card())
+    if "--self-test-card-verdict" in sys.argv:
+        sys.exit(self_test_card_verdict())
     if "--self-test" in sys.argv:
         sys.exit(max(self_test_syllables(), self_test_normalize(), self_test_sections(), self_test_garbage(),
                      self_test_even_letters(), self_test_estimated(), self_test_spacing(), self_test_late(), self_test_band(),
@@ -7916,5 +8361,5 @@ if __name__ == "__main__":
                      self_test_cache(), self_test_fused(), self_test_espeak(), self_test_separate_only(), self_test_ffmpeg(),
                      self_test_model_files(), self_test_gpu_fallback(), self_test_lag(),
                      self_test_attention(),
-                     self_test_demucs_card()))
+                     self_test_demucs_card(), self_test_card_verdict()))
     main()
