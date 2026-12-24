@@ -101,6 +101,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("every file states the image", () => ids.All(id => reload(id).Beatmap.Metadata.BackgroundFile == "bg.png"));
         }
 
+        /// <summary>A save is refused when another difficulty has the name. The stored file still names the old image then.</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AResourceChangeWhoseSaveIsRefusedKeepsTheOldFile(bool everyDifficulty)
+        {
+            showSetup();
+            AddStep("set a background", () => withImage(image => resources().ChangeBackgroundImage(image, everyDifficulty)));
+            AddAssert("the stored file names it", () => row(ids[0], b => fileText(b.Hash).Contains("\"bg.png\"")));
+
+            AddStep("take another difficulty's name", () => EditorBeatmap.BeatmapInfo.DifficultyName = row(ids[1], b => b.DifficultyName));
+            AddStep("change the background", () => withImage(image => resources().ChangeBackgroundImage(image, everyDifficulty)));
+
+            AddAssert("the save was refused", () => row(ids[0], b => fileText(b.Hash).Contains("\"bg.png\"")));
+            AddAssert("the image it names is still there", () => row(ids[0], b => b.BeatmapSet!.GetFile("bg.png") != null));
+        }
+
         [Test]
         public void TheOnlineIdOfARefusedSubmissionSurvivesTheNextSave()
         {
@@ -192,6 +208,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("go back", () => screen.Exit());
             AddUntilStep("back in the editor", () => Editor.IsCurrentScreen());
         }
+
+        private ResourcesSection resources() => Editor.ChildrenOfType<ResourcesSection>().Single();
 
         private void sync(string title)
         {

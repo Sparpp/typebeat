@@ -987,6 +987,17 @@ namespace typebeat.Game.Screens.Edit.Setup
                                               .Where(f => SupportedExtensions.VIDEO_EXTENSIONS.Contains(Path.GetExtension(f).ToLowerInvariant())));
             }
 
+            foreach (var target in targets.Where(d => !d.Info.Equals(current.BeatmapInfo)))
+                beatmaps.Save(target.Info, target.Working.GetPlayableBeatmap(target.Info.Ruleset), target.Working.GetSkin(), target.Working.Storyboard);
+
+            ((IWorkingBeatmapCache)beatmaps).Invalidate(set);
+
+            // editor change handler cannot be aware of any file changes or other difficulties having their metadata modified.
+            // for simplicity's sake, trigger a save when changing any resource to ensure the change is correctly saved.
+            // A refused save leaves the open difficulty's file naming the old files, so they stay.
+            if (editor?.Save() == false)
+                return;
+
             foreach (string filename in replaced.Distinct(StringComparer.OrdinalIgnoreCase).ToArray())
             {
                 bool stillUsed = difficulties.Any(d =>
@@ -997,14 +1008,7 @@ namespace typebeat.Game.Screens.Edit.Setup
                     beatmaps.DeleteFile(set, unused);
             }
 
-            foreach (var target in targets.Where(d => !d.Info.Equals(current.BeatmapInfo)))
-                beatmaps.Save(target.Info, target.Working.GetPlayableBeatmap(target.Info.Ruleset), target.Working.GetSkin(), target.Working.Storyboard);
-
             ((IWorkingBeatmapCache)beatmaps).Invalidate(set);
-
-            // editor change handler cannot be aware of any file changes or other difficulties having their metadata modified.
-            // for simplicity's sake, trigger a save when changing any resource to ensure the change is correctly saved.
-            editor?.Save();
         }
 
         private void clearSharedVideos()
