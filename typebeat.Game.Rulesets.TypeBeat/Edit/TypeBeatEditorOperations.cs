@@ -3774,6 +3774,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (cellsBefore <= 0 || cellsBefore >= cells)
                 return false;
 
+            // The rest stops short of the divider it is swept towards: one inside a rest would play at another time.
+            if (toTime > fromTime && boundaryIndex + 1 < unit.SyllableBoundaries.Count)
+                toTime = Math.Min(toTime, unit.SyllableBoundaries[boundaryIndex + 1] - MIN_SYLLABLE_MS);
+            else if (toTime < fromTime && boundaryIndex > 0)
+                toTime = Math.Max(toTime, unit.SyllableBoundaries[boundaryIndex - 1] + MIN_SYLLABLE_MS);
+
             // A sweep too short to be a drag is not one, however the clamping below would round it.
             if (Math.Abs(toTime - fromTime) < MIN_SYLLABLE_MS)
                 return false;
@@ -3899,6 +3905,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     lower = Math.Max(lower, hold.EndTime);
                 else if (!moveStart && hold.Char >= pause.SplitChar)
                     upper = Math.Min(upper, hold.StartTime);
+            }
+
+            // Nor over a divider, which would then sit in the silence and play at another time. One already
+            // closer than the spacing only keeps the edge from coming nearer.
+            foreach (double boundary in unit.SyllableBoundaries)
+            {
+                if (moveStart && boundary <= pause.StartTime)
+                    lower = Math.Max(lower, Math.Min(boundary + MIN_SYLLABLE_MS, pause.StartTime));
+                else if (!moveStart && boundary >= pause.EndTime)
+                    upper = Math.Min(upper, Math.Max(boundary - MIN_SYLLABLE_MS, pause.EndTime));
             }
 
             // The word (or the rest's other edge, or its neighbour) leaves no valid slot; no-op rather

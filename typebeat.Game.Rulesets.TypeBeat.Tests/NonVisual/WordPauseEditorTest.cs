@@ -706,6 +706,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(TypingLine.CellTargetsFor(line.Units[0], 8), Is.Ordered.Ascending.And.Unique);
         }
 
+        [Test]
+        public void ARestsEdgeStopsShortOfADivider()
+        {
+            // "banana" resting over [1300, 1400] after "ba", divided again at 1600 after "bana".
+            var end = createSubdividedMap("banana", 1000, 2000, 1600, 4, new WordPause(1300, 1400, 2));
+            TypeBeatEditorOperations.SetWordPauseEnd(end, lineAt(end, 0), 0, 0, 1750);
+            Assert.That(lineAt(end, 0).Line.Units[0].Pauses, Is.EqualTo(new[] { new WordPause(1300, 1580, 2) }));
+
+            // And the other way: divided at 1300 after "ba", resting over [1600, 1700] after "bana".
+            var start = createSubdividedMap("banana", 1000, 2000, 1300, 2, new WordPause(1600, 1700, 4));
+            TypeBeatEditorOperations.SetWordPauseStart(start, lineAt(start, 0), 0, 0, 1150);
+            Assert.That(lineAt(start, 0).Line.Units[0].Pauses, Is.EqualTo(new[] { new WordPause(1320, 1700, 4) }));
+        }
+
+        [Test]
+        public void ASubdivisionSweptOverAnotherRestsShortOfIt()
+        {
+            var forward = createSubdividedMap("banana", 1000, 2000, 1300, 2, null, 1600, 4);
+            Assert.That(TypeBeatEditorOperations.ExtendSubdivisionIntoPause(forward, lineAt(forward, 0), 0, 0, 1300, 1750), Is.True);
+            Assert.That(lineAt(forward, 0).Line.Units[0].Pauses, Is.EqualTo(new[] { new WordPause(1300, 1580, 2) }));
+            Assert.That(lineAt(forward, 0).Line.Units[0].SyllableBoundaries, Is.EqualTo(new[] { 1600d }));
+
+            var back = createSubdividedMap("banana", 1000, 2000, 1300, 2, null, 1600, 4);
+            Assert.That(TypeBeatEditorOperations.ExtendSubdivisionIntoPause(back, lineAt(back, 0), 0, 1, 1600, 1150), Is.True);
+            Assert.That(lineAt(back, 0).Line.Units[0].Pauses, Is.EqualTo(new[] { new WordPause(1320, 1600, 4) }));
+        }
+
         #endregion
 
         private static EditorBeatmap createBeatmap() => createMap(("please", 1000, 2000), ("go", 2600, 3000));
