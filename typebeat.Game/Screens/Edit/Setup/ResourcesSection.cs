@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -405,6 +406,31 @@ namespace typebeat.Game.Screens.Edit.Setup
 
         private static readonly object sibling_gain_saves_lock = new object();
 
+        /// <summary>What <see cref="adoptSiblingIdentity"/> still has to do for the saves already written, on the update thread.</summary>
+        private static readonly ConcurrentQueue<Action> written_siblings = new ConcurrentQueue<Action>();
+
+        /// <summary>
+        /// Waits on the update thread for the queued sibling saves, then lets the editor's graph take their new files. To be
+        /// called before something else writes the siblings: a queued save would put their old picture, song or metadata back.
+        /// </summary>
+        internal static void FinishSiblingGainSaves()
+        {
+            Task saves;
+
+            lock (sibling_gain_saves_lock)
+                saves = siblingGainSaves;
+
+            // Each save handles its own failures.
+            Task.WhenAny(saves).WaitSafely();
+            adoptWrittenSiblings();
+        }
+
+        private static void adoptWrittenSiblings()
+        {
+            while (written_siblings.TryDequeue(out var adopt))
+                adopt();
+        }
+
         /// <summary>
         /// The task that finishes when this section's latest release has been written into every sibling
         /// (and every earlier release before it), for tests.
@@ -462,7 +488,8 @@ namespace typebeat.Game.Screens.Edit.Setup
                             if (saved == null)
                                 continue;
 
-                            host.UpdateThread.Scheduler.Add(() => adoptSiblingIdentity(editorSet, id));
+                            written_siblings.Enqueue(() => adoptSiblingIdentity(editorSet, id));
+                            host.UpdateThread.Scheduler.Add(adoptWrittenSiblings);
                         }
                         catch (Exception e)
                         {
@@ -506,6 +533,10 @@ namespace typebeat.Game.Screens.Edit.Setup
         /// </summary>
         private void adoptSiblingIdentity(BeatmapSetInfo editorSet, Guid id)
         {
+            // The editor of that graph has closed.
+            if (IsDisposed)
+                return;
+
             realm.Run(r =>
             {
                 // The background committed on its own realm; this one has to catch up to see it.
@@ -706,6 +737,8 @@ namespace typebeat.Game.Screens.Edit.Setup
 
             if (storyboard.PrimaryVideo == null)
                 return false;
+
+            FinishSiblingGainSaves();
 
             string filename = storyboard.PrimaryVideo.Path;
             var working = currentWorkingBeatmap.Value;
@@ -935,6 +968,8 @@ namespace typebeat.Game.Screens.Edit.Setup
             Action<BeatmapInfo, WorkingBeatmap, string?> writeNewFilenameTo,
             string? existingFilename = null)
         {
+            FinishSiblingGainSaves();
+
             var current = currentWorkingBeatmap.Value;
             var set = current.BeatmapSetInfo;
 

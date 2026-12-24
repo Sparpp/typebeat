@@ -3,10 +3,14 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Testing;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
 using typebeat.Game.Graphics.UserInterfaceV2;
@@ -156,6 +160,60 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             waitForSiblingSaves();
         }
 
+        /// <summary>The set is read again for the new editor while the siblings are still being written.</summary>
+        [Test]
+        public void AReloadRightAfterAReleaseKeepsEveryDifficulty()
+        {
+            Editor before = null!;
+            Task saves = null!;
+
+            showSetup();
+
+            AddStep("release the bar several times and reload the editor", () =>
+            {
+                before = Editor;
+
+                for (int i = 1; i <= 8; i++)
+                    gainBar().Current.Value = 1 + 0.1 * i;
+
+                saves = resources().LastSiblingGainSave;
+                Editor.SaveAndReload(withDialog: false);
+            });
+            AddUntilStep("a new editor is open", () => Editor != before && Editor.ReadyForUse);
+            AddUntilStep("background saves done", () => saves.IsCompleted);
+
+            AddStep("save the new editor", () => Editor.Save());
+            AddAssert("every row still resolves its file", () => ids.All(rowResolvesItsFile));
+            AddAssert("every file carries the gain", () => ids.All(id => savedGain(id) == 1.8));
+        }
+
+        /// <summary>A sibling save that read its difficulty before the picture changed must not write the old one back after it.</summary>
+        [Test]
+        public void APictureChosenRightAfterAReleaseStays()
+        {
+            string picture = null!;
+
+            showSetup();
+
+            AddStep("release several times, choose a picture at once", () =>
+            {
+                for (int i = 1; i <= 8; i++)
+                    gainBar().Current.Value = 1 + 0.1 * i;
+
+                picture = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.png");
+                using (var image = new Image<Rgba32>(4, 4, new Rgba32(255, 0, 0)))
+                    image.SaveAsPng(picture);
+
+                Assert.That(resources().ChangeBackgroundImage(new System.IO.FileInfo(picture), true), Is.True);
+            });
+            waitForSiblingSaves();
+
+            AddAssert("every row names it", () => ids.All(id => savedRow(id).Metadata.BackgroundFile == "bg.png"));
+            AddAssert("every file names it", () => ids.All(id => savedMap(id).BeatmapInfo.Metadata.BackgroundFile == "bg.png"));
+            AddAssert("every file carries the last gain", () => ids.All(id => savedGain(id) == 1.8));
+            AddStep("clean up", () => File.Delete(picture));
+        }
+
         private int pendingRealmOperations()
             => ((System.Threading.CountdownEvent)typeof(RealmAccess).GetField("pendingAsyncOperations", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
                                                                   .GetValue(database)!).CurrentCount;
@@ -197,12 +255,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>The gain the difficulty's .osu file itself states, decoded from what was written.</summary>
-        private double savedGain(Guid id)
+        private double savedGain(Guid id) => savedMap(id).BeatmapInfo.Metadata.AudioGain;
+
+        private Beatmap savedMap(Guid id)
         {
             var working = reload(id);
             using var stream = working.GetStream(working.BeatmapSetInfo.GetPathForFile(working.BeatmapInfo.Path!));
             using var reader = new LineBufferedReader(stream);
-            return Decoder.GetDecoder<Beatmap>(reader).Decode(reader).BeatmapInfo.Metadata.AudioGain;
+            return Decoder.GetDecoder<Beatmap>(reader).Decode(reader);
         }
     }
 }

@@ -107,6 +107,7 @@ namespace typebeat.Game.Screens.Edit.Setup
             if (working.Value.BeatmapSetInfo.Beatmaps.Count <= 1)
                 return;
 
+            ResourcesSection.FinishSiblingGainSaves();
             applyMetadata();
 
             var set = working.Value.BeatmapSetInfo;
