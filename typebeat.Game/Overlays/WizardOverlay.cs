@@ -173,6 +173,14 @@ namespace typebeat.Game.Overlays
             return base.OnPressed(e);
         }
 
+        protected override void Update()
+        {
+            base.Update();
+
+            if (DisplayedFooterContent is { IsLoaded: true } footerContent && CurrentStepIndex != null)
+                footerContent.NextButton.Enabled.Value = CurrentScreen?.CanContinue != false;
+        }
+
         protected override void PopIn()
         {
             base.PopIn();
@@ -325,7 +333,7 @@ namespace typebeat.Game.Overlays
             /// <param name="nextStep">The step the next button leads to, or null when it finishes the wizard.</param>
             public void UpdateButtons(int? currentStep, WizardScreen? currentScreen, Type? nextStep)
             {
-                NextButton.Enabled.Value = currentStep != null;
+                NextButton.Enabled.Value = currentStep != null && currentScreen?.CanContinue != false;
 
                 if (currentStep == null)
                     return;

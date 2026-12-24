@@ -25,6 +25,13 @@ namespace typebeat.Game.Screens.Edit.Submission
 
         public override LocalisableString? NextStepText => BeatmapSubmissionStrings.ConfirmSubmission;
 
+        /// <summary>
+        /// Not before the set's online state is known: confirming with the defaults would move the set to WIP and take its explicit flag.
+        /// </summary>
+        public override bool CanContinue => prefillFinished;
+
+        private bool prefillFinished;
+
         [Resolved]
         private BeatmapSubmissionSettings settings { get; set; } = null!;
 
@@ -73,7 +80,15 @@ namespace typebeat.Game.Screens.Edit.Submission
                     setPrefilledControlsDisabled(true);
                     settings.LatestOnlineStateRequest.Success += _ => applyLatestOnlineState();
                     // without this a failed lookup would leave the controls locked for good.
-                    settings.LatestOnlineStateRequest.Failure += _ => setPrefilledControlsDisabled(false);
+                    settings.LatestOnlineStateRequest.Failure += _ =>
+                    {
+                        setPrefilledControlsDisabled(false);
+                        prefillFinished = true;
+                    };
+                    break;
+
+                default:
+                    prefillFinished = true;
                     break;
             }
         }
@@ -100,6 +115,7 @@ namespace typebeat.Game.Screens.Edit.Submission
             // Carry the existing explicit flag over a re-submission. Servers that do not report the
             // flag on a beatmapset simply leave this false, i.e. unchecked, as for a brand new set.
             settings.ExplicitContent.Value = settings.LatestOnlineStateRequest.Response?.HasExplicitContent == true;
+            prefillFinished = true;
         }
     }
 }

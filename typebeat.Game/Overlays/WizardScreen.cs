@@ -105,5 +105,10 @@ namespace typebeat.Game.Overlays
         }
 
         public virtual LocalisableString? NextStepText => null;
+
+        /// <summary>
+        /// Whether the next button may be used on this step. Asked every frame.
+        /// </summary>
+        public virtual bool CanContinue => true;
     }
 }
