@@ -245,7 +245,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 if (usesIme)
                 {
-                    textInput.OnTextInput += onTextCommitted;
+                    textInput.OnTextInput += onImePlayTextInput;
                     textInput.OnImeResult += onTextCommitted;
                     textInput.OnImeComposition += onImeComposition;
                     textInput.Activate(POLYGLOT_TEXT_INPUT, textRectangle);
@@ -272,7 +272,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 if (usesIme)
                 {
-                    textInput.OnTextInput -= onTextCommitted;
+                    textInput.OnTextInput -= onImePlayTextInput;
                     textInput.OnImeResult -= onTextCommitted;
                     textInput.OnImeComposition -= onImeComposition;
 
@@ -280,6 +280,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     imeComposition = string.Empty;
                     playfield.setImeComposition(imeComposition);
                     forgetSpaces();
+                    forgetImeKeys();
                 }
                 else
                 {
@@ -341,6 +342,84 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 showComposition(string.Empty);
                 TypeCommittedText(text, Math.Round(Time.Current));
             });
+
+            /// <summary>Text of an IME play that ended no composition: what a key of the player's own layout commits, once when it is pressed and again and again while it is held.</summary>
+            private void onImePlayTextInput(string text) => Schedule(() =>
+            {
+                showComposition(string.Empty);
+
+                if (!isHeldKeyRepeating(text))
+                    TypeCommittedText(text, Math.Round(Time.Current));
+            });
+
+            /// <summary>In an IME play, the key whose press committed <see cref="imeKeyText"/>, the last text typed; null when no press is known to be behind it.</summary>
+            private Key? imeKey;
+
+            /// <inheritdoc cref="imeKey"/>
+            private string imeKeyText = string.Empty;
+
+            /// <summary>When <see cref="imeKey"/> was let go of, on <see cref="pairingClock"/>; infinity while it is down.</summary>
+            private double imeKeyReleased = double.PositiveInfinity;
+
+            /// <summary>The last fresh press in an IME play while no text has come for it.</summary>
+            private Key? imeKeyAwaitingText;
+
+            /// <summary>When text was last typed with no press behind it, which may still be on its way.</summary>
+            private double imeTextAheadOfItsKey = double.NegativeInfinity;
+
+            /// <summary>When text was last taken for the repeat of a held key. A new press of that key right after says it was that press's.</summary>
+            private double imeRepeatDropped = double.NegativeInfinity;
+
+            private void forgetImeKeys()
+            {
+                imeKey = imeKeyAwaitingText = null;
+                imeKeyReleased = double.PositiveInfinity;
+                imeTextAheadOfItsKey = imeRepeatDropped = double.NegativeInfinity;
+            }
+
+            /// <summary>
+            /// Whether <paramref name="text"/> is the OS repeating the key that typed the last text: that key is still down, or was let go
+            /// of a moment ago, and has not been pressed again. Notes the text as its key's otherwise. A phone's keyboard repeats
+            /// nothing (its doubled letters come with no press), and a space is the spacebar's (<see cref="typeSpaceEndingComposition"/>).
+            /// </summary>
+            private bool isHeldKeyRepeating(string text)
+            {
+                if (playfield.OnScreenKeys || string.IsNullOrWhiteSpace(text))
+                    return false;
+
+                if (imeKey is Key key && imeKeyAwaitingText != key && isSameLetter(text, imeKeyText)
+                    && (isDown(key) || pairingNow - imeKeyReleased <= pairing_grace_ms))
+                {
+                    imeRepeatDropped = pairingNow;
+                    return true;
+                }
+
+                imeKey = imeKeyAwaitingText;
+                imeKeyText = text;
+                imeKeyReleased = double.PositiveInfinity;
+                imeKeyAwaitingText = null;
+                imeTextAheadOfItsKey = imeKey == null ? pairingNow : double.NegativeInfinity;
+                imeRepeatDropped = double.NegativeInfinity;
+                return false;
+            }
+
+            /// <summary>Notes a fresh press of a key that commits text in an IME play, for <see cref="isHeldKeyRepeating"/>. The text may have come first.</summary>
+            private void imeKeyDown(Key key, double time)
+            {
+                if (imeKey == key && pairingNow - imeRepeatDropped <= pairing_grace_ms)
+                {
+                    imeRepeatDropped = double.NegativeInfinity;
+                    imeKeyReleased = double.PositiveInfinity;
+                    TypeCommittedText(imeKeyText, time);
+                }
+                else if (imeKey == null && pairingNow - imeTextAheadOfItsKey <= pairing_grace_ms)
+                {
+                    imeKey = key;
+                    imeTextAheadOfItsKey = double.NegativeInfinity;
+                }
+                else
+                    imeKeyAwaitingText = key;
+            }
 
             private void showComposition(string text)
             {
@@ -1182,6 +1261,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (isModifier(e.Key))
                     textOfKey.Clear();
 
+                if (e.Key == imeKey)
+                    imeKeyReleased = pairingNow;
+
                 if (heldKey != null && e.Key == heldKey)
                 {
                     if (wasOnScreen(e.Key))
@@ -1234,6 +1316,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 if (usesIme && e.Key == Key.Space && !e.Repeat && imeSpaceKeyDown())
                     return true;
+
+                // A Ctrl or Command chord commits no text (see TypeBeatKeyGate).
+                if (usesIme && e.Key != Key.Space && !e.Repeat && TypingKeys.CommitsText(e.Key) && !e.SuperPressed && (!e.ControlPressed || e.AltPressed))
+                    imeKeyDown(e.Key, time);
 
                 var route = TypeBeatKeyGate.Route(keyPlay, pressOf(e));
 

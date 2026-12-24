@@ -141,6 +141,117 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert(retries ? "the retry was on its way" : "no retry was on its way", () => progress, () => retries ? Is.GreaterThan(0) : Is.Zero);
         }
 
+        /// <summary>
+        /// A key held down types its letter once, though the OS commits it again and again, and its next press types it again. The
+        /// scene's "late" text arrives a frame after its key, "early" text a frame before it.
+        /// </summary>
+        [TestCase("with its key")]
+        [TestCase("late")]
+        [TestCase("early")]
+        public void TestAHeldLetterIsTypedOnce(string arrives)
+        {
+            // Finding a system font for a script can take longer than a load is waited for, on its first map.
+            AddStep("find a hangul font", () => Dependencies.Get<LyricFontManager>().EnsureCoverage("가나ㄱㅏㄴ"));
+            AddStep("the Korean map", () => koreanMap = true);
+            loadWith(new TypeBeatModPolyglot());
+            AddUntilStep("line 0 active", () => engine.ActiveLineIndex == 0);
+            AddStep("hold the pairing's real-time grace", () => playfield.FreezePairingClock(true));
+
+            press("ㄱ", Key.R);
+            repeat("ㄱ");
+            AddAssert("typed once", () => typed, () => Is.EqualTo("ㄱ"));
+
+            // The last repeat and the release arrive together.
+            AddStep("the last repeat, and let go", () =>
+            {
+                os.Text("ㄱ");
+                InputManager.ReleaseKey(Key.R);
+            });
+            AddWaitStep("let an update pass", 3);
+            AddAssert("still once", () => typed, () => Is.EqualTo("ㄱ"));
+
+            letTheGracePass();
+            press("ㄱ", Key.R);
+            AddAssert("the next press types it again", () => typed, () => Is.EqualTo("ㄱㄱ"));
+            repeat("ㄱ");
+
+            // Another key while the first one is still down, and its own repeats.
+            press("ㅏ", Key.K);
+            repeat("ㅏ");
+            AddAssert("another key types its own, once", () => typed, () => Is.EqualTo("ㄱㄱㅏ"));
+
+            AddStep("release them", () =>
+            {
+                InputManager.ReleaseKey(Key.R);
+                InputManager.ReleaseKey(Key.K);
+            });
+
+            void letTheGracePass()
+            {
+                AddStep("let the grace run", () => playfield.FreezePairingClock(false));
+                System.Diagnostics.Stopwatch running = null!;
+                AddStep("measure it", () => running = System.Diagnostics.Stopwatch.StartNew());
+                AddUntilStep("it is over", () => running.Elapsed.TotalMilliseconds > 2 * TypeBeatPlayfield.PAIRING_GRACE_MS);
+                AddStep("hold it again", () => playfield.FreezePairingClock(true));
+            }
+
+            void press(string letter, Key key)
+            {
+                AddStep($"press {key}, text {arrives}", () =>
+                {
+                    os.CommitOnNextPress(null);
+
+                    if (arrives == "early")
+                        os.Text(letter);
+                    else
+                        InputManager.PressKey(key);
+
+                    if (arrives == "with its key")
+                        os.Text(letter);
+                });
+                AddWaitStep("let an update pass", 1);
+                AddStep("the other half", () =>
+                {
+                    if (arrives == "early")
+                        InputManager.PressKey(key);
+                    else if (arrives == "late")
+                        os.Text(letter);
+                });
+                AddWaitStep("let an update pass", 3);
+            }
+
+            void repeat(string letter) => AddRepeatStep($"the OS repeats {letter}", () => os.Text(letter), 3);
+        }
+
+        /// <summary>A letter typed twice in a row, the second text a frame ahead of its key while the key still seems to be down.</summary>
+        [Test]
+        public void TestADoubledLetterIsTypedTwice()
+        {
+            // Finding a system font for a script can take longer than a load is waited for, on its first map.
+            AddStep("find a hangul font", () => Dependencies.Get<LyricFontManager>().EnsureCoverage("가나ㄱㅏㄴ"));
+            AddStep("the Korean map", () => koreanMap = true);
+            loadWith(new TypeBeatModPolyglot());
+            AddUntilStep("line 0 active", () => engine.ActiveLineIndex == 0);
+            AddStep("hold the pairing's real-time grace", () => playfield.FreezePairingClock(true));
+
+            AddStep("press R", () =>
+            {
+                os.CommitOnNextPress("ㄱ");
+                InputManager.PressKey(Key.R);
+            });
+            AddUntilStep("typed", () => typed, () => Is.EqualTo("ㄱ"));
+            AddStep("the second text", () => os.Text("ㄱ"));
+            AddWaitStep("let an update pass", 1);
+            AddStep("release R and press it again", () =>
+            {
+                os.CommitOnNextPress(null);
+                InputManager.ReleaseKey(Key.R);
+                InputManager.PressKey(Key.R);
+            });
+            AddUntilStep("typed twice", () => typed, () => Is.EqualTo("ㄱㄱ"));
+            AddStep("release R", () => InputManager.ReleaseKey(Key.R));
+        }
+
         private double retryProgress => Player.ChildrenOfType<HotkeyRetryOverlay>().Single().Progress.Value;
 
         private readonly TestLayout layout = new TestLayout();
