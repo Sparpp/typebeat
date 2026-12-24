@@ -33,6 +33,7 @@ using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Screens.Edit.Setup;
 using typebeat.Game.Screens.ImportLyrics;
 using typebeat.Game.Screens.Menu;
+using osuTK.Input;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit
 {
@@ -300,7 +301,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // Neither direction loops: each write lands on a value the other side already holds.
             mapFreestyleColour = Beatmap.FreestyleColour.GetBoundCopy();
             mapFreestyleColour.BindValueChanged(c => freestyleColour.Value = FreestyleColourKey.Resolve(c.NewValue), true);
-            freestyleColour.BindValueChanged(c => Beatmap.FreestyleColour.Value = FreestyleColourKey.Normalise(c.NewValue));
+            freestyleColour.BindValueChanged(_ =>
+            {
+                // The picker moves with the mouse, and every write to the map is an undo step: a drag is one of them (see Update).
+                freestyleColourPending = isMouseHeld;
+
+                if (!freestyleColourPending)
+                    storeFreestyleColour();
+            });
 
             Beatmap.IntroBeatdrop.BindValueChanged(drop =>
             {
@@ -971,6 +979,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// mapper has set one, else the one the lyrics' script says.
         /// </summary>
         private string? romanisationLanguage(string lyrics) => LyricOriginals.RomanisationLanguage(Beatmap.Metadata.Language, new[] { lyrics });
+
+        private bool freestyleColourPending;
+
+        private bool isMouseHeld => GetContainingInputManager()?.CurrentState.Mouse.Buttons.IsPressed(MouseButton.Left) == true;
+
+        private void storeFreestyleColour()
+        {
+            freestyleColourPending = false;
+            Beatmap.FreestyleColour.Value = FreestyleColourKey.Normalise(freestyleColour.Value);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (freestyleColourPending && !isMouseHeld)
+                storeFreestyleColour();
+        }
 
         protected override void Dispose(bool isDisposing)
         {
