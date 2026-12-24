@@ -47,6 +47,7 @@ using typebeat.Game.Screens.OnlinePlay.Multiplayer.Participants;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer.Spectate;
 using typebeat.Game.Screens.Play;
 using typebeat.Game.Screens.Play.HUD;
+using typebeat.Game.Screens.Select;
 using osuTK.Input;
 using MatchType = typebeat.Game.Online.Rooms.MatchType;
 
@@ -280,6 +281,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             MultiplayerMatchFreestyleSelect? styleSelect = null;
             AddUntilStep("style select current", () => (styleSelect = this.ChildrenOfType<MultiplayerMatchFreestyleSelect>().FirstOrDefault()) != null
                                                        && styleSelect.IsCurrentScreen() && !styleSelect.IsFiltering);
+            // The screen selects the item's own difficulty a moment after its list is there, which would replace one picked before that.
+            double lastBusy = 0;
+            AddStep("expect its first selection", () => lastBusy = Time.Current);
+            AddUntilStep("its first selection is over", () =>
+            {
+                if (styleSelect!.IsFiltering)
+                    lastBusy = Time.Current;
+
+                return Time.Current - lastBusy > SongSelect.SELECTION_DEBOUNCE * 2;
+            });
+
             AddStep("pick the other difficulty", () => styleSelect!.Beatmap.Value = beatmaps.GetWorkingBeatmap(difficulties[1]));
             AddUntilStep("difficulty selected", () => styleSelect!.Beatmap.Value.BeatmapInfo.OnlineID == difficulties[1].OnlineID);
             confirmSongSelectWithEnter();
