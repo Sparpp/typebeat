@@ -13,6 +13,7 @@ using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
+using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Overlays;
 using osuTK;
 
@@ -25,8 +26,21 @@ namespace typebeat.Game.Screens.Edit.Submission
 
         public override LocalisableString? NextStepText => BeatmapSubmissionStrings.ConfirmSubmission;
 
+        /// <summary>
+        /// How long the mapper waits for the offered songs at most, in milliseconds.
+        /// </summary>
+        public double SongOfferTimeout { get; init; } = 10000;
+
         [Resolved]
         private BeatmapSubmissionSettings settings { get; set; } = null!;
+
+        private readonly IBindable<SongOfferState> songOffer = new Bindable<SongOfferState>();
+        private readonly IBindable<APISong?> song = new Bindable<APISong?>();
+
+        public ScreenSubmissionSettings()
+        {
+            HoldsNextStep.Value = true;
+        }
 
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager configManager)
@@ -42,6 +56,10 @@ namespace typebeat.Game.Screens.Edit.Submission
                 Spacing = new Vector2(5),
                 Children = new Drawable[]
                 {
+                    new SongDropdown
+                    {
+                        OfferTimeout = SongOfferTimeout,
+                    },
                     new FormEnumDropdown<BeatmapSubmissionTarget>
                     {
                         RelativeSizeAxes = Axes.X,
@@ -77,6 +95,19 @@ namespace typebeat.Game.Screens.Edit.Submission
                     break;
             }
         }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            songOffer.BindTo(settings.SongOffer);
+            songOffer.BindValueChanged(_ => updateHold());
+
+            song.BindTo(settings.Song);
+            song.BindValueChanged(_ => updateHold(), true);
+        }
+
+        private void updateHold() => HoldsNextStep.Value = songOffer.Value != SongOfferState.None && song.Value == null;
 
         private void setPrefilledControlsDisabled(bool disabled)
         {

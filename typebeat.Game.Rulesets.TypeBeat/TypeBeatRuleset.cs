@@ -188,6 +188,28 @@ namespace typebeat.Game.Rulesets.TypeBeat
         public override string? GetSubmissionRefusal(IBeatmap beatmap)
             => LyricOriginals.SubmissionRefusal(beatmap) ?? WordObjectsSubmission.Refusal(beatmap);
 
+        public override (string Typed, string Original) GetLyrics(IBeatmap beatmap)
+        {
+            var lines = beatmap.HitObjects.OfType<TypeBeatHitObject>().Select(h => h.Line).ToList();
+
+            return (string.Join('\n', lines.Select(l => l.RawText)),
+                LyricOriginals.HasOriginals(lines) ? string.Join('\n', lines.Select(originalOf)) : string.Empty);
+        }
+
+        /// <summary>
+        /// A line in the song's own script: its own original, otherwise its words' originals (or typed texts) joined by
+        /// spaces. Empty when neither has one.
+        /// </summary>
+        private static string originalOf(LyricLine line)
+        {
+            string? original = string.IsNullOrWhiteSpace(line.Original) ? null : line.Original;
+
+            if (original == null && line.Units.Any(u => !string.IsNullOrWhiteSpace(u.Original)))
+                original = string.Join(' ', line.Units.Select(u => u.Original ?? u.Text));
+
+            return LyricOriginals.CollapseWhitespace(original);
+        }
+
         /// <summary>
         /// Drain counts gameplay only (backlog 423): the lyric span minus every instrumental stretch
         /// the mid-song skip rule recognises (<see cref="InstrumentalGaps.DrainLengthMs"/>), the same

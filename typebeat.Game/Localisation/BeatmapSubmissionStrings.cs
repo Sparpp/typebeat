@@ -135,6 +135,21 @@ namespace typebeat.Game.Localisation
         public static LocalisableString BeatmapSubmissionTargetUnranked => new TranslatableString(getKey(@"beatmap_submission_target_unranked"), @"Unranked (complete, not intended for ranking)");
 
         /// <summary>
+        /// "Song"
+        /// </summary>
+        public static LocalisableString Song => new TranslatableString(getKey(@"song"), @"Song");
+
+        /// <summary>
+        /// "New song"
+        /// </summary>
+        public static LocalisableString NewSong => new TranslatableString(getKey(@"new_song"), @"New song");
+
+        /// <summary>
+        /// "{0} map|{0} maps"
+        /// </summary>
+        public static LocalisableString SongMapsCount(int quantity) => new PluralisableString(new TranslatableString(getKey(@"song_maps_count"), @"{0} map|{0} maps", quantity), quantity, '|');
+
+        /// <summary>
         /// "This beatmap contains explicit content"
         /// </summary>
         public static LocalisableString ExplicitContent => new TranslatableString(getKey(@"explicit_content"), @"This beatmap contains explicit content");

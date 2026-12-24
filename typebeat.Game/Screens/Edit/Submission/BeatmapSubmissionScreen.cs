@@ -256,6 +256,11 @@ namespace typebeat.Game.Screens.Edit.Submission
                 api.Queue(req);
                 settings.LatestOnlineStateRequest = req;
             }
+
+            // Asked for already here so that the songs are usually there by the time the settings step shows.
+            var set = Beatmap.Value.BeatmapSetInfo;
+            settings.RequestSongOffer(api, FindSongsRequest.ForMap(set.OnlineID > 0 ? set.OnlineID : null, set.Metadata,
+                SubmissionLyrics.Read(set, storage.GetStorageForDirectory(@"files"))));
         }
 
         private void createBeatmapSet()

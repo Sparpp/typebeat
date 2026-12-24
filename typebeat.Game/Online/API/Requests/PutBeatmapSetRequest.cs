@@ -52,6 +52,12 @@ namespace typebeat.Game.Online.API.Requests
         [JsonProperty("explicit")]
         public bool ExplicitContent { get; init; }
 
+        /// <summary>
+        /// The <see cref="APISong.Key"/> of the song the mapper picked, or null (and then left out) without a pick.
+        /// </summary>
+        [JsonProperty("song", NullValueHandling = NullValueHandling.Ignore)]
+        public string? Song { get; init; }
+
         private PutBeatmapSetRequest()
         {
         }
@@ -61,6 +67,7 @@ namespace typebeat.Game.Online.API.Requests
             BeatmapsToCreate = beatmapCount,
             SubmissionTarget = settings.Target.Value,
             ExplicitContent = settings.ExplicitContent.Value,
+            Song = settings.Song.Value?.Key,
         };
 
         public static PutBeatmapSetRequest UpdateExisting(uint beatmapSetId, IEnumerable<uint> beatmapsToKeep, uint beatmapsToCreate, BeatmapSubmissionSettings settings) => new PutBeatmapSetRequest
@@ -70,6 +77,7 @@ namespace typebeat.Game.Online.API.Requests
             BeatmapsToCreate = beatmapsToCreate,
             SubmissionTarget = settings.Target.Value,
             ExplicitContent = settings.ExplicitContent.Value,
+            Song = settings.Song.Value?.Key,
         };
 
         protected override WebRequest CreateWebRequest()
