@@ -23,6 +23,21 @@ namespace typebeat.Game.Users.Drawables
             }
         }
 
+        private bool hideWhenUnknown;
+
+        /// <summary>
+        /// Whether to show nothing for a player without a country, or while flags are hidden, instead of the '?' tile.
+        /// </summary>
+        public bool HideWhenUnknown
+        {
+            get => hideWhenUnknown;
+            set
+            {
+                hideWhenUnknown = value;
+                updateModel();
+            }
+        }
+
         private readonly Bindable<bool> hideFlags = new BindableBool();
 
         public UpdateableFlag(CountryCode countryCode = CountryCode.Unknown)
@@ -45,6 +60,12 @@ namespace typebeat.Game.Users.Drawables
             };
         }
 
-        private void updateModel() => Model = hideFlags.Value ? CountryCode.Unknown : countryCode;
+        private void updateModel()
+        {
+            Model = hideFlags.Value ? CountryCode.Unknown : countryCode;
+
+            if (hideWhenUnknown)
+                Alpha = Model == CountryCode.Unknown ? 0 : 1;
+        }
     }
 }

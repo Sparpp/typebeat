@@ -55,6 +55,7 @@ using typebeat.Game.Screens.Play.Leaderboards;
 using typebeat.Game.Screens.Ranking;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Tests.Visual;
+using typebeat.Game.Users.Drawables;
 using osuTK;
 using osuTK.Input;
 using MatchType = typebeat.Game.Online.Rooms.MatchType;
@@ -403,6 +404,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 client.ChangeUserBeatmapAvailability(other_user_id, BeatmapAvailability.LocallyAvailable());
                 client.ChangeUserState(other_user_id, MultiplayerUserState.Ready);
             });
+
+            AddUntilStep("their panel, without a country, has no flag", () => participantPanel(other_user_id)?.ChildrenOfType<UpdateableFlag>().Any(f => f.IsPresent), () => Is.False);
 
             AddAssert("local user is not ready", () => client.LocalUser?.State == MultiplayerUserState.Idle);
             AddStep("the match starts, and every player is told to load", () => client.StartMatch().WaitSafely());

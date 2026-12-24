@@ -159,6 +159,7 @@ namespace typebeat.Game.Overlays.BeatmapSet.Scores
                 new UpdateableFlag(score.User.CountryCode)
                 {
                     Size = new Vector2(19, 14),
+                    HideWhenUnknown = true,
                 },
                 // No team flag: teams are not kept.
                 username,
