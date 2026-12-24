@@ -73,6 +73,7 @@ namespace typebeat.Game.Overlays.Settings.Sections.Input
                         GlobalAction.EditorPaste,
                         GlobalAction.EditorPasteTimings,
                         GlobalAction.EditorFind,
+                        GlobalAction.EditorToggleSnapToGrid,
                         GlobalAction.EditorTogglePause,
                         GlobalAction.EditorPlayFromStart,
                         GlobalAction.EditorSeekBackwards,
