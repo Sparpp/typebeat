@@ -382,6 +382,37 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
+        /// A feed that rebuilds to an earlier time than the walk's end (the last tick whose results are still
+        /// there) announces every keystroke between the two, and stands on the same state as a rebuild to the end.
+        /// </summary>
+        [Test]
+        public void ARebuildShortOfTheTargetAnnouncesTheRest()
+        {
+            var map = beatmap();
+            var frames = run(map, headers(_ => true)).Frames;
+
+            var engine = new TypingEngine(map);
+            prime(engine, frames);
+            var cursor = new ReplayFeedCursor(time => time - 900);
+
+            for (double t = 0; t <= mapEnd; t += frame_ms)
+                tick(cursor, engine, frames, t, true);
+
+            var fresh = new TypingEngine(map);
+            prime(fresh, frames);
+            int consumed = ReplayEngineFeed.RebuildTo(fresh, frames, 5900);
+
+            int announced = 0;
+            engine.CharJudged += _ => announced++;
+            Assert.That(cursor.Advance(engine, frames, 5900, 1), Is.True);
+
+            // Line 1 is being typed at the time.
+            Assert.That(announced, Is.GreaterThan(0));
+            Assert.That(snapshot(engine), Is.EqualTo(snapshot(fresh)));
+            Assert.That(cursor.NextFrameIndex, Is.EqualTo(consumed));
+        }
+
+        /// <summary>
         /// The measurement behind backlog 424, kept as a pin on the real three-minute map: a full
         /// backwards walk costs ONE rebuild. The old ticker's count is the number of backwards
         /// sub-steps (about ten thousand here), each rebuilding a prefix of up to three minutes.

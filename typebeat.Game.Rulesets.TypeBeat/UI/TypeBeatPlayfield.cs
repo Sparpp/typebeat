@@ -194,9 +194,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         [Resolved]
         private DrawableTypeBeatRuleset? drawableRuleset { get; set; }
 
+        /// <summary>What a watched replay's combo, score and health were at each tick, for a seek back.</summary>
+        private readonly ReplayAccountHistory replayAccount;
+
         public TypeBeatPlayfield(TypingEngine engine)
         {
             Engine = engine;
+            replayAccount = new ReplayAccountHistory(() => scoreProcessor as TypeBeatScoreProcessor, () => healthProcessor as TypeBeatHealthProcessor);
         }
 
         [BackgroundDependencyLoader(true)]
@@ -287,7 +291,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 // Ticks the engine FIRST in this subtree so the stage and HUD read
                 // fresh engine state for the same lyric-clock frame. Doubles as the
                 // replay feeder when a replay score is attached.
-                new EngineTicker(Engine, drawableRuleset, () => keyHandler.HeldPressTime),
+                new EngineTicker(Engine, drawableRuleset, () => keyHandler.HeldPressTime, replayAccount),
                 stage,
             };
 
@@ -591,23 +595,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// framework rewind, restore its tier and input grades from the rebuilt engine so seeking
         /// between the first award and its improvement shows the earlier grade again.</para>
         ///
-        /// <para>KNOWN RESIDUE: the hand-mirrored combo BREAKS are not undone, so
-        /// <see cref="ScoreProcessor.Combo"/> can read low between the seek target and the first
-        /// break after it, at which point the next hand-mirrored break (an absolute write of 0, or
-        /// since backlog 259 a seal's write of the run it left standing) puts
-        /// it back on the engine's value. It is not overwritten from the engine here on purpose: the
-        /// two counters are kept equal by mirroring every move, never by one dictating to the other,
-        /// and a watched replay's HUD combo is the only thing this reaches. Nothing here can mutate
-        /// or re-submit the stored score being watched.</para>
-        ///
-        /// <para>THE SAME RESIDUE APPLIES TO THE TYPO HP DRAIN (backlog 166) AND TO THE ABANDONED
-        /// CELLS' (backlog 167), for the same reason: neither rides on a result (see
-        /// <see cref="TypeBeatHealthFeed.OnCharJudged"/> and <see cref="TypeBeatHealthFeed.OnWordAbandoned"/>), so the framework's revert
-        /// cannot give them back, and a seek backwards past a stretch containing typos or skips
-        /// leaves the bar reading one drain low per cell in it until they are re-typed on the way
-        /// forward.
-        /// Health is not re-derived here because, unlike the mistype count, the engine does not hold
-        /// an authoritative total to copy: HP is the health processor's own running account.</para>
+        /// <para>COMBO, THE SCORE PORTIONS AND HEALTH are put back whole from
+        /// <see cref="ReplayAccountHistory"/>, which noted them after every tick. A revert cannot bring them
+        /// back, because the hand-mirrored combo breaks and restores and the HP drains for typos and abandoned
+        /// cells ride on no result, and the engine holds no total to copy them from. Last, since the improved
+        /// awards above move the portions too. Only the watched copy of the score is reached: nothing here can
+        /// mutate or re-submit the stored score being watched.</para>
         ///
         /// <para>The health processor's HP-neutral hold marks are dropped for the same reason.</para>
         /// </summary>
@@ -615,6 +608,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         {
             (scoreProcessor as TypeBeatScoreProcessor)?.ResyncAfterRewind(Engine.Mistypes, Engine);
             (healthProcessor as TypeBeatHealthProcessor)?.ClearNeutralLedgersAfterRewind();
+            replayAccount.Restore();
         }
 
         protected override void Dispose(bool isDisposing)
@@ -687,7 +681,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// The feed's position in <see cref="activeReplay"/>, and the backwards seek it may be
             /// part-way through (see <see cref="ReplayFeedCursor"/>).
             /// </summary>
-            private readonly ReplayFeedCursor feed = new ReplayFeedCursor();
+            private readonly ReplayFeedCursor feed;
+
+            private readonly ReplayAccountHistory replayAccount;
 
             // Cached by Player (via GameplayClockContainer / FrameStabilityContainer); absent in bare
             // drawable-ruleset test scenes, where there is no rate mod to report anyway.
@@ -707,8 +703,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// </summary>
             private readonly Func<double?> heldPressTime;
 
-            public EngineTicker(TypingEngine engine, DrawableTypeBeatRuleset? drawableRuleset, Func<double?> heldPressTime)
+            public EngineTicker(TypingEngine engine, DrawableTypeBeatRuleset? drawableRuleset, Func<double?> heldPressTime, ReplayAccountHistory replayAccount)
             {
+                this.replayAccount = replayAccount;
+                feed = new ReplayFeedCursor(replayAccount.RewindTo);
                 this.engine = engine;
                 this.drawableRuleset = drawableRuleset;
                 this.heldPressTime = heldPressTime;
@@ -735,6 +733,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                         liveExtendedEras ??= ReplayEraBits.Capture(engine, EraWord.ConfigExtended);
                         activeReplay = replay;
                         feed.Restart();
+                        replayAccount.Begin(Math.Min(Time.Current, frames.Count > 0 ? frames[0].Time : Time.Current) - 1);
 
                         // The live factory built this engine with the second-word eras on. A replay
                         // with no extended header (or none at all) predates them, so clear them before
@@ -797,6 +796,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     // owed lands first, the live eras return, and the next attach starts from a
                     // clean feed.
                     feed.Settle(engine, activeReplay.Frames);
+                    replayAccount.Clear();
                     activeReplay = null;
 
                     if (liveExtendedEras is { } live)
@@ -840,6 +840,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     tickTime = held;
 
                 engine.Update(tickTime, clockRate);
+
+                if (replay != null)
+                    replayAccount.Note(tickTime);
             }
         }
     }

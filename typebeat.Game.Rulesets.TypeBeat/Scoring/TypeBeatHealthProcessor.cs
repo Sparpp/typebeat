@@ -222,6 +222,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// <summary>Drops the neutral marks after a rewind; each is made again when re-judged.</summary>
         public void ClearNeutralLedgersAfterRewind() => healthNeutralHoldParts.Clear();
 
+        /// <summary>Puts the bar of a watched replay back to what it read at the time a seek landed on (see <see cref="ReplayAccountHistory"/>).</summary>
+        public void RestoreAfterRewind(double health, bool hasFailed)
+        {
+            HasFailed = hasFailed;
+            Health.Value = health;
+        }
+
         protected override void Reset(bool storeResults)
         {
             base.Reset(storeResults);
