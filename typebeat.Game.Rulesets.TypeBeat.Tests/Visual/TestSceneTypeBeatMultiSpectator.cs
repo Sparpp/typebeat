@@ -5,13 +5,17 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Database;
+using typebeat.Game.Extensions;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.Multiplayer;
 using typebeat.Game.Online.Rooms;
@@ -26,6 +30,7 @@ using typebeat.Game.Scoring;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer.Spectate;
 using typebeat.Game.Screens.Play;
 using Account = typebeat.Game.Rulesets.TypeBeat.Tests.Visual.TestSceneTypeBeatSpectator.Account;
+using MatchType = typebeat.Game.Online.Rooms.MatchType;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
@@ -48,6 +53,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         [Resolved]
         private RealmAccess realm { get; set; } = null!;
+
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
 
         private BeatmapInfo beatmapInfo = null!;
         private MultiSpectatorScreen spectatorScreen = null!;
@@ -78,6 +86,36 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// </summary>
         [Test]
         public void TestALateWatcherSeesEachPlayersScore() => watchTheMatch(bundlesBeforeWatching: 3);
+
+        /// <summary>
+        /// Each player's results are shown once the map's storyboard has ended, which here is after the last lyrics.
+        /// </summary>
+        [Test]
+        public void TestResultsShowAfterAStoryboardThatOutlastsTheLyrics()
+        {
+            AddStep("give the map a storyboard", () =>
+            {
+                realm.Write(r =>
+                {
+                    var metadata = r.Find<BeatmapInfo>(beatmapInfo.ID)!.Metadata;
+                    metadata.Artist = "Artist";
+                    metadata.Title = "Title";
+                });
+
+                string filename = $"Artist - Title ({beatmapInfo.Metadata.Author.Username}).osb".GetValidFilename();
+
+                beatmaps.AddFile(beatmapInfo.BeatmapSet!, new MemoryStream(Encoding.UTF8.GetBytes("[Events]\nSample,8500,0,\"outro.wav\",100\n")), filename);
+
+                beatmapInfo = realm.Run(r => r.Find<BeatmapInfo>(beatmapInfo.ID)!.Detach());
+                Beatmap.Value = beatmaps.GetWorkingBeatmap(beatmapInfo, true);
+            });
+            AddAssert("which outlasts the lyrics", () => beatmaps.GetWorkingBeatmap(beatmapInfo).Storyboard.LatestEventTime, () => Is.EqualTo(8500));
+            AddStep("show storyboards", () => config.SetValue(OsuSetting.ShowStoryboard, true));
+
+            watchTheMatch(bundlesBeforeWatching: 0);
+
+            AddUntilStep("both players' results are shown", () => spectatorScreen.ChildrenOfType<MultiSpectatorResultsScreen>().Count(), () => Is.EqualTo(2));
+        }
 
         private void watchTheMatch(int bundlesBeforeWatching)
         {
