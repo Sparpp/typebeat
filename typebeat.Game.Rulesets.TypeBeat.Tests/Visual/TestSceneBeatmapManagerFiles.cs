@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -17,12 +18,13 @@ using typebeat.Game.Extensions;
 using typebeat.Game.Models;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Storyboards;
 using typebeat.Game.Tests.Visual;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// What <see cref="BeatmapManager"/> leaves in a set's files when a save fails.
+    /// What <see cref="BeatmapManager"/> leaves in a set's files when a save fails and when a difficulty is deleted.
     /// </summary>
     [HeadlessTest]
     public partial class TestSceneBeatmapManagerFiles : OsuTestScene
@@ -63,6 +65,37 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             Assert.That(reload(id).Beatmap.Metadata.Tags, Is.EqualTo("changed"));
         });
 
+        [Test]
+        public void TestFilesOnlyADeletedDifficultyUsedGoWithIt() => AddStep("delete a difficulty", () =>
+        {
+            Guid first = createSet();
+            Guid second = copyOf(first);
+
+            addFiles(first, "song.mp3", "other song.mp3", "bg.png", "other bg.png", "notes.txt");
+            nameFiles(first, "song.mp3", "bg.png");
+            nameFiles(second, "other song.mp3", "other bg.png");
+
+            beatmaps.DeleteDifficultyImmediately(info(second));
+
+            Assert.That(media(first), Is.EquivalentTo(new[] { "song.mp3", "bg.png", "notes.txt" }));
+        });
+
+        [Test]
+        public void TestFilesAnotherDifficultyUsesStay() => AddStep("delete a difficulty", () =>
+        {
+            Guid first = createSet();
+            Guid second = copyOf(first);
+
+            // The video is the deleted difficulty's song, and only a video to the other.
+            addFiles(first, "song.mp3", "Shared.png", "clip.mp4");
+            nameFiles(first, "song.mp3", "shared.png", video: "clip.mp4");
+            nameFiles(second, "clip.mp4", "Shared.png");
+
+            beatmaps.DeleteDifficultyImmediately(info(second));
+
+            Assert.That(media(first), Is.EquivalentTo(new[] { "song.mp3", "Shared.png", "clip.mp4" }));
+        });
+
         private Guid createSet()
         {
             var ruleset = Realm.Run(r => r.Find<RulesetInfo>("typebeat")!.Detach());
@@ -70,6 +103,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             working.Metadata.Title = Guid.NewGuid().ToString();
             beatmaps.Save(working.BeatmapInfo, new TypeBeatBeatmap { BeatmapInfo = working.BeatmapInfo });
             return working.BeatmapInfo.ID;
+        }
+
+        private Guid copyOf(Guid id)
+        {
+            var working = reload(id);
+            return beatmaps.CopyExistingDifficulty(working.BeatmapSetInfo, working).BeatmapInfo.ID;
+        }
+
+        private void addFiles(Guid id, params string[] names)
+        {
+            foreach (string name in names)
+                beatmaps.AddFile(info(id).BeatmapSet!, new MemoryStream(Encoding.UTF8.GetBytes(name)), name);
+        }
+
+        private void nameFiles(Guid id, string audio, string background, string? video = null)
+        {
+            var working = reload(id);
+            working.Metadata.AudioFile = audio;
+            working.Metadata.BackgroundFile = background;
+
+            var storyboard = new Storyboard();
+            if (video != null)
+                storyboard.GetLayer("Video").Add(new StoryboardVideo(StoryboardElementSource.Beatmap, video, 0));
+
+            beatmaps.Save(working.BeatmapInfo, working.Beatmap, storyboard: storyboard);
         }
 
         private string encodedHash(IBeatmap map, BeatmapInfo info)
@@ -83,6 +141,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             return stream.ComputeSHA2Hash();
         }
+
+        private IEnumerable<string> media(Guid id) => row(id, b => b.BeatmapSet!.Files.Select(f => f.Filename).Where(f => !f.EndsWith(".osu", StringComparison.Ordinal)).ToArray());
 
         private T row<T>(Guid id, Func<BeatmapInfo, T> read) => Realm.Run(r => read(r.Find<BeatmapInfo>(id)!));
 

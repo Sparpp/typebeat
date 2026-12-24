@@ -458,15 +458,31 @@ namespace typebeat.Game.Beatmaps
                 Debug.Assert(beatmapInfo.File != null);
 
                 var setInfo = beatmapInfo.BeatmapSet;
+                string[] ownFiles = { beatmapInfo.Metadata.AudioFile, beatmapInfo.Metadata.BackgroundFile };
 
                 DeleteFile(setInfo, beatmapInfo.File);
                 setInfo.Beatmaps.Remove(beatmapInfo);
                 r.Remove(beatmapInfo.Metadata);
                 r.Remove(beatmapInfo);
 
+                // Nothing in the editor shows a file that no difficulty uses, and it counts towards the upload limit.
+                foreach (string filename in ownFiles)
+                {
+                    if (setInfo.GetFile(filename) is RealmNamedFileUsage file && !isUsedByAnyDifficulty(setInfo, filename))
+                        DeleteFile(setInfo, file);
+                }
+
                 updateHashAndMarkDirty(setInfo);
                 workingBeatmapCache.Invalidate(setInfo);
             });
+        }
+
+        private bool isUsedByAnyDifficulty(BeatmapSetInfo setInfo, string filename)
+        {
+            return setInfo.Beatmaps.Any(b => isFile(b.Metadata.AudioFile) || isFile(b.Metadata.BackgroundFile))
+                   || setInfo.Beatmaps.AsEnumerable().Any(b => GetWorkingBeatmap(b).Storyboard.Layers.Any(l => l.Elements.Any(e => isFile(e.Path))));
+
+            bool isFile(string name) => string.Equals(name, filename, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
