@@ -272,6 +272,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             base.UpdateAfterChildren();
 
+            float listHeight = scroll.DrawHeight;
+
+            if ((scrollToActive || (listHeight < lastListHeight && !Search.Open.Value))
+                && rows.FirstOrDefault(r => r.HitObject == state.ActiveLine.Value) is LineRow active
+                && (scrollToActive || isScrolledTo(active, lastListHeight)))
+            {
+                scrollToActive = false;
+                scroll.ScrollIntoView(active);
+            }
+
+            lastListHeight = listHeight;
+
             // An open flag stays pinned to its marker as the list scrolls or its row is rebuilt.
             if (PopoverAnchor.IsOpen && PopoverAnchor.Target is { IsNew: false } target)
             {
@@ -390,14 +402,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 row.CommitPendingText();
         }
 
-        /// <summary>Brings the active line's row into view (called by the screen on line change).</summary>
-        public void ScrollToActive()
-        {
-            var row = rows.FirstOrDefault(r => r.HitObject == state.ActiveLine.Value);
+        private bool scrollToActive;
 
-            if (row != null)
-                scroll.ScrollIntoView(row);
+        // The timeline arrives after the list has scrolled to the line the editor opens at, and takes room from the list's
+        // bottom end, where that line is. So a list that gets shorter keeps the active line in view if it was.
+        private float lastListHeight;
+
+        private bool isScrolledTo(LineRow row, float height)
+        {
+            double top = scroll.GetChildPosInContent(row);
+
+            return top >= scroll.Target - 1 && top + row.DrawHeight <= scroll.Target + height + 1;
         }
+
+        /// <summary>
+        /// Brings the active line's row into view (called by the screen on line change), once it is there: the rows are only
+        /// built after the list has loaded, and a new line's row after the screen has noticed the line.
+        /// </summary>
+        public void ScrollToActive() => scrollToActive = true;
 
         private void updateLyricFont()
         {

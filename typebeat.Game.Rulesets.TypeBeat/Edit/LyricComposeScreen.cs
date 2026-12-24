@@ -1085,6 +1085,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             var replayed = lineOfReplay(ordered);
 
+            // The list is not scrolled to a line it was at already, only because an undo replaced it.
+            if (lastAutoScrolled != null && !EditorBeatmap.HitObjects.Contains(lastAutoScrolled))
+                lastAutoScrolled = state.Rebound(ordered, lastAutoScrolled);
+
             // Same rebind for the multi-selection and its range anchor, dropping vanished lines.
             state.RebindMultiSelection(ordered, o => EditorBeatmap.HitObjects.Contains(o));
 
