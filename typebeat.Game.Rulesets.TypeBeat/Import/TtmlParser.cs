@@ -88,7 +88,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// not well-formed XML, or yields no line with a cell to type. Never throws.
         /// </summary>
         /// <param name="ttml">The TTML document text (a leading BOM is tolerated).</param>
-        /// <param name="lines">The lines, in document order, exactly as decoding this document would
+        /// <param name="lines">The lines, in song order, exactly as decoding this document would
         /// produce them.</param>
         /// <param name="metadata">The document's own timing facts; see <see cref="TtmlMetadata"/>.</param>
         /// <param name="offsetMs">Added to every produced time, line and word alike. 0 keeps the
@@ -159,8 +159,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             var built = new List<LyricLine>();
             var orphanBacking = new List<BackingVocal>();
 
-            // Descendants() is document order, so lines come out in song order whatever the
-            // div/p nesting looks like.
+            // Whatever the div/p nesting looks like.
             foreach (XElement paragraph in root.Descendants().Where(e => e.Name.LocalName == "p"))
             {
                 if (tryBuildLine(paragraph, transliterations, language, orphanBacking, out LyricLine line))
@@ -169,6 +168,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             if (built.Count == 0)
                 return false;
+
+            // A file may group its lines by singer rather than by time, and each line's window ends where
+            // the next one starts. Lines that start together keep the document's order.
+            built = built.OrderBy(l => l.StartTime).ToList();
 
             // A paragraph of nothing but backing vocals (backlog 445): its words go to the line being
             // sung when each starts (the last line starting no later, else the first). Raw times; the

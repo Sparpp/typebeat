@@ -311,6 +311,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(imported[^1].EndTime, Is.EqualTo(lines[^1].EndTime));
         }
 
+        [Test]
+        public void LinesGroupedBySingerComeOutInTimeOrder()
+        {
+            const string ttml = "<tt><body dur=\"20\"><div><p begin=\"1\" end=\"2\">one</p><p begin=\"5\" end=\"6\">three</p></div>"
+                                + "<div><p begin=\"3\" end=\"4\">two</p><p begin=\"7\" end=\"8\">four</p></div></body></tt>";
+
+            Assert.That(TtmlParser.TryParse(ttml, out var lines, out _), Is.True);
+            Assert.That(lines.Select(l => l.RawText), Is.EqualTo(new[] { "one", "two", "three", "four" }));
+            Assert.That(lines.All(l => l.EndTime > l.StartTime), Is.True);
+        }
+
         #endregion
 
         #region Through the timing.json the map is actually built from
