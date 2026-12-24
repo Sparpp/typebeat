@@ -180,10 +180,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var editorBeatmap = createBeatmapWithBacking();
             var hitObject = lineAt(editorBeatmap, 1);
 
-            // "ooh" at 3000, "yeah" placed in the second half and anchored at the line's right end.
+            // "ooh" at 3000, "yeah" placed in the second half, each at a place of its own on the stage.
             TypeBeatEditorOperations.SetBackingVocalTiming(editorBeatmap, hitObject, 0, 3100, 3400);
             TypeBeatEditorOperations.SetBackingVocalTiming(editorBeatmap, hitObject, 1, 4600, 5000);
-            TypeBeatEditorOperations.SetBackingVocalAnchor(editorBeatmap, hitObject, 1, 1);
+            TypeBeatEditorOperations.SetBackingVocalAnchor(editorBeatmap, hitObject, 0, 0.25);
+            TypeBeatEditorOperations.SetBackingVocalAnchor(editorBeatmap, hitObject, 1, 0.6);
 
             TypeBeatEditorOperations.SplitLine(editorBeatmap, hitObject, 1);
 
@@ -195,17 +196,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(first.BackingVocals.Select(w => (w.Text, w.StartTime)), Is.EqualTo(new[] { ("ooh", 3100.0) }));
             Assert.That(second.BackingVocals.Select(w => (w.Text, w.StartTime)), Is.EqualTo(new[] { ("yeah", 4600.0) }));
 
-            // The right end of the old line is the right end of the half it landed in.
-            Assert.That(second.BackingVocals[0].Anchor, Is.EqualTo(1));
+            // Where the mapper put them, whichever half they are in.
+            Assert.That(first.BackingVocals[0].Anchor, Is.EqualTo(0.25));
+            Assert.That(second.BackingVocals[0].Anchor, Is.EqualTo(0.6));
 
             assertReloadStable(editorBeatmap);
 
-            // And merging the halves back joins them in order, the anchor still at the right end.
+            // And merging the halves back joins them in order, still there.
             TypeBeatEditorOperations.MergeWithNext(editorBeatmap, lineAt(editorBeatmap, 1));
 
             var merged = lineAt(editorBeatmap, 1).Line;
             Assert.That(merged.BackingVocals.Select(w => (w.Text, w.StartTime)), Is.EqualTo(new[] { ("ooh", 3100.0), ("yeah", 4600.0) }));
-            Assert.That(merged.BackingVocals[1].Anchor, Is.EqualTo(1));
+            Assert.That(merged.BackingVocals.Select(w => w.Anchor), Is.EqualTo(new double?[] { 0.25, 0.6 }));
 
             assertReloadStable(editorBeatmap);
         }
@@ -235,6 +237,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             TypeBeatEditorOperations.SetBackingVocalTiming(editorBeatmap, hitObject, 1, 5600, 5900);
             TypeBeatEditorOperations.SetBackingVocalTiming(editorBeatmap, hitObject, 0, 3100, 3400);
+            TypeBeatEditorOperations.SetBackingVocalAnchor(editorBeatmap, hitObject, 1, 0.6);
 
             var added = pasted
                 ? TypeBeatEditorOperations.InsertCopiedLine(editorBeatmap, 5000, copied)
@@ -245,6 +248,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             // Sung at its own time in the new line, beside the words a copied line brought.
             Assert.That(spans(added!), Does.Contain(("yeah", 5600.0, 5900.0)));
+            Assert.That(added!.Line.BackingVocals.Single(w => w.StartTime == 5600).Anchor, Is.EqualTo(0.6));
             Assert.That(added!.Line.BackingVocals, Has.Count.EqualTo(pasted ? 3 : 1));
 
             assertReloadStable(editorBeatmap);

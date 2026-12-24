@@ -90,17 +90,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void RebaseKeepsAPlacedAnchorOverTheSameMoment()
-        {
-            // Placed half way across [0, 1000]: the moment 500, which is the right end of [0, 500].
-            var words = new[] { new BackingVocal("a", 100, 200, 0.5), new BackingVocal("b", 300, 400) };
-            var rebased = BackingVocals.Rebase(words, 0, 1000, 0, 500);
-
-            Assert.That(rebased[0].Anchor, Is.EqualTo(1));
-            Assert.That(rebased[1].Anchor, Is.Null, "a default anchor stays default");
-        }
-
-        [Test]
         public void TheBackingArrayRoundTripsThroughJson()
         {
             var words = new[] { new BackingVocal("down", 2600, 3000, 0.123456), new BackingVocal("do]wn \"x\"", 3100, 3500) };

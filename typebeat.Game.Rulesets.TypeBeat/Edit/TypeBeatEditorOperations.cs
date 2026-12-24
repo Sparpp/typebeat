@@ -2754,7 +2754,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 sealGrace: 0,
                 originals: captionWhole ? (line.Original, line.UnromanisedWords) : originalsOfRange(captioned, 0, firstUnitOfSecondLine, double.NegativeInfinity, boundary),
                 // The backing vocals (backlog 445) sung before the cut stay; the rest go with the new line.
-                backing: BackingVocals.Rebase(line.BackingVocals.Where(w => w.StartTime < boundary), line.StartTime, line.EndTime, line.StartTime, boundary)));
+                backing: line.BackingVocals.Where(w => w.StartTime < boundary).ToArray()));
 
             editorBeatmap.Add(new TypeBeatHitObject
             {
@@ -2765,7 +2765,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     singEnd: secondSingEnd,
                     units: unitsFor(hitObject, secondText, secondUnits, boundary, secondSingEnd, line.EndTime),
                     originals: originalsOfRange(captioned, firstUnitOfSecondLine, line.Units.Count, boundary, double.PositiveInfinity),
-                    backing: BackingVocals.Rebase(line.BackingVocals.Where(w => w.StartTime >= boundary), line.StartTime, line.EndTime, boundary, line.EndTime)),
+                    backing: line.BackingVocals.Where(w => w.StartTime >= boundary).ToArray()),
                 Granularity = hitObject.Granularity,
             });
 
@@ -2812,12 +2812,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // words move behind the first line's words.
                 Original = a.Original == null && b.Original == null ? null : joined(a.Original ?? a.RawText, b.Original ?? b.RawText),
                 UnromanisedWords = a.UnromanisedWords.Concat(b.UnromanisedWords.Select(w => w with { Position = w.Position + a.Units.Count })).ToArray(),
-                // Both lines' backing vocals (backlog 445) join, each placed anchor re-expressed against
-                // the joined line so the word still pops up over the same moment of it.
-                BackingVocals = BackingVocals.Fit(
-                    BackingVocals.Rebase(a.BackingVocals, a.StartTime, a.EndTime, a.StartTime, b.EndTime)
-                                 .Concat(BackingVocals.Rebase(b.BackingVocals, b.StartTime, b.EndTime, a.StartTime, b.EndTime)).ToArray(),
-                    a.StartTime, b.EndTime),
+                // Both lines' backing vocals (backlog 445) join, a placed one where it is on the stage.
+                BackingVocals = BackingVocals.Fit(a.BackingVocals.Concat(b.BackingVocals).ToArray(), a.StartTime, b.EndTime),
             });
             editorBeatmap.Remove(next);
 
@@ -2909,7 +2905,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 double prevSingEnd = Math.Clamp(prevLine.SingEndTime, prevLine.StartTime, startTime);
 
                 // The backing vocals sung from the new line's start on go with it, at their own times, as a split hands them over.
-                backing = BackingVocals.Rebase(prevLine.BackingVocals.Where(w => w.StartTime >= startTime), prevLine.StartTime, prevLine.EndTime, startTime, end);
+                backing = BackingVocals.Fit(prevLine.BackingVocals.Where(w => w.StartTime >= startTime).ToArray(), startTime, end);
 
                 setLine(editorBeatmap, previous, rebuild(prevLine,
                     end: startTime,

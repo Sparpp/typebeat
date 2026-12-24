@@ -18,9 +18,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
     /// <param name="Text">The word as it is shown. Never empty.</param>
     /// <param name="StartTime">When it is sung (absolute ms), which is when it pops up in gameplay.</param>
     /// <param name="EndTime">When it stops being sung (absolute ms), never before <paramref name="StartTime"/>.</param>
-    /// <param name="Anchor">Where across the line it pops up, as a fraction of the line's width (0 the
-    /// lyric's left edge, 1 its right edge), or null for the default place
-    /// (<see cref="BackingVocals.DefaultAnchor"/>). Only a mapper's own placement is stored.</param>
+    /// <param name="Anchor">Where it pops up, as a fraction of the stage's width (0 its left edge, 1 its
+    /// right edge), or null for the default place over the line
+    /// (<see cref="BackingVocals.StageAnchorOf"/>). Only a mapper's own placement is stored.</param>
     /// <param name="Joined">Whether this is the next PIECE of the word before it rather than a word of its
     /// own (backlog 452, see <see cref="BackingVocals"/>): it starts where that one ends, and there is no
     /// space between them.</param>
@@ -271,23 +271,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             }
 
             return tracks;
-        }
-
-        /// <summary>
-        /// The words moved from a line window [<paramref name="oldStart"/>, <paramref name="oldEnd"/>]
-        /// into another, for an edit that cuts or joins lines: times are kept and fitted into the new
-        /// window, and a PLACED anchor is re-expressed against the new window so the word still pops up
-        /// over the same moment of the line (the editor draws an anchor at that moment). Default anchors
-        /// stay default.
-        /// </summary>
-        public static IReadOnlyList<BackingVocal> Rebase(IEnumerable<BackingVocal> words, double oldStart, double oldEnd, double newStart, double newEnd)
-        {
-            double oldSpan = oldEnd - oldStart;
-            double newSpan = newEnd - newStart;
-
-            return Fit(words.Select(w => w.Anchor is double anchor && oldSpan > 0 && newSpan > 0
-                ? w with { Anchor = RoundAnchor((oldStart + anchor * oldSpan - newStart) / newSpan) }
-                : w).ToArray(), newStart, newEnd);
         }
 
         /// <summary>
