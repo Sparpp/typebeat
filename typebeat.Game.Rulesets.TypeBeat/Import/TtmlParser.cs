@@ -762,6 +762,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     case XElement annotation when isAnnotation(annotation):
                         break;
 
+                    // A line break separates the words around it.
+                    case XElement lineBreak when lineBreak.Name.LocalName == "br":
+                        pieces.Add(new Piece(" ", inheritedStart, inheritedEnd));
+                        break;
+
                     case XElement span when span.Name.LocalName == "span":
                         double? start = readTime(span, "begin") ?? inheritedStart;
                         double? end = readEnd(span, start) ?? inheritedEnd;
@@ -772,7 +777,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                         {
                             if (backing != null)
                             {
-                                if (span.Elements().Any(e => e.Name.LocalName == "span"))
+                                if (holdsPieces(span))
                                     collectPieces(span, start, end, backing, backing, depth + 1);
                                 else
                                     backing.Add(new Piece(span.Value, start, end));
@@ -784,14 +789,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                             break;
                         }
 
-                        if (span.Elements().Any(e => e.Name.LocalName == "span"))
+                        if (holdsPieces(span))
                             collectPieces(span, start, end, pieces, backing, depth + 1);
                         else
                             pieces.Add(new Piece(span.Value, start, end));
 
                         break;
 
-                    // Any other element (<br/>, an unknown wrapper) is transparent: carry the
+                    // Any other element (an unknown wrapper) is transparent: carry the
                     // ambient stamps through it rather than losing the text beneath.
                     case XElement other:
                         collectPieces(other, inheritedStart, inheritedEnd, pieces, backing, depth + 1);
@@ -799,6 +804,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 }
             }
         }
+
+        /// <summary>Whether a span has to be walked rather than read as one piece of text.</summary>
+        private static bool holdsPieces(XElement span) => span.Elements().Any(e => e.Name.LocalName is "span" or "br");
 
         /// <summary>
         /// Groups pieces into words: whitespace closes a word, and consecutive non-space runs in

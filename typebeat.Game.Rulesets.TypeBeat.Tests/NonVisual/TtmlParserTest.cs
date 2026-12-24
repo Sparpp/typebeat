@@ -358,6 +358,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(unitsOf("<span begin=\"1\">Hello</span> <span begin=\"3\">world</span>"), Is.EqualTo(new[] { ("Hello", 1000.0, 3000.0), ("world", 3000, 5000) }));
         }
 
+        [TestCase("hello there<br/>my friend")]
+        [TestCase("<span begin=\"1\" end=\"4\">hello there<br/>my friend</span>")]
+        public void ALineBreakSeparatesWords(string line)
+        {
+            string ttml = $"<tt xmlns:ttm=\"http://www.w3.org/ns/ttml#metadata\"><body><p begin=\"1\" end=\"4\">{line}<span ttm:role=\"x-bg\">oh<br/>yeah</span></p></body></tt>";
+
+            Assert.That(TtmlParser.TryParse(ttml, out var lines, out _), Is.True);
+            Assert.That(lines.Single().RawText, Is.EqualTo("hello there my friend"));
+            Assert.That(lines.Single().BackingVocals.Select(w => w.Text), Is.EqualTo(new[] { "oh", "yeah" }));
+        }
+
         #endregion
 
         #region Through the timing.json the map is actually built from
