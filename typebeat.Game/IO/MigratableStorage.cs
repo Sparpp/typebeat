@@ -65,8 +65,17 @@ namespace typebeat.Game.IO
 
             CopyRecursive(source, destination);
             ChangeTargetStorage(newStorage);
+            OnCopied(newStorage);
 
             return DeleteRecursive(source);
+        }
+
+        /// <summary>
+        /// Everything is in <paramref name="newStorage"/> and nothing has been deleted yet. The place to remember the new location:
+        /// deleting the old files can take long, and when the game is ended meanwhile the next start has to find the new ones.
+        /// </summary>
+        protected virtual void OnCopied(Storage newStorage)
+        {
         }
 
         protected bool DeleteRecursive(DirectoryInfo target, bool topLevelExcludes = true)
