@@ -323,5 +323,41 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
+        [Test]
+        public void SplittingALineKeepsACaptionNoWordIsLinkedTo()
+        {
+            var editorBeatmap = createBeatmap();
+            Assert.That(TypeBeatEditorOperations.SetLineOriginal(editorBeatmap, lineAt(editorBeatmap, 0), "совсем другие слова"), Is.True);
+            Assert.That(lineAt(editorBeatmap, 0).Line.Units.Select(u => u.Original), Is.All.Null, "the premise");
+
+            TypeBeatEditorOperations.SplitLine(editorBeatmap, lineAt(editorBeatmap, 0), 1);
+
+            Assert.That(lineAt(editorBeatmap, 0).Line.Original, Is.EqualTo("совсем другие слова"));
+            Assert.That(lineAt(editorBeatmap, 1).Line.Original, Is.Null);
+        }
+
+        /// <summary>A caption whose words can be told apart is divided with the line, though its words were never linked.</summary>
+        [Test]
+        public void SplittingALineDividesACaptionThatMatchesItsWords()
+        {
+            var editorBeatmap = createBeatmap();
+            var hit = lineAt(editorBeatmap, 0);
+
+            hit.Line = new LyricLine
+            {
+                RawText = "Privet mir", Original = "Привет мир", StartTime = 1000, EndTime = 3000, SingEndTime = 2800,
+                Units = new[]
+                {
+                    new TimedUnit { Text = "Privet", StartTime = 1000, EndTime = 1800, Source = TimingSource.Explicit },
+                    new TimedUnit { Text = "mir", StartTime = 1900, EndTime = 2800, Source = TimingSource.Explicit },
+                },
+            };
+
+            TypeBeatEditorOperations.SplitLine(editorBeatmap, hit, 1);
+
+            Assert.That(lineAt(editorBeatmap, 0).Line.Original, Is.EqualTo("Привет"));
+            Assert.That(lineAt(editorBeatmap, 1).Line.Original, Is.EqualTo("мир"));
+        }
+
     }
 }

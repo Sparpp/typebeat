@@ -2727,6 +2727,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             double firstSingEnd = Math.Clamp(firstUnits[^1].EndTime, line.StartTime, boundary);
             double secondSingEnd = Math.Max(line.SingEndTime, boundary + MIN_SPAN_MS);
 
+            // Each half's caption is spelled from its words. One that no word is linked to is divided where it
+            // can be matched to them, and stays whole on the first half otherwise.
+            var captioned = line;
+            bool captionWhole = false;
+
+            if (line.Original != null && line.UnromanisedWords.Count == 0 && line.Units.All(u => u.Original == null))
+            {
+                var matched = Import.OriginalLyricGenerator.MatchWords(line, line.Original, editorBeatmap.Metadata.Language);
+                captioned = rebuild(line, units: line.Units.Select((u, i) => LrcParser.WithOriginal(u, matched[i])).ToArray());
+                captionWhole = matched.All(o => o == null);
+            }
+
             editorBeatmap.BeginChange();
 
             setLine(editorBeatmap, hitObject, rebuild(line,
@@ -2735,7 +2747,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 singEnd: firstSingEnd,
                 units: unitsFor(hitObject, firstText, firstUnits, line.StartTime, firstSingEnd, boundary),
                 sealGrace: 0,
-                originals: originalsOfRange(line, 0, firstUnitOfSecondLine, double.NegativeInfinity, boundary),
+                originals: captionWhole ? (line.Original, line.UnromanisedWords) : originalsOfRange(captioned, 0, firstUnitOfSecondLine, double.NegativeInfinity, boundary),
                 // The backing vocals (backlog 445) sung before the cut stay; the rest go with the new line.
                 backing: BackingVocals.Rebase(line.BackingVocals.Where(w => w.StartTime < boundary), line.StartTime, line.EndTime, line.StartTime, boundary)));
 
@@ -2747,7 +2759,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     start: boundary,
                     singEnd: secondSingEnd,
                     units: unitsFor(hitObject, secondText, secondUnits, boundary, secondSingEnd, line.EndTime),
-                    originals: originalsOfRange(line, firstUnitOfSecondLine, line.Units.Count, boundary, double.PositiveInfinity),
+                    originals: originalsOfRange(captioned, firstUnitOfSecondLine, line.Units.Count, boundary, double.PositiveInfinity),
                     backing: BackingVocals.Rebase(line.BackingVocals.Where(w => w.StartTime >= boundary), line.StartTime, line.EndTime, boundary, line.EndTime)),
                 Granularity = hitObject.Granularity,
             });
