@@ -7,6 +7,7 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
 using typebeat.Game.Online.API;
@@ -38,6 +39,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         // The processor sleeps while anyone might be playing, and reads a missing play-state provider as "playing".
         [Cached(typeof(ILocalUserPlayInfo))]
         private readonly NotPlaying notPlaying = new NotPlaying();
+
+        [TearDownSteps]
+        public void TearDownSteps() => AddStep("not playing", () => notPlaying.PlayingState.Value = LocalUserPlayingState.NotPlaying);
 
         private Guid plainId;
         private Guid droppedId;
@@ -108,6 +112,37 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void AMapThatWentAwayDoesNotEndTheStarRatingPass()
+        {
+            Guid[] ids = null!;
+            TestProcessor processor = null!;
+
+            AddStep("maps without a star rating, during a play", () =>
+            {
+                notPlaying.PlayingState.Value = LocalUserPlayingState.Playing;
+                ids = Enumerable.Range(0, 5).Select(_ => save(map(null))).ToArray();
+
+                realm.Write(r =>
+                {
+                    foreach (var id in ids)
+                        r.Find<BeatmapInfo>(id)!.StarRating = -1;
+                });
+            });
+
+            AddStep("run the background pass", () => Add(processor = new TestProcessor()));
+            AddWaitStep("it lists them and waits for the play to end", 20);
+            AddStep("an update replaces one of them", () => realm.Write(r => r.Remove(r.Find<BeatmapInfo>(ids[1])!)));
+            AddStep("the play ends", () => notPlaying.PlayingState.Value = LocalUserPlayingState.NotPlaying);
+            AddUntilStep("pass finished", () => processor.Finished);
+
+            AddAssert("the others have a star rating", () => realm.Run(r =>
+            {
+                r.Refresh();
+                return ids.Where((_, i) => i != 1).Count(id => r.Find<BeatmapInfo>(id)!.StarRating >= 0);
+            }), () => Is.EqualTo(4));
+        }
+
+        [Test]
         public void SaveKeepsUpWithTheFreestyle()
         {
             AddStep("save a map without any", () => plainId = save(map(null)));
@@ -139,11 +174,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             // The processor skips its pass under NUnit (upstream osu! #38379), and this test is about that pass.
             protected override bool SkipProcessing => false;
+
+            protected override int TimeToSleepDuringGameplay => 100;
         }
 
         private class NotPlaying : ILocalUserPlayInfo
         {
-            public IBindable<LocalUserPlayingState> PlayingState { get; } = new Bindable<LocalUserPlayingState>(LocalUserPlayingState.NotPlaying);
+            public Bindable<LocalUserPlayingState> PlayingState { get; } = new Bindable<LocalUserPlayingState>(LocalUserPlayingState.NotPlaying);
+
+            IBindable<LocalUserPlayingState> ILocalUserPlayInfo.PlayingState => PlayingState;
         }
 
         private Guid save(TypeBeatBeatmap content)

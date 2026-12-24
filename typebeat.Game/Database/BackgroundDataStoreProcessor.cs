@@ -199,7 +199,7 @@ namespace typebeat.Game.Database
                 var beatmap = realmAccess.Run(r => r.Find<BeatmapInfo>(id)?.Detach());
 
                 if (beatmap == null)
-                    return;
+                    continue;
 
                 try
                 {
