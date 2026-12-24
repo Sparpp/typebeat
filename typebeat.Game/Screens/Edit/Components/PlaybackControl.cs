@@ -316,6 +316,11 @@ namespace typebeat.Game.Screens.Edit.Components
             /// <summary>The drag button, exposed for the fill-reaches-nub scene test.</summary>
             public Drawable DragNub => Nub;
 
+            // Left and Right step through the song, also after a drag here and while the pointer rests on the bar.
+            public override bool AcceptsFocus => false;
+
+            protected override bool OnKeyDown(KeyDownEvent e) => false;
+
             /// <summary>The filled (left) portion of the bar, exposed for scene tests asserting it reaches the nub.</summary>
             public Drawable FillBar => LeftBox;
 
