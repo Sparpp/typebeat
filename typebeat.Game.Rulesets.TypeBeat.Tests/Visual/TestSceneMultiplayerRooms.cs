@@ -141,6 +141,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 importedBeatmap = importMap(beatmapId);
             });
 
+            AddStep("go online", () => ((DummyAPIAccess)API).SetState(APIState.Online));
             AddStep("load multiplayer", () => LoadScreen(components = new TestMultiplayerComponents()));
             AddUntilStep("wait for multiplayer to load", () => components.IsLoaded);
             AddUntilStep("wait for lounge to load", () => this.ChildrenOfType<MultiplayerLoungeSubScreen>().FirstOrDefault()?.IsLoaded == true);

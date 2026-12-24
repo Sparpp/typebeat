@@ -30,11 +30,13 @@ using typebeat.Game.Online.Multiplayer;
 using typebeat.Game.Online.Multiplayer.MatchTypes.TeamVersus;
 using typebeat.Game.Online.Rooms;
 using typebeat.Game.Overlays.Chat;
+using typebeat.Game.Overlays.Dialog;
 using typebeat.Game.Overlays.Mods;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Screens.OnlinePlay;
+using typebeat.Game.Screens.OnlinePlay.Components;
 using typebeat.Game.Screens.OnlinePlay.Match;
 using typebeat.Game.Screens.OnlinePlay.Match.Components;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer;
@@ -495,6 +497,54 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("lookups are answered again", () => answering = true);
             AddUntilStep("the map becomes available", () => client.LocalUser?.BeatmapAvailability.State == Online.DownloadState.LocallyAvailable);
             AddUntilStep("the player can be ready", () => readyButton.Enabled.Value);
+        }
+
+        /// <summary>
+        /// A few failed requests leave the player in the room, whose own connection still stands. Losing that connection too
+        /// takes them out of multiplayer.
+        /// </summary>
+        [Test]
+        public void TestFailingRequestsLeaveThePlayerInTheRoom()
+        {
+            createRoom(() => createRoomModel("Failing room"));
+
+            AddStep("requests fail", () => ((DummyAPIAccess)API).SetState(APIState.Failing));
+            AddWaitStep("give the screens time to react", 10);
+            AddAssert("still in the room", () => this.ChildrenOfType<MultiplayerMatchSubScreen>().SingleOrDefault()?.IsCurrentScreen() == true && client.ClientRoom != null);
+
+            AddStep("leave", () => this.ChildrenOfType<MultiplayerMatchSubScreen>().Single().Exit());
+            AddUntilStep("which has to be confirmed", () => DialogOverlay.CurrentDialog is ConfirmExitMultiplayerMatchDialog);
+            AddStep("stay", () => DialogOverlay.CurrentDialog!.PerformAction<PopupDialogCancelButton>());
+
+            AddStep("requests get through", () => ((DummyAPIAccess)API).SetState(APIState.Online));
+            AddStep("requests fail again", () => ((DummyAPIAccess)API).SetState(APIState.Failing));
+            AddWaitStep("give the screens time to react", 10);
+            AddAssert("still in the room", () => client.ClientRoom != null);
+
+            AddStep("the room's connection drops", () => client.Disconnect());
+            AddUntilStep("out of multiplayer", () => components.CurrentScreen == null);
+        }
+
+        /// <summary>
+        /// The same during a match, where the room is still there once the player is back from it.
+        /// </summary>
+        [Test]
+        public void TestFailingRequestsDuringTheMatchLeaveThePlayerInTheRoom()
+        {
+            AddStep("import a long map", () => importedBeatmap = importMap(Interlocked.Increment(ref nextOnlineId), long_timing_json));
+            createRoom(() => createRoomModel("Failing match room"));
+            addReadyPlayer(other_user_id);
+            startTheMatchWithTheOtherPlayer();
+
+            AddStep("requests fail", () => ((DummyAPIAccess)API).SetState(APIState.Failing));
+            AddWaitStep("give the screens time to react", 10);
+            AddAssert("still playing", () => components.CurrentScreen is MultiplayerPlayer && client.LocalUser?.State == MultiplayerUserState.Playing);
+
+            AddStep("requests get through", () => ((DummyAPIAccess)API).SetState(APIState.Online));
+            AddStep("quit the play", () => components.CurrentScreen.Exit());
+            AddUntilStep("out of the play", () => components.CurrentScreen is not MultiplayerPlayer);
+            AddWaitStep("give the screens time to react", 10);
+            AddAssert("back in the room", () => this.ChildrenOfType<MultiplayerMatchSubScreen>().SingleOrDefault()?.IsCurrentScreen() == true && client.ClientRoom != null);
         }
 
         /// <summary>

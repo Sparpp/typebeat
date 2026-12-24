@@ -22,7 +22,6 @@ using typebeat.Game.Graphics.Cursor;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online;
-using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.Chat;
 using typebeat.Game.Online.Multiplayer;
@@ -101,9 +100,6 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
                 return userStyleDisplayContainer.SingleOrDefault()?.AllowEditing == true;
             }
         }
-
-        [Resolved]
-        private IAPIProvider api { get; set; } = null!;
 
         [Resolved]
         private AudioManager audio { get; set; } = null!;
@@ -878,7 +874,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             if (ExitConfirmed)
                 return true;
 
-            if (api.State.Value != APIState.Online || !client.IsConnected.Value)
+            if (parentScreen?.ExitingForcefully == true || !client.IsConnected.Value)
                 return true;
 
             if (dialogOverlay == null)

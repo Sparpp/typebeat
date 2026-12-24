@@ -3,9 +3,11 @@
 
 using System.Diagnostics;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Logging;
 using osu.Framework.Screens;
+using typebeat.Game.Online.API;
 using typebeat.Game.Online.Multiplayer;
 using typebeat.Game.Online.Rooms;
 using typebeat.Game.Screens.OnlinePlay.Lounge;
@@ -18,15 +20,27 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
         [Resolved]
         private MultiplayerClient client { get; set; } = null!;
 
+        private readonly IBindable<bool> isConnected = new Bindable<bool>();
+
         protected override void LoadComplete()
         {
             base.LoadComplete();
+
+            isConnected.BindTo(client.IsConnected);
+            isConnected.BindValueChanged(_ => ExitUnlessUsable(API.State.Value));
 
             client.RoomUpdated += onRoomUpdated;
             client.GameplayAborted += onGameplayAborted;
             client.UserKicked += onUserKicked;
             onRoomUpdated();
         }
+
+        /// <summary>
+        /// The room is on a connection of its own, which a few failed requests do not touch: the match goes on over it while
+        /// the API is being reached again.
+        /// </summary>
+        protected override bool IsUsableIn(APIState state)
+            => base.IsUsableIn(state) || (state is APIState.Failing or APIState.Connecting && client.IsConnected.Value);
 
         private void onRoomUpdated()
         {

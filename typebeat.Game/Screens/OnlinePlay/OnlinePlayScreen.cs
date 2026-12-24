@@ -71,11 +71,26 @@ namespace typebeat.Game.Screens.OnlinePlay
             };
         }
 
-        private void onlineStateChanged(ValueChangedEvent<APIState> state) => Schedule(() =>
+        /// <summary>
+        /// Whether the connection has been lost for good and the screens are being exited, which none of them should hold up.
+        /// </summary>
+        public bool ExitingForcefully { get; private set; }
+
+        private void onlineStateChanged(ValueChangedEvent<APIState> state) => ExitUnlessUsable(state.NewValue);
+
+        /// <summary>
+        /// Exits this screen and everything above it if it cannot be used in <paramref name="state"/>.
+        /// </summary>
+        protected void ExitUnlessUsable(APIState state) => Schedule(() =>
         {
-            if (state.NewValue != APIState.Online)
+            if (!IsUsableIn(state))
                 Schedule(forcefullyExit);
         });
+
+        /// <summary>
+        /// Whether this screen can be used while the API is in <paramref name="state"/>.
+        /// </summary>
+        protected virtual bool IsUsableIn(APIState state) => state == APIState.Online;
 
         protected override void LoadComplete()
         {
@@ -93,6 +108,8 @@ namespace typebeat.Game.Screens.OnlinePlay
         private void forcefullyExit()
         {
             Logger.Log($"{this} forcefully exiting due to loss of API connection");
+
+            ExitingForcefully = true;
 
             // This is temporary since we don't currently have a way to force screens to be exited
             if (this.IsCurrentScreen())
