@@ -214,8 +214,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
         private bool awaitingDimApplied;
         private bool pendingSnap;
-        private bool playerCaretVisible;
-        private bool sungCaretVisible;
+
+        /// <summary>What each caret was last told; null after a rewind, whose next answer is shown at once.</summary>
+        private bool? playerCaretVisible = false;
+
+        private bool? sungCaretVisible = false;
 
         /// <summary>
         /// The user's SUNG playhead style, held here as well as on <see cref="sungCaret"/> because
@@ -1062,6 +1065,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             pendingSnap = true;
             holdsBrokenByTick.Clear();
 
+            // The seek can cut a caret's fade short, and leaves it part way with nothing to finish it.
+            playerCaretVisible = null;
+            sungCaretVisible = null;
+
             // Nothing is fed to the row before the song's first line, so a row the seek left keeps its fill unless it goes here.
             setSungSweep(-1, 0);
 
@@ -1866,17 +1873,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
         private void setCaretsVisible(bool showPlayer, bool showSung)
         {
-            if (showPlayer != playerCaretVisible)
-            {
-                playerCaretVisible = showPlayer;
-                playerCaret.FadeTo(showPlayer ? 1f : 0f, 120, Easing.OutQuint);
-            }
+            showCaret(playerCaret, showPlayer, ref playerCaretVisible);
+            showCaret(sungCaret, showSung, ref sungCaretVisible);
+        }
 
-            if (showSung != sungCaretVisible)
+        private static void showCaret(Caret caret, bool show, ref bool? shown)
+        {
+            if (show == shown)
+                return;
+
+            if (shown == null)
             {
-                sungCaretVisible = showSung;
-                sungCaret.FadeTo(showSung ? 1f : 0f, 120, Easing.OutQuint);
+                caret.ClearTransforms(false, nameof(Alpha));
+                caret.Alpha = show ? 1f : 0f;
             }
+            else
+                caret.FadeTo(show ? 1f : 0f, 120, Easing.OutQuint);
+
+            shown = show;
         }
 
         private static void fade(LyricLineDisplay d, float alpha, double dur)
