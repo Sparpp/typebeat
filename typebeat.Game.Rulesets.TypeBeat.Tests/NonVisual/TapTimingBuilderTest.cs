@@ -625,6 +625,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void TestAHoldFollowsItsSyllableWhenTheWordIsTappedAgain()
+        {
+            var sheet = subdividedSheet()[0];
+            var hold = new WordHold(0, 1000, 1280) { Ticks = new[] { 1100d } };
+
+            var lines = new[]
+            {
+                new LyricLine
+                {
+                    RawText = sheet.RawText, StartTime = sheet.StartTime, EndTime = sheet.EndTime, SingEndTime = sheet.SingEndTime,
+                    Units = new[] { sheet.Units[0].WithObjects(new WordObjects { Holds = new[] { hold } }), sheet.Units[1] },
+                },
+            };
+            Assert.That(HeldWord.UsableHolds(lines[0].Units[0]), Has.Count.EqualTo(1));
+
+            // "re" is a third shorter than before, the word as a whole longer.
+            var word = TapTimingBuilder.Build(lines, TapTimingBuilder.BuildQueue(lines), new[] { 5000d, 5200, 5600, 6000 })[0].Units[0];
+
+            Assert.That(word.SyllableBoundaries, Is.EqualTo(new[] { 5200d, 5600 }));
+            Assert.That(word.Objects.Holds.Single().EndTime, Is.EqualTo(5000 + 200 * 280 / 300d).Within(1e-6));
+            Assert.That(word.Objects.Holds.Single().Ticks, Has.Count.EqualTo(1));
+            Assert.That(HeldWord.UsableHolds(word), Is.EqualTo(word.Objects.Holds));
+        }
+
+        [Test]
         public void TestAHoldPastManyUntappedWordsMovesThemWhole()
         {
             // Sung over a whole line that was timed already: the line moves as it is, the gap behind it takes up the rest.

@@ -476,7 +476,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                     units[u] = new TimedUnit
                     {
-                        Objects = retimed[p] ? source.Objects.Retimed(source.StartTime, source.EndTime, s, e) : source.Objects,
+                        Objects = retimed[p] ? retimedObjects(source, s, e, boundaries) : source.Objects,
                         Text = source.Text,
                         Original = source.Original, OriginalSplits = source.OriginalSplits,
                         StartTime = s,
@@ -546,6 +546,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     StartTime = Math.Clamp(w.StartTime + deltaMs, start, end),
                     EndTime = Math.Clamp(w.EndTime + deltaMs, start, end),
                 }).ToArray();
+
+        /// <summary>
+        /// The holds of <paramref name="source"/> on its new span: each keeps its place within its own syllable when the taps
+        /// moved the word's boundaries (scaled with the word as a whole it could end up across one, where no play takes it),
+        /// and scales with the word when it has none.
+        /// </summary>
+        private static WordObjects retimedObjects(TimedUnit source, double start, double end, IReadOnlyList<double> boundaries)
+        {
+            if (source.Objects.IsEmpty || boundaries.Count == 0 || boundaries.Count != source.SyllableBoundaries.Count)
+                return source.Objects.Retimed(source.StartTime, source.EndTime, start, end);
+
+            double[] from = source.SyllableBoundaries.Prepend(source.StartTime).Append(source.EndTime).ToArray();
+            double[] to = boundaries.Prepend(start).Append(end).ToArray();
+
+            double map(double time)
+            {
+                int i = 1;
+
+                while (i < from.Length - 1 && time > from[i])
+                    i++;
+
+                return time >= from[i] ? to[i] : to[i - 1] + (time - from[i - 1]) / (from[i] - from[i - 1]) * (to[i] - to[i - 1]);
+            }
+
+            return source.Objects with { Holds = source.Objects.Holds.Select(h => HoldTicks.Stretched(h, map(h.StartTime), map(h.EndTime))).ToArray() };
+        }
 
         /// <summary>
         /// <paramref name="unit"/> with a hold on the first character of each held syllable in <paramref name="held"/>,

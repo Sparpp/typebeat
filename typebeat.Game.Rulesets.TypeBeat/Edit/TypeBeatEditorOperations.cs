@@ -88,6 +88,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>
         /// Replaces every hit object with fresh ones built from <paramref name="lines"/> (e.g. the
         /// output of an in-editor re-alignment). Wrapped in one transaction so it is a single undo.
+        /// A hold no longer playable at its word's new times is dropped, as every other edit drops it.
         /// </summary>
         public static void ReplaceLines(EditorBeatmap editorBeatmap, IReadOnlyList<LyricLine> lines, TimingGranularity granularity)
         {
@@ -102,7 +103,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 {
                     StartTime = lines[i].StartTime,
                     LineIndex = i,
-                    Line = lines[i],
+                    Line = withoutUnplayableHolds(lines[i]),
                     Granularity = granularity,
                 });
             }

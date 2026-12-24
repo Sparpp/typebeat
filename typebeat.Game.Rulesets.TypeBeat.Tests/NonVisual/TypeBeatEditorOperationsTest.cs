@@ -915,6 +915,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void ReplacingTheLinesDropsAHoldNoPlayTakes()
+        {
+            var editorBeatmap = createBeatmap();
+            var lines = TypeBeatEditorOperations.OrderedLines(editorBeatmap).Select(o => o.Line).ToList();
+            var line = lines[0];
+
+            // Past the end of its word: the timeline does not show it, and it would keep the map from being submitted.
+            var word = line.Units[0].WithObjects(new WordObjects { Holds = new[] { new WordHold(0, line.Units[0].StartTime, line.Units[0].EndTime + 500) } });
+            lines[0] = TypeBeatEditorOperations.Timed(line, line.StartTime, line.EndTime, line.SingEndTime, line.Units.Skip(1).Prepend(word).ToArray(), line.BackingVocals);
+
+            TypeBeatEditorOperations.ReplaceLines(editorBeatmap, lines, TypeBeatEditorOperations.InferGranularity(lines));
+
+            Assert.That(WordObjectsSubmission.Refusal(editorBeatmap), Is.Null);
+            Assert.That(TypeBeatEditorOperations.OrderedLines(editorBeatmap)[0].Line.Units[0].Objects.Holds, Is.Empty);
+        }
+
+        [Test]
         public void TapCommitDerivesEveryLineEndFromItsWidenedLastWord()
         {
             var editorBeatmap = createBeatmap();
