@@ -222,6 +222,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestASearchTakesHiddenSongsOutOfAClosedSleeve()
+        {
+            GroupDefinition[] groups = null!;
+
+            startWithFirstGroupOpen(g => groups = g);
+            AddUntilStep("both songs of the third group show in its opening", () => titlesIn(groups[2]), () => Is.EqualTo(new[] { "tabs Cherry", "tabs Coconut" }));
+
+            AddStep("search the first away", () => songSelect.ChildrenOfType<FilterControl>().Single().Search("title!=cherry"));
+            AddUntilStep("it is not in the list", () => setsInGroup(groups[2]).Count(), () => Is.EqualTo(1));
+            AddUntilStep("nor in the opening", () => titlesIn(groups[2]), () => Is.EqualTo(new[] { "tabs Coconut" }));
+
+            AddStep("clear the search", () => songSelect.ChildrenOfType<FilterControl>().Single().Search(string.Empty));
+            AddUntilStep("both are back", () => titlesIn(groups[2]), () => Is.EqualTo(new[] { "tabs Cherry", "tabs Coconut" }));
+
+            IEnumerable<string> titlesIn(GroupDefinition group) => sleeveOf(group).PeekingSets.Select(s => s.Metadata.Title);
+        }
+
+        [Test]
         public void TestOpenedAgainWhileClosing()
         {
             GroupDefinition[] groups = null!;

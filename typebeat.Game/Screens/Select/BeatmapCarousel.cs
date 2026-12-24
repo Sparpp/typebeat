@@ -714,6 +714,10 @@ namespace typebeat.Game.Screens.Select
 
             foreach (var card in Scroll.Panels.OfType<HandCardMapset>().Where(p => p.Item != null))
                 updateVisibleBeatmaps((GroupedBeatmapSet)card.Item!.Model, card);
+
+            // A sleeve whose group is still there stays, with other songs in it.
+            foreach (var sleeve in Scroll.Panels.OfType<HandCardGroup>().Where(p => p.Item != null && grouping.CurrentMappings.GroupItems.ContainsKey(p.Group)))
+                showPeekingSets(sleeve, peekingSetsOf(sleeve.Group));
         }
 
         /// <summary>
@@ -1403,6 +1407,15 @@ namespace typebeat.Game.Screens.Select
                            .Distinct()
                            .Take(HandCardGroup.PEEKING_CARDS)
                            .ToList();
+        }
+
+        /// <summary>
+        /// Shows <paramref name="sets"/> in the opening of a sleeve. Those already there are left alone, or their pictures would be loaded again.
+        /// </summary>
+        private static void showPeekingSets(HandCardGroup sleeve, IReadOnlyList<BeatmapSetInfo> sets)
+        {
+            if (!sleeve.PeekingSets.Select(s => (s.ID, s.Hash)).SequenceEqual(sets.Select(s => (s.ID, s.Hash))))
+                sleeve.PeekingSets = sets;
         }
 
         private static GroupDefinition? groupOf(object model) => model switch
