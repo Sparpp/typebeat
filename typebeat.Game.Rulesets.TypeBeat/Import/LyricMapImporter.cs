@@ -232,13 +232,41 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             string oszDir = Path.Combine(Path.GetTempPath(), "typebeat_import", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(oszDir);
             string oszPath = Path.Combine(oszDir, SanitizeFolderName($"{artist} - {title}") + ".osz");
+            bool packaged = false;
+
+            try
+            {
+                LyricImportResult result = await buildOszAsync(oszPath, audioPath, lyricsRequested ? lyricsPath : null, artist, title, configuredLyricLabPath, startDirectories,
+                    progress, token, useAutomaticAlignment, audioExtractor, declared, language, highQualityAlignment, vocalMode, requiredAlignerVersion,
+                    remoteAlign, isolateVocals, vocalsSeparationRunner, demucsDir, creator).ConfigureAwait(false);
+
+                packaged = result.Success;
+                return result;
+            }
+            finally
+            {
+                // The package is all that is of use afterwards, and without one nothing is.
+                deleteAllBut(packaged ? oszPath : null, oszDir);
+            }
+        }
+
+        /// <summary>The body of <see cref="BuildOszAsync"/>: everything it writes goes into the folder of <paramref name="oszPath"/>, which that clears.</summary>
+        private static async Task<LyricImportResult> buildOszAsync(
+            string oszPath, string audioPath, string? lyricsPath, string artist, string title,
+            string? configuredLyricLabPath, IEnumerable<string> startDirectories,
+            Action<string> progress, CancellationToken token,
+            bool useAutomaticAlignment, IAudioTrackExtractor? audioExtractor, IReadOnlyList<BeatmapLanguage> declared, string? language,
+            bool highQualityAlignment, AlignerVocalMode vocalMode, string? requiredAlignerVersion,
+            RemoteAligner? remoteAlign, bool isolateVocals, ProcessRunner? vocalsSeparationRunner, string? demucsDir,
+            string? creator)
+        {
+            string oszDir = Path.GetDirectoryName(oszPath)!;
 
             // THE SPLIT, before anything else touches the file. Doing it here (rather than in the
             // packaging step) means the blank branch and the aligned branch both get it, and the
             // ALIGNER receives the extracted audio rather than the whole container: the local
             // subprocess decodes less, and the server upload (capped at 64MB) carries a fraction of
-            // the bytes. The extracted file lands beside the .osz, so the caller's cleanup of the
-            // import temp directory takes it too.
+            // the bytes. The extracted file lands beside the .osz.
             string effectiveAudioPath = audioPath;
             string? videoSourcePath = null;
 
@@ -251,7 +279,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     return LyricImportResult.Fail("import cancelled");
 
                 if (!extraction.Success)
-                    return failCleaningUp(oszDir, VideoNeedsExtractorMessage(extraction.Reason));
+                    return LyricImportResult.Fail(VideoNeedsExtractorMessage(extraction.Reason));
 
                 effectiveAudioPath = extraction.AudioPath!;
                 videoSourcePath = audioPath;
@@ -260,10 +288,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             string? unsupportedAudio = UnsupportedAudioMessage(effectiveAudioPath);
 
             if (unsupportedAudio != null)
-                return failCleaningUp(oszDir, unsupportedAudio);
+                return LyricImportResult.Fail(unsupportedAudio);
 
-            string lyricsContent = lyricsRequested
-                ? LyricFileText.Decode(await File.ReadAllBytesAsync(lyricsPath!, token).ConfigureAwait(false), BeatmapLanguageExtensions.PrimaryOf(declared))
+            string lyricsContent = lyricsPath != null
+                ? LyricFileText.Decode(await File.ReadAllBytesAsync(lyricsPath, token).ConfigureAwait(false), BeatmapLanguageExtensions.PrimaryOf(declared))
                 : string.Empty;
 
             // No words to time (no file at all, or an empty one): package the blank map straight
@@ -343,22 +371,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         }
 
         /// <summary>
-        /// A failed import that also removes its own temp directory (and anything an extraction wrote
-        /// into it), best effort: nothing in it will ever be packaged.
+        /// Empties an import's own temp directory of everything but its package (extracted audio, separated
+        /// vocals), or with no package removes it whole. Best effort.
         /// </summary>
-        private static LyricImportResult failCleaningUp(string oszDir, string error)
+        private static void deleteAllBut(string? oszPath, string oszDir)
         {
             try
             {
-                if (Directory.Exists(oszDir))
+                if (oszPath == null)
+                {
                     Directory.Delete(oszDir, true);
+                    return;
+                }
+
+                foreach (string file in Directory.GetFiles(oszDir))
+                {
+                    if (file != oszPath)
+                        File.Delete(file);
+                }
             }
             catch
             {
                 // best effort
             }
-
-            return LyricImportResult.Fail(error);
         }
 
         /// <summary>

@@ -891,6 +891,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(extractor.VideoPath, Is.EqualTo(mp4Path), "the container is what gets split");
             Assert.That(extractor.OutputDirectory, Is.EqualTo(Path.GetDirectoryName(result.OszPath)),
                 "the extracted file belongs in the import temp dir, which the caller cleans up");
+            Assert.That(Directory.GetFileSystemEntries(extractor.OutputDirectory!), Is.EqualTo(new[] { result.OszPath }), "it is in the package now, which is all that stays");
 
             try
             {
@@ -2912,6 +2913,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(result.Success, Is.False);
             Assert.That(result.Error, Is.EqualTo("import cancelled"));
+        }
+
+        /// <summary>An import that is called off keeps nothing of what it had made by then, here the audio out of the video.</summary>
+        [Test]
+        public async Task ACancelledImportLeavesNoTempFolder()
+        {
+            string lab = makeInstalledLab(separate_only_version);
+            string mp4Path = Path.Combine(tempRoot, "A - B.mp4");
+            File.WriteAllText(mp4Path, "fake video");
+
+            using var cancellation = new CancellationTokenSource();
+            var extractor = FakeAudioTrackExtractor.Producing(".mp3");
+
+            var result = await LyricMapImporter.BuildOszAsync(mp4Path, writeStampedLyrics(), "A", "B", lab, Array.Empty<string>(),
+                _ => { }, cancellation.Token, useAutomaticAlignment: false, audioExtractor: extractor,
+                isolateVocals: true, demucsDir: lab, vocalsSeparationRunner: new FakeSeparation("cancel", cancellation).Run).ConfigureAwait(false);
+
+            Assert.That(result.Error, Is.EqualTo("import cancelled"));
+            Assert.That(Directory.Exists(extractor.OutputDirectory), Is.False);
         }
 
         /// <summary>

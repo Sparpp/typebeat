@@ -264,13 +264,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddUntilStep("the import can be tried again", () => importer.Calls.Count == 1 && screen.ImportButton.Enabled.Value);
             AddAssert("the import screen is still there", () => screen.IsCurrentScreen());
-            AddStep("clean up", () => Directory.Delete(directory, true));
+            AddUntilStep("the package is gone with its folder", () => !Directory.Exists(directory));
         }
 
         [Test]
         public void AnImportedPackageClosesTheScreen()
         {
             string directory = null!;
+            string? package = null;
 
             AddStep("the importer packs a map", () =>
             {
@@ -278,12 +279,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 string audio = Path.Combine(directory, "Some Artist - A Song.mp3");
                 AudioFixtures.WriteMinimalMp3(audio);
 
-                importer.Build = (artist, title, token) => LyricMapImporter.BuildOszAsync(audio, null, artist, title, null, Array.Empty<string>(), _ => { }, token);
+                importer.Build = async (artist, title, token) =>
+                {
+                    var result = await LyricMapImporter.BuildOszAsync(audio, null, artist, title, null, Array.Empty<string>(), _ => { }, token).ConfigureAwait(false);
+                    package = result.OszPath;
+                    return result;
+                };
             });
             loadImportScreen(installed: true);
             startImport(AlignerVocalMode.Aligned);
 
             AddUntilStep("the import screen closes", () => !screen.IsCurrentScreen());
+            AddUntilStep("the package is gone with its folder", () => package != null && !Directory.Exists(Path.GetDirectoryName(package)));
             AddStep("clean up", () => Directory.Delete(directory, true));
         }
 

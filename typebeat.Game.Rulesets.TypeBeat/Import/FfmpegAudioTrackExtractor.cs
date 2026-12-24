@@ -192,6 +192,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 try
                 {
                     process.Kill(entireProcessTree: true);
+                    // Its files can only be deleted once it is gone.
+                    process.WaitForExit(2000);
                 }
                 catch
                 {

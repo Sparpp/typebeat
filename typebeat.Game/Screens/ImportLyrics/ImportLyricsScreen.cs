@@ -722,7 +722,29 @@ namespace typebeat.Game.Screens.ImportLyrics
                 {
                     Schedule(() => finishFailure(e.Message));
                 }
+                finally
+                {
+                    deletePackage(result.OszPath);
+                }
             });
+        }
+
+        /// <summary>
+        /// Deletes the package of an import that has ended, and the folder that was made for it. The game's importer has taken
+        /// the package away already where it imported it.
+        /// </summary>
+        private static void deletePackage(string oszPath)
+        {
+            try
+            {
+                System.IO.File.Delete(oszPath);
+                // Only ever an empty folder.
+                System.IO.Directory.Delete(System.IO.Path.GetDirectoryName(oszPath)!);
+            }
+            catch (Exception e)
+            {
+                Logger.Log($@"[import] left the package behind: {e.Message}");
+            }
         }
 
         /// <summary>
