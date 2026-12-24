@@ -255,6 +255,78 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         #endregion
 
+        #region Words the aligner could not hear
+
+        private static string afterAligner(string json, string? language) => TimingJsonPostProcess.AfterAligner(json, language);
+
+        private static string untimed(string text, double at) => $"{{\"text\":\"{text}\",\"start_ms\":{at},\"end_ms\":{at},\"untimed\":true,\"syllables\":[]}}";
+
+        /// <summary>
+        /// The aligner reads a to z only. It writes a line in any other script, or of freestyle letters, at 0 ms,
+        /// which also left the line before it no time to be typed in.
+        /// </summary>
+        [Test]
+        public void LinesTheAlignerCouldNotHearArePlacedBetweenTheLinesItTimed()
+        {
+            string json = "{\"version\":2,\"song_end_ms\":20000,\"lines\":["
+                          + "{\"text\":\"hello world\",\"start_ms\":1000,\"end_ms\":2000,\"words\":[{\"text\":\"hello\",\"start_ms\":1000,\"end_ms\":1400},{\"text\":\"world\",\"start_ms\":1400,\"end_ms\":2000}]},"
+                          + $"{{\"text\":\"사랑해 아리랑\",\"start_ms\":0,\"end_ms\":0,\"words\":[{untimed("사랑해", 2000)},{untimed("아리랑", 2000)}]}},"
+                          + "{\"text\":\"good night\",\"start_ms\":5000,\"end_ms\":6000,\"words\":[{\"text\":\"good\",\"start_ms\":5000,\"end_ms\":5400},{\"text\":\"night\",\"start_ms\":5400,\"end_ms\":6000}]},"
+                          + $"{{\"text\":\"&&&\",\"start_ms\":0,\"end_ms\":0,\"ref_ms\":8000,\"words\":[{untimed("&&&", 6000)}]}},"
+                          + $"{{\"text\":\"안녕 baby\",\"start_ms\":10000,\"end_ms\":10500,\"words\":[{untimed("안녕", 6000)},{{\"text\":\"baby\",\"start_ms\":10000,\"end_ms\":10500}}]}}]}}";
+
+            var lines = load(afterAligner(json, "korean"));
+
+            Assert.That(lines.Select(l => l.RawText), Is.EqualTo(new[] { "hello world", "saranghae arirang", "good night", "&&&", "annyeong baby" }));
+            Assert.That(lines.Select(l => l.StartTime), Is.EqualTo(new[] { 1000.0, 2000, 5000, 8000, 9300 }), "the fourth line sits on its own stamp");
+            Assert.That(lines.All(l => l.EndTime > l.StartTime), "every line has a window");
+            Assert.That(lines.Select(l => l.Estimated), Is.EqualTo(new[] { false, true, false, true, false }));
+            Assert.That(lines[1].Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (2000.0, 3050.0), (3050, 4100) }));
+            Assert.That(lines[4].Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (9300.0, 10000.0), (10000, 10500) }), "a word ahead of a timed one leads up to it");
+            Assert.That(lines[0].Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (1000.0, 1400.0), (1400, 2000) }), "a timed word keeps its times");
+        }
+
+        /// <summary>Lines before the first word the aligner timed are sung just ahead of it, not at the start of the audio.</summary>
+        [TestCase("")]
+        [TestCase("\"ref_ms\":37000,")]
+        public void LinesBeforeTheFirstTimedWordLeadUpToIt(string secondLineStamp)
+        {
+            string json = "{\"version\":2,\"song_end_ms\":60000,\"lines\":["
+                          + $"{{\"text\":\"사랑해 아리랑\",\"start_ms\":0,\"end_ms\":0,\"words\":[{untimed("사랑해", 0)},{untimed("아리랑", 0)}]}},"
+                          + $"{{\"text\":\"안녕\",\"start_ms\":0,\"end_ms\":0,{secondLineStamp}\"words\":[{untimed("안녕", 0)}]}},"
+                          + "{\"text\":\"good night\",\"start_ms\":40000,\"end_ms\":41000,\"words\":[{\"text\":\"good\",\"start_ms\":40000,\"end_ms\":40400},{\"text\":\"night\",\"start_ms\":40400,\"end_ms\":41000}]}]}";
+
+            var lines = load(afterAligner(json, "korean"));
+            double second = secondLineStamp.Length == 0 ? 39300 : 37000;
+
+            Assert.That(lines.Select(l => l.StartTime), Is.EqualTo(new[] { second - 2100, second, 40000 }));
+            Assert.That(lines[0].Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (second - 2100, second - 1050), (second - 1050, second) }));
+        }
+
+        /// <summary>The aligner stretches a word over the voice up to the next one it knows, so the word between them has no room left.</summary>
+        [Test]
+        public void AWordTheAlignerCouldNotHearSharesTheWordStretchedOverIt()
+        {
+            string json = "{\"version\":2,\"song_end_ms\":20000,\"lines\":[{\"text\":\"hello 사랑 - baby\",\"start_ms\":1000,\"end_ms\":3500,\"words\":["
+                          + $"{{\"text\":\"hello\",\"start_ms\":1000,\"end_ms\":3000}},{untimed("사랑", 3000)},{untimed("-", 3000)},{{\"text\":\"baby\",\"start_ms\":3000,\"end_ms\":3500}}]}}]}}";
+
+            var units = load(afterAligner(json, "korean")).Single().Units;
+
+            Assert.That(units.Select(u => u.Text), Is.EqualTo(new[] { "hello", "sarang", "-", "baby" }));
+            Assert.That(units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (1000.0, 2429.0), (2429, 3000), (3000, 3000), (3000, 3500) }));
+        }
+
+        [Test]
+        public void ADocumentWhoseUntimedWordsHoldNothingToTypeIsReturnedVerbatim()
+        {
+            string json = $"{{\"version\":2,\"lines\":[{{\"text\":\"oh -\",\"start_ms\":1000,\"end_ms\":2000,\"words\":[{{\"text\":\"oh\",\"start_ms\":1000,\"end_ms\":2000}},{untimed("-", 2000)}]}},"
+                          + $"{{\"text\":\"...\",\"start_ms\":0,\"end_ms\":0,\"words\":[{untimed("...", 2000)}]}}]}}";
+
+            Assert.That(afterAligner(json, null), Is.SameAs(json));
+        }
+
+        #endregion
+
         #region Flagged words
 
         [Test]

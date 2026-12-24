@@ -22,6 +22,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
     /// </summary>
     public static class TimingJsonPostProcess
     {
+        /// <summary>The passes an import runs over the aligner's answer before it cuts the syllables, in their order.</summary>
+        public static string AfterAligner(string timingJson, string? language)
+            => RomaniseLines(PlaceUntimedWords(FlagFreestyleLines(timingJson)), language);
+
         /// <summary>
         /// Marks every line of an ALIGNER-produced timing.json whose text carries a '&amp;' with
         /// <c>"freestyle": true</c> (backlog 202). The aligner passes the mapper's markers through
@@ -70,6 +74,198 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 return timingJson;
             }
         }
+
+        /// <summary>
+        /// Gives a time to every word the ALIGNER could not hear in its a-z alphabet and left <c>"untimed"</c> (hangul,
+        /// kana, han, Cyrillic, a freestyle "&amp;&amp;&amp;"). It writes such a word as one point at the end of the word
+        /// before it, and a line of nothing else at 0 ms, where the line before that one had no time to be typed in.
+        ///
+        /// <para>A line starts at its own stamp (<c>ref_ms</c>) where that falls between its timed neighbours. The words
+        /// up to the next known time share the room by their letters, each no longer than the vocal-density allowance;
+        /// those ahead of a timed word of their own line, or of the first known time of the song, end where it starts.
+        /// Where the aligner stretched the word before them over the room, they share that word's span with it. A line
+        /// with no timed word becomes <c>"estimated"</c>. A document where nothing has to be placed is returned VERBATIM, and so is one that fails
+        /// to parse (any other failure too, logged as an error).</para>
+        /// </summary>
+        public static string PlaceUntimedWords(string timingJson)
+        {
+            if (string.IsNullOrEmpty(timingJson) || !timingJson.Contains("\"untimed\"", StringComparison.Ordinal))
+                return timingJson;
+
+            try
+            {
+                if (JsonNode.Parse(timingJson) is not JsonObject root || root["lines"] is not JsonArray lines)
+                    return timingJson;
+
+                var words = new List<AlignedWord>();
+
+                foreach (JsonNode? node in lines)
+                {
+                    if (node is not JsonObject line || line["words"] is not JsonArray array)
+                        continue;
+
+                    var ofLine = array.OfType<JsonObject>().Select(w => new AlignedWord(line, w)).ToList();
+
+                    // A line with nothing to sing in it ("...") stays where it is: the loader drops it.
+                    if (ofLine.Any(w => w.Timed || w.Letters > 0))
+                        words.AddRange(ofLine);
+                }
+
+                var moved = new HashSet<JsonObject>();
+
+                for (int i = 0; i < words.Count;)
+                {
+                    if (words[i].Timed)
+                    {
+                        i++;
+                        continue;
+                    }
+
+                    int next = i;
+
+                    while (next < words.Count && !words[next].Timed)
+                        next++;
+
+                    if (words.Skip(i).Take(next - i).Any(w => w.Letters > 0))
+                    {
+                        double songEnd = readMs(root["song_end_ms"], out double end) ? end : double.PositiveInfinity;
+                        placeRun(words, i, next, songEnd, moved);
+                    }
+
+                    i = next;
+                }
+
+                if (moved.Count == 0)
+                    return timingJson;
+
+                foreach (JsonObject line in moved)
+                {
+                    var sung = words.Where(w => w.Line == line && (w.Timed || w.Letters > 0)).ToList();
+                    line["start_ms"] = sung[0].Start;
+                    line["end_ms"] = sung.Max(w => w.End);
+
+                    if (!sung.Any(w => w.Timed))
+                        line["estimated"] = true;
+                }
+
+                return root.ToJsonString();
+            }
+            catch (JsonException)
+            {
+                return timingJson;
+            }
+            catch (Exception e)
+            {
+                Logger.Error(e, "Placing the words the aligner left untimed failed; they keep its times");
+                return timingJson;
+            }
+        }
+
+        /// <summary>One word of an aligner document, written through to its node.</summary>
+        private sealed class AlignedWord
+        {
+            public readonly JsonObject Line;
+            public readonly bool Timed;
+
+            /// <summary>The letters it takes room for: 0 for a word with nothing to type or romanise (a dash, a music note).</summary>
+            public readonly int Letters;
+
+            private readonly JsonObject node;
+
+            public AlignedWord(JsonObject line, JsonObject word)
+            {
+                Line = line;
+                node = word;
+                Timed = !(word["untimed"] is JsonValue flag && flag.TryGetValue(out bool untimed) && untimed);
+
+                string text = word["text"] is JsonValue value && value.TryGetValue(out string? t) ? t ?? string.Empty : string.Empty;
+
+                Letters = LyricOriginals.CarriesOriginal(text)
+                    ? StringInfo.ParseCombiningCharacters(text).Length
+                    : Typeability.TypeableCount(SplitMarkers.Strip(Typeability.Normalize(text, keepFreestyleMarkers: true, keepSplitMarkers: true)).Text);
+            }
+
+            public double Start => readMs(node["start_ms"], out double ms) ? ms : 0;
+            public double End => readMs(node["end_ms"], out double ms) ? ms : Start;
+
+            public void Place(double start, double end)
+            {
+                node["start_ms"] = Math.Round(start);
+                node["end_ms"] = Math.Round(end);
+            }
+        }
+
+        /// <summary>The least room a letter is given before the word ahead of it has to share its own span.</summary>
+        private const double min_ms_per_untimed_letter = 100;
+
+        /// <summary>
+        /// Places the untimed words <paramref name="from"/> to <paramref name="to"/> (exclusive) between the timed words
+        /// around them (see <see cref="PlaceUntimedWords"/>), adding every line it changes to <paramref name="moved"/>.
+        /// </summary>
+        private static void placeRun(List<AlignedWord> words, int from, int to, double songEnd, HashSet<JsonObject> moved)
+        {
+            AlignedWord? before = from > 0 ? words[from - 1] : null;
+            AlignedWord? after = to < words.Count ? words[to] : null;
+
+            double floor = before?.Start ?? 0;
+            double limit = Math.Max(floor, after?.Start ?? songEnd);
+
+            // The run in parts, each opened by a line whose own stamp fits: past the one before it, ahead of the next timed word.
+            var parts = new List<(int Index, double? Stamp)>();
+
+            for (int i = from; i < to; i++)
+            {
+                double? stamp = stampOf(words, i) is double ms && ms > (parts.Count > 0 ? parts[^1].Stamp ?? floor : floor) && ms < limit ? ms : null;
+
+                if (i == from || stamp != null)
+                    parts.Add((i, stamp));
+            }
+
+            for (int p = 0; p < parts.Count; p++)
+            {
+                var (first, stamp) = parts[p];
+                int last = p + 1 < parts.Count ? parts[p + 1].Index : to;
+                double until = p + 1 < parts.Count ? parts[p + 1].Stamp!.Value : limit;
+                int letters = words.Skip(first).Take(last - first).Sum(w => w.Letters);
+                double at = stamp ?? Math.Min(before?.End ?? 0, until);
+
+                if (p == 0 && before != null)
+                {
+                    // Too little room: the aligner stretched the word before over what these words sing.
+                    if (stamp == null && until - at < min_ms_per_untimed_letter * letters)
+                        at = Math.Min(at, before.Start + (until - before.Start) * before.Letters / Math.Max(1, before.Letters + letters));
+
+                    if (before.End > at)
+                    {
+                        before.Place(before.Start, at);
+                        moved.Add(before.Line);
+                    }
+                }
+
+                double each = letters == 0 ? 0 : Math.Min(LrcParser.MAX_MS_PER_TYPEABLE_CHAR, (until - at) / letters);
+
+                // Nothing is known before them: they lead up to the first known time, not away from the start of the audio.
+                if (p == 0 && before == null && stamp == null && (after != null || p + 1 < parts.Count))
+                    at = until - each * letters;
+
+                for (int i = first; i < last; i++)
+                {
+                    // The words that open the next timed word's line lead up to it.
+                    if (words[i].Line == after?.Line && (i == first ? stamp == null : words[i - 1].Line != after.Line))
+                        at = Math.Max(at, until - each * letters);
+
+                    double end = at + each * words[i].Letters;
+                    words[i].Place(at, end);
+                    moved.Add(words[i].Line);
+                    letters -= words[i].Letters;
+                    at = end;
+                }
+            }
+        }
+
+        /// <summary>The stamp the lyrics gave the line that word <paramref name="index"/> opens, or null.</summary>
+        private static double? stampOf(List<AlignedWord> words, int index)
+            => (index == 0 || words[index - 1].Line != words[index].Line) && readMs(words[index].Line["ref_ms"], out double ms) ? ms : null;
 
         /// <summary>
         /// The timing.json as it is stored in a map, whose files are uploaded with it. The aligner's note on a failed

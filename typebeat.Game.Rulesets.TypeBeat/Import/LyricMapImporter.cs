@@ -817,7 +817,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     {
                         progress("alignment complete");
                         return (LyricImportResult.Ok(string.Empty),
-                            ImportSyllables.ApplyToTimingJson(TimingJsonPostProcess.RomaniseLines(TimingJsonPostProcess.FlagFreestyleLines(timingJson), language), language), vocalsStem);
+                            ImportSyllables.ApplyToTimingJson(TimingJsonPostProcess.AfterAligner(timingJson, language), language), vocalsStem);
                     }
 
                     if (token.IsCancellationRequested)
@@ -898,7 +898,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             progress(ImportProgressParser.ServerProgressLine("done"));
             return (LyricImportResult.Ok(string.Empty),
-                ImportSyllables.ApplyToTimingJson(TimingJsonPostProcess.RomaniseLines(TimingJsonPostProcess.FlagFreestyleLines(outcome.TimingJson), language), language), null);
+                ImportSyllables.ApplyToTimingJson(TimingJsonPostProcess.AfterAligner(outcome.TimingJson, language), language), null);
         }
 
         /// <summary>

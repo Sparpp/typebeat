@@ -172,11 +172,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>
         /// One word as the aligner reads it: spelled in ASCII (a backing word may be in any script), with no character
         /// the lyrics format gives a meaning to (brackets are backing vocals, '|' a split, '&lt;' a word stamp) and no
-        /// whitespace. A word with nothing left is a dash, which the aligner keeps as an untimed word.
+        /// whitespace. Freestyle letters stay, so that they get a time when the document comes back (see
+        /// <see cref="TimingJsonPostProcess.PlaceUntimedWords"/>). A word with nothing left is a dash, which the aligner
+        /// keeps as an untimed word.
         /// </summary>
         private static string wordFor(string text, string? language)
         {
-            string spelled = Typeability.Normalize(LyricOriginals.RomaniseWord(text, language).Text);
+            string spelled = Typeability.Normalize(LyricOriginals.RomaniseWord(text, language, keepMarkers: true).Text, keepFreestyleMarkers: true);
             var sb = new StringBuilder(spelled.Length);
 
             foreach (char c in spelled)
