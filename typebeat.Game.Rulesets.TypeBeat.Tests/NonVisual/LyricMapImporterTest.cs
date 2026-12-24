@@ -1177,6 +1177,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(FfmpegAudioTrackExtractor.Resolve(null, new[] { tempRoot }, demucs), Is.EqualTo(ffmpeg));
         }
 
+        /// <summary>The map is read without the spaces around the name of its audio file, so the name has none in front.</summary>
+        [Test]
+        public async Task ASongWhoseNameStartsWithASpaceIsHeard()
+        {
+            string audio = Path.Combine(tempRoot, " Artist - Song.mp3");
+            File.Move(writeFakeAudio(), audio);
+
+            var result = await LyricMapImporter.BuildOszAsync(audio, null, "Artist", "Song", null, new[] { tempRoot }, _ => { },
+                CancellationToken.None, useAutomaticAlignment: false).ConfigureAwait(false);
+
+            Assert.That(result.Success, Is.True, result.Error);
+
+            using (var archive = System.IO.Compression.ZipFile.OpenRead(result.OszPath!))
+            using (var reader = new StreamReader(archive.Entries.Single(e => e.Name.EndsWith(".osu", StringComparison.Ordinal)).Open()))
+            {
+                string named = reader.ReadToEnd().Split('\n').Single(l => l.StartsWith("AudioFilename:", StringComparison.Ordinal))["AudioFilename:".Length..].Trim();
+                Assert.That(archive.Entries.Select(e => e.FullName), Does.Contain(named));
+            }
+
+            Directory.Delete(Path.GetDirectoryName(result.OszPath)!, true);
+        }
+
         [Test]
         public async Task ASongWithALongNameIsImported()
         {

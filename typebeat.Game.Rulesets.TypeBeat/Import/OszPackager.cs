@@ -82,7 +82,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 }
 
                 // Linux and macOS take a colon in a name ("NieR: Automata"), and the site then refuses the upload.
-                string audioFilename = Path.GetFileName(audioSourcePath).GetValidFilename();
+                // The spaces around a value are dropped when the map is read, so a name that starts with one would not be found.
+                string audioFilename = Path.GetFileName(audioSourcePath).GetValidFilename().Trim();
 
                 // Deliberately the UNSTRIPPED document: preview point and lead-in are read off the
                 // aligner's own line times, so they are the same numbers this map has always got.
