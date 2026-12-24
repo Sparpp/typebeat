@@ -270,7 +270,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             // Per-typeable-character rate of the whole pass: the fallback for a line that offers no
             // cadence of its own (only its last word retimed, say).
-            double charPace = meanCharGap(lines, queue, taps, tapped);
+            double charPace = meanCharGap(lines, queue, taps, tapped, t => slotIndex.TryGetValue((t.LineIndex, t.UnitIndex), out int p) && heldUntil[p] != null);
 
             // ONE forward pass fixes every ordering collision, against the final numbers. Slots
             // before the queue are already monotonic and untouched, so this only ever bites where a
@@ -331,7 +331,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // (it runs in sheet order), so the line's cadence is measured here, once, at the one
                 // slot that needs it.
                 if (endsLine)
-                    lastWidth[sl] = Math.Max(heldWidth, lastWordWidth(word, start[p], lastSyllable, lineCharPaceOf(lines, slotIndex, start, retimed, sl, charPace)));
+                    lastWidth[sl] = Math.Max(heldWidth, lastWordWidth(word, start[p], lastSyllable, lineCharPaceOf(lines, slotIndex, start, retimed, heldUntil, sl, charPace)));
 
                 if (p + 1 >= n || (retimed[p + 1] && !paced[p + 1]))
                     continue;
@@ -726,12 +726,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         /// <summary>
         /// Milliseconds per typeable character of ONE line, measured from its own retimed words: how
-        /// long each consecutive retimed pair gave the earlier word, over that word's characters.
-        /// Falls back to <paramref name="fallback"/> (the pass's own rate) when the line has fewer
-        /// than two retimed words to measure between.
+        /// long each consecutive retimed pair gave the earlier word, over that word's characters. A word whose
+        /// key was held is left out: how long it was held says nothing about the letters of another word.
+        /// Falls back to <paramref name="fallback"/> (the pass's own rate) when the line has no such pair
+        /// to measure between.
         /// </summary>
         private static double lineCharPaceOf(IReadOnlyList<LyricLine> lines, Dictionary<(int, int), int> slotIndex,
-                                             double[] start, bool[] retimed, int line, double fallback)
+                                             double[] start, bool[] retimed, double?[] heldUntil, int line, double fallback)
         {
             double total = 0;
             double chars = 0;
@@ -742,7 +743,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 int p = slotIndex[(line, u)];
                 int previous = slotIndex[(line, u - 1)];
 
-                if (!retimed[p] || !retimed[previous])
+                if (!retimed[p] || !retimed[previous] || heldUntil[previous] != null)
                     continue;
 
                 total += start[p] - start[previous];
@@ -756,11 +757,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// Milliseconds per typeable character across the WHOLE pass, measured between consecutive
         /// word-start taps over the characters of the word each one opened. Syllable taps are
         /// excluded for the same reason <see cref="meanWordGap"/> excludes them: they time part of a
-        /// word, not a word. Falls back to <see cref="DEFAULT_CHAR_MS"/> when the pass has fewer
-        /// than two word starts to measure between.
+        /// word, not a word, and held words (<paramref name="isHeld"/>) for the reason <see cref="lineCharPaceOf"/> gives.
+        /// Falls back to <see cref="DEFAULT_CHAR_MS"/> when that leaves nothing to measure between.
         /// </summary>
         private static double meanCharGap(IReadOnlyList<LyricLine> lines, IReadOnlyList<TapTarget> queue,
-                                          IReadOnlyList<double> taps, int tapped)
+                                          IReadOnlyList<double> taps, int tapped, Func<TapTarget, bool> isHeld)
         {
             double total = 0;
             double chars = 0;
@@ -779,7 +780,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 }
 
                 previousTime = taps[i];
-                previousText = textOf(lines, queue[i]);
+                previousText = isHeld(queue[i]) ? null : textOf(lines, queue[i]);
             }
 
             return chars > 0 && total > 0 ? total / chars : DEFAULT_CHAR_MS;

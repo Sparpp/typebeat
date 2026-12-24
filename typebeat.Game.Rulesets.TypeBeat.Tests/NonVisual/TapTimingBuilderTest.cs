@@ -685,6 +685,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
+        /// <summary>How long a word was held says nothing about the letters of the line's last word.</summary>
+        [Test]
+        public void TestAHeldWordDoesNotStretchTheLastOne()
+        {
+            // "my" is held for two seconds. The other two words take 300 ms each, for seven letters.
+            Assert.That(lastWidth("oh my sweet love", new[] { 1000d, 1300, 3500, 3800 }, 1), Is.EqualTo(4 * 600d / 7).Within(0.01));
+
+            // Nothing but the held word to go by.
+            Assert.That(lastWidth("my love", new[] { 1000d, 3200 }, 0), Is.EqualTo(4 * TapTimingBuilder.DEFAULT_CHAR_MS));
+
+            static double lastWidth(string text, double[] taps, int held)
+            {
+                var sheet = new[] { line(text, 1000, 20000, 1800, taps.Select((_, i) => (1000d + i * 200, 1200d + i * 200)).ToArray()) };
+                var releases = taps.Select((t, i) => i == held ? t + 2000 : (double?)null).ToArray();
+                var built = TapTimingBuilder.Build(sheet, TapTimingBuilder.BuildQueue(sheet, 0, 0, 0, taps.Length - 1), taps, releases);
+                return built[0].Units[^1].EndTime - built[0].Units[^1].StartTime;
+            }
+        }
+
         [Test]
         public void TestThePassFinishedAfterAHoldIsPacedOnFromTheRelease()
         {
