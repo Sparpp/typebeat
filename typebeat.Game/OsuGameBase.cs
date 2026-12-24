@@ -426,6 +426,7 @@ namespace typebeat.Game
             base.Content.Add(new BeatmapOnlineChangeIngest(beatmapUpdater, realm, metadataClient));
 
             BeatmapManager.ProcessBeatmap = (beatmapSet, scope) => beatmapUpdater.Process(beatmapSet, scope);
+            BeatmapManager.ProcessSavedBeatmaps = beatmapUpdater.ProcessDifficulties;
 
             dependencies.Cache(userCache = new UserLookupCache());
             base.Content.Add(userCache);

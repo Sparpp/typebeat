@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -42,7 +43,11 @@ namespace typebeat.Game.Beatmaps
                 updateScheduler);
         }
 
-        public void Process(BeatmapSetInfo beatmapSet, MetadataLookupScope lookupScope = MetadataLookupScope.LocalCacheFirst)
+        public void Process(BeatmapSetInfo beatmapSet, MetadataLookupScope lookupScope = MetadataLookupScope.LocalCacheFirst) => process(beatmapSet, lookupScope, null);
+
+        public void ProcessDifficulties(BeatmapSetInfo beatmapSet, IReadOnlySet<Guid> difficulties) => process(beatmapSet, MetadataLookupScope.None, difficulties);
+
+        private void process(BeatmapSetInfo beatmapSet, MetadataLookupScope lookupScope, IReadOnlySet<Guid>? difficulties)
         {
             // Outside of the write (unless the caller is in one already): every other write waits for that one, and this waits for the server.
             var onlineMetadata = lookupScope == MetadataLookupScope.None ? null : metadataLookup.LookUp(beatmapSet, lookupScope == MetadataLookupScope.OnlineFirst);
@@ -61,6 +66,9 @@ namespace typebeat.Game.Beatmaps
 
                 foreach (BeatmapInfo beatmap in beatmapSet.Beatmaps)
                 {
+                    if (difficulties?.Contains(beatmap.ID) == false)
+                        continue;
+
                     var working = workingBeatmapCache.GetWorkingBeatmap(beatmap);
 
                     difficultyCache.Invalidate(beatmap, working.BeatmapInfo);

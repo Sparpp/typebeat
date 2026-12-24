@@ -30,12 +30,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     public partial class TestSceneBeatmapManagerFiles : OsuTestScene
     {
         private BeatmapManager beatmaps = null!;
+        private BeatmapUpdater gameUpdater = null!;
 
         [BackgroundDependencyLoader]
-        private void load(GameHost host, AudioManager audio)
+        private void load(GameHost host, AudioManager audio, BeatmapDifficultyCache difficultyCache)
         {
             LyricBeatmapDecoder.Register();
             beatmaps = new BeatmapManager(LocalStorage, Realm, API, audio, Resources, host, Beatmap.Default);
+            gameUpdater = new BeatmapUpdater(beatmaps, difficultyCache, API, LocalStorage);
         }
 
         /// <summary>
@@ -94,6 +96,62 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             beatmaps.DeleteDifficultyImmediately(info(second));
 
             Assert.That(media(first), Is.EquivalentTo(new[] { "song.mp3", "Shared.png", "clip.mp4" }));
+        });
+
+        /// <summary>
+        /// The star rating and the other figures of every difficulty were worked out again on each save, which stopped the editor for
+        /// longer with each difficulty in the set.
+        /// </summary>
+        [Test]
+        public void TestASaveProcessesOnlyWhatChanged() => AddStep("save one of four", () =>
+        {
+            const double rated = 98.7;
+
+            beatmaps.ProcessBeatmap = gameUpdater.Process;
+            beatmaps.ProcessSavedBeatmaps = gameUpdater.ProcessDifficulties;
+
+            Guid saved = createSet();
+            Guid other = copyOf(saved);
+            Guid unprocessed = copyOf(saved);
+            Guid empty = copyOf(saved);
+
+            // The set as the editor holds it, older than what is stored of the others since.
+            var working = reload(saved);
+
+            Realm.Write(r =>
+            {
+                r.Find<BeatmapInfo>(saved)!.StarRating = rated;
+                r.Find<BeatmapInfo>(other)!.StarRating = rated;
+                r.Find<BeatmapInfo>(other)!.TargetWpm = 123;
+                r.Find<BeatmapInfo>(other)!.TotalObjectCount = 4;
+                r.Find<BeatmapInfo>(other)!.Metadata.LyricFont = "since then";
+                r.Find<BeatmapInfo>(unprocessed)!.StarRating = rated;
+                r.Find<BeatmapInfo>(unprocessed)!.TargetWpm = StoredBeatmapFacts.UNPROCESSED;
+                r.Find<BeatmapInfo>(unprocessed)!.TotalObjectCount = 4;
+                r.Find<BeatmapInfo>(empty)!.StarRating = rated;
+                r.Find<BeatmapInfo>(empty)!.TotalObjectCount = 0;
+            });
+
+            // As the setup screen does before it saves.
+            working.BeatmapSetInfo.Beatmaps.Single(b => b.ID == other).Metadata.AudioGain = 0.5;
+
+            var siblingBefore = beatmaps.GetWorkingBeatmap(info(other));
+
+            working.Metadata.Tags = "changed";
+            beatmaps.Save(working.BeatmapInfo, working.Beatmap);
+
+            Assert.That(row(saved, b => b.StarRating), Is.Not.EqualTo(rated).And.GreaterThanOrEqualTo(0));
+            Assert.That(row(other, b => (b.StarRating, b.TargetWpm)), Is.EqualTo((rated, 123)));
+            Assert.That(row(other, b => (b.Metadata.LyricFont, b.Metadata.AudioGain)), Is.EqualTo(("since then", 0.5)));
+            Assert.That(row(unprocessed, b => b.StarRating), Is.Not.EqualTo(rated).And.GreaterThanOrEqualTo(0));
+            Assert.That(row(unprocessed, b => b.TargetWpm), Is.GreaterThanOrEqualTo(0));
+            Assert.That(row(empty, b => b.StarRating), Is.Not.EqualTo(rated).And.GreaterThanOrEqualTo(0));
+
+            // Its copy of the set is out of date all the same.
+            Assert.That(beatmaps.GetWorkingBeatmap(info(other)), Is.Not.SameAs(siblingBefore));
+
+            beatmaps.ProcessBeatmap = null;
+            beatmaps.ProcessSavedBeatmaps = null;
         });
 
         private Guid createSet()

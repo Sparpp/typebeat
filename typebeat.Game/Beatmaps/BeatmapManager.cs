@@ -57,6 +57,12 @@ namespace typebeat.Game.Beatmaps
 
         public ProcessBeatmapDelegate? ProcessBeatmap { private get; set; }
 
+        /// <summary>
+        /// Processes a set after a save, given the difficulties whose files are not the ones they were last processed with.
+        /// Without it <see cref="ProcessBeatmap"/> processes the whole set.
+        /// </summary>
+        public Action<BeatmapSetInfo, IReadOnlySet<Guid>>? ProcessSavedBeatmaps { private get; set; }
+
         public override bool PauseImports
         {
             get => base.PauseImports;
@@ -704,7 +710,28 @@ namespace typebeat.Game.Beatmaps
 
                 var liveBeatmapSet = r.Find<BeatmapSetInfo>(setInfo.ID)!;
 
+                // Working out a difficulty's figures takes as long for every other difficulty as for the saved one, and autosave does it
+                // while the mapper works. The detached copies may hold older figures, or still name a file that a background save has replaced,
+                // so what is stored is kept.
+                var toProcess = setInfo.Beatmaps.Concat(liveBeatmapSet.Beatmaps).Select(b => b.ID).ToHashSet();
+                var keepFigures = new List<Action>();
+
+                foreach (var other in liveBeatmapSet.Beatmaps.AsEnumerable().Where(b => b.ID != beatmapInfo.ID))
+                {
+                    if (other.File == null)
+                        continue;
+
+                    keepFigures.Add(rememberFigures(other));
+
+                    // No objects: either there is nothing to work out, or its file was missing when it was processed.
+                    if (other.StarRating >= 0 && StoredBeatmapFacts.IsProcessed(other) && other.TotalObjectCount > 0)
+                        toProcess.Remove(other.ID);
+                }
+
                 setInfo.CopyChangesToRealm(liveBeatmapSet);
+
+                foreach (var keep in keepFigures)
+                    keep();
 
                 if (transferCollections)
                     beatmapInfo.TransferCollectionReferences(r, oldMd5Hash);
@@ -714,7 +741,10 @@ namespace typebeat.Game.Beatmaps
 
                 // do not look up metadata.
                 // this is a locally-modified set now, so looking up metadata is busy work at best and harmful at worst.
-                ProcessBeatmap?.Invoke(liveBeatmapSet, MetadataLookupScope.None);
+                if (ProcessSavedBeatmaps != null)
+                    ProcessSavedBeatmaps(liveBeatmapSet, toProcess);
+                else
+                    ProcessBeatmap?.Invoke(liveBeatmapSet, MetadataLookupScope.None);
             });
 
             Debug.Assert(beatmapInfo.BeatmapSet != null);
@@ -723,6 +753,36 @@ namespace typebeat.Game.Beatmaps
             {
                 var metadata = beatmapInfo.Metadata;
                 return $"{metadata.Artist} - {metadata.Title} ({metadata.Author.Username}) [{beatmapInfo.DifficultyName}]{TypeBeatFileExtensions.DIFFICULTY_WRITTEN}".GetValidFilename();
+            }
+
+            // The file and everything BeatmapUpdater derives from it. Of the metadata only what the copy has no value for: the copy may hold a new
+            // one that is not in the file yet (the audio gain).
+            static Action rememberFigures(BeatmapInfo b)
+            {
+                var file = (b.Hash, b.MD5Hash);
+                var figures = (b.StarRating, b.Length, b.BPM, b.EndTimeObjectCount, b.TotalObjectCount, b.TargetWpm, b.AverageWpm, b.FreestylePercentage, b.HasIntroBeatdrop);
+                var metadata = new BeatmapMetadata
+                {
+                    LanguageIDs = b.Metadata.LanguageIDs,
+                    AudioGain = b.Metadata.AudioGain,
+                    LyricFont = b.Metadata.LyricFont,
+                    LyricFontFile = b.Metadata.LyricFontFile,
+                };
+
+                return () =>
+                {
+                    (b.Hash, b.MD5Hash) = file;
+                    (b.StarRating, b.Length, b.BPM, b.EndTimeObjectCount, b.TotalObjectCount, b.TargetWpm, b.AverageWpm, b.FreestylePercentage, b.HasIntroBeatdrop) = figures;
+
+                    if (b.Metadata.LanguageIDs.Length == 0)
+                        b.Metadata.LanguageIDs = metadata.LanguageIDs;
+                    if (b.Metadata.AudioGain == BeatmapMetadata.DEFAULT_AUDIO_GAIN)
+                        b.Metadata.AudioGain = metadata.AudioGain;
+                    if (string.IsNullOrEmpty(b.Metadata.LyricFont))
+                        b.Metadata.LyricFont = metadata.LyricFont;
+                    if (string.IsNullOrEmpty(b.Metadata.LyricFontFile))
+                        b.Metadata.LyricFontFile = metadata.LyricFontFile;
+                };
             }
         }
 

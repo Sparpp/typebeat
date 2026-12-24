@@ -421,9 +421,8 @@ namespace typebeat.Game.Screens.Edit.Setup
         /// difficulty or any other sibling back over an edit made meanwhile.</para>
         ///
         /// <para>Each saved sibling's new identity (the file hash it now points at) is then carried into
-        /// the editor's graph on the update thread, which is what the editor's next save writes back.
-        /// If an editor save landed in between and wrote the old hash back, whose file is gone, the
-        /// row is put back on the file just written.</para>
+        /// the editor's graph on the update thread. An editor save that lands in between keeps the
+        /// stored one (<see cref="BeatmapManager.Save"/>).</para>
         ///
         /// <para>A failure is logged as an error, which the game shows as a notification, and does not
         /// stop the other siblings or a later release.</para>
@@ -463,8 +462,7 @@ namespace typebeat.Game.Screens.Edit.Setup
                             if (saved == null)
                                 continue;
 
-                            var identity = (saved.ID, saved.Hash, saved.MD5Hash);
-                            host.UpdateThread.Scheduler.Add(() => adoptSiblingIdentity(editorSet, identity));
+                            host.UpdateThread.Scheduler.Add(() => adoptSiblingIdentity(editorSet, id));
                         }
                         catch (Exception e)
                         {
@@ -504,31 +502,21 @@ namespace typebeat.Game.Screens.Edit.Setup
 
         /// <summary>
         /// On the update thread, after a background sibling save: the editor's graph takes the sibling's new
-        /// file identity and the set's new file list from realm, and a row an editor save has meanwhile put
-        /// back on the old, deleted file is pointed at the file the background just wrote.
+        /// file identity and the set's new file list from realm.
         /// </summary>
-        private void adoptSiblingIdentity(BeatmapSetInfo editorSet, (Guid ID, string Hash, string MD5Hash) saved)
+        private void adoptSiblingIdentity(BeatmapSetInfo editorSet, Guid id)
         {
             realm.Run(r =>
             {
                 // The background committed on its own realm; this one has to catch up to see it.
                 r.Refresh();
 
-                var live = r.Find<BeatmapInfo>(saved.ID);
+                var live = r.Find<BeatmapInfo>(id);
 
                 if (live?.BeatmapSet == null)
                     return;
 
-                if (live.File == null && live.BeatmapSet.Files.Any(f => f.File.Hash == saved.Hash))
-                {
-                    r.Write(_ =>
-                    {
-                        live.Hash = saved.Hash;
-                        live.MD5Hash = saved.MD5Hash;
-                    });
-                }
-
-                var mine = editorSet.Beatmaps.FirstOrDefault(b => b.ID == saved.ID);
+                var mine = editorSet.Beatmaps.FirstOrDefault(b => b.ID == id);
 
                 if (mine != null)
                 {

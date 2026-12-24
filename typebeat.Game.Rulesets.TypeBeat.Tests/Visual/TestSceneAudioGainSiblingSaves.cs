@@ -12,6 +12,7 @@ using typebeat.Game.Database;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.IO;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Edit.Setup;
 using typebeat.Game.Storyboards;
@@ -40,14 +41,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         protected override bool IsolateSavingFromDatabase => false;
         protected override Ruleset CreateEditorRuleset() => new TypeBeatRuleset();
 
-        /// <summary>Three difficulties, the editor opened on the second.</summary>
+        /// <summary>Three difficulties of ten lines, the editor opened on the second.</summary>
         protected override WorkingBeatmap CreateWorkingBeatmap(IBeatmap beatmap, Storyboard? storyboard = null)
         {
             var ruleset = database.Run(r => r.Find<RulesetInfo>("typebeat")!.Detach());
             var first = manager.CreateNew(ruleset, API.LocalUser.Value);
             Guid firstId = first.BeatmapInfo.ID;
 
-            manager.Save(first.BeatmapInfo, new TypeBeatBeatmap { BeatmapInfo = first.BeatmapInfo });
+            var content = new TypeBeatBeatmap { BeatmapInfo = first.BeatmapInfo };
+
+            for (int i = 0; i < 10; i++)
+            {
+                double start = 1000 + 2000 * i;
+                var line = new LyricLine
+                {
+                    RawText = "over there", StartTime = start, EndTime = start + 2000, SingEndTime = start + 2000,
+                    Units = new[]
+                    {
+                        new TimedUnit { Text = "over", StartTime = start, EndTime = start + 1000, Source = TimingSource.Explicit },
+                        new TimedUnit { Text = "there", StartTime = start + 1000, EndTime = start + 2000, Source = TimingSource.Explicit },
+                    },
+                };
+                content.HitObjects.Add(new TypeBeatHitObject { StartTime = start, LineIndex = i, Line = line, Granularity = TimingGranularity.Word });
+            }
+
+            manager.Save(first.BeatmapInfo, content);
 
             var setOrder = new List<Guid> { firstId };
 
@@ -89,13 +107,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         /// <summary>
         /// The one window the background leaves: an editor save between a sibling's background write and the
-        /// update thread taking its new file into the graph writes the old file's hash back. Forced here by
-        /// waiting for the writes inside the step and saving before the frame ends.
+        /// update thread taking its new file into the graph, whose copies still name the old, deleted files.
+        /// Forced here by waiting for the writes inside the step and saving before the frame ends.
         /// </summary>
         [Test]
-        public void AnEditorSaveInsideTheWindowIsRepaired()
+        public void AnEditorSaveInsideTheWindowKeepsTheNewFiles()
         {
+            (double, double, double, int)[] before = null!;
+
             showSetup();
+            AddStep("remember the figures", () => before = ids.Select(figures).ToArray());
+            AddAssert("there are some", () => before.All(f => f.Item1 > 0 && f.Item2 > 0 && f.Item3 > 0 && f.Item4 == 10));
 
             AddStep("release, wait for the writes, save the editor at once", () =>
             {
@@ -104,13 +126,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 Editor.Save();
 
                 // Checked inside the same frame: the update thread takes the new files at the start of the next one.
-                Assert.That(ids.Skip(1).Any(id => !rowResolvesItsFile(id)), Is.True, "the save did not write a stale hash back");
+                Assert.That(ids.All(rowResolvesItsFile), Is.True, "the save wrote a stale hash back");
+                Assert.That(ids.Skip(1).Any(id => Beatmap.Value.BeatmapSetInfo.Beatmaps.Single(b => b.ID == id).Hash != savedRow(id).Hash), Is.True, "the save was not inside the window");
             });
 
             waitForSiblingSaves();
 
-            AddAssert("every row resolves its file again", () => ids.All(rowResolvesItsFile));
             AddAssert("every file carries the gain", () => ids.All(id => savedGain(id) == 1.5));
+            AddAssert("every row keeps its figures", () => ids.Select(figures), () => Is.EqualTo(before));
 
             AddStep("save the editor again", () => Editor.Save());
             AddAssert("and it keeps them", () => ids.All(rowResolvesItsFile) && ids.All(id => savedGain(id) == 1.5));
@@ -156,6 +179,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private FormSliderBar<double> gainBar() => resources().ChildrenOfType<FormSliderBar<double>>().Single(s => s.Caption.ToString() == "Audio gain");
 
         private BeatmapInfo savedRow(Guid id) => database.Run(r => r.Find<BeatmapInfo>(id)!.Detach());
+
+        private (double, double, double, int) figures(Guid id)
+        {
+            var row = savedRow(id);
+            return (row.StarRating, row.TargetWpm, row.Length, row.TotalObjectCount);
+        }
 
         // Read on the managed row: a detached set carries no files to resolve against.
         private bool rowResolvesItsFile(Guid id) => database.Run(r => r.Find<BeatmapInfo>(id)!.File != null);
