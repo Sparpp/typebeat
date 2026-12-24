@@ -211,12 +211,16 @@ namespace typebeat.Game.Screens.Play.Leaderboards
 
             public readonly BindableBool UserQuit = new BindableBool();
 
-            public int? Team => (User.MatchState as TeamVersusUserState)?.TeamID;
+            /// <summary>
+            /// The team the user was on when the match began. A user who quits can change team while the others still play.
+            /// </summary>
+            public readonly int? Team;
 
             public TrackedUserData(MultiplayerRoomUser user, SpectatorScoreProcessor scoreProcessor)
             {
                 User = user;
                 ScoreProcessor = scoreProcessor;
+                Team = (user.MatchState as TeamVersusUserState)?.TeamID;
             }
 
             public void MarkUserQuit() => UserQuit.Value = true;

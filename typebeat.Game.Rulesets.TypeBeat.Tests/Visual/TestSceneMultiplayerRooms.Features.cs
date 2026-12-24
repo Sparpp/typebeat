@@ -107,6 +107,54 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the team results are shown", () => components.CurrentScreen is MultiplayerTeamResultsScreen { IsLoaded: true });
         }
 
+        /// <summary>
+        /// A player who quits and changes team for the next round takes nothing with them: what they scored stays with the team
+        /// they were on when the match began.
+        /// </summary>
+        [Test]
+        public void TestATeamChangeDuringTheMatchMovesNoScore()
+        {
+            AddStep("import a long map", () => importedBeatmap = importMap(Interlocked.Increment(ref nextOnlineId), long_timing_json));
+            createRoom(() => createRoomModel("Team change room", type: MatchType.TeamVersus));
+            addReadyPlayer(other_user_id, team: 1);
+            addReadyPlayer(third_user_id, team: 1);
+
+            pressReadyButton();
+            pressReadyButton();
+            AddUntilStep("local user loaded", () => client.LocalUser?.State == MultiplayerUserState.Loaded);
+            AddStep("the others load and start playing", () =>
+            {
+                foreach (int id in new[] { other_user_id, third_user_id })
+                {
+                    components.SpectatorClient.SendStartPlay(id, importedBeatmap.OnlineID);
+                    client.ChangeUserState(id, MultiplayerUserState.Loaded);
+                }
+            });
+            AddUntilStep("in gameplay", () => components.CurrentScreen is MultiplayerPlayer && leaderboard()?.Scores.Count == 3);
+
+            AddStep("the others score", () =>
+            {
+                components.SpectatorClient.SendFramesFromUser(other_user_id, 10);
+                components.SpectatorClient.SendFramesFromUser(third_user_id, 10);
+            });
+            AddUntilStep("both scored", () => leaderboard()!.Scores.Count(s => s.TotalScore.Value > 0) == 2);
+
+            AddStep("one quits and changes team", () =>
+            {
+                client.ChangeUserState(third_user_id, MultiplayerUserState.Idle);
+                client.SendUserMatchRequest(third_user_id, new ChangeTeamRequest { TeamID = 0 }).WaitSafely();
+            });
+
+            long before = 0;
+            AddStep("the other player scores on", () =>
+            {
+                before = leaderboard()!.TeamScores[1].Value;
+                components.SpectatorClient.SendFramesFromUser(other_user_id, 10);
+            });
+            AddUntilStep("which counts for their team", () => leaderboard()!.TeamScores[1].Value > before);
+            AddAssert("the other team, without a point of its own, has none", () => leaderboard()!.TeamScores[0].Value, () => Is.EqualTo(0));
+        }
+
         [Test]
         public void TestAllPlayersQueueLetsEveryPlayerAddAndManageTheirOwnItems()
         {
