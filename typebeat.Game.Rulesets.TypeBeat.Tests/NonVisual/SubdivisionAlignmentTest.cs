@@ -315,8 +315,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var e = drawable.Engine;
             var frames = new TypeBeatModAutoplay().CreateReplayData(beatmap, mods).Replay.Frames.Cast<TypeBeatReplayFrame>().ToList();
             Assert.That(frames[0].IsConfigExtended && frames[0].AlignSubdivisionTargets, Is.True);
-            Assert.That(frames[^2].IsConfigExtended && frames[^2].AlignSubdivisionTargets, Is.True,
+            Assert.That(frames[^3].IsConfigExtended && frames[^3].AlignSubdivisionTargets, Is.True,
                 "the editor's trimmed autoplay still carries the timing era");
+            Assert.That(frames[^2].IsConfigThird && frames[^2].Time == frames[^3].Time, Is.True, "and the third header with it");
             ReplayEngineFeed.ClearExtendedEras(e);
             Assert.That(e.AlignSubdivisionTargets, Is.False);
             var seen = new List<JudgementType>();
