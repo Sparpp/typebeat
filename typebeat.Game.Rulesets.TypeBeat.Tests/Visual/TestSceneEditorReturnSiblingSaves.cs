@@ -91,6 +91,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             assertEveryDifficulty("has the creator", b => b.Metadata.Author.Username == "rightname");
         }
 
+        [Test]
+        public void SyncingMetadataReachesTheLanguages()
+        {
+            showSetup();
+            AddStep("choose two languages and sync", () =>
+            {
+                Editor.ChildrenOfType<MetadataSection>().Single().ChildrenOfType<FormMultiEnumDropdown<BeatmapLanguage>>().Single()
+                      .SelectedValues.Value = new[] { BeatmapLanguage.Japanese, BeatmapLanguage.English };
+                sync("Synced");
+            });
+            assertEveryDifficulty("has the languages", b => b.Metadata.Languages.SequenceEqual(new[] { BeatmapLanguage.Japanese, BeatmapLanguage.English }));
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void ChangingTheBackgroundReachesEveryDifficulty(bool leaveFirst)

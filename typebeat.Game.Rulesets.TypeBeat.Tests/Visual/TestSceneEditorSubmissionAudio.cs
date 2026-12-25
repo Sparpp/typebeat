@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -110,6 +111,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     set.Beatmaps.Add(Beatmap.Value.BeatmapInfo);
             });
 
+            AddStep("name the signed-in user as the creator", () => setCreator(API.LocalUser.Value.Username));
+
             AddStep("enable submission endpoint", () =>
             {
                 var api = (DummyAPIAccess)API;
@@ -146,6 +149,47 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("refused naming the file", () => notifications.Posted.OfType<SimpleNotification>().Select(n => n.Text.ToString()),
                 () => Has.Some.Contains(audio_file));
             AddAssert("submission screen not pushed", () => !(Stack.CurrentScreen is BeatmapSubmissionScreen));
+        }
+
+        /// <summary>The website takes no other creator, and says so only after the whole upload.</summary>
+        [Test]
+        public void TestAnotherCreatorIsRefusedBeforeTheSetIsCreated()
+        {
+            AddStep("store an MP3 as the set's audio", () => addAudio(AudioFixtures.MinimalMp3()));
+            AddStep("name somebody else as the creator", () => setCreator("Somebody Else"));
+
+            assertRefused(() => $"Beatmap creator \"Somebody Else\" does not match the uploader \"{API.LocalUser.Value.Username}\".");
+        }
+
+        [Test]
+        public void TestAProblemOfAnotherDifficultyIsRefusedBeforeTheSetIsCreated()
+        {
+            AddStep("store an MP3 as the set's audio", () => addAudio(AudioFixtures.MinimalMp3()));
+            AddStep("add a difficulty with another title", () =>
+            {
+                var set = Beatmap.Value.BeatmapSetInfo;
+                var metadata = EditorBeatmap.Metadata.DeepClone();
+                metadata.Title = "Another";
+                set.Beatmaps.Add(new BeatmapInfo(EditorBeatmap.BeatmapInfo.Ruleset, new BeatmapDifficulty(), metadata) { DifficultyName = "Hard", BeatmapSet = set });
+            });
+
+            assertRefused(() => "Hard: Title differs between difficulties; it must be identical across the whole set");
+        }
+
+        private void assertRefused(Func<string> expected)
+        {
+            AddStep("try to submit", submit);
+            AddWaitStep("let any screen load and any request go out", 5);
+
+            AddAssert("refused with the reason", () => notifications.Posted.OfType<SimpleNotification>().Select(n => n.Text.ToString()), () => Is.EqualTo(new[] { expected() }));
+            AddAssert("submission screen not pushed", () => !(Stack.CurrentScreen is BeatmapSubmissionScreen));
+            AddAssert("no set was created or updated", () => requests.OfType<PutBeatmapSetRequest>(), () => Is.Empty);
+        }
+
+        private void setCreator(string name)
+        {
+            EditorBeatmap.Metadata.Author = new RealmUser { Username = name };
+            Beatmap.Value.BeatmapInfo.Metadata.Author = new RealmUser { Username = name };
         }
 
         [Test]

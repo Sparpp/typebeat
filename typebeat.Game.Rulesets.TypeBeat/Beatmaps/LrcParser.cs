@@ -64,13 +64,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             string[] rawLines = lrcContent.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
 
             // First pass: resolve a single [offset:] value (last occurrence wins).
-            double offset = 0;
-
-            foreach (string raw in rawLines)
-            {
-                if (tryReadOffset(raw, out double parsed))
-                    offset = parsed;
-            }
+            double offset = offsetOf(rawLines);
 
             // Second pass: collect every timestamped entry (empty text allowed; those are
             // pure boundary/terminator markers).
@@ -81,9 +75,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             // what they always were; their words attach to the line being sung once the lines exist.
             var wholeBacking = new List<(double Time, BackingPart Part)>();
 
+            var taken = new HashSet<double>();
+
             foreach (string raw in rawLines)
             {
+                int first = entries.Count;
                 extractEntries(raw, offset, entries, language, wholeBacking);
+                keepFirstLineOfEachStamp(entries, first, taken);
             }
 
             if (entries.Count == 0)
@@ -98,7 +96,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
             for (int i = 0; i < entries.Count; i++)
             {
-                if (entries[i].Text.Length > 0 || entries[i].Romanised?.Original != null || entries[i].Stamps != null)
+                if (isLyric(entries[i]))
                     emitted.Add(i);
             }
 
@@ -166,16 +164,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 double singEnd = Math.Min(sungLimit, start + Math.Min(end - start, MAX_MS_PER_TYPEABLE_CHAR * typeable));
 
                 var backing = entries[idx].Backing;
+                bool last = e == emitted.Count - 1;
 
                 if (stamps != null)
                 {
-                    result.Add(withBacking(stampedLine(stamps, text, start, end, singEnd, sungLimit, followed, ref clampedWordStamps), backing));
+                    result.Add(withBacking(stampedLine(stamps, text, start, end, singEnd, sungLimit, followed, ref clampedWordStamps), backing, last));
                     continue;
                 }
 
                 if (romanised != null)
                 {
-                    result.Add(withBacking(romanisedLine(romanised, text, start, end, singEnd), backing));
+                    result.Add(withBacking(romanisedLine(romanised, text, start, end, singEnd), backing, last));
                     continue;
                 }
 
@@ -188,12 +187,96 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     EndTime = end,
                     SingEndTime = singEnd,
                     Units = InterpolateUnits(text, start, singEnd)
-                }, backing));
+                }, backing, last));
             }
 
             attachWholeLineBacking(result, entries, wholeBacking);
             return result;
         }
+
+        #region Lines on one timestamp
+
+        /// <summary>
+        /// <paramref name="lrcContent"/> without the lyric lines that <see cref="Parse(string, string?)"/> leaves out because an
+        /// earlier line has their timestamp (a translation under each line, or in a block of its own), for a reader that is
+        /// given the text itself. A line with several timestamps loses only the ones already taken.
+        /// </summary>
+        public static string KeepFirstLineOfEachStamp(string lrcContent, string? language)
+        {
+            if (string.IsNullOrEmpty(lrcContent))
+                return lrcContent;
+
+            string[] rawLines = lrcContent.TrimStart('\ufeff').Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            double offset = offsetOf(rawLines);
+            var taken = new HashSet<double>();
+            var kept = new List<string>(rawLines.Length);
+            bool changed = false;
+
+            foreach (string raw in rawLines)
+            {
+                var entries = new List<(double Time, string Text, LyricOriginals.RomanisedLine? Romanised, StampedLine? Stamps, BackingPart? Backing)>();
+                extractEntries(raw, offset, entries, language, new List<(double Time, BackingPart Part)>());
+
+                int written = entries.Count;
+                keepFirstLineOfEachStamp(entries, 0, taken);
+
+                if (entries.Count == written)
+                {
+                    kept.Add(raw);
+                    continue;
+                }
+
+                changed = true;
+
+                if (entries.Count == 0)
+                    continue;
+
+                var times = entries.Select(e => stampKey(e.Time)).ToHashSet();
+                kept.Add(leading_tag.Replace(raw, m => TryParseTimestamp(m.Groups[1].Value, out double ms) && !times.Contains(stampKey(ms - offset)) ? string.Empty : m.Value));
+            }
+
+            return changed ? string.Join('\n', kept) : lrcContent;
+        }
+
+        private static readonly Regex leading_tag = new Regex(@"\G\s*\[([^\]]*)\]", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// Two lines cannot be typed at one instant, so of the lyric lines on one timestamp the first in the file stays. Takes the
+        /// others out of the entries from <paramref name="first"/> on; bare stamps are left alone, and whole-line backing vocals are no entries.
+        /// </summary>
+        private static void keepFirstLineOfEachStamp(List<(double Time, string Text, LyricOriginals.RomanisedLine? Romanised, StampedLine? Stamps, BackingPart? Backing)> entries,
+                                                     int first, HashSet<double> taken)
+        {
+            for (int i = first; i < entries.Count;)
+            {
+                if (isLyric(entries[i]) && !taken.Add(stampKey(entries[i].Time)))
+                    entries.RemoveAt(i);
+                else
+                    i++;
+            }
+        }
+
+        /// <summary>Whether an entry is a lyric line, one the romaniser could not spell included, and not a bare timestamp.</summary>
+        private static bool isLyric((double Time, string Text, LyricOriginals.RomanisedLine? Romanised, StampedLine? Stamps, BackingPart? Backing) entry)
+            => entry.Text.Length > 0 || entry.Romanised?.Original != null || entry.Stamps != null;
+
+        /// <summary>A time without the float dust between ".48" and ".480".</summary>
+        private static double stampKey(double time) => Math.Round(time, 3);
+
+        private static double offsetOf(IEnumerable<string> rawLines)
+        {
+            double offset = 0;
+
+            foreach (string raw in rawLines)
+            {
+                if (tryReadOffset(raw, out double parsed))
+                    offset = parsed;
+            }
+
+            return offset;
+        }
+
+        #endregion
 
         #region Backing vocals (backlog 445)
 
@@ -239,8 +322,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             return new BackingPart(words.Select(w => w with { MainOffset = Math.Clamp(w.MainOffset - lead, 0, length) }).ToList(), length);
         }
 
-        private static LyricLine withBacking(LyricLine line, BackingPart? part)
-            => part == null ? line : BackingVocals.With(line, timeBacking(part, line.StartTime, line.SingEndTime, line.EndTime));
+        private static LyricLine withBacking(LyricLine line, BackingPart? part, bool last)
+            => part == null ? line : withBacking(line, timeBacking(part, line.StartTime, line.SingEndTime, line.EndTime), last);
+
+        private static LyricLine withBacking(LyricLine line, IReadOnlyList<BackingVocal> words, bool last)
+            => last ? BackingVocals.WithOnLastLine(line, words) : BackingVocals.With(line, words);
 
         /// <summary>
         /// Times a line's backing words. A word with its own stamp is sung there; a span with no stamp at
@@ -335,7 +421,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                         target = i;
                 }
 
-                result[target] = BackingVocals.With(result[target], result[target].BackingVocals.Concat(words).OrderBy(w => w.StartTime).ToArray());
+                result[target] = withBacking(result[target], result[target].BackingVocals.Concat(words).OrderBy(w => w.StartTime).ToArray(), target == result.Count - 1);
             }
         }
 

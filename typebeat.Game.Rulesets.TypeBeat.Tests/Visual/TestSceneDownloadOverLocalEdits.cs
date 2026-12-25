@@ -13,6 +13,7 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Extensions;
+using osu.Framework.Extensions.IEnumerableExtensions;
 using osu.Framework.Platform;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
@@ -21,6 +22,7 @@ using typebeat.Game.Database;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Dialog;
 using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
@@ -188,6 +190,99 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("still in the collection", () => Realm.Run(r => r.All<BeatmapCollection>().Single().BeatmapMD5Hashes.Single() == owned(r).Beatmaps.Single().MD5Hash));
 
             BeatmapSetInfo owned(Realm r) => r.All<BeatmapSetInfo>().Single(s => s.OnlineID == id && !s.DeletePending);
+        }
+
+        /// <summary>
+        /// A package opened from outside the game (a double click, a file dropped on the window) is the same: nothing is replaced
+        /// before the player says so, and what replaces no edits is imported at once.
+        /// </summary>
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public void TestAPackageFromOutsideAsksFirst(bool confirm, bool fromStream)
+        {
+            const int edited = 78_106, unedited = 78_107;
+            DialogOverlay overlay = null!;
+            string before = string.Empty;
+            string[] files = Array.Empty<string>();
+
+            AddStep("own two maps, one of them edited", () =>
+            {
+                Child = overlay = new DialogOverlay();
+                beatmaps.PresentDialog = d => Schedule(() => overlay.Push(d));
+                own(edited, BeatmapOnlineStatus.LocallyModified);
+                own(unedited, BeatmapOnlineStatus.Ranked);
+                before = hashOf(edited)!;
+            });
+
+            AddStep("open new versions of both", () =>
+            {
+                if (fromStream)
+                {
+                    beatmaps.Import(new[] { edited, unedited }.Select(id => new ImportTask(new MemoryStream(package(id, "hello world")), $"{id}.typb")).ToArray());
+                    return;
+                }
+
+                files = new[] { edited, unedited }.Select(id => write(package(id, "hello world"))).ToArray();
+                beatmaps.Import(files);
+            });
+
+            AddUntilStep("the player is asked", () => overlay.CurrentDialog is UpdateLocalConfirmationDialog { IsLoaded: true });
+            AddUntilStep("the other map is new", () => hashOf(unedited), () => Is.EqualTo(map(unedited, "hello world").ComputeMD5Hash()));
+            AddAssert("the edited one is untouched", () => hashOf(edited), () => Is.EqualTo(before));
+
+            AddStep("answer", () =>
+            {
+                if (confirm)
+                    overlay.CurrentDialog!.PerformAction<PopupDialogDangerousButton>();
+                else
+                    overlay.CurrentDialog!.PerformAction<PopupDialogCancelButton>();
+            });
+            AddUntilStep("nothing else is asked", () => overlay.CurrentDialog == null);
+
+            if (confirm)
+                AddUntilStep("the edited one is replaced", () => hashOf(edited), () => Is.EqualTo(map(edited, "hello world").ComputeMD5Hash()));
+            else
+            {
+                AddWaitStep("wait", 5);
+                AddAssert("the edited one is untouched", () => hashOf(edited), () => Is.EqualTo(before));
+                AddAssert("and still an edited copy of the online map", () => Realm.Run(r => r.All<BeatmapSetInfo>().Single(s => s.OnlineID == edited && !s.DeletePending).HasLocalEdits));
+            }
+
+            AddStep("clean up", () => files.ForEach(File.Delete));
+        }
+
+        /// <summary>The edited difficulties are in the package themselves, so there is nothing to lose.</summary>
+        [Test]
+        public void TestAPackageOfTheEditedMapItselfDoesNotAsk()
+        {
+            const int id = 78_108;
+
+            AddStep("own an edited map", () =>
+            {
+                beatmaps.PresentDialog = dialogs.Add;
+                own(id, BeatmapOnlineStatus.LocallyModified);
+            });
+            AddStep("open its own package", () => beatmaps.Import(new[] { new ImportTask(new MemoryStream(package(id, "older words")), "own.typb") }).WaitSafely());
+
+            AddAssert("no dialog", () => dialogs, () => Is.Empty);
+            AddAssert("the map is here", () => hashOf(id), () => Is.EqualTo(map(id, "older words").ComputeMD5Hash()));
+        }
+
+        private void own(int id, BeatmapOnlineStatus status)
+        {
+            LyricBeatmapDecoder.Register();
+            beatmaps.Import(new ImportTask(new MemoryStream(package(id, "older words")), "owned.typb")).WaitSafely();
+            Realm.Write(r => r.All<BeatmapSetInfo>().Single(s => s.OnlineID == id).Status = status);
+        }
+
+        private string? hashOf(int id) => Realm.Run(r => r.All<BeatmapSetInfo>().SingleOrDefault(s => s.OnlineID == id && !s.DeletePending)?.Beatmaps.Single().MD5Hash);
+
+        private static string write(byte[] package)
+        {
+            string file = Path.Combine(Path.GetTempPath(), $"typebeat-{Guid.NewGuid():N}.typb");
+            File.WriteAllBytes(file, package);
+            return file;
         }
 
         private static byte[] package(int id, string words)

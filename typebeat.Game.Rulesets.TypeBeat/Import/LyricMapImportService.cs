@@ -64,7 +64,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         [Resolved(CanBeNull = true)]
         private IAPIProvider? api { get; set; }
 
-        public (string Artist, string Title) GuessArtistTitle(string audioPath) => LyricMapImporter.GuessArtistTitle(audioPath);
+        public (string Artist, string Title) GuessArtistTitle(string audioPath, string? lyricsPath = null, BeatmapLanguage language = BeatmapLanguage.Unspecified)
+            => LyricMapImporter.GuessArtistTitle(audioPath, lyricsPath, language);
 
         public async Task<LyricImportResult> BuildOszAsync(
             string audioPath, string? lyricsPath, string artist, string title,

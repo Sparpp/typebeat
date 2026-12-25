@@ -437,6 +437,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// </summary>
         public static string StripEditorSection(string osu) => editor_section.Replace(osu, string.Empty);
 
+        private static readonly System.Text.RegularExpressions.Regex timing_points_section =
+            new System.Text.RegularExpressions.Regex(@"^\[TimingPoints\]\r?\n(?:(?!\[)[^\n]*\n)*",
+                System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        /// <summary>
+        /// Removes the [TimingPoints] block, so a save that changed only the BPM compares equal: no typed character is timed
+        /// by it. The server's gameplay fingerprint leaves the block out too, so the map keeps its rank there.
+        /// </summary>
+        public static string StripTimingPoints(string osu) => timing_points_section.Replace(osu, string.Empty);
+
         /// <summary>
         /// Adding explicit unsubmitted ID placeholders to older maps does not change gameplay.
         /// Positive online IDs remain part of the status comparison.

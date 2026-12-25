@@ -235,9 +235,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString SyncMetadataWithAllDifficulties => new TranslatableString(getKey(@"sync_metadata_with_all_difficulties"), @"Sync metadata with all difficulties");
 
         /// <summary>
-        /// "Copies artist, title, source, and tags to all difficulties"
+        /// "Copies artist, title, creator, language, source and tags to all difficulties"
         /// </summary>
-        public static LocalisableString SyncMetadataWithAllDifficultiesTooltip => new TranslatableString(getKey(@"sync_metadata_with_all_difficulties_tooltip"), @"Copies artist, title, source, and tags to all difficulties");
+        public static LocalisableString SyncMetadataWithAllDifficultiesTooltip => new TranslatableString(getKey(@"sync_metadata_with_all_difficulties_tooltip"), @"Copies artist, title, creator, language, source and tags to all difficulties");
 
         /// <summary>
         /// "Ruleset ({0})"

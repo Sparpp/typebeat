@@ -1093,6 +1093,7 @@ namespace typebeat.Game
 
             BeatmapManager.PostNotification = n => Notifications.Post(n);
             BeatmapManager.PresentImport = items => PresentBeatmap(items.First().Value);
+            BeatmapManager.PresentDialog = d => Schedule(() => dialogOverlay.Push(d));
 
             BeatmapDownloader.PresentDialog = d => dialogOverlay.Push(d);
             LocalConfig.BindWith(OsuSetting.PreferNoVideo, BeatmapDownloader.PreferNoVideo);

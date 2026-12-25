@@ -667,6 +667,48 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(LyricFileText.Decode(bytes, language), Is.EqualTo(text));
         }
 
+        /// <summary>The names in a lyrics file stand in for what the song file's name does not say.</summary>
+        [TestCase("track01.mp3", "[ti: Song [Live] ]\r\n[ar:Someone]\r\n[00:01.00]la", "Someone", "Song [Live]")]
+        [TestCase("track01.mp3", "[AR:Someone]\n[ti:]\n[00:01.00]la", "Someone", "track01")]
+        [TestCase("track01.mp3", "[ti:Song]\n[00:01.00]la", "Unknown", "Song")]
+        [TestCase("track01.mp3", "[00:01.00]la [ar:Someone]", "Unknown", "track01")]
+        [TestCase("Artist - Title.mp3", "[ar:Someone]\n[ti:Song]\n[00:01.00]la", "Artist", "Title")]
+        public void TheLyricsFileNamesTheSongWhereTheSongFileDoesNot(string audio, string lyrics, string artist, string title)
+        {
+            string lyricsPath = Path.Combine(tempRoot, "names.lrc");
+            File.WriteAllText(lyricsPath, lyrics);
+
+            Assert.That(LyricMapImporter.GuessArtistTitle(audio, lyricsPath), Is.EqualTo((artist, title)));
+            Assert.That(LyricMapImporter.GuessArtistTitle(audio, Path.Combine(tempRoot, "gone.lrc")), Is.EqualTo(LyricMapImporter.GuessArtistTitle(audio)));
+        }
+
+        /// <summary>
+        /// What is no UTF-8 and cannot be read in its language's older encoding either: a language without one, and UTF-16 without
+        /// a mark, which is none.
+        /// </summary>
+        [TestCase(1253, BeatmapLanguage.Other)]
+        [TestCase(1200, BeatmapLanguage.Other)]
+        [TestCase(1200, BeatmapLanguage.English)]
+        public async Task ALyricsFileThatCannotBeReadIsRefused(int codePage, BeatmapLanguage language)
+        {
+            byte[] bytes = (codePage == 1200 ? Encoding.Unicode : CodePagesEncodingProvider.Instance.GetEncoding(codePage)!)
+                .GetBytes("[00:01.00]\u03ba\u03b1\u03bb\u03b7\u03bc\u03ad\u03c1\u03b1 \u03ba\u03cc\u03c3\u03bc\u03b5\r\n[00:03.00]\r\n");
+
+            Assert.That(LyricFileText.Decode(bytes, language), Is.Null);
+
+            string audioPath = Path.Combine(tempRoot, "Some Artist - Some Song.mp3");
+            AudioFixtures.WriteMinimalMp3(audioPath);
+
+            string lyricsPath = Path.Combine(tempRoot, "lyrics.lrc");
+            File.WriteAllBytes(lyricsPath, bytes);
+
+            var result = await LyricMapImporter.BuildOszAsync(audioPath, lyricsPath, "Some Artist", "Some Song", null, new[] { tempRoot }, _ => { },
+                CancellationToken.None, languages: new[] { language }).ConfigureAwait(false);
+
+            Assert.That(result.Success, Is.False);
+            Assert.That(result.Error, Is.EqualTo("This lyrics file could not be read. Save it as UTF-8 and try again"));
+        }
+
         /// <summary>Everything that was read right before still is, whatever the language.</summary>
         [Test]
         public void ALyricsFileInUnicodeIsNeverReadAsAnythingElse([Values(BeatmapLanguage.French, BeatmapLanguage.Japanese, BeatmapLanguage.Unspecified)] BeatmapLanguage language)
@@ -1110,7 +1152,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
+        /// <summary>
+        /// Kana, Hangul and Cyrillic are spelled out by the romaniser of the lyrics, with the marks no lyric is typed with. A name with
+        /// a kanji or a hanja in it has no one reading and stays, and so does one in any other script.
+        /// </summary>
+        [TestCase("さくら", null, "sakura")]
+        [TestCase("レディー・ガガ", "english", "redii gaga")]
+        [TestCase("Eve「ドラマツルギー」", "japanese", "Eve \"doramatsurugii\"")]
+        [TestCase("방탄소년단", "korean", "bangtansonyeondan")]
+        [TestCase("Кино & Ленинград", "russian", "Kino & Leningrad")]
+        [TestCase("Я… #1", null, "Ya... #1")]
+        [TestCase("Океан Ельзи", "russian", "Okean Elzi")]
+        [TestCase("Океан Ельзи", "ukrainian", "Okean Elzy")]
+        [TestCase("夜に駆ける", "japanese", "夜に駆ける")]
+        [TestCase("時々", "japanese", "時々")]
+        [TestCase("李 이", "korean", "李 이")]
+        [TestCase("Μουσική", null, "Μουσική")]
+        [TestCase("Кино Μουσική", "russian", "Кино Μουσική")]
+        [TestCase("Beyoncé", null, "Beyonce")]
+        public void ANameIsRomanisedWhereItsScriptHasOneSpelling(string name, string? language, string expected)
+            => Assert.That(OszPackager.RomanisedName(name, language), Is.EqualTo(expected));
+
         [TestCase("Beyonc\u00E9", "Beyonce")]
+        [TestCase("\u3055\u304F\u3089", "sakura")]
         [TestCase("\u591C\u306B\u99C6\u3051\u308B", "\u591C\u306B\u99C6\u3051\u308B")]
         public void AnImportedNameIsStoredAsWrittenAndRomanised(string name, string romanised)
         {

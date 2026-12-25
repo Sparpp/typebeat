@@ -214,6 +214,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void ALyricsFileThatCannotBeReadIsSaid()
+        {
+            string path = Path.Combine(Path.GetTempPath(), $"typebeat_unreadable_{Guid.NewGuid():N}.lrc");
+
+            openSetup();
+            AddStep("select a file in an encoding nobody can name", () =>
+            {
+                File.WriteAllBytes(path, new byte[] { 0xEA, 0xE1, 0xEB, 0xE7, 0x20, 0xEC, 0xDD, 0xF1, 0xE1 });
+                EditorBeatmap.Metadata.Language = BeatmapLanguage.Unspecified;
+                Editor.ChildrenOfType<TypeBeatSetupSection>().Single().ChildrenOfType<FormFileSelector>().Single(s => s.Caption.ToString() == "Lyrics file")
+                      .Current.Value = new FileInfo(path);
+            });
+            AddUntilStep("the message", () => notifications.Posted.OfType<SimpleNotification>().LastOrDefault()?.Text.ToString(),
+                () => Is.EqualTo("This lyrics file could not be read. Save it as UTF-8 and try again"));
+            AddAssert("the map keeps its lines", () => lines().Count, () => Is.EqualTo(2));
+            AddStep("clean up", () => File.Delete(path));
+        }
+
+        [Test]
         public void TheShiftIsReportedAsFarAsItWent()
         {
             openSetup();
@@ -272,7 +291,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             /// <summary>Holds the answer back until it is set, when there is one.</summary>
             public TaskCompletionSource? Gate;
 
-            public (string Artist, string Title) GuessArtistTitle(string audioPath) => ("A", "T");
+            public (string Artist, string Title) GuessArtistTitle(string audioPath, string? lyricsPath, BeatmapLanguage language) => ("A", "T");
 
             public Task<LyricImportResult> BuildOszAsync(string audioPath, string? lyricsPath, string artist, string title, Action<string> progress, CancellationToken token,
                                                          bool useAutomaticAlignment, IReadOnlyList<BeatmapLanguage> languages,

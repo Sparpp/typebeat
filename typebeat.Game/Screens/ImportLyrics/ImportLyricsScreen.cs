@@ -167,6 +167,9 @@ namespace typebeat.Game.Screens.ImportLyrics
         private bool importing;
         private bool exitConfirmed;
 
+        /// <summary>Set once an import has succeeded, for the moment until the screen closes.</summary>
+        private bool closing;
+
         /// <summary>Set while a slot's system file dialog is open, so a second click does not open another.</summary>
         private bool choosingFile;
 
@@ -319,7 +322,14 @@ namespace typebeat.Game.Screens.ImportLyrics
         protected override void LoadComplete()
         {
             base.LoadComplete();
-            languageDropdown.SelectedValues.BindValueChanged(_ => updateImportButton());
+            languageDropdown.SelectedValues.BindValueChanged(_ =>
+            {
+                // A lyrics file in an older encoding is read in the one of its language, and so are the names in it.
+                if (lyricsPath != null && (artistBox.Current.Value, titleBox.Current.Value) == guessedMetadata)
+                    guessMetadata();
+
+                updateImportButton();
+            });
 
             isolateVocalsPreference = importer?.IsolateVocalsPreference ?? new Bindable<bool>(true);
 
@@ -542,9 +552,13 @@ namespace typebeat.Game.Screens.ImportLyrics
         /// <summary>
         /// Assigns each path to the audio or lyrics slot by extension (update thread). Called on entry
         /// with any files the screen was opened for and again for each subsequent drop while current.
+        /// While an import runs the screen takes none: it closes when that is done, and they would go with it.
         /// </summary>
         public void AddFiles(IEnumerable<string> paths)
         {
+            if (importing || closing)
+                return;
+
             foreach (string path in paths)
             {
                 if (LyricImportExtensions.IsAudio(path))
@@ -562,7 +576,7 @@ namespace typebeat.Game.Screens.ImportLyrics
         /// </summary>
         private void chooseFile(FileSlot slot, string kind)
         {
-            if (choosingFile)
+            if (choosingFile || importing || closing)
                 return;
 
             choosingFile = OpenSystemFileDialog(kind, slot.Extensions, path => Schedule(() =>
@@ -585,29 +599,38 @@ namespace typebeat.Game.Screens.ImportLyrics
         protected virtual bool OpenSystemFileDialog(string filterName, string[] extensions, Action<string?> closed, Action failed)
             => IO.SystemFileDialog.Open(host, filterName, extensions, closed, failed);
 
-        /// <summary>The artist and title the last guess left in the boxes. While they still hold it, another audio file is guessed afresh.</summary>
+        /// <summary>The artist and title the last guess left in the boxes. While they still hold it, another file is guessed afresh.</summary>
         private (string Artist, string Title) guessedMetadata;
 
         private void setAudio(string path)
         {
             audioPath = path;
             audioSlot.SetFile(System.IO.Path.GetFileName(path));
-
-            (string Artist, string Title) entered = (artistBox.Current.Value, titleBox.Current.Value);
-
-            if (importer != null && (entered == guessedMetadata || (string.IsNullOrEmpty(entered.Artist) && string.IsNullOrEmpty(entered.Title))))
-            {
-                (string artist, string title) = importer.GuessArtistTitle(path);
-                artistBox.Current.Value = artist;
-                titleBox.Current.Value = title;
-                guessedMetadata = (artistBox.Current.Value, titleBox.Current.Value);
-            }
+            guessMetadata();
         }
 
         private void setLyrics(string path)
         {
             lyricsPath = path;
             lyricsSlot.SetFile(System.IO.Path.GetFileName(path));
+            guessMetadata();
+        }
+
+        /// <summary>Fills in the artist and title from the chosen files, unless the player has written their own.</summary>
+        private void guessMetadata()
+        {
+            if (importer == null || string.IsNullOrEmpty(audioPath))
+                return;
+
+            (string Artist, string Title) entered = (artistBox.Current.Value, titleBox.Current.Value);
+
+            if (entered != guessedMetadata && (!string.IsNullOrEmpty(entered.Artist) || !string.IsNullOrEmpty(entered.Title)))
+                return;
+
+            (string artist, string title) = importer.GuessArtistTitle(audioPath, lyricsPath, BeatmapLanguageExtensions.PrimaryOf(languageDropdown.SelectedValues.Value));
+            artistBox.Current.Value = artist;
+            titleBox.Current.Value = title;
+            guessedMetadata = (artistBox.Current.Value, titleBox.Current.Value);
         }
 
         /// <summary>
@@ -794,11 +817,14 @@ namespace typebeat.Game.Screens.ImportLyrics
         private void finishSuccess()
         {
             importing = false;
+            closing = true;
             progressDisplay.Complete();
 
             // Give the final tick and its sample a moment to land before the screen slides away.
             Scheduler.AddDelayed(() =>
             {
+                closing = false;
+
                 if (this.IsCurrentScreen())
                     this.Exit();
             }, 700);

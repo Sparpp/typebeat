@@ -20,12 +20,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
     public static class LyricFileText
     {
         /// <summary>
-        /// Decodes <paramref name="bytes"/>. <paramref name="language"/> is the song's (the primary of several),
-        /// which names the older encoding; without a known one, bytes that are no UTF-8 are lost as they always were.
+        /// What is said of a file <see cref="Decode"/> cannot read.
         /// </summary>
-        public static string Decode(byte[] bytes, BeatmapLanguage language)
+        public const string UNREADABLE = "This lyrics file could not be read. Save it as UTF-8 and try again";
+
+        /// <summary>
+        /// Decodes <paramref name="bytes"/>. <paramref name="language"/> is the song's (the primary of several),
+        /// which names the older encoding; null for bytes that are no UTF-8 and cannot be read in that one either.
+        /// </summary>
+        public static string? Decode(byte[] bytes, BeatmapLanguage language)
         {
-            string text = read(bytes, language);
+            string? text = read(bytes, language);
+
+            if (text == null)
+                return null;
 
             // XML has its entities read by its own parser.
             return TtmlParser.LooksLikeTtml(text) ? text : entity.Replace(text, decodeEntity);
@@ -57,7 +65,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             return Rune.TryCreate(code, out Rune rune) && !Rune.IsControl(rune) ? rune.ToString() : match.Value;
         }
 
-        private static string read(byte[] bytes, BeatmapLanguage language)
+        private static string? read(byte[] bytes, BeatmapLanguage language)
         {
             string text;
 
@@ -69,18 +77,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     return text;
             }
 
+            // No text has one of these between its letters: this is UTF-16 without a mark, or no text at all.
+            if (text.TrimEnd('\0').Contains('\0'))
+                return null;
+
             // U+FFFD stands for bytes that could not be read. A few of them among letters that could are a damaged UTF-8 file.
             int unread = text.Count(c => c == '\uFFFD');
 
-            if (unread == 0 || text.Count(c => c > '\u007F') > unread * 2 || codePageOf(language) is not int codePage)
+            if (unread == 0 || text.Count(c => c > '\u007F') > unread * 2)
                 return text;
 
             // A file may also just contain that character.
             if (tryDecode(new UTF8Encoding(false, true), bytes) != null)
                 return text;
 
+            if (codePageOf(language) is not int codePage)
+                return null;
+
             var older = CodePagesEncodingProvider.Instance.GetEncoding(codePage, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
-            return older == null ? text : tryDecode(older, bytes) ?? text;
+            return older == null ? null : tryDecode(older, bytes);
         }
 
         private static string? tryDecode(Encoding encoding, byte[] bytes)

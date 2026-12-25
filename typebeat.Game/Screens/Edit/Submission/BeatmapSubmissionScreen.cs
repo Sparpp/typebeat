@@ -852,9 +852,11 @@ namespace typebeat.Game.Screens.Edit.Submission
             {
                 log(@"Local update failed: the package was not imported");
                 storeAssignedOnlineIds();
+                updateStep.SetFailed(string.Empty);
             }
+            else
+                updateStep.SetCompleted();
 
-            updateStep.SetCompleted();
             showBeatmapCard();
             allowExit();
 

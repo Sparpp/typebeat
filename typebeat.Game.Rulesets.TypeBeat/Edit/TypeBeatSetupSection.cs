@@ -907,8 +907,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             try
             {
-                content = LyricFileText.Decode(File.ReadAllBytes(file.FullName), Beatmap.Metadata.Language);
-                return true;
+                string? text = LyricFileText.Decode(File.ReadAllBytes(file.FullName), Beatmap.Metadata.Language);
+                content = text ?? string.Empty;
+
+                if (text == null)
+                    notify(LyricFileText.UNREADABLE);
+
+                return text != null;
             }
             catch (Exception e)
             {

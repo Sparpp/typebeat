@@ -2132,36 +2132,10 @@ namespace typebeat.Game.Screens.Edit
 
             commitPendingText();
 
-            if (!editorBeatmap.HitObjects.Any())
-            {
-                notifications?.Post(new SimpleNotification
-                {
-                    Text = BeatmapSubmissionStrings.EmptyBeatmapsCannotBeSubmitted,
-                });
-                return;
-            }
-
-            // The song language is mandatory (task 58): the website searches and displays it, and
-            // the ONLY channel it reaches the server on is the [Metadata] Language: line (with the
-            // Languages: list beside it for a map in several, backlog 472) inside the uploaded
-            // package, so a map submitted without one would arrive unclassified and stay that way
-            // until a heuristic backfill guessed at it. At least one is required; an unspecified
-            // primary means the list is empty. Blocked here rather than in the submission wizard so
-            // the mapper is stopped before any set is created server-side, and is told exactly
-            // which editor screen to fix it on.
-            if (editorBeatmap.Metadata.Language == BeatmapLanguage.Unspecified)
-            {
-                notifications?.Post(new SimpleNotification
-                {
-                    Text = BeatmapSubmissionStrings.LanguageMustBeSetBeforeSubmission,
-                });
-                return;
-            }
-
-            // The ruleset's own veto (type!beat: words its romaniser could not spell, backlog 330).
             // Checked on the LIVE editor state, so a mapper who has just romanised the last word is
-            // let through without saving first; the save prompt below still follows.
-            if (editorBeatmap.BeatmapInfo.Ruleset.CreateInstance().GetSubmissionRefusal(editorBeatmap) is string refusal)
+            // let through without saving first; the save prompt below still follows. The other
+            // difficulties are checked as they were saved.
+            if (SubmissionSetCheck.Check(editorBeatmap, Beatmap.Value.BeatmapSetInfo, b => beatmapManager.GetWorkingBeatmap(b).Beatmap, api.LocalUser.Value.Username) is LocalisableString refusal)
             {
                 notifications?.Post(new SimpleNotification
                 {

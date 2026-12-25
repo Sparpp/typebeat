@@ -14,6 +14,7 @@ using osu.Framework.Audio;
 using osu.Framework.Audio.Track;
 using osu.Framework.Extensions;
 using osu.Framework.IO.Stores;
+using osu.Framework.Logging;
 using osu.Framework.Platform;
 using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Audio;
@@ -26,8 +27,10 @@ using typebeat.Game.Localisation;
 using typebeat.Game.Models;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Overlays.Dialog;
 using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Rulesets;
+using typebeat.Game.Screens.Select;
 using typebeat.Game.Skinning;
 using typebeat.Game.Storyboards;
 using typebeat.Game.Utils;
@@ -163,7 +166,7 @@ namespace typebeat.Game.Beatmaps
         /// </summary>
         /// <remarks>
         /// Contrary to <see cref="CopyExistingDifficulty"/>, this method does not preserve hitobjects and beatmap-level settings from <paramref name="referenceWorkingBeatmap"/>.
-        /// The created beatmap will have zero hitobjects and will have default settings (including difficulty settings), but will preserve metadata and existing timing points.
+        /// The created beatmap will have zero hitobjects and will have default settings (including difficulty settings), but will preserve metadata, the freestyle colour and existing timing points.
         /// </remarks>
         /// <param name="targetBeatmapSet">The <see cref="BeatmapSetInfo"/> to add the new difficulty to.</param>
         /// <param name="referenceWorkingBeatmap">The <see cref="WorkingBeatmap"/> to use as a baseline reference when creating the new difficulty.</param>
@@ -177,7 +180,8 @@ namespace typebeat.Game.Beatmaps
             var newBeatmap = new Beatmap
             {
                 BeatmapInfo = newBeatmapInfo,
-                Bookmarks = referenceWorkingBeatmap.Beatmap.Bookmarks.ToArray()
+                Bookmarks = referenceWorkingBeatmap.Beatmap.Bookmarks.ToArray(),
+                FreestyleColour = referenceWorkingBeatmap.Beatmap.FreestyleColour,
             };
 
             foreach (var timingPoint in referenceWorkingBeatmap.Beatmap.ControlPointInfo.TimingPoints)
@@ -985,9 +989,69 @@ namespace typebeat.Game.Beatmaps
 
         #region Implementation of ICanAcceptFiles
 
-        public Task Import(params string[] paths) => beatmapImporter.Import(paths);
+        /// <summary>
+        /// Asks before a package opened from outside the game replaces a copy with local edits, as the downloader does before a
+        /// download. Without it such a package is imported like any other.
+        /// </summary>
+        public Action<PopupDialog>? PresentDialog { private get; set; }
 
-        public Task Import(ImportTask[] tasks, ImportParameters parameters = default) => beatmapImporter.Import(tasks, parameters);
+        public Task Import(params string[] paths) => Import(paths.Select(p => new ImportTask(p)).ToArray());
+
+        public Task Import(ImportTask[] tasks, ImportParameters parameters = default)
+            => PresentDialog == null ? beatmapImporter.Import(tasks, parameters) : importAskingFirst(tasks, parameters, PresentDialog);
+
+        /// <summary>Imports what replaces no local edits, and each of the others once the player says so. Does not wait for the answers.</summary>
+        private async Task importAskingFirst(ImportTask[] tasks, ImportParameters parameters, Action<PopupDialog> presentDialog)
+        {
+            var overEdits = await Task.Run(() => tasks.Where(replacesLocalEdits).ToArray()).ConfigureAwait(false);
+
+            ask(0);
+
+            if (overEdits.Length == 0 || overEdits.Length < tasks.Length)
+                await beatmapImporter.Import(tasks.Except(overEdits).ToArray(), parameters).ConfigureAwait(false);
+
+            void ask(int index)
+            {
+                if (index == overEdits.Length)
+                    return;
+
+                presentDialog(new UpdateLocalConfirmationDialog(() =>
+                {
+                    Task.Run(() => beatmapImporter.Import(new[] { overEdits[index] }, parameters));
+                    ask(index + 1);
+                }, () => ask(index + 1)));
+            }
+        }
+
+        /// <summary>Whether the package is another version of a set that is here with local edits. One that holds the edited difficulties replaces nothing.</summary>
+        private bool replacesLocalEdits(ImportTask task)
+        {
+            try
+            {
+                // The importer reads (and closes) the stream of a task itself.
+                using var reader = (task.Stream is MemoryStream stream ? new ImportTask(new MemoryStream(stream.ToArray()), task.Path) : new ImportTask(task.Path)).GetReader();
+
+                string[] charts = reader.Filenames.Where(TypeBeatFileExtensions.IsDifficulty).ToArray();
+
+                if (charts.Length == 0)
+                    return false;
+
+                int onlineId = ReadInfo(reader.GetStream(charts[0])).BeatmapSet?.OnlineID ?? -1;
+
+                if (onlineId <= 0)
+                    return false;
+
+                var hashes = charts.Select(c => reader.GetStream(c).ComputeMD5Hash()).ToHashSet();
+
+                return QueryBeatmapSet(s => s.OnlineID == onlineId && !s.DeletePending)?.PerformRead(s => s.HasLocalEdits && !s.Beatmaps.All(b => hashes.Contains(b.MD5Hash))) == true;
+            }
+            catch (Exception e)
+            {
+                // The import says what is wrong with the package.
+                Logger.Log($"{task} could not be read ahead of its import: {e.Message}", LoggingTarget.Database);
+                return false;
+            }
+        }
 
         public Task<IEnumerable<Live<BeatmapSetInfo>>> Import(ProgressNotification notification, ImportTask[] tasks, ImportParameters parameters = default) =>
             beatmapImporter.Import(notification, tasks, parameters);

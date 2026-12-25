@@ -5,6 +5,7 @@
 // Adaptations on entry: namespaces; public constant renames (fork ALL_UPPER style).
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
@@ -559,13 +560,57 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         #endregion
 
+        /// <summary>Of the lines on one timestamp the first in the file stays, whether the second ones stand under it or in a block of their own.</summary>
         [Test]
-        public void LinesOnOneTimestampKeepTheirOrderInTheFile()
+        public void OfTheLinesOnOneTimestampTheFirstStays([Values] bool inBlocks, [Values("", "<00:01.00>")] string firstWordStamp)
         {
-            string[] texts = Enumerable.Range(0, 24).Select(i => $"{(i % 2 == 0 ? "first" : "second")} {(char)('a' + i / 2)}").ToArray();
-            string lrc = string.Concat(texts.Select((text, i) => $"[00:{i / 2 * 3 + 1:00}.00]{text}\n"));
+            string[] first = Enumerable.Range(0, 12).Select(i => $"[00:{i * 3 + 1:00}.00]{(i == 0 ? firstWordStamp : string.Empty)}first {(char)('a' + i)}\n").ToArray();
+            string[] second = first.Select(l => l.Replace("first", "second").Replace(".00]", ".000]")).ToArray();
 
-            Assert.That(LrcParser.Parse(lrc).Select(l => l.RawText), Is.EqualTo(texts));
+            string lrc = inBlocks ? string.Concat(first.Concat(second)) : string.Concat(first.Zip(second, (a, b) => a + b));
+            string expected = string.Concat(first);
+
+            assertSameLines(LrcParser.Parse(lrc), LrcParser.Parse(expected));
+            Assert.That(LrcParser.KeepFirstLineOfEachStamp(lrc, null).TrimEnd('\n'), Is.EqualTo(expected.TrimEnd('\n')));
+            Assert.That(LrcParser.KeepFirstLineOfEachStamp(expected, null), Is.SameAs(expected));
+        }
+
+        /// <summary>A line left out ends nothing either: the last line keeps the length it has without its translation.</summary>
+        [Test]
+        public void ALineLeftOutIsNoTerminator()
+        {
+            assertSameLines(LrcParser.Parse("[00:01.00]hello\n[00:01.00]hallo\n"), LrcParser.Parse("[00:01.00]hello\n"));
+        }
+
+        /// <summary>Backing vocals and empty stamps on the timestamp of a line are no second line, in either order.</summary>
+        [TestCase("[00:01.00]hello there\n[00:01.00](ooh)\n[00:01.00]\n[00:05.00]next\n[00:07.00]\n")]
+        [TestCase("[00:01.00]\n[00:01.00](ooh)\n[00:01.00]hello there\n[00:05.00]next\n[00:07.00]\n")]
+        public void BackingVocalsOnTheTimestampOfALineStay(string lrc)
+        {
+            var lines = LrcParser.Parse(lrc);
+
+            Assert.That(lines.Select(l => l.RawText), Is.EqualTo(new[] { "hello there", "next" }));
+            Assert.That(lines[0].BackingVocals.Select(w => w.Text), Is.EqualTo(new[] { "ooh" }));
+            Assert.That(LrcParser.KeepFirstLineOfEachStamp(lrc, null), Is.SameAs(lrc));
+        }
+
+        /// <summary>A line written once for several timestamps is sung at each of them that no earlier line has.</summary>
+        [Test]
+        public void ARepeatedLineLosesOnlyTheTimestampsAlreadyTaken()
+        {
+            const string repeated = "[00:01.00][00:09.00]chorus\n[00:05.00]verse\n[00:13.00]\n";
+            Assert.That(LrcParser.Parse(repeated).Select(l => (l.StartTime, l.RawText)), Is.EqualTo(new[] { (1000.0, "chorus"), (5000, "verse"), (9000, "chorus") }));
+            Assert.That(LrcParser.KeepFirstLineOfEachStamp(repeated, null), Is.SameAs(repeated));
+
+            const string clashing = "[offset:500]\n[00:05.00]verse\n[00:01.00][00:05.00] [00:09.00]chorus\n[00:13.00]\n";
+            Assert.That(LrcParser.Parse(clashing).Select(l => (l.StartTime, l.RawText)), Is.EqualTo(new[] { (500.0, "chorus"), (4500, "verse"), (8500, "chorus") }));
+            Assert.That(LrcParser.KeepFirstLineOfEachStamp(clashing, null), Is.EqualTo("[offset:500]\n[00:05.00]verse\n[00:01.00] [00:09.00]chorus\n[00:13.00]\n"));
+        }
+
+        private static void assertSameLines(IReadOnlyList<LyricLine> actual, IReadOnlyList<LyricLine> expected)
+        {
+            Assert.That(actual.Select(l => (l.RawText, l.StartTime, l.EndTime, l.SingEndTime)), Is.EqualTo(expected.Select(l => (l.RawText, l.StartTime, l.EndTime, l.SingEndTime))));
+            Assert.That(actual.SelectMany(l => l.Units).Select(u => (u.Text, u.StartTime, u.EndTime)), Is.EqualTo(expected.SelectMany(l => l.Units).Select(u => (u.Text, u.StartTime, u.EndTime))));
         }
 
         /// <summary>An empty stamp where the singing stops ends the line's words there; its window still runs to the next line.</summary>
