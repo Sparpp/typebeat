@@ -234,6 +234,40 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(decide(latin with { Polyglot = true, UsesJapaneseRomaji = true }, typing, press(Key.Number1)), Is.EqualTo(TypeBeatKeyOutcome.Type), "and under Polyglot");
         }
 
+        /// <summary>Another key ends a hold only if it types something or the play uses it.</summary>
+        [TestCase(Key.A, true, true)]
+        [TestCase(Key.A, false, false)] // no letter of the lyrics on this layout
+        [TestCase(Key.Semicolon, true, true)] // the M of a French layout
+        [TestCase(Key.Semicolon, false, false)]
+        [TestCase(Key.Number1, false, true)] // typed by its place, whatever the layout has there
+        [TestCase(Key.Space, false, true)]
+        [TestCase(Key.BackSpace, false, true)]
+        [TestCase(Key.Enter, false, true)]
+        [TestCase(Key.KeypadEnter, false, true)]
+        [TestCase(Key.CapsLock, false, false)]
+        [TestCase(Key.VolumeUp, false, false)]
+        [TestCase(Key.Mute, false, false)]
+        [TestCase(Key.TrackNext, false, false)]
+        [TestCase(Key.Up, false, false)]
+        [TestCase(Key.F5, false, false)]
+        public void OnlyAKeyThatTypesEndsAHold(Key key, bool typesOnLayout, bool ends)
+            => Assert.That(TypeBeatKeyGate.EndsAHold(TypeBeatKeyGate.Route(latin, press(key)), typesOnLayout), Is.EqualTo(ends));
+
+        [Test]
+        public void AChordEndsAHoldAsAGestureOrACharacter()
+        {
+            Assert.That(endsAHold(latin, press(Key.C, control: true)), Is.False, "a shortcut types nothing");
+            Assert.That(endsAHold(latin, press(Key.C, super: true)), Is.False);
+            Assert.That(endsAHold(latin, press(Key.A, control: true, alt: true)), Is.True, "AltGr does");
+            Assert.That(endsAHold(latin, press(Key.A, TypeBeatAction.SelectBackToTypo, control: true)), Is.True, "and a gesture is used");
+            Assert.That(endsAHold(latin, press(Key.F5, TypeBeatAction.SkipLine)), Is.True, "on whatever key it is bound to");
+            Assert.That(TypeBeatKeyGate.EndsAHold(TypeBeatKeyGate.Route(literate, press(Key.Comma)), typesOnLayout: false), Is.True, "Literate types the marks");
+            Assert.That(TypeBeatKeyGate.EndsAHold(TypeBeatKeyGate.Route(ime, press(Key.Semicolon)), typesOnLayout: false), Is.True, "and an IME may make anything of a key");
+            Assert.That(TypeBeatKeyGate.EndsAHold(TypeBeatKeyGate.Route(ime, press(Key.VolumeUp)), typesOnLayout: false), Is.False);
+
+            static bool endsAHold(TypeBeatKeyPlay play, TypeBeatKeyPress press) => TypeBeatKeyGate.EndsAHold(TypeBeatKeyGate.Route(play, press), typesOnLayout: true);
+        }
+
         private static LyricBeatmap map() => new LyricBeatmap
         {
             Metadata = new LyricBeatmapMetadata { Artist = "Test", Title = "Song", FolderPath = @"X:\nowhere", AudioFileName = "a.mp3" },

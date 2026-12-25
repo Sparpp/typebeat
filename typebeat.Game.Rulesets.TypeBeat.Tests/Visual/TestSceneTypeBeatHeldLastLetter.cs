@@ -134,6 +134,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
         }
 
+        /// <summary>
+        /// With the 'o' held down, a key that types nothing (the volume, Caps Lock, a mark these lyrics do not ask for)
+        /// leaves the hold down, and one the play uses ends it.
+        /// </summary>
+        [TestCase(Key.VolumeUp, false)]
+        [TestCase(Key.CapsLock, false)]
+        [TestCase(Key.Up, false)]
+        [TestCase(Key.Semicolon, false)]
+        [TestCase(Key.X, true)]
+        [TestCase(Key.BackSpace, true)]
+        public void TestOnlyAKeyThatTypesEndsTheHold(Key other, bool ends)
+        {
+            load();
+            holdAt(1000);
+            AddStep("type h", () => InputManager.Key(Key.H));
+            holdAt(2100);
+            AddStep("press and hold o", () => InputManager.PressKey(Key.O));
+            AddUntilStep("the hold is down", () => engine.ActiveHold != null);
+            holdAt(2400);
+            AddStep($"press {other}", () => InputManager.Key(other));
+            AddWaitStep("let its text resolve", 2);
+            AddAssert(ends ? "the hold ended" : "the hold is still down", () => engine.ActiveHold == null, () => Is.EqualTo(ends));
+            AddStep("let go of o", () => InputManager.ReleaseKey(Key.O));
+        }
+
         private partial class HeldPlayer : TestPlayer
         {
             protected override GameplayClockContainer CreateGameplayClockContainer(WorkingBeatmap beatmap, double gameplayStart)

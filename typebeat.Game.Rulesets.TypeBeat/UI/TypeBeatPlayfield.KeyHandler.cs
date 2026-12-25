@@ -509,13 +509,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (!engine.Polyglot || drawableRuleset?.ReplayScore != null || drawableRuleset?.IsPaused.Value == true || !HasFocus)
                     return;
 
+                var characters = PolyglotText.InputCharacters(text).Where(c => c != ' ').ToArray();
+
                 // An on-screen character has no key going down to end a hold for it.
-                if (playfield.OnScreenKeys)
+                if (playfield.OnScreenKeys && (characters.Length > 0 || text.EndsWith(' ')))
                     releaseHold(time);
 
                 engine.Update(time, wpmClockRate(gameplayClock, editorPlayback));
 
-                typeCharacters(PolyglotText.InputCharacters(text).Where(c => c != ' '), time);
+                typeCharacters(characters, time);
 
                 if (text.EndsWith(' '))
                     typeSpaceEndingComposition(time);
@@ -1104,14 +1106,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (usesIme || drawableRuleset?.ReplayScore != null || drawableRuleset?.IsPaused.Value == true || !HasFocus)
                     return false;
 
+                char[] characters = (engine.UsesJapaneseRomaji ? PolyglotText.InputCharacters(text) : TextInputFold.Fold(text, engine.Literate)).ToArray();
+
                 // On-screen keys go down before any of them has typed, so one can only end the hold of
                 // another here.
-                if (playfield.OnScreenKeys && (key == null || key != heldKey))
+                if (playfield.OnScreenKeys && characters.Length > 0 && (key == null || key != heldKey))
                     releaseHold(time);
 
                 advanceEngineTo(time);
 
-                bool typed = typeCharacters(engine.UsesJapaneseRomaji ? PolyglotText.InputCharacters(text) : TextInputFold.Fold(text, engine.Literate), time, key, text);
+                bool typed = typeCharacters(characters, time, key, text);
 
                 if (heldKey is Key held && !isDown(held))
                 {
@@ -1246,6 +1250,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             private static bool isModifier(Key k) => k is Key.LShift or Key.RShift or Key.LControl or Key.RControl or Key.LAlt or Key.RAlt or Key.LWin or Key.RWin;
 
             /// <summary>
+            /// Whether the player's own layout has a character of the lyrics on a key: the comma of a French M key is none.
+            /// Without a layout to ask, the letters count.
+            /// </summary>
+            private bool typesOnLayout(Key key)
+                => keyNames?.GetReadableString(new KeyCombination(KeyCombination.FromKey(key))) is { Length: 1 } name
+                    ? TextInputFold.Fold(name, engine.Literate).Any()
+                    : key is >= Key.A and <= Key.Z;
+
+            /// <summary>
             /// Ends the active hold at <paramref name="time"/> and records a release frame. The engine is advanced
             /// first, as a key's own advance (<see cref="advanceEngineTo"/>, so a press still waiting for its
             /// commit is judged no earlier than this release and the recorded frames stay in time order), so a
@@ -1321,12 +1334,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (!e.Repeat && isModifier(e.Key))
                     textOfKey.Clear();
 
-                // Another key going down ends a hold first, as its own recorded frame, and drops the held key's repeats.
-                if (engine.ActiveHold != null && !e.Repeat && e.Key != heldKey && !isModifier(e.Key))
-                    releaseHold(time);
+                // Another key going down ends a hold first, as its own recorded frame, and drops the held key's repeats,
+                // if it is one the play uses (TypeBeatKeyGate.EndsAHold).
+                bool endsHold = engine.ActiveHold != null && e.Key != heldKey;
+                bool dropsRepeats = repeatingKey != null && e.Key != repeatingKey;
 
-                if (repeatingKey != null && !e.Repeat && e.Key != repeatingKey && !isModifier(e.Key))
-                    dropHeldKeyRepeats();
+                if ((endsHold || dropsRepeats) && !e.Repeat && !isModifier(e.Key) && TypeBeatKeyGate.EndsAHold(TypeBeatKeyGate.Route(keyPlay, pressOf(e)), typesOnLayout(e.Key)))
+                {
+                    if (endsHold)
+                        releaseHold(time);
+
+                    if (dropsRepeats)
+                        dropHeldKeyRepeats();
+                }
 
                 if (usesIme && e.Key == Key.Space && !e.Repeat && imeSpaceKeyDown())
                     return true;

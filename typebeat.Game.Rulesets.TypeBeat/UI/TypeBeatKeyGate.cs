@@ -147,6 +147,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         public static bool TypesHere(TypeBeatKeyPlay play, Key key)
             => TypingKeys.AlwaysSwallowed(key) || ((play.Literate || play.UsesJapaneseRomaji) && TypingKeys.IsPunctuationPosition(key));
 
+        /// <summary>
+        /// Whether a press ends the hold another key keeps open: one that types, or that the play uses (a gesture, a
+        /// backspace, Enter). A volume or media key, Caps Lock, an arrow or a shortcut leaves the hold alone.
+        /// <paramref name="typesOnLayout"/> is whether the player's own layout has a character of the lyrics on the key,
+        /// which decides for the letters and, where marks are no cells, for the punctuation positions. What an IME makes of
+        /// a key shows only later, so there every key of the text block counts. Modifiers never get here (see the key handler).
+        /// </summary>
+        public static bool EndsAHold(TypeBeatKeyRoute route, bool typesOnLayout)
+        {
+            var (play, press) = (route.Play, route.Press);
+
+            if (route.Gesture != null || press.Key is Key.BackSpace or Key.Enter or Key.KeypadEnter)
+                return true;
+
+            if (!TypingKeys.CommitsText(press.Key) || press.Super || (press.Control && !press.Alt))
+                return false;
+
+            return play.UsesIme || play.Literate || typesOnLayout || (TypesHere(play, press.Key) && press.Key is < Key.A or > Key.Z);
+        }
+
         private static TypeBeatKeyRoute? imeComposition(TypeBeatKeyPlay play, TypeBeatKeyPress press)
         {
             // POLYGLOT (backlog 331): while an IME composition is open, the keys that edit it are the
