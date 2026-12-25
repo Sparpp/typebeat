@@ -281,6 +281,8 @@ namespace typebeat.Game.Configuration
             // On by default (backlog 572): a reviewer hears when the map's owner answers their review.
             SetDefault(OsuSetting.NotifyOnMapReviewAnswer, true);
 
+            SetDefault(OsuSetting.NotifyOnFollowedPresence, true);
+
             SetDefault(OsuSetting.ComboColourNormalisationAmount, 0.2f, 0f, 1f, 0.01f);
 
             SetDefault(OsuSetting.EditorTimelineShowTimingChanges, true);
@@ -533,6 +535,7 @@ namespace typebeat.Game.Configuration
         HideCountryFlags,
         NotifyOnMapReview,
         NotifyOnMapReviewAnswer,
+        NotifyOnFollowedPresence,
         EditorTimelineShowTimingChanges,
         AlwaysShowHoldForMenuButton,
         AlwaysRequireHoldingForPause,
@@ -654,7 +657,7 @@ namespace typebeat.Game.Configuration
         //  AlwaysPlayFirstComboBreak, FloatingComments, PositionalHitsoundsLevel (balance stays
         //  centred), MenuParallax, SeasonalBackgroundMode, KeyOverlay (the key counter shows in
         //  replays only), ChatDisplayHeight, NotifyOnUsernameMentioned, NotifyOnPrivateMessage,
-        //  NotifyOnFriendPresenceChange, DashboardSortMode, DashboardDisplayStyle,
+        //  NotifyOnFriendPresenceChange (its switch is back as NotifyOnFollowedPresence), DashboardSortMode, DashboardDisplayStyle,
         //  MultiplayerRoomFilter, MultiplayerShowInProgressFilter, MultiplayerShowFullFilter,
         //  BeatmapListingFeaturedArtistFilter, EditorShowHitMarkers, EditorAutoSeekOnPlacement,
         //  EditorLimitedDistanceSnap, EditorShowSpeedChanges, EditorScaleOrigin, EditorRotationOrigin,
