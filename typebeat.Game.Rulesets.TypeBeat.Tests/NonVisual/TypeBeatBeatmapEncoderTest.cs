@@ -277,6 +277,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(ruleset.NativeEncodingsEquivalentForStatus(oldEncoding, encoded.Replace("BeatmapSetID:-1", "BeatmapSetID:241")), Is.False);
         }
 
+        [Test]
+        public void BookmarksRoundTripAndAreNoChangeOfTheMap()
+        {
+            var beatmap = buildBeatmap(singleLine(), "Artist", "Title", "song.mp3");
+            string without = encode(beatmap, null);
+
+            beatmap.Bookmarks = new[] { 1200, 54000 };
+            string with = encode(beatmap, null);
+
+            Assert.That(without, Does.Not.Contain("Bookmarks"));
+            Assert.That(with.ReplaceLineEndings("\n"), Does.Contain("\nBookmarks: 1200,54000\n"));
+            Assert.That(decode(with).Bookmarks, Is.EqualTo(new[] { 1200, 54000 }));
+            Assert.That(encode(decode(with), null), Is.EqualTo(with));
+
+            var ruleset = new TypeBeatRuleset();
+            Assert.That(ruleset.NativeEncodingsEquivalentForStatus(without, with), Is.True);
+            Assert.That(ruleset.NativeEncodingsEquivalentForStatus(with, without), Is.True);
+        }
+
         /// <summary>
         /// Files written before the [Editor] block existed, with another grid subdivision, or on another system, saved without a
         /// change to the map. The server's gameplay fingerprint is the same for all of them.

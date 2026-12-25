@@ -139,6 +139,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// <param name="source">The song's source (the game, show or film it comes from), written to [Metadata].</param>
         /// <param name="reviewEdits">What a reviewer did to the map in one go (<see cref="typebeat.Game.Beatmaps.IBeatmap.ReviewEdits"/>),
         /// written after the subdivision preference and only when there is any, so every other map keeps its bytes.</param>
+        /// <param name="bookmarks">The editor's bookmarks (<see cref="typebeat.Game.Beatmaps.IBeatmap.Bookmarks"/>), written with the
+        /// subdivision preference on the key the base decoder reads, and only when there are any.</param>
         /// <exception cref="ArgumentException">When the timing.json is not a supported v2 document.</exception>
         public static string GenerateOsu(string artist, string title, string audioFilename, string creator, string timingJsonText,
                                          double previewTime = -1, double audioLeadIn = 0, double? beatdropMs = null,
@@ -150,7 +152,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                                          Colour4? freestyleColour = null,
                                          IReadOnlyList<TimingControlPoint>? editorTimingPoints = null,
                                          IReadOnlyList<EffectControlPoint>? editorEffectPoints = null, int? beatDivisor = null,
-                                         string? source = null, string? languages = null, string? reviewEdits = null)
+                                         string? source = null, string? languages = null, string? reviewEdits = null,
+                                         IReadOnlyList<int>? bookmarks = null)
         {
             using var doc = JsonDocument.Parse(timingJsonText);
             JsonElement root = doc.RootElement;
@@ -299,6 +302,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 sb.AppendLine("[Editor]");
                 sb.AppendLine($"BeatDivisor: {beatDivisor.Value}");
 
+                if (bookmarks?.Count > 0)
+                    sb.AppendLine($"Bookmarks: {string.Join(',', bookmarks.Select(b => b.ToString(System.Globalization.CultureInfo.InvariantCulture)))}");
+
                 if (!string.IsNullOrEmpty(reviewEdits))
                     sb.AppendLine($"{LyricBeatmapDecoder.REVIEW_EDITS}: {reviewEdits}");
 
@@ -425,7 +431,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.Compiled);
 
         /// <summary>
-        /// Removes the [Editor] block, which older maps do not have: the grid subdivision, and the notes on what a reviewer
+        /// Removes the [Editor] block, which older maps do not have: the grid subdivision, the bookmarks, and the notes on what a reviewer
         /// did to the map (a copy whose changes were all put back by hand is the upload again). The server's gameplay
         /// fingerprint leaves the block out too.
         /// </summary>
