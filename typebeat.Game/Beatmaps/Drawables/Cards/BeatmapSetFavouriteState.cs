@@ -1,8 +1,11 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using typebeat.Game.Beatmaps.Drawables.Cards.Buttons;
 using typebeat.Game.Beatmaps.Drawables.Cards.Statistics;
+using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Online.API;
 
 namespace typebeat.Game.Beatmaps.Drawables.Cards
 {
@@ -26,6 +29,17 @@ namespace typebeat.Game.Beatmaps.Drawables.Cards
         {
             Favourited = favourited;
             FavouriteCount = favouriteCount;
+        }
+
+        /// <summary>
+        /// The state of a set as the server described it, with what the player did since.
+        /// </summary>
+        public static BeatmapSetFavouriteState Of(APIBeatmapSet beatmapSet, ILocalUserState localUserState)
+        {
+            if (!localUserState.FavouriteChanges.TryGetValue(beatmapSet.OnlineID, out bool favourited) || favourited == beatmapSet.HasFavourited)
+                return new BeatmapSetFavouriteState(beatmapSet.HasFavourited, beatmapSet.FavouriteCount);
+
+            return new BeatmapSetFavouriteState(favourited, Math.Max(0, beatmapSet.FavouriteCount + (favourited ? 1 : -1)));
         }
     }
 }

@@ -73,7 +73,7 @@ namespace typebeat.Game.Beatmaps.Drawables.Cards.Buttons
                 current.Value = new BeatmapSetFavouriteState(favourited, current.Value.FavouriteCount + (favourited ? 1 : -1));
 
                 SetLoading(false);
-                api.LocalUserState.UpdateFavouriteBeatmapSets();
+                api.LocalUserState.SetFavourite(beatmapSet.OnlineID, favourited);
             };
             favouriteRequest.Failure += e =>
             {

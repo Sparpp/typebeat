@@ -3,14 +3,20 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using NUnit.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.Bindables;
+using osu.Framework.Graphics;
+using osu.Framework.Platform;
 using osu.Framework.Testing;
 using osu.Framework.Timing;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Tests.Visual;
+using typebeat.Game.Users.Drawables;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
@@ -21,6 +27,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     [HeadlessTest]
     public partial class TestSceneLocalUserLists : OsuTestScene
     {
+        [Resolved]
+        private GameHost host { get; set; } = null!;
+
         private DummyAPIAccess dummy => (DummyAPIAccess)API;
 
         [Test]
@@ -79,6 +88,119 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("not asked for any more", () => asked, () => Has.Count.EqualTo(6));
 
             AddStep("clean up", () => dummy.HandleRequest = null);
+        }
+
+        /// <summary>What was changed on the website meanwhile is there when the player comes back to the game.</summary>
+        [Test]
+        public void TestComingBackToTheWindowAsksAgain()
+        {
+            var clock = new ManualClock();
+            var asked = new List<Type>();
+            LocalUserState state = null!;
+
+            AddStep("sign in", () =>
+            {
+                dummy.SetState(APIState.Online);
+                dummy.HandleRequest = request =>
+                {
+                    asked.Add(request.GetType());
+
+                    switch (request)
+                    {
+                        case GetMeRequest me:
+                            me.TriggerSuccess(new APIMe { Id = 2, Username = "player", AvatarUrl = "new" });
+                            return true;
+
+                        case GetFriendsRequest friends:
+                            friends.TriggerSuccess(new List<APIRelation>());
+                            return true;
+
+                        case GetBlocksRequest blocks:
+                            blocks.TriggerSuccess(new List<APIRelation>());
+                            return true;
+
+                        case GetMyFavouriteBeatmapSetsRequest favourites:
+                            favourites.TriggerSuccess(new GetMyFavouriteBeatmapSetsResponse { BeatmapSetIds = new[] { 13 } });
+                            return true;
+
+                        default:
+                            return false;
+                    }
+                };
+
+                Add(state = new LocalUserState(API) { Clock = new FramedClock(clock) });
+                state.SetLocalUser(new APIMe { Id = 2, Username = "player", AvatarUrl = "old" });
+            });
+            AddUntilStep("lists asked for", () => asked, () => Has.Count.EqualTo(3));
+
+            leaveAndComeBack();
+            AddWaitStep("wait", 3);
+            AddAssert("not asked again at once", () => asked, () => Has.Count.EqualTo(3));
+
+            AddStep("some minutes later", () =>
+            {
+                clock.CurrentTime += 200000;
+                asked.Clear();
+            });
+            AddWaitStep("wait", 3);
+            AddAssert("nothing asked without coming back", () => asked, () => Is.Empty);
+
+            leaveAndComeBack();
+            AddUntilStep("picture, follows and favourites asked for", () => asked,
+                () => Is.EquivalentTo(new[] { typeof(GetMeRequest), typeof(GetFriendsRequest), typeof(GetMyFavouriteBeatmapSetsRequest) }));
+            AddUntilStep("the new picture is known", () => state.AvatarUrl.Value, () => Is.EqualTo("new"));
+            AddAssert("on the player too", () => state.User.Value.AvatarUrl, () => Is.EqualTo("new"));
+
+            AddStep("some minutes later, signed out", () =>
+            {
+                clock.CurrentTime += 200000;
+                asked.Clear();
+                dummy.SetState(APIState.Offline);
+            });
+            leaveAndComeBack();
+            AddWaitStep("wait", 3);
+            AddAssert("nothing asked", () => asked, () => Is.Empty);
+
+            AddStep("clean up", () =>
+            {
+                dummy.HandleRequest = null;
+                dummy.SetState(APIState.Online);
+            });
+
+            void leaveAndComeBack()
+            {
+                AddStep("leave the window", () => ((Bindable<bool>)host.IsActive).Value = false);
+                AddStep("come back", () => ((Bindable<bool>)host.IsActive).Value = true);
+            }
+        }
+
+        [Test]
+        public void TestOwnPictureOnScreenChanges()
+        {
+            UpdateableAvatar own = null!, other = null!;
+            Drawable ownBefore = null!, otherBefore = null!;
+
+            AddStep("add pictures", () => Children = new Drawable[]
+            {
+                own = new UpdateableAvatar(API.LocalUser.Value) { DelayedLoad = false },
+                other = new UpdateableAvatar(new APIUser { Id = 55 }) { DelayedLoad = false },
+            });
+            AddUntilStep("loaded", () => own.ChildrenOfType<DrawableAvatar>().Any() && other.ChildrenOfType<DrawableAvatar>().Any());
+            AddStep("the player's picture changes", () =>
+            {
+                ownBefore = own.ChildrenOfType<DrawableAvatar>().Single();
+                otherBefore = other.ChildrenOfType<DrawableAvatar>().Single();
+                dummy.LocalUserState.AvatarUrl.Value = "new";
+            });
+            AddUntilStep("loaded again", () => own.ChildrenOfType<DrawableAvatar>().Any() && !own.ChildrenOfType<DrawableAvatar>().Contains(ownBefore));
+            AddAssert("with the new address", () => own.User!.AvatarUrl, () => Is.EqualTo("new"));
+            AddAssert("the other one is as it was", () => other.ChildrenOfType<DrawableAvatar>().Single(), () => Is.SameAs(otherBefore));
+
+            AddStep("clean up", () =>
+            {
+                dummy.LocalUserState.AvatarUrl.Value = null;
+                API.LocalUser.Value.AvatarUrl = null;
+            });
         }
     }
 }

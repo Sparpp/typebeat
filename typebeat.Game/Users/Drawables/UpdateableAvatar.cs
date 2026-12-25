@@ -1,9 +1,12 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Effects;
+using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests.Responses;
 
 namespace typebeat.Game.Users.Drawables
@@ -68,6 +71,32 @@ namespace typebeat.Game.Users.Drawables
             this.showUserPanelOnHover = showUserPanelOnHover;
 
             User = user;
+        }
+
+        [Resolved]
+        private IAPIProvider? api { get; set; }
+
+        private readonly IBindable<string?> ownAvatar = new Bindable<string?>();
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            if (api == null)
+                return;
+
+            ownAvatar.BindTo(api.LocalUserState.AvatarUrl);
+            ownAvatar.BindValueChanged(avatar =>
+            {
+                if (User is not APIUser user || avatar.NewValue == null || user.OnlineID != api.LocalUser.Value.OnlineID)
+                    return;
+
+                user.AvatarUrl = avatar.NewValue;
+
+                // The same player to the model, which would not load anything.
+                User = null;
+                User = user;
+            });
         }
 
         protected override Drawable? CreateDrawable(APIUser? user)
