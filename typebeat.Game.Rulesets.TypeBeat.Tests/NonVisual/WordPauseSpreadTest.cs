@@ -15,9 +15,9 @@
 //   breath stays "ap" + "ple" rather than becoming one six-character ramp.
 //
 //   A BOUNDARY PULLED INTO THE REST ATTACHES TO THE NEARER HALF and is rescaled into its span (the
-//   house rule for a boundary that survives a retimed word). Its authored CHAR cut cannot follow it,
-//   so the halves fall back to the derived even split - the same "a stale split re-derives" contract
-//   a whole word already follows.
+//   house rule for a boundary that survives a retimed word). Its authored CHAR cut goes with it,
+//   clamped inside that half. Only when the cuts cannot fit there, or the word has no authored cut,
+//   does the half fall back to the derived split.
 
 using System;
 using System.Linq;
@@ -206,12 +206,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// A boundary pulled into the rest takes the mapper's CHAR CUT out of play for the whole word:
-        /// the cut no longer sits in the half its time does, so both halves re-derive evenly rather
-        /// than author a cut against the wrong segment. The first half here is the EVEN cut of five
-        /// cells over its one boundary (three cells then two, 1000, 1120, 1240 | 1360, 1480), not the
-        /// authored "rem|em" one (1000, 1100, 1200 | 1300, 1450) the same boundary would have produced
-        /// in place - the two disagree on three of the five cells.
+        /// A boundary pulled into the rest takes the mapper's CHAR CUT with it into the half it lands
+        /// in. The boundary at 1700 goes to the first half and is rescaled to 1300, and that half keeps
+        /// the authored "rem|em" cut (1000, 1100, 1200 | 1300, 1450) rather than re-deriving it. The
+        /// second half has no boundary, so its three cells spread evenly from the end of the rest.
         /// </summary>
         [Test]
         public void APulledBoundaryKeepsTheAuthoredCutOfTheStretchItLandsIn()

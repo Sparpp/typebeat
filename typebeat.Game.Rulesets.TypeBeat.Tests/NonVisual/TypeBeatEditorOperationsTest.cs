@@ -173,6 +173,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var editorBeatmap = createBeatmap();
             var line = lineAt(editorBeatmap, 0);
+            // "beta" starts as an interpolated word, so the retime is what makes it explicit.
+            line.Line = new LyricLine
+            {
+                RawText = line.Line.RawText, StartTime = 1000, EndTime = 3000, SingEndTime = 2800,
+                Units = new[] { line.Line.Units[0], new TimedUnit { Text = "beta", StartTime = 1900, EndTime = 2800, Source = TimingSource.Interpolated } },
+            };
 
             // Drag "beta" (unit 1) to overlap "alpha" (ends 1800): clamps to alpha's end.
             TypeBeatEditorOperations.SetUnitTiming(editorBeatmap, line, 1, 1500, 2600);
@@ -496,7 +502,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(TypeBeatEditorOperations.SetLineText(editorBeatmap, line, "Yeaaaah, Betaaa!"), Is.True);
 
-            // Normalized: diacritics folded, case AND supported punctuation preserved (the stored
+            // Normalized: case AND supported punctuation preserved (the stored
             // line is the author's form; the marks are derived away from the typed stream, not here).
             Assert.That(line.Line.RawText, Is.EqualTo("Yeaaaah, Betaaa!"));
             Assert.That(line.Line.RawText.Split(' ').Length, Is.EqualTo(2));
@@ -702,7 +708,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void DeleteLastLineCapsInheritedWindow()
+        public void DeleteLastLineInheritsTheFreedWindow()
         {
             var editorBeatmap = createBeatmap();
 
@@ -904,6 +910,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var editorBeatmap = createBeatmap();
             var line = lineAt(editorBeatmap, 1);
+            line.Line = new LyricLine
+            {
+                RawText = line.Line.RawText, StartTime = 3000, EndTime = 6000, SingEndTime = 5500,
+                Units = line.Line.Units, Estimated = true,
+            };
 
             TypeBeatEditorOperations.StampUnitStart(editorBeatmap, line, 1, 4500);
 
@@ -966,7 +977,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void SubMinSpanWindowsNeverThrow()
         {
-            // A map whose lines and words are packed tighter than MIN_SPAN_MS: legal aligner
+            // A map with a line under MIN_SPAN_MS and a word window under MIN_WORD_SPAN_MS: legal aligner
             // output (BuildLines enforces only non-decreasing order). Every retime op must be a
             // safe no-op on a degenerate window, not a Math.Clamp(min>max) crash.
             var beatmap = new Beatmap();
@@ -977,22 +988,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             // Line 0 [1000..1020] (20ms, sub-MIN_SPAN), line 1 [1020..2000], last line to 4000.
             addLine(beatmap, 0, "a", 1000, 1020, 1015, (1000, 1015));
-            // Middle unit boxed into a <30ms window: alpha ends 1795, gamma starts 1815.
-            addLine(beatmap, 1, "alpha beta gamma", 1020, 2000, 1900, (1020, 1795), (1795, 1815), (1815, 1900));
+            // Middle unit boxed into a <5ms window: alpha ends 1811, gamma starts 1815.
+            addLine(beatmap, 1, "alpha beta gamma", 1020, 2000, 1900, (1020, 1811), (1811, 1815), (1815, 1900));
             addLine(beatmap, 2, "omega", 2000, 4000, 3000, (2000, 3000));
 
             var editorBeatmap = new EditorBeatmap(beatmap);
 
             Assert.DoesNotThrow(() =>
             {
-                // Boundary drag onto a sub-span line.
-                TypeBeatEditorOperations.SetLineStart(editorBeatmap, lineAt(editorBeatmap, 1), 1010);
                 // Sung-end on a sub-span (non-last) line.
                 TypeBeatEditorOperations.SetSingEnd(editorBeatmap, lineAt(editorBeatmap, 0), 1005);
-                // Retime the boxed-in middle unit (window < 30ms); the reported crash path.
+                // Retime the boxed-in middle unit (window < 5ms); the reported crash path.
                 TypeBeatEditorOperations.SetUnitTiming(editorBeatmap, lineAt(editorBeatmap, 1), 1, 1700, 1900);
                 // Tap-stamp the same boxed-in unit.
-                TypeBeatEditorOperations.StampUnitStart(editorBeatmap, lineAt(editorBeatmap, 1), 1, 1805);
+                TypeBeatEditorOperations.StampUnitStart(editorBeatmap, lineAt(editorBeatmap, 1), 1, 1813);
+                // Boundary drag onto a sub-span line, last so it does not widen the boxed-in word first.
+                TypeBeatEditorOperations.SetLineStart(editorBeatmap, lineAt(editorBeatmap, 1), 1010);
             });
 
             assertReloadStable(editorBeatmap);
@@ -1636,7 +1647,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             TypeBeatEditorOperations.SplitLine(editorBeatmap, lineAt(editorBeatmap, 1), 1);
             TypeBeatEditorOperations.SetSingEnd(editorBeatmap, lineAt(editorBeatmap, 3), 6800);
             TypeBeatEditorOperations.AddWord(editorBeatmap, lineAt(editorBeatmap, 0), 0);
-            TypeBeatEditorOperations.RemoveWord(editorBeatmap, lineAt(editorBeatmap, 3), 0);
+            Assert.That(TypeBeatEditorOperations.RemoveWord(editorBeatmap, lineAt(editorBeatmap, 0), 2), Is.True);
             TypeBeatEditorOperations.ShiftAllTimes(editorBeatmap, 120);
             TypeBeatEditorOperations.MergeWithNext(editorBeatmap, lineAt(editorBeatmap, 1));
 

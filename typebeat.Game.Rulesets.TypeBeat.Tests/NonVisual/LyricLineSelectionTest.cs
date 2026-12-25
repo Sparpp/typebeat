@@ -167,6 +167,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             state.RebindMultiSelection(survivors, o => survivors.Contains(o));
 
             Assert.That(state.SelectedLinesInOrder(survivors), Is.EqualTo(new[] { all[1], all[3] }));
+            Assert.That(state.MultiSelectedLines, Is.EquivalentTo(new[] { all[1], all[3] }));
         }
 
         [Test]

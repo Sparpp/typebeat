@@ -174,7 +174,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("same working beatmap", () => ReferenceEquals(Beatmap.Value, working));
             AddAssert("same track", () => ReferenceEquals(Beatmap.Value.Track, track));
             AddAssert("clock not started", () => EditorClock.IsRunning == running);
-            AddAssert("clock time moved", () => EditorClock.CurrentTime == time);
+            AddAssert("clock time unchanged", () => EditorClock.CurrentTime == time);
         }
     }
 

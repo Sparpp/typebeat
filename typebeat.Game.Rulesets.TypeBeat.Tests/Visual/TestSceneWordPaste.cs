@@ -21,7 +21,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     /// The word paste's UI. Backlog 343: one click on a word of ANOTHER line selects that line and
     /// that word, so the paste lands there and not on word zero. Backlog 344: with no word selected
     /// the copied word is inserted at the playhead, and with the playhead outside the line it is
-    /// refused with the panel's error flash.
+    /// refused (ActionRefused is raised).
     /// </summary>
     public partial class TestSceneWordPaste : EditorTestScene
     {

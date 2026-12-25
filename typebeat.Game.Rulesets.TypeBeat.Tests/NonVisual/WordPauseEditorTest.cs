@@ -78,7 +78,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(pause, Is.Not.Null);
             Assert.That(pause!.Value.SplitChar, Is.EqualTo(5), "\"please\" keeps its last character after the rest");
             Assert.That(pause.Value.StartTime, Is.EqualTo(1900).Within(tolerance));
-            Assert.That(pause.Value.EndTime, Is.GreaterThan(pause.Value.StartTime), "the rest never inverts");
+            Assert.That(pause.Value.EndTime, Is.EqualTo(1920).Within(tolerance), "the rest is the minimum length, never inverted");
         }
 
         /// <summary>
@@ -121,6 +121,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             TypeBeatEditorOperations.SetWordPauseEnd(beatmap, line, 0, 0, 0);
             Assert.That(line.Line.Units[0].Pauses[0].EndTime, Is.EqualTo(1500).Within(tolerance), "20 ms after the rest's start");
+
+            var before = line.Line;
+            TypeBeatEditorOperations.SetWordPauseStart(beatmap, line, 0, 0, before.Units[0].Pauses[0].StartTime);
+            TypeBeatEditorOperations.SetWordPauseEnd(beatmap, line, 0, 0, before.Units[0].Pauses[0].EndTime);
+            Assert.That(line.Line, Is.SameAs(before), "an edge set where it already is changes nothing");
         }
 
         /// <summary>Double-clicking the rest takes it back out; a word that never had one is untouched.</summary>
@@ -309,7 +314,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         /// <summary>
         /// A pipe set that would not describe legal cuts leaves the word exactly as it was, on the same
-        /// terms every other split commit refuses: here a pipe on top of the rest's own position, which
+        /// terms every other split commit refuses: here a pipe at the very end of the word, which
         /// would leave the second half with no characters at all.
         /// </summary>
         [Test]
@@ -451,10 +456,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(lineAt(beatmap, 0).Line.Units[0].SyllableBoundaries, Is.EqualTo(new[] { 1380d }),
                 "held 20 ms short of the rest, on the side it came from");
 
-            // And a divider on the FAR side is held against that edge in mirror image.
             TypeBeatEditorOperations.SetSyllableBoundary(beatmap, line, 0, 0, 1800);
             Assert.That(lineAt(beatmap, 0).Line.Units[0].SyllableBoundaries, Is.EqualTo(new[] { 1800d }),
                 "while a sweep clean ACROSS the rest is followed, so crossing a breath is not a wall");
+
+            // And a divider on the FAR side is held against that edge in mirror image.
+            TypeBeatEditorOperations.SetSyllableBoundary(beatmap, line, 0, 0, 1550);
+            Assert.That(lineAt(beatmap, 0).Line.Units[0].SyllableBoundaries, Is.EqualTo(new[] { 1720d }));
         }
 
         /// <summary>
@@ -503,12 +511,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         /// <summary>
         /// The gesture refuses what it cannot express, leaving the word exactly as the drag left it: a
-        /// word that already carries a rest (one per word, and it has its own gesture to take it out), a
-        /// sweep too short to be a drag, a sweep that would put an edge outside the word, and a divider
-        /// with no character cut to sit after.
-        /// </summary>
-        /// <summary>
-        /// The gesture refuses what it cannot express, leaving the word exactly as the drag left it: a
         /// sweep too short to be a drag, a divider that is not there, a word that is not there, a sweep
         /// that would land ON a breath the word already has, and a divider with no character cut to sit
         /// after.
@@ -535,6 +537,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(lineAt(beatmap, 0).Line.Units[0].Pauses, Is.Empty, "nothing was authored");
             Assert.That(lineAt(beatmap, 0).Line.Units[0].SyllableBoundaries, Is.EqualTo(new[] { 1300d }), "and the divider is still there");
+
+            // Two letters take one character cut, so the third divider has none.
+            var crowded = build(TimingGranularity.Word, "ab", new[] { new TimedUnit { Text = "ab", StartTime = 1000, EndTime = 2000, SyllableBoundaries = new[] { 1250d, 1500, 1750 } } });
+            Assert.That(TypeBeatEditorOperations.ExtendSubdivisionIntoPause(crowded, lineAt(crowded, 0), 0, 2, 1750, 1850), Is.False);
         }
 
         /// <summary>

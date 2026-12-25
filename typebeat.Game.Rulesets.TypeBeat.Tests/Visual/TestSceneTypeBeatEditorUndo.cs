@@ -26,8 +26,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     /// key press to the change handler is exactly the surface the accessor skips, so it is pinned
     /// here end to end. Covers the layered undo of a focused line text box (an in-progress edit is
     /// reverted before the editor history is touched), the tap-timing pass swallowing the mutating
-    /// actions for its duration, the no-op while a transaction is open, and the Edit-menu
-    /// enabled/disabled transitions.
+    /// actions for its duration, and the no-op while a transaction is open.
     /// </summary>
     public partial class TestSceneTypeBeatEditorUndo : EditorTestScene
     {

@@ -34,7 +34,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             // A tolerance of zero is what a not-yet-sized surface computes; it must not pull a
             // drag onto a candidate it happens to sit exactly on either.
-            Assert.That(EditorSnapMagnet.Magnet(2000, 2000, 0), Is.EqualTo(2000));
+            double? caught = null;
+            EditorSnapMagnet.Consider(2000, 2000, 0, ref caught);
+            Assert.That(caught, Is.Null);
             Assert.That(EditorSnapMagnet.Magnet(1999, 2000, 0), Is.EqualTo(1999));
         }
 

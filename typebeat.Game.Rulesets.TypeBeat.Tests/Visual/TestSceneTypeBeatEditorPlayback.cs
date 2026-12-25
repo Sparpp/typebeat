@@ -179,7 +179,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("playing", () => EditorClock.IsRunning);
 
             AddStep("press space again", () => InputManager.Key(Key.Space));
-            AddUntilStep("paused again", () => !EditorClock.IsRunning);
+            AddAssert("paused again", () => !EditorClock.IsRunning);
         }
 
         [Test]
