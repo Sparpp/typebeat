@@ -316,9 +316,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // loaded font can draw it, so a missing glyph never renders as a blank cell.
             if (engine.Polyglot)
             {
-                fontManager?.EnsureCoverage(lines.SelectMany(l => l.Cells.Select(c => c.Expected))
-                                                 .Concat(lines.SelectMany(l => l.Source.Units.SelectMany(u => PolyglotText.ToNfc(u.Original))))
-                                                 .Concat(lines.SelectMany(l => l.JapaneseInput?.Groups.SelectMany(g => g.Reading) ?? Enumerable.Empty<char>())));
+                fontManager?.EnsureCoverage(lines.SelectMany(PolyglotCharacters));
             }
 
             // BACKING VOCALS (backlog 445) are shown as the file wrote them, in whatever script that is, so
@@ -1039,6 +1037,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             if (any)
                 displays[index]!.FinishHoldTransforms();
         }
+
+        /// <summary>Every character <paramref name="line"/> can show under Polyglot, an escaped mark as the mark itself.</summary>
+        internal static IEnumerable<char> PolyglotCharacters(TypingLine line)
+            => line.Cells.Select(c => c.Expected)
+                   .Concat(line.Source.Units.SelectMany(u => Typeability.ToPlain(PolyglotText.ToNfc(u.Original))))
+                   .Concat(line.JapaneseInput?.Groups.SelectMany(g => g.Reading) ?? Enumerable.Empty<char>());
 
         /// <summary>The held share of a hold's span at <paramref name="time"/> (the bar clamps it).</summary>
         private static float holdFillAt(double time, double start, double end) => (float)((time - start) / Math.Max(1, end - start));

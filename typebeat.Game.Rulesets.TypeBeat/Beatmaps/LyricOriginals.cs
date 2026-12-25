@@ -532,7 +532,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             if (flagged.Count == 0)
                 return null;
 
-            string named = string.Join(", ", flagged.Distinct().Take(5));
+            string named = string.Join(", ", flagged.Distinct().Take(5).Select(LyricEscapes.Escape));
             string more = flagged.Distinct().Count() > 5 ? ", ..." : string.Empty;
 
             return flagged.Count == 1
@@ -548,7 +548,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             if (flagged.Count == 0)
                 return null;
 
-            string named = string.Join(", ", flagged.Distinct().Take(8));
+            string named = string.Join(", ", flagged.Distinct().Take(8).Select(LyricEscapes.Escape));
             string more = flagged.Distinct().Count() > 8 ? ", ..." : string.Empty;
 
             return $"{flagged.Count} word{(flagged.Count == 1 ? string.Empty : "s")} could not be romanised and "

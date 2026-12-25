@@ -448,7 +448,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// </summary>
         private const string SHIFTED_CANDIDATES = "~!@#$%^&*()_+{}|:\"<>?";
 
-        private static bool IsShiftedMark(char c) => SHIFTED_CANDIDATES.IndexOf(c) >= 0 && Typeability.IsPunctuation(c);
+        private static bool IsShiftedMark(char c) => SHIFTED_CANDIDATES.IndexOf(Typeability.ToPlain(c)) >= 0 && Typeability.IsPunctuation(c);
 
         /// <summary>
         /// How many Shift keypresses a token costs under Literate, at <paramref name="cost"/> each.
@@ -476,11 +476,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 bool shiftedMark = IsShiftedMark(c);
                 bool needs = !Typeability.IsFreestyle(c) && ((c >= 'A' && c <= 'Z') || shiftedMark);
 
-                if (shiftedMark ? previous != c : needs && !held)
+                if (shiftedMark ? previous != Typeability.ToPlain(c) : needs && !held)
                     charges += cost;
 
                 held = needs;
-                previous = c;
+                previous = Typeability.IsFreestyle(c) ? '\0' : Typeability.ToPlain(c); // a freestyle '&' is not a plain one
             }
 
             return charges;

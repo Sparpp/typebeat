@@ -992,6 +992,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return true;
             }
 
+            content = LyricEscapes.Parse(content);
+
             if (!LrcParser.HasWordStamps(content))
                 return false;
 

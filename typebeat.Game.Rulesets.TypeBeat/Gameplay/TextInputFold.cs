@@ -6,6 +6,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 
@@ -49,10 +50,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
     {
         /// <summary>
         /// The presses <paramref name="committed"/> types, in order, on the typing surface (letters,
-        /// digits and space, plus the supported marks when <paramref name="punctuation"/> is set).
+        /// digits and space, plus the supported marks when <paramref name="punctuation"/> is set, and
+        /// <see cref="escaped_keys"/> too when <paramref name="escaped"/> is).
         /// Empty when nothing in it is typeable.
         /// </summary>
-        public static IEnumerable<char> Fold(string? committed, bool punctuation = true)
+        public static IEnumerable<char> Fold(string? committed, bool punctuation = true, bool escaped = false)
         {
             if (string.IsNullOrEmpty(committed))
                 yield break;
@@ -78,7 +80,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 {
                     foreach (char s in spelled)
                     {
-                        if (Typeable(s, punctuation))
+                        if (Typeable(s, punctuation, escaped))
                             yield return s;
                     }
 
@@ -87,7 +89,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
                 char folded = Typeability.FoldTypographic(c);
 
-                if (Typeable(folded, punctuation))
+                if (Typeable(folded, punctuation, escaped))
                     yield return folded;
             }
         }
@@ -96,8 +98,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// Whether one ALREADY FOLDED char is a press on the typing surface: a typeable char
         /// (<see cref="Typeability.IsTypeable"/>: a-z, A-Z, 0-9, space), or a supported mark when
         /// <paramref name="punctuation"/> is set. The one gate both <see cref="Fold"/> and its tests read.
+        /// A stand-in is a stored mark, never a key.
         /// </summary>
-        public static bool Typeable(char c, bool punctuation)
-            => Typeability.IsTypeable(c) || (punctuation && Typeability.IsPunctuation(c));
+        public static bool Typeable(char c, bool punctuation, bool escaped = false)
+            => Typeability.IsTypeable(c)
+               || (punctuation && !Typeability.IsStandIn(c) && (Typeability.IsPunctuation(c) || (escaped && escaped_keys.IndexOf(c) >= 0)));
+
+        // The escapable marks outside PUNCTUATION. They sit beside Backspace and Enter, so a map that escapes none keeps ignoring them.
+        private const string escaped_keys = "&=|\\";
+
+        /// <summary>Whether <paramref name="text"/> holds the stand-in of a mark only an escape makes typeable.</summary>
+        public static bool HasEscapedKey(string text) => text.Any(c => Typeability.IsStandIn(c) && escaped_keys.IndexOf(Typeability.ToPlain(c)) >= 0);
     }
 }

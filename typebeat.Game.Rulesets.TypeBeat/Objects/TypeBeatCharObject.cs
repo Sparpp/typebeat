@@ -3,7 +3,6 @@
 
 using typebeat.Game.Rulesets.Objects;
 using typebeat.Game.Rulesets.Scoring;
-using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Judgements;
 using typebeat.Game.Rulesets.TypeBeat.Scoring;
 
@@ -23,6 +22,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Objects
 
         /// <summary>The normalized display char this cell expects.</summary>
         public char Expected { get; set; }
+
+        /// <summary>The cell's own flag: an escaped '&amp;' is expected as the same character as a freestyle slot.</summary>
+        public bool IsFreestyle { get; init; }
+
         public int Phase { get; set; }
         public int MinimumRomajiInputs { get; set; }
         public bool JapaneseInputScoring { get; set; }
@@ -47,6 +50,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Objects
             public override HitResult MaxResult => owner.ScoringEnabled ? HitResult.Great : HitResult.IgnoreHit;
         }
 
-        protected override HitWindows CreateHitWindows() => new TypeBeatHitWindows(Typeability.IsFreestyle(Expected));
+        protected override HitWindows CreateHitWindows() => new TypeBeatHitWindows(IsFreestyle);
     }
 }

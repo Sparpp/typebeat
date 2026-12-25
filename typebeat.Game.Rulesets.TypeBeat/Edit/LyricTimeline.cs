@@ -1169,6 +1169,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     if (!originalView)
                         runs = HeldRuns(runs, unit);
 
+                    // Only now: a plain '&' any earlier would be taken for a freestyle slot.
+                    runs = runs.Select(r => r with { Text = Typeability.ToPlain(r.Text) }).ToArray();
+
                     runsUnit = unit;
                     runsDisplay = display;
                     runsOriginalView = originalView;

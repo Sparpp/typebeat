@@ -5234,6 +5234,8 @@ def self_test_fused() -> int:
         ("detect: romaji", detect_english(["Yoru no tobari dake ga", "machi mo nemuru koro"])[0], False),
         ("detect: Spanish", detect_english(["Si senor efectos especiales", "te quiero mucho"])[0], False),
         ("detect: nothing", detect_english(["...", ""])[0], False),
+        ("marks: to spaces", marks_to_spaces("r&b's (x)"), "r b's  x"),
+        ("marks: an escaped mark too", marks_to_spaces("r\ue026b's \ue028x\ue029"), "r b's  x"),
         ("columns: blank 0, '*' last", (qdic[chr(PSEUDO_BASE)], qstar, qdic["*"], len(qdic)), (0, 71, 71, 72)),
         ("dtw: cat", letters_to_phones("cat", [False, True, False]), [0, 1, 2]),
         ("dtw: no phones", letters_to_phones("hm", []), [-1, -1]),
@@ -7009,6 +7011,13 @@ def fused_normalise_word(word: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", w) if unicodedata.category(c) != "Mn")
 
 
+def marks_to_spaces(w: str) -> str:
+    """Punctuation but the apostrophe to spaces, and private characters (Co), which the game stores
+    a mark the mapper escaped as (R\\&B)."""
+    return "".join(" " if unicodedata.category(c)[0] == "P" and c != "'" or unicodedata.category(c) == "Co" else c
+                   for c in w).strip()
+
+
 # --- espeak-ng start-up (version 11)
 #
 # espeak-ng opens its data dir through the narrow (ANSI) C file API. On Windows a data path with any
@@ -7171,8 +7180,7 @@ class QmulTokenizer:
         self._cache = {}
 
     def phones(self, word: str) -> list:
-        w = self._punct.remove(fused_normalise_word(word))
-        w = "".join(" " if unicodedata.category(c).startswith("P") and c != "'" else c for c in w).strip()
+        w = marks_to_spaces(self._punct.remove(fused_normalise_word(word)))
         if not any(c.isalnum() for c in w):
             return []
         s = self._backend.phonemize([w], separator=self._sep, strip=True)[0]

@@ -189,8 +189,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             // Originals and backing words are shown in their own script, which the game's fonts may lack (as in LyricStage).
             fontManager?.EnsureCoverage(EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>().Select(h => h.Line).SelectMany(l =>
-                (l.Original ?? string.Empty).Concat(l.Units.SelectMany(u => u.Original ?? string.Empty))
-                                            .Concat(l.UnromanisedWords.SelectMany(w => w.Original))
+                Typeability.ToPlain(l.Original ?? string.Empty).Concat(l.Units.SelectMany(u => Typeability.ToPlain(u.Original ?? string.Empty)))
+                                            .Concat(l.UnromanisedWords.SelectMany(w => Typeability.ToPlain(w.Original)))
                                             .Concat(l.BackingVocals.SelectMany(w => w.Text))));
 
             state.SnapToCaret.BindTo(timingSettings.SnapToCaret);
