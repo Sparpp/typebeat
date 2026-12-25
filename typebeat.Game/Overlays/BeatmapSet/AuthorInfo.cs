@@ -95,8 +95,8 @@ namespace typebeat.Game.Overlays.BeatmapSet
                 },
             };
 
-            // Never "ranked {date}": the server records no ranked date (its ranked_date is the set's last update standing in),
-            // so the honest second line is the last update, whatever the status.
+            // Not "ranked {date}": a server that records no ranked date sends the set's last update in its place, so the second
+            // line is the last update, whatever the status.
             if (BeatmapSet.LastUpdated.HasValue)
             {
                 fields.Add(new Field("last updated", BeatmapSet.LastUpdated.Value, OsuFont.GetFont(weight: FontWeight.Bold)));
