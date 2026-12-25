@@ -44,20 +44,20 @@ namespace typebeat.Game.Localisation
                 flags);
 
         /// <summary>
-        /// "{0} new reviews on your maps"
+        /// "{0} new reviews on {1}"
         /// </summary>
-        public static LocalisableString NewReviews(int count) => new TranslatableString(getKey(@"new_reviews"), @"{0} new reviews on your maps", count);
+        public static LocalisableString NewReviews(int count, string map) => new TranslatableString(getKey(@"new_reviews"), @"{0} new reviews on {1}", count, map);
 
         /// <summary>
-        /// "{0} reviews on your maps have new flags"
+        /// "{0} reviews on {1} have new flags"
         /// </summary>
-        public static LocalisableString ReviewsWithNewFlags(int count) => new TranslatableString(getKey(@"reviews_with_new_flags"), @"{0} reviews on your maps have new flags", count);
+        public static LocalisableString ReviewsWithNewFlags(int count, string map) => new TranslatableString(getKey(@"reviews_with_new_flags"), @"{0} reviews on {1} have new flags", count, map);
 
         /// <summary>
-        /// "{0} reviews on your maps"
+        /// "{0} reviews on {1}"
         /// </summary>
-        public static LocalisableString ReviewsBeforeNotifications(int count) => new TranslatableString(getKey(@"reviews_before_notifications"),
-            @"{0} reviews on your maps", count);
+        public static LocalisableString ReviewsBeforeNotifications(int count, string map) => new TranslatableString(getKey(@"reviews_before_notifications"),
+            @"{0} reviews on {1}", count, map);
 
         /// <summary>
         /// "{0} answered your review of {1} ({2})"

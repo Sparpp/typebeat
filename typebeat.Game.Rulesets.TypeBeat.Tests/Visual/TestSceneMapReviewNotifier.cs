@@ -130,7 +130,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
 
             checkNow();
-            AddAssert("one summary", () => texts, () => Is.EqualTo(new[] { MapReviewNotificationStrings.NewReviews(4).ToString() }));
+            AddAssert("one summary", () => texts, () => Is.EqualTo(new[] { MapReviewNotificationStrings.NewReviews(4, juliet).ToString() }));
 
             AddStep("two new reviews and two with added flags", () =>
             {
@@ -142,7 +142,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
 
             checkNow();
-            AddAssert("one more summary", () => texts.Last(), () => Is.EqualTo(MapReviewNotificationStrings.ReviewsWithNewFlags(4).ToString()));
+            AddAssert("one more summary", () => texts.Last(), () => Is.EqualTo(MapReviewNotificationStrings.ReviewsWithNewFlags(4, juliet).ToString()));
             AddAssert("two in all", () => notifications.Posted, () => Has.Count.EqualTo(2));
         }
 
@@ -159,7 +159,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddAssert("one summary, marked as from before", () => texts, () => Is.EqualTo(new[]
             {
-                MapReviewNotificationStrings.ReviewsBeforeNotifications(5).ToString(),
+                MapReviewNotificationStrings.ReviewsBeforeNotifications(5, juliet).ToString(),
             }));
         }
 
@@ -178,7 +178,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("asked until caught up", () => feed.Requests, () => Has.Count.EqualTo(4));
             AddAssert("every one counted in the summary", () => texts, () => Is.EqualTo(new[]
             {
-                MapReviewNotificationStrings.ReviewsBeforeNotifications(7).ToString(),
+                MapReviewNotificationStrings.ReviewsBeforeNotifications(7, juliet).ToString(),
             }));
 
             checkNow();
@@ -199,7 +199,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             startNotifier();
 
             AddAssert("stopped at the page limit", () => feed.Requests, () => Has.Count.EqualTo(MapReviewNotifier.MAX_PAGES_PER_CHECK));
-            AddAssert("told of those", () => texts, () => Is.EqualTo(new[] { MapReviewNotificationStrings.ReviewsBeforeNotifications(10).ToString() }));
+            AddAssert("told of those", () => texts, () => Is.EqualTo(new[] { MapReviewNotificationStrings.ReviewsBeforeNotifications(10, juliet).ToString() }));
 
             checkNow();
 
@@ -421,7 +421,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             checkNow();
             AddAssert("one for each set", () => texts.Skip(2), () => Is.EqualTo(new[]
             {
-                $@"{juliet}: {MapReviewNotificationStrings.NewReviews(3)}",
+                MapReviewNotificationStrings.NewReviews(3, juliet).ToString(),
                 MapReviewNotificationStrings.Reviewed(@"reviewer 3", @"Cavetown - Other", 2).ToString(),
             }));
 

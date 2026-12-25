@@ -289,20 +289,18 @@ namespace typebeat.Game.Online
         private void post(IReadOnlyList<APIMapReviewActivityItem> items, bool beforeNotifications)
         {
             if (reviewsEnabled.Value)
-                post(items.Where(i => !i.IsAnswers).ToList(), i => itemText(i, beforeNotifications), all => summaryText(all, beforeNotifications), i => PresentReview(i.SetId, i.ReviewId, withAnswered: false));
+                post(items.Where(i => !i.IsAnswers).ToList(), i => itemText(i, beforeNotifications), (all, _) => summaryText(all, beforeNotifications), i => PresentReview(i.SetId, i.ReviewId, withAnswered: false));
 
             // An answer item counting nothing has nothing to tell.
             if (answersEnabled.Value)
             {
                 post(items.Where(i => i.IsAnswers && i.Fixed + i.WontFix + i.Reopened > 0).ToList(), i => answerText(i, beforeNotifications),
-                    all => beforeNotifications
-                        ? MapReviewNotificationStrings.AnsweredReviewsBeforeNotifications(all.Count)
-                        : MapReviewNotificationStrings.AnsweredReviews(all.Count), i => PresentReview(i.SetId, i.ReviewId, withAnswered: true));
+                    (all, onlyMap) => answersSummaryText(all, onlyMap, beforeNotifications), i => PresentReview(i.SetId, i.ReviewId, withAnswered: true));
             }
         }
 
         private void post(IReadOnlyList<APIMapReviewActivityItem> items, Func<APIMapReviewActivityItem, LocalisableString> text,
-                          Func<IReadOnlyList<APIMapReviewActivityItem>, LocalisableString> summary, Action<APIMapReviewActivityItem> present)
+                          Func<IReadOnlyList<APIMapReviewActivityItem>, bool, LocalisableString> summary, Action<APIMapReviewActivityItem> present)
         {
             if (items.Count == 0)
                 return;
@@ -316,10 +314,7 @@ namespace typebeat.Game.Online
                     if (map.Length == 1)
                         postItem(map[0]);
                     else
-                    {
-                        var sum = summary(map);
-                        notifications.Post(new MapReviewNotification(maps.Length == 1 ? sum : LocalisableString.Interpolate($@"{mapName(map[0])}: {sum}"), () => PresentSet(map[0].SetId)));
-                    }
+                        notifications.Post(new MapReviewNotification(summary(map, maps.Length == 1), () => PresentSet(map[0].SetId)));
                 }
 
                 return;
@@ -352,12 +347,23 @@ namespace typebeat.Game.Online
 
         private static LocalisableString summaryText(IReadOnlyList<APIMapReviewActivityItem> items, bool beforeNotifications)
         {
+            string map = mapName(items[0]);
+
             if (beforeNotifications)
-                return MapReviewNotificationStrings.ReviewsBeforeNotifications(items.Count);
+                return MapReviewNotificationStrings.ReviewsBeforeNotifications(items.Count, map);
 
             return items.Any(i => i.IsAddedFlags)
-                ? MapReviewNotificationStrings.ReviewsWithNewFlags(items.Count)
-                : MapReviewNotificationStrings.NewReviews(items.Count);
+                ? MapReviewNotificationStrings.ReviewsWithNewFlags(items.Count, map)
+                : MapReviewNotificationStrings.NewReviews(items.Count, map);
+        }
+
+        private static LocalisableString answersSummaryText(IReadOnlyList<APIMapReviewActivityItem> items, bool onlyMap, bool beforeNotifications)
+        {
+            var text = beforeNotifications
+                ? MapReviewNotificationStrings.AnsweredReviewsBeforeNotifications(items.Count)
+                : MapReviewNotificationStrings.AnsweredReviews(items.Count);
+
+            return onlyMap ? text : LocalisableString.Interpolate($@"{mapName(items[0])}: {text}");
         }
 
         private static LocalisableString answerText(APIMapReviewActivityItem item, bool beforeNotifications)
