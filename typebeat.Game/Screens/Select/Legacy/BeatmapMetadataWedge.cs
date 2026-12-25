@@ -506,6 +506,10 @@ namespace typebeat.Game.Screens.Select.Legacy
 
             typingPaceLocalPending = true;
 
+            // Until this map is converted there is none to read again at another rate, the map before it least of all.
+            if (needsConversion)
+                typingPacePlayable = null;
+
             // The server's figures need no conversion, so they show at once when they apply.
             applyTypingPace();
 

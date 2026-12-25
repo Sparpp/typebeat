@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
@@ -35,7 +36,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     /// whole list through <see cref="TapTimingBuilder"/> once and lands it via
     /// <see cref="TypeBeatEditorOperations.ReplaceLines"/>: exactly one undo step.</para>
     ///
-    /// <para>KEYS. Space, Enter or the keypad Enter tap the next syllable. P pauses and resumes.
+    /// <para>KEYS. Space, Enter, the keypad Enter or a touch on the bar tap the next syllable. P pauses and resumes.
     /// Backspace drops the last tap. Escape cancels the whole pass. The overlay takes keyboard
     /// FOCUS while recording, which is what lets it claim Space ahead of the bottom bar's
     /// play/pause. Seeking backwards (drag the waveform, click a timeline) drops every tap at or
@@ -50,6 +51,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private const int trail = 3;
         private const int lookahead = 8;
 
+        /// <summary>The height of the bar, which only grows where the key help takes more than one line.</summary>
+        private const float bar_height = 92;
+
         /// <summary>Slack on the backward-seek check, to absorb clock jitter (see <see cref="Update"/>).</summary>
         private const double seek_tolerance_ms = 20;
 
@@ -62,6 +66,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         [Resolved]
         private EditorClock editorClock { get; set; } = null!;
 
+        private readonly FillFlowContainer content;
         private readonly FillFlowContainer<WordChip> chips;
         private readonly OsuSpriteText status;
 
@@ -79,7 +84,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         public TapTimingOverlay()
         {
             RelativeSizeAxes = Axes.X;
-            Height = 92;
+            Height = bar_height;
             Anchor = Anchor.BottomLeft;
             Origin = Anchor.BottomLeft;
             Alpha = 0;
@@ -92,9 +97,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     Colour = TypeBeatStyle.PanelBackground,
                     Alpha = 0.94f,
                 },
-                new FillFlowContainer
+                content = new FillFlowContainer
                 {
-                    RelativeSizeAxes = Axes.Both,
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
                     Direction = FillDirection.Vertical,
                     Padding = new MarginPadding { Horizontal = 12, Vertical = 8 },
                     Spacing = new Vector2(0, 4),
@@ -112,12 +118,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                             Direction = FillDirection.Horizontal,
                             Spacing = new Vector2(6, 0),
                         },
-                        new OsuSpriteText
+                        // Goes on in a second line where one is too narrow for it.
+                        new FillFlowContainer
                         {
-                            Font = TypeBeatStyle.Mono(11),
-                            Colour = TypeBeatStyle.UntypedChar,
-                            Text = "space / enter = tap the next syllable    p = pause or resume    backspace = undo a tap    "
-                                   + "seek back = drop the taps after that point    esc = cancel    Finish = commit (one undo step)",
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Direction = FillDirection.Full,
+                            Spacing = new Vector2(26, 2),
+                            ChildrenEnumerable = new[]
+                            {
+                                "space / enter = tap the next syllable", "p = pause or resume", "backspace = undo a tap",
+                                "seek back = drop the taps after that point", "esc = cancel", "Finish = commit (one undo step)",
+                            }.Select(key => new OsuSpriteText
+                            {
+                                Font = TypeBeatStyle.Mono(11),
+                                Colour = TypeBeatStyle.UntypedChar,
+                                Text = key,
+                            }),
                         },
                     },
                 },
@@ -198,6 +215,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return;
             }
 
+            // Finish clicked with the key of the last tap still down: its hold ends here.
+            releaseTap();
+
             var built = session.BuildCommit();
 
             editorClock.Stop();
@@ -213,7 +233,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private void end()
         {
             Session = null;
-            timingKeyDown = null;
+            heldBy = null;
             state.TapHoldStart = null;
             state.TapSession = null;
             // The hidden lines come back exactly here, so Finish, Escape and every other exit path
@@ -240,6 +260,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             base.Update();
 
+            Height = Math.Max(bar_height, content.DrawHeight);
+
             if (Session is not TapTimingSession session)
                 return;
 
@@ -248,10 +270,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // absorb clock jitter, never a tap the mapper just made at the current time.
             // A seek that drops taps also forgets a key still down: its release would land on an older tap.
             if (session.TruncateFrom(editorClock.CurrentTime + seek_tolerance_ms))
-                timingKeyDown = null;
+                heldBy = null;
 
             // The stretching ghost bar: shown once the press has lasted long enough to count as a hold.
-            state.TapHoldStart = timingKeyDown != null && session.LastTapTime is double heldFrom
+            state.TapHoldStart = heldBy != null && session.LastTapTime is double heldFrom
                                  && editorClock.CurrentTime - heldFrom >= TapTimingSession.HOLD_THRESHOLD_MS
                 ? heldFrom
                 : null;
@@ -274,18 +296,55 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
         }
 
-        /// <summary>The timing key currently held down (a tap that may become a hold), or null.</summary>
-        private Key? timingKeyDown;
+        /// <summary>The <see cref="Key"/> or <see cref="TouchSource"/> of the last tap while it is still down (it may become a hold), or null.</summary>
+        private object? heldBy;
 
         protected override void OnKeyUp(KeyUpEvent e)
         {
-            if (timingKeyDown != null && e.Key == timingKeyDown)
-            {
-                Session?.Release(editorClock.CurrentTime);
-                timingKeyDown = null;
-            }
-
+            releaseTap(e.Key);
             base.OnKeyUp(e);
+        }
+
+        protected override bool OnTouchDown(TouchDownEvent e)
+        {
+            if (!Active)
+                return base.OnTouchDown(e);
+
+            tapWith(e.Touch.Source);
+            return true;
+        }
+
+        protected override void OnTouchUp(TouchUpEvent e)
+        {
+            releaseTap(e.Touch.Source);
+            base.OnTouchUp(e);
+        }
+
+        /// <summary>Taps with a key or a finger. Mappers alternate two of them: one still down ends its hold at this press.</summary>
+        private void tapWith(object source)
+        {
+            releaseTap();
+            heldBy = tap() ? source : null;
+        }
+
+        private void releaseTap(object source)
+        {
+            if (EqualityComparer<object?>.Default.Equals(source, heldBy))
+                releaseTap();
+        }
+
+        private void releaseTap()
+        {
+            if (heldBy == null)
+                return;
+
+            heldBy = null;
+            Session?.Release(editorClock.CurrentTime);
+
+            // The queue completing is the natural end of the pass: hold the song so the mapper is not left listening past
+            // the section they timed. Only now, as the last tap may be a hold.
+            if (Session?.QueueComplete == true)
+                editorClock.Stop();
         }
 
         protected override bool OnKeyDown(KeyDownEvent e)
@@ -298,23 +357,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 case Key.Space:
                 case Key.Enter:
                 case Key.KeypadEnter:
-                    // Mappers alternate Space and Enter: a still-held key ends its hold at this press.
-                    if (timingKeyDown != null)
-                        Session?.Release(editorClock.CurrentTime);
-
-                    timingKeyDown = tap() ? e.Key : null;
+                    tapWith(e.Key);
                     return true;
 
                 case Key.P:
                     if (editorClock.IsRunning)
                         editorClock.Stop();
-                    else
+                    // Resuming at the end of the song would start it over, and that seek would drop every tap.
+                    else if (editorClock.CurrentTime < editorClock.TrackLength)
                         editorClock.Start();
                     return true;
 
                 case Key.BackSpace:
                     Session?.UndoLastTap();
-                    timingKeyDown = null;
+                    heldBy = null;
                     return true;
 
                 case Key.Escape:
@@ -379,11 +435,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 channel.Play();
             }
 
-            // The queue completing is the natural end of the pass: hold the song so the mapper is
-            // not left listening past the section they timed.
-            if (session.QueueComplete)
-                editorClock.Stop();
-
             return true;
         }
 
@@ -439,7 +490,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // Hyphen-split chips: a subdivided word appears as one chip per syllable, carrying
                 // the exact char run that syllable drives, and every chip after the word's first is
                 // prefixed with the hyphen that says "still the same word". So "remember me" with
-                // remember split three ways reads  / rem  -emb  -er  me : four chips, four taps,
+                // remember split three ways reads  / re  -mem  -ber  me : four chips, four taps,
                 // and the mapper can see the word continuing rather than a new word arriving.
                 bool wordStart = session.StartsWord(index);
 

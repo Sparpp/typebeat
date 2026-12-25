@@ -123,7 +123,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     Alpha = 0,
                     Action = () =>
                     {
-                        if (state.ReadOnly.Value)
+                        if (state.ReadOnly.Value || state.RefuseDuringTapPass())
                             return;
 
                         foreach (LineRow row in rows)
@@ -272,6 +272,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             base.UpdateAfterChildren();
 
+            float listHeight = scroll.DrawHeight;
+
+            if ((scrollToActive || (listHeight < lastListHeight && !Search.Open.Value))
+                && activeRow() is LineRow active
+                && (scrollToActive || isScrolledTo(active, lastListHeight)))
+            {
+                scrollToActive = false;
+                scroll.ScrollIntoView(active);
+            }
+
+            lastListHeight = listHeight;
+
             // An open flag stays pinned to its marker as the list scrolls or its row is rebuilt.
             if (PopoverAnchor.IsOpen && PopoverAnchor.Target is { IsNew: false } target)
             {
@@ -383,14 +395,51 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         #endregion
 
-        /// <summary>Brings the active line's row into view (called by the screen on line change).</summary>
-        public void ScrollToActive()
-        {
-            var row = rows.FirstOrDefault(r => r.HitObject == state.ActiveLine.Value);
+        /// <summary>Whether the cursor is in a row.</summary>
+        public bool IsTyping => rows.Any(r => r.IsTyping);
 
-            if (row != null)
-                scroll.ScrollIntoView(row);
+        /// <summary>Commits the row being typed in, which keeps its focus.</summary>
+        public void CommitPendingText()
+        {
+            foreach (LineRow row in rows)
+                row.CommitPendingText();
         }
+
+        private bool scrollToActive;
+
+        // The timeline arrives after the list has scrolled to the line the editor opens at, and takes room from the list's
+        // bottom end, where that line is. So a list that gets shorter keeps the active line in view if it was.
+        private float lastListHeight;
+
+        // Asked for on every frame while no line is active, so without enumerating the rows.
+        private LineRow? activeRow()
+        {
+            if (state.ActiveLine.Value is not TypeBeatHitObject line)
+                return null;
+
+            var children = rows.Children;
+
+            for (int i = 0; i < children.Count; i++)
+            {
+                if (children[i].HitObject == line)
+                    return children[i];
+            }
+
+            return null;
+        }
+
+        private bool isScrolledTo(LineRow row, float height)
+        {
+            double top = scroll.GetChildPosInContent(row);
+
+            return top >= scroll.Target - 1 && top + row.DrawHeight <= scroll.Target + height + 1;
+        }
+
+        /// <summary>
+        /// Brings the active line's row into view (called by the screen on line change), once it is there: the rows are only
+        /// built after the list has loaded, and a new line's row after the screen has noticed the line.
+        /// </summary>
+        public void ScrollToActive() => scrollToActive = true;
 
         private void updateLyricFont()
         {
@@ -694,7 +743,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     return;
                 }
 
-                if (textBox.Text == committedText())
+                // Nothing typed since it was last settled: the line may have changed under the box (a button, a
+                // drag, the other script), and its old text must not go over that.
+                if (textBox.Text == committedText() || textBox.Text == textBox.SettledText)
                     return;
 
                 if (state.ShowOriginalLyrics.Value)
@@ -702,6 +753,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     if (!TypeBeatEditorOperations.SetLineBoxText(editorBeatmap, HitObject, textBox.Text, original: true))
                         background.FlashColour(TypeBeatStyle.ErrorChar, 400, Easing.OutQuint);
                     textBox.Text = committedText();
+                    textBox.SettledText = textBox.Text;
                     return;
                 }
 
@@ -713,9 +765,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     textBox.Text = textBox.HasFocus ? committedText() : restText;
                     background.FlashColour(TypeBeatStyle.ErrorChar, 400, Easing.OutQuint);
                 }
+
+                textBox.SettledText = textBox.Text;
             }
 
             private string committedText() => TypeBeatEditorOperations.LineBoxText(editorBeatmap, HitObject.Line, state.ShowOriginalLyrics.Value);
+
+            public bool IsTyping => textBox is { HasFocus: true };
 
             /// <summary>Commits a focused edit before the view button changes the row's text.</summary>
             public void CommitPendingText()
@@ -816,7 +872,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     bool originalView = showOriginal && original != null;
                     // The backing vocals ride after the lyric in brackets in the romanised view (backlog
                     // 445), where they are also edited; a line without any shows no brackets at all.
-                    display = originalView ? original! : showOriginal ? romanized : romanized + TypeBeatEditorOperations.BackingSuffix(line);
+                    display = showOriginal ? TypeBeatEditorOperations.LineBoxText(editorBeatmap, line, original: true) : romanized + TypeBeatEditorOperations.BackingSuffix(line);
                     caption = originalView ? $"Romanized: {romanized}" : captionFor(line);
 
                     // At rest the box spells the words as gameplay does and marks each split with
@@ -937,6 +993,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     return true;
                 }
 
+                // The row is the whole line: Copy and Delete then take the line, not a word picked in it before.
+                if (state.BackingTrackSelected)
+                    state.SelectBackingTrack();
+                else
+                    state.ClearUnitSelection();
+
                 state.SelectLine(HitObject);
                 editorClock.SeekSmoothlyTo(HitObject.Line.StartTime);
 
@@ -974,6 +1036,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             {
                 /// <summary>The line's committed pipe-form text, the value an in-progress edit reverts to.</summary>
                 public Func<string> CommittedText { get; init; } = () => string.Empty;
+
+                /// <summary>The text the box took on focus, or was last committed with: while it still has it, there is nothing to commit.</summary>
+                public string? SettledText;
 
                 private readonly List<Triangle> restMarkers = new List<Triangle>();
                 private int[] restGaps = Array.Empty<int>();
@@ -1232,6 +1297,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     pendingRestCaret = null;
 
                     string edit = CommittedText();
+                    SettledText = edit;
 
                     if (Text == edit)
                         return;

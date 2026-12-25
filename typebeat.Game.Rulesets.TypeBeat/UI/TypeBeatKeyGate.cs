@@ -9,9 +9,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
     /// <summary>
     /// One key press as the playfield's key handler reads it: the key, the framework's repeat flag,
     /// the modifiers held, and the word-level gesture the user's CURRENT bindings resolve it to
-    /// (<see cref="TypeBeatInputManager.ResolveGesture"/>), before any shadowing.
+    /// (<see cref="TypeBeatInputManager.ResolveGesture"/>), before any shadowing. <see cref="IsLetterOnLayout"/>
+    /// says whether the player's own layout has a letter on a key that carries a mark on the US one
+    /// (the Russian 'ё' left of the 1); only a Polyglot play asks.
     /// </summary>
-    public readonly record struct TypeBeatKeyPress(Key Key, bool Repeat, bool Shift, bool Control, bool Alt, bool Super, TypeBeatAction? Gesture);
+    public readonly record struct TypeBeatKeyPress(Key Key, bool Repeat, bool Shift, bool Control, bool Alt, bool Super, TypeBeatAction? Gesture, bool IsLetterOnLayout = false);
 
     /// <summary>
     /// What the gate knows about the PLAY before the engine is advanced to a press: the input mods,
@@ -53,8 +55,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 AllowWrongInput: engine.AllowWrongInput,
                 RetypeSelection: retypeSelection,
                 IsLineComplete: engine.IsLineComplete,
-                ManualNewlines: engine.ManualNewlines,
-                NewlineOnTypedLetter: engine.NewlineOnTypedLetter);
+                ManualNewlines: engine.PlayerClosesTheLine,
+                NewlineOnTypedLetter: engine.NewlineOnTypedLetter || engine.CaretStaysOnFinishedLine);
     }
 
     /// <summary>What the key handler does with a press (see <see cref="TypeBeatKeyGate"/>).</summary>
@@ -144,6 +146,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// </summary>
         public static bool TypesHere(TypeBeatKeyPlay play, Key key)
             => TypingKeys.AlwaysSwallowed(key) || ((play.Literate || play.UsesJapaneseRomaji) && TypingKeys.IsPunctuationPosition(key));
+
+        /// <summary>
+        /// Whether a press ends the hold another key keeps open: one that types, or that the play uses (a gesture, a
+        /// backspace, Enter). A volume or media key, Caps Lock, an arrow or a shortcut leaves the hold alone.
+        /// <paramref name="typesOnLayout"/> is whether the player's own layout has a character of the lyrics on the key,
+        /// which decides for the letters and, where marks are no cells, for the punctuation positions. What an IME makes of
+        /// a key shows only later, so there every key of the text block counts. Modifiers never get here (see the key handler).
+        /// </summary>
+        public static bool EndsAHold(TypeBeatKeyRoute route, bool typesOnLayout)
+        {
+            var (play, press) = (route.Play, route.Press);
+
+            if (route.Gesture != null || press.Key is Key.BackSpace or Key.Enter or Key.KeypadEnter)
+                return true;
+
+            if (!TypingKeys.CommitsText(press.Key) || press.Super || (press.Control && !press.Alt))
+                return false;
+
+            return play.UsesIme || play.Literate || typesOnLayout || (TypesHere(play, press.Key) && press.Key is < Key.A or > Key.Z);
+        }
 
         private static TypeBeatKeyRoute? imeComposition(TypeBeatKeyPlay play, TypeBeatKeyPress press)
         {
@@ -265,8 +287,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             if (route.Gesture == TypeBeatAction.SelectBackToTypo)
                 return TypeBeatKeyOutcome.SelectBackToTypo;
 
+            // One press gives up one line: held down, it would go on through the lines after it.
             if (route.Gesture == TypeBeatAction.SkipLine)
-                return TypeBeatKeyOutcome.SkipLine;
+                return route.Press.Repeat ? TypeBeatKeyOutcome.Swallow : TypeBeatKeyOutcome.SkipLine;
 
             return null;
         }
@@ -309,10 +332,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             //
             // The newline space stays on the KEY (backlog 383): whether it is taken decides
             // whether the press falls through, and only the engine can answer that, now.
+            //
+            // A key still held from before (the space that skipped the last word, the Enter that
+            // closed the line before) closes nothing: one press is one newline.
             var key = route.Press.Key;
 
             if (line.ManualNewlines && (key == Key.Space || key == Key.Enter || key == Key.KeypadEnter))
-                return TypeBeatKeyOutcome.NewLine;
+                return route.Press.Repeat ? TypeBeatKeyOutcome.Swallow : TypeBeatKeyOutcome.NewLine;
 
             // AND BY TYPING (the typed-through era bit): a typeable letter hands the line on
             // here rather than falling through to the global bindings, so the caret can be
@@ -372,15 +398,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         }
 
         /// <summary>
-        /// What a Polyglot play swallows as a character key, unchanged since backlog 331, where it
-        /// was "the key would type with the punctuation surface open" on the US table: every
+        /// What a Polyglot play swallows as a character key: since backlog 331, "the key would type
+        /// with the punctuation surface open" on the US table, which is every
         /// letter and digit (top row or keypad) and the spacebar, the punctuation positions that
         /// carry a supported mark on either legend, and of the three with a mark on only one, the
-        /// legend that has it (the brackets unshifted, the tilde shifted).
+        /// legend that has it (the brackets unshifted, the tilde shifted). Any key that is a letter
+        /// on the player's own layout is swallowed as well.
         /// </summary>
         private static bool polyglotSwallows(TypeBeatKeyPress press)
         {
-            if (TypingKeys.AlwaysSwallowed(press.Key))
+            if (TypingKeys.AlwaysSwallowed(press.Key) || press.IsLetterOnLayout)
                 return true;
 
             switch (press.Key)

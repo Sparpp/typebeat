@@ -827,6 +827,37 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
             private static bool movedBy(BackingVocal[] from, BackingVocal[] to, double shift)
                 => from.Zip(to).All(p => !Moved(p.Second.StartTime - p.First.StartTime - shift) && !Moved(p.Second.EndTime - p.First.EndTime - shift));
 
+            /// <summary>
+            /// The backing vocals of <paramref name="from"/> that <paramref name="to"/> still has, each with what it became: the
+            /// one of its text that is where <paramref name="shift"/> takes it, else the next one of its text.
+            /// </summary>
+            private static (BackingVocal[] From, BackingVocal[] To) stillThere(BackingVocal[] from, BackingVocal[] to, double shift)
+            {
+                var left = to.ToList();
+                var pairs = new (BackingVocal From, BackingVocal? To)[from.Length];
+
+                for (int i = 0; i < from.Length; i++)
+                    pairs[i] = (from[i], take(w => w.Text == from[i].Text && movedBy(new[] { from[i] }, new[] { w }, shift)));
+
+                for (int i = 0; i < from.Length; i++)
+                    pairs[i].To ??= take(w => w.Text == from[i].Text);
+
+                var kept = pairs.Where(p => p.To != null).ToArray();
+                return (kept.Select(p => p.From).ToArray(), kept.Select(p => p.To!.Value).ToArray());
+
+                BackingVocal? take(Predicate<BackingVocal> match)
+                {
+                    int at = left.FindIndex(match);
+
+                    if (at < 0)
+                        return null;
+
+                    var word = left[at];
+                    left.RemoveAt(at);
+                    return word;
+                }
+            }
+
             private void compareBacking(ReviewMatch match)
             {
                 var from = uploadLinesOf(match).SelectMany(l => l.BackingVocals).ToArray();
@@ -834,8 +865,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
 
                 double shift = onlyWordsMoved(match) ? mapShift : mapShift + match.OwnShift;
 
-                if (history && from.Length == to.Length && !movedBy(from, to, shift))
-                    lineNote(match.Run.Upload, match.Run.UploadCount, $"backing vocals {(Moved(shift) && (movedBy(from, to, 0) || movedBy(from, to, mapShift)) ? left_behind : "re-timed")}");
+                // With others added or removed beside them, only the ones that are still there can have moved.
+                var (was, now) = !history || from.Length == to.Length ? (from, to) : stillThere(from, to, shift);
+
+                if (history && !movedBy(was, now, shift))
+                    lineNote(match.Run.Upload, match.Run.UploadCount, $"backing vocals {(Moved(shift) && (movedBy(was, now, 0) || movedBy(was, now, mapShift)) ? left_behind : "re-timed")}");
 
                 if (BackingVocals.SpellOut(from) != BackingVocals.SpellOut(to))
                 {

@@ -22,8 +22,10 @@ using typebeat.Game.Beatmaps.Drawables.Cards;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.Containers;
+using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Online.Placeholders;
 using typebeat.Game.Overlays.BeatmapListing;
 using typebeat.Game.Resources.Localisation.Web;
 using osuTK;
@@ -87,6 +89,7 @@ namespace typebeat.Game.Overlays
             filterControl.TypingStarted = onTypingStarted;
             filterControl.SearchStarted = onSearchStarted;
             filterControl.SearchFinished = onSearchFinished;
+            filterControl.SearchFailed = onSearchFailed;
         }
 
         protected override void LoadComplete()
@@ -98,6 +101,14 @@ namespace typebeat.Game.Overlays
             // the filter control searches again on every user change, a sign-out to a guest included (the
             // listing is a public read), so the previous user's results are always stale here.
             apiUser.BindValueChanged(_ => Schedule(() => replaceResultsAreaContent(Empty())));
+        }
+
+        protected override void PopIn()
+        {
+            base.PopIn();
+
+            if (filterControl.RefreshOldResults())
+                ScrollFlow.ScrollToStart();
         }
 
         public void ShowWithSearch(string query)
@@ -143,6 +154,8 @@ namespace typebeat.Game.Overlays
         private void onSearchStarted()
         {
             cancellationToken?.Cancel();
+            awaitingFirstPage = true;
+            firstPageFailed = false;
 
             previewTrackManager.StopAnyPlaying(this);
 
@@ -153,6 +166,8 @@ namespace typebeat.Game.Overlays
         private void onSearchFinished(BeatmapListingFilterControl.SearchResult searchResult)
         {
             cancellationToken?.Cancel();
+            awaitingFirstPage = false;
+            firstPageFailed = false;
 
             var newCards = createCardsFor(searchResult.Results);
 
@@ -183,6 +198,31 @@ namespace typebeat.Game.Overlays
                     loaded.ForEach(p => p.FadeIn(200, Easing.OutQuint));
                 }, (cancellationToken = new CancellationTokenSource()).Token);
             }
+        }
+
+        private void onSearchFailed(bool firstPage)
+        {
+            // The cards already shown stay, and the page is asked for again after a pause for as long as the list is scrolled to its end.
+            if (!firstPage)
+            {
+                nextFetchTime = Time.Current + time_after_failed_fetch;
+                return;
+            }
+
+            // The cards of the previous search do not answer this one.
+            awaitingFirstPage = false;
+            firstPageFailed = true;
+            cancellationToken?.Cancel();
+            replaceResultsAreaContent(new ClickablePlaceholder(UserProfileOverlayStrings.CouldNotLoadSection, FontAwesome.Solid.Sync)
+            {
+                Anchor = Anchor.TopCentre,
+                Origin = Anchor.TopCentre,
+                Action = () =>
+                {
+                    Loading.Show();
+                    filterControl.FetchNextPage();
+                }
+            });
         }
 
         private IEnumerable<BeatmapCard> createCardsFor(IEnumerable<APIBeatmapSet> beatmapSets) => beatmapSets.Select(set => BeatmapCard.Create(set, filterControl.CardSize.Value).With(c =>
@@ -292,7 +332,24 @@ namespace typebeat.Game.Overlays
 
         private const double time_between_fetches = 500;
 
+        /// <summary>
+        /// The pause before a page that failed is asked for again.
+        /// </summary>
+        private const double time_after_failed_fetch = 5000;
+
         private double lastFetchDisplayedTime;
+
+        private double nextFetchTime;
+
+        /// <summary>
+        /// The search has no results to add to: its first page failed, and waits for the player to ask again.
+        /// </summary>
+        private bool firstPageFailed;
+
+        /// <summary>
+        /// A new search is on its way, with the cards of the previous one still there: their end is not this one's.
+        /// </summary>
+        private bool awaitingFirstPage;
 
         protected override void Update()
         {
@@ -301,7 +358,10 @@ namespace typebeat.Game.Overlays
             const int pagination_scroll_distance = 500;
 
             bool shouldShowMore = panelLoadTask?.IsCompleted != false
+                                  && !firstPageFailed
+                                  && !awaitingFirstPage
                                   && Time.Current - lastFetchDisplayedTime > time_between_fetches
+                                  && Time.Current > nextFetchTime
                                   && (ScrollFlow.ScrollableExtent > 0 && ScrollFlow.IsScrolledToEnd(pagination_scroll_distance));
 
             if (shouldShowMore)

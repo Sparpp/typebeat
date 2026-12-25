@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
@@ -554,6 +555,38 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
+        /// The watcher's connection drops, and the play ends before it is back. The server has nothing to
+        /// send for a play that is over, so the watch used to hold at its newest frame for good. It ends
+        /// instead, and the user's next play is watched as any other.
+        /// </summary>
+        [TestCase(SpectatedUserState.Passed)]
+        [TestCase(SpectatedUserState.Quit)]
+        public void TestAPlayThatEndsWhileTheWatcherIsDisconnectedEndsTheWatch(SpectatedUserState how)
+        {
+            var first = stream().Take(6).ToArray();
+
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            AddStep("user plays the start of line 0", () => spectatorClient.SendFrames(streaming_user_id, first));
+
+            loadSpectatorScreen();
+            waitForPlayer();
+            AddUntilStep("watcher holds at the newest frame", () => waitingOnFrames && frameStableTime >= first[^1].Time);
+
+            AddStep("the watcher's connection drops", () => ((IStatefulUserHubClient)spectatorClient).DisconnectRequested());
+            AddUntilStep("disconnected", () => !spectatorClient.IsConnected.Value);
+            AddStep("the play ends meanwhile", () => spectatorClient.SendEndPlay(streaming_user_id, how));
+            AddAssert("still in the player", () => Stack.CurrentScreen is SoloSpectatorPlayer);
+
+            AddStep("the connection comes back", () => spectatorClient.Reconnect());
+            AddUntilStep("back on the spectator screen", () => Stack.CurrentScreen is SoloSpectatorScreen);
+            AddAssert("the user is not playing any more", () => spectatorClient.WatchedUserStates[streaming_user_id].State, () => Is.EqualTo(SpectatedUserState.Quit));
+
+            AddStep("user starts another play", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            AddStep("user plays the start", () => spectatorClient.SendFrames(streaming_user_id, first));
+            waitForPlayer();
+        }
+
+        /// <summary>
         /// A bundle with no frames is not one the game sends, and has no time to place its statistics
         /// header at: the live score (the multiplayer leaderboard's) ignores it rather than throwing on
         /// the update thread, and follows the stream on.
@@ -762,6 +795,162 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
+        /// A play begun while the connection is away is streamed from when it is back, like one it dropped
+        /// under (<see cref="TestAPlayWhoseConnectionDropsStreamsOnAsANewSession"/>).
+        /// </summary>
+        [Test]
+        public void TestAPlayBegunWhileDisconnectedIsStreamedOnceConnected()
+        {
+            var (own, stream) = addOwnClient();
+            GameplayState state = null!;
+
+            AddStep("the connection drops", () => ((IStatefulUserHubClient)own()).DisconnectRequested());
+            AddUntilStep("disconnected", () => !own().IsConnected.Value);
+            AddStep("begin playing", () =>
+            {
+                state = localGameplayState(out var score);
+                own().BeginPlaying(null, state, score);
+            });
+            AddWaitStep("give the client time to react", 5);
+            AddAssert("not streaming", () => !own().IsStreaming);
+            AddStep("play while disconnected", () => own().HandleFrame(new TypeBeatReplayFrame(700, 'a')));
+
+            AddStep("the connection comes back", () => own().Reconnect());
+            AddUntilStep("streaming", () => own().IsStreaming);
+            AddStep("the play goes on", () => own().HandleFrame(new TypeBeatReplayFrame(950, 'b')));
+            AddUntilStep("streamed from there", () => stream, () => Is.EqualTo(new[] { "began", "b@950" }));
+
+            AddStep("the play ends", () => own().EndPlaying(null, state));
+            AddUntilStep("its session was ended", () => stream, () => Is.EqualTo(new[] { "began", "b@950", "ended" }));
+        }
+
+        /// <summary>
+        /// The begin of a play whose connection drops during the call fails late, once the play is being
+        /// streamed again on the next connection: that failure is of the old connection and stops nothing.
+        /// </summary>
+        [Test]
+        public void TestALateFailureToBeginDoesNotStopAResumedStream()
+        {
+            var (own, stream) = addOwnClient();
+            var answer = new TaskCompletionSource<bool>();
+
+            AddStep("begin playing, without an answer yet", () =>
+            {
+                var state = localGameplayState(out var score);
+                own().BeginAnswer = answer.Task;
+                own().BeginPlaying(null, state, score);
+            });
+            AddUntilStep("the server was asked", () => own().BeginAnswer == null);
+
+            AddStep("the connection drops", () => ((IStatefulUserHubClient)own()).DisconnectRequested());
+            AddUntilStep("not streaming", () => !own().IsStreaming);
+            AddStep("the connection comes back", () => own().Reconnect());
+            AddUntilStep("streaming again", () => own().IsStreaming);
+
+            AddStep("the first begin fails", () => answer.SetResult(false));
+            AddWaitStep("give the client time to react", 10);
+            AddStep("the play goes on", () => own().HandleFrame(new TypeBeatReplayFrame(950, 'b')));
+            AddUntilStep("still streamed", () => stream, () => Is.EqualTo(new[] { "began", "b@950" }));
+        }
+
+        /// <summary>
+        /// A play the server itself refused is not begun again when the connection drops and comes back.
+        /// </summary>
+        [Test]
+        public void TestARefusedPlayIsNotBegunAgain()
+        {
+            var (own, stream) = addOwnClient();
+
+            AddStep("begin playing, and be refused", () =>
+            {
+                var state = localGameplayState(out var score);
+                own().BeginAnswer = Task.FromResult(false);
+                own().BeginPlaying(null, state, score);
+            });
+            AddUntilStep("not streaming", () => own().BeginAnswer == null && !own().IsStreaming);
+
+            AddStep("the connection drops", () => ((IStatefulUserHubClient)own()).DisconnectRequested());
+            AddUntilStep("disconnected", () => !own().IsConnected.Value);
+            AddWaitStep("give the client time to react", 5);
+            AddStep("the connection comes back", () => own().Reconnect());
+            AddWaitStep("give the client time to react", 10);
+            AddAssert("nothing was begun", () => stream, () => Is.Empty);
+        }
+
+        /// <summary>
+        /// A play begun while the last one still waits for its score to be submitted is streamed as any other: the last one is ended
+        /// by then, and its own end, which comes late, does not touch the new one.
+        /// </summary>
+        [Test]
+        public void TestAPlayBegunBeforeTheLastOneEndedIsStreamed()
+        {
+            var (own, stream) = addOwnClient();
+            GameplayState first = null!;
+            GameplayState second = null!;
+
+            AddStep("play the first", () =>
+            {
+                first = localGameplayState(out var score);
+                own().BeginPlaying(null, first, score);
+                own().HandleFrame(new TypeBeatReplayFrame(700, 'a'));
+            });
+            AddStep("begin the second", () =>
+            {
+                second = localGameplayState(out var score);
+                own().BeginPlaying(null, second, score);
+                own().HandleFrame(new TypeBeatReplayFrame(600, 'b'));
+            });
+            AddUntilStep("the first was ended and the second is streamed", () => stream, () => Is.EqualTo(new[] { "began", "a@700", "ended", "began", "b@600" }));
+
+            AddStep("the first ends late", () => own().EndPlaying(null, first));
+            AddStep("the second goes on", () => own().HandleFrame(new TypeBeatReplayFrame(950, 'c')));
+            AddUntilStep("still streamed", () => stream, () => Is.EqualTo(new[] { "began", "a@700", "ended", "began", "b@600", "c@950" }));
+
+            AddStep("the second ends", () => own().EndPlaying(null, second));
+            AddUntilStep("its session was ended", () => stream, () => Is.EqualTo(new[] { "began", "a@700", "ended", "began", "b@600", "c@950", "ended" }));
+        }
+
+        /// <summary>
+        /// Adds a spectator client whose begins the test can answer, and collects what the server would be sent of the
+        /// local user's plays (the test client loops it back).
+        /// </summary>
+        private (Func<AnsweringSpectatorClient> Client, List<string> Stream) addOwnClient()
+        {
+            AnsweringSpectatorClient own = null!;
+            var stream = new List<string>();
+
+            AddStep("add a client", () =>
+            {
+                Add(own = new AnsweringSpectatorClient());
+                own.OnUserBeganPlaying += (_, _) => stream.Add("began");
+                own.OnNewFrames += (_, bundle) => stream.AddRange(bundle.Frames.Select(f => $"{(char)(f.MouseX ?? 0)}@{f.Time}"));
+                own.OnUserFinishedPlaying += (_, _) => stream.Add("ended");
+            });
+            AddUntilStep("loaded", () => own.IsLoaded);
+
+            return (() => own, stream);
+        }
+
+        private partial class AnsweringSpectatorClient : TestSpectatorClient
+        {
+            /// <summary>The answer to the next begin, in place of beginning it.</summary>
+            public Task<bool>? BeginAnswer;
+
+            protected override Task<bool> BeginPlayingInternal(long? scoreToken, SpectatorState state)
+            {
+                // As the game's client does.
+                if (!IsConnected.Value)
+                    return Task.FromResult(false);
+
+                if (BeginAnswer is not Task<bool> answer)
+                    return base.BeginPlayingInternal(scoreToken, state);
+
+                BeginAnswer = null;
+                return answer;
+            }
+        }
+
+        /// <summary>
         /// A bundle never holds more than 31 frames, however fast they come: the client sends its pending
         /// frames as soon as there are more than <c>max_pending_frames</c> (30) of them. typebeat-web keeps a
         /// live play's bundles for late watchers only while each holds at most that many (its
@@ -807,7 +996,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// The recorder records a frame only for a keystroke, so it STREAMS a tick (and never records
         /// one) whenever the stream has gone <see cref="TypeBeatReplayRecorder.STREAM_TICK_INTERVAL_MS"/>
         /// without a frame, stamped <see cref="TypeBeatReplayRecorder.STREAM_TICK_LAG_MS"/> behind the
-        /// play, and only once the run's header is out.
+        /// play. The stream has a header of its own ahead of the first key, so that there are ticks from the start.
         /// </summary>
         [Test]
         public void TestTheRecorderStreamsTicksWhileThePlayerIsNotTyping()
@@ -848,7 +1037,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddUntilStep("streaming", () => recorder.IsLoaded && spectatorClient.IsStreaming);
 
-            advanceTo(clock, 400, "nothing before the first key, not even a tick");
+            advanceTo(clock, 10, "the header, once the song runs");
+            advanceTo(clock, 509, "no tick within the interval of the header");
+            advanceTo(clock, 510, "a tick at 260");
+            AddAssert("nothing is recorded yet", () => recorded.Replay.Frames, () => Is.Empty);
 
             AddStep("type 'a' at 500", () => recorder.RecordInput('a', 500));
 
@@ -862,13 +1054,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("end the play", () => spectatorClient.EndPlaying(null, state));
 
-            AddUntilStep("the whole stream arrived", () => received, () => Has.Count.EqualTo(6));
+            AddUntilStep("the whole stream arrived", () => received, () => Has.Count.EqualTo(11));
 
             AddAssert("the stream: the header, the keys, and a tick in each pause", () => received.Select(describe),
-                () => Is.EqualTo(new[] { "CONFIG@500", "CONFIG_EXTENDED@500", "a@500", "TICK@750", "b@1250", "TICK@1500" }));
+                () => Is.EqualTo(new[]
+                {
+                    "CONFIG@10", "CONFIG_EXTENDED@10", "CONFIG_THIRD@10", "TICK@260",
+                    "CONFIG@500", "CONFIG_EXTENDED@500", "CONFIG_THIRD@500", "a@500", "TICK@750", "b@1250", "TICK@1500"
+                }));
 
             AddAssert("the recorded replay has no tick", () => recorded.Replay.Frames.OfType<TypeBeatReplayFrame>().Select(f => describe(f.ToLegacy(state.Beatmap))),
-                () => Is.EqualTo(new[] { "CONFIG@500", "CONFIG_EXTENDED@500", "a@500", "b@1250" }));
+                () => Is.EqualTo(new[] { "CONFIG@500", "CONFIG_EXTENDED@500", "CONFIG_THIRD@500", "a@500", "b@1250" }));
 
             AddStep("clean up", () =>
             {
@@ -880,9 +1076,38 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             {
                 TypeBeatReplayFrame.CONFIG => $"CONFIG@{frame.Time}",
                 TypeBeatReplayFrame.CONFIG_EXTENDED => $"CONFIG_EXTENDED@{frame.Time}",
+                TypeBeatReplayFrame.CONFIG_THIRD => $"CONFIG_THIRD@{frame.Time}",
                 TypeBeatReplayFrame.STREAM_TICK => $"TICK@{frame.Time}",
                 char c => $"{c}@{frame.Time}",
             };
+        }
+
+        /// <summary>
+        /// The same for a stream that opens ahead of the first key: the watcher starts at once and is carried through the
+        /// intro, and the header that comes with the first key changes nothing.
+        /// </summary>
+        [Test]
+        public void TestTheIntroIsWatchedBeforeTheFirstKey()
+        {
+            var keys = pausedStream().ToArray();
+            double firstKey = keys[0].Time;
+            var intro = keys.Take(2).Select(f => new LegacyReplayFrame(0, f.MouseX, f.MouseY, f.ButtonState))
+                            .Concat(new[] { 250d, 500, 750 }.Where(t => t <= firstKey).Select(t => new TypeBeatReplayFrame(t, TypeBeatReplayFrame.STREAM_TICK).ToLegacy(new TypeBeatBeatmap())))
+                            .ToArray();
+
+            playStraight(pausedStream);
+
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            loadSpectatorScreen();
+
+            AddStep("nothing typed yet", () => spectatorClient.SendFrames(streaming_user_id, intro));
+            waitForPlayer();
+            AddUntilStep("the watcher is in the intro", () => waitingOnFrames && frameStableTime >= intro.Last().Time);
+
+            AddStep("user plays", () => spectatorClient.SendFrames(streaming_user_id, keys));
+            AddStep("user passes", () => spectatorClient.SendEndPlay(streaming_user_id, SpectatedUserState.Passed));
+
+            assertSameAccountAsStraightPlayback();
         }
 
         /// <summary>
@@ -983,6 +1208,54 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }
             else
                 waitForPlayer();
+
+            AddStep("user quits", () => spectatorClient.SendEndPlay(streaming_user_id));
+            AddStep("forget the server", () => ((DummyAPIAccess)API).HandleRequest = null);
+        }
+
+        /// <summary>
+        /// The mapper updates the map after this client has already looked it up once (an earlier watch,
+        /// a room): the local copy is held to the version the server has now, not to the one it had then.
+        /// </summary>
+        [TestCase(true, 951761)]
+        [TestCase(false, 951762)]
+        public void TestTheLocalCopyMustMatchAMapUpdatedSinceItWasLookedUp(bool localCopyUpdatedToo, int onlineId)
+        {
+            BeatmapInfo copy = null!;
+            string serverChecksum = null!;
+            bool lookedUp = false;
+
+            AddStep("save a copy of the map", () => copy = saveMap(onlineId));
+            AddStep("the server has the version before the update", () =>
+            {
+                serverChecksum = localCopyUpdatedToo ? "the version before the update" : copy.MD5Hash;
+
+                ((DummyAPIAccess)API).HandleRequest = request =>
+                {
+                    if (request is not GetBeatmapsRequest lookup || !lookup.BeatmapIds.Contains(onlineId))
+                        return false;
+
+                    lookup.TriggerSuccess(new GetBeatmapsResponse
+                    {
+                        Beatmaps = new List<APIBeatmap> { new APIBeatmap { OnlineID = onlineId, Checksum = serverChecksum } },
+                    });
+
+                    return true;
+                };
+            });
+
+            AddStep("look the map up", () => beatmapLookupCache.GetBeatmapAsync(onlineId).ContinueWith(_ => lookedUp = true));
+            AddUntilStep("looked up", () => lookedUp);
+            AddStep("the mapper updates it", () => serverChecksum = localCopyUpdatedToo ? copy.MD5Hash : "the version after the update");
+
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, onlineId));
+            loadSpectatorScreen();
+            AddStep("user plays the start", () => spectatorClient.SendFrames(streaming_user_id, stream().Take(4)));
+
+            if (localCopyUpdatedToo)
+                waitForPlayer();
+            else
+                assertStillWaitingOnTheSpectatorScreen("the outdated copy is not watched on");
 
             AddStep("user quits", () => spectatorClient.SendEndPlay(streaming_user_id));
             AddStep("forget the server", () => ((DummyAPIAccess)API).HandleRequest = null);

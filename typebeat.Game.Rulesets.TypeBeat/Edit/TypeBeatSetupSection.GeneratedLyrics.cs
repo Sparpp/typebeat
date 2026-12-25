@@ -63,8 +63,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 if (OriginalLyricGenerator.HasOriginalScript(content, Beatmap.Metadata.Language))
                     provided = content;
             }
-            var targets = TypeBeatEditorOperations.OrderedLines(Beatmap);
-            var snapshot = targets.Select(h => h.Line).ToArray();
+            var snapshot = TypeBeatEditorOperations.OrderedLines(Beatmap).Select(h => h.Line).ToArray();
             BeatmapLanguage language = Beatmap.Metadata.Language;
             string artist = string.IsNullOrWhiteSpace(Beatmap.Metadata.ArtistUnicode) ? Beatmap.Metadata.Artist : Beatmap.Metadata.ArtistUnicode;
             string title = string.IsNullOrWhiteSpace(Beatmap.Metadata.TitleUnicode) ? Beatmap.Metadata.Title : Beatmap.Metadata.TitleUnicode;
@@ -104,44 +103,35 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                     cancellation.Token.ThrowIfCancellationRequested();
 
-                    Schedule(() =>
+                    int added = await whenMapIsFree(() =>
                     {
-                        if (cancellation.IsCancellationRequested)
-                            return;
-
                         bool sameSong = Beatmap.Metadata.Language == language && (language == BeatmapLanguage.Japanese
                                         || Beatmap.Metadata.Artist == romanizedArtist && Beatmap.Metadata.Title == romanizedTitle
                                         && Beatmap.Metadata.ArtistUnicode == unicodeArtist && Beatmap.Metadata.TitleUnicode == unicodeTitle);
-                        int added = sameSong
-                            ? TypeBeatEditorOperations.AddGeneratedOriginals(Beatmap, targets, snapshot, originals, replaceExisting: provided != null)
+                        return sameSong
+                            ? TypeBeatEditorOperations.AddGeneratedOriginals(Beatmap, snapshot, originals, replaceExisting: provided != null)
                             : 0;
+                    }, cancellation.Token).ConfigureAwait(false);
 
-                        progress.State = added > 0 ? ProgressNotificationState.Completed : ProgressNotificationState.Cancelled;
-                        progress.Text = added > 0 ? $"Added original lyrics to {added} lines"
-                            : provided != null ? "The lyrics file didn't match"
-                            : language == BeatmapLanguage.Japanese ? "No romaji could be converted. Check the lyric text, or enter original lyrics manually"
-                            : "No lyrics found";
-                    });
+                    progress.State = added > 0 ? ProgressNotificationState.Completed : ProgressNotificationState.Cancelled;
+                    progress.Text = added > 0 ? $"Added original lyrics to {added} lines"
+                        : provided != null ? "The lyrics file didn't match"
+                        : language == BeatmapLanguage.Japanese ? "No romaji could be converted. Check the lyric text, or enter original lyrics manually"
+                        : "No lyrics found";
                 }
                 catch (OperationCanceledException)
                 {
-                    Schedule(() =>
-                    {
-                        progress.State = ProgressNotificationState.Cancelled;
-                        progress.Text = cancellation.IsCancellationRequested ? "Lyric generation cancelled" : "Lyric lookup timed out. Try again";
-                    });
+                    progress.State = ProgressNotificationState.Cancelled;
+                    progress.Text = cancellation.IsCancellationRequested ? "Lyric generation cancelled" : "Lyric lookup timed out. Try again";
                 }
                 catch (Exception e)
                 {
-                    Schedule(() =>
-                    {
-                        progress.State = ProgressNotificationState.Cancelled;
-                        progress.Text = $"Couldn't generate original lyrics: {e.Message}";
-                    });
+                    progress.State = ProgressNotificationState.Cancelled;
+                    progress.Text = $"Couldn't generate original lyrics: {e.Message}";
                 }
                 finally
                 {
-                    Schedule(() => generatingLyrics = false);
+                    generatingLyrics = false;
                 }
             });
         }

@@ -18,6 +18,7 @@ using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit.Submission;
+using typebeat.Game.Screens.ImportLyrics;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
@@ -124,6 +125,66 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(Encoding.UTF8.GetString(saved), Does.Contain("ReviewEdits: some-notes"));
             Assert.That(Encoding.UTF8.GetString(readAllBytes(archive.GetStream("map.osu"))), Does.Not.Contain("ReviewEdits"));
+        }
+
+        /// <summary>
+        /// The lyric import's placeholder creator becomes the uploader, the only creator the server takes.
+        /// A creator the mapper typed is never replaced.
+        /// </summary>
+        [TestCase(LyricImportExtensions.PLACEHOLDER_CREATOR, "Some Mapper", "Some Mapper")]
+        [TestCase(LyricImportExtensions.PLACEHOLDER_CREATOR, null, LyricImportExtensions.PLACEHOLDER_CREATOR)]
+        [TestCase("Somebody Else", "Some Mapper", "Somebody Else")]
+        public void OnlyThePlaceholderCreatorBecomesTheUploader(string creator, string? uploader, string expected)
+        {
+            using var storage = new TemporaryNativeStorage($"submission-export-{Guid.NewGuid()}");
+
+            var beatmap = buildBeatmap();
+            beatmap.Metadata.Author = new RealmUser { Username = creator };
+
+            var setInfo = buildSetInfo(storage, beatmap, beatmapOnlineId: 555, out _);
+
+            using var package = new MemoryStream();
+            new SubmissionBeatmapExporter(storage, new PutBeatmapSetResponse { BeatmapSetId = 777, BeatmapIds = new[] { 555u } }, uploader).ExportToStream(setInfo, package, null);
+            package.Seek(0, SeekOrigin.Begin);
+            using var archive = new ZipArchiveReader(package);
+
+            Assert.That(decode(Encoding.UTF8.GetString(readAllBytes(archive.GetStream("map.osu")))).Metadata.Author.Username, Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// An update sent from a copy that never had a file (downloaded without its video, or older than the
+        /// vocals the server added) leaves that file online. What the mapper removed is still removed.
+        /// </summary>
+        [TestCase("video.mp4,vocals.ogg", "a.osu", "video.mp4,vocals.ogg", Description = "a tag edit")]
+        [TestCase("Video.MP4", "a.osu", "Video.MP4", Description = "the difficulty names it in another case")]
+        [TestCase("old.mp4,old.jpg,b.osu", "a.osu", "", Description = "nothing names them any more")]
+        [TestCase("BG.jpg", "bg.jpg", "", Description = "renamed by case alone")]
+        [TestCase("vocals.ogg", "audio.mp3", "", Description = "the vocals of the previous audio")]
+        [TestCase("vocals.wav,old.mp3", "a.osu", "", Description = "the audio was swapped for a file already online")]
+        [TestCase("vocals.wav", "vocals.ogg", "", Description = "the package has its own vocals")]
+        public void FilesTheLocalCopyNeverHadStayOnline(string onlineOnly, string changed, string expected)
+        {
+            string[] changedFiles = changed.Split(',');
+            string[] packaged = new[] { "a.osu", "audio.mp3", "bg.jpg" }.Union(changedFiles).ToArray();
+            var inUse = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "audio.mp3", "bg.jpg", "video.mp4" };
+
+            Assert.That(SubmissionBeatmapExporter.MissingLocally(onlineOnly.Split(','), packaged, changedFiles, inUse),
+                Is.EqualTo(expected.Split(',', StringSplitOptions.RemoveEmptyEntries)));
+        }
+
+        [Test]
+        public void AVideoTheSetLacksIsStillInUse()
+        {
+            using var storage = new TemporaryNativeStorage($"submission-export-{Guid.NewGuid()}");
+
+            var setInfo = buildSetInfo(storage, buildBeatmap(), beatmapOnlineId: 555, out byte[] osuBytes);
+            string withVideo = Encoding.UTF8.GetString(osuBytes).Replace("[Lyrics]", $"[Events]{Environment.NewLine}Video,0,\"video.mp4\"{Environment.NewLine}{Environment.NewLine}[Lyrics]");
+            string hash = writeToFileStore(storage, Encoding.UTF8.GetBytes(withVideo));
+            setInfo.Beatmaps[0].BeatmapSet = setInfo;
+            setInfo.Beatmaps[0].Hash = hash;
+            setInfo.Files.Single(f => f.Filename == "map.osu").File.Hash = hash;
+
+            Assert.That(new SubmissionBeatmapExporter(storage, new PutBeatmapSetResponse()).FilesInUse(setInfo), Does.Contain("video.mp4"));
         }
 
         [TestCase(-1, -1, 0, -1)]

@@ -133,7 +133,7 @@ namespace typebeat.Game.Beatmaps
         public string OnlineMD5Hash { get; set; } = string.Empty;
 
         /// <summary>
-        /// The last time of a local modification (via the editor).
+        /// The last time of a local modification (via the editor). Cleared once the online version is this one.
         /// </summary>
         public DateTimeOffset? LastLocalUpdate { get; set; }
 

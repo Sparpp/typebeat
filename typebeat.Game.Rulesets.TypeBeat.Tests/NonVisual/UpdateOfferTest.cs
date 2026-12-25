@@ -86,6 +86,78 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void AnAddedDifficultyOffersUpdate()
+        {
+            var beatmap = installed();
+            var set = beatmap.BeatmapSet!;
+
+            lookUp(set, v1, md5, BeatmapOnlineStatus.Ranked);
+            Assert.That(set.AllBeatmapsUpToDate, Is.True, "a server that does not say which difficulties there are offers nothing");
+
+            lookUp(set, v1, md5, BeatmapOnlineStatus.Ranked, 11);
+            Assert.That(set.AllBeatmapsUpToDate, Is.True);
+
+            lookUp(set, v2, md5, BeatmapOnlineStatus.Ranked, 12, 11);
+            Assert.That(set.AllBeatmapsUpToDate, Is.False);
+
+            lookUp(set, v2, md5, BeatmapOnlineStatus.Ranked);
+            Assert.That(set.AllBeatmapsUpToDate, Is.False, "an answer that does not say keeps the offer");
+
+            set.Beatmaps.Add(new BeatmapInfo { OnlineID = 12, BeatmapSet = set });
+            Assert.That(set.AllBeatmapsUpToDate, Is.True, "the updated copy has it");
+        }
+
+        [Test]
+        public void ADifficultyTakenOutOnlineOffersNothing()
+        {
+            var set = installed().BeatmapSet!;
+            set.Beatmaps.Add(new BeatmapInfo { OnlineID = 12, BeatmapSet = set });
+            set.RecordOnlineDifficulties(new[] { 11 });
+
+            Assert.That(set.AllBeatmapsUpToDate, Is.True);
+        }
+
+        [Test]
+        public void AnAddedDifficultyIsNotOfferedOverThePlayersOwnWork()
+        {
+            var edited = withAddedOnline();
+            edited.Status = BeatmapOnlineStatus.LocallyModified;
+            Assert.That(edited.AllBeatmapsUpToDate, Is.True, "edited here");
+
+            var wentBack = withAddedOnline();
+            wentBack.KeepsOnlineIds = true;
+            Assert.That(wentBack.AllBeatmapsUpToDate, Is.True, "went back to a version");
+
+            var unsubmitted = withAddedOnline();
+            unsubmitted.Beatmaps.Add(new BeatmapInfo { OnlineID = -1, LastLocalUpdate = v2, BeatmapSet = unsubmitted });
+            Assert.That(unsubmitted.AllBeatmapsUpToDate, Is.True, "has a difficulty that is not online");
+
+            static BeatmapSetInfo withAddedOnline()
+            {
+                var set = installed().BeatmapSet!;
+                set.RecordOnlineDifficulties(new[] { 11, 12 });
+                Assert.That(set.AllBeatmapsUpToDate, Is.False);
+                return set;
+            }
+        }
+
+        [Test]
+        public void ADifficultyDeletedHereIsNotOfferedAgain()
+        {
+            // What BeatmapManager.DeleteDifficultyImmediately leaves behind: the other difficulties, unchanged, and the status.
+            var set = installed().BeatmapSet!;
+            set.Status = BeatmapOnlineStatus.LocallyModified;
+
+            lookUp(set, v1, md5, BeatmapOnlineStatus.Ranked, 11, 12);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(set.AllBeatmapsUpToDate, Is.True);
+                Assert.That(set.HasLocalEdits, Is.True);
+            });
+        }
+
+        [Test]
         public void ADifficultyNeverLookedUpIsUpToDate()
         {
             // lazer's rule: no online metadata (LastOnlineUpdate null) reads as matching, whatever the hashes say.
@@ -187,7 +259,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>Runs the real metadata lookup against a fixed server answer.</summary>
-        private static void lookUp(BeatmapSetInfo set, DateTimeOffset onlineVersion, string onlineMd5, BeatmapOnlineStatus status)
+        private static void lookUp(BeatmapSetInfo set, DateTimeOffset onlineVersion, string onlineMd5, BeatmapOnlineStatus status, params int[] onlineDifficulties)
         {
             var source = new FixedSource(new OnlineBeatmapMetadata
             {
@@ -197,6 +269,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 LastUpdated = onlineVersion,
                 BeatmapStatus = status,
                 BeatmapSetStatus = status,
+                SetBeatmapIDs = onlineDifficulties.Length > 0 ? onlineDifficulties : null,
             });
 
             using var lookup = new BeatmapUpdaterMetadataLookup(source, new FixedSource(null));

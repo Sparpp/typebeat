@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using typebeat.Game.Graphics.Fonts;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -8,6 +9,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.UserInterface;
@@ -15,6 +17,7 @@ using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Platform;
+using osu.Framework.Screens;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.OSD;
 using typebeat.Game.Rulesets;
@@ -179,10 +182,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             => dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
 
         [BackgroundDependencyLoader]
-        private void load(AudioManager audio, IRulesetConfigCache? configCache)
+        private void load(AudioManager audio, IRulesetConfigCache? configCache, LyricFontManager? fontManager)
         {
             if (configCache?.GetConfigFor(new TypeBeatRuleset()) is TypeBeatRulesetConfigManager config)
                 dependencies.CacheAs(config);
+
+            // Originals and backing words are shown in their own script, which the game's fonts may lack (as in LyricStage).
+            fontManager?.EnsureCoverage(EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>().Select(h => h.Line).SelectMany(l =>
+                (l.Original ?? string.Empty).Concat(l.Units.SelectMany(u => u.Original ?? string.Empty))
+                                            .Concat(l.UnromanisedWords.SelectMany(w => w.Original))
+                                            .Concat(l.BackingVocals.SelectMany(w => w.Text))));
 
             state.SnapToCaret.BindTo(timingSettings.SnapToCaret);
 
@@ -235,6 +244,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // end instead (backlog 336). Live, because the track can finish loading after this.
             TypeBeatEditorOperations.SetTrackLengthSource(EditorBeatmap, () => editorClock.LoadedTrackLength);
 
+            seekingOrStopped = editorClock.SeekingOrStopped.GetBoundCopy();
+            seekingOrStopped.BindValueChanged(e => replaySought |= e.NewValue);
+
             // CanPaste tracks whether the clipboard currently holds one of our timing payloads
             // (parse once per content change, not per frame). CanCopy is kept fresh in Update.
             clipboard.Content.BindValueChanged(content =>
@@ -275,7 +287,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// replaced), so there is no per-object event to read the changed location from: the two
         /// shapes are diffed instead.
         /// </summary>
-        private List<(double Time, string Tag)>? historyMarkers;
+        private List<MapMarker>? historyMarkers;
 
         public bool OnPressed(KeyBindingPressEvent<PlatformAction> e)
         {
@@ -293,6 +305,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 if (active == null)
                     return false;
+
+                state.DropSection();
 
                 // On the backing track it selects the line's backing words instead (backlog 446).
                 if (state.BackingTrackSelected)
@@ -348,65 +362,71 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// Fired once the restored state has been applied. With a photograph in hand this pans the
         /// fine-timing strip to the earliest place the two states disagree, which is the edit being
         /// undone. The CARET is left alone: an undo is not a seek. States that are identical, or a
-        /// state change that no undo/redo press armed, do nothing.
+        /// state change that no undo/redo press armed, do nothing, and nor does a change that is already in view.
         /// </summary>
         private void onHistoryStateChanged()
         {
-            if (historyMarkers is not List<(double Time, string Tag)> before)
+            if (historyMarkers is not List<MapMarker> before)
                 return;
 
             historyMarkers = null;
 
-            if (earliestDifference(before, mapMarkers()) is double at)
-                state.RequestViewSnap(at);
+            var after = mapMarkers();
+            var changed = before.Except(after).Concat(after.Except(before)).ToList();
+
+            if (changed.Count > 0 && !inView(changed))
+                state.RequestViewSnap(changed.Min(m => m.Time));
         }
 
         /// <summary>
-        /// The whole sheet as timed, tagged markers: one per line (its text and window) and one per
-        /// word (its text, end and subdivisions). Two markers compare equal only when nothing about
+        /// Whether the strip shows one of the <paramref name="changed"/> places, clear of the line list. A word counts by the
+        /// time it is sung for, a line by its two edges, and only when none of its words changed.
+        /// </summary>
+        private bool inView(IReadOnlyCollection<MapMarker> changed)
+        {
+            var (from, to) = detailPanel.TimesInView;
+            var words = changed.Where(m => !m.OfLine).ToList();
+
+            return words.Count > 0
+                ? words.Any(m => m.Time <= to && m.End >= from)
+                : changed.Any(m => (m.Time >= from && m.Time <= to) || (m.End >= from && m.End <= to));
+        }
+
+        /// <summary>One line, word or backing word of the sheet, with all there is to change about it in <paramref name="Tag"/>.</summary>
+        private readonly record struct MapMarker(double Time, double End, string Tag, bool OfLine = false);
+
+        /// <summary>
+        /// The whole sheet as timed, tagged markers: one per line (its text, original and window), one per
+        /// word (its text, original, end, subdivisions, letter splits, pauses and holds), one per word still without a romanisation
+        /// and one per backing word. Two markers compare equal only when nothing about
         /// that line or word moved or was retyped, so the symmetric difference of two snapshots is
         /// exactly the set of places an edit touched.
         /// </summary>
-        private List<(double Time, string Tag)> mapMarkers()
+        private List<MapMarker> mapMarkers()
         {
-            var markers = new List<(double Time, string Tag)>();
+            var markers = new List<MapMarker>();
 
             foreach (var hitObject in TypeBeatEditorOperations.OrderedLines(EditorBeatmap))
             {
                 var line = hitObject.Line;
-                markers.Add((line.StartTime, $"L|{line.RawText}|{line.EndTime}|{line.SingEndTime}"));
+                markers.Add(new MapMarker(line.StartTime, line.EndTime, $"L|{line.RawText}|{line.Original}|{line.SingEndTime}", OfLine: true));
 
                 foreach (var unit in line.Units)
-                    markers.Add((unit.StartTime, $"U|{unit.Text}|{unit.EndTime}|{string.Join(',', unit.SyllableBoundaries)}"));
+                {
+                    string holds = string.Join(',', unit.Objects.Holds.Select(h => $"{h.Char} {h.StartTime} {h.EndTime} {string.Join(' ', h.Ticks)}"));
+
+                    markers.Add(new MapMarker(unit.StartTime, unit.EndTime, $"U|{unit.Text}|{string.Join(',', unit.SyllableBoundaries)}|{string.Join(',', unit.SyllableSplits)}"
+                                                 + $"|{string.Join(',', unit.Pauses)}|{holds}|{unit.Original}|{string.Join(',', unit.OriginalSplits)}"));
+                }
+
+                foreach (var word in line.UnromanisedWords)
+                    markers.Add(new MapMarker(word.StartTime, word.EndTime, $"R|{word}"));
+
+                foreach (var word in line.BackingVocals)
+                    markers.Add(new MapMarker(word.StartTime, word.EndTime, $"B|{word}"));
             }
 
             return markers;
-        }
-
-        /// <summary>
-        /// The earliest time carried by a marker present in one snapshot and not the other, or null
-        /// when the two describe the same sheet (a metadata-only undo, say, which has no location).
-        /// </summary>
-        private static double? earliestDifference(List<(double Time, string Tag)> before, List<(double Time, string Tag)> after)
-        {
-            var beforeSet = new HashSet<(double, string)>(before);
-            var afterSet = new HashSet<(double, string)>(after);
-
-            double? earliest = null;
-
-            foreach (var marker in before)
-            {
-                if (!afterSet.Contains(marker))
-                    earliest = earliest is double known ? Math.Min(known, marker.Time) : marker.Time;
-            }
-
-            foreach (var marker in after)
-            {
-                if (!beforeSet.Contains(marker))
-                    earliest = earliest is double known ? Math.Min(known, marker.Time) : marker.Time;
-            }
-
-            return earliest;
         }
 
         #endregion
@@ -429,7 +449,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         ///
         /// <para>SCOPE. The pass times the mapper's selection: a multi-line section from the line
         /// list, or the single selected line, and within a single selected line a word-block
-        /// selection narrows it to that run of words. A ctrl-picked selection with gaps is filled in
+        /// selection narrows it to that run of words, also when the line was not selected itself but is
+        /// the one the playhead is on. A ctrl-picked selection with gaps is filled in
         /// (the pass covers the contiguous span from its first line to its last), because taps are
         /// inherently continuous in time. With NOTHING selected the scope is the WHOLE SHEET, which
         /// is the fresh-paste case: paste lyrics, press Time, tap the song through.</para>
@@ -457,6 +478,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return;
             }
 
+            // The pass works on a copy of the lines, so text still being typed has to be in the map before it is taken.
+            // Leaving the box does that also for a word that was emptied, which CommitPendingText holds back.
+            GetContainingFocusManager()?.ChangeFocus(null);
+
             var ordered = TypeBeatEditorOperations.OrderedLines(EditorBeatmap);
 
             if (ordered.Count == 0)
@@ -464,6 +489,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             var lines = ordered.Select(o => o.Line).ToList();
             var section = state.SelectedLinesInOrder(ordered);
+
+            // Picking words of the line the playhead is on does not select that line.
+            if (section.Count == 0 && state.ActiveLine.Value is TypeBeatHitObject active && ordered.Contains(active)
+                && (state.BackingTrackSelected
+                    ? state.SelectedBackingInOrder(active.Line.BackingVocals.Count).Length > 0
+                    : state.SelectedUnitsInOrder(active.Line.Units.Count).Length > 0))
+                section.Add(active);
 
             int firstLine = 0;
             int lastLine = ordered.Count - 1;
@@ -477,10 +509,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 lastUnit = lines[lastLine].Units.Count - 1;
 
                 // A word-block selection inside one line narrows the pass to that run of words.
-                if (firstLine == lastLine && state.ActiveLine.Value == section[0] && state.SelectedUnitIndices.Count > 0)
+                if (firstLine == lastLine && state.ActiveLine.Value == section[0]
+                    && state.SelectedUnitsInOrder(lines[firstLine].Units.Count) is { Length: > 0 } words)
                 {
-                    firstUnit = state.SelectedUnitIndices.Min();
-                    lastUnit = state.SelectedUnitIndices.Max();
+                    firstUnit = words[0];
+                    lastUnit = words[^1];
                 }
             }
 
@@ -535,6 +568,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // The scope hides whole lines only: the typed words of a scoped line stay in view as the reference.
             tapOverlay.Begin(lines, queue, startFrom, new TapScope(ordered, firstLine, 0, lastLine, lines[lastLine].Units.Count - 1));
         }
+
+        public override void OnExiting(ScreenExitEvent e)
+        {
+            base.OnExiting(e);
+
+            // Text still being typed is a change like any other, so leaving asks whether to save it, as the setup screen's boxes do.
+            if (!state.ReadOnly.Value)
+                CommitPendingText();
+        }
+
+        public override void CommitPendingText()
+        {
+            // Nothing can be typed before the content is in place.
+            if (lineList is not { IsLoaded: true } || detailPanel is not { IsLoaded: true })
+                return;
+
+            lineList.CommitPendingText();
+            detailPanel.CommitPendingText();
+        }
+
+        public override bool IsTyping => lineList is { IsLoaded: true, IsTyping: true } || detailPanel is { IsLoaded: true, IsTyping: true };
 
         public override void Copy()
         {
@@ -635,10 +689,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return;
             }
 
-            double time = editorClock.CurrentTime;
+            insertAtPlayhead(lines.Lines[0]);
+        }
 
-            if (TypeBeatEditorOperations.InsertCopiedLine(EditorBeatmap, time, lines.Lines[0]) is TypeBeatHitObject added)
-                state.SelectedLine.Value = added;
+        /// <summary>
+        /// Clone (Ctrl+D by default). One line goes in again at the playhead, also with that line still selected, where a
+        /// paste would put it over itself. Everything else is copied and pasted.
+        /// </summary>
+        public override void Clone()
+        {
+            if (tapOverlay.Active || state.ReadOnly.Value)
+                return;
+
+            Copy();
+
+            if (clipboardLines is { CarriesText: true, Lines.Count: 1 } lines)
+                insertAtPlayhead(lines.Lines[0]);
+            else
+                Paste();
+        }
+
+        private void insertAtPlayhead(LyricTimingClipboard.LineTimings source)
+        {
+            if (TypeBeatEditorOperations.InsertCopiedLine(EditorBeatmap, editorClock.CurrentTime, source) is TypeBeatHitObject added)
+                state.SelectLine(added);
             else
                 showStatus("A line already starts at the playhead");
         }
@@ -650,23 +724,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// </summary>
         private void pasteLinesOnto(IReadOnlyList<TypeBeatHitObject> selected, LyricTimingClipboard.LineTimingsPayload lines)
         {
+            if (rowsFor(selected, lines) is { } targets)
+                TypeBeatEditorOperations.PasteLine(EditorBeatmap, targets, lines);
+        }
+
+        /// <summary>
+        /// The rows copied lines go onto: the <paramref name="selected"/> ones, or from a single one on as many as there
+        /// are copied lines. Null, with a message, when the map ends before that.
+        /// </summary>
+        private IReadOnlyList<TypeBeatHitObject>? rowsFor(IReadOnlyList<TypeBeatHitObject> selected, LyricTimingClipboard.LineTimingsPayload lines)
+        {
             int count = lines.Lines.Count;
 
-            if (selected.Count == 1 && count > 1)
-            {
-                var ordered = TypeBeatEditorOperations.OrderedLines(EditorBeatmap);
-                int first = ordered.IndexOf(selected[0]);
+            if (selected.Count != 1 || count <= 1)
+                return selected;
 
-                if (first + count > ordered.Count)
-                {
-                    showStatus($"Select {count} lines in a row");
-                    return;
-                }
+            var ordered = TypeBeatEditorOperations.OrderedLines(EditorBeatmap);
+            int first = ordered.IndexOf(selected[0]);
 
-                selected = ordered.Skip(first).Take(count).ToList();
-            }
+            if (first + count <= ordered.Count)
+                return ordered.Skip(first).Take(count).ToList();
 
-            TypeBeatEditorOperations.PasteLine(EditorBeatmap, selected, lines);
+            showStatus($"Select {count} lines in a row");
+            return null;
         }
 
         /// <summary>
@@ -674,7 +754,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// was built for: a line payload lays its timing over the target lines' OWN words
         /// (<see cref="TypeBeatEditorOperations.PasteLineTimings"/>, the repeated-chorus workflow) and
         /// ignores any text it carries; a unit run re-times from the first selected word (<see cref="retimeUnitRun"/>).
-        /// Line targets are the multi-selection, else the active line.
+        /// Line targets are the multi-selection, else the active line and, for several copied lines, those after it.
         /// </summary>
         public override void PasteTimings()
         {
@@ -691,8 +771,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     ? TypeBeatEditorOperations.OrderedLines(EditorBeatmap).Where(state.MultiSelectedLines.Contains).ToList()
                     : state.ActiveLine.Value is TypeBeatHitObject single ? new List<TypeBeatHitObject> { single } : new List<TypeBeatHitObject>();
 
-                TypeBeatEditorOperations.PasteLineTimings(EditorBeatmap, targets, lines);
+                pasteLineTimings(targets, lines);
             }
+        }
+
+        private void pasteLineTimings(IReadOnlyList<TypeBeatHitObject> targets, LyricTimingClipboard.LineTimingsPayload lines)
+        {
+            if (lines.Lines.All(line => line.Units.Count == 0))
+                state.Refuse();
+            else if (rowsFor(targets, lines) is { } rows)
+                TypeBeatEditorOperations.PasteLineTimings(EditorBeatmap, rows, lines);
         }
 
         /// <summary>
@@ -716,6 +804,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // words take the selection.
             if (result.Landed && pastedOnto != state.ActiveLine.Value)
             {
+                state.DropSection();
                 state.SelectedLine.Value = pastedOnto;
                 updateActiveLine();
 
@@ -752,6 +841,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             {
                 case WordPasteOutcome.Inserted:
                     // The inserted run shows where it went.
+                    state.DropSection();
                     state.SelectUnitRange(result.FirstIndex, result.FirstIndex + result.Count - 1);
                     break;
 
@@ -804,6 +894,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return;
             }
 
+            state.DropSection();
             state.SelectBackingTrack();
 
             foreach (int i in pasted)
@@ -914,13 +1005,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (lineListSidebar.IsLoaded)
                 detailPanel.ControlsInset = Math.Max(0, lineListSidebar.CoveredWidth);
 
-            // Auto-pause for line/word replay.
-            if (state.ReplayStopTime is double stop && editorClock.IsRunning && editorClock.CurrentTime >= stop)
-            {
-                editorClock.Stop();
-                state.ReplayStopTime = null;
-            }
-
+            updateReplay();
             updateNoteTicks();
             updateActiveLine();
         }
@@ -1035,12 +1120,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             var ordered = EditorLineSnapshot.For(EditorBeatmap).Lines;
 
-            // Undo/redo replaces every hit object instance: re-bind a stale selection by index.
+            // Undo/redo replaces every hit object instance: re-bind a stale selection to the same line.
             if (state.SelectedLine.Value is TypeBeatHitObject selected && !EditorBeatmap.HitObjects.Contains(selected))
-                state.SelectedLine.Value = ordered.FirstOrDefault(o => o.LineIndex == selected.LineIndex);
+            {
+                var rebound = state.Rebound(ordered, selected);
 
-            // Same rebind for the multi-selection and its range anchor: map stale instances by
-            // index, drop vanished lines.
+                // The second half of a split that was undone: on to the whole line, at the same word.
+                if (rebound == null && LyricEditState.HolderOfWords(ordered, selected) is (TypeBeatHitObject whole, int firstWord))
+                {
+                    if (state.SelectedUnitIndex.Value >= 0)
+                        state.SelectLineAtWord(whole, firstWord + state.SelectedUnitIndex.Value);
+
+                    rebound = whole;
+                }
+
+                state.SelectedLine.Value = rebound;
+            }
+
+            // And the shown line's, whose selected words survive the replacement (below).
+            var shown = state.ActiveLine.Value;
+            var replacement = shown != null && !EditorBeatmap.HitObjects.Contains(shown) ? state.Rebound(ordered, shown) : null;
+
+            var replayed = lineOfReplay(ordered);
+
+            // The list is not scrolled to a line it was at already, only because an undo replaced it.
+            if (lastAutoScrolled != null && !EditorBeatmap.HitObjects.Contains(lastAutoScrolled))
+                lastAutoScrolled = state.Rebound(ordered, lastAutoScrolled);
+
+            // Same rebind for the multi-selection and its range anchor, dropping vanished lines.
             state.RebindMultiSelection(ordered, o => EditorBeatmap.HitObjects.Contains(o));
 
             var active = state.SelectedLine.Value;
@@ -1050,17 +1157,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // A lingering PRIMARY selection is dropped once the song moves onto a different line,
             // so pausing keeps the line you just heard instead of snapping back. A multi-line
             // SECTION survives playback: the mapper marks a section then listens to it before
-            // acting on it, and Escape (or any plain click) is the way to drop it. While paused,
+            // acting on it, and Escape (or any plain click) is the way to drop it. One marked line is
+            // no section, and goes as a selected one does (below). While paused,
             // an explicit selection wins; with none, the playhead line is shown. Only listening to the
             // song (the key that started it is held) is no different from being paused: the playhead
             // stays, so what is selected does too. The first moments of the press count as that already,
-            // as a line dropped then would not come back.
-            bool playing = editorClock.IsRunning && editorClock.HeldFrom == null;
+            // as a line dropped then would not come back. Nor does a replay of a line (the R key), whose pre-roll and
+            // end lie in the lines beside it.
+            bool playing = editorClock.IsRunning && editorClock.HeldFrom == null && replayed == null;
 
             if (ordered.Count > 0 && (active == null || playing))
             {
                 double now = editorClock.HeldFrom ?? editorClock.CurrentTime;
-                var playheadLine = ordered.LastOrDefault(o => o.Line.StartTime <= now) ?? ordered[0];
+                var playheadLine = replayed ?? ordered.LastOrDefault(o => o.Line.StartTime <= now) ?? ordered[0];
 
                 if (playing && active != null && active != playheadLine)
                     state.SelectedLine.Value = null;
@@ -1070,11 +1179,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (state.ActiveLine.Value != active)
             {
+                if (playing && active != null && active != replacement)
+                    state.DropSingleMark(active);
+
                 state.ActiveLine.Value = active;
 
                 // Reset word focus on line change (keeping a word one click on another line asked
-                // for, backlog 343); keep the list following along.
-                state.ResetUnitSelectionFor(active);
+                // for, backlog 343); keep the list following along. The same line after an undo or redo keeps its words.
+                if (active != null && active == replacement)
+                    state.KeepUnitSelectionFor(active);
+                else
+                    state.ResetUnitSelectionFor(active);
 
                 if (active != null && lastAutoScrolled != active)
                 {
@@ -1140,19 +1255,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 case Key.T when line != null:
                 {
                     // Tap-to-time: stamp the focused word (or the first) and advance focus.
+                    if (state.SelectedUnitIndex.Value < 0 && state.IsStampedToEnd(line, gridTime))
+                    {
+                        state.Refuse();
+                        return true;
+                    }
+
                     int index = state.SelectedUnitIndex.Value < 0 ? 0 : state.SelectedUnitIndex.Value;
 
                     if (index < line.Line.Units.Count)
                     {
                         TypeBeatEditorOperations.StampUnitStart(EditorBeatmap, line, index, gridTime);
                         state.SelectUnit(index + 1 < line.Line.Units.Count ? index + 1 : -1);
+
+                        if (index + 1 >= line.Line.Units.Count)
+                            state.NoteStampedToEnd(line, gridTime);
                     }
 
                     return true;
                 }
 
                 case Key.S when line != null && state.SelectedUnitIndex.Value > 0:
-                    TypeBeatEditorOperations.SplitLine(EditorBeatmap, line, state.SelectedUnitIndex.Value);
+                    detailPanel.SplitAtSelectedWord();
                     return true;
 
                 case Key.M when line != null:
@@ -1206,12 +1330,123 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             return true;
         }
 
+        /// <summary>How long after its line a replay (the R key) pauses.</summary>
+        private const double replay_tail = 200;
+
+        // A track lands on the sample at or before the time it is sought to, and the clock may still settle by a few milliseconds.
+        private const double seek_tolerance = 50;
+
+        private double replayFrom;
+
+        // Whether the song has been seen playing since the replay began, and whether it was sought since.
+        private bool replayRunning;
+        private bool replaySought;
+
+        // The line being replayed. Where nothing is selected it also stays the one shown after the replay, until the
+        // playhead leaves the place the replay paused at.
+        private TypeBeatHitObject? replayedLine;
+        private double? replayPausedAt;
+
+        private IBindable<bool> seekingOrStopped = null!;
+
         /// <summary>The R key: plays <paramref name="line"/> from a short pre-roll and pauses just after it ends.</summary>
         private void replayLine(TypeBeatHitObject line)
         {
-            editorClock.Seek(System.Math.Max(0, line.Line.StartTime - 600));
-            state.ReplayStopTime = line.Line.EndTime + 200;
+            replayFrom = Math.Max(0, line.Line.StartTime - 600);
+            editorClock.Seek(replayFrom);
             editorClock.Start();
+
+            replayRunning = replaySought = false;
+            state.ReplayStopTime = line.Line.EndTime + replay_tail;
+            replayedLine = line;
+            replayPausedAt = null;
+        }
+
+        /// <summary>
+        /// Pauses at the end of a replay. A replay that was paused by hand, or left by a seek out of its line or by a tap
+        /// pass, is over: what plays after it plays on.
+        /// </summary>
+        private void updateReplay()
+        {
+            if (state.ReplayStopTime is not double stop)
+                return;
+
+            if (tapOverlay.Active)
+            {
+                endReplay();
+                return;
+            }
+
+            if (!editorClock.IsRunning)
+            {
+                if (replayRunning)
+                    endReplay();
+
+                return;
+            }
+
+            replayRunning = true;
+
+            // A seek, the one the replay begins with too, reaches the clock's time a frame later.
+            if (seekingOrStopped.Value)
+                return;
+
+            if (replaySought)
+            {
+                replaySought = false;
+
+                if (editorClock.CurrentTime < replayFrom - seek_tolerance || editorClock.CurrentTime >= stop - replay_tail - seek_tolerance)
+                {
+                    endReplay();
+                    return;
+                }
+            }
+
+            if (editorClock.CurrentTime >= stop)
+            {
+                editorClock.Stop();
+                state.ReplayStopTime = null;
+
+                if (state.SelectedLine.Value != null)
+                    replayedLine = null;
+            }
+        }
+
+        private void endReplay()
+        {
+            state.ReplayStopTime = null;
+            replayedLine = null;
+        }
+
+        /// <summary>The line a replay is playing, or has just played (see <see cref="replayedLine"/>), or null.</summary>
+        private TypeBeatHitObject? lineOfReplay(IReadOnlyList<TypeBeatHitObject> ordered)
+        {
+            if (replayedLine == null)
+                return null;
+
+            bool paused = !editorClock.IsRunning || editorClock.HeldFrom != null;
+
+            if (state.ReplayStopTime == null && (paused || replayPausedAt != null))
+            {
+                double now = editorClock.HeldFrom ?? editorClock.CurrentTime;
+                replayPausedAt ??= now;
+
+                if (!paused || Math.Abs(now - replayPausedAt.Value) > seek_tolerance)
+                    return replayedLine = null;
+            }
+
+            if (!EditorBeatmap.HitObjects.Contains(replayedLine))
+                replayedLine = state.Rebound(ordered, replayedLine);
+
+            return replayedLine;
+        }
+
+        protected override void PopOut()
+        {
+            base.PopOut();
+
+            // The song may play on while another screen is shown, where nothing pauses it.
+            endReplay();
         }
 
         /// <summary>
@@ -1225,7 +1460,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// word is focused); below that the explicitly selected line. Nothing EXPLICITLY selected
         /// deletes NOTHING: with no selection the active line is merely the one the playhead is
         /// passing through, and a stray Delete must not eat it. Selecting EVERY word of a line and deleting them
-        /// deletes the line, as the format has no wordless one.</para>
+        /// deletes the line, as the format has no wordless one; so does selecting all but a dash with nothing to type.</para>
         ///
         /// <para>Returns whether anything was deleted, so an unhandled press stays available to the
         /// rest of the editor.</para>
@@ -1257,7 +1492,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 if (targets.Length > 0)
                 {
-                    if (targets.Length >= words)
+                    if (targets.Length >= words || TypeBeatEditorOperations.LeavesNothingToType(active.Line, targets))
                     {
                         return () =>
                         {
@@ -1341,7 +1576,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             // The bottom-bar button belongs to the editor, not to this screen: leaving compose just
             // empties the slot. Nothing has to be removed from the game's drawable tree.
-            rulesetAction.Withdraw();
+            // It is not set yet when the editor closes before this screen begins to load.
+            if (rulesetAction.IsNotNull())
+                rulesetAction.Withdraw();
 
             if (changeHandler != null)
                 changeHandler.OnStateChange -= onHistoryStateChanged;

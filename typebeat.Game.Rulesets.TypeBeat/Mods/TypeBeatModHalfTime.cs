@@ -45,6 +45,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         public override bool AlwaysSerializeSetting(string propertyName) => propertyName == nameof(SpeedChange);
 
         /// <summary>See <see cref="TypeBeatModDoubleTime.ApplyToEngine"/>.</summary>
-        public void ApplyToEngine(TypingEngine engine) => engine.WindowScale *= SpeedChange.Value;
+        public void ApplyToEngine(TypingEngine engine)
+        {
+            engine.WindowScale *= SpeedChange.Value;
+            engine.PlaybackRate *= SpeedChange.Value;
+        }
     }
 }

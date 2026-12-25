@@ -15,6 +15,11 @@ namespace typebeat.Game.Localisation
         public static LocalisableString Added(string difficultyName) => new TranslatableString(getKey(@"added"), @"{0} added", difficultyName);
 
         /// <summary>
+        /// "{0} renamed to {1}"
+        /// </summary>
+        public static LocalisableString Renamed(string difficultyName, string newName) => new TranslatableString(getKey(@"renamed"), @"{0} renamed to {1}", difficultyName, newName);
+
+        /// <summary>
         /// "{0} removed"
         /// </summary>
         public static LocalisableString Removed(string difficultyName) => new TranslatableString(getKey(@"removed"), @"{0} removed", difficultyName);

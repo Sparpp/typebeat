@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.ObjectExtensions;
@@ -9,8 +10,10 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input;
 using osu.Framework.Platform;
+using typebeat.Game.Database;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Input;
+using typebeat.Game.Input.Bindings;
 using typebeat.Game.Overlays;
 using osuTK;
 
@@ -46,6 +49,11 @@ namespace typebeat.Game.Graphics.UserInterface
         [Resolved]
         private GameHost gameHost { get; set; } = null!;
 
+        [Resolved]
+        private RealmAccess realm { get; set; } = null!;
+
+        private IDisposable? bindingsSubscription;
+
         [BackgroundDependencyLoader]
         private void load()
         {
@@ -66,6 +74,11 @@ namespace typebeat.Game.Graphics.UserInterface
             base.LoadComplete();
 
             readableKeyCombinationProvider.KeymapChanged += updateState;
+
+            // The key of an action is the player's to change; the other hotkeys are fixed.
+            if (hotkey.GlobalAction != null || hotkey.RulesetAction != null)
+                bindingsSubscription = realm.RegisterForNotifications(r => r.All<RealmKeyBinding>(), (_, _) => updateState());
+
             updateState();
         }
 
@@ -84,6 +97,8 @@ namespace typebeat.Game.Graphics.UserInterface
         protected override void Dispose(bool isDisposing)
         {
             base.Dispose(isDisposing);
+
+            bindingsSubscription?.Dispose();
 
             if (readableKeyCombinationProvider.IsNotNull())
                 readableKeyCombinationProvider.KeymapChanged -= updateState;

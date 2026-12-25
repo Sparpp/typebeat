@@ -222,6 +222,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         }
 
         /// <summary>
+        /// The whole-map rate in words over the same charged time as <see cref="AverageWpm"/>, for lines whose cells are
+        /// not the characters of their text (another script, or letters typed for the player).
+        /// </summary>
+        public static double AverageWpmOfCells(IEnumerable<(LyricLine Line, int Cells)> lines)
+        {
+            int totalCells = 0;
+            double chargedMs = 0;
+            double? previousVocalEnd = null;
+
+            foreach (var (line, cells) in lines.Where(l => l.Cells > 0).OrderBy(l => l.Line.StartTime))
+            {
+                if (previousVocalEnd.HasValue)
+                    chargedMs += Math.Min(Math.Max(0, line.StartTime - previousVocalEnd.Value), max_pause_ms);
+
+                chargedMs += Math.Max(chargedLineMs(line, max_pause_ms), min_line_window_ms);
+                previousVocalEnd = Math.Max(previousVocalEnd ?? line.StartTime, Math.Max(line.StartTime, line.SingEndTime));
+                totalCells += cells;
+            }
+
+            return chargedMs > 0 ? totalCells * 60000.0 / chargedMs / CHARS_PER_WORD : 0;
+        }
+
+        /// <summary>
         /// The pace figures for <paramref name="lines"/>.
         ///
         /// <para><paramref name="literate"/> selects the cell stream, exactly as

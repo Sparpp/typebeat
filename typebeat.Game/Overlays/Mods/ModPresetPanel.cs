@@ -39,6 +39,12 @@ namespace typebeat.Game.Overlays.Mods
 
         private OsuSpriteText? shortcutKeyText;
 
+        /// <summary>
+        /// The preset's mods without those that left the game since it was saved, which are system mods or an <see cref="UnknownMod"/> now:
+        /// a play with one is not submitted, and the mod screen has no button that turns it off.
+        /// </summary>
+        private IEnumerable<Mod> presetMods => Preset.Value.Mods.Where(mod => mod.Type != ModType.System);
+
         public ModPresetPanel(Live<ModPreset> preset)
         {
             Preset = preset;
@@ -95,15 +101,15 @@ namespace typebeat.Game.Overlays.Mods
             // the non-system mod should take precedence.
             // if this assumption is ever broken, this should be reconsidered.
             var selectedSystemMods = selectedMods.Value.Where(mod => mod.Type == ModType.System &&
-                                                                     !mod.IncompatibleMods.Any(t => Preset.Value.Mods.Any(t.IsInstanceOfType)));
+                                                                     !mod.IncompatibleMods.Any(t => presetMods.Any(t.IsInstanceOfType)));
 
             // will also have the side effect of activating the preset (see `updateActiveState()`).
-            selectedMods.Value = Preset.Value.Mods.Concat(selectedSystemMods).ToArray();
+            selectedMods.Value = presetMods.Concat(selectedSystemMods).ToArray();
         }
 
         protected override void Deselect()
         {
-            selectedMods.Value = selectedMods.Value.Except(Preset.Value.Mods).ToArray();
+            selectedMods.Value = selectedMods.Value.Except(presetMods).ToArray();
         }
 
         private void selectedModsChanged()
@@ -116,7 +122,8 @@ namespace typebeat.Game.Overlays.Mods
 
         private void updateActiveState()
         {
-            Active.Value = new HashSet<Mod>(Preset.Value.Mods).SetEquals(selectedMods.Value.Where(mod => mod.Type != ModType.System));
+            var mods = new HashSet<Mod>(presetMods);
+            Active.Value = mods.Count > 0 && mods.SetEquals(selectedMods.Value.Where(mod => mod.Type != ModType.System));
         }
 
         #region Filtering support

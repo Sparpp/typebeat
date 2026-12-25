@@ -115,7 +115,11 @@ namespace typebeat.Game.Online.Chat
             chatClient.ChannelJoined += ch => Schedule(() => joinChannel(ch));
             chatClient.ChannelParted += ch => Schedule(() => leaveChannel(getChannel(ch), false));
             chatClient.NewMessages += msgs => Schedule(() => addMessages(msgs));
-            chatClient.PresenceReceived += () => Schedule(initializeChannels);
+            chatClient.PresenceReceived += () => Schedule(() =>
+            {
+                initializeChannels();
+                fetchMissedMessages();
+            });
             chatClient.RequestPresence();
 
             localUser.BindTo(api.LocalUser);
@@ -244,7 +248,12 @@ namespace typebeat.Game.Online.Chat
 
                 var req = new PostMessageRequest(message);
 
-                req.Success += _ => dequeueAndRun();
+                req.Success += sent =>
+                {
+                    // Usually here already, but not when the connection messages arrive on is down.
+                    target.AddNewMessages(sent);
+                    dequeueAndRun();
+                };
                 req.Failure += exception =>
                 {
                     handlePostException(exception);
@@ -492,6 +501,20 @@ namespace typebeat.Game.Online.Chat
             };
 
             api.Queue(fetchInitialMsgReq);
+        }
+
+        /// <summary>
+        /// Fetches the latest messages of every joined channel again once the connection is back, as nothing sent while it was
+        /// away is sent again.
+        /// </summary>
+        private void fetchMissedMessages()
+        {
+            foreach (var channel in joinedChannels.Where(c => c.Id > 0 && c.MessagesLoaded))
+            {
+                var request = new GetMessagesRequest(channel);
+                request.Success += addMessages;
+                api.Queue(request);
+            }
         }
 
         /// <summary>

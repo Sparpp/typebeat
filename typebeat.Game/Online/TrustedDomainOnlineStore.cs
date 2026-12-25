@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Concurrent;
 using osu.Framework.IO.Stores;
 using osu.Framework.Logging;
 
@@ -22,6 +23,11 @@ namespace typebeat.Game.Online
     {
         private readonly EndpointConfiguration endpoints;
 
+        /// <summary>
+        /// The addresses reported as blocked. The player sees that report, so an address looked up again is not reported again.
+        /// </summary>
+        private readonly ConcurrentDictionary<string, byte> reported = new ConcurrentDictionary<string, byte>();
+
         public TrustedDomainOnlineStore(EndpointConfiguration endpoints)
         {
             this.endpoints = endpoints;
@@ -36,7 +42,9 @@ namespace typebeat.Game.Online
         {
             if (!IsTrusted(url))
             {
-                Logger.Log($@"Blocking resource lookup from external website: {url}", LoggingTarget.Network, LogLevel.Important);
+                if (reported.TryAdd(url, 0))
+                    Logger.Log($@"Blocking resource lookup from external website: {url}", LoggingTarget.Network, LogLevel.Important);
+
                 return string.Empty;
             }
 

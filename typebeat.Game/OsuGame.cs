@@ -28,7 +28,6 @@ using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Input.Handlers.Mouse;
 using osu.Framework.Input.Handlers.Pen;
-using osu.Framework.Input.Handlers.Tablet;
 using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
@@ -117,7 +116,6 @@ namespace typebeat.Game
         public const float SCREEN_EDGE_MARGIN = 12f;
 
         private const double general_log_debounce = 60000;
-        private const string tablet_log_prefix = @"[Tablet] ";
 
         public Toolbar Toolbar { get; private set; }
 
@@ -245,8 +243,6 @@ namespace typebeat.Game
         /// </summary>
         public virtual bool AllowEditing => true;
 
-        private bool tabletLogNotifyOnWarning = true;
-        private bool tabletLogNotifyOnError = true;
         private int generalLogRecentCount;
 
         public OsuGame(string[] args = null)
@@ -254,17 +250,6 @@ namespace typebeat.Game
             this.args = args;
 
             Logger.NewEntry += forwardGeneralLogToNotifications;
-            Logger.NewEntry += forwardTabletLogToNotifications;
-
-            Schedule(() =>
-            {
-                ITabletHandler tablet = Host.AvailableInputHandlers.OfType<ITabletHandler>().SingleOrDefault();
-                tablet?.Tablet.BindValueChanged(_ =>
-                {
-                    tabletLogNotifyOnWarning = true;
-                    tabletLogNotifyOnError = true;
-                }, true);
-            });
         }
 
         #region IOverlayManager
@@ -441,6 +426,21 @@ namespace typebeat.Game
             // Transfer any runtime changes back to configuration file.
             SkinManager.CurrentSkinInfo.ValueChanged += skin => configSkin.Value = skin.NewValue.ID.ToString();
 
+            // Resetting all settings changes only the configuration.
+            configSkin.BindValueChanged(id =>
+            {
+                string current = SkinManager.CurrentSkinInfo.Value.ID.ToString();
+
+                if (id.NewValue == current)
+                    return;
+
+                // The skin editor holds on to the skin it edits, and makes a copy of a built-in one.
+                if (SkinManager.CurrentSkinInfo.Disabled || skinEditor?.State.Value == Visibility.Visible)
+                    configSkin.Value = current;
+                else
+                    SkinManager.SetSkinFromConfiguration(id.NewValue);
+            });
+
             UserPlayingState.BindValueChanged(p =>
             {
                 BeatmapManager.PauseImports = p.NewValue != LocalUserPlayingState.NotPlaying;
@@ -528,6 +528,11 @@ namespace typebeat.Game
                     SearchBeatmapSet(argString);
                     break;
 
+                case LinkAction.FilterBeatmapSetLanguage:
+                    if (link.Argument is SearchLanguage language)
+                        waitForReady(() => beatmapListing, _ => beatmapListing.ShowWithLanguageFilter(language));
+                    break;
+
                 // The website doesn't have these pages (yet), so avoid opening a dead browser tab.
                 case LinkAction.OpenWiki:
                 case LinkAction.OpenChangelog:
@@ -541,7 +546,6 @@ namespace typebeat.Game
                 // Online/social link types are not supported in this build. Surface a notification rather than throwing.
                 case LinkAction.OpenChannel:
                 case LinkAction.FilterBeatmapSetGenre:
-                case LinkAction.FilterBeatmapSetLanguage:
                 case LinkAction.Spectate:
                 case LinkAction.JoinRoom:
                     waitForReady(() => Notifications, _ => Notifications.Post(new SimpleNotification
@@ -699,7 +703,7 @@ namespace typebeat.Game
         /// <summary>
         /// Open a map in the editor with one of its reviews showing: the notifications of a new review, and of answers to the
         /// player's own, land here. The editor opens on the difficulty with the most of the review's flags to show, or any when
-        /// they are on none. A set that is not in the library is left alone.
+        /// they are on none. Of a set that is not in the library, its page opens.
         /// </summary>
         /// <param name="setId">The online id of the reviewed set.</param>
         /// <param name="reviewId">The review to show.</param>
@@ -717,7 +721,7 @@ namespace typebeat.Game
 
             if (set == null)
             {
-                Logger.Log("The reviewed beatmap is not in the library.", LoggingTarget.Information);
+                ShowBeatmapSet(setId);
                 return;
             }
 
@@ -779,6 +783,22 @@ namespace typebeat.Game
             });
             // TODO: We should really be able to use `validScreens: new[] { typeof(Multiplayer) }` here
             // but `PerformFromScreen` doesn't understand nested stacks.
+        }
+
+        /// <summary>
+        /// Join a multiplayer match known by its id: a join from Discord lands here.
+        /// </summary>
+        /// <param name="roomId">The id of the room to join.</param>
+        /// <param name="password">The password to join the room, if any is given.</param>
+        public void PresentMultiplayerMatch(long roomId, string password)
+        {
+            var request = new GetRoomRequest(roomId);
+            request.Success += room => Schedule(() =>
+            {
+                PresentMultiplayerMatch(room, password);
+            });
+            request.Failure += _ => Logger.Log($"Could not join multiplayer room, room could not be found (room ID: {roomId}).", LoggingTarget.Network, LogLevel.Important);
+            API.Queue(request);
         }
 
         /// <summary>
@@ -970,16 +990,29 @@ namespace typebeat.Game
 
         private PerformFromMenuRunner performFromMainMenuTask;
 
-        public void PerformFromScreen(Action<IScreen> action, IEnumerable<Type> validScreens = null)
+        public void PerformFromScreen(Action<IScreen> action, IEnumerable<Type> validScreens = null) => PerformFromScreen(action, validScreens, null);
+
+        /// <inheritdoc cref="PerformFromScreen(Action{IScreen}, IEnumerable{Type})"/>
+        /// <remarks><paramref name="abandoned"/> is called if the action will not be performed after all: the user chose to stay on a screen, or another action took its place.</remarks>
+        internal void PerformFromScreen(Action<IScreen> action, IEnumerable<Type> validScreens, Action abandoned)
         {
             performFromMainMenuTask?.Cancel();
-            Add(performFromMainMenuTask = new PerformFromMenuRunner(action, validScreens, () => ScreenStack.CurrentScreen));
+            Add(performFromMainMenuTask = new PerformFromMenuRunner(action, validScreens, () => ScreenStack.CurrentScreen, abandoned));
         }
+
+        private int exitAttempts;
 
         public override void AttemptExit()
         {
+            int attempt = ++exitAttempts;
+
             // The main menu exit implementation gives the user a chance to interrupt the exit process if needed.
-            PerformFromScreen(menu => menu.Exit(), new[] { typeof(MainMenu) });
+            PerformFromScreen(menu => menu.Exit(), new[] { typeof(MainMenu) }, () =>
+            {
+                // Whoever stays has no use for a restart at the next exit. One that another attempt takes the place of may have asked for it just now.
+                if (attempt == exitAttempts)
+                    CancelRestartOnExit();
+            });
         }
 
         /// <summary>
@@ -1013,11 +1046,22 @@ namespace typebeat.Game
                 Host.Window.DragDrop -= onWindowDragDrop;
 
             Logger.NewEntry -= forwardGeneralLogToNotifications;
-            Logger.NewEntry -= forwardTabletLogToNotifications;
+        }
+
+        private GameHost startingHost;
+        private UnusedTabletSupport unusedTabletSupport;
+
+        protected override Storage CreateStorage(GameHost host, Storage defaultStorage)
+        {
+            startingHost = host;
+            return base.CreateStorage(host, defaultStorage);
         }
 
         protected override IDictionary<FrameworkSetting, object> GetFrameworkConfigDefaults()
         {
+            // The one call the host makes between creating its input handlers and starting them.
+            unusedTabletSupport = new UnusedTabletSupport(startingHost?.AvailableInputHandlers ?? []);
+
             return new Dictionary<FrameworkSetting, object>
             {
                 // General expectation that type!beat starts in fullscreen by default (also gives the most predictable performance).
@@ -1045,6 +1089,7 @@ namespace typebeat.Game
 
             BeatmapManager.PostNotification = n => Notifications.Post(n);
             BeatmapManager.PresentImport = items => PresentBeatmap(items.First().Value);
+            BeatmapManager.PresentDialog = d => Schedule(() => dialogOverlay.Push(d));
 
             BeatmapDownloader.PresentDialog = d => dialogOverlay.Push(d);
             LocalConfig.BindWith(OsuSetting.PreferNoVideo, BeatmapDownloader.PreferNoVideo);
@@ -1427,7 +1472,7 @@ namespace typebeat.Game
             {
                 LocalisableString message;
 
-                if (entry.Exception != null && IsDeployedBuild)
+                if (entry.Exception != null && sentryLogger?.IsReporting == true)
                     message = LocalisableString.Interpolate($"{entry.Message.Truncate(256)}\n\n{NotificationsStrings.ErrorAutomaticallyReported}");
                 else
                     message = entry.Message.Truncate(256);
@@ -1456,55 +1501,6 @@ namespace typebeat.Game
 
             Interlocked.Increment(ref generalLogRecentCount);
             Scheduler.AddDelayed(() => Interlocked.Decrement(ref generalLogRecentCount), general_log_debounce);
-        }
-
-        private void forwardTabletLogToNotifications(LogEntry entry)
-        {
-            if (entry.Level < LogLevel.Important || entry.Target != LoggingTarget.Input || !entry.Message.StartsWith(tablet_log_prefix, StringComparison.OrdinalIgnoreCase))
-                return;
-
-            string message = entry.Message.Replace(tablet_log_prefix, string.Empty);
-
-            if (entry.Level == LogLevel.Error)
-            {
-                if (!tabletLogNotifyOnError)
-                    return;
-
-                tabletLogNotifyOnError = false;
-
-                Schedule(() =>
-                {
-                    Notifications.Post(new SimpleNotification
-                    {
-                        Text = NotificationsStrings.TabletSupportDisabledDueToError(message),
-                        Icon = FontAwesome.Solid.PenSquare,
-                        IconColour = Colours.RedDark,
-                    });
-
-                    // We only have one tablet handler currently.
-                    // The loop here is weakly guarding against a future where more than one is added.
-                    // If this is ever the case, this logic needs adjustment as it should probably only
-                    // disable the relevant tablet handler rather than all.
-                    foreach (var tabletHandler in Host.AvailableInputHandlers.OfType<ITabletHandler>())
-                        tabletHandler.Enabled.Value = false;
-                });
-            }
-            else if (tabletLogNotifyOnWarning)
-            {
-                Schedule(() => Notifications.Post(new SimpleNotification
-                {
-                    Text = NotificationsStrings.EncounteredTabletWarning,
-                    Icon = FontAwesome.Solid.PenSquare,
-                    IconColour = Colours.YellowDark,
-                    Activated = () =>
-                    {
-                        OpenUrlExternally("https://opentabletdriver.net/Tablets", LinkWarnMode.NeverWarn);
-                        return true;
-                    }
-                }));
-
-                tabletLogNotifyOnWarning = false;
-            }
         }
 
         private Task asyncLoadStream;

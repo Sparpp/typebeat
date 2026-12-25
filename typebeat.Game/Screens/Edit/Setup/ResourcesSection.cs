@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -405,6 +406,31 @@ namespace typebeat.Game.Screens.Edit.Setup
 
         private static readonly object sibling_gain_saves_lock = new object();
 
+        /// <summary>What <see cref="adoptSiblingIdentity"/> still has to do for the saves already written, on the update thread.</summary>
+        private static readonly ConcurrentQueue<Action> written_siblings = new ConcurrentQueue<Action>();
+
+        /// <summary>
+        /// Waits on the update thread for the queued sibling saves, then lets the editor's graph take their new files. To be
+        /// called before something else writes the siblings: a queued save would put their old picture, song or metadata back.
+        /// </summary>
+        internal static void FinishSiblingGainSaves()
+        {
+            Task saves;
+
+            lock (sibling_gain_saves_lock)
+                saves = siblingGainSaves;
+
+            // Each save handles its own failures.
+            Task.WhenAny(saves).WaitSafely();
+            adoptWrittenSiblings();
+        }
+
+        private static void adoptWrittenSiblings()
+        {
+            while (written_siblings.TryDequeue(out var adopt))
+                adopt();
+        }
+
         /// <summary>
         /// The task that finishes when this section's latest release has been written into every sibling
         /// (and every earlier release before it), for tests.
@@ -421,9 +447,8 @@ namespace typebeat.Game.Screens.Edit.Setup
         /// difficulty or any other sibling back over an edit made meanwhile.</para>
         ///
         /// <para>Each saved sibling's new identity (the file hash it now points at) is then carried into
-        /// the editor's graph on the update thread, which is what the editor's next save writes back.
-        /// If an editor save landed in between and wrote the old hash back, whose file is gone, the
-        /// row is put back on the file just written.</para>
+        /// the editor's graph on the update thread. An editor save that lands in between keeps the
+        /// stored one (<see cref="BeatmapManager.Save"/>).</para>
         ///
         /// <para>A failure is logged as an error, which the game shows as a notification, and does not
         /// stop the other siblings or a later release.</para>
@@ -463,8 +488,8 @@ namespace typebeat.Game.Screens.Edit.Setup
                             if (saved == null)
                                 continue;
 
-                            var identity = (saved.ID, saved.Hash, saved.MD5Hash);
-                            host.UpdateThread.Scheduler.Add(() => adoptSiblingIdentity(editorSet, identity));
+                            written_siblings.Enqueue(() => adoptSiblingIdentity(editorSet, id));
+                            host.UpdateThread.Scheduler.Add(adoptWrittenSiblings);
                         }
                         catch (Exception e)
                         {
@@ -504,31 +529,25 @@ namespace typebeat.Game.Screens.Edit.Setup
 
         /// <summary>
         /// On the update thread, after a background sibling save: the editor's graph takes the sibling's new
-        /// file identity and the set's new file list from realm, and a row an editor save has meanwhile put
-        /// back on the old, deleted file is pointed at the file the background just wrote.
+        /// file identity and the set's new file list from realm.
         /// </summary>
-        private void adoptSiblingIdentity(BeatmapSetInfo editorSet, (Guid ID, string Hash, string MD5Hash) saved)
+        private void adoptSiblingIdentity(BeatmapSetInfo editorSet, Guid id)
         {
+            // The editor of that graph has closed.
+            if (IsDisposed)
+                return;
+
             realm.Run(r =>
             {
                 // The background committed on its own realm; this one has to catch up to see it.
                 r.Refresh();
 
-                var live = r.Find<BeatmapInfo>(saved.ID);
+                var live = r.Find<BeatmapInfo>(id);
 
                 if (live?.BeatmapSet == null)
                     return;
 
-                if (live.File == null && live.BeatmapSet.Files.Any(f => f.File.Hash == saved.Hash))
-                {
-                    r.Write(_ =>
-                    {
-                        live.Hash = saved.Hash;
-                        live.MD5Hash = saved.MD5Hash;
-                    });
-                }
-
-                var mine = editorSet.Beatmaps.FirstOrDefault(b => b.ID == saved.ID);
+                var mine = editorSet.Beatmaps.FirstOrDefault(b => b.ID == id);
 
                 if (mine != null)
                 {
@@ -719,6 +738,8 @@ namespace typebeat.Game.Screens.Edit.Setup
             if (storyboard.PrimaryVideo == null)
                 return false;
 
+            FinishSiblingGainSaves();
+
             string filename = storyboard.PrimaryVideo.Path;
             var working = currentWorkingBeatmap.Value;
             var targets = working.BeatmapSetInfo.Beatmaps.Where(b => !b.Equals(working.BeatmapInfo))
@@ -797,13 +818,15 @@ namespace typebeat.Game.Screens.Edit.Setup
 
             // An emptied box reads as "no offset"; anything unparseable restores what the map
             // actually carries rather than silently rewriting it to something the user did not type.
-            int offset = 0;
+            double? number = text.Length > 0 ? videoOffsetBox.Number : 0;
 
-            if (text.Length > 0 && !int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out offset))
+            if (number is not (>= int.MinValue and <= int.MaxValue))
             {
                 updateVideoOffsetDisplay();
                 return;
             }
+
+            int offset = (int)number.Value;
 
             if (offset != (int)Math.Round(video.StartTime))
                 ChangeVideoOffset(offset);
@@ -927,13 +950,13 @@ namespace typebeat.Game.Screens.Edit.Setup
             if (!string.IsNullOrWhiteSpace(tagArtist))
             {
                 metadata.ArtistUnicode = tagArtist;
-                metadata.Artist = MetadataUtils.StripNonRomanisedCharacters(metadata.ArtistUnicode);
+                metadata.Artist = MetadataUtils.Romanise(metadata.ArtistUnicode);
             }
 
             if (!string.IsNullOrEmpty(tagTitle))
             {
                 metadata.TitleUnicode = tagTitle;
-                metadata.Title = MetadataUtils.StripNonRomanisedCharacters(metadata.TitleUnicode);
+                metadata.Title = MetadataUtils.Romanise(metadata.TitleUnicode);
             }
         }
 
@@ -945,6 +968,8 @@ namespace typebeat.Game.Screens.Edit.Setup
             Action<BeatmapInfo, WorkingBeatmap, string?> writeNewFilenameTo,
             string? existingFilename = null)
         {
+            FinishSiblingGainSaves();
+
             var current = currentWorkingBeatmap.Value;
             var set = current.BeatmapSetInfo;
 
@@ -997,6 +1022,22 @@ namespace typebeat.Game.Screens.Edit.Setup
                                               .Where(f => SupportedExtensions.VIDEO_EXTENSIONS.Contains(Path.GetExtension(f).ToLowerInvariant())));
             }
 
+            foreach (var target in targets.Where(d => !d.Info.Equals(current.BeatmapInfo)))
+                beatmaps.Save(target.Info, target.Working.GetPlayableBeatmap(target.Info.Ruleset), target.Working.GetSkin(), target.Working.Storyboard);
+
+            ((IWorkingBeatmapCache)beatmaps).Invalidate(set);
+
+            // editor change handler cannot be aware of any file changes or other difficulties having their metadata modified.
+            // for simplicity's sake, trigger a save when changing any resource to ensure the change is correctly saved.
+            // A refused save leaves the open difficulty's file naming the old files, so they stay.
+            if (editor?.Save() == false)
+                return;
+
+            // The vocals were separated from the old song, so they go once no difficulty plays it.
+            if (baseFilename == "audio" && oldFiles.Length > 0 && oldFiles.All(f => f!.File.Hash != set.GetFile(newFilename!)?.File.Hash
+                                                                                    && !difficulties.Any(d => string.Equals(d.Working.Metadata.AudioFile, f.Filename, StringComparison.OrdinalIgnoreCase))))
+                replaced = replaced.Concat(VocalsStem.Filenames);
+
             foreach (string filename in replaced.Distinct(StringComparer.OrdinalIgnoreCase).ToArray())
             {
                 bool stillUsed = difficulties.Any(d =>
@@ -1007,14 +1048,7 @@ namespace typebeat.Game.Screens.Edit.Setup
                     beatmaps.DeleteFile(set, unused);
             }
 
-            foreach (var target in targets.Where(d => !d.Info.Equals(current.BeatmapInfo)))
-                beatmaps.Save(target.Info, target.Working.GetPlayableBeatmap(target.Info.Ruleset), target.Working.GetSkin(), target.Working.Storyboard);
-
             ((IWorkingBeatmapCache)beatmaps).Invalidate(set);
-
-            // editor change handler cannot be aware of any file changes or other difficulties having their metadata modified.
-            // for simplicity's sake, trigger a save when changing any resource to ensure the change is correctly saved.
-            editor?.Save();
         }
 
         private void clearSharedVideos()

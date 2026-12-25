@@ -4,7 +4,7 @@
 namespace typebeat.Game.Updater
 {
     /// <summary>
-    /// Decides whether an in-flight update download has stopped making progress.
+    /// Decides when an update download has stopped arriving.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -15,39 +15,41 @@ namespace typebeat.Game.Updater
     /// watched here is MOVEMENT, not elapsed time.
     /// </para>
     /// <para>
+    /// It counts the bytes that arrive. The percentage velopack reports is no use for that: it moves in steps of three, 6 MB
+    /// of a full package, so a download under about 100 KB a second read as stalled each time. And a stopped download starts
+    /// from zero again, as velopack deletes the partial package.
+    /// </para>
+    /// <para>
     /// This type holds no clock of its own: every method takes the current time in milliseconds from
     /// its caller, which keeps the decision pure and directly testable. Any monotonic millisecond
     /// source will do as long as the caller uses one consistently.
-    /// </para>
-    /// <para>
-    /// Velopack reports download progress as an integer percentage (0 to 100), so the finest movement
-    /// this can see is one percent. The deliberate tradeoff: a connection moving slower than one
-    /// percent per <see cref="STALL_TIMEOUT_MS"/> reads as stalled even though it is technically
-    /// alive. That is acceptable because velopack keeps the partial package on disk, so the attempt
-    /// that follows a stall resumes from where this one stopped rather than starting over. Repeatedly
-    /// tripping the watchdog on a very slow link therefore still converges, whereas hanging forever
-    /// does not.
     /// </para>
     /// </remarks>
     public class DownloadStallWatchdog
     {
         /// <summary>
-        /// How long the reported percentage may sit unchanged before the download counts as stalled.
+        /// How long the download may take over <see cref="MOVEMENT_BYTES"/> before it counts as stalled.
         /// </summary>
         public const double STALL_TIMEOUT_MS = 60_000;
+
+        /// <summary>
+        /// How much has to arrive to count as movement: about 8 KB a second. Slower than that, another try, which goes to the
+        /// other host, is worth more than the hours it would take.
+        /// </summary>
+        public const int MOVEMENT_BYTES = 500_000;
 
         private readonly object stateLock = new object();
 
         private double lastMovementMs;
 
-        /// <summary>
-        /// The last percentage seen. -1 until the first report, so a genuine first report of 0
-        /// still counts as movement.
-        /// </summary>
-        private int lastPercent = -1;
+        /// <summary>What arrived since the last movement.</summary>
+        private long received;
+
+        /// <summary>How many files are arriving, or null before the first one was asked for.</summary>
+        private int? transfers;
 
         /// <summary>
-        /// Starts the watchdog. A download that never reports anything is measured against
+        /// Starts the watchdog. A download that never receives anything is measured against
         /// <paramref name="startMs"/>, so it stalls out rather than waiting indefinitely.
         /// </summary>
         public DownloadStallWatchdog(double startMs)
@@ -55,36 +57,56 @@ namespace typebeat.Game.Updater
             lastMovementMs = startMs;
         }
 
-        /// <summary>
-        /// Feeds a progress report in. Only a CHANGED percentage counts as movement: velopack calls
-        /// the progress callback repeatedly with the same value while bytes trickle in below one
-        /// percent, and treating those as movement would defeat the whole check.
-        /// </summary>
+        /// <summary>A file was asked for. Several can arrive at once.</summary>
+        public void TransferStarted(double nowMs)
+        {
+            lock (stateLock)
+            {
+                if (transfers is null or 0)
+                {
+                    lastMovementMs = nowMs;
+                    received = 0;
+                }
+
+                transfers = (transfers ?? 0) + 1;
+            }
+        }
+
+        /// <summary>A file has arrived, or its transfer failed. Once none is left, the package is being put together or checked, which takes its time.</summary>
+        public void TransferEnded()
+        {
+            lock (stateLock)
+                transfers--;
+        }
+
+        /// <summary>Counts bytes that arrived.</summary>
         /// <remarks>
         /// Reports arrive on velopack's download thread while <see cref="IsStalled"/> is polled from
         /// the update thread, hence the lock.
         /// </remarks>
-        public void ReportProgress(int percent, double nowMs)
+        public void ReportReceived(int bytes, double nowMs)
         {
             lock (stateLock)
             {
-                if (percent == lastPercent)
+                received += bytes;
+
+                if (received < MOVEMENT_BYTES)
                     return;
 
-                lastPercent = percent;
+                received = 0;
                 lastMovementMs = nowMs;
             }
         }
 
         /// <summary>
-        /// Whether more than <see cref="STALL_TIMEOUT_MS"/> has passed since the last movement
-        /// (or since construction, if nothing has moved yet). Exactly at the timeout is not yet
+        /// Whether a file is arriving and more than <see cref="STALL_TIMEOUT_MS"/> has passed since the last movement
+        /// (or since the start, if nothing has moved yet). Exactly at the timeout is not yet
         /// stalled: the boundary belongs to the download.
         /// </summary>
         public bool IsStalled(double nowMs)
         {
             lock (stateLock)
-                return nowMs - lastMovementMs > STALL_TIMEOUT_MS;
+                return transfers != 0 && nowMs - lastMovementMs > STALL_TIMEOUT_MS;
         }
     }
 }

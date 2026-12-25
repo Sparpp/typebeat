@@ -184,6 +184,15 @@ namespace typebeat.Game.Screens.OnlinePlay
 
                         beatmap = await beatmapLookupCache.GetBeatmapAsync(Item.Beatmap.OnlineID).ConfigureAwait(false);
 
+                        // Without an answer the row has no cover and no download button, so ask again for as long as a restart of the site takes.
+                        for (int delay = 3000; beatmap == null && delay <= 48000 && !IsDisposed; delay *= 2)
+                        {
+                            await Task.Delay(delay).ConfigureAwait(false);
+
+                            if (!IsDisposed)
+                                beatmap = await beatmapLookupCache.GetBeatmapAsync(Item.Beatmap.OnlineID).ConfigureAwait(false);
+                        }
+
                         Scheduler.AddOnce(refresh);
                     }
                     catch (Exception e)
@@ -530,7 +539,7 @@ namespace typebeat.Game.Screens.OnlinePlay
                     d.Anchor = Anchor.Centre;
                     d.Origin = Anchor.Centre;
                 })
-                : new PlaylistDownloadButton(beatmap)
+                : new PlaylistDownloadButton(beatmap, Item.Beatmap.MD5Hash)
                 {
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
@@ -634,7 +643,7 @@ namespace typebeat.Game.Screens.OnlinePlay
 
         private sealed partial class PlaylistDownloadButton : BeatmapDownloadButton
         {
-            private readonly IBeatmapInfo beatmap;
+            private readonly string checksum;
 
             [Resolved]
             private BeatmapManager beatmapManager { get; set; } = null!;
@@ -644,10 +653,11 @@ namespace typebeat.Game.Screens.OnlinePlay
 
             private const float width = 50;
 
-            public PlaylistDownloadButton(IBeatmapInfo beatmap)
+            public PlaylistDownloadButton(IBeatmapInfo beatmap, string itemChecksum)
                 : base(beatmap.BeatmapSet)
             {
-                this.beatmap = beatmap;
+                // The version the room plays. The looked up map may still be the one from before its last update.
+                checksum = string.IsNullOrEmpty(itemChecksum) ? beatmap.MD5Hash : itemChecksum;
 
                 Size = new Vector2(width, 30);
                 Alpha = 0;
@@ -671,7 +681,7 @@ namespace typebeat.Game.Screens.OnlinePlay
 
                     case DownloadState.LocallyAvailable:
                         // Perform a local query of the beatmap by beatmap checksum, and reset the state if not matching.
-                        if (beatmapManager.QueryBeatmap(b => b.MD5Hash == beatmap.MD5Hash) == null)
+                        if (beatmapManager.QueryBeatmap(b => b.MD5Hash == checksum) == null)
                             State.Value = DownloadState.NotDownloaded;
                         else
                         {

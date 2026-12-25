@@ -1,15 +1,18 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Framework.Testing;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.UI;
+using typebeat.Game.Skinning;
 using typebeat.Game.Tests.Visual;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
@@ -62,12 +65,41 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
         }
 
+        /// <summary>The skin editor opens on the HUD's own layer, which is not inside the playfield, and offers the counter there too.</summary>
+        [Test]
+        public void TestTheWpmCounterFollowsThePlayOnTheHudLayer()
+        {
+            TypeBeatWpmCounter wpm = null!;
+
+            AddStep("put a counter on the HUD's layer", () =>
+                Player.HUDOverlay.ChildrenOfType<SkinnableContainer>()
+                      .Single(c => c.Lookup.Lookup == GlobalSkinnableContainers.MainHUDComponents && c.Lookup.Ruleset != null)
+                      .Add(wpm = new TypeBeatWpmCounter()));
+
+            AddUntilStep("it follows", () => wpm.MeasuredWpm > 0 && wpm.MeasuredWpm == playfield.Engine.LiveRollingWpm);
+        }
+
+        /// <summary>The numbers above the lyrics go and come with the rest of the interface.</summary>
+        [Test]
+        public void TestHiddenInterfaceHidesTheCountersToo()
+        {
+            TypeBeatHudOverlay counters() => playfield.ChildrenOfType<TypeBeatHudOverlay>().Single();
+
+            AddUntilStep("the counters are shown", () => counters().Alpha == 1 && counters().ChildrenOfType<TypeBeatWpmCounter>().Any());
+
+            AddStep("never show the interface", () => LocalConfig.SetValue(OsuSetting.HUDVisibilityMode, HUDVisibilityMode.Never));
+            AddUntilStep("they are hidden", () => counters().Alpha, () => Is.Zero);
+
+            AddStep("always show it", () => LocalConfig.SetValue(OsuSetting.HUDVisibilityMode, HUDVisibilityMode.Always));
+            AddUntilStep("they are back", () => counters().Alpha, () => Is.EqualTo(1));
+        }
+
         [Test]
         public void TestAutoplayPlaysPerfectly()
         {
             AddAssert("replay attached", () => Player.DrawableRuleset.ReplayScore != null);
             AddAssert("replay has one press per typeable cell", () =>
-                Player.DrawableRuleset.ReplayScore!.Replay.Frames.Cast<Replays.TypeBeatReplayFrame>().Count(f => !f.IsConfigExtended) == 4);
+                Player.DrawableRuleset.ReplayScore!.Replay.Frames.Cast<Replays.TypeBeatReplayFrame>().Count(f => !f.IsConfigExtended && !f.IsConfigThird) == 4);
 
             // Backlog 363: autoplay carries its grouping era in two extended headers (ahead of the
             // first press and of the last), since attaching a replay clears the live engine's.

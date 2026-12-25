@@ -36,6 +36,11 @@ namespace typebeat.Game.Screens.Footer
         public const int BUTTON_WIDTH = 86;
 
         /// <summary>
+        /// The same for a button in one of two columns (see <see cref="Column"/>): enough for its icon and text.
+        /// </summary>
+        public const int BUTTON_WIDTH_IN_TWO_COLUMNS = 48;
+
+        /// <summary>
         /// If this footer button controls the visibility of an overlay, it will be bound to this bindable.
         /// </summary>
         public readonly Bindable<Visibility> OverlayState = new Bindable<Visibility>();
@@ -120,6 +125,30 @@ namespace typebeat.Game.Screens.Footer
                 barContainer.Shear = -shear;
             }
         }
+
+        private int? column;
+
+        /// <summary>
+        /// Which of two columns the button stands in, on a screen that has more of them than fit below each other: the one at the edge
+        /// of the screen (0) or the one beside it (1). Null for the one column there is otherwise.
+        /// </summary>
+        public int? Column
+        {
+            get => column;
+            set
+            {
+                column = value;
+                Width = value == null ? BUTTON_WIDTH : BUTTON_WIDTH_IN_TWO_COLUMNS;
+                barContainer.Width = Width - bar_margin * 2;
+                // All of a button in the second column is in view, so this makes room for the text.
+                barContainer.Y = value == 1 ? -CORNER_RADIUS / 2f : -CORNER_RADIUS;
+            }
+        }
+
+        /// <summary>
+        /// How far in from the ends of the button its bar is: as far as when the button was 116 wide and the bar 100.
+        /// </summary>
+        private const float bar_margin = 8;
 
         private readonly SpriteText text;
         private readonly SpriteIcon icon;
@@ -217,8 +246,7 @@ namespace typebeat.Game.Screens.Footer
                             Anchor = Anchor.BottomCentre,
                             Origin = Anchor.Centre,
                             Y = -CORNER_RADIUS,
-                            // As far in from the ends as when the button was 116 wide and this 100.
-                            Size = new Vector2(BUTTON_WIDTH - 16, 5),
+                            Size = new Vector2(BUTTON_WIDTH - bar_margin * 2, 5),
                             Masking = true,
                             CornerRadius = 3,
                             Child = bar = new Box

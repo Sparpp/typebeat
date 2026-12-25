@@ -16,7 +16,7 @@ namespace typebeat.Game.Screens.Select
         Local,
 
         /// <summary>
-        /// Country leaderboards.
+        /// Country leaderboards. No longer offered: kept for the settings files that name it, and read as <see cref="Global"/>.
         /// </summary>
         Country,
 
@@ -31,7 +31,7 @@ namespace typebeat.Game.Screens.Select
         Friends,
 
         /// <summary>
-        /// Team leaderboards.
+        /// Team leaderboards. No longer offered: kept for the settings files that name it, and read as <see cref="Global"/>.
         /// </summary>
         Team
     }

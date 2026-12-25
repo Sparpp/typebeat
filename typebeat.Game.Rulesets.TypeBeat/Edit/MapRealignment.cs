@@ -26,10 +26,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>The lyrics document handed to the aligner.</summary>
         public string Lyrics { get; }
 
-        /// <summary>The lines this run times, in map order: the map's lines that have a typed word.</summary>
-        private readonly List<(string Signature, IReadOnlyList<Token> Tokens)> aligned;
+        /// <summary>How many lines the last <see cref="Apply"/> gave the aligner's times.</summary>
+        public int TimedLines { get; private set; }
 
-        private MapRealignment(string lyrics, List<(string, IReadOnlyList<Token>)> aligned)
+        /// <summary>The lines this run times, in map order: the map's lines that have a typed word.</summary>
+        private readonly List<(LyricLine Line, IReadOnlyList<Token> Tokens)> aligned;
+
+        private MapRealignment(string lyrics, List<(LyricLine, IReadOnlyList<Token>)> aligned)
         {
             Lyrics = lyrics;
             this.aligned = aligned;
@@ -42,7 +45,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         public static MapRealignment? From(IReadOnlyList<LyricLine> lines, string? language)
         {
             var sb = new StringBuilder();
-            var aligned = new List<(string, IReadOnlyList<Token>)>();
+            var aligned = new List<(LyricLine, IReadOnlyList<Token>)>();
 
             foreach (var line in lines)
             {
@@ -70,7 +73,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     written.Append(')');
 
                 sb.Append('[').Append(stamp(line.StartTime)).Append(']').Append(written).Append('\n');
-                aligned.Add((signatureOf(line), tokens));
+                aligned.Add((line, tokens));
             }
 
             return aligned.Count == 0 ? null : new MapRealignment(sb.ToString(), aligned);
@@ -79,7 +82,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>
         /// <paramref name="current"/> (the map's lines now, which the mapper may have edited while the aligner ran) with
         /// every line this run timed and the mapper left alone given the aligner's times; null when the document does not
-        /// pair with the lyrics this run wrote. A line edited, added or removed meanwhile keeps its own times.
+        /// pair with the lyrics this run wrote. A line edited, retimed, added or removed meanwhile keeps its own times.
         /// </summary>
         public IReadOnlyList<LyricLine>? Apply(string timingJson, IReadOnlyList<LyricLine> current, string? language)
         {
@@ -96,6 +99,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         private IReadOnlyList<LyricLine>? apply(JsonElement root, IReadOnlyList<LyricLine> current, string? language)
         {
+            TimedLines = 0;
+
             var alignerLines = root.GetProperty("lines").EnumerateArray().ToList();
             double? songEnd = number(root, "song_end_ms");
 
@@ -113,7 +118,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             // Which current line is which timed one: the longest common run of lines with the same words, so a line
             // edited, added or removed while the aligner ran neither takes nor shifts another line's times.
-            var matches = match(current.Select(signatureOf).ToArray(), aligned.Select(a => a.Signature).ToArray());
+            var matches = Match(current.Select(signatureOf).ToArray(), aligned.Select(a => signatureOf(a.Line)).ToArray());
+
+            // A line timed by hand while the aligner ran keeps the mapper's times.
+            for (int i = 0; i < matches.Length; i++)
+            {
+                if (matches[i] is int timed && !sameTimes(current[i], aligned[timed].Line))
+                    matches[i] = null;
+            }
+
+            TimedLines = matches.Count(m => m != null);
 
             var raws = current.Select((line, i) => matches[i] is int timed
                                    ? retimed(line, aligned[timed].Tokens, alignerLines[timed], language)
@@ -158,11 +172,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>
         /// One word as the aligner reads it: spelled in ASCII (a backing word may be in any script), with no character
         /// the lyrics format gives a meaning to (brackets are backing vocals, '|' a split, '&lt;' a word stamp) and no
-        /// whitespace. A word with nothing left is a dash, which the aligner keeps as an untimed word.
+        /// whitespace. Freestyle letters stay, so that they get a time when the document comes back (see
+        /// <see cref="TimingJsonPostProcess.PlaceUntimedWords"/>). A word with nothing left is a dash, which the aligner
+        /// keeps as an untimed word.
         /// </summary>
         private static string wordFor(string text, string? language)
         {
-            string spelled = Typeability.Normalize(LyricOriginals.RomaniseWord(text, language).Text);
+            string spelled = Typeability.Normalize(LyricOriginals.RomaniseWord(text, language, keepMarkers: true).Text, keepFreestyleMarkers: true);
             var sb = new StringBuilder(spelled.Length);
 
             foreach (char c in spelled)
@@ -177,6 +193,56 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private static string signatureOf(LyricLine line)
             => line.RawText + "\u0001" + BackingVocals.SpellOut(line.BackingVocals) + "\u0001" + line.Units.Count.ToString(CultureInfo.InvariantCulture);
 
+        /// <summary>Whether two lines with the same words are timed the same, but for the rounding of a line stored and read back (undo does that).</summary>
+        private static bool sameTimes(LyricLine a, LyricLine b)
+        {
+            var before = timesOf(a).ToArray();
+            var after = timesOf(b).ToArray();
+
+            return before.Length == after.Length && before.Zip(after).All(t => Math.Abs(t.First - t.Second) <= 1);
+        }
+
+        /// <summary>The times a mapper can set on the line. The words of a line nobody timed word by word only follow from its two ends.</summary>
+        private static IEnumerable<double> timesOf(LyricLine line)
+        {
+            yield return line.StartTime;
+
+            if (!wordTimed(line))
+                yield return line.SingEndTime;
+            else
+            {
+                foreach (var unit in line.Units)
+                {
+                    yield return unit.StartTime;
+                    yield return unit.EndTime;
+
+                    foreach (double boundary in unit.SyllableBoundaries)
+                        yield return boundary;
+
+                    foreach (var pause in unit.Pauses)
+                    {
+                        yield return pause.StartTime;
+                        yield return pause.EndTime;
+                    }
+
+                    foreach (var hold in unit.Objects.Holds)
+                    {
+                        yield return hold.StartTime;
+                        yield return hold.EndTime;
+                    }
+                }
+            }
+
+            foreach (var backing in line.BackingVocals)
+            {
+                yield return backing.StartTime;
+                yield return backing.EndTime;
+            }
+        }
+
+        private static bool wordTimed(LyricLine line)
+            => line.UnromanisedWords.Count > 0 || line.Units.Any(u => u.Source == TimingSource.Explicit || u.Pauses.Count > 0 || !u.Objects.IsEmpty);
+
         private static string stamp(double ms)
         {
             ms = Math.Max(0, Math.Round(ms / 10) * 10);
@@ -185,7 +251,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>For each current signature, the index of the timed line it is, by the longest common subsequence.</summary>
-        private static int?[] match(string[] current, string[] timed)
+        internal static int?[] Match(string[] current, string[] timed)
         {
             int[,] lengths = new int[current.Length + 1, timed.Length + 1];
 
@@ -357,7 +423,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private static TimingJsonLoader.RawLine rawOf(LyricLine line)
             => rawOf(line, line.Units.Select(u => (u, u.Confidence)).ToList(), line.StartTime, line.SingEndTime, line.Estimated,
                 line.BackingVocals.ToList(), line.UnromanisedWords.ToList(), line.SealGraceMs > 0 ? line.SealGraceMs : null,
-                wordTimed: line.UnromanisedWords.Count > 0 || line.Units.Any(u => u.Source == TimingSource.Explicit || u.Pauses.Count > 0 || !u.Objects.IsEmpty));
+                wordTimed: wordTimed(line));
 
         /// <summary>A line as the stored map reads it back, so the result is built exactly as a loaded map is.</summary>
         private static TimingJsonLoader.RawLine rawOf(LyricLine line, List<(TimedUnit Unit, double Score)> units, double start, double end, bool estimated,

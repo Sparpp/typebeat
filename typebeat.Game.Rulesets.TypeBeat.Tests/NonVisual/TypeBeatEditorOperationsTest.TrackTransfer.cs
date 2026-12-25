@@ -53,6 +53,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             assertReloadStable(editorBeatmap);
         }
 
+        /// <summary>The map's reader drops a line with nothing to type in it, so no edit may leave one behind.</summary>
+        [Test]
+        public void ALoneDashIsNotLeftAsALine()
+        {
+            var editorBeatmap = createBeatmap();
+            var hitObject = lineAt(editorBeatmap, 1);
+
+            TypeBeatEditorOperations.SetLineText(editorBeatmap, hitObject, "gamma - delta");
+            var before = hitObject.Line;
+
+            Assert.That(TypeBeatEditorOperations.LeavesNothingToType(before, new[] { 0, 2 }));
+            Assert.That(TypeBeatEditorOperations.LeavesNothingToType(before, new[] { 0, 1 }), Is.False);
+            Assert.That(TypeBeatEditorOperations.LeavesNothingToType(before, Array.Empty<int>()), Is.False);
+
+            Assert.That(TypeBeatEditorOperations.MoveWordsToBacking(editorBeatmap, hitObject, new[] { 0, 2 }), Is.Null);
+            Assert.That(hitObject.Line, Is.SameAs(before));
+
+            TypeBeatEditorOperations.SetLineText(editorBeatmap, hitObject, "gamma delta -");
+            Assert.That(TypeBeatEditorOperations.CanSplitLine(hitObject, 1));
+            Assert.That(TypeBeatEditorOperations.CanSplitLine(hitObject, 2), Is.False, "\"-\" would be a line of its own");
+
+            TypeBeatEditorOperations.SetLineText(editorBeatmap, hitObject, "- gamma delta");
+            Assert.That(TypeBeatEditorOperations.CanSplitLine(hitObject, 1), Is.False);
+            Assert.That(TypeBeatEditorOperations.CanSplitLine(hitObject, 2));
+        }
+
         [Test]
         public void TrackTransferRoundTripRestoresTheLine()
         {
@@ -175,19 +201,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // A Line-granularity map keeps no word timing to keep.
             assertRefused(createLineGranularityBeatmap(), 1, null, (b, h) => TypeBeatEditorOperations.MoveWordsToBacking(b, h, new[] { 0 }));
 
-            // The LAST line's window follows its sung end, so moving its last word off the typed track
-            // would shrink the window past the word: refused rather than clipped. The word carries the
+            // The LAST line's window follows its sung end and reaches 3 s past it at most, so moving a later
+            // word off the typed track would leave it outside: refused rather than clipped. The word carries the
             // map's only subdivision, so the attempt passes through Word granularity, which is undone too.
             var lastLine = createBeatmap();
             var last = lineAt(lastLine, 2);
 
             last.Line = new LyricLine
             {
-                RawText = "omega psi", StartTime = 6000, EndTime = 8000, SingEndTime = 7900,
+                RawText = "omega psi", StartTime = 6000, EndTime = 11000, SingEndTime = 10900,
                 Units = new[]
                 {
                     last.Line.Units[0],
-                    new TimedUnit { Text = "psi", StartTime = 7000, EndTime = 7900, Source = TimingSource.Explicit, SyllableBoundaries = new[] { 7400d } },
+                    new TimedUnit { Text = "psi", StartTime = 10000, EndTime = 10900, Source = TimingSource.Explicit, SyllableBoundaries = new[] { 10400d } },
                 },
             };
 
@@ -217,6 +243,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(encode(editorBeatmap), Is.EqualTo(encoded));
                 Assert.That(changeHandler.CanUndo.Value, Is.False, "the move was one step");
             });
+        }
+
+        [Test]
+        public void TheLastLinesLastWordMovesToBackingAtItsOwnTime()
+        {
+            var editorBeatmap = createBeatmap();
+            var last = lineAt(editorBeatmap, 2);
+
+            last.Line = new LyricLine
+            {
+                RawText = "omega psi", StartTime = 6000, EndTime = 8000, SingEndTime = 7900,
+                Units = new[] { last.Line.Units[0], new TimedUnit { Text = "psi", StartTime = 7000, EndTime = 7900, Source = TimingSource.Explicit } },
+            };
+
+            Assert.That(TypeBeatEditorOperations.MoveWordsToBacking(editorBeatmap, last, new[] { 1 }), Is.EqualTo(new[] { 0 }));
+            Assert.That(last.Line.BackingVocals.Select(w => (w.Text, w.StartTime, w.EndTime)), Is.EqualTo(new[] { ("psi", 7000d, 7900d) }));
+            assertReloadStable(editorBeatmap);
         }
 
         /// <summary>

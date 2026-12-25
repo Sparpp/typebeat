@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -209,6 +210,43 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(GameRelaunch.AgainstLaunchDirectory("--debug-client-id=1", launch), Is.EqualTo("--debug-client-id=1"));
             Assert.That(GameRelaunch.AgainstLaunchDirectory("typebeat://b/1", launch), Is.EqualTo("typebeat://b/1"));
             Assert.That(GameRelaunch.AgainstLaunchDirectory(string.Empty, launch), Is.Empty);
+        }
+
+        #endregion
+
+        #region A second start
+
+        [Test]
+        public void AnotherCopyOfTheSameProgramIsSeen()
+        {
+            if (RuntimeInfo.OS == RuntimeInfo.Platform.Windows)
+                Assert.Ignore("needs a small program to copy");
+
+            string program = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"second-start-{Guid.NewGuid():N}");
+            File.Copy(File.ResolveLinkTarget("/bin/sleep", true)?.FullName ?? "/bin/sleep", program);
+
+            try
+            {
+                Assert.That(GameRelaunch.IsRunningElsewhere(program), Is.False);
+
+                using (var other = Process.Start(program, "30"))
+                {
+                    try
+                    {
+                        Assert.That(() => GameRelaunch.IsRunningElsewhere(program), Is.True.After(5000, 50));
+                        Assert.That(GameRelaunch.IsRunningElsewhere("/another/place/" + Path.GetFileName(program)), Is.False);
+                    }
+                    finally
+                    {
+                        other.Kill();
+                        other.WaitForExit();
+                    }
+                }
+            }
+            finally
+            {
+                File.Delete(program);
+            }
         }
 
         #endregion

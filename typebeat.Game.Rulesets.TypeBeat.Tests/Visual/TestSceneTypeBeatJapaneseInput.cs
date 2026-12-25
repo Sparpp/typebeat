@@ -96,7 +96,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("whole Japanese line typed correctly", () => engine.Lines[0].Cells.All(c => c.State == CellState.Correct) && engine.Mistypes == 0);
             AddAssert("replay enables romaji input", () => frames.Single(f => f.IsConfigExtended).JapaneseRomajiInput);
             AddAssert("the Japanese alignment header precedes the exact romaji typed",
-                () => new string(frames.Where(f => !f.IsConfig && !f.IsConfigExtended).Select(f => f.Character).ToArray()),
+                () => new string(frames.Where(f => !f.IsConfig && !f.IsConfigExtended && !f.IsConfigThird).Select(f => f.Character).ToArray()),
                 () => Is.EqualTo(TypeBeatReplayFrame.JAPANESE_ALIGNMENT + moon + "to" + angel));
             AddAssert("legacy replay reproduces the play", reDerivedMatchesLive);
         }
@@ -153,6 +153,49 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("Greats and combo are retained", () => Player.GameplayState.ScoreProcessor.Accuracy.Value == 1
                 && Player.GameplayState.ScoreProcessor.Statistics.GetValueOrDefault(HitResult.Great) == 4
                 && Player.GameplayState.ScoreProcessor.Combo.Value == 4);
+        }
+
+        /// <summary>
+        /// A number read together with a kanji is one cell typed by its reading or as the digit, with one result. It used to get a second
+        /// one for the reading's end, which its object does not take: that threw, and the play never finished.
+        /// </summary>
+        [TestCase("8月", "hachigatsu", "hachigatsu")]
+        [TestCase("8月", "hachigatsu", "8gatsu")]
+        [TestCase("1番", "ichiban", "ichibann")]
+        [TestCase("17才", "juunanasai", "juunanasai")]
+        public void TestANumberReadInJapaneseFinishesThePlay(string original, string romaji, string input)
+        {
+            AddStep($"{original} read as {romaji}", () => testLine = new LyricLine
+            {
+                RawText = romaji, Original = original, StartTime = 0, EndTime = 9000, SingEndTime = 8000,
+                Units = new[] { new TimedUnit { Text = romaji, Original = original, StartTime = 0, EndTime = 8000 } },
+            });
+            load();
+            press(input);
+            AddAssert("typed without a mistake", () => engine.Mistypes == 0 && engine.Lines[0].Cells.All(c => c.State == CellState.Correct));
+            AddStep("on to the end of the line", () => Player.GameplayClockContainer.Seek(9000));
+            AddUntilStep("the play finishes", () => Player.GameplayState.ScoreProcessor.HasCompleted.Value);
+            AddAssert("every judgement of the map was given once", () => judged(Player.GameplayState.ScoreProcessor.Statistics),
+                () => Is.EqualTo(judged(Player.GameplayState.ScoreProcessor.MaximumStatistics)));
+            AddAssert("legacy replay reproduces the play", reDerivedMatchesLive);
+
+            static int judged(IReadOnlyDictionary<HitResult, int> statistics) => statistics.Where(s => s.Key.IsScorable()).Sum(s => s.Value);
+        }
+
+        [TestCase("kyou")]
+        [TestCase("きょう")]
+        public void TestASyllableIsTypedOnOneCharacter(string typed)
+        {
+            AddStep("今日", () => testLine = new LyricLine
+            {
+                RawText = "kyou", Original = "今日", StartTime = 0, EndTime = 600000, SingEndTime = 300000,
+                Units = new[] { new TimedUnit { Text = "kyou", Original = "今日", StartTime = 0, EndTime = 300000 } },
+            });
+            load();
+            input(typed);
+            AddAssert("typed without a mistake", () => engine.Mistypes == 0 && engine.Lines[0].Cells.All(c => c.State == CellState.Correct));
+            AddAssert("the replay says how the word was divided", () => frames.Count(f => f.JapaneseWholeSyllables) == 1);
+            AddAssert("legacy replay reproduces the play", reDerivedMatchesLive);
         }
 
         [TestCase("tuki", 4)]
@@ -477,6 +520,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     '\'' => Key.Quote,
                     '-' => Key.Minus,
                     ' ' => Key.Space,
+                    >= '0' and <= '9' => Key.Number0 + (c - '0'),
                     _ => Enum.Parse<Key>(char.ToUpperInvariant(c).ToString()),
                 }));
         }

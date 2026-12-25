@@ -641,7 +641,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // 'a' correct at t=1100 (delta +100, inside the ladder's 150 Great edge): judged at
             // the REAL time; wrong presses never consumed the cell. Streak resets.
             Assert.IsTrue(engine.ProcessKey('a', 1100));
-            Assert.AreEqual(new CharJudgement(0, 0, JudgementType.Great, 100, 1), judgements[0]);
+            Assert.AreEqual(new CharJudgement(0, 0, JudgementType.Great, 100, 1, MeasuresOffset: true), judgements[0]);
             Assert.AreEqual(0, engine.ConsecutiveWrongKeys);
             Assert.AreEqual(1, engine.CaretIndex);
 

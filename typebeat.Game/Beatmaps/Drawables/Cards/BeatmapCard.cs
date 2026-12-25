@@ -11,6 +11,7 @@ using osu.Framework.Input;
 using osu.Framework.Input.Events;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Online.API;
 using typebeat.Game.Online;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Overlays;
@@ -47,6 +48,11 @@ namespace typebeat.Game.Beatmaps.Drawables.Cards
         [Resolved]
         private OsuGame? game { get; set; }
 
+        [Resolved]
+        private IAPIProvider api { get; set; } = null!;
+
+        private readonly IBindableDictionary<int, bool> favouriteChanges = new BindableDictionary<int, bool>();
+
         protected BeatmapCard(APIBeatmapSet beatmapSet, bool allowExpansion = true)
             : base(HoverSampleSet.Button)
         {
@@ -61,6 +67,9 @@ namespace typebeat.Game.Beatmaps.Drawables.Cards
         private void load()
         {
             AddInternal(DownloadTracker);
+
+            favouriteChanges.BindTo(api.LocalUserState.FavouriteChanges);
+            FavouriteState.Value = BeatmapSetFavouriteState.Of(BeatmapSet, api.LocalUserState);
         }
 
         protected override void LoadComplete()
@@ -69,6 +78,7 @@ namespace typebeat.Game.Beatmaps.Drawables.Cards
 
             DownloadTracker.State.BindValueChanged(_ => UpdateState());
             Expanded.BindValueChanged(_ => UpdateState(), true);
+            favouriteChanges.BindCollectionChanged((_, _) => FavouriteState.Value = BeatmapSetFavouriteState.Of(BeatmapSet, api.LocalUserState), true);
             FinishTransforms(true);
 
             containingInputManager = GetContainingInputManager();

@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -23,7 +24,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
     /// <see cref="Typeability.StripBackingVocals"/> gives, so the typed lyric is unchanged) and gains a
     /// <c>"backing"</c> array of its ROUND bracketed words (a square bracket is an annotation, dropped
     /// as before: see <see cref="BackingVocals.Extract"/>).</item>
-    /// <item>When the line's <c>words[]</c> pairs one to one with its whitespace tokens and no token mixes
+    /// <item>When the line's <c>words[]</c> pairs one to one with its whitespace tokens (an unromanised word,
+    /// which has no token, set aside) and no token mixes
     /// typed and bracketed text, each bracketed token becomes a backing word at ITS OWN aligner times,
     /// and is taken out of <c>words[]</c>, so the typed words keep their aligner timing (before this,
     /// any bracket sent the whole line to the decoder's interpolation fallback).</item>
@@ -33,10 +35,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
     /// <item>A line with NOTHING left to type (a whole-line backing vocal, "(oh oh)") is removed as
     /// before, and its words attach to the line being sung when it starts (the last surviving line that
     /// starts no later; the first line when it comes before every one).</item>
+    /// <item>The last line grows as far as the backing words sung after it need and a map can store
+    /// (<see cref="BackingVocals.LastLineEnd"/>); a word past that is left out.</item>
     /// </list>
-    /// <para>A document whose line texts carry no bracket at all is returned VERBATIM, so nothing that
-    /// could not have been affected has a byte moved, and any parse problem also returns the input
-    /// unchanged: this is a polish pass, not a gate.</para>
+    /// <para>A document whose line texts carry no bracket at all, and whose last line holds its backing words, is
+    /// returned VERBATIM, so nothing that could not have been affected has a byte moved, and any parse problem also
+    /// returns the input unchanged: this is a polish pass, not a gate.</para>
     /// </summary>
     public static class BackingVocalImport
     {
@@ -56,7 +60,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// </summary>
         public static string SeparateBrackets(string lyrics)
         {
-            if (string.IsNullOrEmpty(lyrics) || !lyrics.Contains('('))
+            if (string.IsNullOrEmpty(lyrics))
+                return lyrics;
+
+            lyrics = BackingVocals.RoundBrackets(lyrics);
+
+            if (!lyrics.Contains('('))
                 return lyrics;
 
             lyrics = punctuation_after_bracket.Replace(lyrics, m => (m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value) + ")");
@@ -94,6 +103,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                         continue;
                     }
 
+                    text = BackingVocals.RoundBrackets(text);
                     var extraction = BackingVocals.Extract(text);
 
                     if (extraction.Main == text)
@@ -108,10 +118,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     double end = Math.Max(start, readDouble(line, "end_ms") ?? start);
 
                     // The same emptiness rule the decode applies, so an import cannot store a line the
-                    // decode would then drop (or drop one it would have kept).
+                    // decode would then drop (or drop one it would have kept). A line the romaniser could not
+                    // spell has no text yet but is kept for its original, unless that has no letter outside the
+                    // brackets either (an emoji there is not a word).
                     bool freestyle = line["freestyle"] is JsonValue flag && flag.TryGetValue(out bool on) && on;
                     string normalized = Typeability.Normalize(extraction.Main, keepFreestyleMarkers: freestyle, keepSplitMarkers: true);
-                    bool wholeLine = TimingJsonLoader.YieldsNoCells(normalized);
+                    bool wholeLine = TimingJsonLoader.YieldsNoCells(normalized)
+                                     && !(line["original"] is JsonValue source && source.TryGetValue(out string? original)
+                                          && BackingVocals.Extract(BackingVocals.RoundBrackets(original)).Main.EnumerateRunes().Any(r => !r.IsAscii && Rune.IsLetter(r)));
 
                     var (words, typedWords) = timeLine(line, text, extraction, start, end, wholeLine);
 
@@ -135,18 +149,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     kept.Add(copy);
                 }
 
-                if (!changed)
-                    return timingJson;
+                if (changed)
+                {
+                    attach(kept, orphans);
 
-                attach(kept, orphans);
+                    var array = new JsonArray();
 
-                var array = new JsonArray();
+                    foreach (var node in kept)
+                        array.Add(node);
 
-                foreach (var node in kept)
-                    array.Add(node);
+                    root["lines"] = lines = array;
+                }
 
-                root["lines"] = array;
-                return root.ToJsonString();
+                return reachLateWords(root, lines) || changed ? root.ToJsonString() : timingJson;
             }
             catch (JsonException)
             {
@@ -168,16 +183,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         {
             var tokens = classifyTokens(text);
 
-            if (line["words"] is JsonArray wordsArray && wordsArray.Count == tokens.Count && tokens.Count > 0
+            if (line["words"] is JsonArray wordsArray && wordsArray.Count(w => !isUnromanised(w)) == tokens.Count && tokens.Count > 0
                 && tokens.All(t => t.Kind != TokenKind.Mixed)
-                && wordsArray.All(w => w is JsonObject o && o["text"] is JsonValue v && v.TryGetValue(out string? wt) && !string.IsNullOrEmpty(wt)))
+                && wordsArray.All(w => isUnromanised(w) || (w is JsonObject o && o["text"] is JsonValue v && v.TryGetValue(out string? wt) && !string.IsNullOrEmpty(wt))))
             {
                 var backing = new List<BackingVocal>();
                 var typed = new JsonArray();
+                int i = -1;
 
-                for (int i = 0; i < tokens.Count; i++)
+                foreach (JsonNode? node in wordsArray)
                 {
-                    var word = (JsonObject)wordsArray[i]!;
+                    var word = (JsonObject)node!;
+
+                    // It has no token: it keeps its place between the typed words.
+                    if (isUnromanised(word))
+                    {
+                        typed.Add(word.DeepClone());
+                        continue;
+                    }
+
+                    i++;
 
                     if (tokens[i].Kind == TokenKind.Typed)
                     {
@@ -208,6 +233,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
             return (BackingVocals.Place(extraction.Spans, extraction.Main.Length, start, end, double.PositiveInfinity), null);
         }
+
+        /// <summary>A words[] entry the romaniser could not spell: no text beside its original (<see cref="TimingJsonLoader.IsUnromanisedWord"/>).</summary>
+        private static bool isUnromanised(JsonNode? node)
+            => node is JsonObject word && word["original"] is JsonValue original && original.TryGetValue(out string? _)
+               && word["text"] is JsonValue value && value.TryGetValue(out string? text) && text?.Length == 0;
 
         private enum TokenKind { Typed, Backing, Mixed }
 
@@ -301,6 +331,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
                 setBacking(target, readBacking(target).Concat(words));
             }
+        }
+
+        /// <summary>
+        /// Gives the last line the room its late backing words need by moving the end of the song, and takes out the ones no map
+        /// can store. False when it holds them all as it is.
+        /// </summary>
+        private static bool reachLateWords(JsonObject root, JsonArray lines)
+        {
+            foreach (var line in lines.OfType<JsonObject>().Reverse())
+            {
+                using var doc = JsonDocument.Parse(line.ToJsonString());
+
+                // The loader drops a line with nothing to type, so the last one is the last it keeps.
+                if (!TimingJsonLoader.TryParseRawLine(doc.RootElement, out var raw, stripBackingVocals: true))
+                    continue;
+
+                if (raw.BackingVocals == null)
+                    return false;
+
+                double? songEnd = readDouble(root, "song_end_ms");
+                double end = BackingVocals.LastLineEnd(raw.BackingVocals, Math.Max(raw.StartMs, raw.EndMs), songEnd ?? double.PositiveInfinity);
+                var words = BackingVocals.UpTo(raw.BackingVocals, end);
+
+                if (end > songEnd)
+                    root["song_end_ms"] = end;
+                else if (words.Count == raw.BackingVocals.Count)
+                    return false;
+
+                setBacking(line, words);
+                return true;
+            }
+
+            return false;
         }
 
         /// <summary>The line's existing <c>"backing"</c> words (a document can arrive carrying some).</summary>

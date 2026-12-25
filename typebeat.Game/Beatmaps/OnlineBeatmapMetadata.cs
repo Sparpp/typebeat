@@ -98,5 +98,10 @@ namespace typebeat.Game.Beatmaps
         /// local copy is missing a file the online version offers, even though its <c>.osu</c> MD5s are unchanged.
         /// </remarks>
         public string? FileManifest { get; init; }
+
+        /// <summary>
+        /// The IDs of the online set's difficulties, set-level like <see cref="FileManifest"/> and null on the same terms.
+        /// </summary>
+        public IReadOnlyList<int>? SetBeatmapIDs { get; init; }
     }
 }

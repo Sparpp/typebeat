@@ -60,6 +60,16 @@ namespace typebeat.Game.Overlays.BeatmapSet
 
         private BeatmapDownloadTracker downloadTracker;
 
+        /// <summary>
+        /// Whether the spinner for a set still on its way is shown. Set by <see cref="BeatmapSet"/> changing, and by the overlay when
+        /// the set could not be fetched or is asked for again.
+        /// </summary>
+        public bool IsLoading
+        {
+            get => loading.State.Value == Visibility.Visible;
+            set => loading.State.Value = value ? Visibility.Visible : Visibility.Hidden;
+        }
+
         [Resolved]
         private IAPIProvider api { get; set; }
 

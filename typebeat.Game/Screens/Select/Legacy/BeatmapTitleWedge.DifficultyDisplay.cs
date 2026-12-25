@@ -12,6 +12,7 @@ using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Logging;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.Drawables;
 using typebeat.Game.Configuration;
@@ -65,6 +66,11 @@ namespace typebeat.Game.Screens.Select.Legacy
             private GridContainer ratingAndNameContainer = null!;
             private DifficultyStatisticsDisplay countStatisticsDisplay = null!;
             private DifficultyStatisticsDisplay difficultyStatisticsDisplay = null!;
+
+            private const float statistics_row_height = 53;
+
+            private Container statisticsRow = null!;
+            private Container statisticsContent = null!;
 
             private CancellationTokenSource? cancellationSource;
 
@@ -162,13 +168,13 @@ namespace typebeat.Game.Screens.Select.Legacy
                                     }
                                 },
                             }),
-                            new ShearAligningWrapper(new Container
+                            new ShearAligningWrapper(statisticsRow = new Container
                             {
                                 Shear = -OsuGame.SHEAR,
                                 RelativeSizeAxes = Axes.X,
-                                Height = 53,
+                                Height = statistics_row_height,
                                 Padding = new MarginPadding { Bottom = border_weight, Right = border_weight },
-                                Child = new Container
+                                Child = statisticsContent = new Container
                                 {
                                     RelativeSizeAxes = Axes.X,
                                     AutoSizeAxes = Axes.Y,
@@ -322,15 +328,36 @@ namespace typebeat.Game.Screens.Select.Legacy
 
                 Task.Run(() =>
                 {
-                    // This can take time as it is a synchronous task.
-                    // TODO: We're calling `GetPlayableBeatmap` multiple times every map load at song select.
-                    var playableBeatmap = workingBeatmap.GetPlayableBeatmap(selectedRuleset, conversionMods);
-                    var statistics = playableBeatmap.GetStatistics().ToList();
+                    List<BeatmapStatistic> statistics;
+                    List<StatisticDifficulty.Data> rendered;
 
-                    // Rendered HERE rather than on the update thread: a rate-adjustable row is allowed to
-                    // be expensive (the target WPM goes back through the difficulty model), and it is
-                    // this task's job to keep that off the frame.
-                    var rendered = RenderStatistics(statistics, rate, selectedMods);
+                    try
+                    {
+                        // This can take time as it is a synchronous task.
+                        // TODO: We're calling `GetPlayableBeatmap` multiple times every map load at song select.
+                        var playableBeatmap = workingBeatmap.GetPlayableBeatmap(selectedRuleset, conversionMods);
+                        statistics = playableBeatmap.GetStatistics().ToList();
+
+                        // Rendered HERE rather than on the update thread: a rate-adjustable row is allowed to
+                        // be expensive (the target WPM goes back through the difficulty model), and it is
+                        // this task's job to keep that off the frame.
+                        rendered = RenderStatistics(statistics, rate, selectedMods);
+                    }
+                    catch (Exception e)
+                    {
+                        Logger.Log($"No statistics for {workingBeatmap}: {e.Message}");
+
+                        // The rows on show belong to the map selected before.
+                        Schedule(() =>
+                        {
+                            if (cancellationToken.IsCancellationRequested || displayVersion != statisticsDisplayVersion)
+                                return;
+
+                            countStatistics = Array.Empty<BeatmapStatistic>();
+                            countStatisticsDisplay.FadeOut(300, Easing.OutQuint);
+                        });
+                        return;
+                    }
 
                     Schedule(() =>
                     {
@@ -420,6 +447,9 @@ namespace typebeat.Game.Screens.Select.Legacy
                 base.Update();
 
                 difficultyText.MaxWidth = Math.Max(nameLine.DrawWidth - mappedByText.DrawWidth - mapperText.DrawWidth - 20, 0);
+
+                // The compact statistics are one under the other, and higher than the row.
+                statisticsRow.Height = Math.Max(statistics_row_height, statisticsContent.DrawHeight + border_weight);
 
                 // Use difficulty colour until it gets too dark to be visible against dark backgrounds.
                 Color4 col = starRatingDisplay.DisplayedStars.Value >= OsuColour.STAR_DIFFICULTY_DEFINED_COLOUR_CUTOFF ? starRatingDisplay.DisplayedDifficultyTextColour : starRatingDisplay.DisplayedDifficultyColour;

@@ -37,6 +37,11 @@ namespace typebeat.Game.Overlays.BeatmapListing
         public Action<SearchResult> SearchFinished;
 
         /// <summary>
+        /// Fired when a search fails, with whether it was its first page. The page can be asked for again with <see cref="FetchNextPage"/>.
+        /// </summary>
+        public Action<bool> SearchFailed;
+
+        /// <summary>
         /// Fired when search criteria change.
         /// </summary>
         public Action SearchStarted;
@@ -67,14 +72,26 @@ namespace typebeat.Game.Overlays.BeatmapListing
         private readonly BeatmapListingSortTabControl sortControl;
         private readonly Box sortControlBackground;
         private readonly OsuSpriteText resultCount;
+        private readonly Container resultCountArea;
+        private readonly BeatmapListingCardSizeTabControl cardSizeControl;
 
         /// <summary>The result count sprite's name, for tests to find it by.</summary>
         public const string RESULT_COUNT_NAME = @"result count";
+
+        private const float sort_bar_margin = 20;
+        private const float sort_bar_spacing = 15;
 
         private ScheduledDelegate queryChangedDebounce;
 
         private SearchBeatmapSetsRequest getSetsRequest;
         private SearchBeatmapSetsResponse lastResponse;
+
+        /// <summary>
+        /// How long an answer stands for a listing that is opened again, in milliseconds.
+        /// </summary>
+        private const double answer_lifetime = 3 * 60000;
+
+        private double? lastAnswerTime;
 
         [Resolved]
         private IAPIProvider api { get; set; }
@@ -125,7 +142,7 @@ namespace typebeat.Game.Overlays.BeatmapListing
                             {
                                 Anchor = Anchor.CentreLeft,
                                 Origin = Anchor.CentreLeft,
-                                Margin = new MarginPadding { Left = 20 }
+                                Margin = new MarginPadding { Left = sort_bar_margin }
                             },
                             new FillFlowContainer
                             {
@@ -133,22 +150,26 @@ namespace typebeat.Game.Overlays.BeatmapListing
                                 Origin = Anchor.CentreRight,
                                 AutoSizeAxes = Axes.Both,
                                 Direction = FillDirection.Horizontal,
-                                Spacing = new Vector2(15, 0),
-                                Margin = new MarginPadding { Right = 20 },
+                                Spacing = new Vector2(sort_bar_spacing, 0),
+                                Margin = new MarginPadding { Right = sort_bar_margin },
                                 Children = new Drawable[]
                                 {
                                     // How many sets the whole search matches (every page), beside the card size
                                     // toggle and in the "Sort by" label's type. Hidden until the first answer,
                                     // and for a server that does not send a total.
-                                    resultCount = new OsuSpriteText
+                                    resultCountArea = new Container
                                     {
-                                        Name = RESULT_COUNT_NAME,
                                         Anchor = Anchor.CentreLeft,
                                         Origin = Anchor.CentreLeft,
-                                        Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
-                                        Alpha = 0,
+                                        AutoSizeAxes = Axes.Both,
+                                        Child = resultCount = new OsuSpriteText
+                                        {
+                                            Name = RESULT_COUNT_NAME,
+                                            Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
+                                            Alpha = 0,
+                                        },
                                     },
-                                    new BeatmapListingCardSizeTabControl
+                                    cardSizeControl = new BeatmapListingCardSizeTabControl
                                     {
                                         Anchor = Anchor.CentreLeft,
                                         Origin = Anchor.CentreLeft,
@@ -218,6 +239,19 @@ namespace typebeat.Game.Overlays.BeatmapListing
         public void TakeFocus() => searchControl.TakeFocus();
 
         /// <summary>
+        /// Repeat the search if its last answer is too old to be shown again.
+        /// </summary>
+        /// <returns>Whether it is.</returns>
+        public bool RefreshOldResults()
+        {
+            if (lastAnswerTime == null || Time.Current - lastAnswerTime < answer_lifetime)
+                return false;
+
+            queueUpdateSearch();
+            return true;
+        }
+
+        /// <summary>
         /// Fetch the next page of results. May result in a no-op if a fetch is already in progress, or if there are no results left.
         /// </summary>
         public void FetchNextPage()
@@ -234,6 +268,16 @@ namespace typebeat.Game.Overlays.BeatmapListing
                 CurrentPage++;
 
             performRequest();
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            // What to sort by comes first where the bar is too narrow for everything, as on a phone held upright.
+            float room = DrawWidth - sort_bar_margin * 2 - sortControl.DrawWidth - cardSizeControl.DrawWidth;
+            cardSizeControl.Alpha = room > 0 ? 1 : 0;
+            resultCountArea.Alpha = room > sort_bar_spacing * 2 + resultCount.DrawWidth ? 1 : 0;
         }
 
         private void resetSortControl() => sortControl.Reset(searchControl.Category.Value, !string.IsNullOrEmpty(searchControl.Query.Value));
@@ -291,6 +335,7 @@ namespace typebeat.Game.Overlays.BeatmapListing
                 }
 
                 lastResponse = response;
+                lastAnswerTime = Time.Current;
                 getSetsRequest = null;
 
                 // No supporter-only filters: the server keeps no supporter status and answers the played and rank
@@ -307,10 +352,19 @@ namespace typebeat.Game.Overlays.BeatmapListing
                 if (e is OperationCanceledException || request != getSetsRequest)
                     return;
 
+                bool firstPage = lastResponse == null;
+
+                // Give the page back, so that the next fetch asks for it again.
+                getSetsRequest = null;
+                if (!firstPage)
+                    CurrentPage--;
+
                 // The first page failed, so the dimmed count still describes the previous criteria: hide it rather than
                 // let it pass for this search's. A later page failing leaves the (still right) count alone.
-                if (CurrentPage == 0)
+                if (firstPage)
                     resultCount.FadeOut(200, Easing.OutQuint);
+
+                SearchFailed?.Invoke(firstPage);
             };
 
             api.Queue(getSetsRequest);

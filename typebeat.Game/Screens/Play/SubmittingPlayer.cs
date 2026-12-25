@@ -28,6 +28,7 @@ using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Scoring;
+using typebeat.Game.Screens.Edit.Submission;
 using typebeat.Game.Screens.Ranking;
 
 namespace typebeat.Game.Screens.Play
@@ -41,6 +42,9 @@ namespace typebeat.Game.Screens.Play
         /// The token to be used for the current submission. This is fetched via a request created by <see cref="CreateTokenRequest"/>.
         /// </summary>
         private long? token;
+
+        /// <summary>The waits in milliseconds before a lost token request is repeated. The first repeat only follows a change of the API host.</summary>
+        private static readonly int[] token_retry_waits = { 0, 1000, 2000 };
 
         [Resolved]
         private IAPIProvider api { get; set; }
@@ -69,6 +73,16 @@ namespace typebeat.Game.Screens.Play
 
         private readonly Lock scoreSubmissionLock = new Lock();
         private TaskCompletionSource<bool> scoreSubmissionSource;
+
+        /// <summary>
+        /// The copy of the play that was sent. The stored one can be another copy, when the play was left just as it ended.
+        /// </summary>
+        private Score submittedScore;
+
+        /// <summary>
+        /// The copy of a passed play that is stored on this device and shown in the results.
+        /// </summary>
+        private Score storedScore;
 
         protected SubmittingPlayer(PlayerConfiguration configuration = null)
             : base(configuration)
@@ -153,21 +167,28 @@ namespace typebeat.Game.Screens.Play
             }
 
             string routeWhenSent = api.Endpoints.APIUrl;
+            long asked = Environment.TickCount64;
             var failure = runTokenRequest(req);
 
-            // If that attempt is what moved the session on to the fallback API host, the token was
-            // lost to a route the game has now abandoned, and the play would go unsubmitted for a
-            // reason that has already stopped being true. One repeat, on the new host, with a fresh
-            // request (a completed one can never fire again).
-            if (failure != null && FailureClassifier.TOKEN_FAILOVER.Matches(failure) && api.Endpoints.APIUrl != routeWhenSent)
+            foreach (int wait in token_retry_waits)
             {
-                var retry = CreateTokenRequest();
+                // If that attempt is what moved the session on to the fallback API host, the token was
+                // lost to a route the game has now abandoned, and the play would go unsubmitted for a
+                // reason that has already stopped being true: one repeat at once, on the new host.
+                // A server that is restarting, or a connection that was away for a moment, gets the short
+                // waits, while the loader is still there. Never later: the server counts the play's time
+                // from its token.
+                bool again = wait == 0
+                    ? FailureClassifier.TOKEN_FAILOVER.Matches(failure) && api.Endpoints.APIUrl != routeWhenSent
+                    : FailureClassifier.RESEND.Matches(failure) && api.State.Value == APIState.Online && Environment.TickCount64 - asked < 10000;
 
-                if (retry != null)
-                {
-                    Logger.Log($"Score submission token retrieval failed on {routeWhenSent}, retrying on {api.Endpoints.APIUrl}");
-                    failure = runTokenRequest(retry);
-                }
+                // A fresh request each time, as a completed one can never fire again.
+                if (!again || CreateTokenRequest() is not { } retry)
+                    continue;
+
+                Logger.Log($"Score submission token retrieval failed on {routeWhenSent} ({failure.Message}), trying again in {wait} ms on {api.Endpoints.APIUrl}");
+                Thread.Sleep(wait);
+                failure = runTokenRequest(retry);
             }
 
             if (failure != null)
@@ -270,14 +291,40 @@ namespace typebeat.Game.Screens.Play
             }
         }
 
+        protected override Task ImportScore(Score score)
+        {
+            score.ScoreInfo.Date = DateTimeOffset.Now;
+            return base.ImportScore(score);
+        }
+
         protected override async Task PrepareScoreForResultsAsync(Score score)
         {
             await base.PrepareScoreForResultsAsync(score).ConfigureAwait(false);
 
-            score.ScoreInfo.Date = DateTimeOffset.Now;
+            if (score.ScoreInfo.Passed)
+                storedScore = score;
 
-            await submitScore(score).ConfigureAwait(false);
+            bool submitted = await submitScore(score).ConfigureAwait(false);
             spectatorClient.EndPlaying(token, GameplayState);
+
+            if (submitted)
+                onScoreSubmitted();
+        }
+
+        /// <summary>
+        /// Once the server has taken a passed play, tells everything that shows or keeps the play what it answered.
+        /// </summary>
+        private void onScoreSubmitted()
+        {
+            var score = storedScore;
+
+            // A failed or abandoned play stays on this device as it was.
+            if (score == null)
+                return;
+
+            score.ScoreInfo.OnlineID = submittedScore.ScoreInfo.OnlineID;
+            score.ScoreInfo.Position = submittedScore.ScoreInfo.Position;
+            score.ScoreInfo.PP = submittedScore.ScoreInfo.PP;
 
             // Submission is what makes the play count, and on this backend it is also what PRICES it: the server computes the
             // score's pp and commits the row inside the PUT that just returned above, so the profile statistics are already
@@ -286,10 +333,29 @@ namespace typebeat.Game.Screens.Play
             // Ranking panel to a spectator connection the play itself never needs, and without one they would never appear.
             userStatisticsWatcher?.RegisterForStatisticsUpdateAfter(score.ScoreInfo);
             userStatisticsWatcher?.MarkScoreProcessed(score.ScoreInfo);
+
+            try
+            {
+                // The play was stored before it was sent, so its replay is encoded again: the file holds the online id too.
+                byte[] replayData = EncodeReplay(score);
+
+                // The server gets the replay as well, so the score can be watched back from a leaderboard by anyone. Fire and forget.
+                if (replayData != null && score.Replay?.Frames.Count > 0)
+                    replayUploader?.Upload(score.ScoreInfo.OnlineID, replayData);
+
+                scoreManager.RecordSubmission(score.ScoreInfo, replayData);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, @"Score import failed!");
+            }
         }
 
         [Resolved]
         private RealmAccess realm { get; set; }
+
+        [Resolved]
+        private ScoreManager scoreManager { get; set; }
 
         protected override void StartGameplay()
         {
@@ -362,35 +428,36 @@ namespace typebeat.Game.Screens.Play
         /// <param name="token">The submission token.</param>
         protected abstract APIRequest<MultiplayerScore> CreateSubmissionRequest(Score score, long token);
 
-        private Task submitScore(Score score)
+        /// <returns>Whether the server took the play.</returns>
+        private Task<bool> submitScore(Score score)
         {
             var masterClock = GameplayClockContainer as MasterGameplayClockContainer;
 
             if (masterClock?.PlaybackRateValid.Value != true)
             {
                 Logger.Log("Score submission cancelled due to audio playback rate discrepancy.");
-                return Task.CompletedTask;
+                return Task.FromResult(false);
             }
 
             // token may be null if the request failed but gameplay was still allowed (see HandleTokenRetrievalFailure).
             if (token == null)
             {
                 Logger.Log("No token, skipping score submission");
-                return Task.CompletedTask;
+                return Task.FromResult(false);
             }
 
             // if the user never hit anything, this score should not be counted in any way.
             if (!score.ScoreInfo.Statistics.Any(s => s.Key.IsHit() && s.Value > 0))
             {
                 Logger.Log("No hits registered, skipping score submission");
-                return Task.CompletedTask;
+                return Task.FromResult(false);
             }
 
             // zero scores should also never be submitted.
             if (score.ScoreInfo.TotalScore == 0)
             {
                 Logger.Log("Zero score, skipping score submission");
-                return Task.CompletedTask;
+                return Task.FromResult(false);
             }
 
             // mind the timing of this.
@@ -401,6 +468,7 @@ namespace typebeat.Game.Screens.Play
                 if (scoreSubmissionSource != null)
                     return scoreSubmissionSource.Task;
 
+                submittedScore = score;
                 scoreSubmissionSource = new TaskCompletionSource<bool>();
             }
 
@@ -418,6 +486,7 @@ namespace typebeat.Game.Screens.Play
         /// <param name="score">The score to submit.</param>
         /// <param name="routeWhenSent">The API root this attempt is being built against.</param>
         /// <param name="isRetry">Whether this attempt is itself the repeat, which is never repeated again.</param>
+        /// <param name="round">Which sending this is, counted from 1. Past the first only while the server gives no answer.</param>
         /// <remarks>
         /// The play this is here for is the one whose own stall triggers the failover: the score PUT
         /// sits on the Cloudflare-proxied host for its full 30 second idle timeout, that timeout is
@@ -430,8 +499,12 @@ namespace typebeat.Game.Screens.Play
         /// trigger paths are gated on its completion state under a lock), so a failed one can never
         /// fire again. Each attempt's handlers close over their own request, so nothing here depends
         /// on telling two in-flight requests apart.
+        ///
+        /// A server that is restarting answers with a gateway error for a while, and a connection that dropped gives no answer
+        /// at all. The results do not wait for that: the play counts as not submitted for them, and is sent again in the
+        /// background until the server is back.
         /// </remarks>
-        private void queueSubmission(Score score, string routeWhenSent, bool isRetry)
+        private void queueSubmission(Score score, string routeWhenSent, bool isRetry, int round = 1)
         {
             var request = CreateSubmissionRequest(score, token.Value);
 
@@ -450,8 +523,11 @@ namespace typebeat.Game.Screens.Play
                 // asserted.
                 score.ScoreInfo.PP = s.PP;
 
-                scoreSubmissionSource.SetResult(true);
                 Logger.Log($"Score submission completed! (token:{token.Value} id:{s.ID})");
+
+                // The results went ahead without this attempt.
+                if (!scoreSubmissionSource.TrySetResult(true))
+                    Task.Run(onScoreSubmitted).FireAndForget();
             };
 
             request.Failure += e =>
@@ -459,15 +535,50 @@ namespace typebeat.Game.Screens.Play
                 if (!isRetry && ApiHostSelector.ShouldRetryOnNewHost(e, routeWhenSent, api.Endpoints.APIUrl))
                 {
                     Logger.Log($"Score submission failed on {routeWhenSent}, retrying on {api.Endpoints.APIUrl} (id: {token.Value})");
-                    queueSubmission(score, api.Endpoints.APIUrl, isRetry: true);
+                    queueSubmission(score, api.Endpoints.APIUrl, isRetry: true, round);
                     return;
                 }
 
-                Logger.Error(e, $"{getUserFacingAPIError(e)}\n\nScore was not submitted (id: {token.Value})");
-                scoreSubmissionSource.SetResult(false);
+                // The server takes each token once: an earlier attempt arrived, and only its answer was lost.
+                if ((isRetry || round > 1) && e is APIException && e.Message == @"invalid token")
+                {
+                    Logger.Log($"Score submission had arrived before (token:{token.Value})");
+                    scoreSubmissionSource.TrySetResult(false);
+                    return;
+                }
+
+                if (round < UploadRetryPolicy.MAX_GATEWAY_ROUNDS && FailureClassifier.RESEND.Matches(e) && isPlayerSignedIn())
+                {
+                    resubmitLater(e).FireAndForget();
+                    scoreSubmissionSource.TrySetResult(false);
+                    return;
+                }
+
+                giveUp(e);
             };
 
             api.Queue(request);
+
+            async Task resubmitLater(Exception e)
+            {
+                double delay = UploadRetryPolicy.DelayBeforeGatewayRound(round + 1);
+
+                Logger.Log($"Score submission got no answer from the server ({e.Message}), trying again in {delay:N0} ms (id: {token.Value})");
+                await Task.Delay(TimeSpan.FromMilliseconds(delay)).ConfigureAwait(false);
+
+                if (isPlayerSignedIn())
+                    queueSubmission(score, api.Endpoints.APIUrl, isRetry, round + 1);
+                else
+                    giveUp(e);
+            }
+
+            bool isPlayerSignedIn() => api.IsLoggedIn && api.LocalUser.Value.OnlineID == score.ScoreInfo.UserID;
+
+            void giveUp(Exception e)
+            {
+                Logger.Error(e, $"{getUserFacingAPIError(e)}\n\nScore was not submitted (id: {token.Value})");
+                scoreSubmissionSource.TrySetResult(false);
+            }
         }
 
         private static string getUserFacingAPIError(Exception exception)
@@ -490,35 +601,6 @@ namespace typebeat.Game.Screens.Play
                 default:
                     return exception.Message;
             }
-        }
-
-        /// <summary>
-        /// Once a score has an online id, hand the replay that was just encoded for local import to
-        /// the server as well, so the score can be watched back from a leaderboard by anyone.
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// Ordering is what makes this work: the player's score preparation task awaits
-        /// <see cref="PrepareScoreForResultsAsync"/> (which awaits the whole submission, populating
-        /// <c>OnlineID</c>) before it calls <see cref="Player.ImportScore"/>, which is what raises this.
-        /// </para>
-        /// <para>
-        /// Everything downstream is fire and forget. A score with no online id (submission skipped or
-        /// failed, or the fail/quit path where the id landed on a throwaway clone) and a play that
-        /// recorded no frames are both simply skipped.
-        /// </para>
-        /// </remarks>
-        protected override void OnReplayEncoded(Score score, byte[] replayData)
-        {
-            base.OnReplayEncoded(score, replayData);
-
-            if (score.ScoreInfo.OnlineID <= 0)
-                return;
-
-            if (score.Replay == null || score.Replay.Frames.Count == 0)
-                return;
-
-            replayUploader?.Upload(score.ScoreInfo.OnlineID, replayData);
         }
 
         protected override ResultsScreen CreateResults(ScoreInfo score) => new SoloResultsScreen(score)

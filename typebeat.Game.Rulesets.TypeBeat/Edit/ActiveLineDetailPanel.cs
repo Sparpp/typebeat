@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
@@ -111,12 +112,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private EditorClock editorClock { get; set; } = null!;
 
         [Resolved]
+        private LyricComposeScreen compose { get; set; } = null!;
+
+        [Resolved]
         private OsuConfigManager config { get; set; } = null!;
 
         private FreestyleTextFlow header = null!;
         private IBindable<Colour4?> freestyleColour = null!;
         private OsuSpriteText originalHeader = null!;
         private OsuSpriteText pace = null!;
+        private WordScriptEditor wordScript = null!;
+
+        /// <summary>Commits the word box being typed in, which keeps its focus.</summary>
+        public void CommitPendingText() => wordScript.CommitPendingText();
+
+        /// <summary>Whether the cursor is in a word box.</summary>
+        public bool IsTyping => wordScript.IsTyping;
         private RoundedButton addLineButton = null!;
         private RoundedButton splitLineButton = null!;
         private RoundedButton mergeNextButton = null!;
@@ -236,7 +247,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         },
                         new Drawable[]
                         {
-                            shield(inset(new WordScriptEditor(), autoSizeY: true), autoSizeY: true),
+                            shield(inset(wordScript = new WordScriptEditor(), autoSizeY: true), autoSizeY: true),
                         },
                         new Drawable[]
                         {
@@ -244,7 +255,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                             {
                                 RelativeSizeAxes = Axes.Both,
                                 Padding = new MarginPadding { Vertical = 6 },
-                                Child = new LyricTimeline(),
+                                Child = strip = new LyricTimeline(),
                             },
                         },
                         new Drawable[]
@@ -281,6 +292,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 },
             };
         }
+
+        /// <summary>The song times the word blocks show right of <see cref="ControlsInset"/>.</summary>
+        public (double From, double To) TimesInView
+            => (strip.TimeAt(Math.Clamp(strip.ToLocalSpace(ToScreenSpace(new Vector2(ControlsInset, 0))).X, 0, strip.DrawWidth)), strip.TimeAt(strip.DrawWidth));
+
+        private LyricTimeline strip = null!;
 
         private readonly List<Container> insetRows = new List<Container>();
         private float controlsInset;
@@ -338,10 +355,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>Width of the four LINE action buttons (see the note where they are built).</summary>
         private const float line_button_width = 100;
 
-        private static RoundedButton actionButton(string text, System.Action action, float width = 108, string? tooltip = null) => new InertWhenDisabledButton
+        private RoundedButton actionButton(string text, System.Action action, float width = 108, string? tooltip = null) => new InertWhenDisabledButton
         {
             Text = text,
-            Action = action,
+            Action = () =>
+            {
+                // A click takes the focus only after it was handled, so the text being typed is not in the map yet.
+                compose.CommitPendingText();
+                action();
+            },
             Width = width,
             Height = 30,
             TooltipText = tooltip ?? string.Empty,
@@ -595,16 +617,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // "remove word" additionally needs a removal target (a whole-line selection is refused).
             bool wordSelected = editable && line != null && selectedWords(line).Length > 0;
 
-            // On the BACKING track (backlog 445) "remove word" needs a backing word to remove (the
-            // selected one, else the last), and the typed-word actions have nothing to act on.
+            // On the BACKING track (backlog 445) "remove word" needs a selected backing word as well, and
+            // the typed-word actions have nothing to act on.
             bool backing = state.BackingTrackSelected;
             bool backingWordSelected = backing && editable && line != null && state.SelectedBackingInOrder(line.Line.BackingVocals.Count).Length > 0;
 
             return new WordActions(
                 AddWord: editable,
-                RemoveWord: backing
-                    ? editable && line != null && line.Line.BackingVocals.Count > 0
-                    : wordSelected && line != null && removalTargets(line).Length > 0,
+                RemoveWord: backing ? backingWordSelected : wordSelected && line != null && removalTargets(line).Length > 0,
                 Subdivide: backing ? backingWordSelected : wordSelected,
                 Unsubdivide: editable && hasSubdivisionToRemove(),
                 InsertPause: wordSelected && !backing,
@@ -634,16 +654,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         internal void AddLineAt(double time)
         {
             if (TypeBeatEditorOperations.AddLine(editorBeatmap, time) is TypeBeatHitObject added)
-                state.SelectedLine.Value = added;
+                state.SelectLine(added);
             else
                 state.Refuse();
         }
 
-        /// <summary>"split line (S)": splits the active line before the selected word.</summary>
+        /// <summary>
+        /// "split line (S)": splits the active line before the selected word, which stays selected as the first word of the
+        /// new line. Left on the old line, the selection would point past its end, and Delete would take the whole line.
+        /// </summary>
         internal void SplitAtSelectedWord()
         {
-            if (state.ActiveLine.Value is TypeBeatHitObject line && state.SelectedUnitIndex.Value > 0)
-                TypeBeatEditorOperations.SplitLine(editorBeatmap, line, state.SelectedUnitIndex.Value);
+            if (state.ActiveLine.Value is not TypeBeatHitObject line || state.SelectedUnitIndex.Value <= 0)
+                return;
+
+            int count = editorBeatmap.HitObjects.Count;
+
+            TypeBeatEditorOperations.SplitLine(editorBeatmap, line, state.SelectedUnitIndex.Value);
+
+            if (editorBeatmap.HitObjects.Count == count)
+                return;
+
+            var ordered = TypeBeatEditorOperations.OrderedLines(editorBeatmap);
+
+            state.DropSection();
+            state.ClearUnitSelection();
+            state.SelectLineAtWord(ordered[ordered.IndexOf(line) + 1], 0);
         }
 
         /// <summary>
@@ -655,8 +691,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         /// <summary>
         /// The words "remove word" would delete: the selection, or the LAST word when nothing is
-        /// selected. EMPTY when the deletion would leave the line wordless (the format has no such
-        /// line), which is exactly what greys the button out.
+        /// selected. EMPTY when the deletion would leave the line wordless, or with nothing to type (the
+        /// format has no such line), which is exactly what greys the button out.
         /// </summary>
         private int[] removalTargets(TypeBeatHitObject line)
         {
@@ -666,7 +702,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (targets.Length == 0 && words > 0)
                 targets = new[] { words - 1 };
 
-            return targets.Length < words ? targets : System.Array.Empty<int>();
+            return targets.Length < words && !TypeBeatEditorOperations.LeavesNothingToType(line.Line, targets) ? targets : System.Array.Empty<int>();
         }
 
         private static int wordCount(TypeBeatHitObject line) => TypeBeatEditorOperations.WordCount(line.Line);
@@ -723,9 +759,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
-        /// Removes the selected backing words of <paramref name="line"/>, else its last one, as one undo
-        /// step, keeping the selection on whatever took the first one's place. Shared with the Delete
-        /// key on the backing track.
+        /// Removes the selected backing words of <paramref name="line"/>, as one undo step, keeping the
+        /// selection on whatever took the first one's place. Shared with the Delete key on the backing track.
         /// </summary>
         public bool RemoveSelectedBackingVocals(TypeBeatHitObject line)
         {
@@ -737,7 +772,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             int[] targets = state.SelectedBackingInOrder(count);
 
             if (targets.Length == 0)
-                targets = new[] { count - 1 };
+                return false;
 
             TypeBeatEditorOperations.RemoveBackingVocals(editorBeatmap, line, targets);
 
@@ -757,7 +792,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             var words = line.Line.BackingVocals;
 
-            if (words.Count == 0)
+            if (words.Count == 0 || (state.SelectedBackingIndex.Value < 0 && state.IsStampedToEnd(line, gridTime)))
             {
                 state.Refuse();
                 return;
@@ -772,7 +807,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (after < words.Count)
                 state.SelectBackingWord(next);
             else
+            {
                 state.SelectBackingTrack();
+                state.NoteStampedToEnd(line, gridTime);
+            }
         }
 
         /// <summary>

@@ -30,9 +30,9 @@ namespace typebeat.Game.Beatmaps
         {
             if (PresentDialog != null)
             {
-                BeatmapSetInfo? localModel = model as BeatmapSetInfo ?? beatmapManager?.QueryBeatmapSet(s => s.OnlineID == model.OnlineID)?.PerformRead(s => s.Detach());
+                BeatmapSetInfo? localModel = model as BeatmapSetInfo ?? beatmapManager?.QueryBeatmapSet(s => s.OnlineID == model.OnlineID && !s.DeletePending)?.PerformRead(s => s.Detach());
 
-                if (localModel?.Status == BeatmapOnlineStatus.LocallyModified)
+                if (localModel?.HasLocalEdits == true)
                 {
                     if (isAutomaticDownload)
                     {
@@ -54,7 +54,10 @@ namespace typebeat.Game.Beatmaps
                 }
             }
 
-            base.Download(new DownloadBeatmapSetRequest(model, noVideoOverride ?? PreferNoVideo.Value), null);
+            // A new version of a map the player has: imported as an update, which keeps its collections, offset and hidden difficulties.
+            var owned = beatmapManager?.QueryBeatmapSet(s => s.OnlineID == model.OnlineID && !s.DeletePending)?.PerformRead(s => s.Detach());
+
+            base.Download(new DownloadBeatmapSetRequest(model, noVideoOverride ?? PreferNoVideo.Value), owned);
         }
 
         public void DownloadAsUpdate(BeatmapSetInfo originalModel) => Download(new DownloadBeatmapSetRequest(originalModel, PreferNoVideo.Value), originalModel);

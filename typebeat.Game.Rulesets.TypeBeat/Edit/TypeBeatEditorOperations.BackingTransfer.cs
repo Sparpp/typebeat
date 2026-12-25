@@ -40,7 +40,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// renders across in gameplay) is known; otherwise it takes the default place.
         ///
         /// <para>REFUSED (null, nothing changed): a Line-granularity map; no index, or one out of range;
-        /// every typed word of the line (a line needs a word to type, so delete the line instead, as
+        /// every typed word of the line, or all but a dash (a line needs something to type, so delete the line instead, as
         /// <see cref="RemoveWord"/> rules); a line whose tokens and words are out of step; a FREESTYLE
         /// word (its '&amp;' cells mean "type anything", which a word nobody types cannot show); and a
         /// move whose words would not keep their exact times on the backing track (a word outside the
@@ -57,7 +57,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (!editorBeatmap.HitObjects.Contains(hitObject) || hitObject.Granularity == TimingGranularity.Line
                                                               || moved.Length == 0 || moved[0] < 0 || moved[^1] >= n || moved.Length >= n
-                                                              || !tokensInStep(line))
+                                                              || !tokensInStep(line) || LeavesNothingToType(line, moved))
                 return null;
 
             if (moved.Any(i => line.Units[i].Text.Contains(Typeability.FREESTYLE_MARKER)))
@@ -209,7 +209,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private static IEnumerable<BackingVocal> backingPiecesOf(LyricLine line, int unitIndex, double? lineShare)
         {
             var unit = line.Units[unitIndex];
-            var splits = SyllableSegments.SplitsFor(unit);
+            var splits = ShownSplits(unit);
             var boundaries = unit.SyllableBoundaries;
             bool divided = boundaries.Count > 0 && splits.Count == boundaries.Count
                                                 && SyllableSegments.IsAuthoredValid(unit.Text, boundaries.Count + 1, splits)

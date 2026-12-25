@@ -103,12 +103,20 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
         /// <summary>
         /// Whether to format the tooltip as a percentage or the actual value.
         /// </summary>
-        public bool DisplayAsPercentage { get; init; }
+        public bool DisplayAsPercentage
+        {
+            get => slider.DisplayAsPercentage;
+            init => slider.DisplayAsPercentage = value;
+        }
 
         /// <summary>
         /// Whether sound effects should play when adjusting this slider.
         /// </summary>
-        public bool PlaySamplesOnAdjust { get; init; } = true;
+        public bool PlaySamplesOnAdjust
+        {
+            get => slider.PlaySamplesOnAdjust;
+            init => slider.PlaySamplesOnAdjust = value;
+        }
 
         private Func<T, LocalisableString> labelFormat;
 
@@ -169,8 +177,6 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                 Current = currentNumberInstantaneous,
                 OnCommit = () => current.Value = currentNumberInstantaneous.Value,
                 TooltipFormat = s => TooltipFormat(s),
-                DisplayAsPercentage = DisplayAsPercentage,
-                PlaySamplesOnAdjust = PlaySamplesOnAdjust,
                 ResetToDefault = () =>
                 {
                     if (!IsDisabled)

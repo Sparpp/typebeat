@@ -9,6 +9,7 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Bindables;
 using osu.Framework.Development;
+using osu.Framework.Platform;
 using osu.Framework.Testing;
 using typebeat.Game.Configuration;
 using typebeat.Game.Configuration.Presets;
@@ -633,6 +634,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             game.SetValue(OsuSetting.HUDVisibilityMode, HUDVisibilityMode.Never);
             game.SetValue(OsuSetting.DimLevel, 0.9);
+            ruleset.SetValue(TypeBeatRulesetSetting.LineSpacing, 150f);
 
             using (new SkinEditorLikeLease(game))
             {
@@ -641,7 +643,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     game.ResetToDefaults();
                     ruleset.ResetToDefaults();
                 });
+
+                Assert.That(ruleset.GetBindable<float>(TypeBeatRulesetSetting.LineSpacing).IsDefault, Is.True);
+                Assert.That(game.Get<bool>(OsuSetting.BeatmapSkins), Is.False, "the lease still holds beatmap skins");
             }
+
+            Assert.That(game.Get<bool>(OsuSetting.BeatmapSkins), Is.True);
 
             Assert.That(presets.Current.Value, Is.SameAs(presets.Minimal));
             Assert.That(coveredAreDefault(), Is.True);
@@ -815,6 +822,67 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
+        [Test]
+        public void PresetsSurviveAFileThatCannotBeReadAtStart()
+        {
+            start(false);
+            game.SetValue(OsuSetting.BlurLevel, 0.5);
+            presets.SaveCustomAs("Mine");
+
+            // As a virus scanner or a backup does.
+            using (File.Open(storage.GetFullPath(GameplayPresetManager.FILENAME), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                restart();
+
+            Assert.That(presets.Entries.Select(e => e.Name), Does.Not.Contain("Mine"));
+            presets.Select(presets.Functional);
+            Assert.That(storage.Exists(GameplayPresetManager.FILENAME + ".bad"), Is.False);
+
+            restart();
+            Assert.That(presets.Entries.Select(e => e.Name), Does.Contain("Mine"));
+        }
+
+        [Test]
+        public void PresetsAreReadOnceAnotherProgramLetsGoOfTheFile()
+        {
+            start(false);
+            game.SetValue(OsuSetting.BlurLevel, 0.5);
+            presets.SaveCustomAs("Mine");
+            presets.Dispose();
+
+            int refusals = 2;
+            var busy = new BusyStorage(storage.GetFullPath("."), () => refusals-- > 0);
+            presets = new GameplayPresetManager(busy, true, schema =>
+                GameplayPresetBindings.Resolve(schema, game, new Dictionary<string, INamedSettingSource?> { ["typebeat"] = ruleset }));
+            presets.EnsureInitialised();
+
+            Assert.That(presets.Current.Value.Name, Is.EqualTo("Mine"));
+        }
+
+        [Test]
+        public void ADamagedFileIsKeptBesideTheNewOne()
+        {
+            File.WriteAllText(storage.GetFullPath(GameplayPresetManager.FILENAME, true), "{ damaged");
+
+            start(true);
+
+            Assert.That(File.ReadAllText(storage.GetFullPath(GameplayPresetManager.FILENAME + ".bad")), Is.EqualTo("{ damaged"));
+            Assert.That(File.ReadAllText(storage.GetFullPath(GameplayPresetManager.FILENAME)), Does.Contain("custom"));
+        }
+
+        private class BusyStorage : NativeStorage
+        {
+            private readonly Func<bool> isBusy;
+
+            public BusyStorage(string path, Func<bool> isBusy)
+                : base(path)
+            {
+                this.isBusy = isBusy;
+            }
+
+            public override Stream GetStream(string path, FileAccess access = FileAccess.Read, FileMode mode = FileMode.OpenOrCreate)
+                => access == FileAccess.Read && isBusy() ? throw new IOException("The file is in use by another process.") : base.GetStream(path, access, mode);
+        }
+
         private void start(bool hasRunBefore, INamedSettingSource? rulesetSource = null)
         {
             presets = new GameplayPresetManager(storage, hasRunBefore, schema =>
@@ -875,25 +943,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// What SkinEditorOverlay does to HUD visibility while it is open: binds its own copy, leases it
-        /// (reverting on return) and holds it at Always. Disposing returns the lease.
+        /// What SkinEditorOverlay does to HUD visibility and beatmap skins while it is open: binds its own copies, leases them
+        /// (reverting on return) and holds them at Always and off. Disposing returns the leases.
         /// </summary>
         private sealed class SkinEditorLikeLease : IDisposable
         {
             private readonly Bindable<HUDVisibilityMode> copy = new Bindable<HUDVisibilityMode>();
             private readonly LeasedBindable<HUDVisibilityMode> lease;
+            private readonly Bindable<bool> beatmapSkins = new Bindable<bool>();
+            private readonly LeasedBindable<bool> beatmapSkinsLease;
 
             public SkinEditorLikeLease(OsuConfigManager config)
             {
                 config.BindWith(OsuSetting.HUDVisibilityMode, copy);
                 lease = copy.BeginLease(true);
                 lease.Value = HUDVisibilityMode.Always;
+
+                config.BindWith(OsuSetting.BeatmapSkins, beatmapSkins);
+                beatmapSkinsLease = beatmapSkins.BeginLease(true);
+                beatmapSkinsLease.Value = false;
             }
 
             public void Dispose()
             {
                 lease.Return();
                 copy.UnbindAll();
+                beatmapSkinsLease.Return();
+                beatmapSkins.UnbindAll();
             }
         }
 

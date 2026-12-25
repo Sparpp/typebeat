@@ -333,6 +333,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("and the words are as they were", () => lineAt(1).Line.Units[0].EndTime == 4300 && lineAt(1).Line.Units[1].StartTime == 4300);
         }
 
+        [TestCase(Key.ControlLeft)]
+        [TestCase(Key.WinLeft)]
+        public void TestAModifierClickSelectsWordsAndFlagsNothing(Key modifier)
+        {
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddUntilStep("compose is read-only", () => state().ReadOnly.Value);
+            AddStep("select the first line", () => state().SelectLine(lineAt(0)));
+            AddUntilStep("no word of it is selected yet", () => state().ActiveLine.Value == lineAt(0) && state().SelectedUnitIndices.Count == 0);
+
+            double clickedAt = 0;
+
+            foreach (double time in new[] { 1200.0, 2450.0 })
+            {
+                AddUntilStep("not a double click with the last", () => Time.Current - clickedAt > 500);
+                AddStep($"click the word at {time} with {modifier} held", () =>
+                {
+                    InputManager.MoveMouseTo(at(time, 0.5f));
+                    InputManager.PressKey(modifier);
+                    InputManager.Click(MouseButton.Left);
+                    InputManager.ReleaseKey(modifier);
+                    clickedAt = Time.Current;
+                });
+            }
+
+            AddAssert("both words are selected", () => state().SelectedUnitIndices.OrderBy(i => i), () => Is.EqualTo(new[] { 0, 1 }));
+            AddAssert("and nothing opened to be flagged", () => !strip().ReviewPopoverAnchor.IsOpen);
+        }
+
         [Test]
         public void TestDraggingASubdivisionOrALineStartMakesAFlagWithTheDraggedTime()
         {

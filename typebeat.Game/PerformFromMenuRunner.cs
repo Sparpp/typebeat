@@ -22,6 +22,7 @@ namespace typebeat.Game
     internal partial class PerformFromMenuRunner : Component
     {
         private readonly Action<IScreen> finalAction;
+        private readonly Action abandoned;
         private readonly Type[] validScreens;
         private readonly Func<IScreen> getCurrentScreen;
 
@@ -39,6 +40,9 @@ namespace typebeat.Game
         private PopupDialog lastEncounteredDialog;
         private IScreen lastEncounteredDialogScreen;
 
+        // Set once the action has been performed or given up. Whoever started this may still cancel it afterwards.
+        private bool ended;
+
         /// <summary>
         /// Perform an action only after returning to a specific screen as indicated by <paramref name="validScreens"/>.
         /// Eagerly tries to exit the current screen until it succeeds.
@@ -46,12 +50,14 @@ namespace typebeat.Game
         /// <param name="finalAction">The action to perform once we are in the correct state.</param>
         /// <param name="validScreens">An optional collection of valid screen types. If any of these screens are already current we can perform the action immediately, else the first valid parent will be made current before performing the action. <see cref="MainMenu"/> is used if not specified.</param>
         /// <param name="getCurrentScreen">A function to retrieve the currently displayed game screen.</param>
-        public PerformFromMenuRunner(Action<IScreen> finalAction, IEnumerable<Type> validScreens, Func<IScreen> getCurrentScreen)
+        /// <param name="abandoned">Called if this ends without having performed the action: the user chose to stay on a screen, or something else took over.</param>
+        public PerformFromMenuRunner(Action<IScreen> finalAction, IEnumerable<Type> validScreens, Func<IScreen> getCurrentScreen, Action abandoned = null)
         {
             validScreens ??= Enumerable.Empty<Type>();
             validScreens = validScreens.Append(typeof(MainMenu));
 
             this.finalAction = finalAction;
+            this.abandoned = abandoned;
             this.validScreens = validScreens.ToArray();
             this.getCurrentScreen = getCurrentScreen;
 
@@ -63,6 +69,12 @@ namespace typebeat.Game
         /// </summary>
         public void Cancel()
         {
+            if (!ended)
+            {
+                ended = true;
+                abandoned?.Invoke();
+            }
+
             task.Cancel();
             Expire();
         }
@@ -94,6 +106,7 @@ namespace typebeat.Game
                     // wait until screen is loaded before invoking action.
                     return true;
 
+                ended = true;
                 finalAction(current);
                 Cancel();
                 return true;

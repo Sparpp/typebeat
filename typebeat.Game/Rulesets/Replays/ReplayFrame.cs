@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using MessagePack;
+using Newtonsoft.Json;
 using typebeat.Game.Online.Spectator;
 
 namespace typebeat.Game.Rulesets.Replays
@@ -21,6 +22,13 @@ namespace typebeat.Game.Rulesets.Replays
         /// </summary>
         [IgnoreMember]
         public FrameHeader? Header;
+
+        /// <summary>
+        /// Whether something happens in the play at this frame. Stepping through a replay goes from one such frame to the next.
+        /// </summary>
+        [JsonIgnore]
+        [IgnoreMember]
+        public virtual bool IsStep => true;
 
         public ReplayFrame()
         {

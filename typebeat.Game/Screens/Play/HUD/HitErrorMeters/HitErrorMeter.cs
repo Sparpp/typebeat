@@ -6,6 +6,7 @@
 using osu.Framework.Allocation;
 using osu.Framework.Graphics.Containers;
 using typebeat.Game.Graphics;
+using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Judgements;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.UI;
@@ -29,10 +30,13 @@ namespace typebeat.Game.Screens.Play.HUD.HitErrorMeters
 
         public bool UsesFixedAnchor { get; set; }
 
+        private Ruleset ruleset;
+
         [BackgroundDependencyLoader(true)]
         private void load(DrawableRuleset drawableRuleset)
         {
             HitWindows = drawableRuleset?.FirstAvailableHitWindows ?? HitWindows.Empty;
+            ruleset = drawableRuleset?.Ruleset;
 
             // This is to allow the visual state to be correct after HUD comes visible after being hidden.
             AlwaysPresent = true;
@@ -56,6 +60,12 @@ namespace typebeat.Game.Screens.Play.HUD.HitErrorMeters
         /// </summary>
         /// <param name="judgement">The new judgement.</param>
         protected abstract void OnNewJudgement(JudgementResult judgement);
+
+        /// <summary>
+        /// Whether a judgement is a hit that was timed. One the ruleset shows as a miss (<see cref="Ruleset.GetDisplayResultFor"/>) is not,
+        /// whatever its type: a typo left standing gets its result when the line ends, long after any key.
+        /// </summary>
+        protected bool IsTimedHit(JudgementResult judgement) => (ruleset?.GetDisplayResultFor(judgement.Type) ?? judgement.Type).IsHit();
 
         protected Color4 GetColourForHitResult(HitResult result)
         {

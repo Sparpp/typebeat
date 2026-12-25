@@ -116,9 +116,9 @@ namespace typebeat.Game.Screens.Edit.Review
         private IEditorReviewHost? returnRequestedOf;
 
         /// <summary>
-        /// The review to show once the editor is back on the reviewer's own copy.
+        /// The review to show once the editor is back on the reviewer's own copy, and whether to go to its first flag there.
         /// </summary>
-        private long? selectOnReturn;
+        private (long Id, bool ToFirstFlag, bool WithAnswered)? selectOnReturn;
 
         /// <summary>
         /// Moves on with every request for the copy and every cancel, so a copy that arrives for an older request is ignored.
@@ -466,7 +466,7 @@ namespace typebeat.Game.Screens.Edit.Review
 
             leavePlacing();
 
-            if (selectOnReturn is long reviewId)
+            if (selectOnReturn is (long reviewId, bool toFirstFlag, bool withAnswered))
             {
                 selectOnReturn = null;
 
@@ -474,6 +474,12 @@ namespace typebeat.Game.Screens.Edit.Review
                 {
                     Selected = review;
                     setMode(ReviewSessionMode.Viewing);
+
+                    if (toFirstFlag)
+                    {
+                        changed();
+                        showFirstFlag(withAnswered);
+                    }
                 }
             }
         }
@@ -531,10 +537,13 @@ namespace typebeat.Game.Screens.Edit.Review
         #region Held edits
 
         /// <summary>
-        /// Keeps the editor's unsaved edits before it makes way for a review, in memory and on disk.
+        /// Keeps the editor's unsaved edits before it makes way for a review, in memory and on disk. Text still being typed is
+        /// one of them: the review copy can arrive in the middle of a word.
         /// </summary>
         private void holdEdits(IEditorReviewHost ownHost)
         {
+            ownHost.CommitPendingText();
+
             if (!ownHost.HasUnsavedChanges)
                 return;
 
@@ -627,10 +636,11 @@ namespace typebeat.Game.Screens.Edit.Review
         internal ReviewHeldEdits? HeldEditsFor(Guid beatmapId) => held.TryGetValue(beatmapId, out var edits) ? edits : heldStore.Load(beatmapId);
 
         /// <summary>
-        /// The names of the reviewer's own difficulties that have edits held for them, this visit or from an earlier one, so the
-        /// player can be asked before they are lost ("Update my copy"). Reads the disk: for a click, not for every frame.
+        /// The names of the reviewer's own difficulties that have unsaved edits, so the player can be asked before they are lost
+        /// ("Update my copy"): the open one's, and those held this visit or from an earlier one. Reads the disk: for a click, not
+        /// for every frame.
         /// </summary>
-        public IReadOnlyList<string> DifficultiesWithHeldEdits()
+        public IReadOnlyList<string> DifficultiesWithUnsavedEdits()
         {
             var names = new List<string>();
 
@@ -639,7 +649,9 @@ namespace typebeat.Game.Screens.Edit.Review
 
             foreach (var own in ownSet.Beatmaps)
             {
-                if (held.ContainsKey(own.ID) || heldStore.Exists(own.ID))
+                bool openAndUnsaved = host?.HasUnsavedChanges == true && host.ReviewBeatmap.ID == own.ID;
+
+                if (openAndUnsaved || held.ContainsKey(own.ID) || heldStore.Exists(own.ID))
                     names.Add(own.DifficultyName);
             }
 

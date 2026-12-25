@@ -286,18 +286,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>Local X pixels → time.</summary>
         public double TimeAt(float x) => windowStart + x / DrawWidth * windowLength;
 
+        // The time the last click was at, and whether that was on a line. It scrolls the band (which follows the playhead),
+        // so by the second click of a double click the same place is another time.
+        private double clickedTime;
+        private bool clickedLine;
+
         protected override bool OnClick(ClickEvent e)
         {
             // Click a line's extent: select it and bring the playhead to its start (same as the
             // old per-line overview bars in the waveform). Empty space just seeks to that time,
             // consistent with the word strip, and it also keeps the band the click-owner so a
             // double-click on empty space reaches OnDoubleClick below.
-            double time = TimeAt(ToLocalSpace(e.ScreenSpaceMousePosition).X);
+            double time = clickedTime = TimeAt(ToLocalSpace(e.ScreenSpaceMousePosition).X);
             var hit = EditorLineSnapshot.For(editorBeatmap).Lines
                                   .FirstOrDefault(o => o.Line.StartTime <= time && time <= o.Line.EndTime);
 
+            clickedLine = hit != null;
+
             if (hit != null)
             {
+                state.DropSection();
                 state.SelectedLine.Value = hit;
                 editorClock.SeekSmoothlyTo(hit.Line.StartTime);
             }
@@ -311,16 +319,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             // Empty-gap double click = author a new line at that time (AddLine itself rejects
             // times colliding with an existing line start). Someone else's map under review takes no new
-            // lines; the double click is still claimed, so nothing beneath acts on it either.
-            if (state.ReadOnly.Value)
+            // lines; the double click is still claimed, so nothing beneath acts on it either. On a line it does
+            // what one click does.
+            if (state.ReadOnly.Value || clickedLine || state.RefuseDuringTapPass())
                 return true;
 
-            double time = TimeAt(ToLocalSpace(e.ScreenSpaceMousePosition).X);
-            var added = TypeBeatEditorOperations.AddLine(editorBeatmap, snap(time));
+            var added = TypeBeatEditorOperations.AddLine(editorBeatmap, snap(clickedTime));
 
             if (added != null)
             {
-                state.SelectedLine.Value = added;
+                state.SelectLine(added);
                 editorClock.SeekSmoothlyTo(added.Line.StartTime);
             }
 

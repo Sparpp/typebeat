@@ -11,7 +11,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
     /// <summary>Recover missing word originals on a gameplay copy of a partially linked Japanese caption.</summary>
     internal static class JapaneseCaption
     {
-        internal static LyricLine Resolve(LyricLine line)
+        /// <param name="line">The authored line.</param>
+        /// <param name="legacySyllables">The way older recordings divide a reading (see
+        /// <see cref="JapaneseCharacterReadings.Split"/>), which can decide whether it fits.</param>
+        internal static LyricLine Resolve(LyricLine line, bool legacySyllables = false)
         {
             if (string.IsNullOrWhiteSpace(line.Original) || line.UnromanisedWords.Count != 0
                 || !line.Units.Any(u => string.IsNullOrWhiteSpace(u.Original)) || line.Units.All(u => string.IsNullOrWhiteSpace(u.Original)))
@@ -56,7 +59,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
                 if (caption.Length == 0 || left == 0 && right == units.Length - 1)
                     return line;
-                if (left == right && (compact(units[left].Original) == caption || fitsKana(units[left].Text, caption)))
+                if (left == right && (compact(units[left].Original) == caption || fitsKana(units[left].Text, caption, legacySyllables)))
                     units[left] = LrcParser.WithOriginal(units[left], caption);
                 else
                 {
@@ -103,15 +106,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
         // A non-dictionary kanji reading may still be exactly what the mapper intended.
         // Never let it assign another sound to a literal kana in the recovered text.
-        private static bool fitsKana(string text, string original)
+        private static bool fitsKana(string text, string original, bool legacySyllables)
         {
             string surface = JapaneseRomaji.Hiragana(string.Concat(original.Where(isJapanese)));
             string? reading = JapaneseRomaji.ReadAuthored(text);
             if (reading == null || surface.Length == 0 || surface.Length > reading.Length)
                 return false;
 
-            var parts = JapaneseCharacterReadings.Split(surface, reading);
-            return parts.Length == surface.Length && !surface.Where((c, i) => Kawazu.Utilities.IsKana(c) && parts[i] != c.ToString()).Any();
+            var parts = JapaneseCharacterReadings.Split(surface, reading, legacySyllables);
+            // Kanji whose syllables cannot be divided over them are read together.
+            if (parts.Length != surface.Length)
+                return !surface.Any(Kawazu.Utilities.IsKana);
+            return !surface.Where((c, i) => Kawazu.Utilities.IsKana(c) && parts[i] != c.ToString()).Any();
         }
 
         private static string compact(string? text) => string.Concat(PolyglotText.ToNfc(text).Where(c => !char.IsWhiteSpace(c)));

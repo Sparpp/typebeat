@@ -189,6 +189,9 @@ namespace typebeat.Game.Screens.Select
         {
             base.LoadComplete();
 
+            if (Column != null)
+                unrankedBadge.Margin = new MarginPadding();
+
             currentLanguage = game.CurrentLanguage.GetBoundCopy();
             currentLanguage.BindValueChanged(_ => ScheduleAfterChildren(updateDisplay));
 
@@ -225,6 +228,9 @@ namespace typebeat.Game.Screens.Select
         private const double duration = 240;
         private const Easing easing = Easing.OutQuint;
 
+        // Under the bar, or beside it where the button is no taller than the bar and the next one has a bar as well.
+        private float unrankedBadgeY => Column == null ? -5 : -BAR_WIDTH - 10;
+
         private void updateDisplay()
         {
             if (Mods.Value.Count == 0)
@@ -249,7 +255,7 @@ namespace typebeat.Game.Screens.Select
                     unrankedBadge.FadeOut(duration, easing);
 
                 modDisplayBar.MoveToY(-5, duration, Easing.OutQuint);
-                unrankedBadge.MoveToY(-5, duration, easing);
+                unrankedBadge.MoveToY(unrankedBadgeY, duration, easing);
                 modDisplayBar.FadeIn(duration, easing);
                 modDisplay.FadeIn(duration, easing);
             }

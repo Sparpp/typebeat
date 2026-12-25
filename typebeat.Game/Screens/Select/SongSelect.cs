@@ -130,7 +130,7 @@ namespace typebeat.Game.Screens.Select
         private BeatmapDetailsArea detailsArea = null!;
         private BeatmapRankingArea rankingArea = null!;
         private Container leftWing = null!;
-        private FillFlowContainer leftWingFlow = null!;
+        private OverflowScrollContainer leftWingScroll = null!;
         private WingInteractionContainer leftWingInteraction = null!;
         private Container centreColumn = null!;
         private FillFlowContainer rightCluster = null!;
@@ -196,8 +196,15 @@ namespace typebeat.Game.Screens.Select
         // The column at the left edge would otherwise cover the details panel's typing pace graph.
         public override Container FooterButtonsBehindContent => footerButtonsBehindPanels;
 
-        // Under the panels at the left.
-        public override float? FooterButtonsTop => ToLocalSpace(leftWingInteraction.ScreenSpaceDrawQuad.BottomLeft).Y;
+        // Under the panels at the left. Two columns of them have their place whatever the panels show (see updateLayout).
+        public override float? FooterButtonsTop => ToLocalSpace(FooterButtonRowsInTwoColumns > 0
+            ? leftWing.ScreenSpaceDrawQuad.BottomLeft
+            : leftWingInteraction.ScreenSpaceDrawQuad.BottomLeft).Y;
+
+        /// <summary>
+        /// How many buttons are below each other where they stand in two columns (<see cref="ScreenFooterButton.Column"/>), 0 where they do not.
+        /// </summary>
+        protected virtual int FooterButtonRowsInTwoColumns => 0;
 
         private readonly Container footerButtonsBehindPanels = new Container
         {
@@ -380,17 +387,25 @@ namespace typebeat.Game.Screens.Select
                                         {
                                             RelativeSizeAxes = Axes.X,
                                         },
-                                        leftWingFlow = new FillFlowContainer
+                                        leftWingScroll = new OverflowScrollContainer
                                         {
-                                            RelativeSizeAxes = Axes.Both,
-                                            Direction = FillDirection.Vertical,
-                                            Children = new Drawable[]
+                                            RelativeSizeAxes = Axes.X,
+                                            Child = new FillFlowContainer
                                             {
-                                                titleWedge = new BeatmapTitleWedge
+                                                RelativeSizeAxes = Axes.X,
+                                                AutoSizeAxes = Axes.Y,
+                                                Direction = FillDirection.Vertical,
+                                                Children = new Drawable[]
                                                 {
-                                                    TopPadding = TopPadding > 0 ? TopPadding + CORNER_RADIUS_HIDE_OFFSET : 0,
+                                                    titleWedge = new BeatmapTitleWedge
+                                                    {
+                                                        // Under a header of another screen this starts above the screen. With no height
+                                                        // either while hidden, it would not be updated there, and never come in.
+                                                        AlwaysPresent = true,
+                                                        TopPadding = TopPadding > 0 ? TopPadding + CORNER_RADIUS_HIDE_OFFSET : 0,
+                                                    },
+                                                    detailsArea = new BeatmapDetailsArea(),
                                                 },
-                                                detailsArea = new BeatmapDetailsArea(),
                                             },
                                         },
                                     }
@@ -567,6 +582,11 @@ namespace typebeat.Game.Screens.Select
         private const float wing_spacing = 10;
 
         /// <summary>
+        /// The least height the details scroll in on their own.
+        /// </summary>
+        private const float min_details_height = 80;
+
+        /// <summary>
         /// How far below the top of the hand the placeholder shown for a lack of results may reach.
         /// </summary>
         private const float no_results_reach = 100;
@@ -608,6 +628,7 @@ namespace typebeat.Game.Screens.Select
 
             // The bar's own buttons reach into that where the screen is narrow for its height, as a phone's is.
             topBarHeader.CoveredAtTheRight = Math.Max(0, (topBarHeader.Width - toolbar.DrawWidth) / 2 + toolbar.RightButtonsWidth);
+            topBarHeader.CoveredAtTheLeft = (topBarHeader.Width - toolbar.DrawWidth) / 2 + toolbar.LeftButtonsWidth;
 
             // The bar stays when the leaderboard goes out of sight, but there is nothing for the controls to do then.
             topBarHeader.ControlsShown = rankingArea.State.Value == Visibility.Visible
@@ -644,11 +665,29 @@ namespace typebeat.Game.Screens.Select
                 lastLayout = (screenSize, handScale);
             }
 
-            leftWing.Size = new Vector2(wingWidth, wingBottom);
-            detailsArea.Height = Math.Clamp(leftWingFlow.ChildSize.Y - titleWedge.LayoutSize.Y, 0, detailsArea.ContentHeight);
+            float bottom = wingBottom;
+
+            // Nor over two columns of buttons, which stand between it and the hand. Where that is next to nothing of the details, the
+            // buttons are over the hand instead.
+            if (FooterButtonRowsInTwoColumns > 0)
+            {
+                float buttonsTop = HandGeometry.RowTop(screenSize, handScale) - HandGeometry.HEIGHT_VARIATION * handScale
+                                   - ScreenFooterButtonRow.SPACING - ScreenFooterButtonRow.LengthOfTwoColumns(FooterButtonRowsInTwoColumns);
+
+                bottom = Math.Min(bottom, Math.Max(buttonsTop - ScreenFooterButtonRow.SPACING, titleWedge.LayoutSize.Y + leftWing.Padding.Top + min_details_height));
+            }
+
+            leftWing.Size = new Vector2(wingWidth, bottom);
+
+            // The details scroll in what the song's info leaves of the wing. Where that is next to nothing, as on a phone, they have
+            // their whole height and the wing scrolls as one.
+            float roomForDetails = leftWing.ChildSize.Y - titleWedge.LayoutSize.Y;
+            detailsArea.ScrollsWithWing = roomForDetails < Math.Min(min_details_height, detailsArea.ContentHeight);
+            detailsArea.Height = detailsArea.ScrollsWithWing ? detailsArea.ContentHeight : Math.Min(roomForDetails, detailsArea.ContentHeight);
+            leftWingScroll.Height = Math.Max(leftWing.ChildSize.Y, titleWedge.LayoutSize.Y);
 
             // Only as far as the panels are seen, so the mouse does the same in the empty space under them as elsewhere.
-            leftWingInteraction.Height = titleWedge.LayoutSize.Y + detailsArea.Height;
+            leftWingInteraction.Height = Math.Min(titleWedge.LayoutSize.Y + detailsArea.Height, leftWingScroll.Height);
 
             float gapWidth = Math.Max(0, screenSize.X - wingWidth * 2);
 
@@ -657,7 +696,7 @@ namespace typebeat.Game.Screens.Select
 
             // Over the ring, the leaderboard ends (and fades out) level with the bottom of the song's details beside it.
             if (Ring)
-                columnBottom = Math.Min(columnBottom, leftWing.Padding.Top + titleWedge.LayoutSize.Y + detailsArea.Height);
+                columnBottom = Math.Min(columnBottom, leftWing.Padding.Top + leftWingInteraction.Height);
 
             centreColumn.Size = new Vector2(Math.Max(0, gapWidth - wing_spacing * 2), Math.Max(0, columnBottom));
 
@@ -1612,8 +1651,11 @@ namespace typebeat.Game.Screens.Select
 
         protected override void Dispose(bool isDisposing)
         {
+            // Runs twice when the whole game closes with this screen still open: once from the screen stack, once as its child.
             onlineLookupCancellation?.Cancel();
             onlineLookupCancellation?.Dispose();
+            onlineLookupCancellation = null;
+
             base.Dispose(isDisposing);
             modSelectOverlayRegistration?.Dispose();
         }

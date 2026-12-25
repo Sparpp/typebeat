@@ -167,7 +167,8 @@ namespace typebeat.Game.Screens.Edit
             }, editorState);
 
         public void ScheduleSwitchToExistingDifficulty(BeatmapInfo beatmapInfo, EditorState editorState)
-            => scheduleDifficultySwitch(() => beatmapManager.GetWorkingBeatmap(beatmapInfo), editorState);
+            // from the database: the set the difficulty was picked from is the last editor's copy, which still has the changes discarded there.
+            => scheduleDifficultySwitch(() => beatmapManager.GetWorkingBeatmap(beatmapInfo, true), editorState);
 
         private void scheduleDifficultySwitch(Func<WorkingBeatmap> nextBeatmap, EditorState editorState)
         {

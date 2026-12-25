@@ -183,15 +183,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("pass still recording", () => compose().TapTiming.Active);
             AddAssert("mid-pass ctrl+z mutated nothing", () => lineAt(0).Line.RawText == "renamed line" && lineAt(0).Line.StartTime == 1000);
 
-            // Steal focus from the overlay (a whole-sheet pass keeps every row visible, so a text
-            // box is clickable). Ctrl+Z now arrives as a platform action instead of a raw key the
+            // Steal focus from the overlay (the find bar's box can still be typed in, unlike the
+            // lines' own). Ctrl+Z now arrives as a platform action instead of a raw key the
             // focused overlay could swallow; the pass must still refuse it.
-            AddStep("click a text box mid-pass", () =>
-            {
-                InputManager.MoveMouseTo(textBoxOf(0));
-                InputManager.Click(MouseButton.Left);
-            });
-            AddUntilStep("box focused, overlay not", () => textBoxOf(0).HasFocus);
+            AddStep("open the find bar mid-pass", () => Editor.ChildrenOfType<LyricSearchBar>().Single().Show(null));
+            AddUntilStep("its box focused, overlay not", () => Editor.ChildrenOfType<LyricSearchBar>().Single().FindBox.HasFocus);
 
             pressCtrlZ();
             AddAssert("pass still recording after unfocused ctrl+z", () => compose().TapTiming.Active);
@@ -299,8 +295,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// including off the strip's current view. Ctrl+Z therefore pans the strip to the place the
         /// two states disagree. The CARET is not moved: an undo is not a seek.
         /// </summary>
-        [Test]
-        public void TestCtrlZPansTheStripToTheUndoneEdit()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestCtrlZPansTheStripToTheUndoneEdit(bool original)
         {
             double caretBefore = 0;
 
@@ -314,8 +311,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddUntilStep("strip sized", () => strip().IsLoaded && strip().DrawWidth > 0);
 
-            AddStep("retime line 1's word to 1600", () => TypeBeatEditorOperations.StampUnitStart(EditorBeatmap, lineAt(0), 0, 1600));
-            AddAssert("word start moved", () => lineAt(0).Line.Units[0].StartTime == 1600);
+            // An undo reads the map back from its saved form. From the second one on nothing differs but the edit.
+            AddStep("edit and undo", () =>
+            {
+                TypeBeatEditorOperations.StampUnitStart(EditorBeatmap, lineAt(0), 0, 1600);
+                Editor.Undo();
+            });
+            AddUntilStep("undone", () => lineAt(0).Line.Units[0].StartTime == 1000);
+
+            if (original)
+            {
+                AddStep("write line 1's original", () => TypeBeatEditorOperations.SetLineOriginal(EditorBeatmap, lineAt(0), "\u30cf\u30ed\u30fc \u30ef\u30fc\u30eb\u30c9"));
+                AddAssert("only the original changed", () => lineAt(0).Line.Original != null && lineAt(0).Line.RawText == "hello world");
+            }
+            else
+            {
+                AddStep("retime line 1's word to 1600", () => TypeBeatEditorOperations.StampUnitStart(EditorBeatmap, lineAt(0), 0, 1600));
+                AddAssert("word start moved", () => lineAt(0).Line.Units[0].StartTime == 1600);
+            }
 
             // A manual strip click disarms the strip's playhead follow, which is the state the view
             // is in for a mapper who has been working with the mouse.
@@ -332,9 +345,54 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             pressCtrlZ();
 
-            AddUntilStep("the word start was reverted", () => lineAt(0).Line.Units[0].StartTime == 1000);
+            AddUntilStep("the edit was reverted", () => lineAt(0).Line.Units[0].StartTime == 1000 && lineAt(0).Line.Original == null);
             AddUntilStep("the view snapped to the undone edit", () => Math.Abs(viewCentre() - 1000) < 400);
             AddAssert("the undo did not move the caret", () => Math.Abs(EditorClock.CurrentTime - caretBefore) < 5);
+        }
+
+        /// <summary>A change that can be seen already is no reason to move the strip away from where the mapper put it.</summary>
+        [Test]
+        public void TestUndoAndRedoLeaveTheStripWhereTheChangeIsInView()
+        {
+            double view = 0;
+
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+            AddUntilStep("strip sized", () => strip().IsLoaded && strip().DrawWidth > 0);
+
+            // The first undo reads the map back from its saved form, which is a change of its own.
+            AddStep("edit and undo", () =>
+            {
+                TypeBeatEditorOperations.StampUnitStart(EditorBeatmap, lineAt(0), 0, 1600);
+                Editor.Undo();
+            });
+            AddUntilStep("undone", () => lineAt(0).Line.Units[0].StartTime == 1000);
+
+            AddStep("retime line 1's word to 1600", () => TypeBeatEditorOperations.StampUnitStart(EditorBeatmap, lineAt(0), 0, 1600));
+
+            lookAt(500);
+            pressCtrlZ();
+            AddUntilStep("undone", () => lineAt(0).Line.Units[0].StartTime == 1000);
+            AddWaitStep("settle", 3);
+            AddAssert("the strip did not move", () => Math.Abs(viewCentre() - view) < 1);
+            pressCtrlY();
+            AddUntilStep("redone", () => lineAt(0).Line.Units[0].StartTime == 1600);
+            AddWaitStep("settle", 3);
+            AddAssert("the strip did not move", () => Math.Abs(viewCentre() - view) < 1);
+
+            // The word then ends just behind the edge of the open line list, which covers it.
+            lookAt(3700);
+            AddAssert("the word is on the strip, under the line list", () => strip().PositionOf(3000) > 0
+                                                                             && strip().PositionOf(3000) < Editor.ChildrenOfType<LyricComposeScreen>().Single().LineListSidebar.CoveredWidth);
+            pressCtrlZ();
+            AddUntilStep("undone", () => lineAt(0).Line.Units[0].StartTime == 1000);
+            AddUntilStep("the strip moved to it", () => Math.Abs(viewCentre() - 1000) < 400);
+
+            void lookAt(double time)
+            {
+                AddStep($"look at {time}", () => Editor.ChildrenOfType<LyricComposeScreen>().Single().EditState.RequestViewSnap(time));
+                AddUntilStep("there", () => Math.Abs(viewCentre() - time) < 10);
+                AddStep("note it", () => view = viewCentre());
+            }
         }
 
         private LyricTimeline strip() => Editor.ChildrenOfType<LyricTimeline>().Single();

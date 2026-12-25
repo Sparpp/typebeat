@@ -3,6 +3,8 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 using osu.Framework;
 using osu.Framework.Bindables;
 using osu.Framework.Configuration;
@@ -13,6 +15,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Localisation;
 using osu.Framework.Platform;
 using typebeat.Game.Beatmaps.Drawables.Cards;
+using typebeat.Game.Extensions;
 using typebeat.Game.Input;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Localisation;
@@ -26,9 +29,34 @@ namespace typebeat.Game.Configuration
 {
     public class OsuConfigManager : IniConfigManager<OsuSetting>, IGameplaySettings, INamedSettingSource
     {
+        private readonly Storage storage;
+
         public OsuConfigManager(Storage storage)
             : base(storage)
         {
+            this.storage = storage;
+        }
+
+        /// <summary>
+        /// Writes what the framework's own save writes, but keeps the old file when the new one cannot be written (a full disk).
+        /// </summary>
+        protected override bool PerformSave()
+        {
+            var text = new StringBuilder();
+
+            foreach (var p in ConfigStore)
+                text.AppendLine($"{p.Key} = {p.Value.ToString(CultureInfo.InvariantCulture)?.Replace("\n", "").Replace("\r", "")}");
+
+            try
+            {
+                storage.WriteAllTextSafely(Filename, text.ToString());
+            }
+            catch
+            {
+                return false;
+            }
+
+            return true;
         }
 
         /// <summary>
@@ -253,6 +281,8 @@ namespace typebeat.Game.Configuration
             // On by default (backlog 572): a reviewer hears when the map's owner answers their review.
             SetDefault(OsuSetting.NotifyOnMapReviewAnswer, true);
 
+            SetDefault(OsuSetting.NotifyOnFollowedPresence, true);
+
             SetDefault(OsuSetting.ComboColourNormalisationAmount, 0.2f, 0f, 1f, 0.01f);
 
             SetDefault(OsuSetting.EditorTimelineShowTimingChanges, true);
@@ -314,6 +344,7 @@ namespace typebeat.Game.Configuration
                 case OsuSetting.BeatmapUpdateQueuePosition:
                 case OsuSetting.ShowMobileDisclaimer:
                 case OsuSetting.Ruleset:
+                case OsuSetting.HitsoundVolumeSeeded:
                     return true;
             }
 
@@ -504,6 +535,7 @@ namespace typebeat.Game.Configuration
         HideCountryFlags,
         NotifyOnMapReview,
         NotifyOnMapReviewAnswer,
+        NotifyOnFollowedPresence,
         EditorTimelineShowTimingChanges,
         AlwaysShowHoldForMenuButton,
         AlwaysRequireHoldingForPause,
@@ -625,7 +657,7 @@ namespace typebeat.Game.Configuration
         //  AlwaysPlayFirstComboBreak, FloatingComments, PositionalHitsoundsLevel (balance stays
         //  centred), MenuParallax, SeasonalBackgroundMode, KeyOverlay (the key counter shows in
         //  replays only), ChatDisplayHeight, NotifyOnUsernameMentioned, NotifyOnPrivateMessage,
-        //  NotifyOnFriendPresenceChange, DashboardSortMode, DashboardDisplayStyle,
+        //  NotifyOnFriendPresenceChange (its switch is back as NotifyOnFollowedPresence), DashboardSortMode, DashboardDisplayStyle,
         //  MultiplayerRoomFilter, MultiplayerShowInProgressFilter, MultiplayerShowFullFilter,
         //  BeatmapListingFeaturedArtistFilter, EditorShowHitMarkers, EditorAutoSeekOnPlacement,
         //  EditorLimitedDistanceSnap, EditorShowSpeedChanges, EditorScaleOrigin, EditorRotationOrigin,

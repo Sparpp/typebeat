@@ -150,6 +150,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Participants
                                             Anchor = Anchor.CentreLeft,
                                             Origin = Anchor.CentreLeft,
                                             Size = new Vector2(28, 20),
+                                            HideWhenUnknown = true,
                                         },
                                         teamFlagContainer = new Container
                                         {

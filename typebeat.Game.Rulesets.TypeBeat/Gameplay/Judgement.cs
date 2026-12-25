@@ -208,8 +208,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
     public readonly record struct JapaneseInputJudgement(JudgementType Type, double Delta);
 
+    /// <summary>
+    /// One judged press. <paramref name="MeasuresOffset"/>: its delta says how far the player is from the song, because
+    /// the press had one moment to hit (see <c>TypingEngine.measuresOffset</c>). Only the suggested audio offset reads it.
+    /// </summary>
     public readonly record struct CharJudgement(int LineIndex, int CellIndex, JudgementType Type, double Delta, int ComboAfter, int Phase = 0,
-        IReadOnlyList<JapaneseInputJudgement>? Inputs = null, bool Upgraded = false);
+        IReadOnlyList<JapaneseInputJudgement>? Inputs = null, bool Upgraded = false, bool MeasuresOffset = false);
 
     /// <summary>
     /// One hold's release. <paramref name="AtSeal"/> marks the seal's Miss for a head never pressed, which

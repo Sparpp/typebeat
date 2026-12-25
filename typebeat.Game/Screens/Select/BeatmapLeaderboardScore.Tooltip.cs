@@ -315,6 +315,16 @@ namespace typebeat.Game.Screens.Select
                             return;
                         }
 
+                        if (!attributes.Value.DifficultyAttributes.CanCalculatePerformance)
+                        {
+                            Schedule(() =>
+                            {
+                                ValueText.Text = Ranking.Expanded.Statistics.PerformanceStatistic.INELIGIBLE_TEXT;
+                                Alpha = 0.5f;
+                            });
+                            return;
+                        }
+
                         var result = await performanceCalculator.CalculateAsync(score, attributes.Value.DifficultyAttributes, cancellationToken ?? CancellationToken.None).ConfigureAwait(false);
 
                         Schedule(() => setPerformanceValue(result.Total));

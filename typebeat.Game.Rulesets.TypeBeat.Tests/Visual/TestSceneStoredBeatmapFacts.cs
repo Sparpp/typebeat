@@ -4,14 +4,19 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
 using typebeat.Game.Online.API;
+using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Scoring;
+using typebeat.Game.Scoring.Legacy;
 using typebeat.Game.Screens.Play;
 using typebeat.Game.Tests.Visual;
 
@@ -38,6 +43,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         // The processor sleeps while anyone might be playing, and reads a missing play-state provider as "playing".
         [Cached(typeof(ILocalUserPlayInfo))]
         private readonly NotPlaying notPlaying = new NotPlaying();
+
+        [TearDownSteps]
+        public void TearDownSteps() => AddStep("not playing", () => notPlaying.PlayingState.Value = LocalUserPlayingState.NotPlaying);
 
         private Guid plainId;
         private Guid droppedId;
@@ -108,6 +116,37 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void AMapThatWentAwayDoesNotEndTheStarRatingPass()
+        {
+            Guid[] ids = null!;
+            TestProcessor processor = null!;
+
+            AddStep("maps without a star rating, during a play", () =>
+            {
+                notPlaying.PlayingState.Value = LocalUserPlayingState.Playing;
+                ids = Enumerable.Range(0, 5).Select(_ => save(map(null))).ToArray();
+
+                realm.Write(r =>
+                {
+                    foreach (var id in ids)
+                        r.Find<BeatmapInfo>(id)!.StarRating = -1;
+                });
+            });
+
+            AddStep("run the background pass", () => Add(processor = new TestProcessor()));
+            AddWaitStep("it lists them and waits for the play to end", 20);
+            AddStep("an update replaces one of them", () => realm.Write(r => r.Remove(r.Find<BeatmapInfo>(ids[1])!)));
+            AddStep("the play ends", () => notPlaying.PlayingState.Value = LocalUserPlayingState.NotPlaying);
+            AddUntilStep("pass finished", () => processor.Finished);
+
+            AddAssert("the others have a star rating", () => realm.Run(r =>
+            {
+                r.Refresh();
+                return ids.Where((_, i) => i != 1).Count(id => r.Find<BeatmapInfo>(id)!.StarRating >= 0);
+            }), () => Is.EqualTo(4));
+        }
+
+        [Test]
         public void SaveKeepsUpWithTheFreestyle()
         {
             AddStep("save a map without any", () => plainId = save(map(null)));
@@ -133,17 +172,98 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("save stored one word in 48", () => freestyle(plainId), () => Is.EqualTo(100.0 / 48).Within(1e-9));
         }
 
+        [Test]
+        public void OldTotalsAreConvertedOnceByTheStartUpPass()
+        {
+            Guid old = Guid.Empty, recent = Guid.Empty;
+            TestProcessor processor = null!;
+
+            AddStep("a play from before the score weighting and one from after", () =>
+            {
+                plainId = save(map(null));
+                old = add("2026.1003.1", 30000018);
+                recent = add("2026.1224.0", LegacyScoreEncoder.LATEST_VERSION);
+            });
+
+            AddStep("run the background pass", () => Add(processor = new TestProcessor()));
+            AddUntilStep("pass finished", () => processor.Finished);
+            // 0.6 * 500000 + 0.8 * 500000 * 0.9^5
+            AddAssert("the old one is converted", () => total(old), () => Is.EqualTo((536196L, LegacyScoreEncoder.LATEST_VERSION)));
+            AddAssert("the recent one stays", () => total(recent), () => Is.EqualTo((500000L, LegacyScoreEncoder.LATEST_VERSION)));
+
+            AddStep("run the background pass", () => Add(processor = new TestProcessor()));
+            AddUntilStep("pass finished", () => processor.Finished);
+            AddAssert("not converted again", () => total(old).total, () => Is.EqualTo(536196));
+
+            Guid add(string client, int version) => realm.Write(r =>
+            {
+                var beatmap = r.Find<BeatmapInfo>(plainId)!;
+
+                return r.Add(new ScoreInfo(beatmap, beatmap.Ruleset)
+                {
+                    ClientVersion = client,
+                    TotalScoreVersion = version,
+                    Accuracy = 0.9,
+                    TotalScore = 500000,
+                    TotalScoreWithoutMods = 500000,
+                    StatisticsJson = JsonConvert.SerializeObject(new Dictionary<HitResult, int> { [HitResult.Great] = 100 }),
+                    MaximumStatisticsJson = JsonConvert.SerializeObject(new Dictionary<HitResult, int> { [HitResult.Great] = 100 }),
+                }).ID;
+            });
+
+            (long total, int version) total(Guid id) => realm.Run(r =>
+            {
+                r.Refresh();
+                var s = r.Find<ScoreInfo>(id)!;
+                return (s.TotalScore, s.TotalScoreVersion);
+            });
+        }
+
+        /// <summary>
+        /// A map with over 30 minutes of lyrics has no star rating. The author's work is saved all the same.
+        /// </summary>
+        [Test]
+        public void MapTooLongToRateIsSaved()
+        {
+            AddStep("save a map with a line after 31 minutes", () =>
+            {
+                var content = map(null);
+                var late = map(null).HitObjects[0];
+                const double at = 31 * 60 * 1000;
+
+                late.StartTime = at;
+                late.LineIndex = content.HitObjects.Count;
+                late.Line = new LyricLine
+                {
+                    RawText = late.Line.RawText,
+                    StartTime = at,
+                    EndTime = at + late.Line.EndTime,
+                    SingEndTime = at + late.Line.SingEndTime,
+                    Units = late.Line.Units.Select(u => new TimedUnit { Text = u.Text, StartTime = at + u.StartTime, EndTime = at + u.EndTime, Source = u.Source }).ToList(),
+                };
+                content.HitObjects.Add(late);
+                plainId = save(content);
+            });
+            AddAssert("all lines are in the file", () => beatmaps.GetWorkingBeatmap(realm.Run(r => r.Find<BeatmapInfo>(plainId)!.Detach())).Beatmap.HitObjects.Count, () => Is.EqualTo(13));
+            AddAssert("no star rating", () => realm.Run(r => r.Find<BeatmapInfo>(plainId)!.StarRating), () => Is.EqualTo(-1));
+            AddAssert("its length is stored", () => realm.Run(r => r.Find<BeatmapInfo>(plainId)!.Length), () => Is.GreaterThan(30 * 60 * 1000));
+        }
+
         private partial class TestProcessor : BackgroundDataStoreProcessor
         {
             public bool Finished => ProcessingTask.IsCompleted;
 
             // The processor skips its pass under NUnit (upstream osu! #38379), and this test is about that pass.
             protected override bool SkipProcessing => false;
+
+            protected override int TimeToSleepDuringGameplay => 100;
         }
 
         private class NotPlaying : ILocalUserPlayInfo
         {
-            public IBindable<LocalUserPlayingState> PlayingState { get; } = new Bindable<LocalUserPlayingState>(LocalUserPlayingState.NotPlaying);
+            public Bindable<LocalUserPlayingState> PlayingState { get; } = new Bindable<LocalUserPlayingState>(LocalUserPlayingState.NotPlaying);
+
+            IBindable<LocalUserPlayingState> ILocalUserPlayInfo.PlayingState => PlayingState;
         }
 
         private Guid save(TypeBeatBeatmap content)

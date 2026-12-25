@@ -759,7 +759,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             {
                 sweepBlends[k] = new Box
                 {
-                    Height = 3,
+                    Height = SWEEP_RAIL_HEIGHT * SizeRatio,
                     Anchor = Anchor.TopLeft,
                     Origin = Anchor.TopLeft,
                     AlwaysPresent = true,
@@ -987,6 +987,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             }
 
             liftedHolds.Clear();
+        }
+
+        /// <summary>Every bar and held letter straight to where it was going, for holds judged before now.</summary>
+        public void FinishHoldTransforms()
+        {
+            if (holdBars == null)
+                return;
+
+            foreach (var (i, bar) in holdBars)
+            {
+                bar.FinishTransforms(true);
+                cells[i].FinishTransforms(false, nameof(Drawable.Scale));
+            }
         }
 
         /// <summary>The bar beside cell <paramref name="cellIndex"/>, or null.</summary>
@@ -2005,10 +2018,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 int cellIndex = gapCells[k];
                 bool dotted = gapDotFlags[cellIndex];
 
+                // A dot hides with its gap under the hiding mods, like every other mark of the line.
                 if (gapDots[k] is Circle dot)
-                    dot.Alpha = dotted ? 1f : 0f;
+                    dot.Alpha = dotted ? cellHidingFactor(cellIndex) : 0f;
                 else if (dotted)
-                    makeGapDot(k).Alpha = 1f;
+                    makeGapDot(k).Alpha = cellHidingFactor(cellIndex);
 
                 // The glyph moves with the overlay, in the same pass and from the same flag: with the
                 // marker on, a dotted gap is blank (the dot is the whole mark), and with it off the
@@ -2403,6 +2417,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             }
         }
 
+        /// <summary>Every letter back to its place and size after a rewind, which can leave one part way through its feedback.</summary>
+        public void ResetJudgementFeedback()
+        {
+            for (int i = 0; i < cells.Length; i++)
+            {
+                cells[i].ClearTransforms(false, nameof(Drawable.Scale));
+                cells[i].Scale = Vector2.One;
+                cells[i].ClearTransforms(false, nameof(Drawable.X));
+                cells[i].X = cellX[i] + advances[i] * 0.5f;
+                applyTextPopIn(i);
+            }
+
+            Array.Clear(gapDotPulseMs);
+        }
+
         /// <summary>The dot slot standing for <paramref name="cellIndex"/>, or -1 when that cell is
         /// not a word gap. A line holds a handful of gaps, so the scan is cheaper than a map.</summary>
         private int gapDotIndex(int cellIndex)
@@ -2421,7 +2450,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             if (sweepFill.IsNull())
                 return;
 
-            float localX = localXFor(fractionalCellIndex);
+            // Index 0 is a line nothing has been sung of. localXFor would answer it with the far side of a first
+            // letter that is held, because there the letter counts as sung from the moment its hold begins.
+            float localX = fractionalCellIndex > 0 ? localXFor(fractionalCellIndex) : 0;
             sweepFill.Width = localX;
             sweepGlow.X = localX;
             sweepGlow.Alpha = localX > 0.5f ? 0.9f : 0f;

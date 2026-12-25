@@ -404,6 +404,66 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(TypeBeatEditorOperations.PipeDisplayText(lineAt(beatmap).Line), Is.EqualTo("pl=ea|se"));
         }
 
+        [Test]
+        public void PastingAHeldWordsTimingKeepsItsRests()
+        {
+            var holds = new[] { before_rest, after_rest };
+            var source = editorWith(please(holds));
+
+            // Through the clipboard's text, as the editor does it.
+            var lines = LyricTimingClipboard.TryParse(LyricTimingClipboard.Serialize(TypeBeatEditorOperations.CopyLineTimings(new[] { lineAt(source) }))).lines!;
+            var words = TypeBeatEditorOperations.CopyUnitTimings(lineAt(source), new[] { 0 })!;
+
+            var replaced = editorWith(unpaused());
+            TypeBeatEditorOperations.PasteLine(replaced, new[] { lineAt(replaced) }, lines);
+            assertPasted(replaced, "a copied line");
+
+            // The word the timing was copied from, pasted onto itself after its rest was taken out.
+            var onto = editorWith(unpaused(holds));
+            Assert.That(TypeBeatEditorOperations.PasteUnitTimings(onto, lineAt(onto), 0, words), Is.True);
+            assertPasted(onto, "a copied word's timing");
+
+            void assertPasted(EditorBeatmap beatmap, string what)
+            {
+                Assert.That(wordAt(beatmap).Pauses, Is.EqualTo(new[] { rest }), what);
+                Assert.That(HeldWord.UsableHolds(wordAt(beatmap)), Is.EqualTo(holds), what);
+            }
+        }
+
+        [Test]
+        public void ARestPastedOntoAHeldWordIsLeftOutWhereItWouldHitTheHold()
+        {
+            var words = TypeBeatEditorOperations.CopyUnitTimings(lineAt(editorWith(please())), new[] { 0 })!;
+
+            // The 'e' held over [1700, 2300], into the copied rest.
+            var held = new WordHold(2, 1700, 2300);
+            var target = editorWith(unpaused(held));
+            Assert.That(HeldWord.UsableHolds(wordAt(target)), Is.EqualTo(new[] { held }), "the premise");
+
+            TypeBeatEditorOperations.PasteUnitTimings(target, lineAt(target), 0, words);
+
+            Assert.That(wordAt(target).Pauses, Is.Empty);
+            Assert.That(HeldWord.UsableHolds(wordAt(target)), Is.EqualTo(new[] { held }));
+        }
+
+        [Test]
+        public void SplittingAWordKeepsTheHoldOnTheSecondHalfsFirstLetter()
+        {
+            // "remember" divided at 1300 after "re", the 'm' held from a little after the divider.
+            var beatmap = editorWith(new TimedUnit
+            {
+                Text = "remember", StartTime = 1000, EndTime = 2000, Source = TimingSource.Explicit,
+                SyllableBoundaries = new[] { 1300d }, SyllableSplits = new[] { 2 },
+                Objects = new WordObjects { Holds = new[] { new WordHold(2, 1350, 1600) } },
+            });
+            Assert.That(HeldWord.UsableHolds(wordAt(beatmap)), Has.Count.EqualTo(1), "the premise");
+
+            Assert.That(TypeBeatEditorOperations.SplitWord(beatmap, lineAt(beatmap), 0, 0), Is.True);
+
+            Assert.That(lineAt(beatmap).Line.RawText, Is.EqualTo("re member"));
+            Assert.That(HeldWord.UsableHolds(lineAt(beatmap).Line.Units[1]), Is.EqualTo(new[] { new WordHold(0, 1300, 1600) }));
+        }
+
         private sealed class TolerantPair : IEqualityComparer<(double, double)>
         {
             public bool Equals((double, double) x, (double, double) y) => Math.Abs(x.Item1 - y.Item1) < 1e-6 && Math.Abs(x.Item2 - y.Item2) < 1e-6;

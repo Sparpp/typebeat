@@ -66,7 +66,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private List<TypeBeatReplayFrame> allFrames => Player.GameplayState.Score.Replay.Frames.OfType<TypeBeatReplayFrame>().ToList();
 
         /// <summary>The recorded keystrokes, without the CONFIG header frames the recorder stamps ahead of the first one.</summary>
-        private List<TypeBeatReplayFrame> keystrokes => frames.Where(f => !f.IsConfig && !f.IsConfigExtended).ToList();
+        private List<TypeBeatReplayFrame> keystrokes => frames.Where(f => !f.IsConfig && !f.IsConfigExtended && !f.IsConfigThird).ToList();
 
         /// <summary>The playfield's key handler (private to it), whose clock is the one every keystroke is stamped with.</summary>
         private Drawable handler => playfield.ChildrenOfType<Drawable>().Single(d => d.GetType().Name == "TypeBeatKeyHandler");
@@ -226,6 +226,92 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
+        /// A dead key and then a letter it cannot combine with ("'" and "t" on US-International): Windows commits both
+        /// characters on the letter's press, and both are typed by it, however long after the dead key it comes.
+        /// </summary>
+        [TestCase(false, false, false, "ab ")]
+        [TestCase(true, false, false, "a'b ")]
+        [TestCase(true, true, false, "a'b ")]
+        [TestCase(true, true, true, "a'b ")]
+        public void TestADeadKeyThenALetterItDoesNotCombineWithTypesBoth(bool literate, bool pausedBetween, bool deadKeyStillDown, string expected)
+        {
+            load(literate ? new Mod[] { new TypeBeatModLiterate() } : Array.Empty<Mod>());
+
+            press(Key.A);
+
+            if (!pausedBetween)
+                holdThePairingGrace();
+
+            pressDeadKey(pausedBetween, deadKeyStillDown);
+
+            if (pausedBetween)
+                holdThePairingGrace();
+
+            AddStep("the letter commits the mark and itself", () =>
+            {
+                commitTwoOnNextPress("'", "b");
+                InputManager.Key(Key.B);
+            });
+            AddAssert("both were typed", typed, () => Is.EqualTo(expected.TrimEnd()));
+            press(Key.Space);
+            AddAssert("and the next key types its own", typed, () => Is.EqualTo(expected));
+            AddAssert("the run re-derives exactly", reDerivedMatchesLive);
+
+            releaseThePairingGrace();
+            AddStep("release the dead key", () => InputManager.ReleaseKey(Key.Quote));
+        }
+
+        /// <summary>The same with the next key rolled over the letter, all in one update: each still types its own.</summary>
+        [TestCase(Key.Space, "a'b ")]
+        [TestCase(Key.E, "a'be")]
+        public void TestAKeyRolledOverTheLetterAfterADeadKeyTypesItsOwn(Key next, string expected)
+        {
+            load(new TypeBeatModLiterate());
+
+            press(Key.A);
+            pressDeadKey(true, false);
+            holdThePairingGrace();
+            AddStep($"the letter and {next} in one update", () =>
+            {
+                commitTwoOnNextPress("'", "b");
+                InputManager.PressKey(Key.B);
+                InputManager.PressKey(next);
+            });
+            AddAssert("each typed its own", typed, () => Is.EqualTo(expected));
+            releaseThePairingGrace();
+            AddStep("release the keys", () =>
+            {
+                InputManager.ReleaseKey(Key.B);
+                InputManager.ReleaseKey(next);
+            });
+        }
+
+        /// <summary>A key after the dead key and its vowel is not taken for their second character when its text is ahead of its press.</summary>
+        [Test]
+        public void TestACommitAheadOfItsKeyIsNotADeadKeysSecond()
+        {
+            load();
+
+            typeAbSpace();
+            pressDeadKey(true, false);
+            holdThePairingGrace();
+            AddStep("the vowel, and the text of the next key", () =>
+            {
+                commitTwoOnNextPress("ê", "s");
+                InputManager.Key(Key.E);
+            });
+            AddWaitStep("let an update see it", 3);
+            AddAssert("only the vowel was typed", typed, () => Is.EqualTo("ab e"));
+            AddStep("the next key", () =>
+            {
+                os.CommitOnNextPress(null);
+                InputManager.Key(Key.S);
+            });
+            AddAssert("types its own", typed, () => Is.EqualTo("ab es"));
+            releaseThePairingGrace();
+        }
+
+        /// <summary>
         /// A held key makes the OS commit its character again and again with no new press behind
         /// it; none of those is typed. The game's own hold-to-repeat was removed outright in backlog
         /// 105, so this is the whole repeat rule: one judgement per physical press. Backspace is a
@@ -279,6 +365,183 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             press(Key.A);
             AddAssert("a real press types exactly once", () => engine.CaretIndex == 1 && keystrokes.Count == 1);
+        }
+
+        /// <summary>
+        /// A commit can also land a frame BEFORE its key: the update has read its keys by the time both halves arrive, and
+        /// still meets the text. When the next key is down as well by the following update, each press types its own letter.
+        /// </summary>
+        [Test]
+        public void TestACommitAheadOfItsKeyIsNotLeftToTheNextPress()
+        {
+            load();
+
+            holdThePairingGrace();
+            AddStep("commit 'a' ahead of its key", () => os.Text("a"));
+            AddWaitStep("let an update see it", 3);
+            AddStep("press A, then B over it, in one update", () =>
+            {
+                os.CommitOnNextPress(null);
+                InputManager.PressKey(Key.A);
+                InputManager.PressKey(Key.B);
+            });
+            AddAssert("typed in the order pressed", () => string.Concat(keystrokes.Select(f => f.Character)), () => Is.EqualTo("ab"));
+
+            // The same with a press that drops its text, and with the key before it still down.
+            AddStep("commit a space ahead of its key", () => os.Text(" "));
+            AddWaitStep("let an update see it", 3);
+            AddStep("press Space, then E, in one update", () =>
+            {
+                os.CommitOnNextPress(null);
+                InputManager.PressKey(Key.Space);
+                InputManager.PressKey(Key.E);
+            });
+            AddAssert("typed in the order pressed", () => string.Concat(keystrokes.Select(f => f.Character)), () => Is.EqualTo("ab e"));
+
+            releaseThePairingGrace();
+            AddStep("release the keys", () =>
+            {
+                foreach (var key in new[] { Key.A, Key.B, Key.Space, Key.E })
+                    InputManager.ReleaseKey(key);
+            });
+        }
+
+        /// <summary>What the OS commits again for a key held down is not taken by the next press, whether the key is still down or just let go.</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TestTheNextPressDoesNotTakeAHeldKeysRepeat(bool stillHeld)
+        {
+            load();
+
+            holdThePairingGrace();
+            AddStep("press and hold A", () => InputManager.PressKey(Key.A));
+            AddStep("the OS repeats it", () => os.Text("a"));
+            AddWaitStep("let an update see it", 3);
+
+            if (!stillHeld)
+                AddStep("release A", () => InputManager.ReleaseKey(Key.A));
+
+            press(Key.B);
+            AddAssert("one 'a' and one 'b'", () => string.Concat(keystrokes.Select(f => f.Character)), () => Is.EqualTo("ab"));
+
+            releaseThePairingGrace();
+            AddStep("release A", () => InputManager.ReleaseKey(Key.A));
+        }
+
+        /// <summary>The same when the repeat comes in with the next press, just ahead of its text, before any update has seen it.</summary>
+        [Test]
+        public void TestTheNextPressDoesNotTakeARepeatArrivingWithIt()
+        {
+            load();
+
+            holdThePairingGrace();
+            AddStep("press and hold A", () => InputManager.PressKey(Key.A));
+            AddWaitStep("held", 3);
+            AddStep("the OS repeats A, then B goes down, in one update", () =>
+            {
+                commitTwoOnNextPress("a", "b");
+                InputManager.PressKey(Key.B);
+            });
+            AddAssert("one 'a' and one 'b'", typed, () => Is.EqualTo("ab"));
+            press(Key.Space);
+            AddAssert("and the next key types its own", typed, () => Is.EqualTo("ab "));
+
+            releaseThePairingGrace();
+            AddStep("release the keys", () =>
+            {
+                InputManager.ReleaseKey(Key.A);
+                InputManager.ReleaseKey(Key.B);
+            });
+        }
+
+        /// <summary>The same when the repeat comes in with the release of its key, so that no update sees the two together.</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestTheNextPressDoesNotTakeARepeatArrivingWithTheRelease(bool nextPressToo)
+        {
+            load();
+
+            holdThePairingGrace();
+            AddStep("press and hold A", () => InputManager.PressKey(Key.A));
+            AddWaitStep("held", 3);
+            AddStep(nextPressToo ? "the OS repeats A, A is let go and B goes down, in one update" : "the OS repeats A, and A is let go, in one update", () =>
+            {
+                os.Text("a");
+                InputManager.ReleaseKey(Key.A);
+
+                if (nextPressToo)
+                    InputManager.PressKey(Key.B);
+            });
+
+            if (!nextPressToo)
+            {
+                AddWaitStep("let an update see it", 3);
+                AddStep("press B", () => InputManager.PressKey(Key.B));
+            }
+
+            AddAssert("one 'a' and one 'b'", typed, () => Is.EqualTo("ab"));
+            press(Key.Space);
+            AddAssert("and the next key types its own", typed, () => Is.EqualTo("ab "));
+
+            releaseThePairingGrace();
+            AddStep("release B", () => InputManager.ReleaseKey(Key.B));
+        }
+
+        /// <summary>A letter typed twice in a row, the second one's text ahead of its key while the first is let go: not a repeat, and typed before the letter after it.</summary>
+        [Test]
+        public void TestTheSecondOfTwoEqualLettersKeepsItsPlaceWhenItsTextComesFirst()
+        {
+            load();
+            typeAbSpace();
+            press(Key.E);
+
+            holdThePairingGrace();
+            AddStep("press S", () => InputManager.PressKey(Key.S));
+            AddWaitStep("down", 3);
+            AddStep("let go of S, the text of its next press ahead of the key", () =>
+            {
+                InputManager.ReleaseKey(Key.S);
+                os.Text("s");
+            });
+            AddWaitStep("let an update see it", 3);
+            AddStep("press S, then Space, in one update", () =>
+            {
+                os.CommitOnNextPress(null);
+                InputManager.PressKey(Key.S);
+                InputManager.PressKey(Key.Space);
+            });
+            AddAssert("typed in the order pressed", typed, () => Is.EqualTo("ab ess "));
+
+            releaseThePairingGrace();
+            AddStep("release the keys", () =>
+            {
+                InputManager.ReleaseKey(Key.S);
+                InputManager.ReleaseKey(Key.Space);
+            });
+        }
+
+        /// <summary>A key held past the release of Shift repeats without it, and the next press does not take that either.</summary>
+        [TestCase(Key.A, "a", "Ab")]
+        [TestCase(Key.Semicolon, ";", "b")]
+        public void TestTheNextPressDoesNotTakeAHeldKeysRepeatAfterShift(Key held, string repeated, string typed)
+        {
+            load();
+
+            holdThePairingGrace();
+            AddStep($"hold Shift and {held}", () =>
+            {
+                InputManager.PressKey(Key.LShift);
+                InputManager.PressKey(held);
+            });
+            AddStep("release Shift", () => InputManager.ReleaseKey(Key.LShift));
+            AddStep($"the OS repeats \"{repeated}\"", () => os.Text(repeated));
+            AddWaitStep("let an update see it", 3);
+
+            press(Key.B);
+            AddAssert("B types its own letter", () => string.Concat(keystrokes.Select(f => f.Character)), () => Is.EqualTo(typed));
+
+            releaseThePairingGrace();
+            AddStep($"release {held}", () => InputManager.ReleaseKey(held));
         }
 
         /// <summary>
@@ -375,7 +638,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // behind (the character carries its key's time, or a later key repeat's if the framework
             // repeated the held key, which also advances the engine, and either is before the release).
             AddAssert("the up frame is stamped later than the character", () => allFrames.Single(f => f.IsKeyUp).Time, () => Is.GreaterThan(keystrokes[0].Time));
-            AddAssert("down, character, up", () => string.Join(" ", allFrames.Skip(2).Select(f => f.IsKeyDown ? $"+{f.KeyNumber}" : f.IsKeyUp ? $"-{f.KeyNumber}" : f.Character.ToString())),
+            AddAssert("down, character, up", () => string.Join(" ", allFrames.Skip(3).Select(f => f.IsKeyDown ? $"+{f.KeyNumber}" : f.IsKeyUp ? $"-{f.KeyNumber}" : f.Character.ToString())),
                 () => Is.EqualTo("+1 a -1"));
             AddAssert("every frame in time order", () => allFrames.Zip(allFrames.Skip(1)).All(pair => pair.First.Time <= pair.Second.Time));
             AddAssert("the run re-derives exactly", reDerivedMatchesLive);
@@ -599,6 +862,42 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 return differences.Count == presses;
             });
             AddAssert("the text stamp equals the key stamp, every time", () => differences.All(d => d == 0));
+        }
+
+        /// <summary>The characters typed so far, as recorded.</summary>
+        private string typed() => string.Concat(keystrokes.Select(f => f.Character));
+
+        /// <summary>A dead apostrophe, which commits nothing. With <paramref name="expires"/>, long enough ago that its press waits no more.</summary>
+        private void pressDeadKey(bool expires, bool stillDown)
+        {
+            Stopwatch since = null!;
+
+            AddStep("press a dead key, committing nothing", () =>
+            {
+                os.CommitOnNextPress(null);
+                InputManager.PressKey(Key.Quote);
+
+                if (!stillDown)
+                    InputManager.ReleaseKey(Key.Quote);
+
+                since = Stopwatch.StartNew();
+            });
+
+            if (expires)
+                AddUntilStep("its press waits no more", () => since.Elapsed.TotalMilliseconds > 3 * TypeBeatPlayfield.PAIRING_GRACE_MS);
+        }
+
+        /// <summary>The next press commits two texts, one right after the other.</summary>
+        private void commitTwoOnNextPress(string first, string second)
+        {
+            os.CommitOnNextPress(first);
+            os.OnTextInput += commitSecond;
+
+            void commitSecond(string text)
+            {
+                os.OnTextInput -= commitSecond;
+                os.Text(second);
+            }
         }
 
         /// <summary>Whether the next load uses <see cref="createSealingBeatmap"/> rather than the default map.</summary>

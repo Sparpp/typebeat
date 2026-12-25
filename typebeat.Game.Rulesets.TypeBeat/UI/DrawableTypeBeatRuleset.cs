@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Input;
+using osu.Framework.Input.States;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Input;
@@ -132,6 +133,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         [BackgroundDependencyLoader]
         private void load() => Overlays.Add(new LinePushWarning((TypeBeatPlayfield)Playfield));
 
+        public override bool TypesNewlyPressedKey(InputState state) => ((TypeBeatPlayfield)Playfield).TypesNewlyPressedKey(state);
+
         protected override Playfield CreatePlayfield() => new TypeBeatPlayfield(Engine);
 
         protected override ResumeOverlay? CreateResumeOverlay()
@@ -162,6 +165,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         [Resolved(CanBeNull = true)]
         private typebeat.Game.Rulesets.Scoring.ScoreProcessor? phaseScoreProcessor { get; set; }
 
+        [Resolved(CanBeNull = true)]
+        private GameplayClockContainer? gameplayClockContainer { get; set; }
+
         public override void SetReplayScore(Score replayScore)
         {
             bool characterTiming = replayScore == null || replayScore.Replay.Frames.OfType<TypeBeatReplayFrame>().FirstOrDefault(f => f.IsConfigExtended)?.JapaneseCharacterTiming == true;
@@ -189,7 +195,48 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 }
             }
 
+            // The derivation knows the tape the run was played on, so the song follows that and not a second one run on the watched keys.
+            Mods.OfType<TypeBeatModPuppeteer>().FirstOrDefault()?.Watch(liveDerivation, FrameStableClock, (gameplayClockContainer as MasterGameplayClockContainer)?.UserPlaybackRate);
+
+            if (IsEditorGameplayTest && replayScore != null)
+                takeOverFromTheMapper(replayScore.Replay);
+
             base.SetReplayScore(replayScore);
+        }
+
+        /// <summary>
+        /// Lines the editor's autoplay up with a test play it takes over part-way: drops its presses for the cells the mapper has
+        /// typed or gone past, and moves the caret on to the first cell it has a press for. A press types whatever the caret stands
+        /// on, so out of step every one of them would land on the wrong cell.
+        /// </summary>
+        private void takeOverFromTheMapper(Replay replay)
+        {
+            if (Engine.ActiveLineIndex == -1)
+                return;
+
+            TypeBeatAutoGenerator.AutoplayFrame? first = null;
+            bool keep = false;
+
+            replay.Frames.RemoveAll(f =>
+            {
+                if (f is not TypeBeatReplayFrame frame || frame.IsConfig || frame.IsConfigExtended || frame.IsConfigThird || frame.Character == TypeBeatReplayFrame.JAPANESE_ALIGNMENT)
+                    return false;
+
+                // The presses that finish a reading go with the one that began it.
+                if (frame is TypeBeatAutoGenerator.AutoplayFrame press)
+                {
+                    keep = (press.Line > Engine.ActiveLineIndex || (press.Line == Engine.ActiveLineIndex && press.Cell >= Engine.CaretIndex))
+                           && Engine.Lines[press.Line].Cells[press.Cell].State != CellState.Correct;
+
+                    if (keep)
+                        first ??= press;
+                }
+
+                return !keep;
+            });
+
+            if (first != null)
+                Engine.SkipCaretTo(first.Line, first.Cell);
         }
 
         /// <summary>The live derivation of a wall-stamped replay, if one is attached.</summary>
@@ -300,7 +347,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             bool spaceless = Mods?.Any(m => m is TypeBeatModSpaceless) == true;
 
             var created = new TypingEngine(lyricBeatmap, literate, polyglot, polyglotLanguage, legacyJapaneseSpaces, shorthand, spaceless,
-                legacyJapaneseAlignment: polyglot && lineObjects.Any(h => h.LegacyJapaneseAlignment))
+                legacyJapaneseAlignment: polyglot && lineObjects.Any(h => h.LegacyJapaneseAlignment),
+                legacyJapaneseSyllables: polyglot && lineObjects.Any(h => h.LegacyJapaneseSyllables))
             {
                 // THE live judgement rule since backlog 179, for every player and (since backlog
                 // 180) every mod stack but Hard Rock, which turns it back off from its own
@@ -543,6 +591,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 // key handler is its only reader, and every replay recorded before it carries the
                 // pairing-time stamps it was judged at.
                 KeyTimeJudgement = true,
+
+                // THE THIRD INPUT ERA (bit 0 of the third CONFIG word): a held letter's release slack in
+                // real time, a backspace into a finished line that stays there, and a hold that opens a
+                // syllable late judged at its own start (TypingEngine.InputEra3 lists them). Set
+                // UNCONDITIONALLY like every era flag here; every replay recorded before it
+                // re-derives on the rules it was played with.
+                InputEra3 = true,
             };
 
             // The fourth Japanese era (bit 5 of the second CONFIG word) is NOT unconditional: romaji

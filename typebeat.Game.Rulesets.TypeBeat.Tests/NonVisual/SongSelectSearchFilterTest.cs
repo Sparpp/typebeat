@@ -68,6 +68,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("length:1:30-2:00", "trapper popper")]
         [TestCase("length:>1:30", "popper rocker")]
         [TestCase("len<=1m", "rapper plain")]
+        // A value after a space, unless what follows is a filter itself.
+        [TestCase("tag: rap", "rapper trapper plain")]
+        [TestCase("tags: \"rap\"", "rapper plain")]
+        [TestCase("star: >4", "popper rocker")]
+        [TestCase("bpm: 120", "trapper")]
+        [TestCase("star:  4-6 trapper", "trapper")]
+        [TestCase("title: star:>4", "popper rocker")]
+        // Any kind of space is one between two words: a Japanese keyboard types the wide one.
+        [TestCase("band\u3000trapper", "trapper")]
+        [TestCase("popper\u3000", "popper")]
+        [TestCase("tag:rap\u3000trapper", "trapper")]
         // The set's ID, which a local map has none of.
         [TestCase("id:200", "trapper")]
         [TestCase("id:200-300", "trapper popper")]
@@ -94,6 +105,47 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("status!=ranked stars>3 rocker", "rocker")]
         public void EveryFilterOnAFieldApplies(string query, string expected) => Assert.That(find(query), Is.EqualTo(expected));
 
+        /// <summary>The loved status is shown as "Respected", so a search may call it that.</summary>
+        [TestCase("status=respected", BeatmapOnlineStatus.Loved)]
+        [TestCase("status:Respected", BeatmapOnlineStatus.Loved)]
+        [TestCase("status=resp", BeatmapOnlineStatus.Loved)]
+        [TestCase("status=loved", BeatmapOnlineStatus.Loved)]
+        [TestCase("status=respected,pending", BeatmapOnlineStatus.Loved, BeatmapOnlineStatus.Pending)]
+        [TestCase("status!=respected,pending", BeatmapOnlineStatus.Ranked)]
+        [TestCase("status=r", BeatmapOnlineStatus.Ranked)]
+        public void AStatusIsFoundByTheNameItIsShownWith(string query, params BeatmapOnlineStatus[] expected)
+        {
+            var criteria = parse(query);
+            var statuses = new[] { BeatmapOnlineStatus.Loved, BeatmapOnlineStatus.Pending, BeatmapOnlineStatus.Ranked };
+
+            Assert.That(statuses.Where(s => BeatmapCarouselFilterMatching.CheckCriteriaMatch(new BeatmapInfo { Status = s }, criteria)), Is.EqualTo(expected));
+        }
+
+        /// <summary>With or without its accents, with a straight or a curly apostrophe, a name is the same to the search.</summary>
+        [TestCase("beyonce", "Beyonc\u00e9", true)]
+        [TestCase("Beyonc\u00c9", "beyonce", true)]
+        [TestCase("beyonce", "Beyonce\u0301", true)] // the accent as a character of its own
+        [TestCase("\"beyonce\"", "Beyonc\u00e9 feat. someone", true)]
+        [TestCase("\"beyonce\"!", "Beyonc\u00e9", true)]
+        [TestCase("artist:beyonce", "Beyonc\u00e9", true)]
+        [TestCase("artist!=beyonce", "Beyonc\u00e9", false)]
+        [TestCase("don't", "Don\u2019t", true)]
+        [TestCase("don\u2019t", "Don't", true)]
+        [TestCase("\u2018cause", "'Cause", true)]
+        [TestCase("viet", "Vi\u1ec7t", true)]
+        [TestCase("dont", "Don\u2019t", false)]
+        [TestCase("beyonce", "Beyon", false)]
+        // Marks that make another letter in their script are no accents.
+        [TestCase("\u304b", "\u304c", false)]
+        [TestCase("\u0438", "\u0439", false)]
+        [TestCase("\u304c", "\u304c", true)]
+        public void AccentsAndApostrophesMakeNoDifference(string query, string artist, bool found)
+        {
+            var beatmap = new BeatmapInfo { Metadata = new BeatmapMetadata { Artist = artist, ArtistUnicode = artist } };
+
+            Assert.That(BeatmapCarouselFilterMatching.CheckCriteriaMatch(beatmap, parse(query)), Is.EqualTo(found));
+        }
+
         /// <summary>One filter's text inside another's used to be cut out of both, and what was left searched for.</summary>
         [Test]
         public void AFilterThatStartsAnotherLeavesNothingBehind()
@@ -102,6 +154,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(criteria.SearchText.Trim(), Is.EqualTo("free"));
             Assert.That(criteria.Terms, Has.Count.EqualTo(4));
+        }
+
+        /// <summary>Square brackets in the search box name a difficulty, so a title or an artist with some is searched for as such.</summary>
+        [TestCase("Idol [TV Size]")]
+        [TestCase("[Alexandros]")]
+        [TestCase("Say \"yes\"")]
+        [TestCase("plain")]
+        public void ALinkedTitleFindsItsMap(string title)
+        {
+            var linked = map(title, id: 1, tags: "", stars: 1, target: 1, average: 1, freestyle: 0, bpm: 1, seconds: 1, submitted: null);
+
+            Assert.That(BeatmapCarouselFilterMatching.CheckCriteriaMatch(linked, parse(FilterQueryParser.SearchFor("title", title))), Is.True);
         }
 
         [TestCase("star:4-")]
@@ -113,6 +177,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("fs:most")]
         [TestCase("wpm:>")]
         [TestCase("id:x")]
+        [TestCase("wpm: fast")]
+        [TestCase("Re: zero")]
         [TestCase("ratio:4-6")]
         public void WhatIsNoFilterStaysSearchText(string query)
         {

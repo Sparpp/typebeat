@@ -94,6 +94,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
+        /// <summary>
+        /// Two slashes in a lyric would end the stored line there as a comment, and lose it: the writer escapes the second.
+        /// </summary>
+        [TestCase("\"text\":\"hold me // now\"", "hold me // now||")]
+        [TestCase("\"text\":\"hold ///// me\"", "hold ///// me||")]
+        [TestCase("\"text\":\"hold me now\",\"original\":\"a//b\"", "hold me now|a//b|")]
+        [TestCase("\"text\":\"hold me now\",\"backing\":[{\"text\":\"ooh//aah\",\"start_ms\":4000,\"end_ms\":4500}]", "hold me now||ooh//aah")]
+        public void TwoSlashesInALyricSurviveTheRoundTrip(string fields, string expected)
+        {
+            var lines = decode(threeLines(fields)).HitObjects.OfType<TypeBeatHitObject>().Select(h => h.Line).ToList();
+
+            Assert.That(lines.Select(l => l.StartTime), Is.EqualTo(new[] { 1000.0, 4000.0, 7000.0 }));
+            Assert.That($"{lines[1].RawText}|{lines[1].Original}|{string.Concat(lines[1].BackingVocals.Select(b => b.Text))}", Is.EqualTo(expected));
+        }
+
+        /// <summary>A map is ranked by its file, so one with a single slash in it must not come out of the editor changed.</summary>
+        [Test]
+        public void ASingleSlashIsWrittenAsItIs()
+            => Assert.That(threeLines("\"text\":\"and/or w/o\""), Does.Contain("\"text\":\"and/or w/o\""));
+
+        private static string threeLines(string second) => LyricOsuFormat.GenerateOsu("An Artist", "A Title", "audio.mp3", "tester",
+            "{\"version\":2,\"song_end_ms\":9000,\"lines\":["
+            + "{\"text\":\"first line\",\"start_ms\":1000,\"end_ms\":4000},"
+            + "{\"start_ms\":4000,\"end_ms\":7000," + second + "},"
+            + "{\"text\":\"third line\",\"start_ms\":7000,\"end_ms\":9000}]}");
+
         [Test]
         public void RealSpectatorRoundTripMatchesLoader()
         {

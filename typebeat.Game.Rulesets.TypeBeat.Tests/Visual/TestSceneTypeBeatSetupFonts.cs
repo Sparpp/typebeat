@@ -78,6 +78,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("and the toggle is dead again", () => bundleToggle().Current.Disabled);
         }
 
+        /// <summary>The controls follow the map's font when it is changed by an undo.</summary>
+        [Test]
+        public void TestTheControlsFollowAnUndo()
+        {
+            showSetup();
+
+            AddStep("pick an OS-bundled family", () => fontDropdown().Current.Value = osBundledInstalledFamily());
+            AddUntilStep("undo", () =>
+            {
+                Editor.Undo();
+                return string.IsNullOrEmpty(EditorBeatmap.Metadata.LyricFont);
+            });
+            AddUntilStep("the picker shows no font", () => fontDropdown().Current.Value, () => Is.EqualTo(TypeBeatSetupSection.LYRIC_FONT_NONE));
+            AddAssert("and the toggle is dead", () => bundleToggle().Current.Disabled);
+
+            AddStep("pick the family again", () => fontDropdown().Current.Value = osBundledInstalledFamily());
+            AddAssert("the map declares it", () => EditorBeatmap.Metadata.LyricFont == osBundledInstalledFamily());
+            AddUntilStep("the picker keeps it", () => fontDropdown().Current.Value == osBundledInstalledFamily());
+        }
+
         [Test]
         public void TestToggleAlwaysAgreesWithTheMetadata()
         {

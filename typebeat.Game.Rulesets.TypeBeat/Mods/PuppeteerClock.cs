@@ -583,6 +583,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         }
 
         /// <summary>
+        /// How many ticks the model takes to bring the tape to <paramref name="positionMs"/> under one arm.
+        /// An arm that parks the tape short of it never would, so the count ends at twice what the song's own speed needs.
+        /// </summary>
+        public static int TicksTo(PuppeteerState state, double positionMs, PuppeteerArm arm, PuppeteerTuning tuning)
+        {
+            double most = 2 * (positionMs - state.PositionMs);
+            int ticks = 0;
+
+            for (; state.PositionMs < positionMs && ticks < most; ticks++)
+                state = Step(state, arm, tuning);
+
+            return ticks;
+        }
+
+        /// <summary>
         /// Advance the model by <paramref name="ticks"/> whole wall milliseconds under one arm.
         /// Exactly <paramref name="ticks"/> calls to <see cref="Step"/>, deliberately: see the class
         /// remarks for why this may not be collapsed into a single longer step.

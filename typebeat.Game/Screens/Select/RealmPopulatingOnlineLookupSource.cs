@@ -167,13 +167,25 @@ namespace typebeat.Game.Screens.Select
 
                 // notably, `LocallyModified` status is preserved on the set until the user performs an explicit action to get rid of it
                 // (be it updating the set or deciding to discard their changes, removing the set and re-downloading it, etc.)
-                if (dbBeatmapSet.Status != onlineBeatmapSet.Status && dbBeatmapSet.Status != BeatmapOnlineStatus.LocallyModified)
-                    dbBeatmapSet.Status = onlineBeatmapSet.Status;
+                if (dbBeatmapSet.Status != BeatmapOnlineStatus.LocallyModified)
+                {
+                    if (dbBeatmapSet.Status != onlineBeatmapSet.Status)
+                        dbBeatmapSet.Status = onlineBeatmapSet.Status;
+
+                    if (dbBeatmapSet.DateRanked != onlineBeatmapSet.Ranked)
+                        dbBeatmapSet.DateRanked = onlineBeatmapSet.Ranked;
+
+                    if (onlineBeatmapSet.Submitted != default && dbBeatmapSet.DateSubmitted != onlineBeatmapSet.Submitted)
+                        dbBeatmapSet.DateSubmitted = onlineBeatmapSet.Submitted;
+                }
 
                 // The online version's tracked-file manifest (backlog 396), the same value the metadata
                 // lookup records. Song select's set fetch is the other refresh point, so the UPDATE offer
                 // is correct whichever lookup ran last.
                 dbBeatmapSet.RecordOnlineFileManifest(SetFileManifest.Online(onlineBeatmapSet.FileManifest, onlineBeatmapSet.HasVocalsStem));
+
+                if (onlineBeatmaps.Count > 0)
+                    dbBeatmapSet.RecordOnlineDifficulties(onlineBeatmaps.Keys);
 
                 foreach (var dbBeatmap in dbBeatmapSet.Beatmaps)
                 {

@@ -64,6 +64,7 @@ namespace typebeat.Game.Database
              // editor, so a copy detached before a lookup must not write a stale value back on save.
              .ForMember(s => s.OnlineFileManifest, cc => cc.Ignore())
              .ForMember(s => s.LocalFileManifest, cc => cc.Ignore())
+             .ForMember(s => s.OnlineDifficulties, cc => cc.Ignore())
              .AfterMap((s, d) =>
              {
                  foreach (var beatmap in s.Beatmaps)

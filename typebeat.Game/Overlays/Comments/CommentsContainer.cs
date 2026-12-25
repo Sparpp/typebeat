@@ -11,6 +11,7 @@ using typebeat.Game.Online.API.Requests;
 using osu.Framework.Graphics;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
 using typebeat.Game.Online.API.Requests.Responses;
 using System.Threading;
 using System.Linq;
@@ -22,9 +23,11 @@ using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using typebeat.Game.Extensions;
 using typebeat.Game.Graphics.Sprites;
+using typebeat.Game.Online.Placeholders;
 using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Users.Drawables;
 using osuTK;
+using UserProfileOverlayStrings = typebeat.Game.Localisation.UserProfileOverlayStrings;
 
 namespace typebeat.Game.Overlays.Comments
 {
@@ -167,11 +170,17 @@ namespace typebeat.Game.Overlays.Comments
         /// <param name="id">The id of the resource to get comments for.</param>
         public void ShowComments(CommentableType type, long id)
         {
+            bool otherPage = type != this.type.Value || id != this.id.Value;
+
             this.type.Value = type;
             this.id.Value = id;
 
             if (!IsLoaded)
                 return;
+
+            // What was typed belongs to the page it was typed on. The same page is shown again when another account signs in.
+            if (otherPage)
+                newCommentEditor.Clear();
 
             // only reset when changing ID/type. other refetch ops are generally just changing sort order.
             commentCounter.Current.Value = 0;
@@ -193,9 +202,35 @@ namespace typebeat.Game.Overlays.Comments
             request?.Cancel();
             loadCancellation?.Cancel();
             scheduledCommentsLoad?.Cancel();
-            request = new GetCommentsRequest(id.Value, type.Value, Sort.Value, currentPage++);
+            var req = request = new GetCommentsRequest(id.Value, type.Value, Sort.Value, currentPage++);
             request.Success += res => scheduledCommentsLoad = Schedule(() => OnSuccess(res));
+            request.Failure += _ => Schedule(() =>
+            {
+                // Cancelled for a newer request, which has its own answer coming.
+                if (request == req)
+                    onFailure();
+            });
             api.PerformAsync(request);
+        }
+
+        private void onFailure()
+        {
+            // The same page is asked for again.
+            currentPage--;
+
+            if (content.Any())
+            {
+                moreButton.IsLoading = false;
+                return;
+            }
+
+            moreButton.Hide();
+            content.Add(new ClickablePlaceholder(UserProfileOverlayStrings.CouldNotLoadSection, FontAwesome.Solid.Sync)
+            {
+                Anchor = Anchor.TopCentre,
+                Origin = Anchor.TopCentre,
+                Action = () => Scheduler.AddOnce(refetchComments)
+            });
         }
 
         protected void ClearComments()
@@ -236,13 +271,21 @@ namespace typebeat.Game.Overlays.Comments
                                     .Select(comment => GetDrawableComment(comment, bundle.CommentableMeta))
                                     .ToList();
 
+            // Comments posted or deleted meanwhile move the others from page to page, so a page can hold nothing new.
             if (!newComments.Any())
+            {
+                updateMoreButton();
                 return;
+            }
 
             LoadComponentsAsync(newComments, loaded =>
             {
                 content.AddRange(loaded);
+                updateMoreButton();
+            }, (loadCancellation = new CancellationTokenSource()).Token);
 
+            void updateMoreButton()
+            {
                 if (bundle.HasMore)
                 {
                     moreButton.Current.Value = bundle.TopLevelCount - content.Children.OfType<DrawableComment>().Count();
@@ -252,7 +295,7 @@ namespace typebeat.Game.Overlays.Comments
                 {
                     moreButton.Hide();
                 }
-            }, (loadCancellation = new CancellationTokenSource()).Token);
+            }
         }
 
         private void prependPostedComments(CommentBundle bundle)
@@ -270,6 +313,8 @@ namespace typebeat.Game.Overlays.Comments
 
             if (topLevelComments.Any())
             {
+                commentCounter.Current.Value += topLevelComments.Count;
+
                 LoadComponentsAsync(topLevelComments, loaded =>
                 {
                     if (content.Count > 0 && content[0] is NoCommentsPlaceholder placeholder)
@@ -288,7 +333,15 @@ namespace typebeat.Game.Overlays.Comments
             if (CommentDictionary.TryGetValue(comment.Id, out var existing))
                 return existing;
 
-            return CommentDictionary[comment.Id] = new DrawableComment(comment, meta);
+            return CommentDictionary[comment.Id] = new DrawableComment(comment, meta) { Deleted = commentDeleted };
+        }
+
+        private void commentDeleted()
+        {
+            commentCounter.Current.Value--;
+
+            if (commentCounter.Current.Value == 0)
+                content.Add(new NoCommentsPlaceholder());
         }
 
         protected override void Dispose(bool isDisposing)
@@ -325,6 +378,16 @@ namespace typebeat.Game.Overlays.Comments
 
             public Action<CommentBundle> OnPost;
 
+            // The comment being posted from the page that is shown.
+            private CommentPostRequest posting;
+
+            public void Clear()
+            {
+                posting = null;
+                ShowLoadingSpinner = false;
+                Current.Value = string.Empty;
+            }
+
             //TODO should match web, left empty due to no multiline support
             protected override LocalisableString FooterText => default;
 
@@ -336,17 +399,21 @@ namespace typebeat.Game.Overlays.Comments
             protected override void OnCommit(string text)
             {
                 ShowLoadingSpinner = true;
-                CommentPostRequest req = new CommentPostRequest(commentsContainer.Type.Value, commentsContainer.Id.Value, text);
+                CommentPostRequest req = posting = new CommentPostRequest(commentsContainer.Type.Value, commentsContainer.Id.Value, text);
                 req.Failure += e => Schedule(() =>
                 {
-                    ShowLoadingSpinner = false;
+                    if (posting == req)
+                        ShowLoadingSpinner = false;
+
                     Logger.Error(e, "Posting comment failed.");
                 });
                 req.Success += cb => Schedule(() =>
                 {
-                    ShowLoadingSpinner = false;
-                    Current.Value = string.Empty;
-                    OnPost?.Invoke(cb);
+                    if (posting == req)
+                        Clear();
+
+                    if (req.Commentable == commentsContainer.Type.Value && req.CommentableId == commentsContainer.Id.Value)
+                        OnPost?.Invoke(cb);
                 });
                 API.Queue(req);
             }

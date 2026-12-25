@@ -1,14 +1,11 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Input.Events;
 using typebeat.Game.Configuration;
-using typebeat.Game.Graphics.UserInterface;
 
 namespace typebeat.Game.Users.Drawables
 {
@@ -26,11 +23,20 @@ namespace typebeat.Game.Users.Drawables
             }
         }
 
+        private bool hideWhenUnknown;
+
         /// <summary>
-        /// Perform an action when the flag is clicked.
-        /// This should be used to perform auxiliary tasks and not as a primary action for clicking a flag (to maintain a consistent UX).
+        /// Whether to show nothing for a player without a country, or while flags are hidden, instead of the '?' tile.
         /// </summary>
-        public Action? Action;
+        public bool HideWhenUnknown
+        {
+            get => hideWhenUnknown;
+            set
+            {
+                hideWhenUnknown = value;
+                updateModel();
+            }
+        }
 
         private readonly Bindable<bool> hideFlags = new BindableBool();
 
@@ -48,26 +54,18 @@ namespace typebeat.Game.Users.Drawables
 
         protected override Drawable CreateDrawable(CountryCode countryCode)
         {
-            return new Container
+            return new DrawableFlag(countryCode)
             {
-                RelativeSizeAxes = Axes.Both,
-                Children = new Drawable[]
-                {
-                    new DrawableFlag(countryCode)
-                    {
-                        RelativeSizeAxes = Axes.Both
-                    },
-                    new HoverClickSounds()
-                }
+                RelativeSizeAxes = Axes.Both
             };
         }
 
-        protected override bool OnClick(ClickEvent e)
+        private void updateModel()
         {
-            Action?.Invoke();
-            return true;
-        }
+            Model = hideFlags.Value ? CountryCode.Unknown : countryCode;
 
-        private void updateModel() => Model = hideFlags.Value ? CountryCode.Unknown : countryCode;
+            if (hideWhenUnknown)
+                Alpha = Model == CountryCode.Unknown ? 0 : 1;
+        }
     }
 }

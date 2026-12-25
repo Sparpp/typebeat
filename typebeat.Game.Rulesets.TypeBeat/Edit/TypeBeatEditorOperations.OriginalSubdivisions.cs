@@ -79,10 +79,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             var visible = unit.Original == null ? Array.Empty<int>()
                 : Gameplay.PausedWord.Cuts(OriginalLyricSubdivisions.Project(unit, language), unit.StartTime, unit.EndTime,
                     Typeability.IsPolyglotTypeCell).ToArray();
+            var links = unit.OriginalSplits;
             unit = LrcParser.WithOriginal(unit, original);
-            // Editing the spelling, or attaching originals, must preserve romaji-only cuts.
+            // Editing the spelling, or attaching originals, must preserve romaji-only cuts, and the links set by hand of cuts that stay where they are.
             if (pipes.SequenceEqual(visible))
-                return unit;
+                return links.Count == 0 ? unit : OriginalLyricSubdivisions.WithExplicit(unit, links);
             var requested = pipes.Select(p => OriginalLyricSubdivisions.TextCut(unit, p, language)).ToArray();
             // A mapper may explicitly link custom spellings which the reading cannot align.
             // Existing inferred/explicit links retain their identity when the source marker moves.
@@ -90,7 +91,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return applyManualOriginalPipes(unit, pipes, language);
             var mapped = requested.Where(p => p.HasValue).Select(p => p!.Value).Distinct().OrderBy(p => p).ToArray();
             var shared = OriginalLyricSubdivisions.AlignAutomaticCuts(unit, language);
-            var changed = applyPipes(new[] { shared }, new[] { unit.Text }, new[] { (IReadOnlyList<int>)mapped }, out _)[0];
+            var changed = applyPipes(new[] { shared }, new[] { unit.Text }, new[] { (IReadOnlyList<int>)mapped }, out _, wholeWordCuts: true)[0];
             var splits = Gameplay.SyllableSegments.SplitsFor(unit);
             var hidden = splits.Select((cut, i) => (Cut: cut, Time: unit.SyllableBoundaries[i]))
                                .Where(c => !OriginalLyricSubdivisions.SourceCut(unit, c.Cut, language).HasValue).ToArray();
@@ -122,7 +123,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 Objects = unit.Objects,
             };
             var allCuts = combined.Select(c => c.Cut).Concat(pauses.Select(p => p.SplitChar)).Distinct().OrderBy(c => c).ToArray();
-            return withChangedPipeCount(anchors, allCuts) ?? unit;
+            return withChangedPipeCount(anchors, allCuts, wholeWordCuts: true) ?? unit;
         }
 
         private static TimedUnit applyManualOriginalPipes(TimedUnit unit, IReadOnlyList<int> pipes, string? language)

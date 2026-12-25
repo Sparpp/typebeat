@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using typebeat.Game.Rulesets.Replays;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
@@ -47,6 +48,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// the first tick of a play is never mistaken for one.
         /// </summary>
         public double LastFedTime { get; private set; } = double.NegativeInfinity;
+
+        private readonly Func<double, double>? rebuildTime;
+
+        /// <param name="rebuildTime">
+        /// Given the time a walk stopped at, the time to rebuild to: that one or an earlier one, from which the
+        /// frames up to it are then fed the ordinary, announced way. A rebuild judges in silence, so a keystroke
+        /// made between the last tick that is still judged and the time the walk stopped at would otherwise
+        /// never get its result back. Null rebuilds to the time itself.
+        /// </param>
+        public ReplayFeedCursor(Func<double, double>? rebuildTime = null)
+        {
+            this.rebuildTime = rebuildTime;
+        }
 
         /// <summary>
         /// The clock rate the walk's latest backwards sub-step sampled, while a walk is waiting for
@@ -96,16 +110,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
             Settle(engine, frames);
 
             LastFedTime = now;
+            feedDue(engine, frames, clockRate);
+            return true;
+        }
 
-            while (NextFrameIndex < frames.Count && frames[NextFrameIndex].Time <= now)
+        /// <summary>Apply every frame due by <see cref="LastFedTime"/> that has not been yet.</summary>
+        private void feedDue(TypingEngine engine, IReadOnlyList<ReplayFrame> frames, double clockRate)
+        {
+            while (NextFrameIndex < frames.Count && frames[NextFrameIndex].Time <= LastFedTime)
             {
                 if (frames[NextFrameIndex] is TypeBeatReplayFrame frame)
                     ReplayEngineFeed.Apply(engine, frame, clockRate);
 
                 NextFrameIndex++;
             }
-
-            return true;
         }
 
         /// <summary>
@@ -120,7 +138,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
                 return;
 
             pendingRebuildRate = null;
-            NextFrameIndex = ReplayEngineFeed.RebuildTo(engine, frames, LastFedTime, rate);
+            double target = rebuildTime?.Invoke(LastFedTime) ?? LastFedTime;
+            NextFrameIndex = ReplayEngineFeed.RebuildTo(engine, frames, target, rate);
+
+            if (target == LastFedTime)
+                return;
+
+            feedDue(engine, frames, rate);
+            engine.Update(LastFedTime, rate);
         }
     }
 }

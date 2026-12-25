@@ -134,6 +134,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             assertTheGameUntouched();
         }
 
+        /// <summary>The loop goes from the last line to before the first, where nothing is sung yet and nothing is underlined.</summary>
+        [Test]
+        public void TestNothingIsUnderlinedAsTheDemoStartsOver()
+        {
+            float[]? underlined = null;
+
+            show(() => presets!.Export(presets.Functional));
+
+            AddStep("go to a second before the end", () => playback.Seek(TypeBeatGameplayPreview.LOOP_END - 1000));
+            AddUntilStep("a line is underlined", () => rows().Any(d => d.SweepFillWidth > 0) && engine.NextUnsealedLineIndex == 1);
+            AddUntilStep("it went back to its start", () =>
+            {
+                if (engine.NextUnsealedLineIndex != 0)
+                    return false;
+
+                underlined ??= rows().Select(d => d.SweepFillWidth).ToArray();
+                return true;
+            });
+            AddAssert("nothing is underlined", () => underlined, () => Is.All.Zero);
+
+            LyricLineDisplay[] rows() => playback.ChildrenOfType<LyricLineDisplay>().ToArray();
+        }
+
         private void noteTheGame() => AddStep("note the game's settings, beatmap, ruleset and mods", () =>
         {
             settingsBefore = allSettings();

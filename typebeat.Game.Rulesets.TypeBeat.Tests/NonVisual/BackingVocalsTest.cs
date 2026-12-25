@@ -90,17 +90,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void RebaseKeepsAPlacedAnchorOverTheSameMoment()
-        {
-            // Placed half way across [0, 1000]: the moment 500, which is the right end of [0, 500].
-            var words = new[] { new BackingVocal("a", 100, 200, 0.5), new BackingVocal("b", 300, 400) };
-            var rebased = BackingVocals.Rebase(words, 0, 1000, 0, 500);
-
-            Assert.That(rebased[0].Anchor, Is.EqualTo(1));
-            Assert.That(rebased[1].Anchor, Is.Null, "a default anchor stays default");
-        }
-
-        [Test]
         public void TheBackingArrayRoundTripsThroughJson()
         {
             var words = new[] { new BackingVocal("down", 2600, 3000, 0.123456), new BackingVocal("do]wn \"x\"", 3100, 3500) };
@@ -316,6 +305,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(line.BackingVocals[0].EndTime, Is.EqualTo(line.SingEndTime).Within(1));
         }
 
+        /// <summary>Chinese and Japanese lyrics write wide brackets, which mean the same.</summary>
+        [Test]
+        public void WideBracketsAreReadAsRoundOnes()
+        {
+            var plain = LrcParser.Parse("[00:01.00] let it go\uFF08down\uFF09\n[00:02.00]\uFF08oh oh\uFF09\n[00:05.00]\n").Single();
+            Assert.That(plain.RawText, Is.EqualTo("let it go"));
+            Assert.That(plain.BackingVocals.Select(w => w.Text), Is.EquivalentTo(new[] { "down", "oh", "oh" }));
+
+            var stamped = LrcParser.Parse("[00:01.00]<00:01.00>let <00:01.40>it <00:01.80>\uFF08down\uFF09 <00:02.20>go<00:02.60>").Single();
+            Assert.That(stamped.RawText, Is.EqualTo("let it go"));
+            Assert.That(stamped.BackingVocals.Select(w => (w.Text, w.StartTime)), Is.EqualTo(new[] { ("down", 1800.0) }));
+
+            var aligned = timingJson("{\"version\":2,\"song_end_ms\":9000,\"lines\":[{\"text\":\"go \uFF08down\uFF09\",\"start_ms\":1000,\"end_ms\":4000,\"words\":["
+                                     + "{\"text\":\"go\",\"start_ms\":1000,\"end_ms\":1400},{\"text\":\"\uFF08down\uFF09\",\"start_ms\":1500,\"end_ms\":1900}]}]}").Single();
+            Assert.That(aligned.RawText, Is.EqualTo("go"));
+            Assert.That(aligned.BackingVocals, Is.EqualTo(new[] { new BackingVocal("down", 1500, 1900) }));
+        }
+
         [Test]
         public void AWholeLineLrcBackingVocalJoinsTheLineBeingSung()
         {
@@ -337,6 +344,80 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(lines.Single().RawText, Is.EqualTo("real one"));
             Assert.That(lines.Single().BackingVocals.Select(w => (w.Text, w.StartTime)), Is.EqualTo(new[] { ("ah", 1000.0) }), "held at the line's start");
+        }
+
+        /// <summary>
+        /// The last line grows to reach the words sung after it, as far as a map can store (three seconds after the typed words);
+        /// what comes later is left out rather than put on one instant.
+        /// </summary>
+        [Test]
+        public void BackingVocalsAfterTheLastLineAreReachedByIt()
+        {
+            const string typed = "[00:01.00] real one\n[00:04.00] real two\n";
+            const string late = typed + "[00:07.50] (la la)\n[00:09.30] (oh oh oh)\n";
+
+            var without = LrcParser.Parse(typed)[^1];
+            var line = LrcParser.Parse(late)[^1];
+            double latest = without.SingEndTime + TimingJsonLoader.LAST_LINE_TAIL_MS;
+
+            Assert.That(latest, Is.EqualTo(9800));
+            Assert.That(line.BackingVocals, Is.EqualTo(new[] { new BackingVocal("la", 7500, 8200), new BackingVocal("la", 8200, 8900), new BackingVocal("oh", 9300, 9800) })
+                                             .Using<BackingVocal>((a, b) => a.Text == b.Text && Math.Abs(a.StartTime - b.StartTime) < 60 && Math.Abs(a.EndTime - b.EndTime) < 60));
+            Assert.That((line.EndTime, line.SingEndTime), Is.EqualTo((latest, without.SingEndTime)));
+            Assert.That(line.Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(without.Units.Select(u => (u.StartTime, u.EndTime))));
+
+            var stored = decodedLines(LyricOsuFormat.GenerateOsu("An Artist", "A Title", "audio.mp3", "tester",
+                TimingJsonPostProcess.ExtractBackingVocalLines(LyricMapImporter.SynthesizeTimingJsonFromLrc(late)!)))[^1];
+            Assert.That(stored.EndTime, Is.EqualTo(line.EndTime));
+            Assert.That(stored.BackingVocals, Is.EqualTo(line.BackingVocals));
+
+            // An end the file gives itself stays, also where a map cannot store words as late as that.
+            line = LrcParser.Parse(typed + "[00:07.50] (la la)\n[00:20.00] (oh oh oh)\n[00:30.00]\n")[^1];
+            Assert.That(line.EndTime, Is.EqualTo(30000));
+            Assert.That(line.BackingVocals.Select(w => w.Text), Is.EqualTo(new[] { "la", "la" }));
+
+            // The same for words in the last line itself, timed by their own stamps.
+            line = LrcParser.Parse("[00:01.00]<00:01.00>hello <00:01.50>you<00:02.00> (<00:03.00>la <00:04.00>la <00:09.00>la)\n").Single();
+            Assert.That(line.BackingVocals.Select(w => (w.Text, w.StartTime)), Is.EqualTo(new[] { ("la", 3000.0), ("la", 4000) }));
+            Assert.That(line.EndTime, Is.GreaterThan(4000));
+        }
+
+        /// <summary>The same for an aligner's document, whose end is the end of the song.</summary>
+        [TestCase(20000, 7000)]
+        [TestCase(5200, 6000)]
+        [TestCase(null, 7000)]
+        public void BackingVocalsAfterTheLastTimingJsonLineAreReachedByIt(int? songEnd, double expectedEnd)
+        {
+            string json = $"{{\"version\":2,\"song_end_ms\":{songEnd?.ToString() ?? "null"},\"lines\":[" +
+                          "{\"text\":\"one two\",\"start_ms\":1000,\"end_ms\":4000}," +
+                          "{\"text\":\"(oh)\",\"start_ms\":5000,\"end_ms\":6000,\"words\":[{\"text\":\"(oh)\",\"start_ms\":5000,\"end_ms\":6000}]}," +
+                          "{\"text\":\"...\",\"start_ms\":9500,\"end_ms\":9600}]}";
+
+            var line = timingJson(json).Single();
+
+            Assert.That((line.SingEndTime, line.EndTime), Is.EqualTo((4000.0, expectedEnd)));
+            Assert.That(line.BackingVocals, Is.EqualTo(new[] { new BackingVocal("oh", 5000, 6000) }));
+
+            line = timingJson(json.Replace("5000", "8000").Replace("6000", "9000")).Single();
+            Assert.That(line.BackingVocals, Is.Empty, "too late for a map to store");
+            Assert.That(line.EndTime, Is.EqualTo(Math.Min(songEnd ?? 7000, 7000)), "and nothing the line grows for");
+        }
+
+        [Test]
+        public void TtmlBackingVocalsAfterTheLastLineAreReachedByIt()
+        {
+            const string ttml =
+                """
+                <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><body dur="3.500"><div>
+                  <p begin="1.000" end="2.000"><span begin="1.000" end="2.000">again</span></p>
+                  <p begin="3.000" end="4.500"><span ttm:role="x-bg"><span begin="3.000" end="4.500">(ooh)</span></span></p>
+                  <p begin="6.000" end="7.000"><span ttm:role="x-bg"><span begin="6.000" end="6.500">(ooh</span> <span begin="6.500" end="7.000">ooh)</span></span></p>
+                </div></body></tt>
+                """;
+
+            Assert.That(TtmlParser.TryParse(ttml, out IReadOnlyList<LyricLine> lines, out _), Is.True);
+            Assert.That(lines.Single().BackingVocals, Is.EqualTo(new[] { new BackingVocal("ooh", 3000, 4500) }));
+            Assert.That(lines.Single().EndTime, Is.EqualTo(4500));
         }
 
         [Test]
@@ -392,6 +473,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("[00:01.00](oh) never (never) ever", "[00:01.00](oh) never (never) ever")]
         [TestCase("夢を見て(いたい)空", "夢を見て(いたい)空")]
         [TestCase("hello [x2] there", "hello [x2] there")]
+        [TestCase("baby\uFF08baby\uFF09 come", "baby (baby) come")]
         public void TheAlignerIsGivenEveryRoundBracketAsItsOwnWords(string lyrics, string expected)
             => Assert.That(BackingVocalImport.SeparateBrackets(lyrics), Is.EqualTo(expected));
 

@@ -188,14 +188,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                 if (match < 0)
                 {
+                    double nearest = 1500;
+
                     for (int s = next; s < source.Count; s++)
                     {
-                        if (source[s].Key.Length == 0 && ((source[s].Time is double time && Math.Abs(time - lines[i].StartTime) <= 1500)
-                                                        || (source[s].Time == null && source.Count == lines.Count && s == i)))
+                        if (source[s].Key.Length > 0)
+                            continue;
+
+                        if (source[s].Time is not double time)
                         {
+                            if (source.Count != lines.Count || s != i)
+                                continue;
+
                             match = s;
                             break;
                         }
+
+                        double distance = Math.Abs(time - lines[i].StartTime);
+
+                        // A source line that the next line starts nearer to is that line's.
+                        if (distance > nearest || distance == nearest && match >= 0
+                                               || i + 1 < lines.Count && Math.Abs(time - lines[i + 1].StartTime) < distance)
+                            continue;
+
+                        match = s;
+                        nearest = distance;
                     }
                 }
 

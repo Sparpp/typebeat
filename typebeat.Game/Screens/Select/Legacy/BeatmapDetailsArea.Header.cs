@@ -38,6 +38,7 @@ namespace typebeat.Game.Screens.Select.Legacy
             public IBindable<LeaderboardSortMode> Sorting => sortDropdown.Current;
 
             private readonly Bindable<LeaderboardSortMode> configLeaderboardSortMode = new Bindable<LeaderboardSortMode>();
+            private readonly BindableBool configFilterBySelectedMods = new BindableBool();
 
             public IBindable<bool> FilterBySelectedMods => selectedModsToggle.Active;
 
@@ -106,7 +107,7 @@ namespace typebeat.Game.Screens.Select.Legacy
 
                 config.BindWith(OsuSetting.BeatmapDetailTab, configDetailTab);
                 config.BindWith(OsuSetting.BeatmapLeaderboardSortMode, configLeaderboardSortMode);
-                config.BindWith(OsuSetting.BeatmapDetailModsFilter, selectedModsToggle.Active);
+                config.BindWith(OsuSetting.BeatmapDetailModsFilter, configFilterBySelectedMods);
             }
 
             protected override void LoadComplete()
@@ -126,10 +127,12 @@ namespace typebeat.Game.Screens.Select.Legacy
                 scopeDropdown.Current.BindValueChanged(scope =>
                 {
                     sortDropdown.Current.Disabled = false;
+                    selectedModsToggle.Active.Disabled = false;
 
                     if (scope.NewValue == BeatmapLeaderboardScope.Local)
                     {
                         sortDropdown.Current.BindTo(configLeaderboardSortMode);
+                        selectedModsToggle.Active.BindTo(configFilterBySelectedMods);
                     }
                     else
                     {
@@ -137,6 +140,10 @@ namespace typebeat.Game.Screens.Select.Legacy
                         sortDropdown.Current.UnbindFrom(configLeaderboardSortMode);
                         sortDropdown.Current.Value = LeaderboardSortMode.Score;
                         sortDropdown.Current.Disabled = true;
+
+                        selectedModsToggle.Active.UnbindFrom(configFilterBySelectedMods);
+                        selectedModsToggle.Active.Value = false;
+                        selectedModsToggle.Active.Disabled = true;
                     }
                 }, true);
             }
@@ -167,17 +174,13 @@ namespace typebeat.Game.Screens.Select.Legacy
                     case BeatmapDetailTab.Local:
                         return BeatmapLeaderboardScope.Local;
 
-                    case BeatmapDetailTab.Country:
-                        return BeatmapLeaderboardScope.Country;
-
                     case BeatmapDetailTab.Global:
+                    case BeatmapDetailTab.Country:
+                    case BeatmapDetailTab.Team:
                         return BeatmapLeaderboardScope.Global;
 
                     case BeatmapDetailTab.Friends:
                         return BeatmapLeaderboardScope.Friend;
-
-                    case BeatmapDetailTab.Team:
-                        return BeatmapLeaderboardScope.Team;
 
                     default:
                         return null;
@@ -191,17 +194,11 @@ namespace typebeat.Game.Screens.Select.Legacy
                     case BeatmapLeaderboardScope.Local:
                         return BeatmapDetailTab.Local;
 
-                    case BeatmapLeaderboardScope.Country:
-                        return BeatmapDetailTab.Country;
-
                     case BeatmapLeaderboardScope.Global:
                         return BeatmapDetailTab.Global;
 
                     case BeatmapLeaderboardScope.Friend:
                         return BeatmapDetailTab.Friends;
-
-                    case BeatmapLeaderboardScope.Team:
-                        return BeatmapDetailTab.Team;
 
                     default:
                         throw new ArgumentOutOfRangeException(nameof(scope), scope, null);

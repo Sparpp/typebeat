@@ -214,27 +214,41 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             // projections), with fixed catalogue anchors. Cache only the rhythm scalar, keyed by
             // both clock and judgement arm.
             var ratingLines = polyglotLinesFor(lines, literate, forPace: false);
-            var baseRating = LyricDifficulty.RateChunked(ratingLines, 1, literate, LyricDifficulty.ShippedScores, ChunkedEndurance.Active, beatLengthAt: beatLengthAt);
-            var rhythmLoads = new Dictionary<(double Rate, LyricDifficulty.JudgementArm Arm), double>
+            var baseRating = ratingAt(1, ChunkedEndurance.Active);
+            var rhythmLoads = new Dictionary<(double Rate, LyricDifficulty.JudgementArm Arm), double?>
             {
-                [(1, LyricDifficulty.JudgementArm.None)] = rhythmLoad(baseRating.Report),
+                [(1, LyricDifficulty.JudgementArm.None)] = rhythmLoad(baseRating),
             };
 
-            double complexity = DifficultyMetricScale.Complexity(baseRating.TypabilityMeanZ);
+            bool hasComplexity = baseRating?.TypabilityApplied == true;
+            double complexity = DifficultyMetricScale.Complexity(baseRating?.TypabilityMeanZ ?? 0);
             yield return new BeatmapStatistic
             {
                 Name = "Complexity",
-                Content = baseRating.TypabilityApplied ? complexity.ToString("0.00", CultureInfo.InvariantCulture) : "N/A",
+                Content = hasComplexity ? complexity.ToString("0.00", CultureInfo.InvariantCulture) : "N/A",
                 CreateIcon = () => new SpriteIcon { Icon = FontAwesome.Solid.Font },
-                BarDisplayLength = baseRating.TypabilityApplied ? DifficultyMetricScale.BarLength(complexity) : 0,
+                BarDisplayLength = hasComplexity ? DifficultyMetricScale.BarLength(complexity) : 0,
             };
 
-            static double rhythmLoad(ChunkedEndurance.Report report)
-                => Math.Max(report.WholeMapRhythmLoadPerSecond, report.HardestWindowRhythmLoadPerSecond);
+            // Null for a map too long for the model (30 minutes at the read rate), as LyricPaceStatistics.Compute guards its target.
+            LyricDifficulty.ChunkedRating? ratingAt(double rate, ChunkedEndurance.Settings settings)
+            {
+                try
+                {
+                    return LyricDifficulty.RateChunked(ratingLines, rate, literate, LyricDifficulty.ShippedScores, settings, beatLengthAt: beatLengthAt);
+                }
+                catch (InvalidOperationException)
+                {
+                    return null;
+                }
+            }
+
+            static double? rhythmLoad(LyricDifficulty.ChunkedRating? rating)
+                => rating is { } r ? Math.Max(r.Report.WholeMapRhythmLoadPerSecond, r.Report.HardestWindowRhythmLoadPerSecond) : null;
 
             (string Content, float? BarDisplayLength) rhythmAt(double rate, LyricDifficulty.JudgementArm arm)
             {
-                double load;
+                double? load;
                 lock (rhythmLoads)
                 {
                     if (!rhythmLoads.TryGetValue((rate, arm), out load))
@@ -248,11 +262,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                                 _ => ChunkedEndurance.mod_none,
                             },
                         };
-                        var report = LyricDifficulty.RateChunked(ratingLines, rate, literate, LyricDifficulty.ShippedScores, settings, beatLengthAt: beatLengthAt).Report;
-                        rhythmLoads[(rate, arm)] = load = rhythmLoad(report);
+                        rhythmLoads[(rate, arm)] = load = rhythmLoad(ratingAt(rate, settings));
                     }
                 }
-                double rhythm = DifficultyMetricScale.Rhythm(load);
+
+                if (load == null)
+                    return ("N/A", 0);
+
+                double rhythm = DifficultyMetricScale.Rhythm(load.Value);
                 return (rhythm.ToString("0.00", CultureInfo.InvariantCulture), DifficultyMetricScale.BarLength(rhythm));
             }
 

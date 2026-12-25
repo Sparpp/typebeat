@@ -129,6 +129,9 @@ namespace typebeat.Game.Rulesets.Difficulty
 
             foreach (var obj in Beatmap.HitObjects)
             {
+                // A ruleset without skills never gets to the check below, and rates the map so far at every object.
+                cancellationToken.ThrowIfCancellationRequested();
+
                 progressiveBeatmap.HitObjects.Add(obj);
 
                 while (currentIndex < difficultyObjects.Length && difficultyObjects[currentIndex].BaseObject.GetEndTime() <= obj.GetEndTime())

@@ -2,8 +2,10 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Collections.Generic;
+using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.IO.Stores;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using osuTK.Graphics;
@@ -18,9 +20,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
     /// what they authored ("this slot is free") without launching a test play.
     ///
     /// <para>The text is split into runs: each maximal non-marker run is one sprite, each marker is
-    /// its own sprite (so it can carry the freestyle colour and be re-lettered independently). The
-    /// fixed-width readout font is what keeps the substitution from moving anything, every
-    /// candidate glyph has the same advance there.</para>
+    /// its own sprite (so it can carry the freestyle colour and be re-lettered independently). Its
+    /// glyphs come from <see cref="FreestylePool"/>, all of one advance in the label's font, which is
+    /// what keeps the substitution from moving anything.</para>
     /// </summary>
     public partial class FreestyleTextFlow : FillFlowContainer
     {
@@ -30,6 +32,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// <summary>Marker sprites paired with their index in <see cref="Text"/> (the index
         /// decorrelates neighbouring markers' shimmer).</summary>
         private readonly List<(int Index, OsuSpriteText Sprite)> markers = new List<(int, OsuSpriteText)>();
+
+        private readonly FreestylePool pool = new FreestylePool();
+
+        [Resolved(CanBeNull = true)]
+        private FontStore? fontStore { get; set; }
 
         private string text = string.Empty;
         private string? fontFamily;
@@ -112,7 +119,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 if (marker)
                 {
-                    var glyph = sprite(FreestyleGlyphs.Glyph(FreestyleGlyphs.FIXED_WIDTH_POOL, shimmerTick, i).ToString(), freestyleColour);
+                    var glyph = sprite(FreestyleGlyphs.Glyph(pool.For(fontStore, fontFamily), shimmerTick, i).ToString(), freestyleColour);
                     markers.Add((i, glyph));
                     Add(glyph);
                 }
@@ -144,10 +151,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             shimmerTick = tick;
 
-            // The editor readout font is fixed-width, so every candidate is interchangeable and the
-            // pool needs no measuring pass (unlike the proportional gameplay font).
             foreach ((int index, var glyphSprite) in markers)
-                glyphSprite.Text = FreestyleGlyphs.Glyph(FreestyleGlyphs.FIXED_WIDTH_POOL, tick, index).ToString();
+                glyphSprite.Text = FreestyleGlyphs.Glyph(pool.For(fontStore, fontFamily), tick, index).ToString();
         }
     }
 }

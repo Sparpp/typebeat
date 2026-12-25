@@ -152,8 +152,14 @@ namespace typebeat.Game.Overlays.Dashboard.UserSearch
             queryChangedDebounce = Scheduler.AddDelayed(performSearch, 500);
         }
 
+        private SearchUsersRequest? searchRequest;
+
         private void performSearch()
         {
+            // The answer to an earlier search must not replace this one's.
+            searchRequest?.Cancel();
+            searchRequest = null;
+
             if (string.IsNullOrEmpty(searchTextBox.Current.Value))
             {
                 loading.Value = false;
@@ -161,8 +167,13 @@ namespace typebeat.Game.Overlays.Dashboard.UserSearch
             }
 
             loading.Value = true;
-            var getUsersRequest = new SearchUsersRequest(searchTextBox.Current.Value);
+            var getUsersRequest = searchRequest = new SearchUsersRequest(searchTextBox.Current.Value);
             getUsersRequest.Success += showResults;
+            getUsersRequest.Failure += _ =>
+            {
+                if (searchRequest == getUsersRequest)
+                    clearPreviousResults();
+            };
             api.Queue(getUsersRequest);
         }
 

@@ -1073,7 +1073,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
             bool modShapedPlay = literate || settings.complexity_mod != ChunkedEndurance.mod_none;
 
-            if (decideRuns && modShapedPlay && settings.chunk_merge_mode is ChunkedEndurance.merge_runs or ChunkedEndurance.merge_runs_gated)
+            // Only the chunk grid has runs to freeze: the overlapping layout reads none, so the second pass is skipped there.
+            if (decideRuns && modShapedPlay && settings.chunk_profile != ChunkedEndurance.profile_overlapping
+                && settings.chunk_merge_mode is ChunkedEndurance.merge_runs or ChunkedEndurance.merge_runs_gated)
             {
                 ChunkedEndurance.Settings baseSettings = settings with { complexity_mod = ChunkedEndurance.mod_none };
                 ChunkedRating baseRating = RateChunked(lines, rate, literate: false, scores, baseSettings, decideRuns: false, beatLengthAt);

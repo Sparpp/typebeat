@@ -72,6 +72,76 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             assertReloadStable(editorBeatmap);
         }
 
+        /// <summary>Line 1 ([3000..6000]) with the given backing words, each at its own times.</summary>
+        private static TypeBeatHitObject lineWithBacking(EditorBeatmap editorBeatmap, params (string Text, double Start, double End)[] words)
+        {
+            var hitObject = lineAt(editorBeatmap, 1);
+
+            TypeBeatEditorOperations.SetBackingVocalText(editorBeatmap, hitObject, string.Join(' ', words.Select(w => w.Text)));
+
+            // From the last one, so none is dragged past one still to be placed.
+            for (int i = words.Length - 1; i >= 0; i--)
+                TypeBeatEditorOperations.SetBackingVocalTiming(editorBeatmap, hitObject, i, words[i].Start, words[i].End);
+
+            Assert.That(timesOf(hitObject), Is.EqualTo(words));
+            return hitObject;
+        }
+
+        private static (string, double, double)[] timesOf(TypeBeatHitObject hitObject) => hitObject.Line.BackingVocals.Select(w => (w.Text, w.StartTime, w.EndTime)).ToArray();
+
+        [Test]
+        public void AWordTypedIntoOrOutOfTheBackingTextLeavesTheOthersWhereTheyAre()
+        {
+            var editorBeatmap = createBeatmap();
+            var hitObject = lineWithBacking(editorBeatmap, ("ooh", 3000, 3400), ("my", 3600, 3900), ("yeah", 4500, 5000));
+
+            // Out of the middle, which leaves a gap.
+            TypeBeatEditorOperations.SetBackingVocalText(editorBeatmap, hitObject, "ooh yeah");
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("ooh", 3000d, 3400d), ("yeah", 4500d, 5000d) }));
+
+            // Into a gap, as long as the word before it at most.
+            TypeBeatEditorOperations.SetBackingVocalText(editorBeatmap, hitObject, "ooh your yeah");
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("ooh", 3000d, 3400d), ("your", 3400d, 3800d), ("yeah", 4500d, 5000d) }));
+
+            // No room before the first word: it gives up its first half.
+            TypeBeatEditorOperations.SetBackingVocalText(editorBeatmap, hitObject, "hey ooh your yeah");
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("hey", 3000d, 3200d), ("ooh", 3200d, 3400d), ("your", 3400d, 3800d), ("yeah", 4500d, 5000d) }));
+
+            // Two words reworded into one share their time, and the ones around them stay.
+            TypeBeatEditorOperations.SetBackingVocalText(editorBeatmap, hitObject, "hey la yeah");
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("hey", 3000d, 3200d), ("la", 3200d, 3800d), ("yeah", 4500d, 5000d) }));
+
+            assertReloadStable(editorBeatmap);
+        }
+
+        [Test]
+        public void AWordTypedBetweenTwoTouchingBackingWordsHalvesTheFirst()
+        {
+            var editorBeatmap = createBeatmap();
+            var hitObject = lineWithBacking(editorBeatmap, ("ooh", 3000, 3400), ("yeah", 3400, 3800));
+
+            Assert.That(TypeBeatEditorOperations.SubdivideBackingVocal(editorBeatmap, hitObject, 0, 3300), Is.True);
+            Assert.That(TypeBeatEditorOperations.BackingVocalText(hitObject.Line), Is.EqualTo("oo|h yeah"));
+
+            // The piece in the half that goes hands its letters to the one before it.
+            TypeBeatEditorOperations.SetBackingVocalText(editorBeatmap, hitObject, "ooh my yeah");
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("ooh", 3000d, 3200d), ("my", 3200d, 3400d), ("yeah", 3400d, 3800d) }));
+
+            assertReloadStable(editorBeatmap);
+        }
+
+        [Test]
+        public void AWordTypedBetweenTwoOverlappingBackingWordsKeepsBothAsTheyAre()
+        {
+            var editorBeatmap = createBeatmap();
+            var hitObject = lineWithBacking(editorBeatmap, ("ooh", 3000, 4000), ("yeah", 3400, 4400));
+
+            TypeBeatEditorOperations.SetBackingVocalText(editorBeatmap, hitObject, "ooh my yeah");
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("ooh", 3000d, 4000d), ("my", 3200d, 3400d), ("yeah", 3400d, 4400d) }));
+
+            assertReloadStable(editorBeatmap);
+        }
+
         [Test]
         public void ABackingWordMovedPastAnotherReordersThemAndStopsAtTheLine()
         {
@@ -180,10 +250,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var editorBeatmap = createBeatmapWithBacking();
             var hitObject = lineAt(editorBeatmap, 1);
 
-            // "ooh" at 3000, "yeah" placed in the second half and anchored at the line's right end.
+            // "ooh" at 3000, "yeah" placed in the second half, each at a place of its own on the stage.
             TypeBeatEditorOperations.SetBackingVocalTiming(editorBeatmap, hitObject, 0, 3100, 3400);
             TypeBeatEditorOperations.SetBackingVocalTiming(editorBeatmap, hitObject, 1, 4600, 5000);
-            TypeBeatEditorOperations.SetBackingVocalAnchor(editorBeatmap, hitObject, 1, 1);
+            TypeBeatEditorOperations.SetBackingVocalAnchor(editorBeatmap, hitObject, 0, 0.25);
+            TypeBeatEditorOperations.SetBackingVocalAnchor(editorBeatmap, hitObject, 1, 0.6);
 
             TypeBeatEditorOperations.SplitLine(editorBeatmap, hitObject, 1);
 
@@ -195,17 +266,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(first.BackingVocals.Select(w => (w.Text, w.StartTime)), Is.EqualTo(new[] { ("ooh", 3100.0) }));
             Assert.That(second.BackingVocals.Select(w => (w.Text, w.StartTime)), Is.EqualTo(new[] { ("yeah", 4600.0) }));
 
-            // The right end of the old line is the right end of the half it landed in.
-            Assert.That(second.BackingVocals[0].Anchor, Is.EqualTo(1));
+            // Where the mapper put them, whichever half they are in.
+            Assert.That(first.BackingVocals[0].Anchor, Is.EqualTo(0.25));
+            Assert.That(second.BackingVocals[0].Anchor, Is.EqualTo(0.6));
 
             assertReloadStable(editorBeatmap);
 
-            // And merging the halves back joins them in order, the anchor still at the right end.
+            // And merging the halves back joins them in order, still there.
             TypeBeatEditorOperations.MergeWithNext(editorBeatmap, lineAt(editorBeatmap, 1));
 
             var merged = lineAt(editorBeatmap, 1).Line;
             Assert.That(merged.BackingVocals.Select(w => (w.Text, w.StartTime)), Is.EqualTo(new[] { ("ooh", 3100.0), ("yeah", 4600.0) }));
-            Assert.That(merged.BackingVocals[1].Anchor, Is.EqualTo(1));
+            Assert.That(merged.BackingVocals.Select(w => w.Anchor), Is.EqualTo(new double?[] { 0.25, 0.6 }));
 
             assertReloadStable(editorBeatmap);
         }
@@ -223,6 +295,83 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(merged.BackingVocals[0].StartTime, Is.EqualTo(3000));
 
             assertReloadStable(editorBeatmap);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ALineAddedBeforeABackingWordTakesIt(bool pasted)
+        {
+            var editorBeatmap = createBeatmapWithBacking();
+            var hitObject = lineAt(editorBeatmap, 1);
+            var copied = TypeBeatEditorOperations.CopyLineTimings(new[] { hitObject }).Lines.Single();
+
+            TypeBeatEditorOperations.SetBackingVocalTiming(editorBeatmap, hitObject, 1, 5600, 5900);
+            TypeBeatEditorOperations.SetBackingVocalTiming(editorBeatmap, hitObject, 0, 3100, 3400);
+            TypeBeatEditorOperations.SetBackingVocalAnchor(editorBeatmap, hitObject, 1, 0.6);
+
+            var added = pasted
+                ? TypeBeatEditorOperations.InsertCopiedLine(editorBeatmap, 5000, copied)
+                : TypeBeatEditorOperations.AddLine(editorBeatmap, 5000);
+
+            Assert.That(lineAt(editorBeatmap, 2), Is.SameAs(added));
+            Assert.That(spans(lineAt(editorBeatmap, 1)), Is.EqualTo(new[] { ("ooh", 3100.0, 3400.0) }));
+
+            // Sung at its own time in the new line, beside the words a copied line brought.
+            Assert.That(spans(added!), Does.Contain(("yeah", 5600.0, 5900.0)));
+            Assert.That(added!.Line.BackingVocals.Single(w => w.StartTime == 5600).Anchor, Is.EqualTo(0.6));
+            Assert.That(added!.Line.BackingVocals, Has.Count.EqualTo(pasted ? 3 : 1));
+
+            assertReloadStable(editorBeatmap);
+
+            static (string, double, double)[] spans(TypeBeatHitObject o) => o.Line.BackingVocals.Select(w => (w.Text, w.StartTime, w.EndTime)).ToArray();
+        }
+
+        [Test]
+        public void AShortLinePastedAtTheEndStillHoldsTheBackingWordItTakes()
+        {
+            var editorBeatmap = createBeatmapWithBacking();
+            var last = lineAt(editorBeatmap, editorBeatmap.HitObjects.Count - 1);
+            double end = last.Line.EndTime;
+
+            Assert.That(TypeBeatEditorOperations.SetBackingVocalText(editorBeatmap, last, "echo"), Is.True);
+            TypeBeatEditorOperations.SetBackingVocalTiming(editorBeatmap, last, 0, end - 200, end);
+
+            var copied = new LyricTimingClipboard.LineTimings
+            {
+                Units = { new LyricTimingClipboard.UnitSpan { Start = 0, End = 100, Text = "hi" } },
+                SingEndOffset = 100,
+                Granularity = TimingGranularity.Word,
+            };
+
+            var added = TypeBeatEditorOperations.InsertCopiedLine(editorBeatmap, end - 1000, copied);
+
+            Assert.That(added!.Line.BackingVocals.Select(w => (w.Text, w.StartTime, w.EndTime)), Is.EqualTo(new[] { ("echo", end - 200, end) }));
+
+            assertReloadStable(editorBeatmap);
+        }
+
+        [Test]
+        public void ShorteningTheLastLinesWordsLeavesItsBackingWordsAlone()
+        {
+            var editorBeatmap = createBeatmap();
+            var last = lineAt(editorBeatmap, 2);
+
+            // "omega" 6000-7000, with an echo after it.
+            Assert.That(TypeBeatEditorOperations.SetBackingVocalText(editorBeatmap, last, "echo"), Is.True);
+            TypeBeatEditorOperations.SetBackingVocalTiming(editorBeatmap, last, 0, 7500, 7900);
+
+            TypeBeatEditorOperations.SetUnitTiming(editorBeatmap, last, 0, 6000, 6400);
+            assertEcho("the word shortened");
+
+            Assert.That(TypeBeatEditorOperations.AddWord(editorBeatmap, last, 0, "psi"), Is.True);
+            Assert.That(TypeBeatEditorOperations.RemoveWord(editorBeatmap, last, 1), Is.True);
+            assertEcho("a word added and removed");
+
+            void assertEcho(string what)
+            {
+                Assert.That(last.Line.BackingVocals.Select(w => (w.Text, w.StartTime, w.EndTime)), Is.EqualTo(new[] { ("echo", 7500d, 7900d) }), what);
+                assertReloadStable(editorBeatmap);
+            }
         }
 
         [Test]
@@ -298,8 +447,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("hey (you) (yeah)", "hey (you)", true, "hey (you)", "yeah")]
         [TestCase("hey (you)", "hey (you)", false, "hey (you)", null)]
         [TestCase("hey (they) said", "hey", false, "hey (they) said", null)]
+        [TestCase("hello (ooh yeah) there", "hello", true, "hello there", "ooh yeah")]
+        [TestCase("hello (ooh yeah), there", "hello", true, "hello, there", "ooh yeah")]
+        [TestCase("hey (they) said (ooh) so", "hey (they) said", true, "hey (they) said so", "ooh")]
+        [TestCase("hey (they) say", "hey (they) said", true, "hey (they) say", "")]
+        [TestCase("hello \uFF08oh oh\uFF09", "hello", false, "hello", "oh oh")]
+        [TestCase("hello \uFF08oh oh\uFF09 there", "hello", true, "hello there", "oh oh")]
         public void TheLineListSplitsATrailingBracketIntoBackingVocals(string text, string lineText, bool hadBacking, string main, string? backing)
             => Assert.That(TypeBeatEditorOperations.SplitBackingSuffix(text, lineText, hadBacking), Is.EqualTo((main, backing)));
+
+        [Test]
+        public void AWordAddedBehindTheClosingBracketLeavesTheBackingWordsAlone()
+        {
+            var editorBeatmap = createBeatmapWithBacking();
+            var hitObject = lineAt(editorBeatmap, 1);
+            var backing = hitObject.Line.BackingVocals;
+
+            Assert.That(TypeBeatEditorOperations.SetLineBoxText(editorBeatmap, hitObject, "gamma delta (ooh yeah) there", original: false), Is.True);
+            Assert.That(hitObject.Line.RawText, Is.EqualTo("gamma delta there"));
+            Assert.That(hitObject.Line.BackingVocals, Is.EqualTo(backing));
+
+            assertReloadStable(editorBeatmap);
+        }
 
         [Test]
         public void TheLineListShowsBackingVocalsInBracketsOnlyWhenThereAreAny()
@@ -358,6 +527,77 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             TypeBeatEditorOperations.MoveBackingVocals(editorBeatmap, hitObject, before, group, -9000);
             Assert.That(word("ooh").StartTime, Is.EqualTo(3000));
             Assert.That(word("hey"), Is.EqualTo(before[1]));
+
+            assertReloadStable(editorBeatmap);
+        }
+
+        [Test]
+        public void AGroupsEdgeResizesEveryWordOfItByTheSameDistance()
+        {
+            var editorBeatmap = createBeatmap();
+            var hitObject = lineWithBacking(editorBeatmap, ("ooh", 3100, 3500), ("hey", 3600, 3800), ("yeah", 4500, 5000));
+            var before = hitObject.Line.BackingVocals.ToArray();
+            int[] group = { 0, 2 };
+
+            Assert.That(TypeBeatEditorOperations.ResizeBackingVocals(editorBeatmap, hitObject, before, group, 200, end: true), Is.EqualTo(group));
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("ooh", 3100d, 3700d), ("hey", 3600d, 3800d), ("yeah", 4500d, 5200d) }));
+
+            // Held back where the first of them can go no further: the line's end, the shortest a word may be, the line's start.
+            TypeBeatEditorOperations.ResizeBackingVocals(editorBeatmap, hitObject, before, group, 9000, end: true);
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("ooh", 3100d, 4500d), ("hey", 3600d, 3800d), ("yeah", 4500d, 6000d) }));
+
+            TypeBeatEditorOperations.ResizeBackingVocals(editorBeatmap, hitObject, before, group, -9000, end: true);
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("ooh", 3100d, 3130d), ("hey", 3600d, 3800d), ("yeah", 4500d, 4630d) }));
+
+            TypeBeatEditorOperations.ResizeBackingVocals(editorBeatmap, hitObject, before, group, -9000, end: false);
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("ooh", 3000d, 3500d), ("hey", 3600d, 3800d), ("yeah", 4400d, 5000d) }));
+
+            assertReloadStable(editorBeatmap);
+        }
+
+        [Test]
+        public void AResizedSubdividedWordKeepsItsDividers()
+        {
+            var editorBeatmap = createBeatmap();
+            var hitObject = lineWithBacking(editorBeatmap, ("ooh", 3100, 3500), ("yeah", 4500, 5000));
+            TypeBeatEditorOperations.SubdivideBackingVocal(editorBeatmap, hitObject, 0, 3400);
+
+            TypeBeatEditorOperations.ResizeBackingVocals(editorBeatmap, hitObject, hitObject.Line.BackingVocals.ToArray(), new[] { 0, 1, 2 }, -9000, end: true);
+            Assert.That(hitObject.Line.BackingVocals.Select(w => (w.StartTime, w.EndTime)), Is.EqualTo(new[] { (3100d, 3400d), (3400d, 3430d), (4500d, 4930d) }));
+
+            assertReloadStable(editorBeatmap);
+        }
+
+        [Test]
+        public void ASharedEdgeMovesBothBackingWords()
+        {
+            var editorBeatmap = createBeatmap();
+            var hitObject = lineWithBacking(editorBeatmap, ("ooh", 3000, 3500), ("yeah", 3500, 4000));
+
+            Assert.That(TypeBeatEditorOperations.SetSharedBackingBoundary(editorBeatmap, hitObject, 0, 1, 3700), Is.EqualTo((0, 1)));
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("ooh", 3000d, 3700d), ("yeah", 3700d, 4000d) }));
+
+            TypeBeatEditorOperations.SetSharedBackingBoundary(editorBeatmap, hitObject, 0, 1, 9000);
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("ooh", 3000d, 3970d), ("yeah", 3970d, 4000d) }));
+
+            assertReloadStable(editorBeatmap);
+        }
+
+        [Test]
+        public void TwoBackingWordsJoinIntoOneSubdividedWord()
+        {
+            var editorBeatmap = createBeatmap();
+            var hitObject = lineWithBacking(editorBeatmap, ("ooh", 3000, 3500), ("hey", 3200, 4200), ("yeah", 4000, 4400));
+            TypeBeatEditorOperations.SetBackingVocalAnchor(editorBeatmap, hitObject, 2, 0.1);
+
+            // The first still sounds when the second begins.
+            Assert.That(TypeBeatEditorOperations.MergeBackingVocals(editorBeatmap, hitObject, 0, 1), Is.EqualTo(-1));
+
+            // The first is held until the second begins, and the word sung over both comes after them.
+            Assert.That(TypeBeatEditorOperations.MergeBackingVocals(editorBeatmap, hitObject, 0, 2), Is.EqualTo(0));
+            Assert.That(TypeBeatEditorOperations.BackingVocalText(hitObject.Line), Is.EqualTo("ooh|yeah hey"));
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("ooh", 3000d, 4000d), ("yeah", 4000d, 4400d), ("hey", 3200d, 4200d) }));
+            Assert.That(hitObject.Line.BackingVocals[1].Anchor, Is.EqualTo(0.1));
 
             assertReloadStable(editorBeatmap);
         }
@@ -446,6 +686,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Is.EqualTo(new[] { (3250.0, 3500.0, false), (3500.0, 4000.0, true), (4410.0, 4700.0, false) }), "only the selected word");
 
             Assert.That(hitObject.Line.Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (3000.0, 4200.0), (4300.0, 5500.0) }), "the typed words are untouched");
+            assertReloadStable(editorBeatmap);
+        }
+
+        [Test]
+        public void QuantizingALineSnapsItsBackingWordsToo()
+        {
+            var editorBeatmap = createBeatmap();
+            var hitObject = lineWithBacking(editorBeatmap, ("ooh", 3210, 4030), ("yeah", 4410, 4700));
+            double snap(double time) => Math.Round(time / 250) * 250;
+
+            Assert.That(TypeBeatEditorOperations.QuantizeLines(editorBeatmap, new[] { hitObject }, snap), Is.True);
+            Assert.That(hitObject.Line.Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (3000d, 4250d), (4250d, 5500d) }));
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("ooh", 3250d, 4000d), ("yeah", 4500d, 4750d) }));
+
+            // Backing words alone off the grid count as a change as well.
+            Assert.That(TypeBeatEditorOperations.QuantizeLines(editorBeatmap, new[] { hitObject }, snap), Is.False);
+            TypeBeatEditorOperations.MoveBackingVocal(editorBeatmap, hitObject, 0, 3300);
+            Assert.That(TypeBeatEditorOperations.QuantizeLines(editorBeatmap, new[] { hitObject }, snap), Is.True);
+
             assertReloadStable(editorBeatmap);
         }
 

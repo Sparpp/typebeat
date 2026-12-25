@@ -10,6 +10,7 @@ using System.Text;
 using NUnit.Framework;
 using osu.Framework.Graphics;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.UI;
@@ -275,6 +276,81 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(ruleset.NativeEncodingsEquivalentForStatus(oldEncoding, encoded), Is.True);
             Assert.That(ruleset.NativeEncodingsEquivalentForStatus(encoded, oldEncoding), Is.True);
             Assert.That(ruleset.NativeEncodingsEquivalentForStatus(oldEncoding, encoded.Replace("BeatmapSetID:-1", "BeatmapSetID:241")), Is.False);
+        }
+
+        [Test]
+        public void BookmarksRoundTripAndAreNoChangeOfTheMap()
+        {
+            var beatmap = buildBeatmap(singleLine(), "Artist", "Title", "song.mp3");
+            string without = encode(beatmap, null);
+
+            beatmap.Bookmarks = new[] { 1200, 54000 };
+            string with = encode(beatmap, null);
+
+            Assert.That(without, Does.Not.Contain("Bookmarks"));
+            Assert.That(with.ReplaceLineEndings("\n"), Does.Contain("\nBookmarks: 1200,54000\n"));
+            Assert.That(decode(with).Bookmarks, Is.EqualTo(new[] { 1200, 54000 }));
+            Assert.That(encode(decode(with), null), Is.EqualTo(with));
+
+            var ruleset = new TypeBeatRuleset();
+            Assert.That(ruleset.NativeEncodingsEquivalentForStatus(without, with), Is.True);
+            Assert.That(ruleset.NativeEncodingsEquivalentForStatus(with, without), Is.True);
+        }
+
+        /// <summary>
+        /// Files written before the [Editor] block existed, with another grid subdivision, or on another system, saved without a
+        /// change to the map. The server's gameplay fingerprint is the same for all of them.
+        /// </summary>
+        [Test]
+        public void TheEditorBlockAndLineEndingsAreNoChangeOfTheMap()
+        {
+            string encoded = encode(buildBeatmap(singleLine(), "Artist", "Title", "song.mp3"), null).ReplaceLineEndings("\n");
+            string block = $"[Editor]\nBeatDivisor: {new BeatmapInfo().BeatDivisor}\n\n";
+            var ruleset = new TypeBeatRuleset();
+
+            Assert.That(encoded, Does.Contain(block));
+
+            foreach (string same in new[] { encoded.Replace(block, string.Empty), encoded.Replace(block, "[Editor]\nBeatDivisor: 7\n\n"), encoded.Replace("\n", "\r\n") })
+            {
+                Assert.That(ruleset.NativeEncodingsEquivalentForStatus(same, encoded), Is.True);
+                Assert.That(ruleset.NativeEncodingsEquivalentForStatus(encoded, same), Is.True);
+            }
+
+            // What follows the block still counts.
+            Assert.That(encoded, Does.Contain("\"start_ms\":"));
+            Assert.That(ruleset.NativeEncodingsEquivalentForStatus(encoded, encoded.Replace("\"start_ms\":", "\"start_ms\":1")), Is.False);
+        }
+
+        /// <summary>
+        /// Another BPM, and a timing point more. The server's gameplay fingerprint holds the lyrics and the song, so the rank stays
+        /// there, and the save keeps the status here.
+        /// </summary>
+        [Test]
+        public void ATimingPointIsNoChangeOfTheMap()
+        {
+            var beatmap = buildBeatmap(singleLine(), "Artist", "Title", "song.mp3");
+            string without = encode(beatmap, null);
+
+            beatmap.ControlPointInfo.Add(0, new TimingControlPoint { BeatLength = 500 });
+            string one = encode(beatmap, null);
+
+            beatmap.ControlPointInfo.Add(9000, new TimingControlPoint { BeatLength = 400 });
+            string two = encode(beatmap, null);
+
+            Assert.That(new[] { without, one, two }, Is.Unique);
+
+            var ruleset = new TypeBeatRuleset();
+
+            foreach (string same in new[] { without, two })
+            {
+                Assert.That(ruleset.NativeEncodingsEquivalentForStatus(same, one), Is.True);
+                Assert.That(ruleset.NativeEncodingsEquivalentForStatus(one, same), Is.True);
+            }
+
+            // The words after the block still count.
+            string retimed = two.Replace("\"start_ms\":", "\"start_ms\":1");
+            Assert.That(retimed, Is.Not.EqualTo(two));
+            Assert.That(ruleset.NativeEncodingsEquivalentForStatus(one, retimed), Is.False);
         }
 
         [Test]

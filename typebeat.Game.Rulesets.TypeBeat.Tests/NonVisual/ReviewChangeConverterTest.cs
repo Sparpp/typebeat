@@ -15,6 +15,7 @@ using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
+using typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Edit.Review;
@@ -1655,6 +1656,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         private static IReadOnlyList<LyricLine> decodeLines(string text) => TypeBeatEditorOperations.OrderedLines(decode(text).HitObjects).Select(h => h.Line).ToList();
+
+        /// <summary>The version history's wording: a backing vocal that moved is said even where another one was added beside it.</summary>
+        [Test]
+        public void TestHistorySaysAMovedBackingVocalBesideAnAddedOne()
+        {
+            var ooh = new BackingVocal("ooh", 3100, 3300);
+            var ah = new BackingVocal("ah", 3400, 3500);
+            var hey = new BackingVocal("hey", 3900, 4000);
+
+            Assert.That(notes(true, ooh with { StartTime = 3180, EndTime = 3380 }, ah, hey), Is.EqualTo(new[] { "backing vocals re-timed", "backing vocals are now \"ooh ah hey\"" }));
+            Assert.That(notes(true, ooh, ah, hey), Is.EqualTo(new[] { "backing vocals are now \"ooh ah hey\"" }));
+            Assert.That(notes(true, ah), Is.EqualTo(new[] { "backing vocals are now \"ah\"" }));
+            Assert.That(notes(false, ooh with { StartTime = 3180, EndTime = 3380 }, ah, hey), Is.EqualTo(new[] { "Backing vocals should read \"ooh ah hey\"" }));
+
+            string[] notes(bool history, params BackingVocal[] after)
+            {
+                var line = words(3000, "so", "long", "now");
+                var from = decode(chart(new[] { withBacking(line, ooh, ah), words(6000, "end") }));
+                var to = decode(chart(new[] { withBacking(line, after), words(6000, "end") }));
+
+                return ReviewChangeConverter.Convert(from, null, to, null, history).Flags.Select(f => f.Text ?? string.Empty).ToArray();
+            }
+        }
 
         private static Beatmap decode(string text)
         {

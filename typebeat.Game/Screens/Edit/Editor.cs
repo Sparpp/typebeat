@@ -17,6 +17,7 @@ using osu.Framework.Audio;
 using osu.Framework.Audio.Track;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
+using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
@@ -61,6 +62,7 @@ using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Screens.Edit.Setup;
 using typebeat.Game.Screens.Edit.Submission;
 using typebeat.Game.Screens.Edit.Timing;
+using typebeat.Game.Screens.ImportLyrics;
 using typebeat.Game.Users;
 using osuTK;
 using osuTK.Input;
@@ -275,10 +277,29 @@ namespace typebeat.Game.Screens.Edit
             if (reviewSession?.Mode.Value == ReviewSessionMode.Placing)
                 return new UserActivity.ReviewingBeatmap(Beatmap.Value.BeatmapInfo);
 
-            if (Beatmap.Value.Metadata.Author.OnlineID == api.LocalUser.Value.OnlineID)
+            if (isOwnBeatmap())
                 return new UserActivity.EditingBeatmap(Beatmap.Value.BeatmapInfo);
 
             return new UserActivity.ModdingBeatmap(Beatmap.Value.BeatmapInfo);
+        }
+
+        /// <summary>
+        /// Whether the map is the local user's. One the site does not know yet names its creator without a user id (as "My maps" in song
+        /// select allows for), or carries the placeholder when nobody was signed in at its import.
+        /// </summary>
+        private bool isOwnBeatmap()
+        {
+            var author = Beatmap.Value.Metadata.Author;
+            var localUser = api.LocalUser.Value;
+
+            if (author.OnlineID == localUser.OnlineID)
+                return true;
+
+            if (author.OnlineID > 1)
+                return false;
+
+            return author.Username == localUser.Username
+                   || (author.Username == LyricImportExtensions.PLACEHOLDER_CREATOR && !(Beatmap.Value.BeatmapSetInfo?.OnlineID > 0));
         }
 
         protected override bool InitialBackButtonVisibility => false;
@@ -743,7 +764,8 @@ namespace typebeat.Game.Screens.Edit
                 reviewSession?.Dispose();
 
             // redundant (should have happened via a `resetTrack()` call in `OnExiting()`), but done for safety
-            musicController.TrackChanged -= onTrackChanged;
+            if (musicController.IsNotNull())
+                musicController.TrackChanged -= onTrackChanged;
         }
 
         private void onTrackChanged(WorkingBeatmap working, TrackChangeDirection direction) => clock.ChangeSource(working.Track);
@@ -782,6 +804,8 @@ namespace typebeat.Game.Screens.Edit
         {
             clock.EndHeld();
             clock.Stop();
+
+            commitPendingText();
 
             // Nothing authored yet (a blank map straight out of an audio-only import): the same
             // refusal the submit path already gives an empty beatmap. Testing it would push a
@@ -837,10 +861,31 @@ namespace typebeat.Game.Screens.Edit
         internal event Action Saved;
 
         /// <summary>
+        /// Whether the cursor is in a text box that belongs to a part of the map, which must not be replaced under it.
+        /// </summary>
+        public bool IsTyping => currentScreen?.IsTyping == true;
+
+        /// <summary>
         /// Saves the currently edited beatmap.
         /// </summary>
         /// <returns>Whether the save was successful.</returns>
-        internal bool Save() => save(announce: true);
+        internal bool Save()
+        {
+            // An autosave leaves it alone, as it may be half a word.
+            commitPendingText();
+
+            return save(announce: true);
+        }
+
+        /// <summary>
+        /// Text typed but not confirmed yet is part of what the mapper means to save, play or upload. A shortcut leaves the box focused, and
+        /// a click is handled before it takes the focus, so the box has not committed it by then.
+        /// </summary>
+        private void commitPendingText()
+        {
+            if (!isReviewLocked)
+                currentScreen?.CommitPendingText();
+        }
 
         private bool save(bool announce)
         {
@@ -1054,11 +1099,22 @@ namespace typebeat.Game.Screens.Edit
 
             switch (e.Action)
             {
+                // The version history is a panel beside the screen rather than over it, but it closes before the editor does, as any other.
+                case GlobalAction.Back:
+                    if (versionHistory.State.Value != Visibility.Visible)
+                        return false;
+
+                    versionHistory.Hide();
+                    return true;
+
                 case GlobalAction.EditorCloneSelection:
+                    if (GetContainingInputManager()?.FocusedDrawable is TextBox)
+                        return false;
+
                     Clone();
                     return true;
 
-                // Rebindable (Ctrl+V and Ctrl+Shift+V by default). A focused text box keeps the
+                // Rebindable (Ctrl+V and Ctrl+Shift+V by default, with Command on macOS). A focused text box keeps the
                 // keystroke: it pastes text through its own platform action.
                 case GlobalAction.EditorPaste:
                     if (GetContainingInputManager()?.FocusedDrawable is TextBox)
@@ -1289,6 +1345,23 @@ namespace typebeat.Game.Screens.Edit
             if (onlineId > 0)
                 own.BeatmapSetInfo.OnlineID = onlineId;
 
+            // The same for each difficulty: a lookup may have found them online since, although the submission looked failed. The next
+            // submission would replace the online ones otherwise.
+            realm.Run(r =>
+            {
+                foreach (var difficulty in own.BeatmapSetInfo.Beatmaps.Append(own.BeatmapInfo))
+                {
+                    var stored = r.Find<BeatmapInfo>(difficulty.ID);
+
+                    if (stored == null || stored.OnlineID <= 0)
+                        continue;
+
+                    difficulty.OnlineID = stored.OnlineID;
+                    difficulty.OnlineMD5Hash = stored.OnlineMD5Hash;
+                    difficulty.LastOnlineUpdate = stored.LastOnlineUpdate;
+                }
+            });
+
             Beatmap.Value = own;
         }
 
@@ -1309,7 +1382,10 @@ namespace typebeat.Game.Screens.Edit
         private void confirmExitWithSave()
         {
             if (!attemptMutationOperation(Save))
+            {
+                cancelExit();
                 return;
+            }
 
             ExitConfirmed = true;
             this.Exit();
@@ -1464,8 +1540,7 @@ namespace typebeat.Game.Screens.Edit
             // - The "clipboard" is not populated during the duplication process.
             // - The duplicated hitobjects are inserted after the original pattern (add one beat_length and then quantize using beat snap).
             // - The duplicated hitobjects are selected (but this is also applied for all paste operations so should be changed there).
-            Copy();
-            Paste();
+            currentScreen?.Clone();
         }
 
         protected void Paste()
@@ -1800,8 +1875,9 @@ namespace typebeat.Game.Screens.Edit
             if (editorAutosave?.Value != true || !canSave || isReviewLocked || !HasUnsavedChanges)
                 return;
 
-            // Another save, export or submission is under way: try again once it has had a moment.
-            if (MutationTracker.InProgress.Value)
+            // Another save, export or submission is under way, or an edit is still open (a drag being held, whose
+            // half-moved state is not a change yet): try again once it has had a moment.
+            if (MutationTracker.InProgress.Value || changeHandler?.TransactionActive == true)
             {
                 scheduleAutosave();
                 return;
@@ -2024,6 +2100,8 @@ namespace typebeat.Game.Screens.Edit
             if (isReviewLocked)
                 return;
 
+            commitPendingText();
+
             if (HasUnsavedChanges)
             {
                 dialogOverlay.Push(new SaveRequiredPopupDialog(() => attemptMutationOperation(() =>
@@ -2052,36 +2130,12 @@ namespace typebeat.Game.Screens.Edit
                 return;
             }
 
-            if (!editorBeatmap.HitObjects.Any())
-            {
-                notifications?.Post(new SimpleNotification
-                {
-                    Text = BeatmapSubmissionStrings.EmptyBeatmapsCannotBeSubmitted,
-                });
-                return;
-            }
+            commitPendingText();
 
-            // The song language is mandatory (task 58): the website searches and displays it, and
-            // the ONLY channel it reaches the server on is the [Metadata] Language: line (with the
-            // Languages: list beside it for a map in several, backlog 472) inside the uploaded
-            // package, so a map submitted without one would arrive unclassified and stay that way
-            // until a heuristic backfill guessed at it. At least one is required; an unspecified
-            // primary means the list is empty. Blocked here rather than in the submission wizard so
-            // the mapper is stopped before any set is created server-side, and is told exactly
-            // which editor screen to fix it on.
-            if (editorBeatmap.Metadata.Language == BeatmapLanguage.Unspecified)
-            {
-                notifications?.Post(new SimpleNotification
-                {
-                    Text = BeatmapSubmissionStrings.LanguageMustBeSetBeforeSubmission,
-                });
-                return;
-            }
-
-            // The ruleset's own veto (type!beat: words its romaniser could not spell, backlog 330).
             // Checked on the LIVE editor state, so a mapper who has just romanised the last word is
-            // let through without saving first; the save prompt below still follows.
-            if (editorBeatmap.BeatmapInfo.Ruleset.CreateInstance().GetSubmissionRefusal(editorBeatmap) is string refusal)
+            // let through without saving first; the save prompt below still follows. The other
+            // difficulties are checked as they were saved.
+            if (SubmissionSetCheck.Check(editorBeatmap, Beatmap.Value.BeatmapSetInfo, b => beatmapManager.GetWorkingBeatmap(b).Beatmap, api.LocalUser.Value.Username) is LocalisableString refusal)
             {
                 notifications?.Post(new SimpleNotification
                 {
@@ -2370,6 +2424,8 @@ namespace typebeat.Game.Screens.Edit
 
         BeatmapSetInfo IEditorReviewHost.ReviewBeatmapSet => Beatmap.Value.BeatmapSetInfo;
 
+        void IEditorReviewHost.CommitPendingText() => commitPendingText();
+
         void IEditorReviewHost.ExitWithoutSaving(Action onExited)
         {
             if (ExitConfirmed)
@@ -2462,6 +2518,28 @@ namespace typebeat.Game.Screens.Edit
             if (time is double at)
                 clock.Seek(at);
         });
+
+        void IEditorReviewHost.SwitchToFlags(BeatmapInfo target, double? time) => Schedule(() => switchToFlags(target, time));
+
+        private void switchToFlags(BeatmapInfo target, double? time)
+        {
+            if (ExitConfirmed)
+                return;
+
+            // As for a switch without saving: a dialog that is up is answered first.
+            if (dialogOverlay?.CurrentDialog != null)
+            {
+                Scheduler.AddDelayed(() => switchToFlags(target, time), switch_wait_interval);
+                return;
+            }
+
+            var state = GetState(target.Ruleset);
+            state.Mode = EditorScreenMode.Compose;
+            state.Time = time ?? state.Time;
+
+            switchingDifficulty = true;
+            loader?.ScheduleSwitchToExistingDifficulty(target, state);
+        }
 
         IReviewChangeConverter IEditorReviewHost.CreateReviewChangeConverter() => editorRuleset?.CreateReviewChangeConverter();
 

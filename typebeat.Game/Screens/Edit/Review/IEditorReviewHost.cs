@@ -25,6 +25,11 @@ namespace typebeat.Game.Screens.Edit.Review
         bool HasUnsavedChanges { get; }
 
         /// <summary>
+        /// Puts text still being typed into the map, as a save the player asks for does.
+        /// </summary>
+        void CommitPendingText();
+
+        /// <summary>
         /// Drops unsaved changes and reloads the difficulty, asking first when there are any.
         /// <paramref name="onConfirmed"/> runs only when the reload goes ahead, before it starts.
         /// </summary>
@@ -64,6 +69,12 @@ namespace typebeat.Game.Screens.Edit.Review
         /// Brings up the screen the flags are on, with the playhead at <paramref name="time"/> when there is one.
         /// </summary>
         void ShowFlags(double? time);
+
+        /// <summary>
+        /// Opens <paramref name="target"/>, another difficulty of the set, on the screen the flags are on, with the playhead at
+        /// <paramref name="time"/> when there is one. Unsaved changes are asked about first, as for any other difficulty switch.
+        /// </summary>
+        void SwitchToFlags(BeatmapInfo target, double? time);
 
         /// <summary>
         /// The converter of local changes into review flags of the ruleset the map is edited in

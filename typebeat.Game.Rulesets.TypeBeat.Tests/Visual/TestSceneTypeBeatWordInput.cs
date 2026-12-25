@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework;
@@ -52,6 +53,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private LyricLine recordedLine = null!;
         private LyricLine trailingLine = null!;
 
+        /// <summary>The lines the next load uses in place of the long one, for the tests that need others.</summary>
+        private (string text, int start, int sungUntil, int end)[]? otherLines;
+
         protected override Ruleset CreatePlayerRuleset() => new TypeBeatRuleset();
 
         private Configuration.TypeBeatRulesetConfigManager config
@@ -66,6 +70,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// </summary>
         public override void SetUpSteps()
         {
+            AddStep("the long line", () => otherLines = null);
             AddStep("word skipping off", () => config.SetValue(Configuration.TypeBeatRulesetSetting.SpaceSkipsWord, false));
 
             // AUTOMATIC NEWLINES, declared for the same reason: the game now ships with
@@ -116,6 +121,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             beatmap.BeatmapInfo.Ruleset = ruleset;
             beatmap.BeatmapInfo.Metadata.Artist = "Test";
             beatmap.BeatmapInfo.Metadata.Title = "WordInput";
+
+            if (otherLines != null)
+            {
+                foreach (var (text, start, sungUntil, end) in otherLines)
+                {
+                    string[] words = text.Split(' ');
+                    double wordLength = (double)(sungUntil - start) / words.Length;
+
+                    beatmap.HitObjects.Add(new TypeBeatHitObject
+                    {
+                        StartTime = start,
+                        LineIndex = beatmap.HitObjects.Count,
+                        Line = new LyricLine
+                        {
+                            RawText = text,
+                            StartTime = start,
+                            EndTime = end,
+                            SingEndTime = sungUntil,
+                            Units = words.Select((word, i) => new TimedUnit { Text = word, StartTime = start + i * wordLength, EndTime = start + (i + 1) * wordLength }).ToArray(),
+                        },
+                        Granularity = TimingGranularity.Word,
+                    });
+                }
+
+                return beatmap;
+            }
 
             recordedLine = new LyricLine
             {
@@ -194,6 +225,35 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             recoveryChord(Key.BackSpace);
             AddAssert("a press at the head of the line recorded nothing", () => frames.Count == recorded);
             AddAssert("and changed nothing", () => engine.CaretIndex == 0);
+        }
+
+        /// <summary>
+        /// At the head of a line it goes back up to the line before, as the plain key does, and says so in the replay with
+        /// the plain key's one frame.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TestCtrlBackspaceAtTheHeadOfALineGoesBackUp(bool word)
+        {
+            AddStep("two lines close together, closed by hand", () =>
+            {
+                otherLines = new[] { ("ab", 0, 4000, 4000), ("cd", 4000, 600000, 600000) };
+                config.SetValue(Configuration.TypeBeatRulesetSetting.ManualNewlines, true);
+            });
+            reloadWithoutFletcher();
+            waitForLine();
+
+            type("ab ");
+            AddAssert("on the second line", () => (engine.ActiveLineIndex, engine.CaretIndex), () => Is.EqualTo((1, 0)));
+
+            if (word)
+                recoveryChord(Key.BackSpace);
+            else
+                AddStep("press Backspace", () => InputManager.Key(Key.BackSpace));
+
+            AddAssert("back at the end of the first", () => (engine.ActiveLineIndex, engine.CaretIndex), () => Is.EqualTo((0, 2)));
+            AddAssert("by one backspace", () => frames.Count(f => f.IsBackspace), () => Is.EqualTo(1));
+            AddAssert("and the run re-derives exactly", reDerivedMatchesLive);
         }
 
         /// <summary>
@@ -591,10 +651,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // naming the line-skip sentinel here costs this assert nothing and keeps it honest
             // about what a frame may legally carry.
             AddAssert("nothing but existing frame kinds was recorded", () =>
-                frames.All(f => f.IsConfig || f.IsConfigExtended || f.IsBackspace || f.IsEnter || f.Character is >= 'a' and <= 'z' or ' '));
+                frames.All(f => f.IsConfig || f.IsConfigExtended || f.IsConfigThird || f.IsBackspace || f.IsEnter || f.Character is >= 'a' and <= 'z' or ' '));
 
             AddAssert("the frame sequence is the calls the engine actually took", () =>
-                string.Concat(frames.Select(f => f.Character)) == "\0\u0001ab cd \b\b\bcd xf\b\be");
+                string.Concat(frames.Select(f => f.Character)) == "\0\u0001\u0002ab cd \b\b\bcd xf\b\be");
 
             AddAssert("times are integral and monotonic", () =>
                 frames.All(f => f.Time == Math.Round(f.Time))
@@ -602,9 +662,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddAssert("each burst's frames share the one timestamp the engine judged them at", () =>
             {
-                var all = frames.Where(f => !f.IsConfig && !f.IsConfigExtended).ToList();
+                var all = frames.Where(f => !f.IsConfig && !f.IsConfigExtended && !f.IsConfigThird).ToList();
 
-                // Counting inputs only (the CONFIG header and its extended twin are left out): the Ctrl+Backspace burst is frames 6..8, and the
+                // Counting inputs only (the three header frames are left out): the Ctrl+Backspace burst is frames 6..8, and the
                 // Ctrl+A consume is 14..16 (its two erases plus the letter that landed at the anchor,
                 // all produced by the single press that consumed the selection).
                 return all[6].Time == all[7].Time && all[7].Time == all[8].Time
@@ -687,6 +747,38 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("and moved nothing", () => engine.CaretIndex == 8);
 
             AddAssert("the recorded run re-derives to the live one", reDerivedMatchesLive);
+        }
+
+        /// <summary>One press of Enter is one newline: held down, it does not go on to give up the line it landed on.</summary>
+        [Test]
+        public void TestHoldingEnterGivesUpNoFurtherLine()
+        {
+            double pressedAt = 0;
+
+            AddStep("two lines close together, closed by hand", () =>
+            {
+                otherLines = new[] { ("ab", 0, 4000, 4000), ("cd", 4000, 600000, 600000) };
+                config.SetValue(Configuration.TypeBeatRulesetSetting.ManualNewlines, true);
+            });
+            reloadWithoutFletcher();
+            waitForLine();
+
+            type("ab");
+            AddUntilStep("the next line may be typed", () => engine.LastUpdateTime > 3000);
+
+            AddStep("hold Enter", () =>
+            {
+                pressedAt = engine.LastUpdateTime!.Value;
+                InputManager.PressKey(Key.Enter);
+            });
+            AddUntilStep("for longer than a key takes to repeat", () => engine.LastUpdateTime > pressedAt + 600);
+            AddStep("let go", () => InputManager.ReleaseKey(Key.Enter));
+
+            AddAssert("the next line is there to be typed", () => engine.ActiveLineIndex == 1 && engine.CaretIndex == 0);
+            AddAssert("one newline was recorded", () => frames.Count(f => f.IsEnter), () => Is.EqualTo(1));
+
+            AddStep("a second press", () => InputManager.Key(Key.Enter));
+            AddAssert("gives that line up", () => engine.CaretIndex, () => Is.EqualTo(2));
         }
 
         /// <summary>
@@ -830,6 +922,79 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 return burst.All(f => f.IsBackspace)
                        && burst.GroupBy(f => f.Time).Select(g => g.Count()).SequenceEqual(new[] { 2, 3, 3 });
             });
+        }
+
+        /// <summary>
+        /// The delay before a held Backspace repeats, and the time between repeats, are real time whatever the song's speed:
+        /// at a high speed a slightly long tap still erases one letter.
+        /// </summary>
+        [TestCase(1.0)]
+        [TestCase(2.0)]
+        public void TestHeldBackspaceKeepsRealTimeAtEverySpeed(double rate)
+        {
+            const int cells = 8;
+
+            Stopwatch held = null!;
+            var erasedAt = new List<double>();
+
+            AddStep("load player", () => LoadPlayer(rate == 1 ? Array.Empty<Mod>() : new Mod[] { new TypeBeatModDoubleTime { SpeedChange = { Value = rate } } }));
+            AddUntilStep("player loaded", () => Player.IsLoaded && Player.Alpha == 1);
+            waitForLine();
+            type("ab cd ef");
+
+            AddStep("hold Backspace", () =>
+            {
+                playfield.OnUpdate += _ =>
+                {
+                    while (held != null && erasedAt.Count < cells - engine.CaretIndex)
+                        erasedAt.Add(held.Elapsed.TotalMilliseconds);
+                };
+
+                held = Stopwatch.StartNew();
+                InputManager.PressKey(Key.BackSpace);
+            });
+            AddUntilStep("the line was erased", () => erasedAt.Count == cells);
+            AddStep("let go", () => InputManager.ReleaseKey(Key.BackSpace));
+
+            // Lower bounds only: a busy machine is late, never early.
+            AddAssert("the first repeat waits a quarter of a second", () => erasedAt[1], () => Is.GreaterThan(240));
+            AddAssert("and the rest follow one by one", () => erasedAt[^1], () => Is.GreaterThan(240 + (cells - 2) * 65));
+        }
+
+        /// <summary>Under Conductor a caret gone back behind the song all but stops it, and a held Backspace erases on.</summary>
+        [Test]
+        public void TestHeldBackspaceErasesOnWhileConductorWaits()
+        {
+            AddStep("a line sung in its first moments", () => otherLines = new[] { ("ab cd ef", 0, 900, 600000), ("g", 700000, 800000, 1200000) });
+            AddStep("load player with Conductor", () => LoadPlayer(new Mod[] { new TypeBeatModPuppeteer() }));
+            AddUntilStep("player loaded", () => Player.IsLoaded && Player.Alpha == 1);
+            waitForLine();
+            type("ab cd ef");
+            AddAssert("line complete", () => engine.CaretIndex, () => Is.EqualTo(8));
+            AddUntilStep("the song has passed it", () => engine.LastUpdateTime > 1500);
+
+            AddStep("hold Backspace", () => InputManager.PressKey(Key.BackSpace));
+            AddUntilStep("the line was erased", () => engine.CaretIndex == 0);
+            AddStep("let go", () => InputManager.ReleaseKey(Key.BackSpace));
+        }
+
+        /// <summary>Another key ends the erasing, though Backspace is still down.</summary>
+        [Test]
+        public void TestAHeldBackspaceStopsForAnotherKey()
+        {
+            Stopwatch since = null!;
+
+            waitForLine();
+            type("ab cd ef");
+            AddStep("hold Backspace, then type a letter", () =>
+            {
+                InputManager.PressKey(Key.BackSpace);
+                InputManager.Key(Key.F);
+                since = Stopwatch.StartNew();
+            });
+            AddUntilStep("wait past the delay", () => since.ElapsedMilliseconds > 400);
+            AddAssert("nothing more was erased", () => engine.CaretIndex, () => Is.EqualTo(8));
+            AddStep("let go", () => InputManager.ReleaseKey(Key.BackSpace));
         }
 
         #region Harness

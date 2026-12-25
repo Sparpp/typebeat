@@ -4,7 +4,9 @@
 using System;
 using osu.Framework.Allocation;
 using osu.Framework.Input;
+using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Framework.Platform;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 
@@ -30,6 +32,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         [Resolved]
         private TextInputSource textInput { get; set; } = null!;
+
+        [Resolved]
+        private Clipboard clipboard { get; set; } = null!;
+
+        [Resolved(CanBeNull = true)]
+        private LyricEditState? state { get; set; }
+
+        // Typed during a tap pass, a text would go again when the pass is finished, which writes the lines it started from.
+        public override bool AcceptsFocus => state?.TapSession == null && base.AcceptsFocus;
 
         // The text the unfocused view was last anchored to the start of; null after a focus loss,
         // which anchors again whatever the text.
@@ -65,6 +76,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 MoveCursorBy(0);
                 fittedWidth = DrawWidth;
             }
+        }
+
+        private static readonly char[] word_breaks = { '\r', '\n', '\t' };
+
+        public override bool OnPressed(KeyBindingPressEvent<PlatformAction> e)
+        {
+            // The framework drops line ends and tabs, which would glue the words around them together.
+            if (e.Action == PlatformAction.Paste && HasFocus && clipboard.GetText() is string text && text.IndexOfAny(word_breaks) >= 0)
+            {
+                InsertString(string.Join(' ', text.Split(word_breaks, StringSplitOptions.RemoveEmptyEntries)));
+                return true;
+            }
+
+            return base.OnPressed(e);
         }
 
         protected override void OnFocusLost(FocusLostEvent e)

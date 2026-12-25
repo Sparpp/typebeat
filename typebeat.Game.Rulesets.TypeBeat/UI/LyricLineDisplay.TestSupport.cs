@@ -233,6 +233,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// <summary>The pool this line takes spare drawables from.</summary>
         internal SharedDrawablePool DrawablePool => pool;
         internal float PaceBlendWidth(int index) => sweepBlends[index].Width;
+        internal float PaceBlendHeight(int index) => sweepBlends[index].Height;
+        internal float PaceTrackHeight(int index) => sweepTracks[index].Height;
         internal osu.Framework.Graphics.Primitives.Quad PaceTrackScreenQuad(int index) => sweepTracks[index].ScreenSpaceDrawQuad;
 
         /// <summary>Rendered masked glyph fraction and bounds, for visual regression checks.</summary>

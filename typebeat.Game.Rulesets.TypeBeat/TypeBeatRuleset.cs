@@ -169,12 +169,14 @@ namespace typebeat.Game.Rulesets.TypeBeat
             TypeBeatBeatmapEncoder.Encode(beatmap, storyboard, writer);
 
         /// <summary>
-        /// Three things in this format are cosmetic for online status. The intro beatdrop
+        /// Five things in this format are cosmetic for online status. The intro beatdrop
         /// (<c>beatdrop_ms</c>) only soundtracks the main-menu intro, the [Events] video offset only
-        /// syncs a decorative clip to the song, and the magic line's FORMAT VERSION says how to read
-        /// the file rather than what is in it; none of the three has any bearing on gameplay or
-        /// scoring. So a save that changes only those must not demote a ranked map to
-        /// LocallyModified: compare with all three normalised out. Everything else, the video's FILE
+        /// syncs a decorative clip to the song, the magic line's FORMAT VERSION says how to read
+        /// the file rather than what is in it, the [Editor] block is what the editor remembers, and
+        /// no typed character is timed by the BPM of the [TimingPoints] block. The server keeps the
+        /// rank for all five. So a save that changes only those,
+        /// or the line endings of the system it is saved on, must not demote a ranked map to
+        /// LocallyModified: compare with all of them normalised out. Everything else, the video's FILE
         /// included, still counts.
         /// </summary>
         public override bool NativeEncodingsEquivalentForStatus(string encodedA, string encodedB) =>
@@ -228,7 +230,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
         }
 
         private static string normaliseForStatus(string encoded) =>
-            LyricOsuFormat.StripReviewEdits(LyricOsuFormat.StripBacking(LyricOsuFormat.StripUnassignedOnlineIds(LyricOsuFormat.StripOriginals(LyricOsuFormat.StripFormatVersion(LyricOsuFormat.StripVideoOffset(LyricOsuFormat.StripBeatdrop(encoded)))))));
+            LyricOsuFormat.StripTimingPoints(LyricOsuFormat.StripEditorSection(LyricOsuFormat.StripBacking(LyricOsuFormat.StripUnassignedOnlineIds(LyricOsuFormat.StripOriginals(LyricOsuFormat.StripFormatVersion(LyricOsuFormat.StripVideoOffset(LyricOsuFormat.StripBeatdrop(encoded.Replace("\r\n", "\n")))))))));
 
         /// <summary>Compose mode is type!beat's own lyric surface, not a circle composer.</summary>
         public override typebeat.Game.Screens.Edit.EditorScreen CreateEditorComposeScreen() => new LyricComposeScreen();
@@ -349,6 +351,18 @@ namespace typebeat.Game.Rulesets.TypeBeat
         /// </summary>
         public override HitResult GetDisplayResultFor(HitResult result)
             => result == TypeBeatResultMapping.UNFIXED_TYPO ? HitResult.Miss : result;
+
+        /// <summary>
+        /// A Japanese character typed under Polyglot adds its shortest romaji spelling to the combo, whatever spelling
+        /// was typed, while the score's maximum statistics count the keys that were pressed. Its map knows the full combo.
+        /// A map that names no language can be Japanese by its lyrics (<see cref="LyricOriginals.RomanisationLanguage"/>);
+        /// if it is not, both counts are the same. The smaller one also keeps scores from before every key was counted right.
+        /// </summary>
+        public override int GetMaximumAchievableCombo(ScoreInfo score, DifficultyAttributes? attributes)
+            => attributes?.MaxCombo > 0 && score.Mods.OfType<TypeBeatModPolyglot>().Any()
+                                        && score.BeatmapInfo?.Metadata.Language is BeatmapLanguage.Japanese or BeatmapLanguage.Unspecified or BeatmapLanguage.Other or BeatmapLanguage.Instrumental
+                ? Math.Min(attributes.MaxCombo, base.GetMaximumAchievableCombo(score, attributes))
+                : base.GetMaximumAchievableCombo(score, attributes);
 
         public override ScoreRank GetDisplayRankForScore(ScoreInfo score)
         {

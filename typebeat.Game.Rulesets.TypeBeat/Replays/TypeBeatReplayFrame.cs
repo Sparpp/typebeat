@@ -94,7 +94,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
     /// argument does not depend on the word's size at all: the stable-header strip matches the
     /// POSITION PAIR (256, -500) exactly, and a CONFIG frame's MouseX is 0x00 with a MouseY that is
     /// never negative, so neither coordinate can match whatever the flags word grows to. The
-    /// sentinels sit at 0x00, 0x01, 0x03 to 0x06, 0x08 and 0x0A (0x02 is reserved), below every
+    /// sentinels sit at 0x00 to 0x08 and 0x0A, below every
     /// printable mark, so nothing collides. Bit 12 pushed the word to 4096 and the ceiling to 8191, and bit 13 pushes them to
     /// 8192 and 16383, and bit 14 to 16384 and 32767; none of them changes anything about that
     /// argument, which never depended on the
@@ -201,7 +201,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
     /// <c>ReplayEngineFeed.Apply</c> deliberately does not apply it to anything.</para>
     ///
     /// <para><b>A sentinel this client does not know</b> is IGNORED rather than typed
-    /// (<c>ReplayEngineFeed.Apply</c>): any character below 0x20 that is not one of the eight this build knows (<see cref="CONFIG"/>, <see cref="BACKSPACE"/>, <see cref="ENTER"/>, <see cref="CONFIG_EXTENDED"/>, <see cref="RELEASE"/>, <see cref="STREAM_TICK"/>, <see cref="KEY_DOWN"/> and <see cref="KEY_UP"/>, the last three of which are ignored too)
+    /// (<c>ReplayEngineFeed.Apply</c>): any character below 0x20 that is not one of the nine this build knows (<see cref="CONFIG"/>, <see cref="BACKSPACE"/>, <see cref="ENTER"/>, <see cref="CONFIG_EXTENDED"/>, <see cref="CONFIG_THIRD"/>, <see cref="RELEASE"/>, <see cref="STREAM_TICK"/>, <see cref="KEY_DOWN"/> and <see cref="KEY_UP"/>, the last three of which are ignored too)
     /// resolves no cell and mutates nothing, so a frame kind added later degrades to a missing input
     /// on an older client instead of a wrong-key judgement that desynchronises every keystroke after
     /// it. <see cref="ENTER"/> itself needs no era bit for the opposite reason: a replay recorded
@@ -279,7 +279,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
     /// Polyglot word's reading spells the mapper's romaji wherever the line's dictionary parts, the word
     /// read on its own or the romaji itself can (see <c>TypingEngine.JapaneseAuthoredReadings</c>). Absent
     /// on existing replays, which re-derive on the readings they were played on. It is the LAST bit this
-    /// word can carry (a fully set word is 131071), so the next era moves to the third carrier.</para>
+    /// word can carry (a fully set word is 131071), so the next era moved to the third carrier.</para>
+    ///
+    /// <para><b>The THIRD carrier: <see cref="CONFIG_THIRD"/>.</b> A third header frame straight after the
+    /// second, on the second's terms: MouseX = 2, MouseY = a THIRD flags word with bits numbered from 0 again,
+    /// the CONFIG frame's own time. Bit 0 (value 1) is <see cref="InputEra3"/>, one bit for the set of rules
+    /// <see cref="Gameplay.TypingEngine.InputEra3"/> lists. Absent on existing replays, which re-derive on the
+    /// rules they were played on; an older client ignores the frame.</para>
+    ///
+    /// <para><b>The <see cref="JAPANESE_ALIGNMENT"/> frame's value, from 1: <see cref="JapaneseWholeSyllables"/>.</b>
+    /// The reading of a Japanese word is divided over its characters between syllables only (今日 is きょ and う). Frames
+    /// written before carry 0 there, and re-derive on the division they were played on (き and ょう).</para>
     /// </summary>
     public class TypeBeatReplayFrame : ReplayFrame, IConvertibleReplayFrame
     {
@@ -305,15 +315,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         public const char CONFIG_EXTENDED = '';
 
         /// <summary>
-        /// Japanese Polyglot uses the complete caption and character-aligned cuts. Both flags
-        /// words are full, so this cell-list change has its own non-input header.
+        /// Japanese Polyglot uses the complete caption and character-aligned cuts. The first two flags
+        /// words are full, so this cell-list change has its own non-input header. Legacy mapping:
+        /// MouseX = 7, MouseY = <see cref="JapaneseAlignmentEra"/>.
         /// </summary>
         public const char JAPANESE_ALIGNMENT = '\u0007';
 
         /// <summary>
-        /// Sentinel character for a hold release (ASCII ETX), played back through <c>TypingEngine.ProcessRelease</c>.
-        /// 0x02 is reserved for the third settings carrier.
+        /// Sentinel character for the THIRD settings header frame (ASCII STX): the third flags word, written straight
+        /// after the <see cref="CONFIG_EXTENDED"/> frame because that word is full too (see the class summary). An older
+        /// client ignores it.
         /// </summary>
+        public const char CONFIG_THIRD = '\u0002';
+
+        /// <summary>Sentinel character for a hold release (ASCII ETX), played back through <c>TypingEngine.ProcessRelease</c>.</summary>
         public const char RELEASE = '\u0003';
 
         /// <summary>
@@ -352,7 +367,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
 
         /// <summary>
         /// The character fed to the engine (layout-remapped, Shift-cased), or a sentinel
-        /// (<see cref="BACKSPACE"/>/<see cref="ENTER"/>/<see cref="CONFIG"/>/<see cref="CONFIG_EXTENDED"/>). Never a sentinel value for real typing:
+        /// (<see cref="BACKSPACE"/>/<see cref="ENTER"/>/<see cref="CONFIG"/>/<see cref="CONFIG_EXTENDED"/>/<see cref="CONFIG_THIRD"/>). Never a sentinel value for real typing:
         /// the typeable surface is a-z/A-Z/0-9/space, widened under the Literate mod by the
         /// supported punctuation marks, all of them printable ASCII. Under the Polyglot mod (backlog
         /// 331) it is any character of the original script, which the legacy frame's MouseX float holds
@@ -706,6 +721,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// </summary>
         public bool JapaneseAuthoredReadings;
 
+        /// <summary>
+        /// Third word, bit 0 (value 1): the third input era, one bit for its set of rules (see
+        /// <see cref="Gameplay.TypingEngine.InputEra3"/>). Absent on existing replays.
+        /// </summary>
+        public bool InputEra3;
+
+        /// <summary>A <see cref="JAPANESE_ALIGNMENT"/> frame's value: 1 since <see cref="JapaneseWholeSyllables"/>, 0 before.</summary>
+        public int JapaneseAlignmentEra;
+
+        /// <summary>
+        /// No reading of the run was cut inside a syllable (see <see cref="Gameplay.JapaneseCharacterReadings.Split"/>).
+        /// </summary>
+        public bool JapaneseWholeSyllables => Character == JAPANESE_ALIGNMENT && JapaneseAlignmentEra >= 1;
+
 
 
         /// <summary>
@@ -730,6 +759,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         public bool IsConfig => Character == CONFIG;
 
         public bool IsConfigExtended => Character == CONFIG_EXTENDED;
+
+        public bool IsConfigThird => Character == CONFIG_THIRD;
 
         public bool IsRelease => Character == RELEASE;
 
@@ -841,6 +872,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         };
 
         /// <summary>
+        /// The THIRD header frame for a run: the third flags word, emitted at the same <paramref name="time"/> as, and
+        /// immediately after, the extended one, on <see cref="CreateExtendedConfigFrame"/>'s terms.
+        /// </summary>
+        public static TypeBeatReplayFrame CreateThirdConfigFrame(double time, bool inputEra3 = false) => new TypeBeatReplayFrame(time, CONFIG_THIRD)
+        {
+            InputEra3 = inputEra3,
+        };
+
+        /// <summary>The <see cref="JAPANESE_ALIGNMENT"/> frame of a new Japanese Polyglot run.</summary>
+        public static TypeBeatReplayFrame CreateJapaneseAlignmentFrame(double time) => new TypeBeatReplayFrame(time, JAPANESE_ALIGNMENT)
+        {
+            JapaneseAlignmentEra = 1,
+        };
+
+        /// <summary>
         /// A key frame: <see cref="KEY_DOWN"/> when <paramref name="down"/>, <see cref="KEY_UP"/>
         /// otherwise, for the key numbered <paramref name="keyNumber"/> in this run.
         /// </summary>
@@ -862,16 +908,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
                 return;
             }
 
-            // The two header kinds carry DIFFERENT words in the same slot, so each decodes its own
-            // and leaves the other's fields false. Before backlog 347 every frame decoded the first
+            if (Character == JAPANESE_ALIGNMENT)
+            {
+                JapaneseAlignmentEra = flags;
+                return;
+            }
+
+            // The header kinds carry DIFFERENT words in the same slot, so each decodes its own
+            // and leaves the others' fields false. Before backlog 347 every frame decoded the first
             // word regardless of kind, which was harmless because only a CONFIG frame carries a
-            // non-zero one; an extended frame's word must not be read as first-word bits. The bit
+            // non-zero one; a later header's word must not be read as first-word bits. The bit
             // positions are ReplayEraBits' table.
-            ReplayEraBits.Decode(this, Character == CONFIG_EXTENDED ? EraWord.ConfigExtended : EraWord.Config, flags);
+            ReplayEraBits.Decode(this, IsConfigThird ? EraWord.ConfigThird : IsConfigExtended ? EraWord.ConfigExtended : EraWord.Config, flags);
         }
 
         public LegacyReplayFrame ToLegacy(IBeatmap beatmap) =>
-            new LegacyReplayFrame(Time, Character, IsConfig ? ReplayEraBits.Encode(this, EraWord.Config) : IsConfigExtended ? ReplayEraBits.Encode(this, EraWord.ConfigExtended) : IsKeyEvent ? KeyNumber : 0, ReplayButtonState.None);
+            new LegacyReplayFrame(Time, Character, IsConfig ? ReplayEraBits.Encode(this, EraWord.Config) : IsConfigExtended ? ReplayEraBits.Encode(this, EraWord.ConfigExtended) : IsConfigThird ? ReplayEraBits.Encode(this, EraWord.ConfigThird) : IsKeyEvent ? KeyNumber : Character == JAPANESE_ALIGNMENT ? JapaneseAlignmentEra : 0, ReplayButtonState.None);
 
         /// <summary>
         /// Never equivalent: every frame is a discrete keystroke. Two identical characters at the
@@ -879,5 +931,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// recorder's frame-collapse optimisation is disabled outright.
         /// </summary>
         public override bool IsEquivalentTo(ReplayFrame other) => false;
+
+        /// <summary>Settings, keys and stream ticks are no input to the play, so nothing changes at their frames.</summary>
+        public override bool IsStep => Character is not (CONFIG or CONFIG_EXTENDED or CONFIG_THIRD or JAPANESE_ALIGNMENT or STREAM_TICK or KEY_DOWN or KEY_UP);
     }
 }

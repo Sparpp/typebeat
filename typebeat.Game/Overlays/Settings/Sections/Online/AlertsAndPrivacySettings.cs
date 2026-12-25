@@ -17,8 +17,8 @@ namespace typebeat.Game.Overlays.Settings.Sections.Online
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager config)
         {
-            // Upstream's mention, private message and friend status alerts are not here: type!beat has no chat, so
-            // they would be switches for nothing.
+            // Upstream's mention and private message alerts are not here: type!beat has no chat, so they would be switches
+            // for nothing.
             Children = new Drawable[]
             {
                 new SettingsItemV2(new FormCheckBox
@@ -37,6 +37,14 @@ namespace typebeat.Game.Overlays.Settings.Sections.Online
                 })
                 {
                     Keywords = new[] { "review", "flag", "answer", "fixed", "won't fix", "reopened" },
+                },
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = OnlineSettingsStrings.NotifyOnFollowedPresence,
+                    Current = config.GetBindable<bool>(OsuSetting.NotifyOnFollowedPresence),
+                })
+                {
+                    Keywords = new[] { "friend", "follow", "status" },
                 },
             };
         }

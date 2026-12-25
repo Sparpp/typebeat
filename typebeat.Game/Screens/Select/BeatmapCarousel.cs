@@ -609,6 +609,9 @@ namespace typebeat.Game.Screens.Select
                             oldBeatmap.Status == newBeatmap.Status &&
                             // displayed on card
                             oldBeatmap.DifficultyName == newBeatmap.DifficultyName &&
+                            // "Group by date ranked", and the sorts and search filters by either date
+                            oldBeatmap.BeatmapSet?.DateRanked == newBeatmap.BeatmapSet?.DateRanked &&
+                            oldBeatmap.BeatmapSet?.DateSubmitted == newBeatmap.BeatmapSet?.DateSubmitted &&
                             // The update button can change without changing the installed map's hash or status.
                             oldBeatmap.BeatmapSet?.AllBeatmapsUpToDate == newBeatmap.BeatmapSet?.AllBeatmapsUpToDate &&
                             // hidden changed, needs re-filter
@@ -714,6 +717,10 @@ namespace typebeat.Game.Screens.Select
 
             foreach (var card in Scroll.Panels.OfType<HandCardMapset>().Where(p => p.Item != null))
                 updateVisibleBeatmaps((GroupedBeatmapSet)card.Item!.Model, card);
+
+            // A sleeve whose group is still there stays, with other songs in it.
+            foreach (var sleeve in Scroll.Panels.OfType<HandCardGroup>().Where(p => p.Item != null && grouping.CurrentMappings.GroupItems.ContainsKey(p.Group)))
+                showPeekingSets(sleeve, peekingSetsOf(sleeve.Group));
         }
 
         /// <summary>
@@ -1403,6 +1410,15 @@ namespace typebeat.Game.Screens.Select
                            .Distinct()
                            .Take(HandCardGroup.PEEKING_CARDS)
                            .ToList();
+        }
+
+        /// <summary>
+        /// Shows <paramref name="sets"/> in the opening of a sleeve. Those already there are left alone, or their pictures would be loaded again.
+        /// </summary>
+        private static void showPeekingSets(HandCardGroup sleeve, IReadOnlyList<BeatmapSetInfo> sets)
+        {
+            if (!sleeve.PeekingSets.Select(s => (s.ID, s.Hash)).SequenceEqual(sets.Select(s => (s.ID, s.Hash))))
+                sleeve.PeekingSets = sets;
         }
 
         private static GroupDefinition? groupOf(object model) => model switch
@@ -2301,10 +2317,9 @@ namespace typebeat.Game.Screens.Select
             if (carouselItems?.Any() != true)
                 return false;
 
-            while (randomHistory.Any())
+            for (int index = randomHistory.Count - 1; index >= 0; index--)
             {
-                var previousBeatmap = randomHistory[^1];
-                randomHistory.RemoveAt(randomHistory.Count - 1);
+                var previousBeatmap = randomHistory[index];
 
                 // when going back through rewind history, we may no longer be in the same grouping mode.
                 // the user wants to go back to the beatmap first and foremost, so the most important thing is to find a panel that corresponds to the beatmap.
@@ -2312,8 +2327,11 @@ namespace typebeat.Game.Screens.Select
                 var previousBeatmapItem = carouselItems.Where(i => i.Model is GroupedBeatmap gb && gb.Beatmap.Equals(previousBeatmap.Beatmap))
                                                        .MaxBy(i => ((GroupedBeatmap)i.Model).Group == previousBeatmap.Group);
 
+                // Filtered away or deleted: the one before it is next.
                 if (previousBeatmapItem == null)
-                    return false;
+                    continue;
+
+                randomHistory.RemoveRange(index, randomHistory.Count - index);
 
                 if (CurrentSelection is GroupedBeatmap groupedBeatmap)
                 {

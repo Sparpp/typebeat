@@ -77,6 +77,8 @@ namespace typebeat.Game.Screens.Edit.Submission
 
         private uint? beatmapSetId;
         private MemoryStream? beatmapPackageStream;
+        private SubmissionBeatmapExporter? submissionExporter;
+        private IReadOnlySet<string> filesInUse = new HashSet<string>();
 
         private ProgressNotification? exportProgressNotification;
         private ProgressNotification? updateProgressNotification;
@@ -123,10 +125,16 @@ namespace typebeat.Game.Screens.Edit.Submission
         private Exception? lastChunkedFailure;
 
         /// <summary>
-        /// Chunked upload sessions already restarted for this submission, capped by
+        /// Chunked upload sessions restarted since the upload last got further, capped by
         /// <see cref="UploadRetryPolicy.MAX_CHUNKED_RESUMES"/>.
         /// </summary>
         private int chunkedResumes;
+
+        /// <summary>
+        /// The most chunks the server has confirmed over all the sessions of this submission. A session that could not
+        /// be reattached knows nothing of the chunks its predecessors got in.
+        /// </summary>
+        private int mostHeldChunks;
 
         /// <summary>
         /// The confirmed chunk count last written into the upload step's note, or -1 for none written
@@ -326,11 +334,15 @@ namespace typebeat.Game.Screens.Edit.Submission
                 beatmapPackageStream = new MemoryStream();
                 exportProgressNotification = new ProgressNotification();
 
-                var submissionExporter = new SubmissionBeatmapExporter(storage, response);
+                submissionExporter = new SubmissionBeatmapExporter(storage, response, api.State.Value == APIState.Online ? api.LocalUser.Value.Username : null);
+
+                var liveSet = Beatmap.Value.BeatmapSetInfo.ToLive(realmAccess);
 
                 await submissionExporter
-                      .ExportToStreamAsync(Beatmap.Value.BeatmapSetInfo.ToLive(realmAccess), beatmapPackageStream, exportProgressNotification)
+                      .ExportToStreamAsync(liveSet, beatmapPackageStream, exportProgressNotification)
                       .ConfigureAwait(true);
+
+                filesInUse = liveSet.PerformRead(submissionExporter.FilesInUse);
             }
             catch (Exception ex)
             {
@@ -381,6 +393,12 @@ namespace typebeat.Game.Screens.Edit.Submission
                     log($@"changed file: {filename} (localHash:{localHash} onlineHash:{onlineHash})");
                     filesToUpdate.Add(filename);
                 }
+            }
+
+            foreach (string file in SubmissionBeatmapExporter.MissingLocally(onlineFilesByFilename.Keys, archiveReader.Filenames, filesToUpdate, filesInUse))
+            {
+                log($@"kept online, missing from the local copy: {file}");
+                onlineFilesByFilename.Remove(file);
             }
 
             if (filesToUpdate.Count == 0 && onlineFilesByFilename.Count == 0)
@@ -481,6 +499,7 @@ namespace typebeat.Game.Screens.Edit.Submission
             uploadSessionPayload = null;
             lastChunkedFailure = null;
             chunkedResumes = 0;
+            mostHeldChunks = 0;
             uploadAttempt = 0;
             queueUploadAttempt();
         }
@@ -513,7 +532,14 @@ namespace typebeat.Game.Screens.Edit.Submission
 
             log($"Uploading package (attempt {uploadAttempt}/{UploadRetryPolicy.MAX_ATTEMPTS})...");
 
-            api.Queue(request);
+            // Not through the queue while online: it sends one request at a time, so everything else the game asks for would
+            // wait until the whole package is up. Without a connection the queue holds the upload back until there is one, and
+            // fails it when nobody is signed in.
+            if (api.State.Value == APIState.Online)
+                _ = api.PerformAsync(request);
+            else
+                api.Queue(request);
+
             uploadStep.SetInProgress();
         }
 
@@ -601,7 +627,7 @@ namespace typebeat.Game.Screens.Edit.Submission
                 deferredSessionPayload = null;
                 chunkedUpload?.Cancel();
                 chunkedUpload = null;
-                chunkedUploadFailed(ex, false, 0, 0);
+                chunkedUploadFailed(ex, 0, 0);
             }
         }
 
@@ -676,7 +702,7 @@ namespace typebeat.Game.Screens.Edit.Submission
 
                     // snapshotted here, because the flow is the only thing that knows how much of the
                     // payload actually landed and it is being dropped on this line.
-                    chunkedUploadFailed(exception, upload.HadProgress, upload.HeldChunks, upload.TotalChunkCount);
+                    chunkedUploadFailed(exception, upload.HeldChunks, upload.TotalChunkCount);
                 },
             };
 
@@ -715,11 +741,18 @@ namespace typebeat.Game.Screens.Edit.Submission
         /// the whole chunked protocol exists because this user cannot send. During a deploy that turned a
         /// twenty second outage into a permanently failed submission.
         /// </remarks>
-        private void chunkedUploadFailed(Exception exception, bool hadProgress, int heldChunks, int totalChunks)
+        private void chunkedUploadFailed(Exception exception, int heldChunks, int totalChunks)
         {
             log($"Chunked upload failed with {heldChunks}/{totalChunks} chunks held: {exception}");
 
             lastChunkedFailure = exception;
+
+            if (heldChunks > mostHeldChunks)
+            {
+                // the upload got further since the last interruption, so this one has all its resumes again.
+                mostHeldChunks = heldChunks;
+                chunkedResumes = 0;
+            }
 
             if (exiting)
             {
@@ -728,7 +761,7 @@ namespace typebeat.Game.Screens.Edit.Submission
                 return;
             }
 
-            switch (UploadRetryPolicy.ActionAfterChunkedFailure(chunkedResumes, hadProgress, uploadAttempt, exception))
+            switch (UploadRetryPolicy.ActionAfterChunkedFailure(chunkedResumes, mostHeldChunks > 0, uploadAttempt, exception))
             {
                 case UploadRetryPolicy.ChunkedFailureAction.ResumeChunked:
                 {
@@ -787,6 +820,7 @@ namespace typebeat.Game.Screens.Edit.Submission
             chunkedUpload = null;
             lastChunkedFailure = null;
             chunkedResumes = 0;
+            mostHeldChunks = 0;
             uploadRetryDelegate?.Cancel();
 
             uploadStep.SetCompleted();
@@ -812,13 +846,22 @@ namespace typebeat.Game.Screens.Edit.Submission
             }
             catch (Exception ex)
             {
-                updateStep.SetFailed(ex.Message);
                 log($@"Local update failed: {ex}");
+                storeAssignedOnlineIds();
+                updateStep.SetFailed(ex.Message);
                 allowExit();
                 return;
             }
 
-            updateStep.SetCompleted();
+            if (importedSet == null)
+            {
+                log(@"Local update failed: the package was not imported");
+                storeAssignedOnlineIds();
+                updateStep.SetFailed(string.Empty);
+            }
+            else
+                updateStep.SetCompleted();
+
             showBeatmapCard();
             allowExit();
 
@@ -826,6 +869,22 @@ namespace typebeat.Game.Screens.Edit.Submission
             {
                 await Task.Delay(1000).ConfigureAwait(true);
                 game?.OpenUrlExternally($"{api.Endpoints.WebsiteUrl}/beatmapsets/{beatmapSetId}");
+            }
+        }
+
+        /// <summary>
+        /// The new difficulties keep the IDs they were uploaded with although the local update failed. What stopped that (a full
+        /// disk) can stop this too: the screen has to get to its end all the same, as only that lets the player leave it.
+        /// </summary>
+        private void storeAssignedOnlineIds()
+        {
+            try
+            {
+                submissionExporter?.StoreAssignedOnlineIds(realmAccess);
+            }
+            catch (Exception ex)
+            {
+                log($@"Storing the online IDs failed: {ex}");
             }
         }
 

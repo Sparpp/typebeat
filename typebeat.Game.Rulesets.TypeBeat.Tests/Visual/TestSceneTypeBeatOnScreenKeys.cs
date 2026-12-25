@@ -45,7 +45,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private TypingEngine engine => playfield.Engine;
 
         private string recorded => string.Concat(Player.GameplayState.Score.Replay.Frames.OfType<TypeBeatReplayFrame>()
-                                                       .Where(f => !f.IsKeyEvent && !f.IsConfig && !f.IsConfigExtended)
+                                                       .Where(f => !f.IsKeyEvent && !f.IsConfig && !f.IsConfigExtended && !f.IsConfigThird)
                                                        .Select(f => f.IsBackspace ? '<' : f.IsRelease ? '|' : f.Character));
 
         [Cached(typeof(IOnScreenKeyboard))]

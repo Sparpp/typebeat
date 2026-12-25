@@ -705,6 +705,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                     case PickKind.LineBand:
                         strip.SeekToScreenSpace(e.ScreenSpaceMousePosition);
+                        state.DropSection();
                         state.SelectedLine.Value = pressed.HitObject;
                         strip.selectTrackAt(e.ScreenSpaceMousePosition);
                         break;
@@ -714,9 +715,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         if (!placing)
                             break;
 
-                        // Ctrl and Shift on a word of the active line select words as they do outside review, so several can
+                        // Ctrl (Command) and Shift on a word of the active line select words as they do outside review, so several can
                         // have their flags copied or pasted onto; such a click flags nothing.
-                        if ((e.ControlPressed || e.ShiftPressed) && selectWith(e, pressed))
+                        if ((e.ControlPressed || e.SuperPressed || e.ShiftPressed) && selectWith(e, pressed))
                             break;
 
                         select(pressed);
@@ -945,6 +946,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 if (pick.HitObject == null)
                     return;
 
+                state.DropSection();
+
                 if (pick.UnitIndex < 0)
                     state.SelectedLine.Value = pick.HitObject;
                 else if (state.ActiveLine.Value != pick.HitObject)
@@ -962,7 +965,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 if (pick.What is not (PickKind.Word or PickKind.WordEdge) || pick.HitObject == null || state.ActiveLine.Value != pick.HitObject)
                     return false;
 
-                if (e.ControlPressed)
+                state.DropSection();
+
+                if (e.ControlPressed || e.SuperPressed)
                     state.ToggleUnit(pick.UnitIndex);
                 else if (state.SelectedUnitIndex.Value >= 0)
                     state.SelectUnitRange(state.SelectedUnitIndex.Value, pick.UnitIndex);

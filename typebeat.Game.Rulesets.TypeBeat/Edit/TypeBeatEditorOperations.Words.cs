@@ -225,7 +225,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (!unit.Text.Any(Typeability.IsCell))
                 return unit;
 
-            var splits = SyllableSegments.SplitsFor(unit);
+            var splits = ShownSplits(unit);
             int[] cuts = splits.Concat(unit.Pauses.Select(p => Math.Clamp(p.SplitChar, 0, unit.Text.Length))).Distinct().OrderBy(c => c).ToArray();
             var text = new StringBuilder();
             int[] moved = new int[unit.Text.Length + 1];
@@ -284,8 +284,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             var left = line.Units[leftIndex];
             var right = line.Units[leftIndex + 1];
-            var leftSplits = SyllableSegments.SplitsFor(left);
-            var rightSplits = SyllableSegments.SplitsFor(right);
+            var leftSplits = ShownSplits(left);
+            var rightSplits = ShownSplits(right);
 
             if (left.EndTime > right.StartTime || left.StartTime >= left.EndTime || right.StartTime >= right.EndTime
                 || leftSplits.Count != left.SyllableBoundaries.Count || rightSplits.Count != right.SyllableBoundaries.Count)

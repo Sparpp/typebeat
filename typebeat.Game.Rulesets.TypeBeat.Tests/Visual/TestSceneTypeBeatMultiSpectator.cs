@@ -5,13 +5,17 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Database;
+using typebeat.Game.Extensions;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.Multiplayer;
 using typebeat.Game.Online.Rooms;
@@ -25,7 +29,9 @@ using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer.Spectate;
 using typebeat.Game.Screens.Play;
+using typebeat.Game.Screens.Play.HUD;
 using Account = typebeat.Game.Rulesets.TypeBeat.Tests.Visual.TestSceneTypeBeatSpectator.Account;
+using MatchType = typebeat.Game.Online.Rooms.MatchType;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
@@ -49,8 +55,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Resolved]
         private RealmAccess realm { get; set; } = null!;
 
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
+
         private BeatmapInfo beatmapInfo = null!;
-        private MultiSpectatorScreen spectatorScreen = null!;
+        private WatchingScreen spectatorScreen = null!;
+        private MultiplayerRoomUser[] players = Array.Empty<MultiplayerRoomUser>();
+
+        // The two players play the map differently: the first types every line, with a rejected wrong key and half of
+        // line 1 left for its seal to miss; the second leaves a word on each of the first two lines untyped.
+        private readonly Dictionary<int, Func<IEnumerable<LegacyReplayFrame>>> streams = new Dictionary<int, Func<IEnumerable<LegacyReplayFrame>>>
+        {
+            [PLAYER_1_ID] = TestSceneTypeBeatSpectator.stream,
+            [PLAYER_2_ID] = TestSceneTypeBeatSpectator.pausedStream,
+        };
 
         private readonly Dictionary<int, Account> straight = new Dictionary<int, Account>();
 
@@ -79,16 +97,104 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestALateWatcherSeesEachPlayersScore() => watchTheMatch(bundlesBeforeWatching: 3);
 
+        /// <summary>
+        /// Each player's results are shown once the map's storyboard has ended, which here is after the last lyrics.
+        /// </summary>
+        [Test]
+        public void TestResultsShowAfterAStoryboardThatOutlastsTheLyrics()
+        {
+            AddStep("give the map a storyboard", () =>
+            {
+                realm.Write(r =>
+                {
+                    var metadata = r.Find<BeatmapInfo>(beatmapInfo.ID)!.Metadata;
+                    metadata.Artist = "Artist";
+                    metadata.Title = "Title";
+                });
+
+                string filename = $"Artist - Title ({beatmapInfo.Metadata.Author.Username}).osb".GetValidFilename();
+
+                beatmaps.AddFile(beatmapInfo.BeatmapSet!, new MemoryStream(Encoding.UTF8.GetBytes("[Events]\nSample,8500,0,\"outro.wav\",100\n")), filename);
+
+                beatmapInfo = realm.Run(r => r.Find<BeatmapInfo>(beatmapInfo.ID)!.Detach());
+                Beatmap.Value = beatmaps.GetWorkingBeatmap(beatmapInfo, true);
+            });
+            AddAssert("which outlasts the lyrics", () => beatmaps.GetWorkingBeatmap(beatmapInfo).Storyboard.LatestEventTime, () => Is.EqualTo(8500));
+            AddStep("show storyboards", () => config.SetValue(OsuSetting.ShowStoryboard, true));
+
+            watchTheMatch(bundlesBeforeWatching: 0);
+
+            AddUntilStep("both players' results are shown", () => spectatorScreen.ChildrenOfType<MultiSpectatorResultsScreen>().Count(), () => Is.EqualTo(2));
+        }
+
+        /// <summary>
+        /// Once the match is over, the leaderboard still tells the players who finished from the one who quit.
+        /// </summary>
+        [Test]
+        public void TestOnlyAPlayerWhoQuitIsShownAsQuit()
+        {
+            watchTheMatch(bundlesBeforeWatching: 0);
+
+            AddStep("one player goes back to the room", () => MultiplayerClient.ChangeUserState(PLAYER_1_ID, MultiplayerUserState.Idle));
+            AddStep("the other finishes and has results", () =>
+            {
+                MultiplayerClient.ChangeUserState(PLAYER_2_ID, MultiplayerUserState.FinishedPlay);
+                MultiplayerClient.ChangeUserState(PLAYER_2_ID, MultiplayerUserState.Results);
+            });
+            AddUntilStep("neither is playing", () => !MultiplayerClient.CurrentMatchPlayingUserIds.Any());
+
+            AddUntilStep("both are on the leaderboard", () => leaderboardScores().Length, () => Is.EqualTo(2));
+            AddAssert("only the first is shown as quit", () => leaderboardScores().Where(s => s.HasQuit.Value).Select(s => s.User!.OnlineID), () => Is.EqualTo(new[] { PLAYER_1_ID }));
+        }
+
+        /// <summary>
+        /// The screen of a room's next match opens while the players are still known to have passed the last one, as something else
+        /// (here the test) is still watching them.
+        /// </summary>
+        [Test]
+        public void TestTheNextMatchIsWatchedToo()
+        {
+            AddStep("watch both players elsewhere", watchBothPlayers);
+            watchTheMatch(bundlesBeforeWatching: 0);
+            leaveTheScreen();
+            AddAssert("both are known to have passed", () => new[] { PLAYER_1_ID, PLAYER_2_ID }.All(id => SpectatorClient.WatchedUserStates[id].State == SpectatedUserState.Passed));
+
+            loadTheScreen();
+            AddWaitStep("give the screen time to react", 5);
+            AddStep("both players start the next match", startBothPlayers);
+            watchBothPlays(bundlesBeforeWatching: 0);
+        }
+
+        /// <summary>
+        /// The screen ends its own watches of the players and nobody else's, those of players who finished included.
+        /// </summary>
+        [Test]
+        public void TestLeavingAFinishedMatchEndsNoOtherWatch()
+        {
+            AddStep("watch both players elsewhere", watchBothPlayers);
+            watchTheMatch(bundlesBeforeWatching: 0);
+
+            AddStep("both players have results", () =>
+            {
+                MultiplayerClient.ChangeUserState(PLAYER_1_ID, MultiplayerUserState.Results);
+                MultiplayerClient.ChangeUserState(PLAYER_2_ID, MultiplayerUserState.Results);
+            });
+            AddUntilStep("neither is playing", () => !MultiplayerClient.CurrentMatchPlayingUserIds.Any());
+            leaveTheScreen();
+
+            AddAssert("both players are still watched", () => new[] { PLAYER_1_ID, PLAYER_2_ID }.All(id => SpectatorClient.WatchedUserStates.ContainsKey(id)));
+        }
+
+        private void watchBothPlayers()
+        {
+            SpectatorClient.WatchUser(PLAYER_1_ID);
+            SpectatorClient.WatchUser(PLAYER_2_ID);
+        }
+
+        private DrawableGameplayLeaderboardScore[] leaderboardScores() => spectatorScreen.ChildrenOfType<DrawableGameplayLeaderboardScore>().ToArray();
+
         private void watchTheMatch(int bundlesBeforeWatching)
         {
-            // The two players play the map differently: the first types every line, with a rejected wrong key and half of
-            // line 1 left for its seal to miss; the second leaves a word on each of the first two lines untyped.
-            var streams = new Dictionary<int, Func<IEnumerable<LegacyReplayFrame>>>
-            {
-                [PLAYER_1_ID] = TestSceneTypeBeatSpectator.stream,
-                [PLAYER_2_ID] = TestSceneTypeBeatSpectator.pausedStream,
-            };
-
             playStraight(PLAYER_1_ID, streams[PLAYER_1_ID]);
             playStraight(PLAYER_2_ID, streams[PLAYER_2_ID]);
             AddAssert("the two plays score differently", () => straight[PLAYER_1_ID].TotalScore, () => Is.Not.EqualTo(straight[PLAYER_2_ID].TotalScore));
@@ -101,14 +207,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }));
             WaitForJoined();
 
-            MultiplayerRoomUser[] players = Array.Empty<MultiplayerRoomUser>();
-
             AddStep("both players start playing", () =>
             {
                 players = new[] { player_1, player_2 }.Select(u => MultiplayerClient.AddUser(new MultiplayerRoomUser(u.Id) { User = u }, true)).ToArray();
-
-                foreach (var player in players)
-                    SpectatorClient.SendStartPlay(player.UserID, beatmap_online_id);
+                startBothPlayers();
             });
 
             var bundles = streams.ToDictionary(s => s.Key, s => s.Value().Chunk(4).ToArray());
@@ -116,8 +218,35 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             for (int i = 0; i < bundlesBeforeWatching; i++)
                 sendBundles(bundles, i);
 
-            AddStep("load the multi-spectator screen", () => LoadScreen(spectatorScreen = new MultiSpectatorScreen(MultiplayerClient.ClientAPIRoom!, players)));
+            loadTheScreen();
+            watchBothPlays(bundlesBeforeWatching);
+        }
+
+        private void startBothPlayers()
+        {
+            foreach (var player in players)
+                SpectatorClient.SendStartPlay(player.UserID, beatmap_online_id);
+        }
+
+        private void loadTheScreen()
+        {
+            AddStep("load the multi-spectator screen", () => LoadScreen(spectatorScreen = new WatchingScreen(MultiplayerClient.ClientAPIRoom!, players)));
             AddUntilStep("screen loaded", () => spectatorScreen.IsLoaded);
+        }
+
+        private void leaveTheScreen()
+        {
+            AddStep("leave the screen", () => spectatorScreen.Exit());
+            AddUntilStep("the screen is gone", () => spectatorScreen.Disposed);
+            AddWaitStep("let its watches end", 3);
+        }
+
+        /// <summary>
+        /// Sends the rest of both plays, whose start has been sent, and compares what is watched with the complete replays.
+        /// </summary>
+        private void watchBothPlays(int bundlesBeforeWatching)
+        {
+            var bundles = streams.ToDictionary(s => s.Key, s => s.Value().Chunk(4).ToArray());
 
             if (bundlesBeforeWatching == 0)
             {
@@ -234,6 +363,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
 
             return realm.Run(r => r.Find<BeatmapInfo>(id)!.Detach());
+        }
+
+        private partial class WatchingScreen : MultiSpectatorScreen
+        {
+            public bool Disposed { get; private set; }
+
+            public WatchingScreen(Room room, MultiplayerRoomUser[] users)
+                : base(room, users)
+            {
+            }
+
+            protected override void Dispose(bool isDisposing)
+            {
+                base.Dispose(isDisposing);
+                Disposed = true;
+            }
         }
     }
 }

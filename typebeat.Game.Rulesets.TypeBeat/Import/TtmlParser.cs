@@ -9,6 +9,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
@@ -88,7 +89,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// not well-formed XML, or yields no line with a cell to type. Never throws.
         /// </summary>
         /// <param name="ttml">The TTML document text (a leading BOM is tolerated).</param>
-        /// <param name="lines">The lines, in document order, exactly as decoding this document would
+        /// <param name="lines">The lines, in song order, exactly as decoding this document would
         /// produce them.</param>
         /// <param name="metadata">The document's own timing facts; see <see cref="TtmlMetadata"/>.</param>
         /// <param name="offsetMs">Added to every produced time, line and word alike. 0 keeps the
@@ -102,11 +103,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (!TryParseRaw(ttml, out IReadOnlyList<LyricLine> raw, out metadata, offsetMs, language))
                 return false;
 
-            string timing = SynthesizedTimingJson.Write(raw, wordTiming: true, songEndMs: metadata.SongEndMs ?? raw[^1].SingEndTime);
+            string timing = SynthesizedTimingJson.Write(raw, wordTiming: true, songEndMs: SongEndFor(raw, metadata));
 
             lines = TimingJsonLoader.TryParse(timing, out IReadOnlyList<LyricLine> loaded) ? loaded : raw;
             return lines.Count > 0;
         }
+
+        /// <summary>
+        /// The song end to store with <paramref name="lines"/>: the document's own when it lies past the last sung
+        /// moment, else null. One that ends with the singing would close the last line on
+        /// its last sung moment, without the tail every other import gives it.
+        /// </summary>
+        public static double? SongEndFor(IReadOnlyList<LyricLine> lines, TtmlMetadata metadata)
+            => metadata.SongEndMs > lines[^1].SingEndTime ? metadata.SongEndMs : null;
 
         /// <summary>
         /// Parses <paramref name="ttml"/> into the document's OWN reading: word and line spans as
@@ -151,8 +160,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             var built = new List<LyricLine>();
             var orphanBacking = new List<BackingVocal>();
 
-            // Descendants() is document order, so lines come out in song order whatever the
-            // div/p nesting looks like.
+            // Whatever the div/p nesting looks like.
             foreach (XElement paragraph in root.Descendants().Where(e => e.Name.LocalName == "p"))
             {
                 if (tryBuildLine(paragraph, transliterations, language, orphanBacking, out LyricLine line))
@@ -161,6 +169,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             if (built.Count == 0)
                 return false;
+
+            // A file may group its lines by singer rather than by time, and each line's window ends where
+            // the next one starts. Lines that start together keep the document's order.
+            built = built.OrderBy(l => l.StartTime).ToList();
 
             // A paragraph of nothing but backing vocals (backlog 445): its words go to the line being
             // sung when each starts (the last line starting no later, else the first). Raw times; the
@@ -224,12 +236,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     return true;
             }
 
-            return false;
+            return prefixed_root.IsMatch(content);
         }
+
+        private static readonly Regex offset_time = new Regex(@"^\s*([0-9]+(?:\.[0-9]+)?)(h|ms|m|s)\s*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        // A root carrying a namespace prefix ("<tt:tt ...>"), after any XML declaration, comments and doctype.
+        private static readonly Regex prefixed_root = new Regex(@"\A\s*(?:<\?.*?\?>\s*|<!--.*?-->\s*|<!DOCTYPE[^>]*>\s*)*<[\w.-]+:tt[\s/>]",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.Singleline);
 
         /// <summary>
         /// "SS.mmm", "MM:SS.mmm" or "HH:MM:SS.mmm" -> milliseconds. Every segment is a plain
-        /// invariant-culture number, so a fractional seconds field needs no special case.
+        /// invariant-culture number, so a fractional seconds field needs no special case. One number
+        /// with a unit ("12.5s", "1500ms", "2m", "1h") is read too.
         /// </summary>
         public static bool TryParseTimestamp(string? token, out double milliseconds)
         {
@@ -237,6 +256,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             if (string.IsNullOrWhiteSpace(token))
                 return false;
+
+            Match offset = offset_time.Match(token);
+
+            if (offset.Success)
+            {
+                milliseconds = double.Parse(offset.Groups[1].Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture) * offset.Groups[2].Value switch
+                {
+                    "h" => 3600000,
+                    "m" => 60000,
+                    "s" => 1000,
+                    _ => 1,
+                };
+                return true;
+            }
 
             string[] parts = token.Trim().Split(':');
 
@@ -275,6 +308,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             /// <summary>The word as the document writes it (backlog 330).</summary>
             public string Raw => string.Concat(Fragments.Select(f => f.Raw));
+
+            /// <summary>The word written straight after it, without a space (see <see cref="splitJapaneseWords"/>).</summary>
+            public string? Next;
         }
 
         /// <summary>
@@ -308,17 +344,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             // fallback when the line itself states no time.
             XElement? part = paragraph.Parent;
             double? partStart = part != null && part.Name.LocalName == "div" ? readTime(part, "begin") : null;
-            double? partEnd = part != null && part.Name.LocalName == "div" ? readTime(part, "end") : null;
+            double? partEnd = part != null && part.Name.LocalName == "div" ? readEnd(part, partStart) : null;
 
             var pieces = new List<Piece>();
             var backingPieces = new List<Piece>();
             collectPieces(paragraph, null, null, pieces, backingPieces);
 
+            pieces = onePieceAWord(pieces);
+            backingPieces = onePieceAWord(backingPieces);
+
             List<WordBuffer> words = buildWords(pieces);
 
             // The paragraph's own span, for backing vocals that state none.
             double? paragraphStart = readTime(paragraph, "begin") ?? partStart;
-            double? paragraphEnd = readTime(paragraph, "end") ?? partEnd;
+            double? paragraphEnd = readEnd(paragraph, paragraphStart) ?? partEnd;
 
             if (words.Count == 0)
             {
@@ -363,13 +402,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             // own stamp covers one the document left bare. With none of the three there is nothing
             // saying WHEN this line happens, and a line nobody can place is dropped rather than
             // parked at time zero.
-            double? statedStart = readTime(paragraph, "begin") ?? partStart ?? firstTime(words, useStart: true);
+            double? statedStart = readTime(paragraph, "begin") ?? partStart ?? firstStart(words);
 
             if (statedStart == null)
                 return false;
 
             double start = statedStart.Value;
-            double singEnd = readTime(paragraph, "end") ?? partEnd ?? firstTime(words, useStart: false) ?? start;
+            double singEnd = readEnd(paragraph, start) ?? partEnd ?? words.SelectMany(w => w.Fragments).Max(f => f.End) ?? start;
 
             if (singEnd < start)
                 singEnd = start;
@@ -386,10 +425,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (pieces.Any(p => p.Start.HasValue || p.End.HasValue))
             {
                 var built = new List<TimedUnit>();
+                var spans = fallbackSpans(resolved, start, singEnd);
 
-                foreach (var word in resolved)
+                for (int i = 0; i < resolved.Count; i++)
                 {
-                    TimedUnit unit = buildUnit(word, start, singEnd);
+                    var word = resolved[i];
+                    TimedUnit unit = buildUnit(word, spans[i].Start, spans[i].End);
 
                     if (word.Flagged)
                         pending.Add(new UnromanisedWord(built.Count, word.Original!, unit.StartTime, unit.EndTime));
@@ -432,6 +473,64 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         }
 
         /// <summary>
+        /// The span each word falls back to where it states no start or no end of its own: from the end of the word
+        /// before it (the line's start) to the next start the line states (the sung end). Words in a row that state
+        /// neither share that room by their letters. The whole line's span would push every word after them to the
+        /// line's end, since the loader keeps words in order.
+        /// </summary>
+        private static List<(double Start, double End)> fallbackSpans(List<ResolvedWord> words, double lineStart, double singEnd)
+        {
+            static double? startOf(ResolvedWord word) => word.Fragments.Min(f => f.Start);
+            static double? endOf(ResolvedWord word) => word.Fragments.Max(f => f.End);
+            static int lettersOf(ResolvedWord word) => StringInfo.ParseCombiningCharacters(word.Flagged ? word.Original! : word.Text).Length;
+
+            var spans = new List<(double Start, double End)>(words.Count);
+            double at = lineStart;
+
+            for (int i = 0; i < words.Count;)
+            {
+                int next = i;
+
+                while (next < words.Count && startOf(words[next]) == null && endOf(words[next]) == null)
+                    next++;
+
+                // The next stated start: the word after the run's, or for a timed word the one after itself.
+                int from = next > i ? next : i + 1;
+                double until = singEnd;
+
+                for (int j = from; j < words.Count; j++)
+                {
+                    if (startOf(words[j]) is double stated)
+                    {
+                        until = stated;
+                        break;
+                    }
+                }
+
+                until = Math.Max(at, until);
+
+                if (next == i)
+                {
+                    spans.Add((at, until));
+                    at = Math.Max(at, endOf(words[i]) ?? until);
+                    i++;
+                    continue;
+                }
+
+                double each = (until - at) / Math.Max(1, words.Skip(i).Take(next - i).Sum(lettersOf));
+
+                for (; i < next; i++)
+                {
+                    double end = i == next - 1 ? until : at + each * lettersOf(words[i]);
+                    spans.Add((at, end));
+                    at = end;
+                }
+            }
+
+            return spans;
+        }
+
+        /// <summary>
         /// The BACKING VOCALS (backlog 445) of a line from its <c>x-bg</c> pieces: grouped into words the
         /// way <see cref="buildWords"/> groups the typed ones (whitespace closes a word, adjacent pieces
         /// are its syllables), each word's brackets dropped, and timed by its own pieces' earliest start and
@@ -460,7 +559,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                     var current = words[^1];
 
-                    if (c != '(' && c != ')' && c != '[' && c != ']')
+                    if (!"()[]\uFF08\uFF09".Contains(c))
                         current.Text.Append(c);
 
                     words[^1] = (current.Text,
@@ -518,7 +617,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (!LyricOriginals.CarriesOriginal(raw) && !Romaniser.NeedsRomanising(raw, language))
                 return new ResolvedWord { Text = word.Text, Fragments = word.Fragments };
 
-            var romanised = LyricOriginals.RomaniseWord(raw, language);
+            var romanised = JapaneseImport.Romanise(raw, word.Next, language);
 
             if (romanised.Flagged)
                 return new ResolvedWord { Text = string.Empty, Original = romanised.Original, Flagged = true, Fragments = word.Fragments };
@@ -563,7 +662,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             var pieces = new List<Piece>();
             collectPieces(transliteration, null, null, pieces);
 
-            List<WordBuffer> latin = buildWords(pieces);
+            List<WordBuffer> latin = buildWords(onePieceAWord(pieces));
 
             if (latin.Count == 0 || latin.Any(w => Romaniser.HasNonLatin(w.Raw) || w.Text.Length == 0))
                 return null;
@@ -647,7 +746,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// Flattens a line into timed pieces. Text nodes inherit the span above them; a &lt;span&gt;
         /// carries its own begin/end and recurses into its children when it has any, so a word group
         /// whose syllables are themselves spans keeps the syllables' own stamps while a plain span
-        /// is one piece. A backing-vocal span is skipped with everything under it.
+        /// is one piece. A backing-vocal span is skipped with everything under it, and so is a
+        /// translation or a romanisation written inside the line (<see cref="isAnnotation"/>).
         /// </summary>
         private static void collectPieces(XElement element, double? inheritedStart, double? inheritedEnd, List<Piece> pieces, List<Piece>? backing = null, int depth = 0)
         {
@@ -665,9 +765,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                             pieces.Add(new Piece(text.Value, inheritedStart, inheritedEnd));
                         break;
 
+                    case XElement annotation when isAnnotation(annotation):
+                        break;
+
+                    // A line break separates the words around it.
+                    case XElement lineBreak when lineBreak.Name.LocalName == "br":
+                        pieces.Add(new Piece(" ", inheritedStart, inheritedEnd));
+                        break;
+
                     case XElement span when span.Name.LocalName == "span":
                         double? start = readTime(span, "begin") ?? inheritedStart;
-                        double? end = readTime(span, "end") ?? inheritedEnd;
+                        double? end = readEnd(span, start) ?? inheritedEnd;
 
                         // A BACKING VOCAL never reaches the typed pieces; its own pieces (timed as the
                         // typed ones are) are collected for the line's backing vocals (backlog 445).
@@ -675,7 +783,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                         {
                             if (backing != null)
                             {
-                                if (span.Elements().Any(e => e.Name.LocalName == "span"))
+                                if (holdsPieces(span))
                                     collectPieces(span, start, end, backing, backing, depth + 1);
                                 else
                                     backing.Add(new Piece(span.Value, start, end));
@@ -687,14 +795,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                             break;
                         }
 
-                        if (span.Elements().Any(e => e.Name.LocalName == "span"))
+                        if (holdsPieces(span))
                             collectPieces(span, start, end, pieces, backing, depth + 1);
                         else
                             pieces.Add(new Piece(span.Value, start, end));
 
                         break;
 
-                    // Any other element (<br/>, an unknown wrapper) is transparent: carry the
+                    // Any other element (an unknown wrapper) is transparent: carry the
                     // ambient stamps through it rather than losing the text beneath.
                     case XElement other:
                         collectPieces(other, inheritedStart, inheritedEnd, pieces, backing, depth + 1);
@@ -702,6 +810,57 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 }
             }
         }
+
+        /// <summary>
+        /// One piece per word: the words of one timed span share its time by their letters, as words without a time of their own do
+        /// (see <see cref="fallbackSpans"/>). With the whole span each, every word after the first would end up on its end.
+        /// A line break inside such a span leaves it in several pieces with the same time.
+        /// </summary>
+        private static List<Piece> onePieceAWord(List<Piece> pieces)
+        {
+            var result = new List<Piece>();
+
+            for (int i = 0; i < pieces.Count;)
+            {
+                Piece piece = pieces[i++];
+
+                if (piece.Start is not double start || !(piece.End > start))
+                {
+                    result.Add(piece);
+                    continue;
+                }
+
+                string text = piece.Text;
+
+                while (i < pieces.Count && pieces[i].Start == piece.Start && pieces[i].End == piece.End)
+                    text += pieces[i++].Text;
+
+                var words = Regex.Matches(text, @"\s*\S+\s*").Select(m => m.Value).ToArray();
+
+                if (words.Length < 2)
+                {
+                    result.Add(new Piece(text, piece.Start, piece.End));
+                    continue;
+                }
+
+                double each = (piece.End.Value - start) / words.Sum(lettersOf);
+                int before = 0;
+
+                for (int w = 0; w < words.Length; w++)
+                {
+                    int after = before + lettersOf(words[w]);
+                    result.Add(new Piece(words[w], start + each * before, w == words.Length - 1 ? piece.End : start + each * after));
+                    before = after;
+                }
+            }
+
+            return result;
+
+            static int lettersOf(string word) => StringInfo.ParseCombiningCharacters(word.Trim()).Length;
+        }
+
+        /// <summary>Whether a span has to be walked rather than read as one piece of text.</summary>
+        private static bool holdsPieces(XElement span) => span.Elements().Any(e => e.Name.LocalName is "span" or "br");
 
         /// <summary>
         /// Groups pieces into words: whitespace closes a word, and consecutive non-space runs in
@@ -768,9 +927,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             foreach (WordBuffer word in words)
             {
-                IReadOnlyList<string>? parts = JapaneseReading.Segment(word.Raw, language);
+                IReadOnlyList<string> parts = JapaneseImport.Words(word.Raw, language);
 
-                if (parts == null)
+                if (parts.Count == 1)
                 {
                     result.Add(word);
                     continue;
@@ -813,9 +972,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                         if (sourceAt == partEnd)
                         {
+                            partIndex++;
+                            split.Next = partIndex < parts.Count ? parts[partIndex] : null;
                             result.Add(split);
                             split = new WordBuffer();
-                            partIndex++;
 
                             if (partIndex < parts.Count)
                                 partEnd += parts[partIndex].Length;
@@ -967,22 +1127,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             return role != null && role.StartsWith("x-bg", StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>The first stated start (or end) among a word's fragments, for a line that states no span of its own.</summary>
-        private static double? firstTime(List<WordBuffer> words, bool useStart)
-        {
-            foreach (WordBuffer word in words)
-            {
-                foreach (var fragment in word.Fragments)
-                {
-                    double? value = useStart ? fragment.Start : fragment.End;
+        /// <summary>
+        /// Whether an element repeats its line in another language or alphabet (<c>x-translation</c>,
+        /// <c>x-roman</c>) rather than being part of what is sung.
+        /// </summary>
+        private static bool isAnnotation(XElement element)
+            => readAttribute(element, "role") is string role
+               && (role.StartsWith("x-translation", StringComparison.OrdinalIgnoreCase) || role.StartsWith("x-roman", StringComparison.OrdinalIgnoreCase));
 
-                    if (value.HasValue)
-                        return value;
-                }
-            }
-
-            return null;
-        }
+        /// <summary>The first start the words state, for a line that states no span of its own.</summary>
+        private static double? firstStart(List<WordBuffer> words)
+            => words.SelectMany(w => w.Fragments).Select(f => f.Start).FirstOrDefault(s => s.HasValue);
 
         /// <summary>
         /// An attribute's time value, matched on LOCAL name so the TTML namespace prefix (or its
@@ -1004,6 +1159,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             return null;
         }
+
+        /// <summary>An element's end: stated, or its <c>dur</c> past <paramref name="start"/>.</summary>
+        private static double? readEnd(XElement element, double? start)
+            => readTime(element, "end") ?? start + readTime(element, "dur");
 
         /// <summary>A plain attribute value, matched on local name like <see cref="readTime"/>.</summary>
         private static string? readAttribute(XElement element, string attribute)

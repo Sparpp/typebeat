@@ -156,8 +156,9 @@ namespace typebeat.Game.Online.Chat
             {
                 LocalEchoMessage localEcho = pendingMessages.FirstOrDefault(local => local.Uuid == m.Uuid);
 
+                // The message may be here already, without the echo's uuid, from a fetch of the channel's latest messages.
                 if (localEcho != null)
-                    ReplaceMessage(localEcho, m);
+                    ReplaceMessage(localEcho, Messages.Contains(m) ? null : m);
             }
 
             messages = messages.Except(Messages).ToArray();

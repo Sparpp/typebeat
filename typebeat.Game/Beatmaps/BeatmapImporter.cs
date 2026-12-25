@@ -34,6 +34,9 @@ namespace typebeat.Game.Beatmaps
 
         protected override string[] HashableFileTypes => TypeBeatFileExtensions.DIFFICULTIES;
 
+        /// <summary>Asks the server about a set that is about to be imported, so that <see cref="ProcessBeatmap"/> does not wait for it inside the import's write.</summary>
+        public ProcessBeatmapDelegate? LookUpMetadata { private get; set; }
+
         public ProcessBeatmapDelegate? ProcessBeatmap { private get; set; }
 
         public BeatmapImporter(Storage storage, RealmAccess realm)
@@ -91,8 +94,11 @@ namespace typebeat.Game.Beatmaps
 
                     // Transfer local values which should be persisted across a beatmap update.
                     updated.DateAdded = originalDateAdded;
+                    updated.IntroPoolInclusion = original.IntroPoolInclusion;
+                    updated.AlignerVocalMode = original.AlignerVocalMode;
 
                     transferCollectionReferences(realm, original, updated);
+                    transferUserData(original, updated);
 
                     // The files the update just downloaded are in this set's file list; record their
                     // manifest so the (detached) set the carousel holds reads the offer as cleared (see
@@ -156,6 +162,33 @@ namespace typebeat.Game.Beatmaps
             return first;
         }
 
+        /// <summary>
+        /// Carries over what the user did with each difficulty. One whose file the update changed is found by its name, as in
+        /// <see cref="transferCollectionReferences"/>, and starts without the offset: the update may have moved its timing.
+        /// </summary>
+        private static void transferUserData(BeatmapSetInfo original, BeatmapSetInfo updated)
+        {
+            foreach (var beatmap in original.Beatmaps)
+            {
+                var unchanged = updated.Beatmaps.FirstOrDefault(b => b.Hash == beatmap.Hash);
+                var target = unchanged ?? updated.Beatmaps.FirstOrDefault(b => b.DifficultyName == beatmap.DifficultyName);
+
+                if (target == null)
+                    continue;
+
+                target.Hidden = beatmap.Hidden;
+                target.LastPlayed = beatmap.LastPlayed;
+                target.EditorTimestamp = beatmap.EditorTimestamp;
+
+                if (unchanged != null)
+                    target.UserSettings.Offset = beatmap.UserSettings.Offset;
+            }
+
+            // The update may have removed the only difficulty that was still shown.
+            if (updated.Beatmaps.All(b => b.Hidden))
+                updated.Beatmaps.ForEach(b => b.Hidden = false);
+        }
+
         private static void transferCollectionReferences(Realm realm, BeatmapSetInfo original, BeatmapSetInfo updated)
         {
             // First check if every beatmap in the original set is in any collections.
@@ -183,11 +216,29 @@ namespace typebeat.Game.Beatmaps
 
         protected override bool ShouldDeleteArchive(string path) => HandledExtensions.Contains(Path.GetExtension(path).ToLowerInvariant());
 
-        protected override void Populate(BeatmapSetInfo beatmapSet, ArchiveReader? archive, Realm realm, CancellationToken cancellationToken = default)
+        protected override void Prepare(BeatmapSetInfo beatmapSet, ArchiveReader? archive, Realm realm, ImportParameters parameters)
         {
+            base.Prepare(beatmapSet, archive, realm, parameters);
+
             if (archive != null)
                 beatmapSet.Beatmaps.AddRange(createBeatmapDifficulties(beatmapSet, realm));
 
+            // A copy that is here already is most likely kept, and then nothing has to be asked.
+            if (LookUpMetadata == null || CheckForExisting(beatmapSet, realm) != null)
+                return;
+
+            // The question names each difficulty's file, and its online ID unless another set has it.
+            foreach (BeatmapInfo b in beatmapSet.Beatmaps)
+                b.BeatmapSet = beatmapSet;
+
+            validateOnlineIds(beatmapSet, realm);
+            LookUpMetadata.Invoke(beatmapSet, lookupScopeFor(parameters));
+        }
+
+        private static MetadataLookupScope lookupScopeFor(ImportParameters parameters) => parameters.Batch ? MetadataLookupScope.LocalCacheFirst : MetadataLookupScope.OnlineFirst;
+
+        protected override void Populate(BeatmapSetInfo beatmapSet, ArchiveReader? archive, Realm realm, CancellationToken cancellationToken = default)
+        {
             beatmapSet.DateAdded = getDateAdded(archive);
 
             foreach (BeatmapInfo b in beatmapSet.Beatmaps)
@@ -258,7 +309,7 @@ namespace typebeat.Game.Beatmaps
             // Covers a fresh import; both branches of ImportAsUpdate record it themselves.
             model.RecordLocalFileManifest();
 
-            ProcessBeatmap?.Invoke(model, parameters.Batch ? MetadataLookupScope.LocalCacheFirst : MetadataLookupScope.OnlineFirst);
+            ProcessBeatmap?.Invoke(model, lookupScopeFor(parameters));
         }
 
         private void validateOnlineIds(BeatmapSetInfo beatmapSet, Realm realm)
@@ -278,6 +329,11 @@ namespace typebeat.Game.Beatmaps
 
             foreach (int id in beatmapIds)
                 existingBeatmaps.AddRange(realm.All<BeatmapInfo>().Where(b => b.OnlineID == id));
+
+            // an earlier copy of this same set gives its IDs up in PreImport. the new copy keeps the ones in its files, so it stays linked
+            // when the lookup gets no answer, and the reprocess pass looks it up again.
+            if (beatmapSet.OnlineID > 0)
+                existingBeatmaps.RemoveAll(b => b.BeatmapSet?.OnlineID == beatmapSet.OnlineID);
 
             if (existingBeatmaps.Any())
             {

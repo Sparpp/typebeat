@@ -71,6 +71,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("turn autosave off", () => config.SetValue(OsuSetting.EditorAutosave, false));
         }
 
+        /// <summary>A map in the middle of a drag is not still: what it holds then may never become a change.</summary>
+        [Test]
+        public void TestWaitsForAHeldDragToEnd()
+        {
+            AddAssert("save the map", () => Editor.Save());
+            AddStep("turn autosave on", () => config.SetValue(OsuSetting.EditorAutosave, true));
+            AddStep("change the title, then hold a drag", () =>
+            {
+                changeTitle("held");
+                EditorBeatmap.BeginChange();
+            });
+            AddWaitStep("wait past the autosave delay", (int)(typebeat.Game.Screens.Edit.Editor.AUTOSAVE_DELAY / 100) + 5);
+            AddAssert("not saved during the drag", () => Editor.HasUnsavedChanges);
+
+            AddStep("let go", () => EditorBeatmap.EndChange());
+            AddUntilStep("then saved", () => !Editor.HasUnsavedChanges);
+
+            AddStep("turn autosave off", () => config.SetValue(OsuSetting.EditorAutosave, false));
+        }
+
         private void changeTitle(string title)
         {
             EditorBeatmap.BeginChange();

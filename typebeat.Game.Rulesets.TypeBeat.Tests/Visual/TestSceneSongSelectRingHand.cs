@@ -6,11 +6,14 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;
+using typebeat.Game.Models;
+using typebeat.Game.Scoring;
 using typebeat.Game.Localisation;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Tests.Visual;
@@ -187,6 +190,120 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the selection moved", () => carousel.CurrentBeatmap != null && !carousel.CurrentBeatmap.Equals(before));
             AddAssert("there is something to rewind to", () => carousel.PreviousRandom());
             AddUntilStep("back on the earlier selection", () => carousel.CurrentBeatmap?.Equals(before) == true);
+        }
+
+        [Test]
+        public void TestRewindingPassesOverHiddenSongs()
+        {
+            BeatmapInfo start = null!;
+            BeatmapInfo second = null!;
+
+            AddStep("remember selection", () => start = carousel.CurrentBeatmap!);
+            AddAssert("random picks a mapset", () => carousel.NextRandom());
+            AddUntilStep("the selection moved", () => carousel.CurrentBeatmap?.Equals(start), () => Is.False);
+            AddStep("remember it", () => second = carousel.CurrentBeatmap!);
+            AddAssert("random picks another", () => carousel.NextRandom());
+            AddUntilStep("the selection moved again", () => carousel.CurrentBeatmap?.Equals(second), () => Is.False);
+
+            AddStep("search the one between away", () => search($"title!=\"{second.Metadata.Title}\""));
+            AddUntilStep("it is not in the list", () => liveCards<HandCardMapset>().Count(), () => Is.EqualTo(set_count - 1));
+
+            AddAssert("rewind once", () => carousel.PreviousRandom());
+            AddUntilStep("back at the start", () => carousel.CurrentBeatmap, () => Is.EqualTo(start));
+        }
+
+        [Test]
+        public void TestRewindingWithEverySongHiddenForgetsNothing()
+        {
+            BeatmapInfo start = null!;
+
+            AddStep("remember selection", () => start = carousel.CurrentBeatmap!);
+            AddAssert("random picks a mapset", () => carousel.NextRandom());
+            AddUntilStep("the selection moved", () => carousel.CurrentBeatmap?.Equals(start), () => Is.False);
+
+            AddStep("search the start away", () => search($"title!=\"{start.Metadata.Title}\""));
+            AddUntilStep("it is not in the list", () => liveCards<HandCardMapset>().Count(), () => Is.EqualTo(set_count - 1));
+            AddAssert("nothing to rewind to", () => carousel.PreviousRandom(), () => Is.False);
+
+            AddStep("clear the search", () => search(string.Empty));
+            AddUntilStep("every song is back", () => liveCards<HandCardMapset>().Count(), () => Is.EqualTo(set_count));
+            AddAssert("rewind", () => carousel.PreviousRandom());
+            AddUntilStep("back at the start", () => carousel.CurrentBeatmap, () => Is.EqualTo(start));
+        }
+
+        /// <summary>
+        /// The card stays the same one when its map is edited, but not the rank: that was got on the map before the edit.
+        /// </summary>
+        [Test]
+        public void TestTheRankIsThatOfTheEditedMap()
+        {
+            AddStep("a score on the selected difficulty", () =>
+            {
+                edit("before the edit");
+                addScore("before the edit");
+            });
+            AddUntilStep("its rank is on the card", rankShown);
+
+            AddStep("edit it", () => edit("after the edit"));
+            AddUntilStep("no rank", rankShown, () => Is.False);
+
+            AddStep("a score on the edited one", () => addScore("after the edit"));
+            AddUntilStep("its rank is on the card", rankShown);
+
+            void edit(string hash) => realm.Write(r => r.Find<BeatmapInfo>(carousel.CurrentBeatmap!.ID)!.Hash = hash);
+
+            void addScore(string hash) => realm.Write(r =>
+            {
+                var beatmap = r.Find<BeatmapInfo>(carousel.CurrentBeatmap!.ID)!;
+                r.Add(new ScoreInfo(beatmap, beatmap.Ruleset, new RealmUser { Username = "player" }) { TotalScore = 1000, BeatmapHash = hash });
+            });
+
+            bool rankShown() => liveCards<HandCardMapset>().Single(c => c.Selected.Value).ChildrenOfType<PanelLocalRankDisplay>().Single().HasRank;
+        }
+
+        private void search(string text) => songSelect.ChildrenOfType<FilterControl>().Single().Search(text);
+
+        /// <summary>
+        /// The card stays the same one when its mapset changes, its difficulties' dots with it.
+        /// </summary>
+        [Test]
+        public void TestTheDotsFollowAChangeOfTheMapset()
+        {
+            Guid added = Guid.Empty;
+            Guid changed = Guid.Empty;
+            HandCardMapset? card = null;
+
+            AddStep("remember a card", () =>
+            {
+                card = nearestMapset();
+                changed = setOf(card);
+            });
+            AddUntilStep("a dot for each of its two difficulties", dots, () => Is.EqualTo(2));
+
+            AddStep("add a third", () => realm.Write(r =>
+            {
+                var set = r.Find<BeatmapSetInfo>(changed)!;
+                var beatmap = new BeatmapInfo(r.Find<RulesetInfo>("typebeat")!, new BeatmapDifficulty(), new BeatmapMetadata { Title = set.Metadata.Title, Artist = "test" })
+                {
+                    DifficultyName = "Third",
+                    BeatmapSet = set,
+                };
+                set.Beatmaps.Add(beatmap);
+                added = beatmap.ID;
+            }));
+            AddUntilStep("three dots", dots, () => Is.EqualTo(3));
+
+            AddStep("delete it", () => realm.Write(r =>
+            {
+                var set = r.Find<BeatmapSetInfo>(changed)!;
+                var beatmap = set.Beatmaps.Single(b => b.ID == added);
+                set.Beatmaps.Remove(beatmap);
+                r.Remove(beatmap);
+            }));
+            AddUntilStep("two again", dots, () => Is.EqualTo(2));
+            AddAssert("it was one card all along", () => card!.Item != null && setOf(card) == changed);
+
+            int dots() => liveCards<HandCardMapset>().Single(c => setOf(c) == changed).ChildrenOfType<HandCardMapset.SpreadDisplay>().Single().ChildrenOfType<Circle>().Count();
         }
 
         private IEnumerable<T> liveCards<T>() where T : HandCard

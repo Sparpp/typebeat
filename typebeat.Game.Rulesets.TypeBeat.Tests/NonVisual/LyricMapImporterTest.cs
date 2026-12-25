@@ -17,6 +17,7 @@ using typebeat.Game.Audio;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.Formats;
 using typebeat.Game.IO;
+using typebeat.Game.Online.API;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
@@ -621,6 +622,152 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(imported.HitObjects.OfType<TypeBeatHitObject>().Single().Line.RawText, Is.EqualTo("hello world"));
         }
 
+        /// <summary>The server takes a map only from the player its creator names, so an import is credited to who is signed in.</summary>
+        [TestCase("Some Mapper", "Some Mapper")]
+        [TestCase(null, LyricImportExtensions.PLACEHOLDER_CREATOR)]
+        public async Task AnImportIsCreditedToTheSignedInPlayer(string? creator, string expected)
+        {
+            string audioPath = Path.Combine(tempRoot, "Some Artist - Some Song.mp3");
+            AudioFixtures.WriteMinimalMp3(audioPath);
+
+            string lyricsPath = Path.Combine(tempRoot, "lyrics.txt");
+            File.WriteAllText(lyricsPath, "[00:01.00] hello world\n[00:03.00]\n");
+
+            foreach (string? lyrics in new[] { lyricsPath, null })
+            {
+                var result = await LyricMapImporter.BuildOszAsync(audioPath, lyrics, "Some Artist", "Some Song", null, new[] { tempRoot }, _ => { },
+                    CancellationToken.None, creator: creator).ConfigureAwait(false);
+
+                Assert.That(result.Success, Is.True, result.Error);
+
+                using (var archive = ZipFile.OpenRead(result.OszPath!))
+                {
+                    var osuEntry = archive.Entries.Single(e => e.FullName.EndsWith(".osu", StringComparison.OrdinalIgnoreCase));
+
+                    Assert.That(decode(readEntry(osuEntry)).Metadata.Author.Username, Is.EqualTo(expected));
+                    Assert.That(osuEntry.FullName, Is.EqualTo($"Some Artist - Some Song ({expected}) [typebeat].osu"));
+                }
+
+                Directory.Delete(Path.GetDirectoryName(result.OszPath!)!, true);
+            }
+        }
+
+        /// <summary>A lyrics file saved in its language's older encoding is read in it, rather than losing its letters.</summary>
+        [TestCase(1252, BeatmapLanguage.French, "je t'aime \u00e0 \u00e9t\u00e9 gar\u00e7on")]
+        [TestCase(1250, BeatmapLanguage.Polish, "za\u017c\u00f3\u0142\u0107 g\u0119\u015bl\u0105")]
+        [TestCase(1251, BeatmapLanguage.Russian, "\u043f\u0440\u0438\u0432\u0435\u0442 \u043c\u0438\u0440")]
+        [TestCase(932, BeatmapLanguage.Japanese, "\u541b\u306e\u540d\u306f")]
+        [TestCase(949, BeatmapLanguage.Korean, "\uc548\ub155 \uc138\uc0c1")]
+        [TestCase(54936, BeatmapLanguage.Chinese, "\u4f60\u597d\u4e16\u754c")]
+        public void ALyricsFileInAnOlderEncodingKeepsItsLetters(int codePage, BeatmapLanguage language, string lyric)
+        {
+            string text = $"[00:01.00]{lyric}\r\n[00:03.00]second line\r\n";
+            byte[] bytes = CodePagesEncodingProvider.Instance.GetEncoding(codePage)!.GetBytes(text);
+
+            Assert.That(LyricFileText.Decode(bytes, language), Is.EqualTo(text));
+        }
+
+        /// <summary>The names in a lyrics file stand in for what the song file's name does not say.</summary>
+        [TestCase("track01.mp3", "[ti: Song [Live] ]\r\n[ar:Someone]\r\n[00:01.00]la", "Someone", "Song [Live]")]
+        [TestCase("track01.mp3", "[AR:Someone]\n[ti:]\n[00:01.00]la", "Someone", "track01")]
+        [TestCase("track01.mp3", "[ti:Song]\n[00:01.00]la", "Unknown", "Song")]
+        [TestCase("track01.mp3", "[00:01.00]la [ar:Someone]", "Unknown", "track01")]
+        [TestCase("Artist - Title.mp3", "[ar:Someone]\n[ti:Song]\n[00:01.00]la", "Artist", "Title")]
+        public void TheLyricsFileNamesTheSongWhereTheSongFileDoesNot(string audio, string lyrics, string artist, string title)
+        {
+            string lyricsPath = Path.Combine(tempRoot, "names.lrc");
+            File.WriteAllText(lyricsPath, lyrics);
+
+            Assert.That(LyricMapImporter.GuessArtistTitle(audio, lyricsPath), Is.EqualTo((artist, title)));
+            Assert.That(LyricMapImporter.GuessArtistTitle(audio, Path.Combine(tempRoot, "gone.lrc")), Is.EqualTo(LyricMapImporter.GuessArtistTitle(audio)));
+        }
+
+        /// <summary>
+        /// What is no UTF-8 and cannot be read in its language's older encoding either: a language without one, and UTF-16 without
+        /// a mark, which is none.
+        /// </summary>
+        [TestCase(1253, BeatmapLanguage.Other)]
+        [TestCase(1200, BeatmapLanguage.Other)]
+        [TestCase(1200, BeatmapLanguage.English)]
+        public async Task ALyricsFileThatCannotBeReadIsRefused(int codePage, BeatmapLanguage language)
+        {
+            byte[] bytes = (codePage == 1200 ? Encoding.Unicode : CodePagesEncodingProvider.Instance.GetEncoding(codePage)!)
+                .GetBytes("[00:01.00]\u03ba\u03b1\u03bb\u03b7\u03bc\u03ad\u03c1\u03b1 \u03ba\u03cc\u03c3\u03bc\u03b5\r\n[00:03.00]\r\n");
+
+            Assert.That(LyricFileText.Decode(bytes, language), Is.Null);
+
+            string audioPath = Path.Combine(tempRoot, "Some Artist - Some Song.mp3");
+            AudioFixtures.WriteMinimalMp3(audioPath);
+
+            string lyricsPath = Path.Combine(tempRoot, "lyrics.lrc");
+            File.WriteAllBytes(lyricsPath, bytes);
+
+            var result = await LyricMapImporter.BuildOszAsync(audioPath, lyricsPath, "Some Artist", "Some Song", null, new[] { tempRoot }, _ => { },
+                CancellationToken.None, languages: new[] { language }).ConfigureAwait(false);
+
+            Assert.That(result.Success, Is.False);
+            Assert.That(result.Error, Is.EqualTo("This lyrics file could not be read. Save it as UTF-8 and try again"));
+        }
+
+        /// <summary>Everything that was read right before still is, whatever the language.</summary>
+        [Test]
+        public void ALyricsFileInUnicodeIsNeverReadAsAnythingElse([Values(BeatmapLanguage.French, BeatmapLanguage.Japanese, BeatmapLanguage.Unspecified)] BeatmapLanguage language)
+        {
+            const string text = "caf\u00e9 \u541b\u306e\u540d\u306f";
+
+            Assert.That(LyricFileText.Decode(Encoding.UTF8.GetBytes(text), language), Is.EqualTo(text));
+            Assert.That(LyricFileText.Decode(Encoding.UTF8.GetBytes("a \uFFFD b"), language), Is.EqualTo("a \uFFFD b"), "the character itself");
+            Assert.That(LyricFileText.Decode(Encoding.UTF8.GetBytes(text).Append((byte)0xE9).ToArray(), language), Is.EqualTo(text + "\uFFFD"), "one damaged byte");
+
+            foreach (var encoding in new[] { Encoding.UTF8, Encoding.Unicode, Encoding.BigEndianUnicode })
+                Assert.That(LyricFileText.Decode(encoding.GetPreamble().Concat(encoding.GetBytes(text)).ToArray(), language), Is.EqualTo(text), encoding.WebName);
+        }
+
+        /// <summary>Web entities some tools leave in their files are read as the characters they stand for; the ampersand itself is an authoring mark.</summary>
+        [TestCase("[00:01.00]I don&#39;t, won&apos;t &quot;go&quot; caf&#xE9;", "[00:01.00]I don't, won't \"go\" caf\u00e9")]
+        [TestCase("rock &amp; roll", "rock & roll")]
+        [TestCase("me & you &&& Q&A; &#10; &#0; &#xD800;", "me & you &&& Q&A; &#10; &#0; &#xD800;")]
+        [TestCase("<tt><body><p>me &amp; you</p></body></tt>", "<tt><body><p>me &amp; you</p></body></tt>")]
+        public void EntitiesInALyricsFileAreRead(string text, string expected)
+            => Assert.That(LyricFileText.Decode(Encoding.UTF8.GetBytes(text), BeatmapLanguage.English), Is.EqualTo(expected));
+
+        [Test]
+        public async Task AnImportReadsALyricsFileInAnOlderEncoding()
+        {
+            string audioPath = Path.Combine(tempRoot, "Some Artist - Some Song.mp3");
+            AudioFixtures.WriteMinimalMp3(audioPath);
+
+            string lyricsPath = Path.Combine(tempRoot, "lyrics.lrc");
+            File.WriteAllBytes(lyricsPath, Encoding.Latin1.GetBytes("[00:01.00]je t'aime \u00e0 \u00e9t\u00e9 gar\u00e7on\n[00:03.00]\n"));
+
+            var result = await LyricMapImporter.BuildOszAsync(audioPath, lyricsPath, "Some Artist", "Some Song", null, new[] { tempRoot }, _ => { },
+                CancellationToken.None, languages: new[] { BeatmapLanguage.French }).ConfigureAwait(false);
+
+            Assert.That(result.Success, Is.True, result.Error);
+
+            using (var archive = ZipFile.OpenRead(result.OszPath!))
+            {
+                var osuEntry = archive.Entries.Single(e => e.FullName.EndsWith(".osu", StringComparison.OrdinalIgnoreCase));
+                Assert.That(decode(readEntry(osuEntry)).HitObjects.OfType<TypeBeatHitObject>().Single().Line.RawText, Is.EqualTo("je t'aime a ete garcon"));
+            }
+
+            Directory.Delete(Path.GetDirectoryName(result.OszPath!)!, true);
+        }
+
+        [Test]
+        public void OnlyACompletedSignInNamesTheCreator()
+        {
+            var api = new DummyAPIAccess();
+
+            api.SetState(APIState.Online);
+            Assert.That(LyricMapImportService.Creator(api), Is.EqualTo(api.LocalUser.Value.Username));
+
+            // Until then the session names what was typed to sign in, which may be an email address.
+            api.SetState(APIState.Connecting);
+            Assert.That(LyricMapImportService.Creator(api), Is.Null);
+            Assert.That(LyricMapImportService.Creator(null), Is.Null);
+        }
+
         [Test]
         public async Task LrcOnlyFallbackPackagesLineGranularityMap()
         {
@@ -794,6 +941,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(extractor.VideoPath, Is.EqualTo(mp4Path), "the container is what gets split");
             Assert.That(extractor.OutputDirectory, Is.EqualTo(Path.GetDirectoryName(result.OszPath)),
                 "the extracted file belongs in the import temp dir, which the caller cleans up");
+            Assert.That(Directory.GetFileSystemEntries(extractor.OutputDirectory!), Is.EqualTo(new[] { result.OszPath }), "it is in the package now, which is all that stays");
 
             try
             {
@@ -1004,6 +1152,45 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
+        /// <summary>
+        /// Kana, Hangul and Cyrillic are spelled out by the romaniser of the lyrics, with the marks no lyric is typed with. A name with
+        /// a kanji or a hanja in it has no one reading and stays, and so does one in any other script.
+        /// </summary>
+        [TestCase("さくら", null, "sakura")]
+        [TestCase("レディー・ガガ", "english", "redii gaga")]
+        [TestCase("Eve「ドラマツルギー」", "japanese", "Eve \"doramatsurugii\"")]
+        [TestCase("방탄소년단", "korean", "bangtansonyeondan")]
+        [TestCase("Кино & Ленинград", "russian", "Kino & Leningrad")]
+        [TestCase("Я… #1", null, "Ya... #1")]
+        [TestCase("Океан Ельзи", "russian", "Okean Elzi")]
+        [TestCase("Океан Ельзи", "ukrainian", "Okean Elzy")]
+        [TestCase("夜に駆ける", "japanese", "夜に駆ける")]
+        [TestCase("時々", "japanese", "時々")]
+        [TestCase("李 이", "korean", "李 이")]
+        [TestCase("Μουσική", null, "Μουσική")]
+        [TestCase("Кино Μουσική", "russian", "Кино Μουσική")]
+        [TestCase("Beyoncé", null, "Beyonce")]
+        public void ANameIsRomanisedWhereItsScriptHasOneSpelling(string name, string? language, string expected)
+            => Assert.That(OszPackager.RomanisedName(name, language), Is.EqualTo(expected));
+
+        [TestCase("Beyonc\u00E9", "Beyonce")]
+        [TestCase("\u3055\u304F\u3089", "sakura")]
+        [TestCase("\u591C\u306B\u99C6\u3051\u308B", "\u591C\u306B\u99C6\u3051\u308B")]
+        public void AnImportedNameIsStoredAsWrittenAndRomanised(string name, string romanised)
+        {
+            string audioPath = Path.Combine(tempRoot, "A - B.mp3");
+            File.WriteAllText(audioPath, "fake audio");
+
+            string packagePath = Path.Combine(tempRoot, "names.osz");
+            var result = OszPackager.PackageOsz(packagePath, name, name, audioPath, LyricMapImporter.BLANK_TIMING_JSON, string.Empty);
+            Assert.That(result.Success, Is.True, result.Error);
+
+            using var archive = ZipFile.OpenRead(packagePath);
+            var metadata = decode(readEntry(archive.Entries.Single(e => e.FullName.EndsWith(".osu", StringComparison.OrdinalIgnoreCase)))).Metadata;
+
+            Assert.That((metadata.Artist, metadata.ArtistUnicode, metadata.Title, metadata.TitleUnicode), Is.EqualTo((romanised, name, romanised, name)));
+        }
+
         [Test]
         public void ThePackagerRejectsAVideoInTheAudioSlot()
         {
@@ -1042,6 +1229,53 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             0x01, (byte)'v', (byte)'o', (byte)'r', (byte)'b', (byte)'i', (byte)'s', 0x00, 0x00, 0x00, 0x00, 0x02, 0x44, 0xAC, 0x00, 0x00,
             0, 0, 0, 0, 0x00, 0xEE, 0x02, 0x00, 0, 0, 0, 0, 0xB8, 0x01,
         };
+
+        [Test]
+        public void TheFfmpegThatCameWithDemucsIsUsed()
+        {
+            string demucs = Path.Combine(tempRoot, "demucs");
+            string ffmpeg = FfmpegAudioTrackExtractor.FfmpegExeFor(demucs);
+            Directory.CreateDirectory(Path.GetDirectoryName(ffmpeg)!);
+            File.WriteAllText(ffmpeg, string.Empty);
+
+            Assert.That(FfmpegAudioTrackExtractor.Resolve(null, new[] { tempRoot }, demucs), Is.EqualTo(ffmpeg));
+        }
+
+        /// <summary>The map is read without the spaces around the name of its audio file, so the name has none in front.</summary>
+        [Test]
+        public async Task ASongWhoseNameStartsWithASpaceIsHeard()
+        {
+            string audio = Path.Combine(tempRoot, " Artist - Song.mp3");
+            File.Move(writeFakeAudio(), audio);
+
+            var result = await LyricMapImporter.BuildOszAsync(audio, null, "Artist", "Song", null, new[] { tempRoot }, _ => { },
+                CancellationToken.None, useAutomaticAlignment: false).ConfigureAwait(false);
+
+            Assert.That(result.Success, Is.True, result.Error);
+
+            using (var archive = System.IO.Compression.ZipFile.OpenRead(result.OszPath!))
+            using (var reader = new StreamReader(archive.Entries.Single(e => e.Name.EndsWith(".osu", StringComparison.Ordinal)).Open()))
+            {
+                string named = reader.ReadToEnd().Split('\n').Single(l => l.StartsWith("AudioFilename:", StringComparison.Ordinal))["AudioFilename:".Length..].Trim();
+                Assert.That(archive.Entries.Select(e => e.FullName), Does.Contain(named));
+            }
+
+            Directory.Delete(Path.GetDirectoryName(result.OszPath)!, true);
+        }
+
+        [Test]
+        public async Task ASongWithALongNameIsImported()
+        {
+            string audio = writeFakeAudio();
+
+            // 100 characters, which is 300 bytes in a file name.
+            var result = await LyricMapImporter.BuildOszAsync(audio, null, new string('歌', 40), new string('曲', 60), null, new[] { tempRoot }, _ => { },
+                CancellationToken.None, useAutomaticAlignment: false, languages: new[] { BeatmapLanguage.Japanese }).ConfigureAwait(false);
+
+            Assert.That(result.Success, Is.True, result.Error);
+            Assert.That(File.Exists(result.OszPath), Is.True);
+            Directory.Delete(Path.GetDirectoryName(result.OszPath)!, true);
+        }
 
         [Test]
         public async Task RealFfmpegExtractionProducesAStandaloneAudioFile()
@@ -1362,6 +1596,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             const string ordinary = "{\"version\":2,\"engine\":{\"evidence\":\"mms\",\"evidence_note\":\"not English\"}," + lines;
             Assert.That(TimingJsonPostProcess.DropLocalDetail(ordinary), Is.SameAs(ordinary));
             Assert.That(TimingJsonPostProcess.DropLocalDetail("not json"), Is.EqualTo("not json"));
+        }
+
+        [Test]
+        [Platform(Exclude = "Win")]
+        public void PackageOszNamesTheSongAsEverySystemAllows()
+        {
+            string audioPath = Path.Combine(tempRoot, "NieR: Automata, what?.mp3");
+            AudioFixtures.WriteMinimalMp3(audioPath);
+
+            string oszPath = Path.Combine(tempRoot, "named.osz");
+            var result = OszPackager.PackageOsz(oszPath, "A", "B", audioPath, LyricMapImporter.BLANK_TIMING_JSON, string.Empty);
+            Assert.That(result.Success, Is.True, result.Error);
+
+            using var archive = ZipFile.OpenRead(oszPath);
+            using var reader = new StreamReader(archive.Entries.Single(e => e.Name.EndsWith(TypeBeatFileExtensions.DIFFICULTY_WRITTEN, StringComparison.Ordinal)).Open());
+
+            Assert.That(reader.ReadToEnd(), Does.Contain("AudioFilename: NieR Automata, what.mp3"));
+            Assert.That(archive.GetEntry("NieR Automata, what.mp3"), Is.Not.Null, "the file has the name the difficulty asks for");
         }
 
         [Test]
@@ -2339,11 +2591,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// working directory, arguments and UTF-8 environment, then does what <c>behaviour</c>
         /// says. "ok" writes a vocals.wav into the -o dir and exits 0 as the script does; "silent" exits
         /// 0 having written nothing; "fail" exits 1 with a traceback tail; "throw" cannot start;
-        /// "cancel" fires <c>cancel</c> mid-run.
+        /// "cancel" fires <c>cancel</c> mid-run; "cache" does what "ok" does through the work folder, as the script does.
         /// </summary>
         private sealed class FakeSeparation
         {
             public readonly List<(string FileName, string WorkingDirectory, List<string> Args, string? Utf8)> Runs = new List<(string, string, List<string>, string?)>();
+
+            /// <summary>What each "cache" run wrote: the song itself, for vocals.</summary>
+            public readonly List<byte[]> Stems = new List<byte[]>();
 
             private readonly string behaviour;
             private readonly CancellationTokenSource? cancel;
@@ -2368,6 +2623,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                         progress("[12:00:00] separation: running demucs (htdemucs) on cpu ...");
                         return Task.FromResult((0, string.Empty));
 
+                    case "cache":
+                        string work = Path.Combine(psi.WorkingDirectory, "work");
+                        string name = Path.GetFileNameWithoutExtension(args[1]);
+                        string decoded = keep(args[1], Path.Combine(work, name + ".wav"));
+                        string vocals = keep(decoded, Path.Combine(work, "htdemucs", name, "vocals.wav"));
+                        string stem = keep(vocals, Path.Combine(work, name + ".vocals16k.wav"));
+                        string destination = args[args.IndexOf("-o") + 1];
+                        Directory.CreateDirectory(destination);
+                        File.Copy(stem, Path.Combine(destination, VocalsStem.WAV_FILENAME), overwrite: true);
+                        Stems.Add(File.ReadAllBytes(stem));
+                        return Task.FromResult((0, string.Empty));
+
                     case "silent":
                         return Task.FromResult((0, string.Empty));
 
@@ -2382,6 +2649,192 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                         throw new System.ComponentModel.Win32Exception("The system cannot find the file specified.");
                 }
             }
+        }
+
+        /// <summary>The script's rule for each file it keeps: made from <paramref name="source"/> unless there is one that is at least as new.</summary>
+        private static string keep(string source, string kept)
+        {
+            if (!File.Exists(kept) || File.GetLastWriteTimeUtc(kept) < File.GetLastWriteTimeUtc(source))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
+                File.WriteAllBytes(kept, File.ReadAllBytes(source));
+            }
+
+            return kept;
+        }
+
+        /// <summary>A song called audio.mp3 in a folder of its own, there for longer than any import.</summary>
+        private string writeSameNamedSong(string folder)
+        {
+            string path = Path.Combine(tempRoot, folder, "audio.mp3");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            AudioFixtures.WriteMinimalMp3(path);
+            File.AppendAllText(path, folder);
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-1));
+            return path;
+        }
+
+        /// <summary>The script keeps what it makes of a song under the name of its file, and "audio.mp3" is the name of many.</summary>
+        [Test]
+        public async Task ASecondSongOfTheSameFileNameGetsItsOwnVocals()
+        {
+            string lab = makeInstalledLab(separate_only_version);
+            var separation = new FakeSeparation("cache");
+
+            foreach (string folder in new[] { "first", "second" })
+            {
+                string song = writeSameNamedSong(folder);
+                var result = await LyricMapImporter.BuildOszAsync(song, writeStampedLyrics(), "Some Artist", folder, lab, Array.Empty<string>(),
+                    _ => { }, CancellationToken.None, useAutomaticAlignment: false, isolateVocals: true, demucsDir: lab, vocalsSeparationRunner: separation.Run).ConfigureAwait(false);
+
+                deleteOszDir(result);
+                Assert.That(result.Success, Is.True, result.Error);
+                Assert.That(separation.Stems.Last(), Is.EqualTo(File.ReadAllBytes(song)), $"the vocals of the {folder} song");
+            }
+        }
+
+        /// <summary>
+        /// A python that "aligns" as the script does: the song is decoded into the work folder, under the rule <see cref="keep"/>
+        /// has, and the words are the text of what was decoded.
+        /// </summary>
+        private static void writeAligningPython(string lab)
+        {
+            if (OperatingSystem.IsWindows())
+                Assert.Ignore("the stand-in is a shell script");
+
+            string python = AlignerEnvironment.PythonExeFor(lab);
+            File.WriteAllText(python, """
+                                      #!/bin/sh
+                                      audio="$2"
+                                      while [ $# -gt 0 ]; do [ "$1" = "-o" ] && out="$2"; shift; done
+                                      file=$(basename "$audio")
+                                      name="${file%.*}"
+                                      mkdir -p work "$out"
+                                      if [ ! -e "work/$name.wav" ] || [ "$audio" -nt "work/$name.wav" ]; then cp "$audio" "work/$name.wav"; fi
+                                      cp "work/$name.wav" "work/$name.mix16k.wav"
+                                      echo model > "work/emissions_0123456789abcdef.pt"
+                                      grep -q broken "work/$name.wav" && exit 1
+                                      printf '{"version": 2, "audio": "%s", "song_end_ms": 8000, "lines": [{"text": "%s", "start_ms": 1000, "end_ms": 3000}]}' "$file" "$(cat "work/$name.wav")" > "$out/$name.timing.json"
+                                      """.ReplaceLineEndings("\n") + "\n");
+        }
+
+        [Test]
+        public async Task ASecondSongOfTheSameFileNameIsAlignedToItself()
+        {
+            string lab = makeInstalledLab(separate_only_version);
+            writeAligningPython(lab);
+
+            foreach (string folder in new[] { "first", "second" })
+            {
+                string song = writeSameNamedSong(folder);
+                File.WriteAllText(song, $"the {folder} song");
+                File.SetLastWriteTimeUtc(song, DateTime.UtcNow.AddDays(-1));
+
+                var (result, timing) = await LyricMapImporter.ProduceTimingJsonAsync(
+                    song, "some words", "Some Artist", folder, lab, Array.Empty<string>(), _ => { }, CancellationToken.None).ConfigureAwait(false);
+
+                Assert.That(result.Success, Is.True, result.Error);
+                Assert.That(timing, Does.Contain($"the {folder} song"));
+                Assert.That(timing, Does.Contain("\"audio.mp3\""), "the map's record of its timing names the song's own file");
+            }
+        }
+
+        /// <summary>
+        /// The script keeps the decoded song, some 45 MB of it, after every run. That of the last song stays, for a run that is
+        /// repeated; the rest goes, with what runs left behind before this was tidied. The model's output and files of other names stay.
+        /// </summary>
+        [Test]
+        public async Task OnlyTheLastSongsSoundStaysInTheWorkFolder()
+        {
+            string lab = makeInstalledLab(separate_only_version);
+            writeAligningPython(lab);
+
+            string work = Path.Combine(lab, "work");
+            string guid = Guid.NewGuid().ToString("N");
+            Directory.CreateDirectory(Path.Combine(work, "htdemucs", guid));
+
+            foreach (string file in new[] { $"{guid}.wav", $"{guid}.mix16k.wav", $"htdemucs/{guid}/vocals.wav", "My Song.wav" })
+                File.WriteAllText(Path.Combine(work, file), "sound");
+
+            await align("first song").ConfigureAwait(false);
+            string[] afterFirst = keptFiles();
+            await align("second song").ConfigureAwait(false);
+            string[] afterSecond = keptFiles();
+            await align("second song").ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(afterFirst, Has.Length.EqualTo(4).And.Contains("My Song.wav").And.Contains("emissions_0123456789abcdef.pt"));
+                Assert.That(afterSecond, Has.Length.EqualTo(4).And.Contains("My Song.wav").And.Contains("emissions_0123456789abcdef.pt"));
+                Assert.That(afterSecond, Is.Not.EqualTo(afterFirst), "one song's sound took the place of the other's");
+                Assert.That(keptFiles(), Is.EqualTo(afterSecond));
+            });
+
+            await align("broken song").ConfigureAwait(false);
+            Assert.That(keptFiles(), Is.EqualTo(new[] { "My Song.wav", "emissions_0123456789abcdef.pt" }), "nothing half made is trusted later");
+
+            string[] keptFiles() => Directory.GetFiles(work, "*", SearchOption.AllDirectories).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray()!;
+
+            // As the editor does it: a new copy of the song each time.
+            Task align(string content)
+            {
+                string song = Path.Combine(tempRoot, Guid.NewGuid().ToString("N") + ".mp3");
+                File.WriteAllText(song, content);
+                return LyricMapImporter.ProduceTimingJsonAsync(song, "some words", "A", "B", lab, Array.Empty<string>(), _ => { }, CancellationToken.None);
+            }
+        }
+
+        /// <summary>As above for Demucs, whose work folder and output folder are its own.</summary>
+        [Test]
+        public async Task OnlyTheLastSeparationsSoundIsKept()
+        {
+            string lab = makeInstalledLab(separate_only_version);
+
+            foreach (string folder in new[] { "first", "second" })
+            {
+                var separated = await LyricMapImporter.SeparateVocalsForEditorAsync(lab, writeSameNamedSong(folder), Array.Empty<string>(),
+                    _ => { }, CancellationToken.None, new FakeSeparation("cache").Run).ConfigureAwait(false);
+
+                Assert.That(separated.Success, Is.True, separated.Error);
+                Directory.Delete(Path.GetDirectoryName(separated.StemPath)!, true);
+            }
+
+            Assert.That(Directory.GetFiles(Path.Combine(lab, "work"), "*", SearchOption.AllDirectories), Has.Length.EqualTo(3), "the song, its vocals, and those at 16 kHz");
+            Assert.That(Directory.GetFiles(Path.Combine(lab, "out"), "*", SearchOption.AllDirectories), Is.Empty);
+        }
+
+        /// <summary>
+        /// Earlier versions gave the script the player's own file, so an import's sound was kept under that file's name. In an
+        /// install the game made, which has the marker of its setup, it goes too. Any other folder may be someone's own checkout.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task TheSoundOfEarlierImportsGoesFromTheGamesOwnInstall(bool installedByGame)
+        {
+            string lab = makeInstalledLab(separate_only_version);
+            string work = Path.Combine(lab, "work");
+
+            if (installedByGame)
+                File.WriteAllText(Path.Combine(lab, AlignerEnvironment.DEVICE_MARKER_FILE), "cpu");
+
+            Directory.CreateDirectory(Path.Combine(work, "htdemucs", "My_Song"));
+
+            foreach (string file in new[] { "My_Song.wav", "My_Song.mix16k.wav", "My_Song.vocals16k.wav", "htdemucs/My_Song/vocals.wav", "emissions_0123456789abcdef.pt" })
+                File.WriteAllText(Path.Combine(work, file), "kept");
+
+            var separated = await LyricMapImporter.SeparateVocalsForEditorAsync(lab, writeSameNamedSong("first"), Array.Empty<string>(),
+                _ => { }, CancellationToken.None, new FakeSeparation("cache").Run).ConfigureAwait(false);
+
+            Assert.That(separated.Success, Is.True, separated.Error);
+            Directory.Delete(Path.GetDirectoryName(separated.StemPath)!, true);
+
+            string[] files = Directory.GetFiles(work, "*", SearchOption.AllDirectories);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(files.Count(f => f.Contains("My_Song")), Is.EqualTo(installedByGame ? 0 : 4));
+                Assert.That(files.Count(f => !f.Contains("My_Song")), Is.EqualTo(4), "the model's output, and the last song with its vocals, also at 16 kHz");
+            });
         }
 
         private string writeStampedLyrics()
@@ -2440,7 +2893,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 {
                     Assert.That(run.FileName, Is.EqualTo(AlignerEnvironment.PythonExeFor(lab)));
                     Assert.That(run.WorkingDirectory, Is.EqualTo(lab));
-                    Assert.That(run.Args, Is.EqualTo(new[] { "align_lyrics.py", audioPath, "--separate-only", "-o", expectedOut }));
+                    Assert.That(run.Args, Is.EqualTo(new[] { "align_lyrics.py", run.Args[1], "--separate-only", "-o", expectedOut }));
                     Assert.That(run.Utf8, Is.EqualTo("1"), "demucs prints the track's name, which must not kill a non-Latin title");
                     Assert.That(carriesAStem(result), Is.True, "the separated stem is packaged");
                     Assert.That(result.Notice, Is.Null);
@@ -2694,6 +3147,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(result.Success, Is.False);
             Assert.That(result.Error, Is.EqualTo("import cancelled"));
+        }
+
+        /// <summary>An import that is called off keeps nothing of what it had made by then, here the audio out of the video.</summary>
+        [Test]
+        public async Task ACancelledImportLeavesNoTempFolder()
+        {
+            string lab = makeInstalledLab(separate_only_version);
+            string mp4Path = Path.Combine(tempRoot, "A - B.mp4");
+            File.WriteAllText(mp4Path, "fake video");
+
+            using var cancellation = new CancellationTokenSource();
+            var extractor = FakeAudioTrackExtractor.Producing(".mp3");
+
+            var result = await LyricMapImporter.BuildOszAsync(mp4Path, writeStampedLyrics(), "A", "B", lab, Array.Empty<string>(),
+                _ => { }, cancellation.Token, useAutomaticAlignment: false, audioExtractor: extractor,
+                isolateVocals: true, demucsDir: lab, vocalsSeparationRunner: new FakeSeparation("cancel", cancellation).Run).ConfigureAwait(false);
+
+            Assert.That(result.Error, Is.EqualTo("import cancelled"));
+            Assert.That(Directory.Exists(extractor.OutputDirectory), Is.False);
         }
 
         /// <summary>

@@ -12,14 +12,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     {
         /// <summary>
         /// The text a line's box in the line list edits: its <see cref="PipeDisplayText"/> with its backing vocals in brackets
-        /// after it, or in the <paramref name="original"/> view its <see cref="OriginalPipeDisplayText"/> when it has one.
+        /// after it, or in the <paramref name="original"/> view its <see cref="OriginalPipeDisplayText"/> when it has one, else its
+        /// text without the hold marks, which that view does not read back.
         /// </summary>
         public static string LineBoxText(EditorBeatmap editorBeatmap, LyricLine line, bool original)
         {
             string? language = OriginalSubdivisionLanguage(editorBeatmap, line);
 
             return original
-                ? OriginalPipeDisplayText(line, language) ?? PipeDisplayText(line, language)
+                ? OriginalPipeDisplayText(line, language) ?? PipeDisplayText(line, language, withHolds: false)
                 : PipeDisplayText(line, language) + BackingSuffix(line);
         }
 

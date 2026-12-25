@@ -101,6 +101,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private readonly List<BackingAnchor> backingAnchors = new List<BackingAnchor>();
         private readonly List<BackingConnector> backingConnectors = new List<BackingConnector>();
         private readonly List<BackingDivider> backingDividers = new List<BackingDivider>();
+        private readonly List<BackingJoinTarget> backingJoins = new List<BackingJoinTarget>();
 
         private readonly BackingTrackScrollbar backingScrollbar;
 
@@ -209,6 +210,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             {
                 visuals.Add(backingConnectorLayer, backingConnectors, new BackingConnector(hitObject, k));
                 visuals.Add(backingBlockLayer, backingBlocks, new BackingBlock(this, hitObject, k));
+                visuals.Add(backingAnchorLayer, backingJoins, new BackingJoinTarget(this, hitObject, k));
                 visuals.Add(backingAnchorLayer, backingDividers, new BackingDivider(this, hitObject, k));
                 visuals.Add(backingAnchorLayer, backingAnchors, new BackingAnchor(this, hitObject, k));
             }
@@ -238,6 +240,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             backingAnchors.Clear();
             backingConnectors.Clear();
             backingDividers.Clear();
+            backingJoins.Clear();
             backingLineBounds.Clear();
             backingTracks.Clear();
             lineWidthProbe.Prune();
@@ -260,6 +263,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             int[] tracks = tracksOf(hitObject);
             return index >= 0 && index < tracks.Length ? tracks[index] : 0;
+        }
+
+        /// <summary>The word before or after entry <paramref name="index"/>'s on the same track (its first piece), or -1.</summary>
+        private int backingNeighbour(TypeBeatHitObject hitObject, int index, bool after)
+        {
+            var words = hitObject.Line.BackingVocals;
+            int[] tracks = tracksOf(hitObject);
+            int step = after ? 1 : -1;
+
+            for (int i = (after ? BackingVocals.RunEnd(words, index) : BackingVocals.RunStart(words, index)) + step; i >= 0 && i < words.Count; i += step)
+            {
+                if (!words[i].Joined && tracks[i] == tracks[index])
+                    return i;
+            }
+
+            return -1;
         }
 
         /// <summary>
@@ -341,6 +360,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             for (int i = 0; i < backingDividers.Count; i++)
                 backingDividers[i].UpdateLayout(this);
 
+            for (int i = 0; i < backingJoins.Count; i++)
+                backingJoins[i].UpdateLayout(this);
+
             for (int i = 0; i < backingAnchors.Count; i++)
                 backingAnchors[i].UpdateLayout(this);
 
@@ -389,9 +411,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 state.SelectMainTrack();
         }
 
+        /// <summary>Selects typed word <paramref name="index"/> of <paramref name="hitObject"/>'s line, making that line active first when it is not.</summary>
+        private void selectWord(TypeBeatHitObject hitObject, int index)
+        {
+            state.DropSection();
+
+            if (state.ActiveLine.Value != hitObject)
+                state.SelectLineAtWord(hitObject, index);
+            else
+                state.SelectUnit(index);
+        }
+
         /// <summary>Selects backing word <paramref name="index"/> of <paramref name="hitObject"/>'s line, making that line active first when it is not.</summary>
         private void selectBackingWord(TypeBeatHitObject hitObject, int index)
         {
+            state.DropSection();
+
             if (index < hitObject.Line.BackingVocals.Count)
                 index = BackingVocals.RunStart(hitObject.Line.BackingVocals, index);
 
@@ -454,6 +489,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>Backing word <paramref name="index"/>'s block on <paramref name="hitObject"/>'s line (test support).</summary>
         internal Drawable BackingBlockOf(TypeBeatHitObject hitObject, int index) => backingBlocks.Single(b => b.HitObject == hitObject && b.Index == index);
 
+        /// <summary>The Ctrl+click target between backing word <paramref name="index"/> and the next one on its track (test support).</summary>
+        internal Drawable BackingJoinOf(TypeBeatHitObject hitObject, int index) => backingJoins.Single(j => j.HitObject == hitObject && j.Index == index);
+
         /// <summary>The divider in front of piece <paramref name="index"/> of <paramref name="hitObject"/>'s line (test support).</summary>
         internal Drawable BackingDividerOf(TypeBeatHitObject hitObject, int index) => backingDividers.Single(d => d.HitObject == hitObject && d.Index == index);
 
@@ -505,10 +543,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // nothing can cut the drag's events off.
             private bool dragSource;
 
-            // A group drag (the body of a block in a multi-selection): every selected word moves by the
+            // A group drag (a block in a multi-selection): every selected word, or the same edge of each, moves by the
             // same distance from where the drag found them (the line's words then, and their indices in it).
             private BackingVocal[] groupOriginal = Array.Empty<BackingVocal>();
             private int[] groupIndices = Array.Empty<int>();
+
+            // The word touching the grabbed edge, which a Shift drag moves with it, or -1.
+            private int sharedWith = -1;
             private string? lastFontFamily;
 
             public TypeBeatHitObject HitObject { get; }
@@ -641,11 +682,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnClick(ClickEvent e)
             {
+                state.DropSection();
+
                 // The word blocks' own selection gestures: Ctrl toggles a block in or out, Shift
                 // selects the run from the primary one, a plain click selects just this one. A block
                 // on another line selects that line first, and this word with it.
                 if (state.ActiveLine.Value == HitObject && state.BackingTrackSelected && (e.ControlPressed || e.SuperPressed))
+                {
+                    // Select all and Shift take in a subdivided word's later pieces too, and any piece left counts as the word.
+                    var words = HitObject.Line.BackingVocals;
+
+                    for (int i = Index + 1; Index < words.Count && i <= BackingVocals.RunEnd(words, Index); i++)
+                        state.SelectedBackingIndices.Remove(i);
+
                     state.ToggleBackingWord(Index);
+                }
                 else if (state.ActiveLine.Value == HitObject && state.BackingTrackSelected && e.ShiftPressed && state.SelectedBackingIndex.Value >= 0)
                     state.SelectBackingRange(state.SelectedBackingIndex.Value, Index);
                 else
@@ -662,6 +713,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnDragStart(DragStartEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return false;
+
                 if (word is not BackingVocal current)
                     return false;
 
@@ -671,14 +725,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 grabEnd = words[BackingVocals.RunEnd(words, Index)].EndTime;
                 grabTime = strip.TimeAt(strip.ToLocalSpace(e.ScreenSpaceMouseDownPosition).X);
 
-                // The body of a block in a multi-selection drags the whole selection; anything else
-                // collapses the selection to this block, as a word block does.
+                // A block in a multi-selection drags the whole selection; anything else collapses the
+                // selection to this block, as a word block does.
                 var selected = BackingVocals.ExpandRuns(words, state.SelectedBackingInOrder(words.Count));
-                bool group = grab == Grab.Move && state.ActiveLine.Value == HitObject && state.BackingTrackSelected
-                             && selected.Length > 1 && selected.Contains(Index);
+                bool group = state.ActiveLine.Value == HitObject && state.BackingTrackSelected
+                             && selected.Count(i => !words[i].Joined) > 1 && selected.Contains(Index);
 
                 if (group)
                 {
+                    state.DropSection();
                     groupOriginal = words.ToArray();
                     groupIndices = selected;
                 }
@@ -688,6 +743,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     groupIndices = Array.Empty<int>();
                     strip.selectBackingWord(HitObject, Index);
                 }
+
+                sharedWith = !group && e.ShiftPressed ? touchingAt(grab, words) : -1;
 
                 strip.draggedBacking = (HitObject, dragIndex);
                 dragSource = true;
@@ -713,6 +770,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                     if (state.ActiveLine.Value == HitObject)
                         state.SetBackingSelection(groupIndices.Length > 0 ? groupIndices : new[] { dragStartIndex }, dragStartIndex);
+                    else
+                        state.SelectLineAtBackingWord(HitObject, dragStartIndex);
 
                     return;
                 }
@@ -725,6 +784,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // start by the dragged distance, keeping the length (as a word block's body does).
                 double edgeTime = strip.timingSettings.SnapToGrid.Value ? strip.SnapToGrid(cursorTime) : strip.MagnetToCaret(cursorTime);
 
+                if (groupIndices.Length > 0)
+                {
+                    dragGroup(cursorTime);
+                    return;
+                }
+
+                if (sharedWith >= 0)
+                {
+                    bool end = grab == Grab.ResizeEnd;
+                    var at = TypeBeatEditorOperations.SetSharedBackingBoundary(editorBeatmap, HitObject, end ? dragIndex : sharedWith, end ? sharedWith : dragIndex, edgeTime);
+                    follow(end ? at.Left : at.Right);
+                    return;
+                }
+
                 switch (grab)
                 {
                     case Grab.ResizeStart:
@@ -736,28 +809,45 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         break;
 
                     default:
-                        if (groupIndices.Length > 0)
-                        {
-                            // The group's first word snaps, and the rest follow it by the same distance.
-                            double first = groupOriginal[groupIndices[0]].StartTime;
-                            double delta = strip.SnapToGrid(first + cursorTime - grabTime) - first;
-                            int[] at = TypeBeatEditorOperations.MoveBackingVocals(editorBeatmap, HitObject, groupOriginal, groupIndices, delta);
-                            int mine = Array.IndexOf(groupIndices, Index);
-
-                            if (at.Length == groupIndices.Length && mine >= 0)
-                            {
-                                dragIndex = at[mine];
-                                strip.draggedBacking = (HitObject, dragIndex);
-
-                                if (state.ActiveLine.Value == HitObject)
-                                    state.SetBackingSelection(at, dragIndex);
-                            }
-                        }
-                        else
-                            follow(TypeBeatEditorOperations.MoveBackingVocal(editorBeatmap, HitObject, dragIndex, strip.SnapToGrid(grabStart + cursorTime - grabTime)));
-
+                        follow(TypeBeatEditorOperations.MoveBackingVocal(editorBeatmap, HitObject, dragIndex, strip.SnapToGrid(grabStart + cursorTime - grabTime)));
                         break;
                 }
+            }
+
+            /// <summary>One step of a group drag: the first word (or its grabbed edge) snaps, and the rest follow by the same distance.</summary>
+            private void dragGroup(double cursorTime)
+            {
+                bool end = grab == Grab.ResizeEnd;
+                double first = end ? groupOriginal[BackingVocals.RunEnd(groupOriginal, groupIndices[0])].EndTime : groupOriginal[groupIndices[0]].StartTime;
+                double delta = strip.SnapToGrid(first + cursorTime - grabTime) - first;
+                int[] at = grab == Grab.Move
+                    ? TypeBeatEditorOperations.MoveBackingVocals(editorBeatmap, HitObject, groupOriginal, groupIndices, delta)
+                    : TypeBeatEditorOperations.ResizeBackingVocals(editorBeatmap, HitObject, groupOriginal, groupIndices, delta, end);
+                int mine = Array.IndexOf(groupIndices, Index);
+
+                if (at.Length != groupIndices.Length || mine < 0)
+                    return;
+
+                dragIndex = at[mine];
+                strip.draggedBacking = (HitObject, dragIndex);
+
+                if (state.ActiveLine.Value == HitObject)
+                    state.SetBackingSelection(at, dragIndex);
+            }
+
+            /// <summary>The word on this one's track that ends or starts exactly at the grabbed edge, or -1.</summary>
+            private int touchingAt(Grab edge, IReadOnlyList<BackingVocal> words)
+            {
+                if (edge == Grab.Move)
+                    return -1;
+
+                int beside = strip.backingNeighbour(HitObject, Index, after: edge == Grab.ResizeEnd);
+
+                if (beside < 0)
+                    return -1;
+
+                bool touches = edge == Grab.ResizeEnd ? words[beside].StartTime == grabEnd : words[BackingVocals.RunEnd(words, beside)].EndTime == grabStart;
+                return touches ? beside : -1;
             }
 
             /// <summary>Keeps the drag, the lit block and the selection on the dragged word wherever a reorder put it.</summary>
@@ -766,7 +856,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 dragIndex = index;
                 strip.draggedBacking = (HitObject, index);
 
-                if (state.ActiveLine.Value == HitObject && state.SelectedBackingIndex.Value != index)
+                // Another line becomes the active one only when the drag ends, and takes the word waiting for it then.
+                if (state.ActiveLine.Value != HitObject)
+                    state.SelectLineAtBackingWord(HitObject, index);
+                else if (state.SelectedBackingIndex.Value != index)
                     state.SelectBackingWord(index);
             }
 
@@ -788,6 +881,75 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 baseline = null;
                 editorBeatmap.EndChange();
                 state.EndInteraction();
+            }
+        }
+
+        /// <summary>
+        /// <see cref="WordJoinTarget"/> for the backing track: Ctrl+click between a word and the next one on its track joins
+        /// the two. Hidden for an entry that is a later piece of a word, as a <see cref="BackingDivider"/> is for a first one.
+        /// </summary>
+        private partial class BackingJoinTarget : CompositeDrawable, IHasTooltip
+        {
+            private readonly LyricTimeline strip;
+
+            [Resolved]
+            private EditorBeatmap editorBeatmap { get; set; } = null!;
+
+            [Resolved]
+            private LyricEditState state { get; set; } = null!;
+
+            public TypeBeatHitObject HitObject { get; }
+            public int Index { get; }
+
+            public LocalisableString TooltipText => WordJoinTarget.TOOLTIP;
+
+            public BackingJoinTarget(LyricTimeline strip, TypeBeatHitObject hitObject, int index)
+            {
+                this.strip = strip;
+                HitObject = hitObject;
+                Index = index;
+
+                RelativePositionAxes = Axes.Y;
+                RelativeSizeAxes = Axes.Y;
+                Height = backing_block_height;
+            }
+
+            public void UpdateLayout(LyricTimeline parent)
+            {
+                var words = HitObject.Line.BackingVocals;
+                float top = backing_block_top + parent.backingRowOffset(HitObject, Index);
+                int next = Index < words.Count && !words[Index].Joined ? parent.backingNeighbour(HitObject, Index, after: true) : -1;
+
+                if (next < 0 || state.HiddenByTapScope(HitObject) || outOfLane(top, top + backing_block_height))
+                {
+                    Alpha = 0;
+                    return;
+                }
+
+                Alpha = 1;
+                Y = top;
+
+                // As between typed words: a touching edge still gets eight pixels, a real gap its own room alone.
+                float start = parent.PositionOf(words[BackingVocals.RunEnd(words, Index)].EndTime);
+                float end = parent.PositionOf(words[next].StartTime);
+                Width = Math.Max(8, end - start);
+                X = (start + end - Width) / 2;
+            }
+
+            protected override bool OnClick(ClickEvent e)
+            {
+                if (!e.ControlPressed && !e.SuperPressed)
+                    return false;
+
+                if (state.RefuseDuringTapPass())
+                    return true;
+
+                int merged = TypeBeatEditorOperations.MergeBackingVocals(editorBeatmap, HitObject, Index, strip.backingNeighbour(HitObject, Index, after: true));
+
+                if (merged >= 0)
+                    strip.selectBackingWord(HitObject, merged);
+
+                return true;
             }
         }
 
@@ -889,6 +1051,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnDoubleClick(DoubleClickEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return true;
+
                 TypeBeatEditorOperations.RemoveBackingSubdivision(editorBeatmap, HitObject, Index);
                 strip.selectBackingWord(HitObject, Math.Max(0, Index - 1));
                 return true;
@@ -896,6 +1061,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnDragStart(DragStartEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return false;
+
                 strip.selectBackingWord(HitObject, Index);
                 strip.SetEdgeDragging(true);
                 state.BeginInteraction();
@@ -1027,12 +1195,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnDoubleClick(DoubleClickEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return true;
+
                 TypeBeatEditorOperations.SetBackingVocalAnchor(editorBeatmap, HitObject, Index, null);
                 return true;
             }
 
             protected override bool OnDragStart(DragStartEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return false;
+
                 if (Index >= HitObject.Line.BackingVocals.Count)
                     return false;
 

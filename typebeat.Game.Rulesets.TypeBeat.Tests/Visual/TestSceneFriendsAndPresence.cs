@@ -6,12 +6,15 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
+using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Online;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
@@ -20,6 +23,7 @@ using typebeat.Game.Online.Metadata;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Dashboard.CurrentlyOnline;
 using typebeat.Game.Overlays.Dashboard.Friends;
+using typebeat.Game.Overlays.Dashboard.UserSearch;
 using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Overlays.Profile;
 using typebeat.Game.Overlays.Profile.Header.Components;
@@ -46,6 +50,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Purple);
 
         private TestMetadataClient metadataClient = null!;
+
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
 
         private DummyAPIAccess dummyApi => (DummyAPIAccess)API;
 
@@ -185,6 +192,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("the friend goes offline", () => metadataClient.FriendPresenceUpdated(friend_a, null));
             AddUntilStep("announced too", () => notifications.AllNotifications.Count(), () => Is.EqualTo(2));
+
+            AddStep("switch the notices off", () => config.SetValue(OsuSetting.NotifyOnFollowedPresence, false));
+            AddStep("the friend is back", () => metadataClient.FriendPresenceUpdated(friend_a, new UserPresence { Status = UserStatus.Online }));
+            AddWaitStep("give it time", 5);
+            AddStep("switch the notices on", () => config.SetValue(OsuSetting.NotifyOnFollowedPresence, true));
+            AddWaitStep("give it time", 5);
+            AddAssert("nothing said, then or later", () => notifications.AllNotifications.Count(), () => Is.EqualTo(2));
         }
 
         [Test]
@@ -246,6 +260,59 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("offers to add again", () => button.TooltipText.ToString(), () => Is.EqualTo(FriendsStrings.ButtonsAdd.ToString()));
 
             string? followerCount() => button.ChildrenOfType<typebeat.Game.Graphics.Sprites.OsuSpriteText>().FirstOrDefault()?.Text.ToString();
+        }
+
+        [Test]
+        public void TestUserSearchShowsTheLatestAnswerAndStopsLoadingWhenItFails()
+        {
+            UserSearchDisplay display = null!;
+            var searches = new List<SearchUsersRequest>();
+
+            AddStep("hold searches", () =>
+            {
+                searches.Clear();
+                dummyApi.HandleRequest = req =>
+                {
+                    if (req is not SearchUsersRequest search)
+                        return false;
+
+                    searches.Add(search);
+                    return true;
+                };
+            });
+
+            AddStep("show the user search", () => show(new BasicScrollContainer
+            {
+                RelativeSizeAxes = Axes.Both,
+                Child = display = new UserSearchDisplay()
+            }));
+
+            searchFor("al");
+            searchFor("alto");
+            AddStep("the first search is answered late", () => searches[0].TriggerSuccess(found("Al")));
+            AddAssert("still loading, nobody shown", () => display.Loading.Value && !foundNames().Any());
+
+            AddStep("the second is answered", () => searches[1].TriggerSuccess(found("Alto", "Alto too")));
+            AddUntilStep("both players shown", foundNames, () => Is.EqualTo(new[] { "Alto", "Alto too" }));
+            AddAssert("not loading", () => !display.Loading.Value);
+
+            searchFor("bass");
+            AddStep("the search fails", () => searches[2].TriggerFailure(new InvalidOperationException("search failed")));
+            AddUntilStep("not loading, nobody shown", () => !display.Loading.Value && !foundNames().Any());
+
+            void searchFor(string text)
+            {
+                AddStep($"type {text}", () => this.ChildrenOfType<SearchTextBox>().Single().Current.Value = text);
+                AddUntilStep("searched", () => searches.LastOrDefault()?.Query, () => Is.EqualTo(text));
+                AddAssert("loading", () => display.Loading.Value);
+            }
+
+            SearchUsersResponse found(params string[] names) => JsonConvert.DeserializeObject<SearchUsersResponse>(JsonConvert.SerializeObject(new
+            {
+                user = new { data = names.Select((name, i) => new { id = stranger + i, username = name }) }
+            }))!;
+
+            string[] foundNames() => this.ChildrenOfType<UserPanel>().Select(p => p.User.Username).ToArray();
         }
 
         private void show(Drawable content)

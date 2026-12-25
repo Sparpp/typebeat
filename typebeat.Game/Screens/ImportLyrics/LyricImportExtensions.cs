@@ -15,6 +15,9 @@ namespace typebeat.Game.Screens.ImportLyrics
     /// </summary>
     public static class LyricImportExtensions
     {
+        /// <summary>The creator an imported map carries when nobody was signed in to name.</summary>
+        public const string PLACEHOLDER_CREATOR = "typebeat-lyriclab";
+
         public static readonly string[] AUDIO = { ".mp3", ".ogg", ".wav" };
 
         /// <summary>

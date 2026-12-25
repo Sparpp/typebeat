@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using osu.Framework.Allocation;
@@ -19,6 +20,7 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Framework.Input.States;
 using osu.Framework.Timing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
@@ -46,8 +48,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// Full-keyboard typing input, taken via raw <see cref="OnKeyDown"/> inside the ruleset
         /// input manager's subtree (raw key events pass through RulesetInputManager to its
         /// children; children receive them before the key-binding container, so typing letters
-        /// wins over the vestigial Z/X action bindings). OS/framework key-repeat is honoured ONLY
-        /// for backspace (hold to erase); a held character key never machine-guns judgements at the
+        /// wins over the vestigial Z/X action bindings). A held key repeats ONLY where it is
+        /// backspace (hold to erase); a held character key never machine-guns judgements at the
         /// keyboard's own repeat rate, and holding it produces nothing at all beyond the initial
         /// press. Ctrl/Alt combos fall through to framework shortcuts, EXCEPT the two word-level
         /// editing gestures every typing site has and backlog 182 brought here: ERASE WORD (default
@@ -173,6 +175,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             private readonly IBindable<bool> isPaused = new BindableBool();
 
+            private readonly IBindable<bool> replayLoaded = new BindableBool();
+
             protected override void LoadComplete()
             {
                 base.LoadComplete();
@@ -190,10 +194,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 isPaused.BindValueChanged(paused =>
                 {
                     if (paused.NewValue)
+                    {
+                        heldErase = null;
                         DeactivateTextInput();
+                    }
                     else
                         ActivateTextInput();
                 }, true);
+
+                // The editor's test play can hand a play back from autoplay, which activated nothing if it resumed meanwhile.
+                if (drawableRuleset != null)
+                {
+                    replayLoaded.BindTo(drawableRuleset.HasReplayLoaded);
+                    replayLoaded.BindValueChanged(loaded =>
+                    {
+                        if (!loaded.NewValue && !isPaused.Value)
+                            ActivateTextInput();
+                    });
+                }
             }
 
             #region Text input (backlog 331, backlog 383)
@@ -240,7 +258,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 if (usesIme)
                 {
-                    textInput.OnTextInput += onTextCommitted;
+                    textInput.OnTextInput += onImePlayTextInput;
                     textInput.OnImeResult += onTextCommitted;
                     textInput.OnImeComposition += onImeComposition;
                     textInput.Activate(POLYGLOT_TEXT_INPUT, textRectangle);
@@ -267,13 +285,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 if (usesIme)
                 {
-                    textInput.OnTextInput -= onTextCommitted;
+                    textInput.OnTextInput -= onImePlayTextInput;
                     textInput.OnImeResult -= onTextCommitted;
                     textInput.OnImeComposition -= onImeComposition;
 
                     // A composition the pause cut off is gone; the IME starts clean on resume.
                     imeComposition = string.Empty;
                     playfield.setImeComposition(imeComposition);
+                    forgetSpaces();
+                    forgetImeKeys();
                 }
                 else
                 {
@@ -289,6 +309,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     committed.Clear();
 
                 waitingPresses.Clear();
+                justReleased.Clear();
+                lastPress = null;
+                secondCommitDueSince = null;
             }
 
             protected override void Update()
@@ -305,6 +328,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 if (!usesIme)
                     pairCommittedText();
+
+                repeatHeldErase();
 
                 // The engine completed the hold itself (a Great at its end): its key no longer ends anything.
                 if (engine.ActiveHold == null)
@@ -323,18 +348,149 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 base.Dispose(isDisposing);
             }
 
-            private void onImeComposition(string text, int selectionStart, int selectionLength) => Schedule(() =>
-            {
-                imeComposition = text ?? string.Empty;
-                playfield.setImeComposition(imeComposition);
-            });
+            private void onImeComposition(string text, int selectionStart, int selectionLength) => Schedule(() => showComposition(text ?? string.Empty));
 
             private void onTextCommitted(string text) => Schedule(() =>
             {
-                imeComposition = string.Empty;
-                playfield.setImeComposition(imeComposition);
+                showComposition(string.Empty);
                 TypeCommittedText(text, Math.Round(Time.Current));
             });
+
+            /// <summary>Text of an IME play that ended no composition: what a key of the player's own layout commits, once when it is pressed and again and again while it is held.</summary>
+            private void onImePlayTextInput(string text) => Schedule(() =>
+            {
+                showComposition(string.Empty);
+
+                if (!isHeldKeyRepeating(text))
+                    TypeCommittedText(text, Math.Round(Time.Current));
+            });
+
+            /// <summary>In an IME play, the key whose press committed <see cref="imeKeyText"/>, the last text typed; null when no press is known to be behind it.</summary>
+            private Key? imeKey;
+
+            /// <inheritdoc cref="imeKey"/>
+            private string imeKeyText = string.Empty;
+
+            /// <summary>When <see cref="imeKey"/> was let go of, on <see cref="pairingClock"/>; infinity while it is down.</summary>
+            private double imeKeyReleased = double.PositiveInfinity;
+
+            /// <summary>The last fresh press in an IME play while no text has come for it.</summary>
+            private Key? imeKeyAwaitingText;
+
+            /// <summary>When text was last typed with no press behind it, which may still be on its way.</summary>
+            private double imeTextAheadOfItsKey = double.NegativeInfinity;
+
+            /// <summary>When text was last taken for the repeat of a held key. A new press of that key right after says it was that press's.</summary>
+            private double imeRepeatDropped = double.NegativeInfinity;
+
+            private void forgetImeKeys()
+            {
+                imeKey = imeKeyAwaitingText = null;
+                imeKeyReleased = double.PositiveInfinity;
+                imeTextAheadOfItsKey = imeRepeatDropped = double.NegativeInfinity;
+            }
+
+            /// <summary>
+            /// Whether <paramref name="text"/> is the OS repeating the key that typed the last text: that key is still down, or was let go
+            /// of a moment ago, and has not been pressed again. Notes the text as its key's otherwise. A phone's keyboard repeats
+            /// nothing (its doubled letters come with no press), and a space is the spacebar's (<see cref="typeSpaceEndingComposition"/>).
+            /// </summary>
+            private bool isHeldKeyRepeating(string text)
+            {
+                if (playfield.OnScreenKeys || string.IsNullOrWhiteSpace(text))
+                    return false;
+
+                if (imeKey is Key key && imeKeyAwaitingText != key && isSameLetter(text, imeKeyText)
+                    && (isDown(key) || pairingNow - imeKeyReleased <= pairing_grace_ms))
+                {
+                    imeRepeatDropped = pairingNow;
+                    return true;
+                }
+
+                imeKey = imeKeyAwaitingText;
+                imeKeyText = text;
+                imeKeyReleased = double.PositiveInfinity;
+                imeKeyAwaitingText = null;
+                imeTextAheadOfItsKey = imeKey == null ? pairingNow : double.NegativeInfinity;
+                imeRepeatDropped = double.NegativeInfinity;
+                return false;
+            }
+
+            /// <summary>Notes a fresh press of a key that commits text in an IME play, for <see cref="isHeldKeyRepeating"/>. The text may have come first.</summary>
+            private void imeKeyDown(Key key, double time)
+            {
+                if (imeKey == key && pairingNow - imeRepeatDropped <= pairing_grace_ms)
+                {
+                    imeRepeatDropped = double.NegativeInfinity;
+                    imeKeyReleased = double.PositiveInfinity;
+                    TypeCommittedText(imeKeyText, time);
+                }
+                else if (imeKey == null && pairingNow - imeTextAheadOfItsKey <= pairing_grace_ms)
+                {
+                    imeKey = key;
+                    imeTextAheadOfItsKey = double.NegativeInfinity;
+                }
+                else
+                    imeKeyAwaitingText = key;
+            }
+
+            private void showComposition(string text)
+            {
+                if (imeComposition.Length > 0 && text.Length == 0)
+                    compositionEnded = pairingNow;
+
+                imeComposition = text;
+                playfield.setImeComposition(imeComposition);
+            }
+
+            /// <summary>
+            /// When an open composition last kept the spacebar, on <see cref="pairingClock"/>. A Korean input method takes that
+            /// press as the end of the syllable AND as the space after it, which it then commits as text; a Japanese or
+            /// Chinese one converts with it and commits none.
+            /// </summary>
+            private double spaceKeptByIme = double.NegativeInfinity;
+
+            /// <summary>When a composition last ended with no spacebar press since: a space committed right then ended it, and its press may never come.</summary>
+            private double compositionEnded = double.NegativeInfinity;
+
+            /// <summary>When a committed space was last typed with no press behind it, which may still be on its way.</summary>
+            private double spaceAheadOfItsKey = double.NegativeInfinity;
+
+            private void forgetSpaces() => spaceKeptByIme = compositionEnded = spaceAheadOfItsKey = double.NegativeInfinity;
+
+            /// <summary>Notes a fresh press of the spacebar in an IME play. Returns whether its space has been typed already, by its text.</summary>
+            private bool imeSpaceKeyDown()
+            {
+                bool alreadyTyped = pairingNow - spaceAheadOfItsKey <= pairing_grace_ms;
+
+                forgetSpaces();
+
+                if (!alreadyTyped && imeComposition.Length > 0)
+                    spaceKeptByIme = pairingNow;
+
+                return alreadyTyped;
+            }
+
+            /// <summary>
+            /// A space the input method committed: the word space when it ended a composition, and otherwise the text of a
+            /// spacebar press, which has typed it by its key (or is about to).
+            /// </summary>
+            private void typeSpaceEndingComposition(double time)
+            {
+                bool keptByIme = pairingNow - spaceKeptByIme <= pairing_grace_ms;
+
+                if (!keptByIme && pairingNow - compositionEnded > pairing_grace_ms)
+                    return;
+
+                forgetSpaces();
+
+                if (!keptByIme)
+                    spaceAheadOfItsKey = pairingNow;
+
+                // What the spacebar does with no composition open.
+                var route = TypeBeatKeyGate.Route(keyPlay, new TypeBeatKeyPress(Key.Space, false, false, false, false, false, null));
+                perform(TypeBeatKeyGate.Decide(TypeBeatKeyLine.Of(engine, time, playfield.CurrentRetypeSelection is not null), route), route, time);
+            }
 
             /// <summary>
             /// Types a piece of COMMITTED text under the Polyglot mod: every character it carries
@@ -342,7 +498,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// nothing outside the BMP) is one ordinary <see cref="TypingEngine.ProcessKey"/> call at
             /// the one timestamp the commit arrived at, recorded exactly as a key press is, so a
             /// multi-character commit replays as the same run of frames. A SPACE from text input is
-            /// ignored: the spacebar is a gesture and arrives through <see cref="OnKeyDown"/>. The
+            /// ignored: the spacebar is a gesture and arrives through <see cref="OnKeyDown"/>, unless it
+            /// ended a composition (<see cref="typeSpaceEndingComposition"/>). The
             /// rest goes through the same gates as Latin text (<see cref="typeCharacters"/>).
             /// </summary>
             internal void TypeCommittedText(string text, double time)
@@ -352,13 +509,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (!engine.Polyglot || drawableRuleset?.ReplayScore != null || drawableRuleset?.IsPaused.Value == true || !HasFocus)
                     return;
 
+                var characters = PolyglotText.InputCharacters(text).Where(c => c != ' ').ToArray();
+
                 // An on-screen character has no key going down to end a hold for it.
-                if (playfield.OnScreenKeys)
+                if (playfield.OnScreenKeys && (characters.Length > 0 || text.EndsWith(' ')))
                     releaseHold(time);
 
                 engine.Update(time, wpmClockRate(gameplayClock, editorPlayback));
 
-                typeCharacters(PolyglotText.InputCharacters(text).Where(c => c != ' '), time);
+                typeCharacters(characters, time);
+
+                if (text.EndsWith(' '))
+                    typeSpaceEndingComposition(time);
             }
 
             #endregion
@@ -409,6 +571,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 /// <summary>The newest key event when the press was made (its own key going down), which its frames are written after.</summary>
                 public long Order;
+
+                /// <summary>What the press committed, null while it has committed nothing.</summary>
+                public string? Text;
+
+                /// <summary>The press before this one when that had committed nothing, as a dead key does; null once this one has committed or expired.</summary>
+                public PendingPress? FollowsDeadKey;
             }
 
             private sealed class CommittedText
@@ -418,8 +586,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 /// <summary>When an update first saw this commit, on <see cref="pairingClock"/>; NaN until one has.</summary>
                 public double Since = double.NaN;
 
-                /// <summary>Whether no update has seen it yet, i.e. it arrived in the same pump as the keys being handled now.</summary>
-                public bool Fresh = true;
+                /// <summary>Whether a key held down when an update first saw it commits the same, so it may be the OS repeating that key.</summary>
+                public bool Repeat;
 
                 public CommittedText(string text)
                 {
@@ -481,8 +649,43 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             private readonly object committedLock = new object();
 
+            /// <summary>
+            /// What the last press of each key committed: what the OS commits again while the key is held. Forgotten when a
+            /// modifier goes down or up, since a key still held commits something else from then on (':' and then ';').
+            /// </summary>
+            private readonly Dictionary<Key, string> textOfKey = new Dictionary<Key, string>();
+
+            /// <summary>Whether a key now down commits <paramref name="text"/>, or is not known to commit something else.</summary>
+            private bool heldKeyCommits(string text) => GetContainingInputManager()?.CurrentState.Keyboard.Keys
+                                                                                    .Any(k => TypingKeys.CommitsText(k) && isSameLetter(textOfKey.GetValueOrDefault(k, text), text)) == true;
+
+            /// <summary>
+            /// The keys let go of since the last update, and what each committed: the OS may have repeated one just before, and
+            /// the update that sees the repeat then no longer finds its key down.
+            /// </summary>
+            private readonly List<(Key key, string text)> justReleased = new List<(Key, string)>();
+
+            /// <summary>Whether a key now down or just let go of, other than <paramref name="besides"/>, is known to commit <paramref name="text"/>.</summary>
+            private bool anotherHeldKeyCommits(string text, Key besides)
+                => justReleased.Any(r => r.key != besides && isSameLetter(r.text, text))
+                   || GetContainingInputManager()?.CurrentState.Keyboard.Keys
+                                                 .Any(k => k != besides && textOfKey.TryGetValue(k, out string? own) && isSameLetter(own, text)) == true;
+
+            /// <summary>Whether one key can commit both: a held letter changes its case with Shift and Caps Lock.</summary>
+            private static bool isSameLetter(string first, string second) => string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
+
             /// <summary>Fresh presses still waiting for their commit, oldest first. Update thread only.</summary>
             private readonly List<PendingPress> waitingPresses = new List<PendingPress>();
+
+            /// <summary>The newest fresh press, whether it is still waiting or not.</summary>
+            private PendingPress? lastPress;
+
+            /// <summary>
+            /// When a press took a dead key's mark, on <see cref="pairingClock"/>, while its second commit may still be on its
+            /// way: Windows commits BOTH characters on the press after a dead key that cannot combine with it ("'" and then
+            /// "t" for the "'t" of "don't" on US-International).
+            /// </summary>
+            private double? secondCommitDueSince;
 
             private bool latinTextInputActive => textInputActive && !usesIme;
 
@@ -506,18 +709,38 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             }
 
             /// <summary>
-            /// The commit a NEW press produced, if it has already arrived: the oldest one that arrived
-            /// since the last update (the same pump as this key, so almost surely its own), else the
-            /// oldest one still in its grace. Preferring the fresh one is what keeps a press made while
-            /// another key is HELD from claiming a repeat of the held key, and a press after a dead key
-            /// (whose own press committed nothing and is still waiting) from leaving its character to
-            /// that older press.
+            /// The commit a NEW press of <paramref name="pressed"/> produced, if it has already arrived: the oldest
+            /// one that cannot be a held key's OS repeat, else the oldest one still in its grace. The last update may have
+            /// seen it already, when both halves of the keystroke arrived after that update had read its
+            /// keys. Taking the oldest is what keeps the letters of two keys pressed close together in
+            /// their order. Taking it here, ahead of the presses already waiting, is what keeps a press
+            /// after a dead key (whose own press committed nothing and is still waiting) from leaving
+            /// its character to that older press.
             /// </summary>
-            private string? claimCommittedText()
+            private string? claimCommittedText(Key? pressed = null)
             {
                 lock (committedLock)
                 {
-                    int index = committed.FindIndex(t => t.Fresh);
+                    int index = committed.FindIndex(t => !t.Repeat);
+
+                    // A repeat no update has seen yet is not marked. When this press's own text is behind it, it is passed over.
+                    if (index >= 0 && pressed is Key key)
+                    {
+                        int own = committed.FindIndex(index, t => !t.Repeat && !isUnseenRepeat(t, key));
+
+                        for (; index < own; index++)
+                            committed[index].Repeat = true;
+                    }
+
+                    // A letter typed twice in a row: the second one's text is marked as well if it came ahead of its key, while
+                    // the key was still down or just let go of. It is this press's, before anything typed after it.
+                    if (pressed is Key again && textOfKey.TryGetValue(again, out string? last) && (index < 0 || !isSameLetter(committed[index].Text, last)))
+                    {
+                        int early = committed.FindIndex(t => t.Repeat && isSameLetter(t.Text, last));
+
+                        if (early >= 0 && (index < 0 || early < index))
+                            index = early;
+                    }
 
                     if (index < 0 && committed.Count > 0)
                         index = 0;
@@ -531,6 +754,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 }
             }
 
+            /// <summary>
+            /// Whether a commit that arrived since the last update is what a key held down besides <paramref name="pressed"/>
+            /// commits, and not what <paramref name="pressed"/> committed the last time.
+            /// </summary>
+            private bool isUnseenRepeat(CommittedText commit, Key pressed)
+                => double.IsNaN(commit.Since) && anotherHeldKeyCommits(commit.Text, pressed)
+                                              && !(textOfKey.TryGetValue(pressed, out string? last) && isSameLetter(last, commit.Text));
+
+            /// <summary>How many commits are here that cannot be a held key's OS repeat.</summary>
+            private int unclaimedCommits
+            {
+                get
+                {
+                    lock (committedLock)
+                        return committed.Count(t => !t.Repeat);
+                }
+            }
+
             /// <summary>Pairs every press still waiting with the commits that have arrived, oldest with oldest.</summary>
             private List<(PendingPress press, string? text)>? pairWaitingPresses()
             {
@@ -540,6 +781,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 {
                     while (waitingPresses.Count > 0 && committed.Count > 0)
                     {
+                        if (waitingPresses[0].Key is Key key)
+                            textOfKey[key] = committed[0].Text;
+
+                        noteCommit(waitingPresses[0], committed[0].Text);
+
                         (resolved ??= new List<(PendingPress, string?)>()).Add((waitingPresses[0], committed[0].Text));
                         waitingPresses.RemoveAt(0);
                         committed.RemoveAt(0);
@@ -547,6 +793,57 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 }
 
                 return resolved;
+            }
+
+            /// <summary>
+            /// Notes what <paramref name="press"/> committed. A mark right after a press that committed nothing is a dead key's,
+            /// and then the letter it did not combine with follows it (see <see cref="secondCommitDueSince"/>), except on the
+            /// spacebar, which is how the mark is typed alone. A letter there is the two combined.
+            /// </summary>
+            private void noteCommit(PendingPress press, string text)
+            {
+                press.Text = text;
+
+                var dead = press.FollowsDeadKey;
+                press.FollowsDeadKey = null;
+
+                if (dead == null || dead.Text != null || press.Key == Key.Space)
+                    return;
+
+                if (char.IsLetter(text, 0) && CharUnicodeInfo.GetUnicodeCategory(text, 0) != UnicodeCategory.ModifierLetter)
+                    return;
+
+                secondCommitDueSince = pairingNow;
+
+                // The dead key has committed what it had, through this press, and is not left to take the letter.
+                waitingPresses.Remove(dead);
+            }
+
+            /// <summary>
+            /// The second commit of a press after a dead key, if it is here: the oldest one no press has claimed, that is no held
+            /// key's repeat. Only the spacebar commits a space, and never as a second character, so one on its own is the
+            /// spacebar's, ahead of its key.
+            /// </summary>
+            private (PendingPress press, string? text)? takeSecondCommit()
+            {
+                if (pairingNow - secondCommitDueSince > pairing_grace_ms)
+                    secondCommitDueSince = null;
+
+                if (secondCommitDueSince == null || lastPress is not { Key: Key key, Text: not null } press)
+                    return null;
+
+                lock (committedLock)
+                {
+                    int index = committed.FindIndex(t => !t.Repeat && !anotherHeldKeyCommits(t.Text, key));
+
+                    if (index < 0 || (committed[index].Text == " " && key != Key.Space))
+                        return null;
+
+                    press.Text = textOfKey[key] = committed[index].Text;
+                    committed.RemoveAt(index);
+                    secondCommitDueSince = null;
+                    return (press, press.Text);
+                }
             }
 
             private void resolveAll(List<(PendingPress press, string? text)>? resolved)
@@ -688,20 +985,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (playfield.OnScreenKeys)
                     typeOnScreenKeys();
                 else
+                {
                     resolved = pairWaitingPresses();
+
+                    if (takeSecondCommit() is (PendingPress, string) second)
+                        (resolved ??= new List<(PendingPress, string?)>()).Add(second);
+                }
 
                 lock (committedLock)
                 {
                     foreach (var text in committed)
                     {
-                        text.Fresh = false;
-
                         if (double.IsNaN(text.Since))
+                        {
                             text.Since = now;
+                            text.Repeat |= heldKeyCommits(text.Text) || justReleased.Any(r => isSameLetter(r.text, text.Text));
+                        }
                     }
 
                     committed.RemoveAll(t => now - t.Since > pairing_grace_ms);
                 }
+
+                justReleased.Clear();
 
                 for (int i = 0; i < waitingPresses.Count; i++)
                 {
@@ -711,6 +1016,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                         continue;
 
                     waitingPresses.RemoveAt(i--);
+                    press.FollowsDeadKey = null;
 
                     // A phone sends the space as text like any other character, so it needs no fallback.
                     if (press.Plan == PressPlan.Space && !playfield.OnScreenKeys)
@@ -744,7 +1050,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// Registers one fresh press for the pairing and resolves it on the spot when its commit
             /// is already here. Returns whether anything was typed.
             /// </summary>
-            private bool pressFor(PressPlan plan, double time, Key? key = null)
+            private bool pressFor(PressPlan plan, double time, Key key)
             {
                 if (!latinTextInputActive)
                 {
@@ -753,13 +1059,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     return plan == PressPlan.Space && TypeLatinText(" ", time, key);
                 }
 
+                var press = new PendingPress { Plan = plan, Key = key, Since = pairingNow, KeyTime = time, WallStamp = wallStampNow, Order = keyFrames.LastOrder };
+                string? text = null;
+
                 // Which keyboard a press came from shows only at the end of the frame (see typeOnScreenKeys).
-                string? text = playfield.OnScreenKeys ? null : claimCommittedText();
+                if (!playfield.OnScreenKeys)
+                {
+                    // This press's own text is here as well, so what the press before it is still owed goes first.
+                    if (secondCommitDueSince != null && unclaimedCommits > 1 && takeSecondCommit() is (PendingPress, string) second)
+                        resolveAll(new List<(PendingPress, string?)> { second });
+
+                    if (lastPress is { Text: null } && lastPress.Key != Key.Space)
+                        press.FollowsDeadKey = lastPress;
+
+                    lastPress = press;
+                    text = claimCommittedText(key);
+                }
 
                 if (text != null)
+                {
+                    textOfKey[key] = text;
+                    noteCommit(press, text);
                     return resolvePress(plan, text, time, key);
+                }
 
-                waitingPresses.Add(new PendingPress { Plan = plan, Key = key, Since = pairingNow, KeyTime = time, WallStamp = wallStampNow, Order = keyFrames.LastOrder });
+                textOfKey.Remove(key);
+                waitingPresses.Add(press);
                 return false;
             }
 
@@ -781,14 +1106,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (usesIme || drawableRuleset?.ReplayScore != null || drawableRuleset?.IsPaused.Value == true || !HasFocus)
                     return false;
 
+                char[] characters = (engine.UsesJapaneseRomaji ? PolyglotText.InputCharacters(text) : TextInputFold.Fold(text, engine.Literate)).ToArray();
+
                 // On-screen keys go down before any of them has typed, so one can only end the hold of
                 // another here.
-                if (playfield.OnScreenKeys && (key == null || key != heldKey))
+                if (playfield.OnScreenKeys && characters.Length > 0 && (key == null || key != heldKey))
                     releaseHold(time);
 
                 advanceEngineTo(time);
 
-                bool typed = typeCharacters(engine.UsesJapaneseRomaji ? PolyglotText.InputCharacters(text) : TextInputFold.Fold(text, engine.Literate), time, key, text);
+                bool typed = typeCharacters(characters, time, key, text);
 
                 if (heldKey is Key held && !isDown(held))
                 {
@@ -809,7 +1136,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// <see cref="TypeCommittedText"/>): each is one <see cref="TypingEngine.ProcessKey"/> call,
             /// recorded when it took. The gates are the ones a typing key had on the key path: nothing
             /// before the line (or the first line's head start) opens, and on a finished line only the
-            /// typed-through newline may take a letter. Returns whether anything was typed.
+            /// typed-through newline (or a caret that stays on it) may take a letter. Returns whether anything was typed.
             ///
             /// <para><paramref name="key"/> and <paramref name="text"/> are the Latin press behind the
             /// characters (null on the IME path): a press that opens a hold remembers them, so the key's
@@ -834,7 +1161,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                         continue;
 
                     // A FINISHED line takes a letter only as the typed-through newline (the era bit
-                    // engine.NewlineOnTypedLetter carries), and never a space: the space that closes a
+                    // engine.NewlineOnTypedLetter carries, or a line the player went back up into, see
+                    // TypingEngine.CaretStaysOnFinishedLine), and never a space: the space that closes a
                     // line is the manual newline, which the spacebar's key decides (OnKeyDown). A caret
                     // waiting on a hold is not finished with: the engine moves it on first and judges
                     // the press where the caret would have been (TypingEngine.CaretWaitsOnHold).
@@ -842,7 +1170,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     {
                         var finishedHoldBefore = engine.ActiveHold;
 
-                        if (c != ' ' && engine.NewlineOnTypedLetter && engine.ProcessKey(c, time))
+                        if (c != ' ' && (engine.NewlineOnTypedLetter || engine.CaretStaysOnFinishedLine) && engine.ProcessKey(c, time))
                         {
                             record(c, time);
                             typed = true;
@@ -909,7 +1237,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (repeatingText != null)
                 {
                     lock (committedLock)
-                        committed.RemoveAll(t => t.Text == repeatingText);
+                        committed.RemoveAll(t => isSameLetter(t.Text, repeatingText));
                 }
 
                 repeatingKey = null;
@@ -920,6 +1248,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             /// <summary>Modifiers never end a hold (Shift for capitals; Windows reports AltGr as Ctrl+Alt).</summary>
             private static bool isModifier(Key k) => k is Key.LShift or Key.RShift or Key.LControl or Key.RControl or Key.LAlt or Key.RAlt or Key.LWin or Key.RWin;
+
+            /// <summary>
+            /// Whether the player's own layout has a character of the lyrics on a key: the comma of a French M key is none.
+            /// Without a layout to ask, the letters count.
+            /// </summary>
+            private bool typesOnLayout(Key key)
+                => keyNames?.GetReadableString(new KeyCombination(KeyCombination.FromKey(key))) is { Length: 1 } name
+                    ? TextInputFold.Fold(name, engine.Literate).Any()
+                    : key is >= Key.A and <= Key.Z;
 
             /// <summary>
             /// Ends the active hold at <paramref name="time"/> and records a release frame. The engine is advanced
@@ -944,6 +1281,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             {
                 // The key's up frame, ahead of the release it may cause below.
                 keyCameUp(e.Key, Math.Round(Time.Current));
+
+                if (latinTextInputActive && textOfKey.TryGetValue(e.Key, out string? own))
+                    justReleased.Add((e.Key, own));
+
+                if (isModifier(e.Key))
+                    textOfKey.Clear();
+
+                if (e.Key == imeKey)
+                    imeKeyReleased = pairingNow;
 
                 if (heldKey != null && e.Key == heldKey)
                 {
@@ -985,15 +1331,45 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (!e.Repeat)
                     keyWentDown(e.Key, time);
 
-                // Another key going down ends a hold first, as its own recorded frame, and drops the held key's repeats.
-                if (engine.ActiveHold != null && !e.Repeat && e.Key != heldKey && !isModifier(e.Key))
-                    releaseHold(time);
+                if (!e.Repeat && isModifier(e.Key))
+                    textOfKey.Clear();
 
-                if (repeatingKey != null && !e.Repeat && e.Key != repeatingKey && !isModifier(e.Key))
-                    dropHeldKeyRepeats();
+                // Another key going down ends a hold first, as its own recorded frame, and drops the held key's repeats,
+                // if it is one the play uses (TypeBeatKeyGate.EndsAHold).
+                bool endsHold = engine.ActiveHold != null && e.Key != heldKey;
+                bool dropsRepeats = repeatingKey != null && e.Key != repeatingKey;
+
+                if ((endsHold || dropsRepeats) && !e.Repeat && !isModifier(e.Key) && TypeBeatKeyGate.EndsAHold(TypeBeatKeyGate.Route(keyPlay, pressOf(e)), typesOnLayout(e.Key)))
+                {
+                    if (endsHold)
+                        releaseHold(time);
+
+                    if (dropsRepeats)
+                        dropHeldKeyRepeats();
+                }
+
+                if (usesIme && e.Key == Key.Space && !e.Repeat && imeSpaceKeyDown())
+                    return true;
+
+                // A Ctrl or Command chord commits no text (see TypeBeatKeyGate).
+                if (usesIme && e.Key != Key.Space && !e.Repeat && TypingKeys.CommitsText(e.Key) && !e.SuperPressed && (!e.ControlPressed || e.AltPressed))
+                    imeKeyDown(e.Key, time);
 
                 var route = TypeBeatKeyGate.Route(keyPlay, pressOf(e));
 
+                // The framework's repeats of an erase key are left alone: repeatHeldErase makes them.
+                if (e.Repeat && erases(route))
+                    return true;
+
+                if (!e.Repeat && !isModifier(e.Key))
+                    heldErase = erases(route) ? (e.Key, pairingNow + erase_repeat_delay_ms) : null;
+
+                return perform(route, time);
+            }
+
+            /// <summary>Takes a routed press through the gate's second stage and carries it out. Returns whether the press is swallowed.</summary>
+            private bool perform(TypeBeatKeyRoute route, double time)
+            {
                 if (route.Settled is TypeBeatKeyOutcome settled)
                     return perform(settled, route, time);
 
@@ -1006,6 +1382,55 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 return perform(TypeBeatKeyGate.Decide(line, route), route, time);
             }
 
+            #region Held Backspace
+
+            /// <summary>
+            /// How long an erase key is held before it repeats, and the time between two repeats: the framework's own figures, but in
+            /// REAL milliseconds. The framework counts them on the gameplay clock, which a rate mod speeds up (a slightly long tap then
+            /// erased twice) and Conductor all but stops while it waits for the player.
+            /// </summary>
+            private const double erase_repeat_delay_ms = 250;
+
+            /// <inheritdoc cref="erase_repeat_delay_ms"/>
+            private const double erase_repeat_interval_ms = 70;
+
+            /// <summary>The erase key held down, if it was the last key pressed, and when it repeats next on <see cref="pairingClock"/>.</summary>
+            private (Key key, double repeatsAt)? heldErase;
+
+            /// <summary>Whether a press asks for an erase, plain or by word, whatever becomes of it on the line as it stands.</summary>
+            private static bool erases(TypeBeatKeyRoute route)
+                => route.Gesture == TypeBeatAction.EraseWord || (route.Gesture == null && route.Press.Key == Key.BackSpace);
+
+            /// <summary>
+            /// Hold to erase: repeats the erase key held down, with the modifiers held now. At most once per update, so that a hitch
+            /// does not end in a burst.
+            /// </summary>
+            private void repeatHeldErase()
+            {
+                if (heldErase is not (Key key, double repeatsAt))
+                    return;
+
+                if (!isDown(key) || !HasFocus || drawableRuleset?.ReplayScore != null)
+                {
+                    heldErase = null;
+                    return;
+                }
+
+                double now = pairingNow;
+
+                if (now < repeatsAt)
+                    return;
+
+                heldErase = (key, repeatsAt + erase_repeat_interval_ms > now ? repeatsAt + erase_repeat_interval_ms : now + erase_repeat_interval_ms);
+
+                var route = TypeBeatKeyGate.Route(keyPlay, pressOf(new KeyDownEvent(GetContainingInputManager()!.CurrentState, key, true)));
+
+                if (erases(route))
+                    perform(route, Math.Round(Time.Current));
+            }
+
+            #endregion
+
             /// <summary>
             /// <paramref name="e"/> as the gate reads it, with the word-level gesture (if any) it
             /// triggers under the user's CURRENT bindings (backlog 183; backlog 182 hardcoded
@@ -1016,34 +1441,72 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 var gesture = TypeBeatInputManager.ResolveGesture(e, rulesetInput?.CurrentGestureBindings
                                                                     ?? (fallbackBindings ??= new TypeBeatRuleset().GetDefaultKeyBindings()));
 
-                return new TypeBeatKeyPress(e.Key, e.Repeat, e.ShiftPressed, e.ControlPressed, e.AltPressed, e.SuperPressed, gesture);
+                return new TypeBeatKeyPress(e.Key, e.Repeat, e.ShiftPressed, e.ControlPressed, e.AltPressed, e.SuperPressed, gesture, usesIme && isLetterOnLayout(e.Key));
+            }
+
+            /// <summary>Names a key by what the player's own layout has on it.</summary>
+            [Resolved]
+            private ReadableKeyCombinationProvider? keyNames { get; set; }
+
+            /// <summary>
+            /// Whether the player's own layout has a letter or a digit on a punctuation position, or the apostrophe,
+            /// which Ukrainian words are spelled with (the key left of the 1 there).
+            /// </summary>
+            private bool isLetterOnLayout(Key key)
+                => TypingKeys.IsPunctuationPosition(key)
+                   && keyNames?.GetReadableString(new KeyCombination(KeyCombination.FromKey(key))) is { Length: 1 } name
+                   && (Typeability.IsPolyglotCell(name[0]) || name[0] == '\'');
+
+            /// <summary>
+            /// Whether the key newly pressed in <paramref name="state"/>, which this handler has not received yet, is a letter
+            /// on the player's own layout that an open Polyglot line takes. The global bindings are handled before the
+            /// play's keys, so swallowing the press here is too late for them.
+            /// </summary>
+            internal bool TypesLetterOnLayout(InputState state)
+            {
+                if (!usesIme || rulesetInput == null || drawableRuleset?.ReplayScore != null || drawableRuleset?.IsPaused.Value == true || !HasFocus)
+                    return false;
+
+                if (state.Keyboard.ControlPressed || state.Keyboard.AltPressed || state.Keyboard.SuperPressed)
+                    return false;
+
+                var received = rulesetInput.CurrentState.Keyboard.Keys;
+                Key[] pressed = state.Keyboard.Keys.Where(k => !isModifier(k) && !received.IsPressed(k)).ToArray();
+
+                if (pressed.Length != 1 || !isLetterOnLayout(pressed[0]))
+                    return false;
+
+                var press = new TypeBeatKeyPress(pressed[0], false, state.Keyboard.ShiftPressed, false, false, false, null, true);
+                var line = TypeBeatKeyLine.Of(engine, Math.Round(Time.Current), playfield.CurrentRetypeSelection is not null);
+                return TypeBeatKeyGate.Decide(keyPlay, line, press) == TypeBeatKeyOutcome.Swallow;
             }
 
             /// <summary>Carries out the arm the gate chose for a press at <paramref name="time"/>. Returns whether the press is swallowed.</summary>
             private bool perform(TypeBeatKeyOutcome outcome, TypeBeatKeyRoute route, double time)
             {
-                bool freshTextPress = route.FreshTextPress;
+                // The key, when this is a fresh press of one that commits text.
+                Key? textKey = route.FreshTextPress ? route.Press.Key : null;
 
                 switch (outcome)
                 {
                     case TypeBeatKeyOutcome.Swallow:
-                        return dropPress(freshTextPress, time, true);
+                        return dropPress(textKey, time, true);
 
                     case TypeBeatKeyOutcome.FallThroughTyping:
                         pressFor(PressPlan.Type, time, route.Press.Key);
                         return false;
 
                     case TypeBeatKeyOutcome.Erase:
-                        return erase(route.Gesture == TypeBeatAction.EraseWord, freshTextPress, time);
+                        return erase(route.Gesture == TypeBeatAction.EraseWord, textKey, time);
 
                     case TypeBeatKeyOutcome.SelectBackToTypo:
-                        return selectBackToTypo(freshTextPress, time);
+                        return selectBackToTypo(textKey, time);
 
                     case TypeBeatKeyOutcome.SkipLine:
-                        return skipLine(freshTextPress, time);
+                        return skipLine(textKey, time);
 
                     case TypeBeatKeyOutcome.NewLine:
-                        return newLine(route.Press.Key == Key.Space, freshTextPress, time);
+                        return newLine(route.Press.Key == Key.Space, textKey, time);
 
                     case TypeBeatKeyOutcome.TypedNewLine:
                         return pressFor(PressPlan.Type, time, route.Press.Key);
@@ -1063,7 +1526,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                     case TypeBeatKeyOutcome.PositionalDigit:
                         TypingKeys.TryPositionalDigit(route.Press.Key, out char digit);
-                        dropPress(true, time);
+                        dropPress(route.Press.Key, time);
                         TypeLatinText(digit.ToString(), time, route.Press.Key);
                         return true;
 
@@ -1083,32 +1546,35 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                     case TypeBeatKeyOutcome.FallThrough:
                     default:
-                        return dropPress(freshTextPress, time);
+                        return dropPress(textKey, time);
                 }
             }
 
             /// <summary>A backspace, plain or by word (<paramref name="word"/>), on a play that has something to erase. Swallowed.</summary>
-            private bool erase(bool word, bool freshTextPress, double time)
+            private bool erase(bool word, Key? textKey, double time)
             {
-                // Repeat honoured: hold to erase, monkeytype-style. Only an erase that actually
-                // changed state is recorded.
+                // Held down it repeats (see repeatHeldErase), monkeytype-style. Only an erase that
+                // actually changed state is recorded.
                 //
-                // The ERASE WORD binding takes the whole word (backlog 182). A live SELECTION
+                // The ERASE WORD binding takes the whole word (backlog 182), and with no word before the
+                // caret on its line it is a plain backspace, which goes back up a line. A live SELECTION
                 // takes precedence over either width: an erase key over one collapses it and
                 // types nothing, which is the same mass erase a letter would do before landing.
                 if (!collapseSelection(time))
                 {
-                    if (word)
-                        eraseBackTo(engine.WordBackspaceTarget, time);
+                    int target = word ? engine.WordBackspaceTarget : engine.CaretIndex;
+
+                    if (engine.CaretIndex > target || (word && engine.JapanesePending.Length > 0))
+                        eraseBackTo(target, time);
                     else if (engine.ProcessBackspace())
                         record(TypeBeatReplayFrame.BACKSPACE, time);
                 }
 
-                return dropPress(freshTextPress, time, true);
+                return dropPress(textKey, time, true);
             }
 
             /// <summary>The select-back-to-typo gesture. Swallowed, effective or not.</summary>
-            private bool selectBackToTypo(bool freshTextPress, double time)
+            private bool selectBackToTypo(Key? textKey, double time)
             {
                 // Offer the run back to the earliest unfixed mistake for retyping. NOT gated on
                 // AllowWrongInput. The query itself is the gate: it answers -1 when there is
@@ -1125,11 +1591,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (anchor >= 0)
                     playfield.applyRetypeSelection(new RetypeSelection(engine.ActiveLineIndex, anchor, engine.CaretIndex));
 
-                return dropPress(freshTextPress, time, true);
+                return dropPress(textKey, time, true);
             }
 
             /// <summary>The line skip gesture. Swallowed only when it was effective.</summary>
-            private bool skipLine(bool freshTextPress, double time)
+            private bool skipLine(Key? textKey, double time)
             {
                 // GIVE UP THE REST OF THE LINE (backlog 241). One engine call, which parks the
                 // caret past the last cell and lets the roll or the snap carry it onward; the
@@ -1147,10 +1613,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 // parked (or on a line typed out) the engine no-ops and the press falls through
                 // to its global binding, which is what it did before this gesture existed.
                 if (!engine.ProcessEnter(time))
-                    return dropPress(freshTextPress, time);
+                    return dropPress(textKey, time);
 
                 record(TypeBeatReplayFrame.ENTER, time);
-                return dropPress(freshTextPress, time, true);
+                return dropPress(textKey, time, true);
             }
 
             /// <summary>
@@ -1158,15 +1624,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// Enter, through the same engine entry point the replay feed uses for it. Swallowed when
             /// the engine took it; a press the entry window has not opened for falls through.
             /// </summary>
-            private bool newLine(bool space, bool freshTextPress, double time)
+            private bool newLine(bool space, Key? textKey, double time)
             {
                 if (space ? engine.ProcessKey(' ', time) : engine.ProcessEnter(time))
                 {
                     record(space ? ' ' : TypeBeatReplayFrame.ENTER, time);
-                    return dropPress(freshTextPress, time, true);
+                    return dropPress(textKey, time, true);
                 }
 
-                return dropPress(freshTextPress, time);
+                return dropPress(textKey, time);
             }
 
             /// <summary>
@@ -1174,10 +1640,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// its commit is claimed and discarded rather than left for the next press. Returns
             /// <paramref name="handled"/>, the key's own answer.
             /// </summary>
-            private bool dropPress(bool freshTextPress, double time, bool handled = false)
+            private bool dropPress(Key? textKey, double time, bool handled = false)
             {
-                if (freshTextPress)
-                    pressFor(PressPlan.Drop, time);
+                if (textKey is Key key)
+                    pressFor(PressPlan.Drop, time, key);
 
                 return handled;
             }

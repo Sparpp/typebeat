@@ -392,15 +392,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             bool legacy = TypeBeatModPolyglot.LegacyJapaneseSpacesFor(replay);
             bool legacyReadings = TypeBeatModPolyglot.LegacyJapaneseReadingsFor(replay);
             bool legacyAlignment = TypeBeatModPolyglot.LegacyJapaneseAlignmentFor(replay);
+            bool legacySyllables = TypeBeatModPolyglot.LegacyJapaneseSyllablesFor(replay);
 
             foreach (var line in lineObjects)
             {
-                if ((line.LegacyJapaneseSpaces == legacy && line.LegacyJapaneseReadings == legacyReadings && line.LegacyJapaneseAlignment == legacyAlignment) || !JapaneseReading.IsJapanese(line.PolyglotLanguage))
+                if ((line.LegacyJapaneseSpaces == legacy && line.LegacyJapaneseReadings == legacyReadings && line.LegacyJapaneseAlignment == legacyAlignment
+                     && line.LegacyJapaneseSyllables == legacySyllables) || !JapaneseReading.IsJapanese(line.PolyglotLanguage))
                     continue;
 
                 line.LegacyJapaneseSpaces = legacy;
                 line.LegacyJapaneseReadings = legacyReadings;
                 line.LegacyJapaneseAlignment = legacyAlignment;
+                line.LegacyJapaneseSyllables = legacySyllables;
                 line.ApplyDefaults(playable.ControlPointInfo, playable.Difficulty);
             }
         }
@@ -465,7 +468,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             bool spaceless = mods.Any(m => m is TypeBeatModSpaceless);
 
             var engine = new TypingEngine(lyricBeatmap, literate, polyglot, polyglot ? TypeBeatModPolyglot.LanguageFor(playable) : null, legacyJapaneseSpaces, shorthand, spaceless,
-                legacyJapaneseAlignment: polyglot && lineObjects.Any(h => h.LegacyJapaneseAlignment))
+                legacyJapaneseAlignment: polyglot && lineObjects.Any(h => h.LegacyJapaneseAlignment),
+                legacyJapaneseSyllables: polyglot && lineObjects.Any(h => h.LegacyJapaneseSyllables))
             {
                 // The Japanese authored reading era starts on the nested objects' stamp, as the live factory's does.
                 JapaneseAuthoredReadings = !(polyglot && lineObjects.Any(h => h.LegacyJapaneseReadings)),

@@ -38,7 +38,12 @@ namespace typebeat.Game.Screens.Edit.Setup
         /// </summary>
         private string shownLanguageIDs = string.Empty;
 
+        /// <summary>The map's texts as the boxes last read or wrote them, so the per-frame undo follow notices a change made elsewhere.</summary>
+        private MetadataTexts shownTexts;
+
         private bool reloading;
+
+        /// <summary>Whether the boxes changed the map since it was last saved as an undo state.</summary>
         private bool dirty;
 
         public override LocalisableString Title => EditorSetupStrings.MetadataHeader;
@@ -102,6 +107,7 @@ namespace typebeat.Game.Screens.Edit.Setup
             if (working.Value.BeatmapSetInfo.Beatmaps.Count <= 1)
                 return;
 
+            ResourcesSection.FinishSiblingGainSaves();
             applyMetadata();
 
             var set = working.Value.BeatmapSetInfo;
@@ -119,6 +125,8 @@ namespace typebeat.Game.Screens.Edit.Setup
                 b.Metadata.Title = source.Title;
                 b.Metadata.Source = source.Source;
                 b.Metadata.Tags = source.Tags;
+                // The server takes a set only when every difficulty names the same creator.
+                b.Metadata.Author = source.Author.DeepClone();
                 // Language is a property of the SONG, so it can never legitimately differ between
                 // difficulties of one set (and the website reads it off the primary difficulty
                 // only), which makes it a natural member of this sync.
@@ -156,19 +164,15 @@ namespace typebeat.Game.Screens.Edit.Setup
             if (string.IsNullOrEmpty(ArtistTextBox.Current.Value))
                 ScheduleAfterChildren(() => GetContainingFocusManager()!.ChangeFocus(ArtistTextBox));
 
-            ArtistTextBox.Current.BindValueChanged(artist => transferIfRomanised(artist.NewValue, RomanisedArtistTextBox));
-            TitleTextBox.Current.BindValueChanged(title => transferIfRomanised(title.NewValue, RomanisedTitleTextBox));
+            ArtistTextBox.Current.BindValueChanged(artist => transferRomanised(artist, RomanisedArtistTextBox));
+            TitleTextBox.Current.BindValueChanged(title => transferRomanised(title, RomanisedTitleTextBox));
 
             foreach (var item in Children.OfType<FormTextBox>())
             {
                 // Apply immediately on any change to ensure that if the user hits Ctrl+S after making a change (without committing)
                 // it will still apply to the beatmap.
                 item.Current.BindValueChanged(_ => applyMetadata());
-                item.OnCommit += (_, newText) =>
-                {
-                    if (newText && dirty)
-                        Beatmap.SaveState();
-                };
+                item.OnCommit += (_, _) => CommitPendingText();
             }
 
             // The loop above only reaches FormTextBoxes, so the dropdown needs its own hookup. It
@@ -180,13 +184,23 @@ namespace typebeat.Game.Screens.Edit.Setup
                     return;
 
                 applyMetadata();
-                Beatmap.SaveState();
+                CommitPendingText();
             });
 
-            if (editor != null)
-                editor.Saved += () => dirty = false;
-
             updateReadOnlyState();
+        }
+
+        /// <summary>
+        /// Makes what was typed an undo state, which leaves the box focused. Without one, undoing a later edit goes back to
+        /// before the text was typed, even when it has been saved to the file since.
+        /// </summary>
+        public void CommitPendingText()
+        {
+            if (!dirty)
+                return;
+
+            dirty = false;
+            Beatmap.SaveState();
         }
 
         protected override void UpdateAfterChildren()
@@ -201,12 +215,18 @@ namespace typebeat.Game.Screens.Edit.Setup
                 showLanguages();
                 reloading = false;
             }
+
+            // The texts follow it too, the box being typed in included: the map no longer has what it shows, and the next
+            // change to any box writes all of them back.
+            if (shownTexts != currentTexts())
+                reloadMetadata();
         }
 
-        private void transferIfRomanised(string value, FormTextBox target)
+        /// <summary>The romanised box follows the original until the mapper types a romanisation of their own into it.</summary>
+        private void transferRomanised(ValueChangedEvent<string> original, FormTextBox target)
         {
-            if (MetadataUtils.IsRomanised(value))
-                target.Current.Value = value;
+            if (MetadataUtils.IsRomanised(original.NewValue) || string.IsNullOrEmpty(target.Current.Value) || target.Current.Value == romanised(original.OldValue))
+                target.Current.Value = romanised(original.NewValue);
 
             updateReadOnlyState();
         }
@@ -227,13 +247,14 @@ namespace typebeat.Game.Screens.Edit.Setup
             RomanisedTitleTextBox.ReadOnly = false;
 
             ArtistTextBox.Current.Value = !string.IsNullOrEmpty(metadata.ArtistUnicode) ? metadata.ArtistUnicode : metadata.Artist;
-            RomanisedArtistTextBox.Current.Value = !string.IsNullOrEmpty(metadata.Artist) ? metadata.Artist : MetadataUtils.StripNonRomanisedCharacters(metadata.ArtistUnicode);
+            RomanisedArtistTextBox.Current.Value = romanised(!string.IsNullOrEmpty(metadata.Artist) ? metadata.Artist : metadata.ArtistUnicode);
             TitleTextBox.Current.Value = !string.IsNullOrEmpty(metadata.TitleUnicode) ? metadata.TitleUnicode : metadata.Title;
-            RomanisedTitleTextBox.Current.Value = !string.IsNullOrEmpty(metadata.Title) ? metadata.Title : MetadataUtils.StripNonRomanisedCharacters(metadata.TitleUnicode);
+            RomanisedTitleTextBox.Current.Value = romanised(!string.IsNullOrEmpty(metadata.Title) ? metadata.Title : metadata.TitleUnicode);
             creatorTextBox.Current.Value = metadata.Author.Username;
             difficultyTextBox.Current.Value = Beatmap.BeatmapInfo.DifficultyName;
             sourceTextBox.Current.Value = metadata.Source;
             tagsTextBox.Current.Value = metadata.Tags;
+            shownTexts = currentTexts();
             showLanguages();
 
             updateReadOnlyState();
@@ -252,18 +273,47 @@ namespace typebeat.Game.Screens.Edit.Setup
             if (reloading)
                 return;
 
+            Beatmap.Metadata.Artist = romanisedName(RomanisedArtistTextBox, ArtistTextBox, Beatmap.Metadata.Artist, Beatmap.Metadata.ArtistUnicode);
             Beatmap.Metadata.ArtistUnicode = ArtistTextBox.Current.Value;
-            Beatmap.Metadata.Artist = RomanisedArtistTextBox.Current.Value;
+            Beatmap.Metadata.Title = romanisedName(RomanisedTitleTextBox, TitleTextBox, Beatmap.Metadata.Title, Beatmap.Metadata.TitleUnicode);
             Beatmap.Metadata.TitleUnicode = TitleTextBox.Current.Value;
-            Beatmap.Metadata.Title = RomanisedTitleTextBox.Current.Value;
             Beatmap.Metadata.Author.Username = creatorTextBox.Current.Value;
             Beatmap.BeatmapInfo.DifficultyName = difficultyTextBox.Current.Value;
             Beatmap.Metadata.Source = sourceTextBox.Current.Value;
             Beatmap.Metadata.Tags = tagsTextBox.Current.Value;
             Beatmap.Metadata.Languages = languageDropdown.SelectedValues.Value;
             shownLanguageIDs = Beatmap.Metadata.LanguageIDs;
+            shownTexts = currentTexts();
 
             dirty = true;
+        }
+
+        private MetadataTexts currentTexts() => new MetadataTexts(Beatmap.Metadata.ArtistUnicode, Beatmap.Metadata.Artist, Beatmap.Metadata.TitleUnicode, Beatmap.Metadata.Title,
+            Beatmap.Metadata.Author.Username, Beatmap.BeatmapInfo.DifficultyName, Beatmap.Metadata.Source, Beatmap.Metadata.Tags);
+
+        private readonly record struct MetadataTexts(string ArtistUnicode, string Artist, string TitleUnicode, string Title, string Creator, string DifficultyName, string Source, string Tags);
+
+        /// <summary>
+        /// What a romanised box shows for <paramref name="name"/>. The box takes ASCII only and would drop the other letters, so a name
+        /// that has no romanised spelling leaves it empty.
+        /// </summary>
+        private static string romanised(string name)
+        {
+            string text = MetadataUtils.Romanise(name);
+            return MetadataUtils.IsRomanised(text) ? text : string.Empty;
+        }
+
+        /// <summary>
+        /// The romanised name to store. An import can store one that is not romanised: while both boxes are left alone it stays as it is,
+        /// the same in every difficulty, and an empty box means the original name.
+        /// </summary>
+        private static string romanisedName(FormTextBox box, FormTextBox original, string stored, string storedOriginal)
+        {
+            if (string.IsNullOrWhiteSpace(box.Current.Value))
+                return original.Current.Value;
+
+            bool untouched = box.Current.Value == romanised(stored) && original.Current.Value == (string.IsNullOrEmpty(storedOriginal) ? stored : storedOriginal);
+            return untouched ? stored : box.Current.Value;
         }
 
         private partial class FormRomanisedTextBox : FormTextBox

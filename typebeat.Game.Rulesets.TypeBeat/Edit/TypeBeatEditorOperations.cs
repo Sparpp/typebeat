@@ -26,18 +26,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// moves before 0, preserving all relative timing. This is distinct from the player-side
         /// LyricOffsetMs preference, which never touches the map.
         /// </summary>
-        public static void ShiftAllTimes(EditorBeatmap editorBeatmap, double deltaMs)
+        /// <returns>How far everything moved, in ms: 0 when it could not move.</returns>
+        public static double ShiftAllTimes(EditorBeatmap editorBeatmap, double deltaMs)
         {
             var objects = editorBeatmap.HitObjects.OfType<TypeBeatHitObject>().ToList();
 
             if (objects.Count == 0 || deltaMs == 0)
-                return;
+                return 0;
 
             double earliest = objects.Min(o => o.Line.StartTime);
             double applied = Math.Max(deltaMs, -earliest);
 
             if (applied == 0)
-                return;
+                return 0;
 
             editorBeatmap.BeginChange();
 
@@ -49,6 +50,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             ReviewEditLog.Shifted(editorBeatmap, applied);
             editorBeatmap.EndChange();
+            return applied;
         }
 
         /// <summary>Returns a copy of <paramref name="line"/> with all times moved by <paramref name="deltaMs"/>.</summary>
@@ -88,6 +90,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>
         /// Replaces every hit object with fresh ones built from <paramref name="lines"/> (e.g. the
         /// output of an in-editor re-alignment). Wrapped in one transaction so it is a single undo.
+        /// A hold no longer playable at its word's new times is dropped, as every other edit drops it.
         /// </summary>
         public static void ReplaceLines(EditorBeatmap editorBeatmap, IReadOnlyList<LyricLine> lines, TimingGranularity granularity)
         {
@@ -102,7 +105,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 {
                     StartTime = lines[i].StartTime,
                     LineIndex = i,
-                    Line = lines[i],
+                    Line = withoutUnplayableHolds(lines[i]),
                     Granularity = granularity,
                 });
             }
@@ -213,16 +216,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 SealGraceMs = sealGrace ?? line.SealGraceMs,
                 Estimated = line.Estimated,
                 Original = originals.HasValue ? originals.Value.Original : line.Original,
-                UnromanisedWords = clampPending(originals.HasValue ? originals.Value.Pending : line.UnromanisedWords, newUnits.Count),
+                UnromanisedWords = clampPending(originals.HasValue ? originals.Value.Pending : line.UnromanisedWords, newUnits.Count,
+                    newStart, Math.Max(newStart, newEnd + (sealGrace ?? line.SealGraceMs))),
                 BackingVocals = BackingVocals.Fit(backing ?? line.BackingVocals, newStart, newEnd),
             };
         }
 
-        /// <summary>Unromanised words with every position clamped into 0..<paramref name="unitCount"/> (backlog 330).</summary>
-        private static IReadOnlyList<UnromanisedWord> clampPending(IReadOnlyList<UnromanisedWord> pending, int unitCount)
-            => pending.Count == 0 || pending.All(w => w.Position <= unitCount)
+        /// <summary>
+        /// Unromanised words with every position clamped into 0..<paramref name="unitCount"/> (backlog 330) and every time into
+        /// the line, its closing grace included: the loader closes a line later for a word that is sung past its end.
+        /// </summary>
+        private static IReadOnlyList<UnromanisedWord> clampPending(IReadOnlyList<UnromanisedWord> pending, int unitCount, double start, double end)
+            => pending.Count == 0 || pending.All(w => w.Position <= unitCount && w.StartTime >= start && w.EndTime <= end)
                 ? pending
-                : pending.Select(w => w with { Position = Math.Min(w.Position, unitCount) }).ToArray();
+                : pending.Select(w => w with
+                {
+                    Position = Math.Min(w.Position, unitCount),
+                    StartTime = Math.Clamp(w.StartTime, start, end),
+                    EndTime = Math.Clamp(w.EndTime, start, end),
+                }).ToArray();
 
         /// <summary>
         /// The ORIGINALS (backlog 330) of the part of <paramref name="line"/> holding units
@@ -535,7 +547,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // so it must stay within [singEnd, singEnd + tail] or the reload clamps it differently
             // than the editor showed. It follows the sung end with the tail it already had
             // (backlog 336), the same derivation a word-timed last line gets.
-            double newEnd = isLast ? lastLineEnd(line, newSingEnd, singEndMax) : line.EndTime;
+            double newEnd = isLast ? lastLineEnd(line, newSingEnd, singEndMax, line.BackingVocals) : line.EndTime;
 
             editorBeatmap.BeginChange();
             setLine(editorBeatmap, hitObject, rebuild(line,
@@ -995,7 +1007,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 if (JapaneseReading.IsJapanese(language))
                 {
-                    var linked = Import.OriginalLyricGenerator.MatchWords(hitObject.Line, sourceText, typebeat.Game.Beatmaps.BeatmapLanguage.Japanese);
+                    var linked = Import.OriginalLyricGenerator.MatchWords(Import.JapaneseImport.AsRead(hitObject.Line), sourceText, typebeat.Game.Beatmaps.BeatmapLanguage.Japanese);
                     if (linked.Any(o => o != null)
                         && string.Concat(linked.Select((o, i) => o ?? hitObject.Line.Units[i].Text)) == string.Concat(sourceText.Split(' ')))
                         return SetLineOriginal(editorBeatmap, hitObject, rawUserText);
@@ -1276,7 +1288,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 wordCountChanged |= originals.Pending.Count > 0 || line.UnromanisedWords.Count > 0;
             }
             else
-                candidate = rebuild(line, rawText: normalized, units: units);
+                candidate = rebuild(line, rawText: normalized, units: units,
+                    originals: tokens.Length != line.Units.Count ? (line.Original, replacedPending(line.UnromanisedWords, units, carriedFrom)) : null);
 
             candidate = normalizeOriginalSubdivisions(editorBeatmap, candidate);
             editorBeatmap.BeginChange();
@@ -1333,6 +1346,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             syncGranularity(editorBeatmap, keepAuthoredWords: true);
             editorBeatmap.EndChange();
         }
+
+        /// <summary>
+        /// Unromanised words at their places among <paramref name="units"/>, a text commit's words, each naming the word it was
+        /// in <paramref name="carriedFrom"/> (null for a new one): still between the kept words they stood between, and by time
+        /// among the new words there.
+        /// </summary>
+        private static IReadOnlyList<UnromanisedWord> replacedPending(IReadOnlyList<UnromanisedWord> pending, IReadOnlyList<TimedUnit> units, int?[] carriedFrom)
+            => pending.Select(word =>
+            {
+                int position = Array.FindLastIndex(carriedFrom, old => old < word.Position) + 1;
+                int next = Array.FindIndex(carriedFrom, old => old >= word.Position);
+
+                while (position < (next < 0 ? units.Count : next) && units[position].StartTime < word.StartTime)
+                    position++;
+
+                return word with { Position = position };
+            }).ToArray();
 
         /// <summary>
         /// Carries word objects across a text commit that rebuilt the units: words are matched by the
@@ -1394,7 +1424,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// own, and a demotion would risk dropping the map's words[] with it).
         /// </summary>
         private static IReadOnlyList<TimedUnit> applyPipes(IReadOnlyList<TimedUnit> source, string[] tokens,
-                                                           IReadOnlyList<IReadOnlyList<int>> pipes, out bool authored, IReadOnlyList<TimedUnit>? previous = null)
+                                                           IReadOnlyList<IReadOnlyList<int>> pipes, out bool authored, IReadOnlyList<TimedUnit>? previous = null,
+                                                           bool wholeWordCuts = false)
         {
             bool any = false;
 
@@ -1438,7 +1469,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // A changed pipe count adds/removes individual cuts on the same spelling. Match
                 // surviving character cuts to their authored times, then divide only the new gaps.
                 if (pipesChanged && tokens[i] == u.Text && wordPipes.Count != PausedWord.Cuts(u, u.StartTime, u.EndTime).Count
-                    && withChangedPipeCount(u, wordPipes) is TimedUnit changed)
+                    && withChangedPipeCount(u, wordPipes, wholeWordCuts) is TimedUnit changed)
                 {
                     any = true;
                     return changed;
@@ -1454,7 +1485,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 if (u.Pauses.Count > 0 && tokens[i] == u.Text)
                     return withPipeAuthoredCuts(u, tokens[i], wordPipes);
 
-                if (u.SyllableBoundaries.Count == 0 && wordPipes.Count > 0
+                // Another word typed over a divided one with another number of dividers, none of which it can keep, is divided
+                // where they were typed, as a word that had none is.
+                if (wordPipes.Count > 0
+                    && (u.SyllableBoundaries.Count == 0 || (tokens[i] != u.Text && u.Pauses.Count == 0 && wordPipes.Count != u.SyllableBoundaries.Count))
                     && SplitMarkers.Authored(tokens[i], u.StartTime, u.EndTime, wordPipes) is (double[] boundaries, int[] splits))
                 {
                     any = true;
@@ -1489,10 +1523,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     SyllableSplits = splitsFromPipes(tokens[i], u.SyllableBoundaries.Count + 1, u.SyllableSplits, wordPipes),
                     Pauses = carryPausesAcrossText(u, tokens[i]),
                 };
-            }).Select((unit, i) => OriginalLyricSubdivisions.CarryExplicit(source[i], unit)).ToArray();
+            }).Select((unit, i) => OriginalLyricSubdivisions.CarryExplicit(source[i], withKeptHolds(source[i], unit))).ToArray();
 
             authored = any;
             return units;
+        }
+
+        /// <summary>
+        /// <paramref name="retyped"/> with the holds of <paramref name="word"/> whose letter is in the beginning or the end that both spellings
+        /// share (a capital is the same letter), as long as the new word can play them. Every other hold is gone with its letter.
+        /// </summary>
+        private static TimedUnit withKeptHolds(TimedUnit word, TimedUnit retyped)
+        {
+            string old = word.Text, text = retyped.Text;
+
+            if (word.Objects.Holds.Count == 0 || retyped.Objects.Holds.Count > 0 || old == text)
+                return retyped;
+
+            int shorter = Math.Min(old.Length, text.Length);
+            int beginning = 0, end = 0;
+
+            while (beginning < shorter && sameLetter(old[beginning], text[beginning]))
+                beginning++;
+
+            while (end < shorter - beginning && sameLetter(old[^(end + 1)], text[^(end + 1)]))
+                end++;
+
+            var holds = word.Objects.Holds.Where(h => h.Char < beginning || h.Char >= old.Length - end)
+                            .Select(h => h.Char < beginning ? h : h with { Char = h.Char + text.Length - old.Length }).ToArray();
+
+            var kept = HeldWord.UsableHolds(retyped.WithObjects(retyped.Objects with { Holds = holds }));
+            return kept.Count == 0 ? retyped : retyped.WithObjects(retyped.Objects with { Holds = kept });
+
+            static bool sameLetter(char a, char b) => char.ToLowerInvariant(a) == char.ToLowerInvariant(b);
         }
 
         /// <summary>
@@ -1672,13 +1735,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             };
         }
 
-        /// <summary>Changes the cut count while keeping surviving cuts and authored breaths in place.</summary>
-        private static TimedUnit? withChangedPipeCount(TimedUnit unit, IReadOnlyList<int> pipes)
+        /// <summary>
+        /// Changes the cut count while keeping surviving cuts and authored breaths in place. <paramref name="wholeWordCuts"/>
+        /// is for pipes that come from the original text, whose cuts are those of the whole word, rests or not.
+        /// </summary>
+        private static TimedUnit? withChangedPipeCount(TimedUnit unit, IReadOnlyList<int> pipes, bool wholeWordCuts = false)
         {
             if (pipes.Count > 0 && !SyllableSegments.IsAuthoredValid(unit.Text, pipes.Count + 1, pipes))
                 return null;
 
-            var currentSplits = SyllableSegments.SplitsFor(unit);
+            var currentSplits = wholeWordCuts ? SyllableSegments.SplitsFor(unit) : ShownSplits(unit);
             var timesBySplit = new Dictionary<int, double>();
 
             for (int i = 0; i < currentSplits.Count && i < unit.SyllableBoundaries.Count; i++)
@@ -1803,46 +1869,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (n == 0)
                 return null;
 
-            // lcs[i, j]: the longest common subsequence of old[i..] and tokens[j..].
-            int[,] lcs = new int[n + 1, m + 1];
-
-            for (int i = n - 1; i >= 0; i--)
-            {
-                for (int j = m - 1; j >= 0; j--)
-                    lcs[i, j] = old[i].Text == tokens[j] ? lcs[i + 1, j + 1] + 1 : Math.Max(lcs[i + 1, j], lcs[i, j + 1]);
-            }
-
-            if (lcs[0, 0] == 0)
+            if (alignWords(old.Select(u => u.Text).ToArray(), tokens) is not { } steps)
                 return null;
-
-            // Equal text on the diagonal is always an optimal step of the recurrence above.
-            bool keeps(int i, int j) => i < n && j < m && old[i].Text == tokens[j];
 
             var result = new List<TimedUnit>(m);
             // The next kept word as a head insertion left it (its first half given up), if it did.
             TimedUnit? halvedFollower = null;
-            int oi = 0, ni = 0;
 
-            while (oi < n || ni < m)
+            // The run: old words oi..oe-1 go, new words ni..ne-1 arrive.
+            foreach (var (oi, oe, ni, ne, kept) in steps)
             {
-                if (keeps(oi, ni))
+                if (kept)
                 {
                     result.Add(halvedFollower ?? old[oi]);
                     halvedFollower = null;
-                    oi++;
-                    ni++;
                     continue;
-                }
-
-                // The run: old words oi..oe-1 go, new words ni..ne-1 arrive.
-                int oe = oi, ne = ni;
-
-                while ((oe < n || ne < m) && !keeps(oe, ne))
-                {
-                    if (oe < n && (ne >= m || lcs[oe + 1, ne] >= lcs[oe, ne + 1]))
-                        oe++;
-                    else
-                        ne++;
                 }
 
                 int arriving = ne - ni;
@@ -1884,12 +1925,56 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     foreach (var u in LrcParser.InterpolateUnits(string.Join(' ', tokens[ni..ne]), start, end))
                         result.Add(placedWord(u.Text, u.StartTime, u.EndTime));
                 }
+            }
 
+            return result.Count == m ? result : null;
+        }
+
+        /// <summary>One step from a line's old words to its new ones: a single kept word, or a run of changes between two kept ones.</summary>
+        private readonly record struct WordStep(int OldStart, int OldEnd, int NewStart, int NewEnd, bool Kept);
+
+        /// <summary>The steps from <paramref name="old"/> to <paramref name="tokens"/> by their longest common subsequence, or null when no word is kept.</summary>
+        private static List<WordStep>? alignWords(string[] old, string[] tokens)
+        {
+            int n = old.Length, m = tokens.Length;
+
+            // lcs[i, j]: the longest common subsequence of old[i..] and tokens[j..].
+            int[,] lcs = new int[n + 1, m + 1];
+
+            for (int i = n - 1; i >= 0; i--)
+            {
+                for (int j = m - 1; j >= 0; j--)
+                    lcs[i, j] = old[i] == tokens[j] ? lcs[i + 1, j + 1] + 1 : Math.Max(lcs[i + 1, j], lcs[i, j + 1]);
+            }
+
+            if (lcs[0, 0] == 0)
+                return null;
+
+            // Equal text on the diagonal is always an optimal step of the recurrence above.
+            bool keeps(int i, int j) => i < n && j < m && old[i] == tokens[j];
+
+            var steps = new List<WordStep>();
+            int oi = 0, ni = 0;
+
+            while (oi < n || ni < m)
+            {
+                bool kept = keeps(oi, ni);
+                int oe = kept ? oi + 1 : oi, ne = kept ? ni + 1 : ni;
+
+                while (!kept && (oe < n || ne < m) && !keeps(oe, ne))
+                {
+                    if (oe < n && (ne >= m || lcs[oe + 1, ne] >= lcs[oe, ne + 1]))
+                        oe++;
+                    else
+                        ne++;
+                }
+
+                steps.Add(new WordStep(oi, oe, ni, ne, kept));
                 oi = oe;
                 ni = ne;
             }
 
-            return result.Count == m ? result : null;
+            return steps;
         }
 
         /// <summary>
@@ -2320,17 +2405,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <see cref="MIN_WORD_SPAN_MS"/> pieces): null.</item>
         /// </list>
         /// </summary>
-        private static Carve? carveAfter(TimedUnit anchor, double wall, int count)
+        private static Carve? carveAfter(TimedUnit anchor, double wall, int count, double least = MIN_WORD_SPAN_MS)
         {
             double span = anchor.EndTime - anchor.StartTime;
             double gap = wall - anchor.EndTime;
 
-            if (gap >= MIN_WORD_SPAN_MS * count)
-                return new Carve(anchor.EndTime, anchor.EndTime + Math.Min(gap, Math.Max(MIN_WORD_SPAN_MS, span) * count), anchor);
+            if (gap >= least * count)
+                return new Carve(anchor.EndTime, anchor.EndTime + Math.Min(gap, Math.Max(least, span) * count), anchor);
 
             // The half given up must hold every new word at the minimum, and the half kept is the
             // same width, so both sides stay at or above it.
-            if (span >= 2 * MIN_WORD_SPAN_MS * count)
+            if (span >= 2 * least * count)
             {
                 double mid = (anchor.StartTime + anchor.EndTime) / 2;
                 return new Carve(mid, anchor.EndTime, retime(anchor, anchor.StartTime, mid));
@@ -2347,15 +2432,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// its END, against the follower and capped at the follower's duration per word; otherwise
         /// the follower gives up its FIRST half.
         /// </summary>
-        private static Carve? carveBefore(TimedUnit follower, double floor, int count)
+        private static Carve? carveBefore(TimedUnit follower, double floor, int count, double least = MIN_WORD_SPAN_MS)
         {
             double span = follower.EndTime - follower.StartTime;
             double gap = follower.StartTime - floor;
 
-            if (gap >= MIN_WORD_SPAN_MS * count)
-                return new Carve(follower.StartTime - Math.Min(gap, Math.Max(MIN_WORD_SPAN_MS, span) * count), follower.StartTime, follower);
+            if (gap >= least * count)
+                return new Carve(follower.StartTime - Math.Min(gap, Math.Max(least, span) * count), follower.StartTime, follower);
 
-            if (span >= 2 * MIN_WORD_SPAN_MS * count)
+            if (span >= 2 * least * count)
             {
                 double mid = (follower.StartTime + follower.EndTime) / 2;
                 return new Carve(follower.StartTime, mid, retime(follower, mid, follower.EndTime));
@@ -2432,6 +2517,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         public static int WordCount(LyricLine line) => line.RawText.Length == 0 ? 0 : line.RawText.Split(' ').Length;
 
         /// <summary>
+        /// Whether <paramref name="line"/> without the words at <paramref name="removed"/> would hold no letter to type, only
+        /// a lone dash say. The map's reader drops such a line, as it does a wordless one, unless it still waits for a romanisation.
+        /// </summary>
+        public static bool LeavesNothingToType(LyricLine line, IReadOnlyList<int> removed)
+            => nothingToType(line, line.RawText.Split(' ').Where((_, i) => !removed.Contains(i)));
+
+        private static bool nothingToType(LyricLine line, IEnumerable<string> tokens)
+            => line.UnromanisedWords.Count == 0 && TimingJsonLoader.YieldsNoCells(string.Join(' ', tokens));
+
+        /// <summary>
         /// Removes several words of one line as a SINGLE undo step: <see cref="RemoveWord"/> per
         /// index, highest first so the pending ones stay addressable as the word list shrinks.
         /// Indices that <see cref="RemoveWord"/> refuses (out of range, or the line's last surviving
@@ -2488,7 +2583,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // The EFFECTIVE split: the authored one where there is one, the syllabifier's answer
             // otherwise. It has to name every boundary for the cut to have a character to live
             // between, which is exactly the case this operation needs.
-            var splits = SyllableSegments.SplitsFor(unit);
+            var splits = ShownSplits(unit);
 
             if (splits.Count != unit.SyllableBoundaries.Count)
                 return false;
@@ -2539,9 +2634,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 }
             }
 
-            // Holds follow the half their character lands in; a hold straddling the boundary is dropped.
+            // Holds follow the half their character lands in; a hold straddling the boundary is dropped. The
+            // second word's first letter is held from the word's start, wherever its hold started before.
             var firstHolds = unit.Objects.Holds.Where(h => h.Char < cut && h.EndTime <= boundary).ToArray();
-            var secondHolds = unit.Objects.Holds.Where(h => h.Char >= cut && h.StartTime >= boundary).Select(h => h with { Char = h.Char - cut }).ToArray();
+            var secondHolds = unit.Objects.Holds.Where(h => h.Char >= cut && h.StartTime >= boundary)
+                                  .Select(h => (h.Char == cut ? HoldPlacement.Respanned(h, boundary, h.EndTime) : h) with { Char = h.Char - cut }).ToArray();
 
 
             var units = line.Units.ToList();
@@ -2601,6 +2698,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
+        /// The character cut of each subdivision of <paramref name="unit"/> as the strip and the line box show it. A word
+        /// with rests is cut stretch by stretch (<see cref="Gameplay.PausedWord"/>), which can part it at other letters
+        /// than its whole text would be.
+        /// </summary>
+        internal static IReadOnlyList<int> ShownSplits(TimedUnit unit)
+        {
+            if (unit.SyllableBoundaries.Count > 0 && Gameplay.PausedWord.Of(unit.Text, unit.StartTime, unit.EndTime, unit) is Gameplay.PausedWord.Cut paused)
+            {
+                int[] cuts = paused.Pieces.SelectMany(p => p.Cuts).ToArray();
+
+                if (cuts.Length == unit.SyllableBoundaries.Count)
+                    return cuts;
+            }
+
+            return SyllableSegments.SplitsFor(unit);
+        }
+
+        /// <summary>
         /// The subdivision cuts a <see cref="SplitWord"/> side keeps: <c>splits[from..to]</c> rebased
         /// by <paramref name="shift"/> and kept only when that is a VALID authored split of
         /// <paramref name="token"/> that the syllabifier would not have answered anyway. A subset that
@@ -2635,18 +2750,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>
         /// Whether <see cref="SplitLine"/> would split the line before <paramref name="firstUnitOfSecondLine"/>:
         /// an inner word of a line whose tokens and words are in step, with both halves at least
-        /// <see cref="MIN_SPAN_MS"/> long.
+        /// <see cref="MIN_SPAN_MS"/> long and something to type in each.
         /// </summary>
         public static bool CanSplitLine(TypeBeatHitObject hitObject, int firstUnitOfSecondLine)
         {
             var line = hitObject.Line;
 
-            if (firstUnitOfSecondLine <= 0 || firstUnitOfSecondLine >= line.Units.Count || line.RawText.Split(' ').Length != line.Units.Count)
+            if (firstUnitOfSecondLine <= 0 || firstUnitOfSecondLine >= line.Units.Count)
+                return false;
+
+            string[] tokens = line.RawText.Split(' ');
+
+            if (tokens.Length != line.Units.Count)
                 return false;
 
             double boundary = line.Units[firstUnitOfSecondLine].StartTime;
 
-            return boundary - line.StartTime >= MIN_SPAN_MS && line.EndTime - boundary >= MIN_SPAN_MS;
+            return boundary - line.StartTime >= MIN_SPAN_MS && line.EndTime - boundary >= MIN_SPAN_MS
+                                                            && !nothingToType(line, tokens.Take(firstUnitOfSecondLine))
+                                                            && !nothingToType(line, tokens.Skip(firstUnitOfSecondLine));
         }
 
         /// <summary>
@@ -2670,6 +2792,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             double firstSingEnd = Math.Clamp(firstUnits[^1].EndTime, line.StartTime, boundary);
             double secondSingEnd = Math.Max(line.SingEndTime, boundary + MIN_SPAN_MS);
 
+            // Each half's caption is spelled from its words. One that no word is linked to is divided where it
+            // can be matched to them, and stays whole on the first half otherwise.
+            var captioned = line;
+            bool captionWhole = false;
+
+            if (line.Original != null && line.UnromanisedWords.Count == 0 && line.Units.All(u => u.Original == null))
+            {
+                var matched = Import.OriginalLyricGenerator.MatchWords(line, line.Original, editorBeatmap.Metadata.Language);
+                captioned = rebuild(line, units: line.Units.Select((u, i) => LrcParser.WithOriginal(u, matched[i])).ToArray());
+                captionWhole = matched.All(o => o == null);
+            }
+
             editorBeatmap.BeginChange();
 
             setLine(editorBeatmap, hitObject, rebuild(line,
@@ -2678,9 +2812,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 singEnd: firstSingEnd,
                 units: unitsFor(hitObject, firstText, firstUnits, line.StartTime, firstSingEnd, boundary),
                 sealGrace: 0,
-                originals: originalsOfRange(line, 0, firstUnitOfSecondLine, double.NegativeInfinity, boundary),
+                originals: captionWhole ? (line.Original, line.UnromanisedWords) : originalsOfRange(captioned, 0, firstUnitOfSecondLine, double.NegativeInfinity, boundary),
                 // The backing vocals (backlog 445) sung before the cut stay; the rest go with the new line.
-                backing: BackingVocals.Rebase(line.BackingVocals.Where(w => w.StartTime < boundary), line.StartTime, line.EndTime, line.StartTime, boundary)));
+                backing: line.BackingVocals.Where(w => w.StartTime < boundary).ToArray()));
 
             editorBeatmap.Add(new TypeBeatHitObject
             {
@@ -2690,8 +2824,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     start: boundary,
                     singEnd: secondSingEnd,
                     units: unitsFor(hitObject, secondText, secondUnits, boundary, secondSingEnd, line.EndTime),
-                    originals: originalsOfRange(line, firstUnitOfSecondLine, line.Units.Count, boundary, double.PositiveInfinity),
-                    backing: BackingVocals.Rebase(line.BackingVocals.Where(w => w.StartTime >= boundary), line.StartTime, line.EndTime, boundary, line.EndTime)),
+                    originals: originalsOfRange(captioned, firstUnitOfSecondLine, line.Units.Count, boundary, double.PositiveInfinity),
+                    backing: line.BackingVocals.Where(w => w.StartTime >= boundary).ToArray()),
                 Granularity = hitObject.Granularity,
             });
 
@@ -2722,7 +2856,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             editorBeatmap.BeginChange();
 
-            string mergedText = a.RawText + " " + b.RawText;
+            // A line of nothing but unromanised words has no text, and brings no space.
+            string mergedText = joined(a.RawText, b.RawText);
 
             setLine(editorBeatmap, hitObject, new LyricLine
             {
@@ -2735,19 +2870,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 Estimated = a.Estimated || b.Estimated,
                 // The originals (backlog 330) join as the texts do; the second line's unromanised
                 // words move behind the first line's words.
-                Original = a.Original == null && b.Original == null ? null : (a.Original ?? a.RawText) + " " + (b.Original ?? b.RawText),
+                Original = a.Original == null && b.Original == null ? null : joined(a.Original ?? a.RawText, b.Original ?? b.RawText),
                 UnromanisedWords = a.UnromanisedWords.Concat(b.UnromanisedWords.Select(w => w with { Position = w.Position + a.Units.Count })).ToArray(),
-                // Both lines' backing vocals (backlog 445) join, each placed anchor re-expressed against
-                // the joined line so the word still pops up over the same moment of it.
-                BackingVocals = BackingVocals.Fit(
-                    BackingVocals.Rebase(a.BackingVocals, a.StartTime, a.EndTime, a.StartTime, b.EndTime)
-                                 .Concat(BackingVocals.Rebase(b.BackingVocals, b.StartTime, b.EndTime, a.StartTime, b.EndTime)).ToArray(),
-                    a.StartTime, b.EndTime),
+                // Both lines' backing vocals (backlog 445) join, a placed one where it is on the stage.
+                BackingVocals = BackingVocals.Fit(a.BackingVocals.Concat(b.BackingVocals).ToArray(), a.StartTime, b.EndTime),
             });
             editorBeatmap.Remove(next);
 
             renumber(editorBeatmap);
             editorBeatmap.EndChange();
+
+            static string joined(params string[] parts) => string.Join(' ', parts.Where(p => p.Length > 0));
         }
 
         /// <summary>The least span an APPENDED line (one with no following line) is given, see <see cref="AppendSpanFor"/>.</summary>
@@ -2783,6 +2916,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (Typeability.ToDefaultStream(normalized).Length == 0)
                 return null;
+
+            // Around the song's start the strip and the band show time before it, where there is nothing to hear.
+            startTime = Math.Max(0, startTime);
 
             var ordered = orderedLines(editorBeatmap);
 
@@ -2821,14 +2957,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             editorBeatmap.BeginChange();
 
+            IReadOnlyList<BackingVocal> backing = Array.Empty<BackingVocal>();
+
             if (previous != null)
             {
                 var prevLine = previous.Line;
                 double prevSingEnd = Math.Clamp(prevLine.SingEndTime, prevLine.StartTime, startTime);
+
+                // The backing vocals sung from the new line's start on go with it, at their own times, as a split hands them over.
+                backing = BackingVocals.Fit(prevLine.BackingVocals.Where(w => w.StartTime >= startTime).ToArray(), startTime, end);
+
                 setLine(editorBeatmap, previous, rebuild(prevLine,
                     end: startTime,
                     singEnd: prevSingEnd,
-                    units: unitsFor(previous, prevLine.RawText, prevLine.Units, prevLine.StartTime, prevSingEnd, startTime)));
+                    units: unitsFor(previous, prevLine.RawText, prevLine.Units, prevLine.StartTime, prevSingEnd, startTime),
+                    backing: prevLine.BackingVocals.Where(w => w.StartTime < startTime).ToArray()));
             }
 
             var added = new TypeBeatHitObject
@@ -2841,6 +2984,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     EndTime = end,
                     SingEndTime = singEnd,
                     Units = LrcParser.InterpolateUnits(normalized, startTime, singEnd),
+                    BackingVocals = backing,
                 },
                 Granularity = ordered.FirstOrDefault()?.Granularity ?? TimingGranularity.Line,
             };
@@ -3539,7 +3683,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// between - a rest that would overlap or split one of the word's holds (a hold sits inside one sung
         /// stretch, <see cref="HeldWord.ClearOfRest"/>), or a word too short to hold a rest with a character of
         /// room either side.
-        /// Single undo step. Inserting over a rest the word already had replaces it.</para>
+        /// Single undo step. Inserting over a rest the word already had replaces it, and a subdivision at the
+        /// rest's own letter becomes the rest.</para>
         /// </summary>
         /// <param name="editorBeatmap">The map being edited.</param>
         /// <param name="hitObject">The line owning the word.</param>
@@ -3577,6 +3722,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // rest that does nothing is worse than a button that says so.
             if (pauses.Count != unit.Pauses.Count + 1)
                 return null;
+
+            // A divider at the rest's own letter becomes the rest, as in ExtendSubdivisionIntoPause: kept
+            // beside it, it would cut the word a second time one letter over.
+            var splits = ShownSplits(unit);
+            int divider = splits.Count == unit.SyllableBoundaries.Count ? splits.ToList().IndexOf(split) : -1;
+
+            if (divider >= 0)
+            {
+                var kept = SyllableSegments.IsAuthoredValid(unit.Text, unit.SyllableBoundaries.Count + 1, unit.SyllableSplits)
+                    ? unit.SyllableSplits.Where((_, i) => i != divider).ToArray()
+                    : Array.Empty<int>();
+
+                return replaceUnitShape(editorBeatmap, hitObject, unitIndex, unit.SyllableBoundaries.Where((_, i) => i != divider).ToArray(), kept, pauses) ? pause : null;
+            }
 
             // A rest that would overlap or split a hold the word plays is refused too.
             if (!keepsHolds(unit, pauses))
@@ -3654,7 +3813,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return false;
 
             // The consumed divider's own cut, which is what the rest will sit after.
-            var splits = SyllableSegments.SplitsFor(unit);
+            var splits = ShownSplits(unit);
 
             if (splits.Count != unit.SyllableBoundaries.Count)
                 return false;
@@ -3676,6 +3835,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (cellsBefore <= 0 || cellsBefore >= cells)
                 return false;
+
+            // The rest stops short of the divider it is swept towards: one inside a rest would play at another time.
+            if (toTime > fromTime && boundaryIndex + 1 < unit.SyllableBoundaries.Count)
+                toTime = Math.Min(toTime, unit.SyllableBoundaries[boundaryIndex + 1] - MIN_SYLLABLE_MS);
+            else if (toTime < fromTime && boundaryIndex > 0)
+                toTime = Math.Max(toTime, unit.SyllableBoundaries[boundaryIndex - 1] + MIN_SYLLABLE_MS);
 
             // A sweep too short to be a drag is not one, however the clamping below would round it.
             if (Math.Abs(toTime - fromTime) < MIN_SYLLABLE_MS)
@@ -3802,6 +3967,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     lower = Math.Max(lower, hold.EndTime);
                 else if (!moveStart && hold.Char >= pause.SplitChar)
                     upper = Math.Min(upper, hold.StartTime);
+            }
+
+            // Nor over a divider, which would then sit in the silence and play at another time. One already
+            // closer than the spacing only keeps the edge from coming nearer.
+            foreach (double boundary in unit.SyllableBoundaries)
+            {
+                if (moveStart && boundary <= pause.StartTime)
+                    lower = Math.Max(lower, Math.Min(boundary + MIN_SYLLABLE_MS, pause.StartTime));
+                else if (!moveStart && boundary >= pause.EndTime)
+                    upper = Math.Min(upper, Math.Max(boundary - MIN_SYLLABLE_MS, pause.EndTime));
             }
 
             // The word (or the rest's other edge, or its neighbour) leaves no valid slot; no-op rather
@@ -4247,7 +4422,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// overwrite"): with equal word counts each word takes the source word's span; with more
         /// target words than source spans, the leftovers are interpolated across the remaining
         /// sung window; with fewer, surplus spans are dropped. Everything is clamped monotonically
-        /// into the target's window, pasted words become Explicit hand timing, and the whole paste
+        /// into the target's window (the LAST line's grows with its words up to the song's end, as in
+        /// <see cref="PasteLine"/>), pasted words become Explicit hand timing, and the whole paste
         /// is a single undo step.
         ///
         /// <para>SUB-WORD TIMING TRAVELS, and this is the policy for the shapes that do not line up.
@@ -4300,14 +4476,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     continue;
 
                 var source = payload.Lines[broadcast ? 0 : t];
+
+                // A line whose words all wait for their romanisation has no timing to lay down.
+                if (source.Units.Count == 0)
+                    continue;
+
                 var line = target.Line;
 
-                // Sung end rebased into the target's window. For the LAST line the typeable
-                // window is reload-derived as min(song_end, singEnd + tail); apply the same
-                // clamp SetSingEnd uses or the saved map would reopen differently.
+                // Sung end rebased into the target's window, which for the LAST line reaches to the song's end.
                 bool isLast = ordered.Count > 0 && ordered[^1] == target;
-                double singEnd = Math.Clamp(line.StartTime + source.SingEndOffset, line.StartTime + MIN_SPAN_MS, line.EndTime);
-                double end = isLast ? Math.Clamp(line.EndTime, singEnd, singEnd + LAST_LINE_TAIL_MS) : line.EndTime;
+                double wall = isLast ? lastLineCap(editorBeatmap, line) : line.EndTime;
+                double singEnd = Math.Clamp(line.StartTime + source.SingEndOffset, Math.Min(line.StartTime + MIN_SPAN_MS, wall), wall);
 
                 int n = line.Units.Count;
                 int mapped = Math.Min(n, source.Units.Count);
@@ -4324,7 +4503,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 {
                     double from = mapped > 0 ? units[mapped - 1].EndTime : line.StartTime;
                     int remaining = n - mapped;
-                    double to = Math.Min(end, Math.Max(singEnd, from + MIN_WORD_SPAN_MS * remaining));
+                    double to = Math.Min(wall, Math.Max(singEnd, from + MIN_WORD_SPAN_MS * remaining));
 
                     for (int i = 0; i < remaining; i++)
                     {
@@ -4341,13 +4520,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     }
                 }
 
+                var pasted = clampUnits(units, line.StartTime, wall);
+                double end = line.EndTime;
+
+                // The typeable window of the last line is reload-derived as min(song_end, singEnd + tail): the same
+                // clamp SetSingEnd uses, or the saved map would reopen differently. It never gets shorter than that.
+                if (isLast)
+                {
+                    singEnd = pasted.Count > 0 ? Math.Max(singEnd, pasted[^1].EndTime) : singEnd;
+                    end = Math.Max(Math.Clamp(end, singEnd, singEnd + LAST_LINE_TAIL_MS), lastLineEnd(line, singEnd, wall, line.BackingVocals));
+                }
+
                 setLine(editorBeatmap, target, new LyricLine
                 {
                     RawText = line.RawText,
                     StartTime = line.StartTime,
                     EndTime = end,
                     SingEndTime = singEnd,
-                    Units = clampUnits(units, line.StartTime, end),
+                    Units = pasted,
                     SealGraceMs = line.SealGraceMs,
                     Estimated = false, // pasted hand timing is acoustic evidence, same as a drag.
                     Original = line.Original,
@@ -4400,13 +4590,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // A rest has no derived form, so a mismatch drops it outright. UsableRests is the same
             // total validator every other rest writer goes through: it drops one the pasted span or
             // the target word's own spelling cannot hold, and keeps the survivors in order.
-            // A held target keeps its holds and drops the pasted rests.
-            var rests = sameShape && span.Rests != null && target.Objects.Holds.Count == 0
+            var rests = sameShape && span.Rests != null
                 ? (IReadOnlyList<WordPause>)PausedWord.UsableRests(target.Text, start, end,
                     span.Rests.Select(r => new WordPause(lineStart + r.Start, lineStart + r.End, r.SplitChar)))
                 : Array.Empty<WordPause>();
 
-            return new TimedUnit
+            var pasted = withRests(rests);
+
+            // A held word may carry rests, but its holds win: rests that would silence one are not pasted.
+            if (rests.Count > 0 && target.Objects.Holds.Count > 0)
+            {
+                var unrested = withRests(Array.Empty<WordPause>());
+
+                if (HeldWord.UsableHolds(unrested).Except(HeldWord.UsableHolds(pasted)).Any())
+                    return unrested;
+            }
+
+            return pasted;
+
+            TimedUnit withRests(IReadOnlyList<WordPause> pauses) => new TimedUnit
             {
                 Objects = target.Objects.Retimed(target.StartTime, target.EndTime, start, end),
                 Text = target.Text,
@@ -4417,7 +4619,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 Confidence = confidence,
                 SyllableBoundaries = boundaries,
                 SyllableSplits = splits,
-                Pauses = rests,
+                Pauses = pauses,
             };
         }
 
@@ -4463,8 +4665,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             for (int t = 0; t < pairCount; t++)
             {
-                if (editorBeatmap.HitObjects.Contains(targets[t]))
-                    replaceWithCopiedLine(editorBeatmap, targets[t], payload.Lines[broadcast ? 0 : t]);
+                var source = payload.Lines[broadcast ? 0 : t];
+
+                if (source.HasText && editorBeatmap.HitObjects.Contains(targets[t]))
+                    replaceWithCopiedLine(editorBeatmap, targets[t], source);
             }
 
             syncGranularity(editorBeatmap, keepAuthoredWords: true);
@@ -4494,7 +4698,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (added != null)
             {
+                var handedOver = added.Line.BackingVocals;
                 replaceWithCopiedLine(editorBeatmap, added, source);
+
+                // The backing vocals AddLine took over from the line before stay beside the copied ones. A last line, whose
+                // end follows its pasted words, reaches as far as they need within the tail it may have.
+                if (handedOver.Count > 0)
+                {
+                    var line = added.Line;
+                    double end = isLastLine(editorBeatmap, added)
+                        ? Math.Max(line.EndTime, Math.Min(handedOver.Max(w => w.EndTime), line.SingEndTime + LAST_LINE_TAIL_MS))
+                        : line.EndTime;
+
+                    setLine(editorBeatmap, added, rebuild(line, end: end, backing: handedOver.Concat(line.BackingVocals).ToArray()));
+                }
+
                 syncGranularity(editorBeatmap, keepAuthoredWords: true);
             }
 
@@ -4509,7 +4727,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         public static bool CanAddLineAt(EditorBeatmap editorBeatmap, double time) => CanAddLineAt(orderedLines(editorBeatmap), time);
 
         /// <summary><see cref="CanAddLineAt(EditorBeatmap, double)"/> in a map whose lines are <paramref name="lines"/>.</summary>
-        public static bool CanAddLineAt(IEnumerable<TypeBeatHitObject> lines, double time) => !lines.Any(o => Math.Abs(o.Line.StartTime - time) < MIN_SPAN_MS);
+        public static bool CanAddLineAt(IEnumerable<TypeBeatHitObject> lines, double time) => !lines.Any(o => Math.Abs(o.Line.StartTime - Math.Max(0, time)) < MIN_SPAN_MS);
 
         /// <summary>
         /// One target of the text paste: its words become <paramref name="source"/>'s, timed as the
@@ -4530,18 +4748,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             var units = clampUnits(source.Units.Select(span => pasteUnit(new TimedUnit { Text = span.Text!, Original = span.Original, OriginalSplits = span.OriginalSplits ?? Array.Empty<OriginalLyricSplit>(), StartTime = start + span.Start, EndTime = start + span.End, Objects = LyricTimingClipboard.ObjectsOf(span, start) }, span, start,
                 handTimed ? TimingSource.Explicit : TimingSource.Interpolated, handTimed ? 1 : 0.5, spellingTravels: true)).ToArray(), start, wall);
 
+            // The copied line's BACKING VOCALS (backlog 445) come with it, rebased onto the target's start.
+            var backing = source.Backing?.Select(b => new BackingVocal(BackingVocals.CleanText(b.Text), start + b.Start, start + b.End, b.Anchor, b.Joined)).ToArray() ?? Array.Empty<BackingVocal>();
             double singEnd, end;
 
             if (isLast)
             {
                 // The end follows the pasted words (backlog 336): never short of the last word.
                 singEnd = Math.Clamp(Math.Max(start + source.SingEndOffset, units[^1].EndTime), start + MIN_SPAN_MS, Math.Max(start + MIN_SPAN_MS, wall));
-                end = lastLineEnd(line, singEnd, wall);
+                end = lastLineEnd(line, singEnd, wall, backing);
             }
             else
             {
                 // As the timing paste does: the sung end rebased into the window the target keeps.
-                singEnd = Math.Clamp(start + source.SingEndOffset, start + MIN_SPAN_MS, line.EndTime);
+                singEnd = Math.Clamp(start + source.SingEndOffset, Math.Min(start + MIN_SPAN_MS, line.EndTime), line.EndTime);
                 end = line.EndTime;
             }
 
@@ -4556,9 +4776,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 Estimated = source.Estimated ?? false,
                 // The copied line's ORIGINAL (backlog 330) comes with its words; the target's own goes.
                 Original = source.Original == source.RawText ? null : source.Original,
-                // So do its BACKING VOCALS (backlog 445), rebased onto the target's start.
-                BackingVocals = BackingVocals.Fit(source.Backing?.Select(b => new BackingVocal(BackingVocals.CleanText(b.Text), start + b.Start, start + b.End, b.Anchor, b.Joined)).ToArray(),
-                    start, end),
+                BackingVocals = BackingVocals.Fit(backing, start, end),
             });
         }
 
@@ -5148,12 +5366,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// already carried (EndTime - SingEndTime, kept inside [0, <see cref="LAST_LINE_TAIL_MS"/>]),
         /// capped at <paramref name="cap"/>. Staying inside [singEnd, singEnd + tail] is what makes it
         /// reload-stable: the decoder derives min(song_end_ms, end_ms + tail), and the encoder writes
-        /// song_end_ms from this very EndTime.
+        /// song_end_ms from this very EndTime. <paramref name="backing"/> are the backing vocals the
+        /// line will have: the tail grows as far as it may to keep holding the last of them, which
+        /// would otherwise be cut short by a typed word's edit.
         /// </summary>
-        private static double lastLineEnd(LyricLine line, double singEnd, double cap)
+        private static double lastLineEnd(LyricLine line, double singEnd, double cap, IReadOnlyList<BackingVocal> backing)
         {
             double tail = Math.Clamp(line.EndTime - line.SingEndTime, 0, LAST_LINE_TAIL_MS);
-            return Math.Max(singEnd, Math.Min(singEnd + tail, cap));
+            double end = Math.Max(singEnd + tail, backing.Select(w => w.EndTime).DefaultIfEmpty(singEnd).Max());
+            return Math.Max(singEnd, Math.Min(Math.Min(end, singEnd + LAST_LINE_TAIL_MS), cap));
         }
 
         /// <summary>
@@ -5197,7 +5418,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             bool isLast = isLastLine(editorBeatmap, hitObject);
             double cap = isLast ? lastLineCap(editorBeatmap, line) : line.EndTime;
             double singEnd = Math.Clamp(moved, line.StartTime, Math.Max(line.StartTime, cap));
-            double end = isLast ? lastLineEnd(line, singEnd, cap) : line.EndTime;
+            double end = isLast ? lastLineEnd(line, singEnd, cap, line.BackingVocals) : line.EndTime;
 
             if (singEnd == line.SingEndTime && end == line.EndTime)
                 return;

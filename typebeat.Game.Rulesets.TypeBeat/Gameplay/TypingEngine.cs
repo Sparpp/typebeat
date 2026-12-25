@@ -130,6 +130,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             playStartPending = true;
         }
 
+        /// <summary>
+        /// Moves the caret forward to a cell without typing what lies between, for the editor's autoplay taking over a test play
+        /// part-way: its presses are for their own cells, wherever the mapper had got to. The cells passed over are left as they
+        /// are, for their line's end. Never moves back.
+        /// </summary>
+        internal void SkipCaretTo(int lineIndex, int cellIndex)
+        {
+            if (activeLineIndex == -1 || lineIndex >= lines.Count)
+                return;
+
+            // The start of a later line is reached the way it always is, from the end of the line before.
+            if (lineIndex > activeLineIndex && !lines[lineIndex].Cells.Take(cellIndex).Any(c => c.IsTypeable))
+                cellIndex = lines[--lineIndex].Cells.Count;
+
+            if (lineIndex < activeLineIndex || (lineIndex == activeLineIndex && cellIndex <= caretIndex))
+                return;
+
+            bool lineChanged = lineIndex != activeLineIndex;
+
+            clearJapanesePending();
+            activeLineIndex = lineIndex;
+            steppedBackInto = -1;
+            caretIndex = cellIndex;
+
+            if (lineChanged)
+                raise(LineActivated, activeLineIndex);
+        }
+
         /// <summary>Current run of consecutive rejected wrong keys; any accepted char resets it to 0.</summary>
         public int ConsecutiveWrongKeys => consecutiveWrongKeys;
 
@@ -489,7 +517,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         // than applied from the header; both factories read it off the hit objects the nested
         // scoring objects were built from (TypeBeatHitObject.LegacyJapaneseSpaces).
         public TypingEngine(LyricBeatmap beatmap, bool literate = false, bool polyglot = false, string? polyglotLanguage = null, bool legacyJapaneseSpaces = false, bool shorthand = false,
-                            bool spaceless = false, bool legacyJapaneseAlignment = false)
+                            bool spaceless = false, bool legacyJapaneseAlignment = false, bool legacyJapaneseSyllables = false)
         {
             Beatmap = beatmap ?? throw new ArgumentNullException(nameof(beatmap));
 
@@ -511,7 +539,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
             foreach (var line in beatmap.Lines)
                 lines.Add(TypingLine.ForMods(line, literate, polyglot, polyglotLanguage, japaneseCharacterTiming: true, legacyJapaneseSpaces: legacyJapaneseSpaces, shorthand: shorthand,
-                    spaceless: spaceless, legacyJapaneseAlignment: legacyJapaneseAlignment));
+                    spaceless: spaceless, legacyJapaneseAlignment: legacyJapaneseAlignment, legacyJapaneseSyllables: legacyJapaneseSyllables));
 
             lineSealed = new bool[lines.Count];
             lineAbandoned = new bool[lines.Count];
@@ -642,6 +670,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
             nextSealIndex = 0;
             activeLineIndex = -1;
+            steppedBackInto = -1;
             caretIndex = 0;
             isFinished = false;
 
@@ -1148,7 +1177,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             if (!AnyOrderWithinWord)
                 caretIndex++;
             advanceCaretToFrontier();
-            raise(CharJudged, new CharJudgement(activeLineIndex, cellIndex, cell.JudgedTier!.Value, cell.JudgedDelta!.Value, combo, Inputs: cell.InputJudgements, Upgraded: upgraded));
+            raise(CharJudged, new CharJudgement(activeLineIndex, cellIndex, cell.JudgedTier!.Value, cell.JudgedDelta!.Value, combo, Inputs: cell.InputJudgements, Upgraded: upgraded,
+                MeasuresOffset: !cell.HeldWrongBeforeJudged)); // a character's first key has the character's start to hit
             rollForwardIfFinishedEarly(finish);
             if (JapaneseInputEra2)
                 protectJapaneseCompletion();

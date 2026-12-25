@@ -203,6 +203,12 @@ namespace typebeat.Game.Screens.Edit.Review
         private IEditorReviewHost? host;
 
         /// <summary>
+        /// Moved copies of sent flags whose withdrawal was never answered (see <see cref="MoveSent"/>), by the copy's key: the
+        /// server id of the flag each is a copy of. The next listing read says whether it was withdrawn.
+        /// </summary>
+        private readonly Dictionary<long, long> unansweredMoves = new Dictionary<long, long>();
+
+        /// <summary>
         /// The set the session is about; -1 until an editor attaches.
         /// </summary>
         private long setId = -1;
@@ -315,7 +321,8 @@ namespace typebeat.Game.Screens.Edit.Review
 
             bool accountChanged = checkAccount();
 
-            if (!accountChanged && (setChanged || fetchState.Value == ReviewFetchState.Idle || fetchState.Value == ReviewFetchState.Unavailable))
+            // One that failed is asked for again as well: the review under way goes on with the last listing meanwhile.
+            if (!accountChanged && (setChanged || fetchState.Value is ReviewFetchState.Idle or ReviewFetchState.Unavailable or ReviewFetchState.Failed))
                 Refresh();
 
             if (onCopy)
@@ -342,7 +349,7 @@ namespace typebeat.Game.Screens.Edit.Review
                     else
                         enterPlacing();
                 }
-                else if (mode.Value == ReviewSessionMode.Placing && placeHereBlocker(acceptRefreshing: true) is string reason)
+                else if (mode.Value == ReviewSessionMode.Placing && placeHereBlocker(acceptRefreshing: true, acceptReconnecting: true) is string reason)
                 {
                     // A difficulty switch can land on one that was never uploaded, or one with stray changes.
                     leavePlacing();
@@ -371,11 +378,13 @@ namespace typebeat.Game.Screens.Edit.Review
                 return;
             }
 
+            bool wasPlacing = mode.Value == ReviewSessionMode.Placing;
+
             // The review copy is only for placing flags: an editor on it never runs unlocked.
-            if (mode.Value != ReviewSessionMode.Placing)
+            if (!wasPlacing)
                 enterPlacing();
 
-            if (placeHereBlocker(acceptRefreshing: true) is string reason)
+            if (placeHereBlocker(acceptRefreshing: true, acceptReconnecting: wasPlacing) is string reason)
                 beginReturn(reason);
         }
 
@@ -421,6 +430,8 @@ namespace typebeat.Game.Screens.Edit.Review
 
             if (!isSignedIn || setId <= 0)
             {
+                forgetReviewToShow();
+
                 FailureMessage = null;
                 fetchState.Value = ReviewFetchState.Unavailable;
                 changed();
@@ -458,6 +469,8 @@ namespace typebeat.Game.Screens.Edit.Review
                 if (startAfterRefresh)
                     abandonPendingStart();
 
+                forgetReviewToShow();
+
                 FailureMessage = isNotFound(e) ? reviews_unavailable : messageFor(e);
                 fetchState.Value = ReviewFetchState.Failed;
                 changed();
@@ -471,6 +484,17 @@ namespace typebeat.Game.Screens.Edit.Review
             api.Queue(request);
         }
 
+        /// <summary>
+        /// Lets go of a review asked for (<see cref="ShowReview"/>) whose listing could not be read: shown on a later one, it
+        /// would end the placing or take over the editing the player went on with. An editor opened for the review still waits
+        /// for its first listing.
+        /// </summary>
+        private void forgetReviewToShow()
+        {
+            if (List != null)
+                reviewToShow = null;
+        }
+
         private void onListLoaded(APIMapReviewList list)
         {
             List = list;
@@ -478,6 +502,7 @@ namespace typebeat.Game.Screens.Edit.Review
             fetchState.Value = ReviewFetchState.Loaded;
 
             reconcileDrafts(list.VersionNo);
+            settleUnansweredMoves(list);
             recordBases(list);
 
             switch (mode.Value)
@@ -510,15 +535,7 @@ namespace typebeat.Game.Screens.Edit.Review
             if (reviewToShow is (long wanted, bool withAnswered))
             {
                 reviewToShow = null;
-                Select(wanted);
-
-                if (mode.Value == ReviewSessionMode.Viewing && Selected?.Id == wanted)
-                {
-                    if (withAnswered)
-                        ShowAnswered.Value = true;
-
-                    host?.ShowFlags(visibleFlags.Min(f => f.AnchorMs));
-                }
+                select(wanted, toFirstFlag: true, withAnswered);
             }
 
             if (startAfterRefresh)
@@ -538,7 +555,12 @@ namespace typebeat.Game.Screens.Edit.Review
         /// Shows one review's flags. Leaves placing if the player was placing; on the review copy, by going back to the
         /// reviewer's own copy first, where the review is then shown.
         /// </summary>
-        public void Select(long reviewId)
+        public void Select(long reviewId) => select(reviewId, toFirstFlag: false, withAnswered: false);
+
+        /// <param name="reviewId">The review to show.</param>
+        /// <param name="toFirstFlag">Whether the editor goes to the first of its flags (<see cref="ShowReview"/>).</param>
+        /// <param name="withAnswered">Whether its answered flags are then shown too.</param>
+        private void select(long reviewId, bool toFirstFlag, bool withAnswered)
         {
             var review = findReview(reviewId);
 
@@ -547,7 +569,7 @@ namespace typebeat.Game.Screens.Edit.Review
 
             if (onCopyOrReturning)
             {
-                selectOnReturn = reviewId;
+                selectOnReturn = (reviewId, toFirstFlag, withAnswered);
                 beginReturn(null);
                 changed();
                 return;
@@ -566,12 +588,48 @@ namespace typebeat.Game.Screens.Edit.Review
                 giveBackHeldEdits(host);
 
             changed();
+
+            if (toFirstFlag)
+                showFirstFlag(withAnswered);
+        }
+
+        /// <summary>
+        /// Takes the editor to the first flag of the review that is showing, <see cref="VisibleFlags"/> being up to date. When none
+        /// are on the difficulty open but some are on others, to the one with the most of them.
+        /// </summary>
+        private void showFirstFlag(bool withAnswered)
+        {
+            if (withAnswered)
+                ShowAnswered.Value = true;
+
+            if (flaggedElsewhere() is (BeatmapInfo difficulty, var time))
+                host?.SwitchToFlags(difficulty, time);
+            else
+                host?.ShowFlags(visibleFlags.Min(f => f.AnchorMs));
+        }
+
+        private (BeatmapInfo Difficulty, double? FirstFlag)? flaggedElsewhere()
+        {
+            if (host == null || Selected == null || visibleFlags.Any(f => !MapReviewWire.NamesNoDifficulty(f.Scope)))
+                return null;
+
+            var flagged = Selected.Flags.Where(f => !MapReviewWire.NamesNoDifficulty(f.Scope) && (ShowAnswered.Value || !isAnswered(f)))
+                                  .GroupBy(f => f.BeatmapId).OrderByDescending(g => g.Count());
+
+            foreach (var flags in flagged)
+            {
+                if (host.ReviewBeatmapSet.Beatmaps.FirstOrDefault(b => b.OnlineID > 0 && b.OnlineID == flags.Key) is BeatmapInfo difficulty)
+                    return (difficulty, flags.Min(f => f.AnchorMs));
+            }
+
+            return null;
         }
 
         /// <summary>
         /// Shows one review's flags as picking it does (<see cref="Select"/>), and takes the editor to the first of them. The
         /// listing is read for it first, since the review may be newer than the one in hand; with no editor yet, the one the
-        /// next editor reads is waited for. A review that is gone by then shows nothing.
+        /// next editor reads is waited for. A review that is gone by then shows nothing, nor does one whose listing fails to load
+        /// in an editor that already has one.
         /// </summary>
         /// <param name="reviewId">The review to show.</param>
         /// <param name="withAnswered">Whether to turn <see cref="ShowAnswered"/> on for it. It is left as it is otherwise.</param>
@@ -679,10 +737,12 @@ namespace typebeat.Game.Screens.Edit.Review
         }
 
         /// <summary>
-        /// "Update my copy": leaves the editor (through the usual save prompt) and downloads the latest upload of the set. Any
-        /// edits held for the reviewer's copy (<see cref="DifficultiesWithHeldEdits"/>) go with it, so the tray asks first.
+        /// "Update my copy": leaves the editor and downloads the latest upload of the set. The reviewer's unsaved edits, held ones
+        /// included (<see cref="DifficultiesWithUnsavedEdits"/>), go with their copy, so the tray asks first.
         /// </summary>
-        public void UpdateMapAndExit() => updateMapAndExit(askToSave: true);
+        /// <param name="confirmed">Whether the player was asked and lets their changes go. Otherwise the editor is left through
+        /// the usual save prompt.</param>
+        public void UpdateMapAndExit(bool confirmed = false) => updateMapAndExit(askToSave: !confirmed);
 
         private void updateMapAndExit(bool askToSave)
         {
@@ -754,9 +814,13 @@ namespace typebeat.Game.Screens.Edit.Review
         /// </summary>
         /// <param name="acceptRefreshing">Whether the last listing still counts while a newer one is being read.
         /// Only safe where the answer is checked again when it lands (placing re-checks in <see cref="onListLoaded"/>).</param>
-        private string? hardBlocker(bool acceptRefreshing = false)
+        /// <param name="acceptReconnecting">Whether a player whose connection is down for the moment still counts as signed in:
+        /// for placing that is under way, which needs no connection until something is sent.</param>
+        private string? hardBlocker(bool acceptRefreshing = false, bool acceptReconnecting = false)
         {
-            if (api.State.Value != APIState.Online || !isSignedIn)
+            bool connected = api.State.Value == APIState.Online || (acceptReconnecting && api.State.Value is APIState.Failing or APIState.Connecting);
+
+            if (!connected || !isSignedIn)
                 return blocker_sign_in;
 
             if (host == null || setId <= 0)
@@ -781,9 +845,10 @@ namespace typebeat.Game.Screens.Edit.Review
         /// copy that is not exactly the upload. On the review copy that can only mean a newer upload.
         /// </summary>
         /// <param name="acceptRefreshing">As for <see cref="hardBlocker"/>.</param>
-        private string? placeHereBlocker(bool acceptRefreshing = false)
+        /// <param name="acceptReconnecting">As for <see cref="hardBlocker"/>.</param>
+        private string? placeHereBlocker(bool acceptRefreshing = false, bool acceptReconnecting = false)
         {
-            if (hardBlocker(acceptRefreshing) is string reason)
+            if (hardBlocker(acceptRefreshing, acceptReconnecting) is string reason)
                 return reason;
 
             string? differs = differsFromUpload();
@@ -933,6 +998,9 @@ namespace typebeat.Game.Screens.Edit.Review
 
             if (submitting != null && submitting.Keys.Contains(key))
                 submitting.Edited.Add(key);
+
+            // Changed since it was moved: it is no longer only a copy, so it is kept either way.
+            unansweredMoves.Remove(key);
 
             flag.Id = 0;
             flag.LocalId = key;
@@ -1084,13 +1152,19 @@ namespace typebeat.Game.Screens.Edit.Review
         /// </summary>
         /// <param name="flagId">The flag's server id.</param>
         /// <param name="edited">The flag as the player set it up; only its kind, severity and detail are sent.</param>
+        /// <param name="finished">Told whether the change went through, once its answer is in, while the session still follows
+        /// it.</param>
         /// <returns>Whether the change was sent.</returns>
-        public bool EditSent(long flagId, APIMapReviewFlag edited)
+        public bool EditSent(long flagId, APIMapReviewFlag edited, Action<bool>? finished = null)
         {
             if (!canWrite())
                 return false;
 
-            runWrite(new EditMapReviewFlagRequest(setId, flagId, edited), replaceReview, EditorReviewStrings.FlagEdited);
+            runWrite(new EditMapReviewFlagRequest(setId, flagId, edited), review =>
+            {
+                replaceReview(review);
+                finished?.Invoke(true);
+            }, EditorReviewStrings.FlagEdited, failed: _ => finished?.Invoke(false));
             return true;
         }
 
@@ -1101,7 +1175,9 @@ namespace typebeat.Game.Screens.Edit.Review
         /// <remarks>
         /// The copy is kept before the withdrawal is sent, so nothing is lost when its answer never arrives (the editor
         /// closed, or the player changed, while it was in flight). It is taken away again when the server refuses the
-        /// withdrawal, so the flag is not left both sent and unsent.
+        /// withdrawal, so the flag is not left both sent and unsent. When the withdrawal fails without an answer (the
+        /// connection dropped), the server may have done it: the listing is read again, and the copy is taken away only if
+        /// that still has the flag.
         /// </remarks>
         /// <returns>Whether the move was started.</returns>
         public bool MoveSent(long flagId, APIMapReviewFlag moved)
@@ -1121,8 +1197,36 @@ namespace typebeat.Game.Screens.Edit.Review
             if (key == 0)
                 return false;
 
-            runWrite(new WithdrawMapReviewFlagRequest(setId, flagId), replaceReview, EditorReviewStrings.FlagMoved, failed: () => removeDraft(key, false));
+            runWrite(new WithdrawMapReviewFlagRequest(setId, flagId), replaceReview, EditorReviewStrings.FlagMoved, failed: e =>
+            {
+                if (certainlyNotDone(e))
+                {
+                    removeDraft(key, false);
+                    return;
+                }
+
+                unansweredMoves[key] = flagId;
+                Refresh();
+            });
             return true;
+        }
+
+        /// <summary>
+        /// Takes away the moved copies whose flag <paramref name="list"/> still has: those were not withdrawn after all.
+        /// </summary>
+        private void settleUnansweredMoves(APIMapReviewList list)
+        {
+            if (unansweredMoves.Count == 0)
+                return;
+
+            var moves = unansweredMoves.ToArray();
+            unansweredMoves.Clear();
+
+            foreach (var (key, flagId) in moves)
+            {
+                if (list.Reviews.Any(r => r.Flags.Any(f => f.Id == flagId)))
+                    removeDraft(key, false);
+            }
         }
 
         /// <summary>
@@ -1200,9 +1304,10 @@ namespace typebeat.Game.Screens.Edit.Review
         /// <param name="notFound">What the player is told when the server no longer has what it was about; by default,
         /// that the review or flag no longer exists.</param>
         /// <param name="orphaned">What its answer changes when it arrives after the session let go of the write.</param>
-        /// <param name="failed">What a refusal undoes, while the session still follows the write.</param>
+        /// <param name="failed">What a failure undoes, while the session still follows the write. The server may have done the
+        /// write all the same (see <see cref="certainlyNotDone"/>).</param>
         private void runWrite<T>(APIRequest<T> request, Action<T> apply, LocalisableString done, string? notFound = null, Action<T>? orphaned = null,
-                                 Action? failed = null)
+                                 Action<Exception>? failed = null)
             where T : class
         {
             long requestedFor = userId;
@@ -1242,7 +1347,7 @@ namespace typebeat.Game.Screens.Edit.Review
                 if (e is OperationCanceledException)
                     return;
 
-                failed?.Invoke();
+                failed?.Invoke(e);
 
                 // The server's "not found" is not written for the player; the review or flag went away elsewhere
                 // (withdrawn, deleted by a moderator, or the set hidden).
@@ -1449,6 +1554,7 @@ namespace typebeat.Game.Screens.Edit.Review
             fetchState.Value = ReviewFetchState.Idle;
 
             drafts.Clear();
+            unansweredMoves.Clear();
             draftsLoaded = false;
             draftsRound = 0;
             clearDraftHistory();
@@ -1514,6 +1620,16 @@ namespace typebeat.Game.Screens.Edit.Review
             => e is APIException { StatusCode: HttpStatusCode.NotFound }
                // A body without an error message arrives as the bare status name.
                || (e is WebException && e.Message == nameof(HttpStatusCode.NotFound));
+
+        /// <summary>
+        /// Whether a failed write surely changed nothing on the server: it was refused, or never sent. After any other failure
+        /// (a timeout, a dropped connection) the server may have done it without the answer arriving.
+        /// </summary>
+        private static bool certainlyNotDone(Exception e)
+            => (e is APIException { StatusCode: HttpStatusCode code } && (int)code >= 400 && (int)code < 500)
+               || isNotFound(e)
+               || e is APIAccess.WebRequestFlushedException
+               || (e is WebException && e.Message == APIAccess.NOT_LOGGED_IN_MESSAGE);
 
         /// <summary>
         /// The server's own words when it sent some, otherwise a general apology.

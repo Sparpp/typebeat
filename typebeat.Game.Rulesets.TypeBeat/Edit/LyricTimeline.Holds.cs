@@ -285,16 +285,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnClick(ClickEvent e)
             {
-                if (state.ActiveLine.Value != HitObject)
-                    state.SelectedLine.Value = HitObject;
-                else
-                    state.SelectUnit(UnitIndex);
+                Strip.selectWord(HitObject, UnitIndex);
 
                 return true;
             }
 
             protected override bool OnDragStart(DragStartEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return false;
+
+                Strip.selectWord(HitObject, UnitIndex);
                 Strip.SetEdgeDragging(true);
                 state.BeginInteraction();
                 EditorBeatmap.BeginChange();
@@ -349,6 +350,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnDoubleClick(DoubleClickEvent e)
             {
+                if (Strip.state.RefuseDuringTapPass())
+                    return true;
+
                 TypeBeatEditorOperations.RemoveHoldTick(EditorBeatmap, HitObject, UnitIndex, HoldIndex, tickIndex);
                 return true;
             }
@@ -388,6 +392,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnDoubleClick(DoubleClickEvent e)
             {
+                if (Strip.state.RefuseDuringTapPass())
+                    return true;
+
                 TypeBeatEditorOperations.RemoveHold(EditorBeatmap, HitObject, UnitIndex, HoldIndex);
                 return true;
             }

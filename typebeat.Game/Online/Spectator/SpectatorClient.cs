@@ -77,6 +77,19 @@ namespace typebeat.Game.Online.Spectator
         public event Action<int, SpectatorState>? OnUserFinishedPlaying;
 
         /// <summary>
+        /// Called when this client's connection has come back, a user who was playing when it dropped is
+        /// being watched again, and the server has sent nothing of that play: it ended while this client
+        /// was away. <see cref="WatchedUserStates"/> still has the user as playing;
+        /// <see cref="EndInterruptedSession"/> ends the play.
+        /// </summary>
+        /// <remarks>
+        /// Not certain for a play whose player lost their connection too (they may be about to stream the
+        /// rest of it as a new session, see <see cref="resumeStream"/>), so whether to end it is left to
+        /// whoever is watching.
+        /// </remarks>
+        public event Action<int>? OnInterruptedSessionNotResent;
+
+        /// <summary>
         /// Called whenever a user-submitted score has been fully processed.
         /// </summary>
         public event Action<int, long>? OnUserScoreProcessed;
@@ -91,6 +104,7 @@ namespace typebeat.Game.Online.Spectator
         private readonly BindableList<SpectatorUser> watchingUsers = new BindableList<SpectatorUser>();
         private readonly SpectatorState currentState = new SpectatorState();
 
+        private GameplayState? currentGameplayState;
         private IBeatmap? currentBeatmap;
         private Score? currentScore;
         private long? currentScoreToken;
@@ -108,8 +122,9 @@ namespace typebeat.Game.Online.Spectator
 
         /// <summary>
         /// Whether the play in progress is not being streamed right now, because the connection dropped
-        /// under it and no session has been begun for it again yet (see <see cref="interruptStream"/> and
-        /// <see cref="resumeStream"/>). Cleared with the rest of the play's state.
+        /// under it, or was already away when it began, and no session has been begun for it on a new
+        /// connection yet (see <see cref="interruptStream"/> and <see cref="resumeStream"/>). Cleared with
+        /// the rest of the play's state.
         /// </summary>
         private bool streamInterrupted;
 
@@ -144,6 +159,19 @@ namespace typebeat.Game.Online.Spectator
         /// </summary>
         private readonly Dictionary<int, SessionResumption> resumptions = new Dictionary<int, SessionResumption>();
 
+        /// <summary>
+        /// Counts the times the connection dropped, so the answer to a watch asked for on an earlier
+        /// connection is ignored.
+        /// </summary>
+        private int connectionDrops;
+
+        /// <summary>
+        /// How long after the server has answered a watch, in milliseconds, a session it did not send again
+        /// is taken to have ended. The server sends a session in progress before it answers, but the two
+        /// are not handed over in a guaranteed order.
+        /// </summary>
+        private const double resend_grace = 1000;
+
         private double lastPurgeTime;
 
         private Task? lastSend;
@@ -173,6 +201,8 @@ namespace typebeat.Game.Online.Spectator
                 }
                 else
                 {
+                    connectionDrops++;
+
                     if (isPlaying)
                         interruptStream();
 
@@ -236,6 +266,37 @@ namespace typebeat.Game.Online.Spectator
             });
 
             return Task.CompletedTask;
+        }
+
+        /// <summary>
+        /// Once the server has answered the watch of <paramref name="userId"/>: check whether it sent the
+        /// session again that they were playing when the connection dropped, if there was one.
+        /// </summary>
+        private void checkInterruptedSessionResent(int userId, int drops) => Scheduler.AddDelayed(() =>
+        {
+            if (IsConnected.Value && drops == connectionDrops && interruptedSessions.ContainsKey(userId))
+                OnInterruptedSessionNotResent?.Invoke(userId);
+        }, resend_grace);
+
+        /// <summary>
+        /// End the play <paramref name="userId"/> was in when this client's connection dropped, as one that
+        /// was quit (see <see cref="OnInterruptedSessionNotResent"/>).
+        /// </summary>
+        public void EndInterruptedSession(int userId)
+        {
+            Debug.Assert(ThreadSafety.IsUpdateThread);
+
+            if (!interruptedSessions.TryGetValue(userId, out var interrupted))
+                return;
+
+            ((ISpectatorClient)this).UserFinishedPlaying(userId, new SpectatorState
+            {
+                BeatmapID = interrupted.State.BeatmapID,
+                RulesetID = interrupted.State.RulesetID,
+                Mods = interrupted.State.Mods,
+                State = SpectatedUserState.Quit,
+                MaximumStatistics = interrupted.State.MaximumStatistics,
+            });
         }
 
         private void beginSession(int userId, SpectatorState state)
@@ -364,8 +425,12 @@ namespace typebeat.Game.Online.Spectator
             // This schedule is only here to match the one below in `EndPlaying`.
             Schedule(() =>
             {
+                // The end of a play waits for its score's submission, which a slow connection can keep going into the next play.
                 if (isPlaying)
-                    throw new InvalidOperationException($"Cannot invoke {nameof(BeginPlaying)} when already playing");
+                    endCurrentPlay(currentScoreToken);
+
+                // Whatever is still queued is the last play's, and would open the session of this one.
+                pendingFrameBundles.Clear();
 
                 // transfer state at point of beginning play
                 currentState.BeatmapID = score.ScoreInfo.BeatmapInfo!.OnlineID;
@@ -376,6 +441,15 @@ namespace typebeat.Game.Online.Spectator
 
                 setStateForScore(scoreToken, state, score);
 
+                // Begun once the connection is back, as a play the connection drops under is.
+                if (!IsConnected.Value)
+                {
+                    streamInterrupted = true;
+                    return;
+                }
+
+                int attempt = streamAttempt;
+
                 BeginPlayingInternal(currentScoreToken, currentState).ContinueWith(t =>
                 {
                     bool success = t.GetResultSafely();
@@ -384,8 +458,17 @@ namespace typebeat.Game.Online.Spectator
                     {
                         Schedule(() =>
                         {
-                            if (IsConnected.Value)
-                                Logger.Log($"Clearing {nameof(SpectatorClient)} state due to failed {nameof(BeginPlayingInternal)} call.");
+                            // The connection dropped during the call (and may be streaming the play again since), or the play is over.
+                            if (attempt != streamAttempt)
+                                return;
+
+                            if (!IsConnected.Value)
+                            {
+                                interruptStream();
+                                return;
+                            }
+
+                            Logger.Log($"Clearing {nameof(SpectatorClient)} state due to failed {nameof(BeginPlayingInternal)} call.");
 
                             clearScoreState();
 
@@ -447,40 +530,49 @@ namespace typebeat.Game.Online.Spectator
             // We probably need to find a better way to handle this...
             Schedule(() =>
             {
-                if (!isPlaying)
-                    return;
-
-                // The server ended the session itself when the connection dropped, and no session has
-                // been begun on this connection (or the one begun was refused), so there is nothing to
-                // end. A session still being begun is ended: the end follows the begin on the connection.
-                if (streamInterrupted && !resumingStream)
-                {
-                    clearScoreState();
-                    return;
-                }
-
-                if (pendingFrames.Count > 0)
-                    purgePendingFrames();
-
-                clearScoreState();
-
-                SpectatedUserState finalState;
-
-                if (state.HasPassed)
-                    finalState = SpectatedUserState.Passed;
-                else if (state.HasFailed)
-                    finalState = SpectatedUserState.Failed;
-                else
-                    finalState = SpectatedUserState.Quit;
-
-                EndPlayingInternal(scoreToken, finalState).FireAndForget();
+                // Not the end of a play which the next one has already ended (see BeginPlaying).
+                if (isPlaying && ReferenceEquals(state, currentGameplayState))
+                    endCurrentPlay(scoreToken);
             });
+        }
+
+        private void endCurrentPlay(long? scoreToken)
+        {
+            Debug.Assert(currentGameplayState != null);
+
+            // The server ended the session itself when the connection dropped, and no session has
+            // been begun on this connection (or the one begun was refused), so there is nothing to
+            // end. A session still being begun is ended: the end follows the begin on the connection.
+            if (streamInterrupted && !resumingStream)
+            {
+                clearScoreState();
+                return;
+            }
+
+            if (pendingFrames.Count > 0)
+                purgePendingFrames();
+
+            GameplayState state = currentGameplayState;
+
+            clearScoreState();
+
+            SpectatedUserState finalState;
+
+            if (state.HasPassed)
+                finalState = SpectatedUserState.Passed;
+            else if (state.HasFailed)
+                finalState = SpectatedUserState.Failed;
+            else
+                finalState = SpectatedUserState.Quit;
+
+            EndPlayingInternal(scoreToken, finalState).FireAndForget();
         }
 
         private void setStateForScore(long? scoreToken, GameplayState state, Score score)
         {
             isPlaying = true;
 
+            currentGameplayState = state;
             currentBeatmap = state.Beatmap;
             currentScore = score;
             currentScoreToken = scoreToken;
@@ -491,6 +583,7 @@ namespace typebeat.Game.Online.Spectator
         {
             isPlaying = false;
 
+            currentGameplayState = null;
             currentBeatmap = null;
             currentScore = null;
             currentScoreProcessor = null;
@@ -575,7 +668,8 @@ namespace typebeat.Game.Online.Spectator
                 return;
             }
 
-            WatchUserInternal(userId).FireAndForget();
+            int drops = connectionDrops;
+            WatchUserInternal(userId).FireAndForget(() => checkInterruptedSessionResent(userId, drops));
         }
 
         public void StopWatchingUser(int userId)

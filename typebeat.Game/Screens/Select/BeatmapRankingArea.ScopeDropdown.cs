@@ -4,6 +4,7 @@
 using osu.Framework.Allocation;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
@@ -26,6 +27,11 @@ namespace typebeat.Game.Screens.Select
             /// The space above and below the word, which takes clicks too.
             /// </summary>
             public const float TEXT_MARGIN = 3;
+
+            /// <summary>
+            /// Where the word is on the screen. The dropdown itself is as wide as its list.
+            /// </summary>
+            public Quad WordQuad => Header.ScreenSpaceDrawQuad;
 
             protected override LocalisableString GenerateItemText(BeatmapLeaderboardScope item) => item.GetLocalisableDescription();
 

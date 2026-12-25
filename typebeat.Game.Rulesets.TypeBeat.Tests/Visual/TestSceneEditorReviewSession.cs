@@ -162,6 +162,52 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestAReviewAskedForSwitchesToTheDifficultyItsFlagsAreOn()
+        {
+            const long gone_id = 7199;
+
+            BeatmapInfo other = null!;
+
+            AddStep("a set of two difficulties", () => other = new EditorStandIn(host.Beatmap.BeatmapSet!, ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5).Beatmap);
+            AddStep("serve three reviews", () =>
+            {
+                server.List = ReviewTestSetup.OwnerList();
+                server.List.Reviews.Add(ReviewTestSetup.CreateReview(601, ReviewTestSetup.OTHER_REVIEWER_ID, flagAt(9601, ReviewTestSetup.OTHER_BEATMAP_ID, 1700), flagAt(9602, ReviewTestSetup.OTHER_BEATMAP_ID, 400),
+                    ReviewTestSetup.CreateFlag(9603, scope: MapReviewWire.SCOPE_SET)));
+                server.List.Reviews.Add(ReviewTestSetup.CreateReview(602, ReviewTestSetup.OTHER_REVIEWER_ID, flagAt(9604, gone_id, 300)));
+                server.List.Reviews.Add(ReviewTestSetup.CreateReview(603, ReviewTestSetup.OTHER_REVIEWER_ID, flagAt(9605, ReviewTestSetup.OTHER_BEATMAP_ID, 500, MapReviewWire.STATUS_FIXED)));
+            });
+            startSession();
+
+            ask(601);
+            AddAssert("the editor went to the first of its flags, on the other difficulty", () => host.SwitchesToFlags, () => Is.EqualTo(new[] { (other, (double?)400) }));
+
+            ask(501);
+            AddAssert("one with a flag here shows it here", () => (host.SwitchesToFlags.Count, host.Shown.Last() != null), () => Is.EqualTo((1, true)));
+
+            ask(602);
+            AddAssert("nowhere to go for one on a difficulty that is not in the library", () => (host.SwitchesToFlags.Count, host.Shown.Last()), () => Is.EqualTo((1, (double?)null)));
+
+            ask(603);
+            AddAssert("nor for answered flags, which are hidden", () => (host.SwitchesToFlags.Count, host.Shown.Last()), () => Is.EqualTo((1, (double?)null)));
+            ask(603, withAnswered: true);
+            AddAssert("unless asked for with them", () => host.SwitchesToFlags.Last(), () => Is.EqualTo((other, (double?)500)));
+
+            static APIMapReviewFlag flagAt(long id, long beatmapId, double time, string status = MapReviewWire.STATUS_OPEN)
+            {
+                var flag = ReviewTestSetup.CreateFlag(id, beatmapId: beatmapId, status: status);
+                flag.AnchorMs = time;
+                return flag;
+            }
+
+            void ask(long review, bool withAnswered = false)
+            {
+                AddStep($"ask for {review}", () => reviews.ShowReview(review, withAnswered));
+                AddUntilStep("it is showing", () => reviews.Selected?.Id == review && reviews.FetchState.Value == ReviewFetchState.Loaded);
+            }
+        }
+
+        [Test]
         public void TestEachBlockerAndHowTheCopyCompares()
         {
             startSession();
@@ -501,6 +547,91 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestDifficultySwitchAfterAFailedListingKeepsPlacing()
+        {
+            EditorStandIn other = null!;
+
+            AddStep("upload a second difficulty, held locally", () =>
+            {
+                server.List.Beatmaps.Add(ReviewTestSetup.LiveBeatmap(ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5));
+                other = new EditorStandIn(host.Beatmap.BeatmapSet!, ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5);
+            });
+            startSession();
+            placeDrafts(1);
+
+            // One failed request is not a lost connection yet: nothing reads the listing again by itself.
+            AddStep("a listing fails", () =>
+            {
+                server.Refuse = r => r is GetMapReviewsRequest ? new WebException(@"timed out", WebExceptionStatus.Timeout) : null;
+                reviews.Refresh();
+            });
+            AddUntilStep("failed", () => reviews.FetchState.Value, () => Is.EqualTo(ReviewFetchState.Failed));
+
+            int posted = 0;
+            AddStep("switch difficulty", () =>
+            {
+                posted = notifications.Posted.Count;
+                server.Refuse = null;
+                reviews.Detach(host);
+                reviews.Attach(other);
+            });
+            AddUntilStep("read again", () => reviews.FetchState.Value, () => Is.EqualTo(ReviewFetchState.Loaded));
+            AddAssert("still placing, locked", () => reviews.Mode.Value == ReviewSessionMode.Placing && reviews.Locked.Value && reviews.UnsentCount == 1);
+            AddAssert("no error", () => notifications.Posted.Count, () => Is.EqualTo(posted));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestDifficultySwitchWhileReconnectingKeepsPlacing(bool onReviewCopy)
+        {
+            EditorStandIn current = null!;
+            EditorStandIn other = null!;
+
+            AddStep("upload a second difficulty, held locally", () =>
+            {
+                server.List.Beatmaps.Add(ReviewTestSetup.LiveBeatmap(ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5));
+                other = new EditorStandIn(host.Beatmap.BeatmapSet!, ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5);
+            });
+            startSession();
+
+            if (onReviewCopy)
+            {
+                enterCopy(c => current = c, withUnsavedEdits: false);
+                AddStep("take the copy's other difficulty", () => other = new EditorStandIn(copies.Copy!.ForOnlineId(ReviewTestSetup.OTHER_BEATMAP_ID)!.BeatmapInfo));
+            }
+            else
+            {
+                placeDrafts(1);
+                AddStep("note the editor", () => current = host);
+            }
+
+            foreach (var state in new[] { APIState.Failing, APIState.Connecting })
+            {
+                int posted = 0;
+
+                AddStep($"the connection is {state}", () =>
+                {
+                    dummyApi.SetState(state);
+                    posted = notifications.Posted.Count;
+                });
+                AddStep("switch difficulty", () =>
+                {
+                    reviews.Detach(current);
+                    reviews.Attach(other);
+                    (current, other) = (other, current);
+                });
+                AddAssert("still placing, locked", () => reviews.Mode.Value == ReviewSessionMode.Placing && reviews.Locked.Value && !reviews.ReturningToOwnCopy);
+                AddAssert("no error", () => notifications.Posted.Count, () => Is.EqualTo(posted));
+            }
+
+            // Only a review under way goes on without a connection.
+            AddStep("stop placing", () => reviews.StopPlacing());
+
+            if (!onReviewCopy)
+                AddAssert("none can start", () => !reviews.StartPlacing());
+        }
+
+        [Test]
         public void TestSecondSubmitWhileBusySendsNothing()
         {
             startSession();
@@ -555,6 +686,57 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("a new review object", () => reviews.Selected, () => Is.Not.SameAs(before));
             AddAssert("one flag left", () => reviews.Selected!.Flags.Single().Id, () => Is.EqualTo(before.Flags[1].Id));
             AddAssert("the listing holds it", () => reviews.List!.Reviews.Single(r => r.Id == before.Id), () => Is.SameAs(reviews.Selected));
+        }
+
+        /// <summary>
+        /// Moving a sent flag withdraws it and keeps its copy unsent. When the withdrawal's answer never arrives, the listing
+        /// says whether it was done: the flag is left exactly once.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TestAMovedFlagIsLeftOnceWhenTheAnswerIsLost(bool withdrawn)
+        {
+            haveOwnSentFlag();
+
+            AddStep("the connection drops during the withdrawal", () => server.Refuse = request =>
+            {
+                if (request is WithdrawMapReviewFlagRequest withdraw && withdrawn)
+                    server.List.Reviews.ForEach(r => r.Flags.RemoveAll(f => f.Id == withdraw.FlagId));
+
+                // The listing can't be read either until the connection is back.
+                return new WebException(@"timed out", WebExceptionStatus.Timeout);
+            });
+            AddStep("move the flag", () => reviews.MoveSent(9100, ReviewTestSetup.CreateDraft()));
+            AddUntilStep("both failed", () => !reviews.IsBusy.Value && reviews.FetchState.Value == ReviewFetchState.Failed);
+            AddAssert("the copy is kept meanwhile", () => reviews.UnsentCount, () => Is.EqualTo(1));
+
+            AddStep("the connection is back", () => server.Refuse = null);
+            refresh();
+            AddAssert(withdrawn ? "the copy is left" : "the copy is gone, the flag is still sent", () => reviews.UnsentCount, () => Is.EqualTo(withdrawn ? 1 : 0));
+            AddAssert("and the draft file says the same", () => new ReviewDraftStore(storage!).Load(DummyAPIAccess.DUMMY_USER_ID, ReviewTestSetup.SET_ID)?.Flags.Count ?? 0,
+                () => Is.EqualTo(withdrawn ? 1 : 0));
+
+            refresh();
+            AddAssert("nor does another listing change it", () => reviews.UnsentCount, () => Is.EqualTo(withdrawn ? 1 : 0));
+        }
+
+        [Test]
+        public void TestAMovedFlagStaysSentWhenTheWithdrawalIsRefused()
+        {
+            haveOwnSentFlag();
+
+            AddStep("the server refuses", () => server.Refuse = r => r is WithdrawMapReviewFlagRequest ? ReviewTestSetup.Refusal(HttpStatusCode.TooManyRequests, @"Too fast.") : null);
+            AddStep("move the flag", () => reviews.MoveSent(9100, ReviewTestSetup.CreateDraft()));
+            AddUntilStep("write finished", () => !reviews.IsBusy.Value);
+            AddAssert("no copy is left", () => reviews.UnsentCount, () => Is.Zero);
+            AddAssert("nothing was read again for it", () => server.RequestsOf<GetMapReviewsRequest>().Count(), () => Is.EqualTo(1));
+        }
+
+        private void haveOwnSentFlag()
+        {
+            AddStep("have a sent flag", () => server.List.Reviews.Add(ReviewTestSetup.CreateReview(600, DummyAPIAccess.DUMMY_USER_ID, ReviewTestSetup.CreateFlag(9100))));
+            startSession();
+            AddAssert("placing starts", () => reviews.StartPlacing());
         }
 
         [Test]
@@ -1018,6 +1200,40 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestAReviewAskedForOnTheCopyShowsItsFlagsOnTheOwnCopy()
+        {
+            EditorStandIn onCopy = null!;
+
+            AddStep("another review was answered", () => server.List.Reviews.Add(ReviewTestSetup.CreateReview(777, ReviewTestSetup.OTHER_REVIEWER_ID,
+                ReviewTestSetup.CreateFlag(9777, status: MapReviewWire.STATUS_WONT_FIX))));
+            startSession();
+            enterCopy(c => onCopy = c);
+
+            AddStep("ask for it with its answered flags", () => reviews.ShowReview(777, withAnswered: true));
+            AddUntilStep("going back", () => onCopy.Switches.Count, () => Is.EqualTo(1));
+            attachOwn();
+            AddAssert("viewing it there", () => reviews.Mode.Value == ReviewSessionMode.Viewing && reviews.Selected?.Id == 777);
+            AddAssert("its answered flag is on show", () => reviews.VisibleFlags.Select(f => f.Id), () => Is.EqualTo(new long[] { 9777 }));
+            AddAssert("and the editor went to it", () => host.Shown, () => Is.EqualTo(new double?[] { reviews.VisibleFlags.Single().AnchorMs }));
+
+            // One the player picks instead goes nowhere, as picking never does.
+            AddStep("hide answered flags again", () => reviews.ShowAnswered.Value = false);
+            enterCopy(c => onCopy = c);
+            AddStep("ask for the answered one", () => reviews.ShowReview(777, withAnswered: true));
+            AddUntilStep("going back", () => onCopy.Switches.Count, () => Is.EqualTo(1));
+            AddStep("pick the open one before the own editor is there", () => reviews.Select(501));
+            attachOwn();
+            AddAssert("the picked one shows", () => reviews.Selected?.Id == 501 && !reviews.ShowAnswered.Value);
+            AddAssert("the editor was taken nowhere", () => host.Shown, () => Has.Count.EqualTo(1));
+
+            void attachOwn() => AddStep("the own editor attaches", () =>
+            {
+                reviews.Detach(onCopy);
+                reviews.Attach(host);
+            });
+        }
+
+        [Test]
         public void TestSwitchingDifficultyOnTheCopyKeepsPlacing()
         {
             EditorStandIn onCopy = null!;
@@ -1215,6 +1431,50 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("nothing switched", () => host.Switches, () => Is.Empty);
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TestAReviewWhoseListingFailedDoesNotTakeOverLater(bool signedOut)
+        {
+            startSession();
+            AddAssert("placing starts", () => reviews.StartPlacing());
+
+            if (signedOut)
+                AddStep("the connection is down", () => dummyApi.SetState(APIState.Offline));
+            else
+                AddStep("the listing can't be read", () => server.Refuse = r => r is GetMapReviewsRequest ? ReviewTestSetup.Refusal(HttpStatusCode.ServiceUnavailable, @"down") : null);
+
+            AddStep("ask for a review", () => reviews.ShowReview(501));
+            AddUntilStep("not read", () => reviews.FetchState.Value, () => Is.EqualTo(signedOut ? ReviewFetchState.Unavailable : ReviewFetchState.Failed));
+
+            AddStep("the server is back", () =>
+            {
+                server.Refuse = null;
+                dummyApi.SetState(APIState.Online);
+            });
+            refresh();
+            AddAssert("still placing", () => reviews.Mode.Value, () => Is.EqualTo(ReviewSessionMode.Placing));
+            AddAssert("the editor was taken nowhere", () => host.Shown, () => Is.Empty);
+
+            AddStep("ask for it again", () => reviews.ShowReview(501));
+            AddUntilStep("it shows", () => reviews.Mode.Value == ReviewSessionMode.Viewing && reviews.Selected?.Id == 501);
+        }
+
+        [Test]
+        public void TestAnEditorOpenedForAReviewShowsItOnceTheFirstListingIsRead()
+        {
+            AddStep("the listing can't be read", () => server.Refuse = r => r is GetMapReviewsRequest ? ReviewTestSetup.Refusal(HttpStatusCode.ServiceUnavailable, @"down") : null);
+            AddStep("an editor opens for a review", () =>
+            {
+                session = new EditorReviewSession(dummyApi, storage!, notifications, null, null);
+                session.ShowReview(501);
+                session.Attach(host);
+            });
+            AddUntilStep("not read", () => reviews.FetchState.Value, () => Is.EqualTo(ReviewFetchState.Failed));
+            AddStep("the server is back", () => server.Refuse = null);
+            refresh();
+            AddAssert("the review is showing", () => reviews.Mode.Value == ReviewSessionMode.Viewing && reviews.Selected?.Id == 501);
+        }
+
         [Test]
         public void TestLeavingFromTheCopyShowsTheOwnCopy()
         {
@@ -1275,12 +1535,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 new ReviewHeldEditsStore(storage!).Save(new ReviewHeldEdits(other.ID, ReviewTestSetup.OTHER_MD5, @"held on hard"));
             });
             startSession();
-            AddAssert("named as held", () => reviews.DifficultiesWithHeldEdits(), () => Is.EqualTo(new[] { @"Hard" }));
+            AddAssert("named as held", () => reviews.DifficultiesWithUnsavedEdits(), () => Is.EqualTo(new[] { @"Hard" }));
 
             AddStep("update my copy", () => reviews.UpdateMapAndExit());
             AddAssert("the editor was left", () => host.Exits, () => Is.EqualTo(1));
             AddAssert("the held edits went with the copy they were made on", () => !storage!.Exists(ReviewHeldEditsStore.PathFor(other.ID)));
-            AddAssert("none named any more", () => reviews.DifficultiesWithHeldEdits(), () => Is.Empty);
+            AddAssert("none named any more", () => reviews.DifficultiesWithUnsavedEdits(), () => Is.Empty);
         }
 
         [Test]
@@ -1702,6 +1962,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             public bool HasUnsavedChanges { get; set; }
 
+            public void CommitPendingText()
+            {
+            }
+
             public void DiscardAndReload(Action onConfirmed)
             {
                 Reloads++;
@@ -1728,6 +1992,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             public readonly List<double?> Shown = new List<double?>();
 
             public void ShowFlags(double? time) => Shown.Add(time);
+
+            /// <summary>The difficulties the session took the editor to for their flags, and the times.</summary>
+            public readonly List<(BeatmapInfo, double?)> SwitchesToFlags = new List<(BeatmapInfo, double?)>();
+
+            public void SwitchToFlags(BeatmapInfo target, double? time) => SwitchesToFlags.Add((target, time));
 
             public void ApplyUnsavedState(string encoded)
             {

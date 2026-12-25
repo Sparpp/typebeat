@@ -109,6 +109,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
+        /// <summary>The aligner cannot hear freestyle letters: it writes them as a point, and a line of nothing else at 0 ms.</summary>
+        [Test]
+        public void FreestyleLettersKeepAPlaceTheAlignerCouldNotGiveThem()
+        {
+            const string freestyle = "{\"version\":2,\"song_end_ms\":30000,\"lines\":["
+                                     + "{\"text\":\"hello world\",\"start_ms\":10000,\"end_ms\":11000,\"words\":[{\"text\":\"hello\",\"start_ms\":10000,\"end_ms\":10400},{\"text\":\"world\",\"start_ms\":10400,\"end_ms\":11000}]},"
+                                     + "{\"text\":\"&&&\",\"freestyle\":true,\"start_ms\":15000,\"end_ms\":16000,\"words\":[{\"text\":\"&&&\",\"start_ms\":15000,\"end_ms\":16000}]},"
+                                     + "{\"text\":\"good &&& night\",\"freestyle\":true,\"start_ms\":20000,\"end_ms\":23000,\"words\":[{\"text\":\"good\",\"start_ms\":20000,\"end_ms\":20500},"
+                                     + "{\"text\":\"&&&\",\"start_ms\":20500,\"end_ms\":22000},{\"text\":\"night\",\"start_ms\":22000,\"end_ms\":23000}]}]}";
+            var before = lines(freestyle);
+            var run = MapRealignment.From(before, null)!;
+
+            Assert.That(run.Lyrics.Split('\n')[1..3], Is.EqualTo(new[] { "[00:15.00]&&&", "[00:20.00]good &&& night" }));
+
+            var answer = JsonNode.Parse(aligned(run, 0, new Dictionary<string, (double, double)>
+            {
+                ["hello"] = (10000, 10400), ["world"] = (10400, 11000), ["good"] = (20000, 20500), ["&&&"] = (20500, 20500), ["night"] = (22000, 23000),
+            }))!;
+
+            foreach (var word in answer["lines"]!.AsArray().SelectMany(l => l!["words"]!.AsArray()).Where(w => w!["text"]!.GetValue<string>() == "&&&"))
+                word!["untimed"] = true;
+
+            var alone = answer["lines"]![1]!;
+            (alone["start_ms"], alone["end_ms"], alone["ref_ms"]) = (0, 0, 15000);
+            answer["song_end_ms"] = 30000;
+
+            var after = run.Apply(TimingJsonPostProcess.AfterAligner(answer.ToJsonString(), null), before, null)!;
+
+            Assert.That(after.Select(l => l.RawText), Is.EqualTo(before.Select(l => l.RawText)));
+            Assert.That(after[1].Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (15000.0, 16050.0) }));
+            Assert.That(after[2].Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (20000.0, 20500.0), (20500, 21550), (22000, 23000) }));
+        }
+
         [Test]
         public void ALineEditedWhileTheAlignerRanKeepsItsOwnTimes()
         {
@@ -131,6 +164,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(after[1].Units[0].StartTime, Is.EqualTo(5000 + shift), "the lines after it still are");
                 Assert.That(after[2].Units[0].StartTime, Is.EqualTo(9000 + shift));
                 Assert.That(after[3].Units.All(u => u.Source == TimingSource.Interpolated), "the added line stays line-timed");
+            });
+        }
+
+        [Test]
+        public void ALineRetimedWhileTheAlignerRanKeepsItsOwnTimes()
+        {
+            var before = lines(map);
+            var run = MapRealignment.From(before, "japanese")!;
+
+            // While the aligner ran: the second word of the first line was dragged later, and the last line was stored and read back.
+            var now = lines(map.Replace("{\"text\":\"world\",\"start_ms\":1600", "{\"text\":\"world\",\"start_ms\":1650").Replace("\"start_ms\":9400", "\"start_ms\":9400.6"));
+
+            var after = run.Apply(aligned(run, shift), now, "japanese")!;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(after[0].Units.Select(u => u.StartTime), Is.EqualTo(new[] { 1000.0, 1650, 2400 }), "the retimed line keeps the mapper's times");
+                Assert.That(after[1].Units[0].StartTime, Is.EqualTo(5000 + shift), "the others get the aligner's");
+                Assert.That(after[2].Units[0].StartTime, Is.EqualTo(9000 + shift), "also one that only lost a fraction of a millisecond");
+                Assert.That(run.TimedLines, Is.EqualTo(2));
             });
         }
 

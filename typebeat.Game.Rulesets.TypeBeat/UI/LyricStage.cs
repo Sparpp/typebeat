@@ -214,8 +214,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
         private bool awaitingDimApplied;
         private bool pendingSnap;
-        private bool playerCaretVisible;
-        private bool sungCaretVisible;
+
+        /// <summary>What each caret was last told; null after a rewind, whose next answer is shown at once.</summary>
+        private bool? playerCaretVisible = false;
+
+        private bool? sungCaretVisible = false;
 
         /// <summary>
         /// The user's SUNG playhead style, held here as well as on <see cref="sungCaret"/> because
@@ -288,7 +291,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             {
                 if (paceColourMode.Value == PaceColourMode.MapRelative)
                 {
-                    averageWpm ??= LyricPaceStatistics.Compute(lines.Select(l => l.Source), engine.Literate).AverageWpm;
+                    // Those readouts count the letters of the text. Under Polyglot and Shorthand the bands count other
+                    // cells than those, so the average has to count them too.
+                    averageWpm ??= engine.Polyglot || engine.Shorthand
+                        ? LyricPaceStatistics.AverageWpmOfCells(lines.Select(l => (l.Source, l.Cells.Count(c => c.IsCountable))))
+                        : LyricPaceStatistics.Compute(lines.Select(l => l.Source), engine.Literate).AverageWpm;
                     return UnderlinePace.BuildMapRelativeBands(lines, averageWpm.Value,
                         paceColourMaxChange.Value, engine.AuthoredSyllablesOnly, paceColourOpacityCurve.Value);
                 }
@@ -639,6 +646,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             mounted.Add(index);
             mountedVersion++;
             lineContainer.Add(display);
+
+            // A line scrolled back to can have holds that were judged before this row existed.
+            showJudgedHolds(index);
             return display;
         }
 
@@ -1000,6 +1010,36 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             d.ShowHoldResult(judgement.CellIndex, brokeCombo ? JudgementType.Miss : judgement.Type);
         }
 
+        /// <summary>
+        /// Puts line <paramref name="index"/>'s row, whose bars are all unjudged, at what the engine has judged on it so
+        /// far, with no animation.
+        /// </summary>
+        private void showJudgedHolds(int index)
+        {
+            bool any = false;
+
+            foreach (var tick in engine.HoldTickJudgements)
+            {
+                if (tick.LineIndex != index)
+                    continue;
+
+                onHoldTickJudged(tick);
+                any = true;
+            }
+
+            foreach (var tail in engine.HoldTailJudgements)
+            {
+                if (tail.LineIndex != index)
+                    continue;
+
+                onHoldTailJudged(tail);
+                any = true;
+            }
+
+            if (any)
+                displays[index]!.FinishHoldTransforms();
+        }
+
         /// <summary>The held share of a hold's span at <paramref name="time"/> (the bar clamps it).</summary>
         private static float holdFillAt(double time, double start, double end) => (float)((time - start) / Math.Max(1, end - start));
 
@@ -1013,9 +1053,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// The engine was re-derived to an earlier time (a backwards seek during replay or autoplay
         /// playback, see <see cref="TypingEngine.Rebuild"/>). None of the keystrokes it walked back
         /// over were announced, so every incremental thing this stage tracks is stale: which line it
-        /// laid out, and every cell it has rendered.
+        /// laid out, every cell it has rendered, and whatever was still moving for a key the seek took back.
         ///
-        /// <para>Invalidating <see cref="laidOutFocus"/> is the whole of the repair. It forces
+        /// <para>Invalidating <see cref="laidOutFocus"/> repairs the layout and the cells. It forces
         /// <see cref="Update"/>'s own safety net to relayout on the very next frame whichever line
         /// the rebuilt engine is now on, and both relayout paths end in
         /// <see cref="refreshVisible"/>, which re-reads every cell of the visible stack straight off
@@ -1029,9 +1069,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             pendingSnap = true;
             holdsBrokenByTick.Clear();
 
-            // A rebuild announces no hold tails, so every bar goes back to empty.
+            wrongKeyLayer.Clear();
+
+            // The seek can cut a caret's fade short, and leaves it part way with nothing to finish it.
+            playerCaretVisible = null;
+            sungCaretVisible = null;
+
+            // Nothing is fed to the row before the song's first line, so a row the seek left keeps its fill unless it goes here.
+            setSungSweep(-1, 0);
+
+            // A rebuild announces no hold judgements, so every bar goes back to empty and then to what was rebuilt.
             foreach (int index in mounted)
+            {
+                displays[index]!.ResetJudgementFeedback();
                 displays[index]!.ResetHoldBars();
+                showJudgedHolds(index);
+            }
         }
 
         protected override void Update()
@@ -1827,17 +1880,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
         private void setCaretsVisible(bool showPlayer, bool showSung)
         {
-            if (showPlayer != playerCaretVisible)
-            {
-                playerCaretVisible = showPlayer;
-                playerCaret.FadeTo(showPlayer ? 1f : 0f, 120, Easing.OutQuint);
-            }
+            showCaret(playerCaret, showPlayer, ref playerCaretVisible);
+            showCaret(sungCaret, showSung, ref sungCaretVisible);
+        }
 
-            if (showSung != sungCaretVisible)
+        private static void showCaret(Caret caret, bool show, ref bool? shown)
+        {
+            if (show == shown)
+                return;
+
+            if (shown == null)
             {
-                sungCaretVisible = showSung;
-                sungCaret.FadeTo(showSung ? 1f : 0f, 120, Easing.OutQuint);
+                caret.ClearTransforms(false, nameof(Alpha));
+                caret.Alpha = show ? 1f : 0f;
             }
+            else
+                caret.FadeTo(show ? 1f : 0f, 120, Easing.OutQuint);
+
+            shown = show;
         }
 
         private static void fade(LyricLineDisplay d, float alpha, double dur)

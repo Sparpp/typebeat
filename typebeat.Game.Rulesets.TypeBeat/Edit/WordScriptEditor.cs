@@ -8,6 +8,8 @@ using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Input;
+using osu.Framework.Input.Events;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Graphics.Sprites;
@@ -56,6 +58,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private readonly FillFlowContainer columns;
         private string shown = string.Empty;
         private TypeBeatHitObject? shownLine;
+        private LyricLine? shownContent;
+
+        // The line's signature is rebuilt only when the line is replaced: it is immutable, and this is asked every frame.
+        private LyricLine? signedLine;
+        private string signedAs = string.Empty;
 
         public WordScriptEditor()
         {
@@ -97,14 +104,52 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             var line = state.ActiveLine.Value;
             bool live = line != null && editorBeatmap.HitObjects.Contains(line) && !state.HiddenByTapScope(line);
-            string signature = live ? signatureOf(line!.Line) : string.Empty;
 
-            // Never rebuilt under a focused box: the mapper's half-typed word would be destroyed.
-            if ((signature == shown && line == shownLine) || columns.Any(c => c is ScriptColumn column && column.HasFocusedBox))
+            if (live && !ReferenceEquals(line!.Line, signedLine))
+            {
+                signedLine = line.Line;
+                signedAs = signatureOf(signedLine);
+            }
+
+            string signature = live ? signedAs : string.Empty;
+
+            if (signature == shown && line == shownLine)
                 return;
+
+            (int Column, int Box)? cursor = null;
+            int columnsBefore = columns.Count;
+
+            for (int i = 0; i < columnsBefore; i++)
+            {
+                if (columns[i] is not ScriptColumn column || column.FocusedBox is not int box)
+                    continue;
+
+                // Never rebuilt under a box with something typed in it: the mapper's half-typed word would be destroyed.
+                if (column.HasPendingText || shownLine == null)
+                    return;
+
+                // The boxes stay on their line while one of them has the cursor. An undo replaces every line: they then go
+                // on to the one that took its place, as what is typed next would be lost in the old one.
+                var own = editorBeatmap.HitObjects.Contains(shownLine)
+                    ? shownLine
+                    : state.Rebound(TypeBeatEditorOperations.OrderedLines(editorBeatmap), shownLine);
+
+                if (own == null)
+                    continue;
+
+                // With a word less, the cursor's own column is another one now (see slotOf).
+                if (own == shownLine && (ReferenceEquals(own.Line, shownContent) || TypeBeatEditorOperations.WordSlots(own.Line).Count != WordColumnCount))
+                    return;
+
+                line = own;
+                live = true;
+                signature = signatureOf(own.Line);
+                cursor = (i, box);
+            }
 
             shown = signature;
             shownLine = line;
+            shownContent = line?.Line;
             columns.Clear();
 
             var scroll = (OsuScrollContainer)InternalChild;
@@ -138,17 +183,55 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             columns.Add(new ScriptColumn(TypeBeatEditorOperations.OriginalPipeDisplayText(hitObject.Line, language) ?? string.Empty, "line original", null, false,
                 upper => TypeBeatEditorOperations.SetLineOriginal(editorBeatmap, hitObject, upper), null, 180, resolvedLyricFont, JapaneseReading.IsJapanese(language)));
 
+            // Where each column's word is in the line now. Emptying an unromanised word's original takes the word out, and
+            // the columns stay up while another box has the focus: its own column then reaches no word, the later ones theirs.
+            int[] slotOf = Enumerable.Range(0, slots.Count).ToArray();
+
             for (int i = 0; i < slots.Count; i++)
             {
-                int slot = i;
+                int column = i;
 
                 var unit = slots[i].UnitIndex is int index ? hitObject.Line.Units[index] : null;
                 columns.Add(new ScriptColumn(unit?.Original == null ? slots[i].Original ?? string.Empty : OriginalLyricSubdivisions.PipeText(unit, language, true), "original",
                     unit == null ? slots[i].Text : OriginalLyricSubdivisions.PipeText(unit, language, false), slots[i].Unromanised,
-                    upper => TypeBeatEditorOperations.SetWordOriginal(editorBeatmap, hitObject, slot, upper),
-                    lower => TypeBeatEditorOperations.SetWordText(editorBeatmap, hitObject, slot, lower), fontFamily: resolvedLyricFont, japanese: JapaneseReading.IsJapanese(language)));
+                    upper => setOriginal(column, upper),
+                    lower => TypeBeatEditorOperations.SetWordText(editorBeatmap, hitObject, slotOf[column], lower), fontFamily: resolvedLyricFont, japanese: JapaneseReading.IsJapanese(language)));
+            }
+
+            if (cursor is (int at, int boxAt) && columns.Count == columnsBefore && columns[at] is ScriptColumn again)
+                ScheduleAfterChildren(() => again.Focus(boxAt));
+
+            bool setOriginal(int column, string text)
+            {
+                int words = TypeBeatEditorOperations.WordSlots(hitObject.Line).Count;
+
+                if (!TypeBeatEditorOperations.SetWordOriginal(editorBeatmap, hitObject, slotOf[column], text))
+                    return false;
+
+                if (TypeBeatEditorOperations.WordSlots(hitObject.Line).Count < words)
+                {
+                    slotOf[column] = -1;
+
+                    for (int later = column + 1; later < slotOf.Length; later++)
+                        slotOf[later]--;
+                }
+
+                return true;
             }
         }
+
+        /// <summary>Commits the word box being typed in, which keeps its focus.</summary>
+        public void CommitPendingText()
+        {
+            foreach (var column in columns.OfType<ScriptColumn>())
+                column.CommitPendingText();
+
+            // The box typed in shows it already, and keeps its cursor where it is.
+            shownContent = shownLine?.Line;
+        }
+
+        /// <summary>Whether the cursor is in a word box.</summary>
+        public bool IsTyping => columns.OfType<ScriptColumn>().Any(c => c.HasFocusedBox);
 
         private static string signatureOf(LyricLine line)
             => string.Join('\u0001', new[] { line.Original ?? string.Empty }
@@ -161,10 +244,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             [Resolved]
             private LyricEditState state { get; set; } = null!;
 
-            private readonly List<OsuTextBox> boxes = new List<OsuTextBox>();
+            private readonly List<ScriptTextBox> boxes = new List<ScriptTextBox>();
+            private readonly List<Action> commits = new List<Action>();
             private string? fontFamily;
 
             public bool HasFocusedBox => boxes.Any(b => b.HasFocus);
+
+            /// <summary>Which of its boxes the cursor is in: 0 the original, 1 the romanised one.</summary>
+            public int? FocusedBox => boxes.FindIndex(b => b.HasFocus) is var index and >= 0 ? index : null;
+
+            public bool HasPendingText => boxes.Any(b => b.HasPendingText);
+
+            public void Focus(int index) => GetContainingFocusManager()?.ChangeFocus(boxes[index]);
 
             public ScriptColumn(string upper, string upperPlaceholder, string? lower, bool unromanised,
                                 Func<string, bool> commitUpper, Func<string, bool>? commitLower, float? width = null, string? fontFamily = null, bool japanese = false)
@@ -185,6 +276,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 Add(box(lower ?? string.Empty, unromanised ? "romanise me" : "romanised", commitLower, unromanised));
             }
 
+            /// <summary>
+            /// Commits the focused box. An emptied one waits until it is left: its word may go with its text, and the
+            /// columns are not rebuilt under a focused box, so what is typed into it next would reach another word.
+            /// </summary>
+            public void CommitPendingText()
+            {
+                for (int i = 0; i < boxes.Count; i++)
+                {
+                    if (boxes[i].HasFocus && !string.IsNullOrWhiteSpace(boxes[i].Text))
+                        commits[i]();
+                }
+            }
+
             public void SetFontFamily(string? family)
             {
                 if (string.Equals(fontFamily, family, StringComparison.Ordinal))
@@ -198,8 +302,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             private OsuTextBox box(string text, string placeholder, Func<string, bool> commit, bool marked = false, bool japanese = false)
             {
+                string committed = text;
+
                 var textBox = new ScriptTextBox(marked)
                 {
+                    CommittedText = () => committed,
                     RelativeSizeAxes = Axes.X,
                     Height = 26,
                     FontSize = 14,
@@ -210,29 +317,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     CommitOnFocusLost = true,
                 };
 
-                string committed = text;
+                textBox.OnCommit += (_, _) => commitText();
 
-                textBox.OnCommit += (sender, _) =>
+                boxes.Add(textBox);
+                commits.Add(commitText);
+                return textBox;
+
+                void commitText()
                 {
-                    if (sender.Text == committed)
+                    if (textBox.Text == committed)
                         return;
 
                     // Someone else's map under review: nothing typed here is kept.
                     if (state.ReadOnly.Value)
                     {
-                        sender.Text = committed;
+                        textBox.Text = committed;
                         return;
                     }
 
-                    if (!commit(sender.Text))
+                    if (!commit(textBox.Text))
                     {
-                        sender.Text = committed;
+                        textBox.Text = committed;
                         state.Refuse();
+                        return;
                     }
-                };
 
-                boxes.Add(textBox);
-                return textBox;
+                    committed = textBox.Text;
+                }
             }
         }
 
@@ -240,9 +351,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             private readonly bool marked;
 
+            public Func<string> CommittedText { get; init; } = () => string.Empty;
+
+            /// <summary>Whether the cursor is in it and something was typed.</summary>
+            public bool HasPendingText => HasFocus && Text != CommittedText();
+
             public ScriptTextBox(bool marked)
             {
                 this.marked = marked;
+            }
+
+            // As in the line box: while something is typed an undo takes that back, not the last edit of the map.
+            public override bool OnPressed(KeyBindingPressEvent<PlatformAction> e)
+            {
+                if (!HasFocus || (e.Action != PlatformAction.Undo && e.Action != PlatformAction.Redo))
+                    return base.OnPressed(e);
+
+                if (!HasPendingText)
+                    return false;
+
+                if (e.Action == PlatformAction.Undo)
+                    Text = CommittedText();
+
+                return true;
             }
 
             protected override void LoadComplete()

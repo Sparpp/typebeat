@@ -110,8 +110,7 @@ namespace typebeat.Game.Users.Drawables
 
         /// <summary>
         /// The badge is a label, not a control: nothing under it takes the pointer, so the avatar
-        /// beneath keeps every click and hover (the flag's own click would open country rankings,
-        /// which is not what a click on someone's avatar means).
+        /// beneath keeps every click and hover.
         /// </summary>
         private partial class InertContainer : Container
         {

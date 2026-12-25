@@ -310,6 +310,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("line 1 kept its own words", () => lineAt(1).Line.RawText == "red apple pie");
         }
 
+        [Test]
+        public void TestCtrlDLeavesTheMapAloneWhileTextIsTyped([Values] bool typing)
+        {
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+            AddStep("the playhead after pie", () =>
+            {
+                EditorClock.Stop();
+                EditorClock.Seek(4700);
+            });
+            AddUntilStep("it is there", () => !EditorClock.IsSeeking && EditorClock.CurrentTime == 4700);
+            AddStep("select line 1", () => state().SelectedLine.Value = lineAt(1));
+            AddUntilStep("line 1 active", () => state().ActiveLine.Value == lineAt(1));
+            AddStep("select its apple", () => state().SelectUnit(1));
+
+            if (typing)
+                AddStep("type in the line's text", () => ((IFocusManager)InputManager).ChangeFocus(Editor.ChildrenOfType<LineListPanel.LineRow>().Last().TextBox));
+
+            AddStep("Ctrl+D", () =>
+            {
+                InputManager.PressKey(Key.ControlLeft);
+                InputManager.Key(Key.D);
+                InputManager.ReleaseKey(Key.ControlLeft);
+            });
+            AddAssert(typing ? "no word was added" : "the apple is there twice", () => lineAt(1).Line.RawText, () => Is.EqualTo(typing ? "red apple pie" : "red apple pie apple"));
+        }
+
         /// <summary>Ctrl+V as keys, which the editor reads as its rebindable paste action.</summary>
         private void pressCtrlV()
         {

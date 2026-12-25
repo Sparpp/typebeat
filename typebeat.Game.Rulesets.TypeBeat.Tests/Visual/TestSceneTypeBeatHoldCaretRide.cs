@@ -36,8 +36,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private LyricStage stage => drawableRuleset.ChildrenOfType<LyricStage>().Single();
 
+        /// <summary>The two lines the sweep test plays in place of the caret test's one.</summary>
+        private bool holdsOnFirstLetters;
+
         protected override IBeatmap CreateBeatmap(RulesetInfo ruleset)
         {
+            if (holdsOnFirstLetters)
+                return firstLetterHolds(ruleset);
+
             var beatmap = new Beatmap { HitObjects = new List<Rulesets.Objects.HitObject>() };
             beatmap.BeatmapInfo.Ruleset = ruleset;
 
@@ -57,6 +63,70 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             beatmap.HitObjects.Add(new TypeBeatHitObject { StartTime = line.StartTime, LineIndex = 0, Line = line, Granularity = TimingGranularity.Word });
             return beatmap;
         }
+
+        private static IBeatmap firstLetterHolds(RulesetInfo ruleset)
+        {
+            var beatmap = new Beatmap { HitObjects = new List<Rulesets.Objects.HitObject>() };
+            beatmap.BeatmapInfo.Ruleset = ruleset;
+
+            for (int i = 0; i < 2; i++)
+            {
+                double start = 1000 + i * 4000;
+                var line = new LyricLine
+                {
+                    RawText = "ooh", StartTime = start, EndTime = start + 4000, SingEndTime = start + 3500,
+                    Units = new[]
+                    {
+                        new TimedUnit
+                        {
+                            Text = "ooh", StartTime = start + 1000, EndTime = start + 3500, Source = TimingSource.Explicit,
+                            Objects = new WordObjects { Holds = new[] { new WordHold(0, start + 1000, start + 2000) } },
+                        },
+                    },
+                };
+
+                beatmap.HitObjects.Add(new TypeBeatHitObject { StartTime = start, LineIndex = i, Line = line, Granularity = TimingGranularity.Word });
+            }
+
+            return beatmap;
+        }
+
+        /// <summary>
+        /// The sung underline of a line that opens on a held letter is empty before the song gets there, once the song has
+        /// left the line, and throughout with no playhead.
+        /// </summary>
+        [TestCase(CaretStyle.None)]
+        [TestCase(CaretStyle.Line)]
+        public void TestTheUnderlineIsEmptyBeforeAHeldFirstLetterIsSung(CaretStyle style)
+        {
+            AddStep("playhead style", () =>
+            {
+                holdsOnFirstLetters = true;
+                config.SetValue(TypeBeatRulesetSetting.SungCaretStyle, style);
+            });
+            AddStep("load", () => LoadPlayer());
+            AddUntilStep("player loaded", () => Player.IsLoaded && Player.Alpha == 1);
+
+            holdAt(1500);
+            AddAssert("nothing underlined yet", () => (swept(0), swept(1)), () => Is.EqualTo((0f, 0f)));
+
+            holdAt(2500);
+            AddUntilStep("underlined during the hold only with a playhead", () => swept(0) > 0, () => Is.EqualTo(style != CaretStyle.None));
+            AddAssert("the next line is not", () => swept(1), () => Is.Zero);
+
+            holdAt(5500);
+            AddUntilStep("nothing underlined between the lines", () => (swept(0), swept(1)), () => Is.EqualTo((0f, 0f)));
+
+            AddStep("restore", () =>
+            {
+                holdsOnFirstLetters = false;
+                config.SetValue(TypeBeatRulesetSetting.SungCaretStyle, TypeBeatRulesetConfigManager.DEFAULT_SUNG_CARET_STYLE);
+            });
+
+            float swept(int line) => stage.DisplayAt(line)!.SweepFillWidth;
+        }
+
+        private TypeBeatRulesetConfigManager config => (TypeBeatRulesetConfigManager)RulesetConfigs.GetConfigFor(new TypeBeatRuleset())!;
 
         [Test]
         public void TestTheCaretRidesTheHoldTrack()

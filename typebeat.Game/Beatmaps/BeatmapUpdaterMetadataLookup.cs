@@ -38,12 +38,25 @@ namespace typebeat.Game.Beatmaps
         /// </remarks>
         /// <param name="beatmapSet">The beatmap set to update. Updates will be applied directly (so a transaction should be started if this instance is managed).</param>
         /// <param name="preferOnlineFetch">Whether metadata from an online source should be preferred. If <c>true</c>, the local cache will be skipped to ensure the freshest data state possible.</param>
-        public void Update(BeatmapSetInfo beatmapSet, bool preferOnlineFetch)
-        {
-            if (beatmapSet.KeepsOnlineIds)
-                return;
+        public void Update(BeatmapSetInfo beatmapSet, bool preferOnlineFetch) => Apply(beatmapSet, LookUp(beatmapSet, preferOnlineFetch));
 
-            var lookupResults = new List<OnlineBeatmapMetadata?>();
+        /// <summary>
+        /// The first half of <see cref="Update"/>: asks the sources about every difficulty of a set and changes nothing. Each question can
+        /// wait seconds for a server, so where there is a choice this runs outside of a database write.
+        /// </summary>
+        /// <returns>The answers for <see cref="Apply"/>, by difficulty. One that no source answered for is absent; null is a map that is not online.</returns>
+        public IReadOnlyDictionary<(Guid id, string md5), OnlineBeatmapMetadata?> LookUp(BeatmapSetInfo beatmapSet, bool preferOnlineFetch)
+        {
+            var results = new Dictionary<(Guid, string), OnlineBeatmapMetadata?>();
+
+            if (beatmapSet.KeepsOnlineIds)
+                return results;
+
+            if (beatmapSet.OnlineAnswers is { } ahead)
+            {
+                beatmapSet.OnlineAnswers = null;
+                return ahead;
+            }
 
             foreach (var beatmapInfo in beatmapSet.Beatmaps)
             {
@@ -58,8 +71,54 @@ namespace typebeat.Game.Beatmaps
                 // would reuse online IDs of already submitted beatmaps, which means that information is pretty much expected to be bogus in a nonzero number of beatmapsets.
                 // type!beat does send it (APIBeatmapMetadataSource), but its server reads it only after the MD5 and the filename have not
                 // named one difficulty, as a tie-break between live difficulties that share a filename.
-                if (!tryLookup(beatmapInfo, preferOnlineFetch, out var res))
-                    continue;
+                if (tryLookup(beatmapInfo, preferOnlineFetch, out var res))
+                    results[(beatmapInfo.ID, beatmapInfo.MD5Hash)] = res;
+            }
+
+            return results;
+        }
+
+        /// <summary>
+        /// Asks about a set that is about to go into the database. The next <see cref="LookUp"/> of the same object, inside that write, has the answers already.
+        /// </summary>
+        public void LookUpAhead(BeatmapSetInfo beatmapSet, bool preferOnlineFetch) => beatmapSet.OnlineAnswers = LookUp(beatmapSet, preferOnlineFetch);
+
+        /// <summary>
+        /// The second half of <see cref="Update"/>: writes the answers <see cref="LookUp"/> got. A difficulty that changed since it was asked about is left alone.
+        /// </summary>
+        /// <param name="beatmapSet">The beatmap set to update. Updates will be applied directly (so a transaction should be started if this instance is managed).</param>
+        /// <param name="results">The answers.</param>
+        public void Apply(BeatmapSetInfo beatmapSet, IReadOnlyDictionary<(Guid id, string md5), OnlineBeatmapMetadata?> results)
+        {
+            if (beatmapSet.KeepsOnlineIds)
+                return;
+
+            var lookupResults = new List<OnlineBeatmapMetadata?>();
+            var answers = new List<(BeatmapInfo Beatmap, OnlineBeatmapMetadata? Result)>();
+
+            foreach (var beatmapInfo in beatmapSet.Beatmaps)
+            {
+                if (results.TryGetValue((beatmapInfo.ID, beatmapInfo.MD5Hash), out var res))
+                    answers.Add((beatmapInfo, res));
+            }
+
+            var claimedByAnother = findClaimedByAnother(beatmapSet, answers);
+
+            foreach (var (beatmapInfo, answer) in answers)
+            {
+                var res = answer;
+
+                if (claimedByAnother.Contains(beatmapInfo.ID))
+                {
+                    // the answer is about another difficulty, so an ID of its own still holds.
+                    if (beatmapInfo.OnlineID > 0 && beatmapInfo.OnlineID != res!.BeatmapID)
+                    {
+                        lookupResults.Add(null);
+                        continue;
+                    }
+
+                    res = null;
+                }
 
                 if (res == null)
                 {
@@ -80,6 +139,9 @@ namespace typebeat.Game.Beatmaps
                 // Some metadata should only be applied if there's no local changes.
                 if (beatmapInfo.MatchesOnlineVersion)
                 {
+                    // Whatever was saved here is online now, so a later upload is an ordinary update (BeatmapSetInfo.HasLocalEdits).
+                    beatmapInfo.LastLocalUpdate = null;
+
                     beatmapInfo.Status = res.BeatmapStatus;
                     beatmapInfo.Metadata.Author.OnlineID = res.AuthorID;
                     beatmapInfo.Metadata.UserTags.Clear();
@@ -104,7 +166,15 @@ namespace typebeat.Game.Beatmaps
             if (SetFileManifest.Union(lookupResults.Select(r => r?.FileManifest)) is string onlineManifest)
                 beatmapSet.RecordOnlineFileManifest(onlineManifest);
 
-            if (beatmapSet.Beatmaps.All(b => b.MatchesOnlineVersion)
+            // The same for the difficulties the online set has.
+            if (lookupResults.FirstOrDefault(r => r?.SetBeatmapIDs != null && r.BeatmapSetID == beatmapSet.OnlineID) is { } reported)
+                beatmapSet.RecordOnlineDifficulties(reported.SetBeatmapIDs!);
+
+            // What is left of a set after a difficulty was deleted in the editor matches too, and is still not what is online.
+            bool deletedHere = beatmapSet.Status == BeatmapOnlineStatus.LocallyModified && beatmapSet.LacksAnOnlineDifficulty;
+
+            if (!deletedHere
+                && beatmapSet.Beatmaps.All(b => b.MatchesOnlineVersion)
                 && lookupResults.All(r => r != null)
                 && lookupResults.Select(r => r!.BeatmapSetID).Distinct().Count() == 1)
             {
@@ -114,6 +184,32 @@ namespace typebeat.Game.Beatmaps
                 beatmapSet.DateRanked = representative.DateRanked;
                 beatmapSet.DateSubmitted = representative.DateSubmitted;
             }
+        }
+
+        /// <summary>
+        /// The difficulties whose answer names an online difficulty that is another one's in the set. A renamed difficulty is found by its
+        /// ID and a new one under its old name by the filename, and a set with one ID twice cannot be submitted. The difficulty that
+        /// already holds the ID keeps it, then one with the online version's checksum, then the first.
+        /// </summary>
+        private static HashSet<Guid> findClaimedByAnother(BeatmapSetInfo beatmapSet, IReadOnlyList<(BeatmapInfo Beatmap, OnlineBeatmapMetadata? Result)> answers)
+        {
+            var claimed = new HashSet<Guid>();
+
+            foreach (var group in answers.Where(a => a.Result?.BeatmapID > 0).GroupBy(a => a.Result!.BeatmapID))
+            {
+                var unanswered = beatmapSet.Beatmaps.AsEnumerable().Where(b => b.OnlineID == group.Key && answers.All(a => a.Beatmap.ID != b.ID));
+
+                Guid owner = group.OrderByDescending(a => a.Beatmap.OnlineID == group.Key)
+                                  .ThenByDescending(a => a.Beatmap.MD5Hash == a.Result!.MD5Hash)
+                                  .Select(a => (a.Beatmap.ID, Holds: a.Beatmap.OnlineID == group.Key))
+                                  .Concat(unanswered.Select(b => (b.ID, Holds: true)))
+                                  .OrderByDescending(a => a.Holds)
+                                  .First().ID;
+
+                claimed.UnionWith(group.Select(a => a.Beatmap.ID).Where(id => id != owner));
+            }
+
+            return claimed;
         }
 
         /// <summary>

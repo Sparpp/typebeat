@@ -28,10 +28,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     {
         /// <summary>
         /// Sets a line's backing vocals from TEXT: one word per whitespace-separated token, "h|a" being
-        /// a word in two pieces. The first words keep the timing and placement of the words they replace,
-        /// in order; words added beyond the old count are spread after the last kept one across the rest
-        /// of the line's sung span (the whole sung span for a line that had none), and words removed from
-        /// the end are dropped. Empty text removes them all. Returns whether anything changed.
+        /// a word in two pieces. As many words as before keep the timing and placement of the words they
+        /// replace, in order; more or fewer are placed by <see cref="placeChangedBacking"/>, around the ones
+        /// that stayed. With none of the old words left, words beyond the old count are spread after the last
+        /// kept one across the rest of the line's sung span (the whole sung span for a line that had none).
+        /// Empty text removes them all. Returns whether anything changed.
         /// </summary>
         public static bool SetBackingVocalText(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, string? text)
         {
@@ -40,29 +41,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             var old = line.BackingVocals;
             int[] heads = Enumerable.Range(0, old.Count).Where(i => !old[i].Joined).ToArray();
 
-            var words = new List<BackingVocal>(tokens.Length);
+            var words = tokens.Length == heads.Length ? null : placeChangedBacking(line, heads, tokens);
 
-            for (int i = 0; i < Math.Min(tokens.Length, heads.Length); i++)
-                words.AddRange(respell(old, heads[i], BackingVocals.RunEnd(old, heads[i]), tokens[i]));
-
-            if (tokens.Length > heads.Length)
+            if (words == null)
             {
-                var added = tokens.Skip(heads.Length).ToArray();
-                double from = words.Count > 0 ? Math.Max(words[^1].EndTime, line.StartTime) : line.StartTime;
-                double to = Math.Max(line.SingEndTime, from);
+                words = new List<BackingVocal>(tokens.Length);
 
-                // No room left in the sung span: use the rest of the window, and failing that stack the
-                // new words at its end with the minimum span each, for the mapper to drag apart.
-                if (to - from < BackingVocals.MIN_SPAN_MS * added.Length)
-                    to = Math.Max(line.EndTime, from);
+                for (int i = 0; i < Math.Min(tokens.Length, heads.Length); i++)
+                    words.AddRange(respell(old, heads[i], BackingVocals.RunEnd(old, heads[i]), tokens[i]));
 
-                if (to - from < BackingVocals.MIN_SPAN_MS * added.Length)
-                    from = Math.Max(line.StartTime, to - BackingVocals.MIN_SPAN_MS * added.Length);
-
-                var spread = BackingVocals.Spread(added.Select(p => string.Concat(p)).ToArray(), from, to);
-
-                for (int i = 0; i < spread.Count; i++)
-                    words.AddRange(respell(new[] { spread[i] }, 0, 0, added[i]));
+                if (tokens.Length > heads.Length)
+                    appendBacking(line, words, tokens[heads.Length..]);
             }
 
             var fitted = BackingVocals.Fit(words, line.StartTime, line.EndTime);
@@ -74,6 +63,149 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             setLine(editorBeatmap, hitObject, withBacking(line, fitted));
             editorBeatmap.EndChange();
             return true;
+        }
+
+        /// <summary>
+        /// The backing words of a line whose text gained or lost some, by the rules <see cref="placeChangedWords"/> has for
+        /// typed words: a word that is still there keeps its times, a new one goes beside the word before it (or, first in
+        /// the line, the word after it), a deleted one leaves a gap, and a reworded run shares the time of the words it
+        /// replaces, one for one while there are as many. Words added at the end are spread over the rest of the sung span,
+        /// as they always were. Null when no word stayed, or a new one has no room.
+        /// </summary>
+        private static List<BackingVocal>? placeChangedBacking(LyricLine line, int[] heads, string[][] tokens)
+        {
+            var old = line.BackingVocals;
+            var runs = heads.Select(h => old.Skip(h).Take(BackingVocals.RunEnd(old, h) - h + 1).ToArray()).ToArray();
+
+            if (alignWords(runs.Select(spelled).ToArray(), tokens.Select(p => string.Concat(p)).ToArray()) is not { } steps)
+                return null;
+
+            var result = new List<BackingVocal[]>(tokens.Length);
+            // The next kept word as a word placed before it left it, if one was.
+            BackingVocal[]? cutFollower = null;
+
+            foreach (var step in steps)
+            {
+                int leaving = step.OldEnd - step.OldStart, arriving = step.NewEnd - step.NewStart;
+
+                if (step.Kept || leaving == arriving)
+                {
+                    for (int i = 0; i < arriving; i++)
+                    {
+                        var run = cutFollower ?? runs[step.OldStart + i];
+                        cutFollower = null;
+                        result.Add(respell(run, 0, run.Length - 1, tokens[step.NewStart + i]).ToArray());
+                    }
+
+                    continue;
+                }
+
+                if (arriving == 0)
+                    continue;
+
+                string[][] added = tokens[step.NewStart..step.NewEnd];
+                var before = result.Count > 0 ? result[^1] : null;
+                var after = step.OldEnd < runs.Length ? runs[step.OldEnd] : null;
+
+                if (leaving == 0 && after == null)
+                {
+                    var appended = result.SelectMany(run => run).ToList();
+                    appendBacking(line, appended, added);
+                    return appended;
+                }
+
+                double least = BackingVocals.MIN_SPAN_MS * arriving;
+                double start, end;
+
+                if (leaving > 0)
+                {
+                    start = runs[step.OldStart][0].StartTime;
+                    end = runs[step.OldStart..step.OldEnd].Max(run => run[^1].EndTime);
+
+                    // Before the next word starts where there is room, so the order stays the one typed.
+                    if (after != null && after[0].StartTime - start >= least)
+                        end = Math.Min(end, after[0].StartTime);
+                }
+                else if (before != null && before[^1].EndTime > after![0].StartTime)
+                {
+                    // Between two words sung over each other, over the later half of what the first has to itself.
+                    start = (before[0].StartTime + after[0].StartTime) / 2;
+                    end = after[0].StartTime;
+                }
+                else if (before != null && carveAfter(wholeWord(before), after![0].StartTime, arriving, BackingVocals.MIN_SPAN_MS) is { } carved)
+                {
+                    result[^1] = cutBacking(before, carved.Neighbour.StartTime, carved.Neighbour.EndTime);
+                    (start, end) = (carved.Start, carved.End);
+                }
+                else if (carveBefore(wholeWord(after!), before?[^1].EndTime ?? line.StartTime, arriving, BackingVocals.MIN_SPAN_MS) is { } yielded)
+                {
+                    cutFollower = cutBacking(after!, yielded.Neighbour.StartTime, yielded.Neighbour.EndTime);
+                    (start, end) = (yielded.Start, yielded.End);
+                }
+                else
+                    return null;
+
+                if (end - start < least)
+                    return null;
+
+                var spread = BackingVocals.Spread(added.Select(p => string.Concat(p)).ToArray(), start, end);
+
+                for (int i = 0; i < arriving; i++)
+                    result.Add(respell(new[] { spread[i] with { Anchor = i < leaving ? runs[step.OldStart + i][0].Anchor : null } }, 0, 0, added[i]).ToArray());
+            }
+
+            return result.SelectMany(run => run).ToList();
+
+            static string spelled(BackingVocal[] run) => string.Concat(run.Select(piece => piece.Text));
+
+            static TimedUnit wholeWord(BackingVocal[] run) => placedWord(spelled(run), run[0].StartTime, run[^1].EndTime);
+        }
+
+        /// <summary>
+        /// Spreads <paramref name="added"/> after the last of <paramref name="words"/>, over the rest of the line's sung span.
+        /// </summary>
+        private static void appendBacking(LyricLine line, List<BackingVocal> words, string[][] added)
+        {
+            double from = words.Count > 0 ? Math.Max(words[^1].EndTime, line.StartTime) : line.StartTime;
+            double to = Math.Max(line.SingEndTime, from);
+
+            // No room left in the sung span: use the rest of the window, and failing that stack the
+            // new words at its end with the minimum span each, for the mapper to drag apart.
+            if (to - from < BackingVocals.MIN_SPAN_MS * added.Length)
+                to = Math.Max(line.EndTime, from);
+
+            if (to - from < BackingVocals.MIN_SPAN_MS * added.Length)
+                from = Math.Max(line.StartTime, to - BackingVocals.MIN_SPAN_MS * added.Length);
+
+            var spread = BackingVocals.Spread(added.Select(p => string.Concat(p)).ToArray(), from, to);
+
+            for (int i = 0; i < spread.Count; i++)
+                words.AddRange(respell(new[] { spread[i] }, 0, 0, added[i]));
+        }
+
+        /// <summary>
+        /// A word's pieces with one of its edges moved in to give up room. A piece left with less than
+        /// <see cref="BackingVocals.MIN_SPAN_MS"/> hands its letters to the one beside it.
+        /// </summary>
+        private static BackingVocal[] cutBacking(BackingVocal[] run, double start, double end)
+        {
+            var pieces = run.ToList();
+
+            while (pieces.Count > 1 && end - pieces[^1].StartTime < BackingVocals.MIN_SPAN_MS)
+            {
+                pieces[^2] = pieces[^2] with { Text = pieces[^2].Text + pieces[^1].Text };
+                pieces.RemoveAt(pieces.Count - 1);
+            }
+
+            while (pieces.Count > 1 && pieces[0].EndTime - start < BackingVocals.MIN_SPAN_MS)
+            {
+                pieces[0] = pieces[0] with { Text = pieces[0].Text + pieces[1].Text, EndTime = pieces[1].EndTime };
+                pieces.RemoveAt(1);
+            }
+
+            pieces[0] = pieces[0] with { StartTime = start };
+            pieces[^1] = pieces[^1] with { EndTime = end };
+            return pieces.ToArray();
         }
 
         /// <summary>
@@ -467,6 +599,103 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
+        /// Moves one edge of each of the backing words at <paramref name="indices"/> of <paramref name="original"/> by the same
+        /// <paramref name="delta"/> (<see cref="EditUnitGroup"/>'s resize for the backing track), measured from the drag's start
+        /// as <see cref="MoveBackingVocals"/> is. The distance is held back so that every word keeps
+        /// <see cref="BackingVocals.MIN_SPAN_MS"/>, stays in the line and does not pass its own dividers. Returns where each of
+        /// the group's entries went, in the order of <paramref name="indices"/> (empty when nothing can move).
+        /// </summary>
+        public static int[] ResizeBackingVocals(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, IReadOnlyList<BackingVocal> original,
+                                                IReadOnlyList<int> indices, double delta, bool end)
+        {
+            var line = hitObject.Line;
+
+            if (indices.Count == 0 || indices.Any(i => i < 0 || i >= original.Count))
+                return Array.Empty<int>();
+
+            // The piece whose edge is the word's.
+            int[] pieces = indices.Select(i => end ? BackingVocals.RunEnd(original, i) : BackingVocals.RunStart(original, i)).Distinct().ToArray();
+            double low = double.NegativeInfinity, high = double.PositiveInfinity;
+
+            foreach (int i in pieces)
+            {
+                low = Math.Max(low, end ? original[i].StartTime + BackingVocals.MIN_SPAN_MS - original[i].EndTime : line.StartTime - original[i].StartTime);
+                high = Math.Min(high, end ? line.EndTime - original[i].EndTime : original[i].EndTime - BackingVocals.MIN_SPAN_MS - original[i].StartTime);
+            }
+
+            // An imported word may be shorter than one can be made.
+            if (low > high)
+                return Array.Empty<int>();
+
+            double applied = Math.Clamp(delta, low, high);
+            var words = original.ToArray();
+
+            foreach (int i in pieces)
+                words[i] = end ? original[i] with { EndTime = original[i].EndTime + applied } : original[i] with { StartTime = original[i].StartTime + applied };
+
+            int[] positions = commitBacking(editorBeatmap, hitObject, words);
+            return indices.Select(i => movedTo(positions, i)).ToArray();
+        }
+
+        /// <summary>
+        /// Moves the edge two touching backing words share, the end of <paramref name="left"/> and the start of
+        /// <paramref name="right"/> (<see cref="SetSharedUnitBoundary"/> for the backing track). Returns where the two went.
+        /// </summary>
+        public static (int Left, int Right) SetSharedBackingBoundary(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, int left, int right, double time)
+        {
+            var words = hitObject.Line.BackingVocals.ToArray();
+
+            if (left < 0 || right < 0 || left >= words.Length || right >= words.Length)
+                return (left, right);
+
+            int leftEnd = BackingVocals.RunEnd(words, left), rightStart = BackingVocals.RunStart(words, right);
+            double low = words[leftEnd].StartTime + BackingVocals.MIN_SPAN_MS;
+            double high = words[rightStart].EndTime - BackingVocals.MIN_SPAN_MS;
+
+            if (low > high)
+                return (left, right);
+
+            double boundary = Math.Clamp(time, low, high);
+            words[leftEnd] = words[leftEnd] with { EndTime = boundary };
+            words[rightStart] = words[rightStart] with { StartTime = boundary };
+
+            int[] positions = commitBacking(editorBeatmap, hitObject, words);
+            return (movedTo(positions, left), movedTo(positions, right));
+        }
+
+        /// <summary>
+        /// Joins two backing words into one (<see cref="MergeWords"/> for the backing track): where the second began becomes a
+        /// subdivision, which the first is held until, and the pieces keep their anchors. Returns the joined word's index, or
+        /// -1 when there are no two such words or the first still sounds when the second begins.
+        /// </summary>
+        public static int MergeBackingVocals(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, int left, int right)
+        {
+            var words = hitObject.Line.BackingVocals;
+
+            if (left < 0 || right < 0 || left >= words.Count || right >= words.Count)
+                return -1;
+
+            int leftStart = BackingVocals.RunStart(words, left), leftEnd = BackingVocals.RunEnd(words, left);
+            int rightStart = BackingVocals.RunStart(words, right), rightEnd = BackingVocals.RunEnd(words, right);
+
+            if (leftEnd >= rightStart || words[leftEnd].EndTime > words[rightStart].StartTime)
+                return -1;
+
+            // A word sung over the two is listed after both, as over any subdivided word.
+            var merged = new List<BackingVocal>(words.Count);
+
+            for (int i = 0; i <= leftEnd; i++)
+                merged.Add(i == leftEnd ? words[i] with { EndTime = words[rightStart].StartTime } : words[i]);
+
+            for (int i = rightStart; i <= rightEnd; i++)
+                merged.Add(words[i] with { Joined = true });
+
+            merged.AddRange(words.Where((_, i) => i > leftEnd && (i < rightStart || i > rightEnd)));
+
+            return movedTo(commitBacking(editorBeatmap, hitObject, merged), leftStart);
+        }
+
+        /// <summary>
         /// Copies the backing words at <paramref name="indices"/>: each word whole (text, span, placed
         /// anchor) timed from the FIRST one's start, and that start's own offset into its line, so a
         /// paste can put the run down at the same place in another line. Null for no word.
@@ -560,6 +789,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <para>A bracket is also a literal lyric mark (backlog 255), so a line whose own text ends in
         /// one and has no backing vocals keeps that group as its text; and a group with nothing in
         /// front of it is the line itself, not a backing part.</para>
+        ///
+        /// <para>Words written BEHIND the brackets a row showed go on with the line's own text: the last
+        /// group stays the backing text while there are more groups than the line's own text has. Wide
+        /// brackets count as round ones (<see cref="BackingVocals.RoundBrackets"/>).</para>
         /// </summary>
         /// <param name="text">The row's committed text.</param>
         /// <param name="lineText">The line's own text as the row shows it (its pipe form), without the backing suffix.</param>
@@ -569,17 +802,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             string trimmed = text.TrimEnd();
             string? unchanged = lineHasBacking ? string.Empty : null;
 
-            if (trimmed == lineText.TrimEnd() || !trimmed.EndsWith(')'))
+            if (trimmed == lineText.TrimEnd())
                 return (text, unchanged);
+
+            // One character for one, so the places in it are the places in the text.
+            string round = BackingVocals.RoundBrackets(trimmed);
+            string roundLine = BackingVocals.RoundBrackets(lineText.TrimEnd());
+
+            if (!round.EndsWith(')'))
+            {
+                var groups = bracketGroups(round);
+
+                if (!lineHasBacking || groups.Count <= bracketGroups(roundLine).Count)
+                    return (text, unchanged);
+
+                var (from, to) = groups[^1];
+                string before = trimmed[..from].TrimEnd(), after = trimmed[(to + 1)..];
+
+                if (before.Length == 0)
+                    return (text, unchanged);
+
+                // A mark written straight after the bracket belongs to the word before it.
+                bool attached = !char.IsWhiteSpace(after[0]) && !char.IsLetterOrDigit(after[0]);
+                return (before + (attached ? string.Empty : " ") + after.TrimStart(), round[(from + 1)..to]);
+            }
 
             int depth = 0;
             int open = -1;
 
-            for (int i = trimmed.Length - 1; i >= 0; i--)
+            for (int i = round.Length - 1; i >= 0; i--)
             {
-                if (trimmed[i] == ')')
+                if (round[i] == ')')
                     depth++;
-                else if (trimmed[i] == '(' && --depth == 0)
+                else if (round[i] == '(' && --depth == 0)
                 {
                     open = i;
                     break;
@@ -589,10 +844,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (open <= 0 || trimmed[..open].Trim().Length == 0)
                 return (text, unchanged);
 
-            if (!lineHasBacking && lineText.TrimEnd().EndsWith(')'))
+            if (!lineHasBacking && roundLine.EndsWith(')'))
                 return (text, null);
 
-            return (trimmed[..open].TrimEnd(), trimmed[(open + 1)..^1]);
+            return (trimmed[..open].TrimEnd(), round[(open + 1)..^1]);
+        }
+
+        /// <summary>The outermost round bracketed groups of a text, in order: where each opens and closes.</summary>
+        private static List<(int Open, int Close)> bracketGroups(string text)
+        {
+            var groups = new List<(int, int)>();
+            int depth = 0, open = 0;
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (text[i] == '(' && depth++ == 0)
+                    open = i;
+                else if (text[i] == ')' && depth > 0 && --depth == 0)
+                    groups.Add((open, i));
+            }
+
+            return groups;
         }
 
         /// <summary>

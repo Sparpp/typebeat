@@ -123,6 +123,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(PerformancePointsDisplay.StarRatingFor(map, null, requireRankedMap: false), Is.Not.Null);
         }
 
+        [Test]
+        public void HalfTimeBeyondTheRatingDurationLimitDoesNotCrashTheCounter()
+        {
+            const double end = 1500 * 1000; // 25 minutes, and over 33 with the mod.
+            var line = new LyricLine
+            {
+                RawText = "hello", StartTime = 0, EndTime = end, SingEndTime = end,
+                Units = new[] { new TimedUnit { Text = "hello", StartTime = 0, EndTime = end } },
+            };
+            var map = new TypeBeatBeatmap
+            {
+                HitObjects = new List<TypeBeatHitObject> { new TypeBeatHitObject { Line = line } },
+            };
+            Assert.That(PerformancePointsDisplay.DifficultyFor(map, null, requireRankedMap: false), Is.Not.Null);
+            Assert.That(PerformancePointsDisplay.DifficultyFor(map, new Mod[] { new TypeBeatModHalfTime() }, requireRankedMap: false), Is.Null);
+        }
+
         /// <summary>The HUD's WPM after twenty presses 400 beatmap ms apart, played at <paramref name="rate"/>.</summary>
         private static double rollingWpmAt(double rate)
         {

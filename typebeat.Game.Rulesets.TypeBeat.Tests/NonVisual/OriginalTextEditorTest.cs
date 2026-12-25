@@ -296,5 +296,124 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(lineAt(editorBeatmap, 0).Line.Units.Select(u => u.Original), Is.All.Null);
             Assert.That(OriginalTextFormatTest.Encode(editorBeatmap), Does.Not.Contain("original"));
         }
+
+        [Test]
+        public void AddingOrDeletingWordsInTheLineBoxKeepsAnUnromanisedWordsPlace()
+        {
+            // "alpha" 1000-1800, an unromanised word at 1800, "beta" 1900-2800.
+            var added = withUnromanised();
+            Assert.That(TypeBeatEditorOperations.SetLineText(added, lineAt(added, 0), "new alpha beta"), Is.True);
+            Assert.That(lineAt(added, 0).Line.UnromanisedWords.Single().Position, Is.EqualTo(2), "still after alpha");
+
+            var deleted = withUnromanised();
+            Assert.That(TypeBeatEditorOperations.SetLineText(deleted, lineAt(deleted, 0), "beta"), Is.True);
+            Assert.That(lineAt(deleted, 0).Line.UnromanisedWords.Single().Position, Is.EqualTo(0), "still before beta");
+
+            static EditorBeatmap withUnromanised()
+            {
+                var editorBeatmap = createBeatmap();
+                var hit = lineAt(editorBeatmap, 0);
+
+                hit.Line = new LyricLine
+                {
+                    RawText = hit.Line.RawText, StartTime = hit.Line.StartTime, EndTime = hit.Line.EndTime, SingEndTime = hit.Line.SingEndTime,
+                    Units = hit.Line.Units, UnromanisedWords = new[] { new UnromanisedWord(1, "日", 1800, 1880) },
+                };
+                return editorBeatmap;
+            }
+        }
+
+        /// <summary>
+        /// Nothing keeps the typed words off one that is not romanised yet, so they may have been timed over it since:
+        /// romanised, it takes the room they leave, or half of the word before it.
+        /// </summary>
+        [TestCase(1000, 1900, 1810, 1890, 1800, 1810, 1890, TestName = "its own time is free")]
+        [TestCase(1000, 1900, 1850, 2400, 1800, 1800, 1900, TestName = "the next word was timed over it")]
+        [TestCase(1300, 1900, 1000, 1200, 1800, 1800, 1900, TestName = "the word before was timed past it")]
+        [TestCase(1000, 1800, 2200, 2600, 1400, 1400, 1800, TestName = "no room between them")]
+        public void ARomanisedWordTakesTheRoomItsNeighboursLeave(double alpha, double beta, double from, double to, double alphaEnd, double start, double end)
+        {
+            foreach (bool withAnOriginal in new[] { false, true })
+            {
+                var editorBeatmap = createBeatmap();
+                var hit = lineAt(editorBeatmap, 0);
+                hit.Line = new LyricLine
+                {
+                    RawText = "alpha beta", StartTime = 1000, EndTime = 3000, SingEndTime = 2800,
+                    Units = new[]
+                    {
+                        new TimedUnit { Text = "alpha", StartTime = alpha, EndTime = 1800, Source = TimingSource.Explicit },
+                        new TimedUnit { Text = "beta", StartTime = beta, EndTime = 2800, Source = TimingSource.Explicit },
+                    },
+                    UnromanisedWords = new[] { new UnromanisedWord(1, "日", from, to) },
+                };
+
+                Assert.That(withAnOriginal
+                    ? TypeBeatEditorOperations.SetWordOriginal(editorBeatmap, hit, 1, "мир")
+                    : TypeBeatEditorOperations.SetWordText(editorBeatmap, hit, 1, "mir"), Is.True);
+
+                var expected = new[] { ("alpha", alpha, alphaEnd), ("mir", start, end), ("beta", beta, 2800) };
+                Assert.That(hit.Line.Units.Select(u => (u.Text, u.StartTime, u.EndTime)), Is.EqualTo(expected));
+                Assert.That(reloaded(editorBeatmap, 0).Units.Select(u => (u.Text, u.StartTime, u.EndTime)), Is.EqualTo(expected));
+            }
+        }
+
+        [Test]
+        public void SplittingALineKeepsACaptionNoWordIsLinkedTo()
+        {
+            var editorBeatmap = createBeatmap();
+            Assert.That(TypeBeatEditorOperations.SetLineOriginal(editorBeatmap, lineAt(editorBeatmap, 0), "совсем другие слова"), Is.True);
+            Assert.That(lineAt(editorBeatmap, 0).Line.Units.Select(u => u.Original), Is.All.Null, "the premise");
+
+            TypeBeatEditorOperations.SplitLine(editorBeatmap, lineAt(editorBeatmap, 0), 1);
+
+            Assert.That(lineAt(editorBeatmap, 0).Line.Original, Is.EqualTo("совсем другие слова"));
+            Assert.That(lineAt(editorBeatmap, 1).Line.Original, Is.Null);
+        }
+
+        /// <summary>A caption whose words can be told apart is divided with the line, though its words were never linked.</summary>
+        [Test]
+        public void SplittingALineDividesACaptionThatMatchesItsWords()
+        {
+            var editorBeatmap = createBeatmap();
+            var hit = lineAt(editorBeatmap, 0);
+
+            hit.Line = new LyricLine
+            {
+                RawText = "Privet mir", Original = "Привет мир", StartTime = 1000, EndTime = 3000, SingEndTime = 2800,
+                Units = new[]
+                {
+                    new TimedUnit { Text = "Privet", StartTime = 1000, EndTime = 1800, Source = TimingSource.Explicit },
+                    new TimedUnit { Text = "mir", StartTime = 1900, EndTime = 2800, Source = TimingSource.Explicit },
+                },
+            };
+
+            TypeBeatEditorOperations.SplitLine(editorBeatmap, hit, 1);
+
+            Assert.That(lineAt(editorBeatmap, 0).Line.Original, Is.EqualTo("Привет"));
+            Assert.That(lineAt(editorBeatmap, 1).Line.Original, Is.EqualTo("мир"));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void MergingWithALineOfNoTypedWordsAddsNoSpace(bool wordlessFirst)
+        {
+            var editorBeatmap = createBeatmap();
+            var wordless = lineAt(editorBeatmap, wordlessFirst ? 0 : 1);
+            var line = wordless.Line;
+
+            wordless.Line = new LyricLine
+            {
+                RawText = string.Empty, Original = "日本", StartTime = line.StartTime, EndTime = line.EndTime, SingEndTime = line.SingEndTime,
+                Units = System.Array.Empty<TimedUnit>(), UnromanisedWords = new[] { new UnromanisedWord(0, "日本", line.StartTime, line.StartTime + 400) },
+            };
+
+            TypeBeatEditorOperations.MergeWithNext(editorBeatmap, lineAt(editorBeatmap, 0));
+
+            var merged = lineAt(editorBeatmap, 0);
+            Assert.That(merged.Line.RawText, Is.EqualTo(wordlessFirst ? "gamma delta" : "alpha beta"));
+            Assert.That(merged.Line.Original, Is.EqualTo(wordlessFirst ? "日本 gamma delta" : "alpha beta 日本"));
+            Assert.That(TypeBeatEditorOperations.AddWord(editorBeatmap, merged, 1, "more"), Is.True, "its words can still be edited");
+        }
     }
 }

@@ -62,7 +62,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             // What a left click here selects (the line whose band it is, and the track), without its seek.
             if (line != null)
+            {
+                state.DropSection();
                 state.SelectedLine.Value = line;
+            }
 
             selectTrackAt(position);
             compose.ApplySelection();
@@ -110,6 +113,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (state.ReadOnly.Value || index >= hitObject.Line.Units.Count)
                 return null;
 
+            state.DropSection();
+
             // Inside the selection it is kept, with this word the one "here" means (a split goes before it). Anything
             // else is selected as a click selects it.
             if (state.ActiveLine.Value == hitObject && !state.BackingTrackSelected && state.SelectedUnitIndices.Contains(index))
@@ -138,6 +143,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (state.ReadOnly.Value || index >= words.Count)
                 return null;
+
+            state.DropSection();
 
             int head = BackingVocals.RunStart(words, index);
 

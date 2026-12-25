@@ -28,6 +28,7 @@ using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Edit.Components.Menus;
 using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Screens.Edit.Setup;
+using typebeat.Game.Screens.Select;
 using typebeat.Game.Tests.Visual;
 using osuTK.Input;
 
@@ -407,6 +408,64 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                                                                      && dialog.BodyText.ToString() == EditorReviewStrings.UpdateLosesHeldEdits(@"Normal").ToString());
             AddStep("decline", () => ((PopupDialog)DialogOverlay.CurrentDialog!).PerformAction<PopupDialogCancelButton>());
             AddAssert("still in the editor, the edits still held", () => Editor.IsCurrentScreen() && storage.Exists(ReviewHeldEditsStore.PathFor(EditorBeatmap.BeatmapInfo.ID)));
+        }
+
+        [Test]
+        public void TestUpdatingAsksFirstWhenThereAreUnsavedChanges()
+        {
+            AddStep("upload a newer version", () =>
+            {
+                server.List.VersionNo = ReviewTestSetup.ROUND + 1;
+                server.List.Beatmaps[0].Checksum = ReviewTestSetup.OTHER_MD5;
+            });
+            AddStep("leave an unsaved change", () =>
+            {
+                EditorBeatmap.BeatmapInfo.DifficultyName = @"Normal";
+                TypeBeatEditorOperations.StampUnitStart(EditorBeatmap, line(), 0, 1600);
+            });
+
+            openTray();
+            clickTrayButton("update my copy", EditorReviewStrings.UpdateMyCopy);
+            AddUntilStep("told the change is lost, not offered to save it", () => (DialogOverlay.CurrentDialog as UpdateMyCopyDialog)?.BodyText.ToString(),
+                () => Is.EqualTo(EditorReviewStrings.UpdateLosesHeldEdits(@"Normal").ToString()));
+            AddStep("decline", () => ((PopupDialog)DialogOverlay.CurrentDialog!).PerformAction<PopupDialogCancelButton>());
+            AddAssert("still in the editor with the change", () => Editor.IsCurrentScreen() && Editor.HasUnsavedChanges && line().Line.Units[0].StartTime == 1600);
+
+            clickTrayButton("update my copy", EditorReviewStrings.UpdateMyCopy);
+            AddUntilStep("asked again", () => DialogOverlay.CurrentDialog is UpdateMyCopyDialog);
+            AddStep("update", () => ((PopupDialog)DialogOverlay.CurrentDialog!).PerformAction<PopupDialogDangerousButton>());
+            AddUntilStep("the editor is left", () => Stack.CurrentScreen is not typebeat.Game.Screens.Edit.Editor);
+            AddAssert("without another question", () => DialogOverlay.CurrentDialog is not PromptForSaveDialog);
+        }
+
+        [Test]
+        public void TestUpdatingAsksFirstWhenTheMapHasChangesOfTheirOwn()
+        {
+            AddStep("upload a newer version", () =>
+            {
+                server.List.VersionNo = ReviewTestSetup.ROUND + 1;
+                server.List.Beatmaps[0].Checksum = ReviewTestSetup.OTHER_MD5;
+            });
+
+            // As saving a difficulty charted on someone else's map leaves the set. The upload's own difficulty is unedited.
+            AddStep("a difficulty of the player's own", () =>
+            {
+                var set = EditorBeatmap.BeatmapInfo.BeatmapSet!;
+                set.Beatmaps.Add(new BeatmapInfo { BeatmapSet = set, DifficultyName = @"Mine", MD5Hash = @"22222222222222222222222222222222" });
+                set.Status = BeatmapOnlineStatus.LocallyModified;
+            });
+
+            openTray();
+            AddUntilStep("says the copy is the version before", () => messages(), () => Does.Contain(EditorReviewStrings.OlderVersion.ToString()));
+            clickTrayButton("update my copy", EditorReviewStrings.UpdateMyCopy);
+            AddUntilStep("asked as song select asks", () => DialogOverlay.CurrentDialog is UpdateLocalConfirmationDialog);
+            AddStep("decline", () => ((PopupDialog)DialogOverlay.CurrentDialog!).PerformAction<PopupDialogCancelButton>());
+            AddAssert("still in the editor", () => Editor.IsCurrentScreen());
+
+            clickTrayButton("update my copy", EditorReviewStrings.UpdateMyCopy);
+            AddUntilStep("asked again", () => DialogOverlay.CurrentDialog is UpdateLocalConfirmationDialog);
+            AddStep("update", () => ((PopupDialog)DialogOverlay.CurrentDialog!).PerformAction<PopupDialogDangerousButton>());
+            AddUntilStep("the editor is left", () => Stack.CurrentScreen is not typebeat.Game.Screens.Edit.Editor);
         }
 
         [Test]

@@ -81,6 +81,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         /// replay from its keystrokes and would otherwise re-derive every rate play on unscaled
         /// windows.
         /// </summary>
-        public void ApplyToEngine(TypingEngine engine) => engine.WindowScale *= SpeedChange.Value;
+        public void ApplyToEngine(TypingEngine engine)
+        {
+            engine.WindowScale *= SpeedChange.Value;
+            engine.PlaybackRate *= SpeedChange.Value;
+        }
     }
 }

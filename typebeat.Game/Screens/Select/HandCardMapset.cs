@@ -409,12 +409,17 @@ namespace typebeat.Game.Screens.Select
             artistText.Text = new RomanisableString(beatmapSet.Metadata.ArtistUnicode, beatmapSet.Metadata.Artist);
             updateButton.BeatmapSet = beatmapSet;
             statusPill.Status = beatmapSet.Status;
+
+            // The same mapset with changes is equal to the one before them, and would be ignored.
+            if (!ReferenceEquals(spreadDisplay.BeatmapSet.Value, beatmapSet))
+                spreadDisplay.BeatmapSet.Value = null;
+
             spreadDisplay.BeatmapSet.Value = beatmapSet;
 
             // The map may be another one, or the same with changes.
             if (ratedBeatmap != null)
             {
-                ratedBeatmap = VisibleBeatmaps.Value is { Count: 1 } single ? single.Single() : ratedBeatmap;
+                ratedBeatmap = VisibleBeatmaps.Value?.FirstOrDefault(b => b.Equals(ratedBeatmap)) ?? ratedBeatmap;
                 starRating.ShowRatingOf(ratedBeatmap);
             }
 

@@ -141,7 +141,16 @@ namespace typebeat.Game.Beatmaps.Drawables.Cards.Buttons
         private void tryStartPreview()
         {
             if (previewTrack?.Start() == false)
+            {
+                // it has loaded without its audio: let go of it, so that the next press asks for it again.
+                if (previewTrack.LoadState >= LoadState.Ready)
+                {
+                    previewTrack.Expire();
+                    previewTrack = null;
+                }
+
                 Playing.Value = false;
+            }
         }
 
         private void toggleLoading(bool loading)

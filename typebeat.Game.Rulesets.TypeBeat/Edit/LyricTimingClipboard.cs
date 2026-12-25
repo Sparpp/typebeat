@@ -276,16 +276,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             /// <summary>
             /// Whether the default paste can put these lines down AS IS (words and timing together):
             /// the payload is at least <see cref="TEXT_VERSION"/> and every line has its text. Anything
-            /// else pastes timing-only, whichever gesture asked.
+            /// else pastes timing-only, whichever gesture asked. A line copied while all its words still
+            /// waited for their romanisation has none, which leaves the others as they are.
             /// </summary>
             [JsonIgnore]
-            public bool CarriesText => Version >= TEXT_VERSION && Lines.Count > 0 && Lines.All(l => l.HasText);
+            public bool CarriesText => Version >= TEXT_VERSION && Lines.Any(l => l.HasText) && Lines.All(l => l.HasText || l.Units.Count == 0);
 
             /// <summary>
             /// The copied lyrics as plain text, one line per copied line, for the OS clipboard (so a
             /// copied line pastes into a text editor). Null when the payload carries no text.
             /// </summary>
-            public string? PlainText() => CarriesText ? string.Join('\n', Lines.Select(l => l.RawText)) : null;
+            public string? PlainText() => CarriesText ? string.Join('\n', Lines.Where(l => l.HasText).Select(l => l.RawText)) : null;
         }
 
         public class UnitTimingsPayload

@@ -17,6 +17,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Input;
 using osu.Framework.Input.Events;
+using osu.Framework.Input.States;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Graphics.Cursor;
@@ -431,6 +432,11 @@ namespace typebeat.Game.Rulesets.UI
         public readonly BindableBool HasReplayLoaded = new BindableBool();
 
         /// <summary>
+        /// Whether the interface is shown, for what a ruleset draws itself but belongs to it. Follows <see cref="HUDOverlay.ShowHud"/>.
+        /// </summary>
+        public readonly Bindable<bool> InterfaceShown = new Bindable<bool>(true);
+
+        /// <summary>
         /// Whether the game is paused. Used to block user input.
         /// </summary>
         public readonly BindableBool IsPaused = new BindableBool();
@@ -465,6 +471,13 @@ namespace typebeat.Game.Rulesets.UI
         /// The frame-stable clock which is being used for playfield display.
         /// </summary>
         public abstract IFrameStableClock FrameStableClock { get; }
+
+        /// <summary>
+        /// Whether the key newly pressed in <paramref name="state"/> types in the play right now. Global key bindings are
+        /// handled ahead of the play, so one that must not take such a key has to ask.
+        /// </summary>
+        /// <param name="state">The input state of the press, which the play itself has not received yet.</param>
+        public virtual bool TypesNewlyPressedKey(InputState state) => false;
 
         /// <summary>
         /// Whether to enable frame-stable playback.

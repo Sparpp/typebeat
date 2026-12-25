@@ -19,6 +19,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Logging;
@@ -117,6 +118,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         }
 
         /// <summary>
+        /// The name a song's import works under: its artist and title, cut short. Windows takes no path of 260
+        /// characters, of which the folders around it need half, and Linux no name of more than 255 bytes.
+        /// </summary>
+        internal static string WorkName(string artist, string title)
+        {
+            const int longest = 60;
+
+            string name = SanitizeFolderName($"{artist} - {title}");
+
+            return name.Length <= longest ? name : SanitizeFolderName(name[..(char.IsHighSurrogate(name[longest - 1]) ? longest - 1 : longest)]);
+        }
+
+        /// <summary>
         /// Whether a character has to be replaced before a name becomes a folder this game can make.
         /// </summary>
         /// <remarks>
@@ -130,18 +144,54 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
         private const string invalid_folder_chars = "<>:\"/\\|?*";
 
-        /// <summary>Prefill guess from an "Artist - Title.mp3" style filename.</summary>
-        public static (string Artist, string Title) GuessArtistTitle(string audioPath)
+        /// <summary>
+        /// Prefill guess from an "Artist - Title.mp3" style filename. One that names no artist leaves both to the
+        /// <c>[ar:]</c> and <c>[ti:]</c> lines of the lyrics file, where it has them.
+        /// </summary>
+        public static (string Artist, string Title) GuessArtistTitle(string audioPath, string? lyricsPath = null, BeatmapLanguage language = BeatmapLanguage.Unspecified)
         {
             string stem = fileStem(audioPath).Trim();
             int sep = stem.IndexOf(" - ", StringComparison.Ordinal);
 
             if (sep < 0)
-                return ("Unknown", stem.Length == 0 ? "Imported Map" : stem);
+            {
+                (string? namedArtist, string? namedTitle) = readNames(lyricsPath, language);
+                return (namedArtist ?? "Unknown", namedTitle ?? (stem.Length == 0 ? "Imported Map" : stem));
+            }
 
             string artist = stem.Substring(0, sep).Trim();
             string title = stem.Substring(sep + 3).Trim();
             return (artist.Length == 0 ? "Unknown" : artist, title.Length == 0 ? stem : title);
+        }
+
+        private static readonly Regex name_tag = new Regex(@"^\s*\[(?<tag>ar|ti):(?<name>.*)\]\s*$",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Multiline);
+
+        /// <summary>The artist and title a lyrics file names, null for what it does not say.</summary>
+        private static (string? Artist, string? Title) readNames(string? lyricsPath, BeatmapLanguage language)
+        {
+            if (lyricsPath == null)
+                return (null, null);
+
+            string? lyrics;
+
+            try
+            {
+                lyrics = LyricFileText.Decode(File.ReadAllBytes(lyricsPath), language);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // The import says what is wrong with the file.
+                return (null, null);
+            }
+
+            if (lyrics == null)
+                return (null, null);
+
+            var names = name_tag.Matches(lyrics).Select(m => (Tag: m.Groups["tag"].Value.ToLowerInvariant(), Name: m.Groups["name"].Value.Trim()))
+                                .Where(n => n.Name.Length > 0).ToList();
+
+            return (names.Find(n => n.Tag == "ar").Name, names.Find(n => n.Tag == "ti").Name);
         }
 
         /// <summary>
@@ -200,6 +250,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// the map packages without a stem and the result's notice says why. Cancelling still cancels
         /// the import. <paramref name="vocalsSeparationRunner"/> replaces the process runner for that
         /// one step (tests); null runs the real subprocess.</para>
+        ///
+        /// <para><paramref name="creator"/> is who the map is credited to, null when nobody is signed in.</para>
         /// </summary>
         public static async Task<LyricImportResult> BuildOszAsync(
             string audioPath, string? lyricsPath, string artist, string title,
@@ -207,7 +259,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             Action<string> progress, CancellationToken token,
             bool useAutomaticAlignment = true, IAudioTrackExtractor? audioExtractor = null, IReadOnlyList<BeatmapLanguage>? languages = null,
             bool highQualityAlignment = false, AlignerVocalMode vocalMode = AlignerVocalMode.Aligned, string? requiredAlignerVersion = null,
-            RemoteAligner? remoteAlign = null, bool isolateVocals = false, ProcessRunner? vocalsSeparationRunner = null, string? demucsDir = null)
+            RemoteAligner? remoteAlign = null, bool isolateVocals = false, ProcessRunner? vocalsSeparationRunner = null, string? demucsDir = null,
+            string? creator = null)
         {
             IReadOnlyList<BeatmapLanguage> declared = BeatmapLanguageExtensions.Normalise(languages ?? Array.Empty<BeatmapLanguage>());
 
@@ -228,14 +281,42 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             string oszDir = Path.Combine(Path.GetTempPath(), "typebeat_import", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(oszDir);
-            string oszPath = Path.Combine(oszDir, SanitizeFolderName($"{artist} - {title}") + ".osz");
+            string oszPath = Path.Combine(oszDir, WorkName(artist, title) + ".osz");
+            bool packaged = false;
+
+            try
+            {
+                LyricImportResult result = await buildOszAsync(oszPath, audioPath, lyricsRequested ? lyricsPath : null, artist, title, configuredLyricLabPath, startDirectories,
+                    progress, token, useAutomaticAlignment, audioExtractor, declared, language, highQualityAlignment, vocalMode, requiredAlignerVersion,
+                    remoteAlign, isolateVocals, vocalsSeparationRunner, demucsDir, creator).ConfigureAwait(false);
+
+                packaged = result.Success;
+                return result;
+            }
+            finally
+            {
+                // The package is all that is of use afterwards, and without one nothing is.
+                deleteAllBut(packaged ? oszPath : null, oszDir);
+            }
+        }
+
+        /// <summary>The body of <see cref="BuildOszAsync"/>: everything it writes goes into the folder of <paramref name="oszPath"/>, which that clears.</summary>
+        private static async Task<LyricImportResult> buildOszAsync(
+            string oszPath, string audioPath, string? lyricsPath, string artist, string title,
+            string? configuredLyricLabPath, IEnumerable<string> startDirectories,
+            Action<string> progress, CancellationToken token,
+            bool useAutomaticAlignment, IAudioTrackExtractor? audioExtractor, IReadOnlyList<BeatmapLanguage> declared, string? language,
+            bool highQualityAlignment, AlignerVocalMode vocalMode, string? requiredAlignerVersion,
+            RemoteAligner? remoteAlign, bool isolateVocals, ProcessRunner? vocalsSeparationRunner, string? demucsDir,
+            string? creator)
+        {
+            string oszDir = Path.GetDirectoryName(oszPath)!;
 
             // THE SPLIT, before anything else touches the file. Doing it here (rather than in the
             // packaging step) means the blank branch and the aligned branch both get it, and the
             // ALIGNER receives the extracted audio rather than the whole container: the local
             // subprocess decodes less, and the server upload (capped at 64MB) carries a fraction of
-            // the bytes. The extracted file lands beside the .osz, so the caller's cleanup of the
-            // import temp directory takes it too.
+            // the bytes. The extracted file lands beside the .osz.
             string effectiveAudioPath = audioPath;
             string? videoSourcePath = null;
 
@@ -248,7 +329,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     return LyricImportResult.Fail("import cancelled");
 
                 if (!extraction.Success)
-                    return failCleaningUp(oszDir, VideoNeedsExtractorMessage(extraction.Reason));
+                    return LyricImportResult.Fail(VideoNeedsExtractorMessage(extraction.Reason));
 
                 effectiveAudioPath = extraction.AudioPath!;
                 videoSourcePath = audioPath;
@@ -257,11 +338,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             string? unsupportedAudio = UnsupportedAudioMessage(effectiveAudioPath);
 
             if (unsupportedAudio != null)
-                return failCleaningUp(oszDir, unsupportedAudio);
+                return LyricImportResult.Fail(unsupportedAudio);
 
-            string lyricsContent = lyricsRequested
-                ? await File.ReadAllTextAsync(lyricsPath!, token).ConfigureAwait(false)
+            string? lyricsContent = lyricsPath != null
+                ? LyricFileText.Decode(await File.ReadAllBytesAsync(lyricsPath, token).ConfigureAwait(false), BeatmapLanguageExtensions.PrimaryOf(declared))
                 : string.Empty;
+
+            if (lyricsContent == null)
+                return LyricImportResult.Fail(LyricFileText.UNREADABLE);
 
             // No words to time (no file at all, or an empty one): package the blank map straight
             // away. Deliberately NOT an error here, unlike ProduceTimingJsonAsync, where the caller
@@ -278,7 +362,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                 progress("packaging map");
                 return withNotice(OszPackager.PackageOsz(oszPath, artist, title, effectiveAudioPath, BLANK_TIMING_JSON, string.Empty, videoSourcePath, language,
-                    vocalsStemSourcePath: blankStem, languages: declared), blankNotice);
+                    vocalsStemSourcePath: blankStem, languages: declared, creator: creator), blankNotice);
             }
 
             // The import screen's languages are authoritative (their primary, above). Older callers
@@ -301,7 +385,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             progress("packaging map");
 
             var packaged = OszPackager.PackageOsz(oszPath, artist, title, effectiveAudioPath, timing, lyricsContent, videoSourcePath, language, progress, vocalsStemSourceFile,
-                languages: declared);
+                languages: declared, creator: creator);
 
             // The timing step's own notice (an enhanced LRC's clamped stamps) rides with the
             // packaging summary rather than being replaced by it, and the vocals note after both.
@@ -340,22 +424,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         }
 
         /// <summary>
-        /// A failed import that also removes its own temp directory (and anything an extraction wrote
-        /// into it), best effort: nothing in it will ever be packaged.
+        /// Empties an import's own temp directory of everything but its package (extracted audio, separated
+        /// vocals), or with no package removes it whole. Best effort.
         /// </summary>
-        private static LyricImportResult failCleaningUp(string oszDir, string error)
+        private static void deleteAllBut(string? oszPath, string oszDir)
         {
             try
             {
-                if (Directory.Exists(oszDir))
+                if (oszPath == null)
+                {
                     Directory.Delete(oszDir, true);
+                    return;
+                }
+
+                foreach (string file in Directory.GetFiles(oszDir))
+                {
+                    if (file != oszPath)
+                        File.Delete(file);
+                }
             }
             catch
             {
                 // best effort
             }
-
-            return LyricImportResult.Fail(error);
         }
 
         /// <summary>
@@ -420,8 +511,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (stem == null)
                 return (null, notice, false);
 
-            string stemFile = await OszPackager.EncodedVocalsStemAsync(stem, oszDir, demucsDir, startDirectories, token).ConfigureAwait(false) ?? stem;
-            return (stemFile, notice, false);
+            string? encoded = await OszPackager.EncodedVocalsStemAsync(stem, oszDir, demucsDir, startDirectories, token).ConfigureAwait(false);
+
+            if (encoded == null)
+                return (stem, notice, false);
+
+            deleteProducedStem(stem);
+            return (encoded, notice, false);
         }
 
         /// <summary>
@@ -454,12 +550,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                 string? encoded = await OszPackager.EncodedVocalsStemAsync(stem, destination, demucsDir, startDirectories, token).ConfigureAwait(false);
 
-                if (encoded != null)
-                    return VocalsSeparationResult.Ok(encoded);
+                if (encoded == null)
+                {
+                    encoded = Path.Combine(destination, VocalsStem.WAV_FILENAME);
+                    File.Copy(stem, encoded, overwrite: true);
+                }
 
-                string copy = Path.Combine(destination, VocalsStem.WAV_FILENAME);
-                File.Copy(stem, copy, overwrite: true);
-                return VocalsSeparationResult.Ok(copy);
+                deleteProducedStem(stem);
+                return VocalsSeparationResult.Ok(encoded);
             }
             catch (Exception e)
             {
@@ -468,6 +566,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                 Logger.Error(e, "The separated vocals could not be prepared");
                 return VocalsSeparationResult.Fail($"the separated vocals could not be prepared ({e.Message})");
+            }
+        }
+
+        /// <summary>The stem in the script's output folder (7 MB for a 3:30 song), once the map's own copy of it is made.</summary>
+        private static void deleteProducedStem(string stem)
+        {
+            try
+            {
+                File.Delete(stem);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // best effort
             }
         }
 
@@ -518,7 +629,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (token.IsCancellationRequested)
                 return (null, null, true);
 
-            string outDir = Path.Combine(lyricLabDir, "out", "typebeat_vocals_" + SanitizeFolderName($"{artist} - {title}"));
+            string outDir = Path.Combine(lyricLabDir, "out", "typebeat_vocals_" + WorkName(artist, title));
 
             try
             {
@@ -528,9 +639,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 if (File.Exists(stale))
                     File.Delete(stale);
 
+                using var song = AlignerSong.Prepare(lyricLabDir, audioPath, out string? unreadable);
+
+                if (song == null)
+                    return (null, $"the separation could not run ({unreadable})", false);
+
                 var psi = pythonStartInfo(lyricLabDir);
 
-                foreach (string arg in AlignerEnvironment.SeparateOnlyArguments(lyricLabDir, audioPath, outDir))
+                foreach (string arg in AlignerEnvironment.SeparateOnlyArguments(lyricLabDir, song.AudioPath, outDir))
                     psi.ArgumentList.Add(arg);
 
                 progress(SEPARATING_VOCALS_PROGRESS);
@@ -546,6 +662,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     Logger.Log($"Vocals separation exited with code {exitCode}: {tail}", LoggingTarget.Runtime, LogLevel.Important);
                     return (null, $"the separation failed ({why})", false);
                 }
+
+                song.Succeeded();
 
                 string? stem = FindProducedVocalsStem(lyricLabDir, outDir);
                 return stem == null ? (null, $"the separation wrote no {VocalsStem.WAV_FILENAME}", false) : (stem, null, false);
@@ -698,6 +816,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 return synthesizeFromLrc(lyricsContent, progress, language);
             }
 
+            // The aligner reads the text itself, so it is given the lines the parser would keep.
+            lyricsContent = LrcParser.KeepFirstLineOfEachStamp(lyricsContent, language);
+
             if (remoteAlign != null)
                 return await alignOnServerAsync(remoteAlign, audioPath, lyricsContent, artist, title, language, vocalMode, progress, token).ConfigureAwait(false);
 
@@ -752,7 +873,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     {
                         progress("alignment complete");
                         return (LyricImportResult.Ok(string.Empty),
-                            ImportSyllables.ApplyToTimingJson(TimingJsonPostProcess.RomaniseLines(TimingJsonPostProcess.FlagFreestyleLines(timingJson), language), language), vocalsStem);
+                            ImportSyllables.ApplyToTimingJson(TimingJsonPostProcess.AfterAligner(timingJson, language), language), vocalsStem);
                     }
 
                     if (token.IsCancellationRequested)
@@ -833,7 +954,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             progress(ImportProgressParser.ServerProgressLine("done"));
             return (LyricImportResult.Ok(string.Empty),
-                ImportSyllables.ApplyToTimingJson(TimingJsonPostProcess.RomaniseLines(TimingJsonPostProcess.FlagFreestyleLines(outcome.TimingJson), language), language), null);
+                ImportSyllables.ApplyToTimingJson(TimingJsonPostProcess.AfterAligner(outcome.TimingJson, language), language), null);
         }
 
         /// <summary>
@@ -916,15 +1037,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             string lyricLabDir, string audioPath, string lyricsPath, string artist, string title,
             string lyricsContent, bool highQuality, AlignerVocalMode vocalMode, string? language, Action<string> progress, CancellationToken token)
         {
-            string outDir = Path.Combine(lyricLabDir, "out", "typebeat_import_" + SanitizeFolderName($"{artist} - {title}"));
+            string outDir = Path.Combine(lyricLabDir, "out", "typebeat_import_" + WorkName(artist, title));
 
             // An earlier run for a song of the same name leaves its files here, and the editor names each run's audio
             // afresh, so its timing.json would sit beside this run's and could be the one read below.
             DeleteEarlierRunOutputs(outDir);
 
+            using var song = AlignerSong.Prepare(lyricLabDir, audioPath, out string? unreadable);
+
+            if (song == null)
+                return (LyricImportResult.Fail(unreadable!), null, null);
+
             var psi = pythonStartInfo(lyricLabDir);
 
-            foreach (string arg in AlignerEnvironment.AlignerArguments(lyricLabDir, audioPath, lyricsPath, outDir, lyricsContent, highQuality, vocalMode, language))
+            foreach (string arg in AlignerEnvironment.AlignerArguments(lyricLabDir, song.AudioPath, lyricsPath, outDir, lyricsContent, highQuality, vocalMode, language))
                 psi.ArgumentList.Add(arg);
 
             if (AlignerAnchorMode(lyricsContent) == "auto")
@@ -963,6 +1089,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (exitCode != 0)
                 return (AlignerEnvironment.AlignerFailure(lyricLabDir, exitCode, tail), null, null);
 
+            song.Succeeded();
+
             string? timingPath = Directory.Exists(outDir)
                 ? Directory.EnumerateFiles(outDir, "*.timing.json").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).FirstOrDefault()
                 : null;
@@ -970,7 +1098,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (timingPath == null)
                 return (LyricImportResult.Fail($"the aligner produced no timing.json in {outDir}"), null, null);
 
-            string timingJson = await File.ReadAllTextAsync(timingPath, token).ConfigureAwait(false);
+            string timingJson = song.WithOriginalName(await File.ReadAllTextAsync(timingPath, token).ConfigureAwait(false));
             return (LyricImportResult.Ok(string.Empty), timingJson, FindProducedVocalsStem(lyricLabDir, outDir));
         }
 
@@ -1147,7 +1275,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 return null;
             }
 
-            return SynthesizedTimingJson.Write(ImportSyllables.Apply(lines, language), wordTiming: true, songEndMs: metadata.SongEndMs ?? lines[^1].SingEndTime);
+            return SynthesizedTimingJson.Write(ImportSyllables.Apply(lines, language), wordTiming: true, songEndMs: TtmlParser.SongEndFor(lines, metadata));
         }
     }
 }

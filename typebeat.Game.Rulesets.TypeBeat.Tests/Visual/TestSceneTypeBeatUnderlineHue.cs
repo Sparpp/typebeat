@@ -11,6 +11,7 @@ using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
+using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Tests.Visual;
@@ -174,6 +175,58 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("show pace colours again", () => config.SetValue(TypeBeatRulesetSetting.ShowPaceColours, true));
             AddUntilStep("acceleration colours restored", () => bandColour(fast_line, 0) == UnderlinePace.ColourForRank(1)
                 && bandColour(fast_line, 1) == neutral);
+        }
+
+        /// <summary>
+        /// An evenly sung map has next to no colour against its own average, whichever cells a mod has the player type:
+        /// the original script, or one letter of each syllable.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestMapAverageCountsTheCellsBeingTyped(bool polyglot)
+        {
+            AddStep("an even map with the mod", () =>
+            {
+                config.SetValue(TypeBeatRulesetSetting.PaceColourMode, PaceColourMode.MapRelative);
+
+                var ruleset = new TypeBeatRuleset();
+                var mods = new Mod[] { polyglot ? new TypeBeatModPolyglot() : new TypeBeatModShorthand() };
+                var beatmap = new Beatmap();
+                beatmap.BeatmapInfo.Ruleset = ruleset.RulesetInfo;
+                beatmap.BeatmapInfo.Metadata.Language = BeatmapLanguage.Korean;
+
+                for (int i = 0; i < 3; i++)
+                {
+                    double start = i * 700000;
+
+                    beatmap.HitObjects.Add(new TypeBeatHitObject
+                    {
+                        StartTime = start, LineIndex = i, Granularity = TimingGranularity.Word,
+                        Line = new LyricLine
+                        {
+                            RawText = "annyeong sesang", Original = "\uc548\ub155 \uc138\uc0c1", StartTime = start, EndTime = start + 690000, SingEndTime = start + 20000,
+                            Units = new[]
+                            {
+                                new TimedUnit { Text = "annyeong", Original = "\uc548\ub155", StartTime = start, EndTime = start + 10000 },
+                                new TimedUnit { Text = "sesang", Original = "\uc138\uc0c1", StartTime = start + 10000, EndTime = start + 20000 },
+                            },
+                        },
+                    });
+                }
+
+                var playable = CreateWorkingBeatmap(beatmap).GetPlayableBeatmap(ruleset.RulesetInfo, mods);
+                Child = drawableRuleset = (DrawableTypeBeatRuleset)ruleset.CreateDrawableRulesetWith(playable, mods);
+            });
+
+            AddUntilStep("first line active", () => engine.ActiveLineIndex == 0);
+            AddAssert("the mod is on", () => polyglot ? engine.Polyglot : engine.Shorthand);
+            AddAssert("every line has bands", () => Enumerable.Range(0, 3).All(k => display(k).PaceTrackCount > 0));
+
+            // The same cells are typed over each word, so all that is left is the pause charged between the lines.
+            AddAssert("no band is far from neutral", () => Enumerable.Range(0, 3)
+                .SelectMany(k => Enumerable.Range(0, display(k).PaceTrackCount).Select(b => distance(bandColour(k, b), neutral))).Max(), () => Is.LessThan(0.15f));
+
+            static float distance(Color4 a, Color4 b) => new[] { a.R - b.R, a.G - b.G, a.B - b.B, a.A - b.A }.Max(Math.Abs);
         }
 
         /// <summary>

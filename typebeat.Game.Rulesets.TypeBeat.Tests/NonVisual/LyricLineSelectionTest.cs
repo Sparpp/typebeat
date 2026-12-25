@@ -168,5 +168,54 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(state.SelectedLinesInOrder(survivors), Is.EqualTo(new[] { all[1], all[3] }));
         }
+
+        [Test]
+        public void TestRebindKeepsTheSameLinesWhenAnUndoAddsOrRemovesOne()
+        {
+            var all = lines(5);
+            var state = new LyricEditState();
+
+            // Line 1 is not in the map while the section is marked.
+            var without = all.Where(o => o.LineIndex != 1).ToList();
+
+            for (int i = 0; i < without.Count; i++)
+                without[i].LineIndex = i;
+
+            state.RebindMultiSelection(without, o => without.Contains(o));
+            state.SelectLine(without[1]);
+            state.SelectLineRange(without, without[2]);
+
+            // It comes back with an undo, which moves the index of everything after it.
+            var rebuilt = lines(5);
+            var primary = state.Rebound(rebuilt, state.SelectedLine.Value!);
+            state.RebindMultiSelection(rebuilt, o => rebuilt.Contains(o));
+
+            Assert.That(primary, Is.SameAs(rebuilt[3]));
+            Assert.That(state.SelectedLinesInOrder(rebuilt), Is.EqualTo(new[] { rebuilt[2], rebuilt[3] }));
+            Assert.That(state.RangeAnchor, Is.SameAs(rebuilt[2]));
+
+            // And goes again with the redo, taking a line that was selected with it.
+            state.SelectLine(rebuilt[1]);
+            var redone = lines(5).Where(o => o.LineIndex != 1).ToList();
+
+            for (int i = 0; i < redone.Count; i++)
+                redone[i].LineIndex = i;
+
+            Assert.That(state.Rebound(redone, rebuilt[1]), Is.Null, "the line is gone, and no other takes its place");
+        }
+
+        [Test]
+        public void TestRebindFollowsALineTheUndoMovedOrReworded()
+        {
+            var all = lines(3);
+            var state = new LyricEditState();
+            state.RebindMultiSelection(all, o => all.Contains(o));
+
+            var moved = all[1];
+            moved.Line = new LyricLine { RawText = "other", StartTime = 2400, EndTime = 3000, SingEndTime = 2900, Units = moved.Line.Units };
+
+            var rebuilt = lines(3);
+            Assert.That(state.Rebound(rebuilt, moved), Is.SameAs(rebuilt[1]));
+        }
     }
 }
