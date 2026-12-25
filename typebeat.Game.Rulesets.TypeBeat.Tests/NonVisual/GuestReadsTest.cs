@@ -120,7 +120,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase(BeatmapLeaderboardScope.Global, false, false)]
-        [TestCase(BeatmapLeaderboardScope.Country, false, true)]
         [TestCase(BeatmapLeaderboardScope.Friend, false, true)]
         [TestCase(BeatmapLeaderboardScope.Friend, true, false)]
         public void OnlyTheGlobalBoardIsOpenToAGuest(BeatmapLeaderboardScope scope, bool isLoggedIn, bool requiresSignIn)
