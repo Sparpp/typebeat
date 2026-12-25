@@ -71,11 +71,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             showSetup();
 
             AddStep("pick an OS-bundled family", () => fontDropdown().Current.Value = osBundledInstalledFamily());
+            // An OS family is never bundled, so give the map a bundled file for clearing to drop. Dropping
+            // one reloads the editor, so hold on to what is asserted on.
+            BeatmapMetadata metadata = null!;
+            FormCheckBox toggle = null!;
+            AddStep("as if it had a bundled file", () =>
+            {
+                metadata = EditorBeatmap.Metadata;
+                metadata.LyricFontFile = "lyricfont.ttf";
+                toggle = bundleToggle();
+            });
             AddStep("clear it again", () => fontDropdown().Current.Value = TypeBeatSetupSection.LYRIC_FONT_NONE);
 
             AddAssert("the map declares no font again", () =>
-                string.IsNullOrEmpty(EditorBeatmap.Metadata.LyricFont) && string.IsNullOrEmpty(EditorBeatmap.Metadata.LyricFontFile));
-            AddAssert("and the toggle is dead again", () => bundleToggle().Current.Disabled);
+                string.IsNullOrEmpty(metadata.LyricFont) && string.IsNullOrEmpty(metadata.LyricFontFile));
+            AddAssert("and the toggle is dead again", () => toggle.Current.Disabled);
         }
 
         /// <summary>The controls follow the map's font when it is changed by an undo.</summary>

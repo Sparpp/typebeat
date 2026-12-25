@@ -42,8 +42,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// The four moved controls, in source order, each bound to the setting it was always bound to.
-        /// The labels are what a player sees, and the wiring is what makes the move invisible to them.
+        /// The settled checkboxes, in source order, each bound to its setting.
         /// </summary>
         [Test]
         public void TheSettledSettingsAreAllPresent()
@@ -96,10 +95,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// The cosmetic and input controls the section always had are still there, in order, with the
-        /// settled typing, lyric, caret, and feedback controls, and without the keyboard layout
-        /// dropdown backlog 383 retired (typing and shortcuts both follow the OS layout now). Pinned
-        /// as a whole so a control that silently left the section would be noticed here.
+        /// The dropdowns and sliders below are bound to their settings, bounded and greyed out as intended.
         /// </summary>
         [Test]
         public void TheSettledSectionKeepsItsOwnControlsToo()
@@ -316,8 +312,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// Backlog 334: the lyric font size slider sits directly above line spacing, steps by 1, and
-        /// is bound to its own setting (flip the setting and the slider follows).
+        /// Backlog 334: the lyric font size slider steps by 1, and is bound to its own setting
+        /// (flip the setting and the slider follows).
         /// </summary>
         [Test]
         public void TheLyricFontSizeSliderIsBoundToItsSetting()

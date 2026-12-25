@@ -5,15 +5,13 @@ using System.Linq;
 using NUnit.Framework;
 using SixLabors.Fonts;
 using typebeat.Game.Graphics.Fonts;
-using typebeat.Game.Rulesets.TypeBeat.Configuration;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
     /// <summary>
-    /// Covers the accessibility typing-font feature (backlog 19): the config round-trip for the
-    /// <see cref="TypeBeatRulesetSetting.LyricFont"/> setting, the system-font enumeration shape, the
-    /// bundled OpenDyslexic availability, and the runtime glyph store's rasterisation + missing-glyph
-    /// fallback. Visual placement is confirmed manually.
+    /// Covers the accessibility typing-font feature (backlog 19): the system-font enumeration shape and
+    /// the runtime glyph store's rasterisation + missing-glyph fallback. Visual placement is confirmed
+    /// manually.
     /// </summary>
     [TestFixture]
     public class LyricFontTest

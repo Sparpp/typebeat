@@ -220,10 +220,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             // A valid face padded past the cap, so only the size check can refuse it.
             byte[] padded = new byte[LyricFontManager.MAX_BUNDLED_FONT_BYTES + 1];
-
-            using (var font = openEmbeddedFont())
-            using (var copy = new MemoryStream(padded))
-                font!.CopyTo(copy);
+            File.ReadAllBytes(fixture("lookup-of-itself.ttf")).CopyTo(padded, 0);
 
             bool ok = true;
             Assert.DoesNotThrow(() => ok = manager.EnsureRegisteredFromStream("MapFont-oversized", () => new MemoryStream(padded)));

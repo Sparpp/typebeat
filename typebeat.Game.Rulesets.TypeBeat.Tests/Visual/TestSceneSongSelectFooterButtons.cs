@@ -248,7 +248,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the list is on the screen", () => list() is { State.Value: Visibility.Visible } l
                                                            && top(l.ChildrenOfType<OsuScrollContainer>().Single()) > 0
                                                            && bottom(l.ChildrenOfType<OsuScrollContainer>().Single()) < screen.DrawHeight);
-            AddAssert("the rest can be scrolled to", () => list()!.ChildrenOfType<OsuScrollContainer>().Single().ScrollableExtent, () => Is.GreaterThan(0));
+            // By more than rounding: a list as tall as its content is left with a sliver of its own.
+            AddAssert("the rest can be scrolled to", () => list()!.ChildrenOfType<OsuScrollContainer>().Single().ScrollableExtent, () => Is.GreaterThan(1));
 
             FooterButtonOptions.Popover? list() => Game.ChildrenOfType<FooterButtonOptions.Popover>().SingleOrDefault();
         }
@@ -418,8 +419,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("click the scope", () => click(barHeader!.ChildrenOfType<BeatmapRankingArea.ScopeDropdown.TextHeader>().Single()));
             AddUntilStep("the list is open", () => scopeItems().Length > 0 && scopeItems().All(i => i.IsPresent && i.ScreenSpaceDrawQuad.Height > 1));
             AddWaitStep("let it open", 10);
-            AddStep("click Local", () => click(scopeItems()[(int)BeatmapLeaderboardScope.Local]));
-            AddUntilStep("the leaderboard shows Local", () => leaderboard.Scope.Value, () => Is.EqualTo(BeatmapLeaderboardScope.Local));
+            // Not Local, which the leaderboard shows from the start.
+            AddStep("click Global", () => click(scopeItems()[(int)BeatmapLeaderboardScope.Global]));
+            AddUntilStep("the leaderboard shows Global", () => leaderboard.Scope.Value, () => Is.EqualTo(BeatmapLeaderboardScope.Global));
 
             AddStep("open the mods", () => modOverlay.Show());
             AddUntilStep("the controls are gone", () => eye.Parent!.IsPresent, () => Is.False);

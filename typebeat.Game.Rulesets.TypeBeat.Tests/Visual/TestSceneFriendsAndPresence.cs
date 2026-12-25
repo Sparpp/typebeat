@@ -90,7 +90,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }));
             assertVisiblePanels(1);
 
-            AddUntilStep("the panel reads what they are doing", () => statusText(friend_a), () => Is.EqualTo(new TypeBeatRuleset().PlayingVerb));
+            AddUntilStep("the panel reads what they are doing", () => statusText(friend_a), () => Is.EqualTo("Typing lyrics"));
 
             AddStep("offline only", () => this.ChildrenOfType<FriendOnlineStreamControl>().Single().Current.Value = OnlineStatus.Offline);
             assertVisiblePanels(1);
@@ -180,7 +180,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("the friend comes online", () => metadataClient.FriendPresenceUpdated(friend_a, new UserPresence { Status = UserStatus.Online }));
             AddUntilStep("announced", () => notifications.AllNotifications.Count(), () => Is.EqualTo(1));
             AddUntilStep("by name", () => notifications.AllNotifications.Single().Text.ToString(), () => Does.Contain("Alto"));
-            AddAssert("activating it only dismisses it", () => notifications.AllNotifications.Single().Activated?.Invoke() ?? true);
+            AddAssert("activating it only dismisses it", () => notifications.AllNotifications.Single().Activated, () => Is.Null);
 
             AddStep("a stranger comes online", () =>
             {

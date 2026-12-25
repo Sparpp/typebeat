@@ -46,7 +46,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(webRequest.Method, Is.EqualTo(HttpMethod.Put));
                 Assert.That(webRequest.ContentType, Is.EqualTo("application/octet-stream"));
                 Assert.That(webRequest.Url, Is.EqualTo("http://localhost/api/v2/scores/4242/replay"));
-                Assert.That(request.ReplayData, Is.EqualTo(sample_replay));
+                Assert.That(((MemoryStream)typeof(WebRequest).GetField("rawContent", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(webRequest)!).ToArray(), Is.EqualTo(sample_replay));
                 Assert.That(request.ScoreId, Is.EqualTo(4242));
             });
         }

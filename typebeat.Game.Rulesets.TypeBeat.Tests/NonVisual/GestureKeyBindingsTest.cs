@@ -32,7 +32,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     continue;
 
                 Assert.That(defaults.Select(b => b.Action), Does.Contain(action), $"{action} has no default binding");
-                Assert.That(action.GetDescription(), Is.Not.Empty, $"{action} has no description to caption its row with");
+                Assert.That(action.GetDescription(), Is.Not.EqualTo(action.ToString()), $"{action} has no description to caption its row with");
             }
         }
 
