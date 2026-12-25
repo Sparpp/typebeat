@@ -200,8 +200,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 var panel = Editor.ChildrenOfType<ActiveLineDetailPanel>().Single();
                 panel.QuantizeSelectedWords();
                 panel.InsertPauseOnSelectedWords();
-                panel.SubdivideSelectedBackingWords(lineAt(0));
-                panel.RemoveSelectedBackingVocals(lineAt(0));
             });
 
             AddWaitStep("let any edit land", 3);
@@ -547,6 +545,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("start tap timing", () => compose().ToggleTapTiming());
             AddUntilStep("a tap pass is running", () => compose().TapTiming.Active);
+            AddStep("tap a word in", () => InputManager.Key(Key.Space));
+            AddAssert("it is recorded", () => state().TapSession?.TappedCount, () => Is.GreaterThan(0));
 
             AddAssert("placing starts", () => ReviewSession.StartPlacing());
             AddUntilStep("the tap pass is closed", () => !compose().TapTiming.Active);
@@ -860,7 +860,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddUntilStep("it has focus", () => popover.DetailBox.HasFocus);
 
-            AddStep("press the paste key", () => pressControl(Key.V));
+            AddStep("press the paste key", () =>
+            {
+                osClipboard.SetText("a note");
+                pressControl(Key.V);
+            });
+            AddAssert("the text is pasted", () => popover.DetailBox.Text, () => Is.EqualTo("a note"));
             AddAssert("the flag is not pasted", () => ReviewSession.UnsentCount == 1 && popover.Kind.Value == ReviewFlagKind.Other);
             AddAssert("the popover is still open", () => popover.State.Value, () => Is.EqualTo(Visibility.Visible));
 
@@ -947,6 +952,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         });
 
         private static string[] buttonTexts(ReviewFlagPopover popover) => popover.ChildrenOfType<RoundedButton>().Select(b => b.Text.ToString()).ToArray();
+
+        [Resolved]
+        private osu.Framework.Platform.Clipboard osClipboard { get; set; } = null!;
 
         private void pressControl(Key key)
         {

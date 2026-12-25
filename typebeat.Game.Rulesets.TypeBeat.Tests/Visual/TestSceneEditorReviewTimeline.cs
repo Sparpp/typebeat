@@ -161,12 +161,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             doubleClickBoundariesBand();
 
+            AddStep("select the first line and its second word", () =>
+            {
+                state().SelectLine(lineAt(0));
+                state().SelectUnit(1);
+            });
+            AddUntilStep("first line active", () => state().ActiveLine.Value, () => Is.SameAs(lineAt(0)));
             AddStep("press the editing keys", () =>
             {
                 InputManager.MoveMouseTo(at(2450, 0.5f));
 
                 foreach (var key in new[] { Key.D, Key.P, Key.M, Key.Q, Key.Delete, Key.BackSpace })
                     InputManager.Key(key);
+            });
+            AddStep("call the panel's backing word actions", () =>
+            {
+                state().SelectLine(lineAt(1));
+                state().ToggleBackingWord(0);
+
+                var panel = Editor.ChildrenOfType<ActiveLineDetailPanel>().Single();
+                panel.SubdivideSelectedBackingWords(lineAt(1));
+                panel.RemoveSelectedBackingVocals(lineAt(1));
             });
 
             AddWaitStep("let any edit land", 3);
