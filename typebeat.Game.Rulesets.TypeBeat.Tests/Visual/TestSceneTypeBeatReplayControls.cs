@@ -317,7 +317,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private void seekTo(double time)
         {
             AddStep($"seek to {time}", () => watcher.Seek(time));
-            AddUntilStep("there", () => Math.Abs(watched.FrameStableClock.CurrentTime - time) < 1);
+            // A Conductor replay takes on its speed at the new time, and Windows' audio offset follows the speed.
+            AddUntilStep("there", () => Math.Abs(watched.FrameStableClock.CurrentTime - time) < FramedBeatmapClock.WINDOWS_BASE_AUDIO_OFFSET);
         }
     }
 }

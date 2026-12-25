@@ -60,6 +60,11 @@ namespace typebeat.Game.Screens.Play
         /// <summary>When the replay first met a fail that <see cref="CheckModsAllowFailure"/> held back, null while it has met none.</summary>
         private double? heldBackFailTime;
 
+        /// <summary>The time of the key the paused replay was last stepped to, null once it has moved in any other way.</summary>
+        private double? steppedTo;
+
+        private int remainingStepCorrections;
+
         private double userPlaybackRateBeforeFastForward;
 
         private ReplayFailIndicator? failIndicator;
@@ -90,6 +95,8 @@ namespace typebeat.Game.Screens.Play
         protected override void Update()
         {
             base.Update();
+
+            holdSteppedKey();
 
             // A play failed by a key press still holds that key's release, and whatever was typed while it was failing. Nothing
             // asks about the fail again after those, so it is brought up once they have run out.
@@ -144,6 +151,7 @@ namespace typebeat.Game.Screens.Play
             AddInternal(leaderboardProvider);
 
             GameplayClockContainer.Add(ReplayOverlay = new ReplayOverlay());
+            GameplayClockContainer.OnSeek += () => steppedTo = null;
 
             playbackSettings = new PlaybackSettings
             {
@@ -265,10 +273,43 @@ namespace typebeat.Game.Screens.Play
             if (frames.Length == 0)
                 return;
 
-            GameplayClockContainer.Seek(direction < 0
-                ? (frames.LastOrDefault(f => f.Time < GameplayClockContainer.CurrentTime) ?? frames.First()).Time
-                : (frames.FirstOrDefault(f => f.Time > GameplayClockContainer.CurrentTime) ?? frames.Last()).Time
+            double current = steppedTo ?? GameplayClockContainer.CurrentTime;
+
+            remainingStepCorrections = 10;
+            seekToKey(direction < 0
+                ? (frames.LastOrDefault(f => f.Time < current) ?? frames.First()).Time
+                : (frames.FirstOrDefault(f => f.Time > current) ?? frames.Last()).Time
             );
+        }
+
+        private void seekToKey(double time)
+        {
+            GameplayClockContainer.Seek(time);
+            steppedTo = time;
+        }
+
+        /// <summary>
+        /// The audio offset grows and shrinks with the speed of the song, and a Conductor replay takes on the speed it has at a key only
+        /// once it is there. That moves the paused clock off the key again by some milliseconds, often to before it.
+        /// </summary>
+        private void holdSteppedKey()
+        {
+            if (steppedTo is not double key)
+                return;
+
+            if (!GameplayClockContainer.IsPaused.Value)
+            {
+                steppedTo = null;
+                return;
+            }
+
+            double past = GameplayClockContainer.CurrentTime - key;
+
+            if (past is >= 0 and < 1 || remainingStepCorrections == 0)
+                return;
+
+            remainingStepCorrections--;
+            seekToKey(key);
         }
 
         public void SeekInDirection(float amount)
