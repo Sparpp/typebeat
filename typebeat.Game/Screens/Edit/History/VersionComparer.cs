@@ -32,6 +32,38 @@ namespace typebeat.Game.Screens.Edit.History
         public Task<IReadOnlyList<VersionSection>> CompareAsync(APIBeatmapSetVersion older, APIBeatmapSetVersion newer, CancellationToken cancellationToken)
             => Task.Run(() => compare(older, newer, cancellationToken), cancellationToken);
 
+        /// <summary>
+        /// The difficulties that have another name in the newer version. A file list shows such a one as added and removed: only
+        /// the charts have the ID, so they are read where there are names on both sides.
+        /// </summary>
+        public Task<IReadOnlyList<(string From, string To)>> FindRenamedAsync(APIBeatmapSetVersion older, APIBeatmapSetVersion newer, CancellationToken cancellationToken)
+            => Task.Run(() => findRenamed(older, newer, cancellationToken), cancellationToken);
+
+        private async Task<IReadOnlyList<(string From, string To)>> findRenamed(APIBeatmapSetVersion older, APIBeatmapSetVersion newer, CancellationToken cancellationToken)
+        {
+            var renamed = new List<(string From, string To)>();
+            var (gone, added) = VersionSummary.OnOneSide(older.Files, newer.Files);
+
+            if (gone.Count == 0 || added.Count == 0)
+                return renamed;
+
+            var was = new Dictionary<int, string>();
+
+            foreach (var file in gone)
+            {
+                if ((await read(older.VersionNo, file, cancellationToken).ConfigureAwait(false)).OnlineId is int id)
+                    was[id] = VersionSummary.DifficultyName(file.Filename);
+            }
+
+            foreach (var file in added)
+            {
+                if ((await read(newer.VersionNo, file, cancellationToken).ConfigureAwait(false)).OnlineId is int id && was.Remove(id, out string? name))
+                    renamed.Add((name, VersionSummary.DifficultyName(file.Filename)));
+            }
+
+            return renamed;
+        }
+
         private async Task<IReadOnlyList<VersionSection>> compare(APIBeatmapSetVersion older, APIBeatmapSetVersion newer, CancellationToken cancellationToken)
         {
             var gone = older.Files.Where(f => ReviewCopySource.IsChart(f.Filename)).ToList();

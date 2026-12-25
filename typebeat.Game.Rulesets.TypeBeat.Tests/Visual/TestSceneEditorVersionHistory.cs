@@ -13,6 +13,7 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Platform;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
@@ -81,6 +82,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private bool holdDownloads;
         private bool refuseDownloads;
         private bool otherAudio;
+        private bool renamed;
 
         protected override bool IsolateSavingFromDatabase => false;
 
@@ -89,7 +91,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Cached(typeof(INotificationOverlay))]
         private readonly ReviewTestSetup.RecordingNotifications notifications = new ReviewTestSetup.RecordingNotifications();
 
-        private byte[] content(int no, string name, byte[] bytes) => otherAudio && no == 1 && name == AUDIO ? bytes.Append((byte)0).ToArray() : bytes;
+        private byte[] content(int no, string name, byte[] bytes) => otherAudio && no == 1 && name == AUDIO ? bytes.Append((byte)0).ToArray()
+            : renamed && no == 1 && name == file("Hard") ? Bytes(Chart(extra_id, @"Hard", @"goodbye"))
+            : bytes;
 
         public override void SetUpSteps()
         {
@@ -100,6 +104,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 moderator = test.Contains("Reviewer");
                 refuseDownloads = false;
                 otherAudio = test.Contains("Audio");
+                renamed = test.Contains("Renamed");
                 notifications.Posted.Clear();
                 dummyApi.SetState(APIState.Online);
                 dummyApi.LocalUser.Value = new APIUser { Id = DummyAPIAccess.DUMMY_USER_ID, Username = @"mapper" };
@@ -154,6 +159,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("pick v1", () => panel.Picked.Value = panel.Rows[1].Version);
             AddUntilStep("nothing earlier", () => panel.Message.ToString() == VersionHistoryStrings.NothingEarlier.ToString());
             AddStep("close it", () => panel.Hide());
+        }
+
+        [Test]
+        public void TestRenamedDifficulty()
+        {
+            openPanel();
+            AddUntilStep("the list says it was renamed", () => panel.Rows[0].Summary.Value.ToString(), () => Is.EqualTo("Hard renamed to Extra, Normal, other"));
+            AddUntilStep("and shows it", () => panel.ChildrenOfType<VersionHistoryPanel.DrawableVersion>().First(r => r.IsPresent && r.Current.Value.Version.VersionNo == 2)
+                                                    .ChildrenOfType<SpriteText>().Any(t => t.Text.ToString() == "Hard renamed to Extra, Normal, other"));
+        }
+
+        [Test]
+        public void TestDifficultyRemovedAndAnotherAdded()
+        {
+            openPanel();
+            AddWaitStep("settle", 5);
+            AddAssert("the list says both", () => panel.Rows[0].Summary.Value.ToString(), () => Is.EqualTo("Normal, Extra added, Hard removed, other"));
         }
 
         [Test]

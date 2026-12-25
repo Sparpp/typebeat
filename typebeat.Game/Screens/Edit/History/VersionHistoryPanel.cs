@@ -71,6 +71,7 @@ namespace typebeat.Game.Screens.Edit.History
 
         private GetBeatmapSetVersionsRequest? listRequest;
         private CancellationTokenSource? comparison;
+        private CancellationTokenSource? renames;
 
         private Container body = null!;
         private FillFlowContainer top = null!;
@@ -309,12 +310,43 @@ namespace typebeat.Game.Screens.Edit.History
             }
 
             // the server may have cut the list, so its oldest row need not be the first upload.
-            versions.RowData.AddRange(found.Select((version, i) => new VersionRow(version, uploaderOf(version),
+            versions.RowData.AddRange(found.Select((version, i) => new VersionRow(version, uploaderOf(version), new Bindable<LocalisableString>(
                 i + 1 < found.Count ? summaryOf(found[i + 1], version)
                 : version.VersionNo == 1 ? VersionHistoryStrings.FirstUpload
-                : default)));
+                : default))));
 
             Picked.Value = found[0];
+
+            var mine = renames = new CancellationTokenSource();
+
+            for (int i = 0; i + 1 < found.Count; i++)
+                sayRenamed(versions.RowData[i], found[i + 1], mine);
+        }
+
+        /// <summary>Until it is found that a difficulty was renamed, and if it cannot be, the row says one as added and one as removed.</summary>
+        private void sayRenamed(VersionRow row, APIBeatmapSetVersion before, CancellationTokenSource mine)
+        {
+            var (gone, added) = VersionSummary.OnOneSide(before.Files, row.Version.Files);
+
+            if (gone.Count == 0 || added.Count == 0)
+                return;
+
+            comparer!.FindRenamedAsync(before, row.Version, mine.Token).ContinueWith(task =>
+            {
+                // reading Exception marks it as observed.
+                if (task.Exception != null)
+                    Logger.Log($@"Versions {before.VersionNo} and {row.Version.VersionNo} could not be searched for renamed difficulties: {task.Exception}");
+                else if (!task.IsCanceled)
+                {
+                    var renamed = task.GetResultSafely();
+
+                    Schedule(() =>
+                    {
+                        if (renames == mine)
+                            row.Summary.Value = summaryOf(before, row.Version, renamed);
+                    });
+                }
+            }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
         }
 
         private LocalisableString uploaderOf(APIBeatmapSetVersion version)
@@ -322,9 +354,9 @@ namespace typebeat.Game.Screens.Edit.History
                 : version.Uploader.OnlineID == api.LocalUser.Value.OnlineID ? VersionHistoryStrings.You
                 : version.Uploader.Username;
 
-        private static LocalisableString summaryOf(APIBeatmapSetVersion before, APIBeatmapSetVersion version)
+        private static LocalisableString summaryOf(APIBeatmapSetVersion before, APIBeatmapSetVersion version, IReadOnlyList<(string From, string To)>? renamed = null)
         {
-            var differing = VersionSummary.Between(before.Files, version.Files);
+            var differing = VersionSummary.Between(before.Files, version.Files, renamed);
             return differing.Skip(1).Aggregate(differing.FirstOrDefault(), (all, next) => LocalisableString.Interpolate($"{all}, {next}"));
         }
 
@@ -398,6 +430,9 @@ namespace typebeat.Game.Screens.Edit.History
             listRequest = null;
             request?.Cancel();
 
+            renames?.Cancel();
+            renames = null;
+
             cancelComparison();
         }
 
@@ -417,7 +452,7 @@ namespace typebeat.Game.Screens.Edit.History
             base.Dispose(isDisposing);
         }
 
-        internal sealed record VersionRow(APIBeatmapSetVersion Version, LocalisableString Uploader, LocalisableString Summary);
+        internal sealed record VersionRow(APIBeatmapSetVersion Version, LocalisableString Uploader, Bindable<LocalisableString> Summary);
 
         /// <summary>A change, or its section's heading when <paramref name="Change"/> is null.</summary>
         internal sealed record ChangeRow(VersionSection Section, VersionChange? Change);
@@ -462,6 +497,7 @@ namespace typebeat.Game.Screens.Edit.History
 
             private readonly Bindable<APIBeatmapSetVersion?> picked = new Bindable<APIBeatmapSetVersion?>();
             private readonly Bindable<Action<APIBeatmapSetVersion>?> goBackAction = new Bindable<Action<APIBeatmapSetVersion>?>();
+            private readonly Bindable<LocalisableString> summaryText = new Bindable<LocalisableString>();
 
             /// <summary>Whether this is the version compared (test support).</summary>
             internal bool Selected => picked.Value == Current.Value.Version;
@@ -564,6 +600,8 @@ namespace typebeat.Game.Screens.Edit.History
                     text.Padding = new MarginPadding { Left = 8, Right = action.NewValue == null ? 8 : button_width + 12 };
                 }, true);
 
+                summaryText.BindValueChanged(changed => summary.Text = changed.NewValue);
+
                 Current.BindValueChanged(_ =>
                 {
                     var (version, by, changed) = Current.Value;
@@ -571,7 +609,10 @@ namespace typebeat.Game.Screens.Edit.History
                     number.Text = EditorReviewStrings.VersionNumber(version.VersionNo);
                     uploader.Text = by;
                     date.Date = version.CreatedAt;
-                    summary.Text = changed;
+
+                    // a pooled row goes on to another version.
+                    summaryText.UnbindBindings();
+                    summaryText.BindTo(changed);
 
                     goBack.Text = VersionHistoryStrings.GoBackTo(version.VersionNo);
 
